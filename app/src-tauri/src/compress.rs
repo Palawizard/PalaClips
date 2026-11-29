@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{
-    CompressCodec, CompressPlan, CompressRequest, Quality, SourceInfo, compress, compressed_name,
-    copy_file_to_clipboard, plan_compression, probe_source,
+    AudioSelection, CompressCodec, CompressPlan, CompressRequest, Quality, SourceInfo, compress,
+    compressed_name, copy_file_to_clipboard, plan_compression, probe_source,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
@@ -55,6 +55,8 @@ pub struct PlanInput {
     pub target_bytes: u64,
     pub codec: CompressCodec,
     pub all_tracks: bool,
+    #[serde(default)]
+    pub audio: Option<AudioSelection>,
     #[serde(default)]
     pub start_secs: f64,
     #[serde(default)]
@@ -120,6 +122,7 @@ pub fn plan(input: &PlanInput) -> Result<PlanView, Localized> {
         input.target_bytes,
         input.codec,
         input.all_tracks,
+        input.audio.as_ref(),
         duration_secs,
     )?;
     Ok(view(plan, input.codec, duration_secs))
@@ -164,6 +167,7 @@ impl EngineSlot {
                 target_bytes: input.source.target_bytes,
                 codec: input.source.codec,
                 all_tracks: input.source.all_tracks,
+                audio: input.source.audio.clone(),
                 start_secs: input.source.start_secs,
                 end_secs: input.source.end_secs,
                 plan: input.plan.clone(),
