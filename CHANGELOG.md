@@ -5,6 +5,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [1.4.2] - 2026-11-29
+
 ### Corrigé
 - Compression : le clip compressé suit les pistes coupées, isolées ou réglées dans le lecteur.
   Avec la piste unique, les pistes entendues sont mixées avec leur volume, au lieu de garder le
