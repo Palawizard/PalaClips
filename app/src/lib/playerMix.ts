@@ -1,4 +1,4 @@
-import type { ClipMix, TrackKind } from "./ipc.ts";
+import type { ClipMix, CompressAudio, TrackKind } from "./ipc.ts";
 import type { TrackMix } from "./playerAudio.ts";
 
 export const FULL_MIX: TrackMix = { volume: 1, mute: false, solo: false };
@@ -38,4 +38,21 @@ export function changeTrack(kinds: TrackKind[], state: ClipMix, setting: boolean
 export function audibleTracks(mix: TrackMix[]): boolean[] {
   const solo = mix.some((track) => track.solo);
   return mix.map((track) => !track.mute && track.volume > 0 && (!solo || track.solo));
+}
+
+export interface CompressMix {
+  single: CompressAudio;
+  all: CompressAudio;
+}
+
+function kept(mix: TrackMix[]): CompressAudio {
+  const audible = audibleTracks(mix);
+  const tracks = mix.flatMap((_, index) => (audible[index] ? [index] : []));
+  return { tracks, gains: tracks.map((index) => mix[index]?.volume ?? 1) };
+}
+
+export function compressMix(kinds: TrackKind[], state: ClipMix, setting: boolean): CompressMix | null {
+  const untouched = state.tracks.every((track) => !track.mute && !track.solo && track.volume === 1);
+  if (untouched) return null;
+  return { single: kept(heardMix(kinds, state, setting)), all: kept(state.tracks) };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { TrackKind } from "./ipc.ts";
-import { FULL_MIX, audibleTracks, changeTrack, heardMix, openingMix } from "./playerMix.ts";
+import { FULL_MIX, audibleTracks, changeTrack, compressMix, heardMix, openingMix } from "./playerMix.ts";
 
 const separate: TrackKind[] = ["mix", "microphone", "game", "application"];
 const mutes = (kinds: TrackKind[], setting = true) => heardMix(kinds, openingMix(kinds.length, null), setting).map((track) => track.mute);
@@ -47,5 +47,27 @@ describe("player mix", () => {
     expect(audibleTracks(opened.tracks)).toEqual([true, true, true, true]);
     const muted = changeTrack(separate, { ...opened, full_mix_chosen: false }, false, 0, { ...FULL_MIX, mute: true });
     expect(audibleTracks(muted.tracks)).toEqual([false, true, true, true]);
+  });
+
+  test("an_untouched_clip_is_compressed_with_track_one_alone", () => {
+    expect(compressMix(separate, openingMix(separate.length, null), true)).toBeNull();
+  });
+
+  test("a_muted_app_stays_out_of_the_compressed_clip", () => {
+    const opened = openingMix(separate.length, null);
+    const muted = changeTrack(separate, opened, true, 3, { ...FULL_MIX, mute: true });
+    expect(compressMix(separate, muted, true)).toEqual({
+      single: { tracks: [1, 2], gains: [1, 1] },
+      all: { tracks: [0, 1, 2], gains: [1, 1, 1] },
+    });
+  });
+
+  test("a_soloed_track_is_compressed_alone_at_its_volume", () => {
+    const opened = openingMix(separate.length, null);
+    const soloed = changeTrack(separate, opened, true, 2, { volume: 0.5, mute: false, solo: true });
+    expect(compressMix(separate, soloed, true)).toEqual({
+      single: { tracks: [2], gains: [0.5] },
+      all: { tracks: [2], gains: [0.5] },
+    });
   });
 });
