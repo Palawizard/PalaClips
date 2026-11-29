@@ -11,6 +11,7 @@ use rsmpeg::ffi;
 use rsmpeg::swresample::SwrContext;
 use serde::{Deserialize, Serialize};
 
+use super::compress_audio::{AudioSelection, audio_layout};
 use super::export::{
     MIX_CHANNELS, MIX_RATE, Mixer, decoder, ffmpeg_error, frames, interleaved, seconds, timestamp,
 };
@@ -127,6 +128,8 @@ pub struct CompressRequest {
     pub codec: CompressCodec,
     pub all_tracks: bool,
     #[serde(default)]
+    pub audio: Option<AudioSelection>,
+    #[serde(default)]
     pub start_secs: f64,
     #[serde(default)]
     pub end_secs: Option<f64>,
@@ -213,13 +216,10 @@ pub fn plan(
     target_bytes: u64,
     codec: CompressCodec,
     all_tracks: bool,
+    audio: Option<&AudioSelection>,
     duration_secs: f64,
 ) -> Result<CompressPlan> {
-    let tracks = if all_tracks {
-        source.audio_tracks.len()
-    } else {
-        source.audio_tracks.len().min(1)
-    };
+    let tracks = audio_layout(source.audio_tracks.len(), all_tracks, audio).len();
     let total = budget_kbps(target_bytes, duration_secs);
     let audio_kbps = if tracks == 0 {
         0
@@ -242,7 +242,7 @@ pub fn plan(
     let source_kbps = source.size_bytes as f64 * 8.0 / source.duration_secs.max(0.1) / 1_000.0;
     let video_kbps = video.min(source_kbps.max(f64::from(MIN_VIDEO_KBPS))) as u32;
     let whole = duration_secs >= source.duration_secs - WHOLE_FILE_SLACK_SECS;
-    if whole && source.size_bytes <= target_bytes {
+    if whole && audio.is_none() && source.size_bytes <= target_bytes {
         return Ok(CompressPlan {
             width: source.width,
             height: source.height,
@@ -375,6 +375,9 @@ pub fn compress(
         std::fs::create_dir_all(dir)?;
     }
     let mut plan = request.plan.clone();
+    if plan.copy_bytes.is_some() && request.audio.is_some() {
+        plan = reencoded_plan(request, &source, duration)?;
+    }
     if plan.copy_bytes.is_some() {
         let copied = remux(
             request,
@@ -409,18 +412,7 @@ pub fn compress(
                     tracing::warn!(%error, "copie sans réencodage impossible, réencodage");
                 }
                 std::fs::remove_file(&partial).ok();
-                let encoded_size = source.size_bytes.saturating_add(1);
-                let reencoded = SourceInfo {
-                    size_bytes: encoded_size,
-                    ..source.clone()
-                };
-                plan = self::plan(
-                    &reencoded,
-                    request.target_bytes,
-                    request.codec,
-                    request.all_tracks,
-                    duration,
-                )?;
+                plan = reencoded_plan(request, &source, duration)?;
             }
         }
     }
@@ -463,6 +455,25 @@ pub fn compress(
         }
     }
     Err(EngineError::OverTarget)
+}
+
+fn reencoded_plan(
+    request: &CompressRequest,
+    source: &SourceInfo,
+    duration: f64,
+) -> Result<CompressPlan> {
+    let reencoded = SourceInfo {
+        size_bytes: source.size_bytes.saturating_add(1),
+        ..source.clone()
+    };
+    plan(
+        &reencoded,
+        request.target_bytes,
+        request.codec,
+        request.all_tracks,
+        request.audio.as_ref(),
+        duration,
+    )
 }
 
 fn remux(
@@ -623,14 +634,20 @@ impl VideoChain {
     }
 }
 
-struct AudioOut {
+struct AudioIn {
     stream: usize,
     time_base: AVRational,
     decoder: AVCodecContext,
     resampler: Option<SwrContext>,
+    output: usize,
+    slot: usize,
+    gain: f32,
+    done: bool,
+}
+
+struct AudioOut {
     mixer: Mixer,
     encoder: AacEncoder,
-    done: bool,
 }
 
 struct Encode {
@@ -641,7 +658,8 @@ struct Encode {
     decoder: AVCodecContext,
     chain: VideoChain,
     encoder: SystemFrameEncoder,
-    audio: Vec<AudioOut>,
+    inputs: Vec<AudioIn>,
+    outputs: Vec<AudioOut>,
     start: f64,
     end: f64,
     threads_lowered: bool,
@@ -720,11 +738,16 @@ impl Encode {
             .enumerate()
             .filter(|(_, (kind, ..))| *kind == ffi::AVMEDIA_TYPE_AUDIO)
             .map(|(index, _)| index)
-            .take(plan.audio_tracks)
             .collect();
-        let mut audio = Vec::new();
-        for stream in audio_streams {
-            let (_, parameters, base, title) = &streams[stream];
+        let layout = audio_layout(
+            audio_streams.len(),
+            request.all_tracks,
+            request.audio.as_ref(),
+        );
+        let mut inputs = Vec::new();
+        let mut outputs = Vec::new();
+        for (output, chosen) in layout.iter().enumerate() {
+            let title_track = if chosen.len() == 1 { chosen[0].0 } else { 0 };
             let encoder = AacEncoder::open_with_bitrate(
                 MIX_RATE,
                 MIX_CHANNELS,
@@ -734,17 +757,26 @@ impl Encode {
                 codec_parameters: encoder.codec_parameters(),
                 time_base: encoder.time_base(),
                 frame_rate: None,
-                title: title.clone(),
+                title: streams[audio_streams[title_track]].3.clone(),
             });
-            audio.push(AudioOut {
-                stream,
-                time_base: *base,
-                decoder: super::export::decoder(parameters, *base)?,
-                resampler: None,
-                mixer: Mixer::new(1),
+            outputs.push(AudioOut {
+                mixer: Mixer::new(chosen.len()),
                 encoder,
-                done: false,
             });
+            for (slot, (track, gain)) in chosen.iter().enumerate() {
+                let stream = audio_streams[*track];
+                let (_, parameters, base, _) = &streams[stream];
+                inputs.push(AudioIn {
+                    stream,
+                    time_base: *base,
+                    decoder: super::export::decoder(parameters, *base)?,
+                    resampler: None,
+                    output,
+                    slot,
+                    gain: *gain,
+                    done: false,
+                });
+            }
         }
         input
             .seek(
@@ -761,7 +793,8 @@ impl Encode {
             decoder,
             chain,
             encoder,
-            audio,
+            inputs,
+            outputs,
             start,
             end,
             threads_lowered: false,
@@ -780,11 +813,11 @@ impl Encode {
                     video_done = self.video_packet(Some(&packet), progress)?;
                 }
             } else if let Some(position) =
-                self.audio.iter().position(|audio| audio.stream == stream)
+                self.inputs.iter().position(|input| input.stream == stream)
             {
                 self.audio_packet(position, Some(&packet))?;
             }
-            if video_done && self.audio.iter().all(|audio| audio.done) {
+            if video_done && self.inputs.iter().all(|input| input.done) {
                 break;
             }
         }
@@ -796,9 +829,11 @@ impl Encode {
         let writer = &mut self.writer;
         self.encoder
             .encode(None, &mut |packet| writer.write(0, packet))?;
-        for position in 0..self.audio.len() {
+        for position in 0..self.inputs.len() {
             self.audio_packet(position, None)?;
-            let output = &mut self.audio[position];
+        }
+        for position in 0..self.outputs.len() {
+            let output = &mut self.outputs[position];
             let ready = output.mixer.take(true);
             let index = position + 1;
             let writer = &mut self.writer;
@@ -855,25 +890,26 @@ impl Encode {
     fn audio_packet(&mut self, position: usize, packet: Option<&AVPacket>) -> Result<()> {
         let start = self.start;
         let end = self.end;
-        let output = &mut self.audio[position];
-        if output.done && packet.is_some() {
+        let input = &mut self.inputs[position];
+        if input.done && packet.is_some() {
             return Ok(());
         }
         if let Some(packet) = packet
-            && seconds(packet.pts, output.time_base) >= end
+            && seconds(packet.pts, input.time_base) >= end
         {
-            output.done = true;
+            input.done = true;
             return Ok(());
         }
-        for frame in frames(&mut output.decoder, packet)? {
-            let first = ((seconds(frame.best_effort_timestamp, output.time_base) - start)
+        let output = &mut self.outputs[input.output];
+        for frame in frames(&mut input.decoder, packet)? {
+            let first = ((seconds(frame.best_effort_timestamp, input.time_base) - start)
                 * f64::from(MIX_RATE))
             .round() as i64;
-            let samples = interleaved(&frame, &mut output.resampler)?;
-            output.mixer.add(0, first, &samples, 1.0);
+            let samples = interleaved(&frame, &mut input.resampler)?;
+            output.mixer.add(input.slot, first, &samples, input.gain);
         }
         let ready = output.mixer.take(false);
-        let index = position + 1;
+        let index = input.output + 1;
         let writer = &mut self.writer;
         output
             .encoder
@@ -900,7 +936,7 @@ mod tests {
     #[test]
     fn the_plan_fits_the_target_with_its_margin() -> Result<()> {
         let clip = source(2560, 1440, 60.0, 60.0, 300);
-        let plan = plan(&clip, 20_000_000, CompressCodec::H264, false, 60.0)?;
+        let plan = plan(&clip, 20_000_000, CompressCodec::H264, false, None, 60.0)?;
         assert_eq!(plan.audio_tracks, 1);
         assert!(plan.estimated_bytes(60.0) <= 20_000_000, "{plan:?}");
         assert!(plan.estimated_bytes(60.0) >= 19_000_000, "{plan:?}");
@@ -910,13 +946,13 @@ mod tests {
     #[test]
     fn a_tight_target_lowers_resolution_then_frame_rate() -> Result<()> {
         let clip = source(2560, 1440, 60.0, 60.0, 300);
-        let generous = plan(&clip, 500_000_000, CompressCodec::H264, false, 60.0)?;
+        let generous = plan(&clip, 500_000_000, CompressCodec::H264, false, None, 60.0)?;
         assert_eq!((generous.height, generous.fps), (1440, 60));
-        let discord = plan(&clip, 20_000_000, CompressCodec::H264, false, 60.0)?;
+        let discord = plan(&clip, 20_000_000, CompressCodec::H264, false, None, 60.0)?;
         assert_eq!(discord.height, 720, "{discord:?}");
-        let long = plan(&clip, 20_000_000, CompressCodec::H264, false, 300.0)?;
+        let long = plan(&clip, 20_000_000, CompressCodec::H264, false, None, 300.0)?;
         assert!(long.fps == 30 && long.height <= 720, "{long:?}");
-        let tiny = plan(&clip, 20_000_000, CompressCodec::H264, false, 900.0)?;
+        let tiny = plan(&clip, 20_000_000, CompressCodec::H264, false, None, 900.0)?;
         assert_eq!((tiny.height, tiny.fps), (480, 30), "{tiny:?}");
         Ok(())
     }
@@ -924,8 +960,8 @@ mod tests {
     #[test]
     fn av1_keeps_more_pixels_for_the_same_size() -> Result<()> {
         let clip = source(2560, 1440, 60.0, 60.0, 300);
-        let h264 = plan(&clip, 50_000_000, CompressCodec::H264, false, 60.0)?;
-        let av1 = plan(&clip, 50_000_000, CompressCodec::Av1, false, 60.0)?;
+        let h264 = plan(&clip, 50_000_000, CompressCodec::H264, false, None, 60.0)?;
+        let av1 = plan(&clip, 50_000_000, CompressCodec::Av1, false, None, 60.0)?;
         assert!(
             av1.height * av1.fps >= h264.height * h264.fps,
             "{h264:?} {av1:?}"
@@ -936,8 +972,8 @@ mod tests {
     #[test]
     fn keeping_every_track_spends_audio_on_each() -> Result<()> {
         let clip = source(1920, 1080, 60.0, 60.0, 300);
-        let one = plan(&clip, 50_000_000, CompressCodec::H264, false, 60.0)?;
-        let all = plan(&clip, 50_000_000, CompressCodec::H264, true, 60.0)?;
+        let one = plan(&clip, 50_000_000, CompressCodec::H264, false, None, 60.0)?;
+        let all = plan(&clip, 50_000_000, CompressCodec::H264, true, None, 60.0)?;
         assert_eq!(all.audio_tracks, 3);
         assert!(all.video_kbps < one.video_kbps);
         Ok(())
@@ -947,7 +983,7 @@ mod tests {
     fn many_tracks_lower_the_audio_bitrate_before_refusing() -> Result<()> {
         let mut clip = source(1280, 720, 30.0, 19.0, 15);
         clip.audio_tracks = (0..26).map(|index| format!("Piste {index}")).collect();
-        let plan = plan(&clip, 8_000_000, CompressCodec::H264, true, 19.0)?;
+        let plan = plan(&clip, 8_000_000, CompressCodec::H264, true, None, 19.0)?;
         assert_eq!(plan.audio_tracks, 26);
         assert!(plan.audio_kbps < audio_kbps_for(budget_kbps(8_000_000, 19.0)));
         assert!(plan.estimated_bytes(19.0) <= 8_000_000, "{plan:?}");
@@ -957,7 +993,7 @@ mod tests {
     #[test]
     fn a_target_too_small_for_the_length_says_the_minimum() {
         let clip = source(1920, 1080, 60.0, 3_600.0, 3_000);
-        let error = plan(&clip, 20_000_000, CompressCodec::H264, false, 3_600.0);
+        let error = plan(&clip, 20_000_000, CompressCodec::H264, false, None, 3_600.0);
         assert!(
             matches!(error, Err(EngineError::TargetTooSmall { min_mb }) if min_mb > 20),
             "{error:?}"
@@ -967,10 +1003,10 @@ mod tests {
     #[test]
     fn a_source_already_under_the_target_is_copied() -> Result<()> {
         let clip = source(1280, 720, 30.0, 10.0, 5);
-        let whole = plan(&clip, 500_000_000, CompressCodec::H264, false, 10.0)?;
+        let whole = plan(&clip, 500_000_000, CompressCodec::H264, false, None, 10.0)?;
         assert_eq!(whole.copy_bytes, Some(5_000_000));
         assert_eq!(whole.estimated_bytes(10.0), 5_000_000);
-        let part = plan(&clip, 500_000_000, CompressCodec::H264, false, 5.0)?;
+        let part = plan(&clip, 500_000_000, CompressCodec::H264, false, None, 5.0)?;
         assert_eq!(part.copy_bytes, None);
         assert!(part.video_kbps <= 4_000, "{part:?}");
         Ok(())
@@ -991,6 +1027,7 @@ mod tests {
             target,
             CompressCodec::H264,
             false,
+            None,
             info.duration_secs,
         )?;
         assert!(plan.copy_bytes.is_some());
@@ -1000,6 +1037,7 @@ mod tests {
             target_bytes: target,
             codec: CompressCodec::H264,
             all_tracks: false,
+            audio: None,
             start_secs: 0.0,
             end_secs: None,
             plan,
@@ -1090,13 +1128,21 @@ mod tests {
         let info = probe_source(&input)?;
         assert_eq!(info.audio_tracks.len(), 2);
         let target = 200_000;
-        let plan = plan(&info, target, CompressCodec::Av1, false, info.duration_secs)?;
+        let plan = plan(
+            &info,
+            target,
+            CompressCodec::Av1,
+            false,
+            None,
+            info.duration_secs,
+        )?;
         let request = CompressRequest {
             output: compressed_name(&input, target),
             source: input.clone(),
             target_bytes: target,
             codec: CompressCodec::Av1,
             all_tracks: false,
+            audio: None,
             start_secs: 0.0,
             end_secs: None,
             plan,
@@ -1138,9 +1184,17 @@ mod tests {
             target_bytes: 500_000,
             codec: CompressCodec::Av1,
             all_tracks: true,
+            audio: None,
             start_secs: 0.0,
             end_secs: None,
-            plan: plan(&info, 500_000, CompressCodec::Av1, true, info.duration_secs)?,
+            plan: plan(
+                &info,
+                500_000,
+                CompressCodec::Av1,
+                true,
+                None,
+                info.duration_secs,
+            )?,
         };
         let result = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(true));
         assert!(

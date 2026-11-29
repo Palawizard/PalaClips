@@ -438,11 +438,17 @@ export interface CompressPlanView {
   duration_secs: number;
 }
 
+export interface CompressAudio {
+  tracks: number[];
+  gains: number[];
+}
+
 export interface CompressPlanInput {
   path: string;
   target_bytes: number;
   codec: CompressCodec;
   all_tracks: boolean;
+  audio: CompressAudio | null;
   start_secs: number;
   end_secs: number | null;
 }

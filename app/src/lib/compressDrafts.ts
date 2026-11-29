@@ -5,10 +5,15 @@ import {
   type CompressPlan,
   type CompressPlanView,
   type CompressSource,
+  clipMix,
   compressPlan,
   compressPreview,
   compressProbe,
+  getConfig,
+  getPlayer,
 } from "./ipc.ts";
+import { type CompressMix, compressMix, openingMix } from "./playerMix.ts";
+import { kindOfTitle } from "./tracks.ts";
 
 export type Preset = "discord" | "nitroBasic" | "nitro" | "other";
 
@@ -30,6 +35,7 @@ export interface Draft {
   endSecs: number | null;
   thumbnail: string | null;
   source: CompressSource | null;
+  mix: CompressMix | null;
   view: CompressPlanView | null;
   error: string | null;
   revision: number;
@@ -39,6 +45,7 @@ export interface DraftRequest {
   path: string;
   startSecs?: number;
   endSecs?: number | null;
+  mix?: CompressMix | null;
 }
 
 interface State {
@@ -89,6 +96,7 @@ export function planInput(draft: Draft, options: CompressOptions) {
     target_bytes: targetBytes(options),
     codec: options.codec,
     all_tracks: options.allTracks,
+    audio: (options.allTracks ? draft.mix?.all : draft.mix?.single) ?? null,
     start_secs: draft.startSecs,
     end_secs: draft.endSecs,
   };
@@ -107,29 +115,49 @@ function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }
 
+async function storedMix(path: string, titles: string[]): Promise<CompressMix | null> {
+  const [stored, player, config] = await Promise.all([
+    clipMix(path).catch(() => null),
+    getPlayer().catch(() => ({ mute_full_mix: true })),
+    getConfig().catch(() => null),
+  ]);
+  if (!stored) return null;
+  const kinds = titles.map((title) => kindOfTitle(title, config?.audio));
+  return compressMix(kinds, openingMix(titles.length, stored), player.mute_full_mix);
+}
+
 export function addDrafts(requests: DraftRequest[]) {
   const added = requests.map((request) => ({
-    key: nextKey++,
-    path: request.path,
-    name: fileName(request.path),
-    startSecs: request.startSecs ?? 0,
-    endSecs: request.endSecs ?? null,
-    thumbnail: null,
-    source: null,
-    view: null,
-    error: null,
-    revision: 0,
+    request,
+    draft: {
+      key: nextKey++,
+      path: request.path,
+      name: fileName(request.path),
+      startSecs: request.startSecs ?? 0,
+      endSecs: request.endSecs ?? null,
+      thumbnail: null,
+      source: null,
+      mix: null,
+      view: null,
+      error: null,
+      revision: 0,
+    },
   }));
-  publish({ ...state, drafts: [...state.drafts, ...added] });
-  for (const draft of added) {
-    compressProbe(draft.path).then(
-      ({ source, thumbnail }) => {
-        if (thumbnail) thumbnails.set(draft.path, thumbnail);
-        patchDraft(draft.key, { source, thumbnail });
-        replan({ ...draft, source });
-      },
-      (failure) => patchDraft(draft.key, { error: errorText(failure) }),
-    );
+  publish({ ...state, drafts: [...state.drafts, ...added.map(({ draft }) => draft)] });
+  for (const { request, draft } of added) {
+    compressProbe(draft.path)
+      .then(async ({ source, thumbnail }) => {
+        const mix = request.mix !== undefined ? request.mix : await storedMix(draft.path, source.audio_tracks);
+        return { source, thumbnail, mix };
+      })
+      .then(
+        ({ source, thumbnail, mix }) => {
+          if (thumbnail) thumbnails.set(draft.path, thumbnail);
+          patchDraft(draft.key, { source, thumbnail, mix });
+          replan({ ...draft, source, mix });
+        },
+        (failure) => patchDraft(draft.key, { error: errorText(failure) }),
+      );
   }
 }
 

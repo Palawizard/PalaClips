@@ -6,7 +6,8 @@ use anyhow::Result;
 use clap::{Args, ValueEnum};
 use palaclips_engine::encode::video_encoders;
 use palaclips_engine::library::{
-    CompressCodec, CompressRequest, compress, compressed_name, plan_compression, probe_source,
+    AudioSelection, CompressCodec, CompressRequest, compress, compressed_name, plan_compression,
+    probe_source,
 };
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -29,6 +30,18 @@ pub struct CompressArgs {
     pub codec: CodecArg,
     #[arg(long, help = "Garder toutes les pistes audio (sinon la piste 1 seule)")]
     pub all_tracks: bool,
+    #[arg(
+        long,
+        value_delimiter = ',',
+        help = "Pistes audio gardées, à partir de 0 (ex. 1,3) ; mixées en une seule sans --all-tracks"
+    )]
+    pub tracks: Option<Vec<usize>>,
+    #[arg(
+        long,
+        value_delimiter = ',',
+        help = "Volume de chaque piste de --tracks, de 0 à 1 (ex. 1,0.5)"
+    )]
+    pub gains: Vec<f32>,
     #[arg(long, default_value_t = 0.0, help = "Début en secondes")]
     pub start: f64,
     #[arg(long, help = "Fin en secondes ; absente = fin du fichier")]
@@ -54,7 +67,18 @@ pub fn run(args: &CompressArgs) -> Result<()> {
         CodecArg::H264 => CompressCodec::H264,
         CodecArg::Av1 => CompressCodec::Av1,
     };
-    let plan = plan_compression(&source, target, codec, args.all_tracks, duration)?;
+    let audio = args.tracks.clone().map(|tracks| AudioSelection {
+        tracks,
+        gains: args.gains.clone(),
+    });
+    let plan = plan_compression(
+        &source,
+        target,
+        codec,
+        args.all_tracks,
+        audio.as_ref(),
+        duration,
+    )?;
     println!(
         "source : {}×{} à {:.2} i/s, {:.1} s, {} piste(s) audio, {:.1} Mo, HDR {}",
         source.width,
@@ -89,6 +113,7 @@ pub fn run(args: &CompressArgs) -> Result<()> {
         target_bytes: target,
         codec,
         all_tracks: args.all_tracks,
+        audio,
         start_secs: args.start,
         end_secs: args.end,
         plan,
