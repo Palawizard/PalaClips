@@ -4,6 +4,8 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+  schedule:
+    - cron: "17 4 * * 1,4"
 
 jobs:
   checks:
@@ -17,6 +19,8 @@ jobs:
         run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name != 'pull_request' }}
 
       - name: FFmpeg LGPL (DLL + en-têtes)
         shell: pwsh
@@ -39,6 +43,8 @@ jobs:
         run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name != 'pull_request' }}
 
       - name: FFmpeg LGPL (DLL + en-têtes)
         shell: pwsh
