@@ -237,4 +237,18 @@ mod file_tests {
         std::fs::remove_dir_all(&dir).ok();
         Ok(())
     }
+
+    #[test]
+    fn a_compressed_clip_with_every_track_muted_has_no_audio() -> Result<()> {
+        let dir = scratch("silent")?;
+        let none = AudioSelection {
+            tracks: Vec::new(),
+            gains: Vec::new(),
+        };
+        let out = compressed(&dir, "silent.mp4", 200_000, false, none)?;
+        assert!(out.audio_tracks.is_empty(), "{:?}", out.audio_tracks);
+        assert!(out.duration_secs > 2.5, "{}", out.duration_secs);
+        std::fs::remove_dir_all(&dir).ok();
+        Ok(())
+    }
 }
