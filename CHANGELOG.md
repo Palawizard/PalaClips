@@ -5,6 +5,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+### Corrigé
+- Compression : le clip compressé suit les pistes coupées, isolées ou réglées dans le lecteur.
+  Avec la piste unique, les pistes entendues sont mixées avec leur volume, au lieu de garder le
+  Mix complet qui contenait encore les pistes coupées ; avec "Garder toutes les pistes", seules
+  les pistes non coupées restent. Un clip dont on n'a touché aucune piste garde la piste 1 seule
+  (CMP-04, GAL-04).
+- "Afficher dans l'explorateur" (galerie, lecteur, fin d'export, fin de compression) ouvrait
+  Documents quand le chemin du clip contenait une espace ; le clip est maintenant sélectionné
+  dans son dossier.
+
 ## [1.4.1] - 2026-10-28
 
 ### Corrigé
