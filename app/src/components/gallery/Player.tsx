@@ -19,7 +19,7 @@ import {
   setClipFavorite,
 } from "../../lib/ipc.ts";
 import { PlayerAudio, type TrackMix } from "../../lib/playerAudio.ts";
-import { FULL_MIX, audibleTracks, changeTrack, heardMix, openingMix } from "../../lib/playerMix.ts";
+import { FULL_MIX, audibleTracks, changeTrack, compressMix, heardMix, openingMix } from "../../lib/playerMix.ts";
 import { ScrubSession } from "../../lib/scrubSession.ts";
 import { type TrackLabels, kindOfTitle, trackColor } from "../../lib/tracks.ts";
 import type { DraftRequest } from "../../lib/compressDrafts.ts";
@@ -411,7 +411,10 @@ export function Player({
         audible={audibleTracks(mixState.tracks)}
         volumes={mixState.tracks.map((track) => track.volume)}
         range={range}
-        onCompress={onCompress}
+        onCompress={(requests) => {
+          const chosen = compressMix(kinds, mixState, muteFullMix);
+          onCompress(requests.map((request) => ({ ...request, mix: chosen })));
+        }}
       />
     </div>
   );

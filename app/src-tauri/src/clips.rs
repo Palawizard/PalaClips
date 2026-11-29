@@ -422,11 +422,18 @@ fn unique_path(wanted: &Path) -> PathBuf {
     path
 }
 
-pub(crate) fn reveal(path: &Path) -> Result<(), Localized> {
-    let mut select = std::ffi::OsString::from("/select,");
+fn select_argument(path: &Path) -> std::ffi::OsString {
+    let mut select = std::ffi::OsString::from("/select,\"");
     select.push(path.as_os_str());
+    select.push("\"");
+    select
+}
+
+pub(crate) fn reveal(path: &Path) -> Result<(), Localized> {
+    use std::os::windows::process::CommandExt;
+    // Command::arg quotes the whole "/select,..." when the path has spaces, and Explorer then ignores it: https://github.com/rust-lang/rust/issues/29494
     std::process::Command::new("explorer")
-        .arg(select)
+        .raw_arg(select_argument(path))
         .spawn()
         .map(|_| ())
         .map_err(|error| Localized::new("explorer_failed").with("detail", error.to_string()))
@@ -563,6 +570,17 @@ fn percent_decode(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reveal_quotes_only_the_path_after_select() {
+        let path = Path::new(r"D:\My Videos\Vidéos\PalaClips\Rocket League\clip.mp4");
+        assert_eq!(
+            select_argument(path),
+            std::ffi::OsString::from(
+                r#"/select,"D:\My Videos\Vidéos\PalaClips\Rocket League\clip.mp4""#
+            )
+        );
+    }
 
     #[test]
     fn a_stored_track_volume_stays_between_silence_and_full() {
