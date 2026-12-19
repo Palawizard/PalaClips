@@ -114,15 +114,27 @@ impl Session {
         })
     }
 
+    fn landed(&mut self) -> Result<(Option<f64>, f64)> {
+        self.expect(|event| match event {
+            Event::Shown { at_secs } => Some(Some(at_secs)),
+            Event::Unreadable { .. } => Some(None),
+            _ => None,
+        })
+    }
+
     fn measure_seeks(&mut self, count: u32, duration: f64) -> Result<Value> {
         ensure!(duration > 0.0, "durée du clip inconnue");
         let mut times = Vec::new();
         let mut worst_gap = 0.0f64;
+        let mut unreadable = 0;
         for index in 1..=count {
             let target = (f64::from(index) * SEEK_STRIDE).fract() * duration;
             self.player.seek(target);
-            let (at, took) = self.shown()?;
-            worst_gap = worst_gap.max((target - at).abs());
+            let (at, took) = self.landed()?;
+            match at {
+                Some(at) => worst_gap = worst_gap.max((target - at).abs()),
+                None => unreadable += 1,
+            }
             times.push(took);
         }
         times.sort_by(f64::total_cmp);
@@ -133,6 +145,7 @@ impl Session {
             "p95_ms": rounded(rank(0.95)),
             "max_ms": rounded(rank(1.0)),
             "worst_gap_ms": rounded(worst_gap * 1_000.0),
+            "unreadable": unreadable,
         }))
     }
 
@@ -141,8 +154,14 @@ impl Session {
         let started = Instant::now();
         self.player.play();
         let mut ended = false;
+        let mut moved = (from, started);
         while !ended && seconds.is_none_or(|most| started.elapsed().as_secs_f64() < most) {
             ended = matches!(self.next_event(TICK)?, Some(Event::Ended));
+            let position = self.player.position_secs();
+            if position != moved.0 {
+                moved = (position, Instant::now());
+            }
+            ensure!(moved.1.elapsed() < PATIENCE, "la lecture n'avance plus");
         }
         let played = self.player.position_secs() - from;
         let elapsed = started.elapsed().as_secs_f64();
@@ -208,7 +227,7 @@ fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
         .transpose()?;
     if seeks.is_some() {
         session.player.seek(args.start);
-        session.shown()?;
+        session.landed()?;
     }
     let playback = session.play(args.seconds)?;
     let memory = &session.private_mb;
@@ -227,6 +246,7 @@ fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
         },
         "audible": session.audible,
         "sound_losses": session.sound_losses,
+        "outputs_opened": stats.outputs_opened,
         "seeks": seeks,
         "playback": playback,
         "private_mb": {
