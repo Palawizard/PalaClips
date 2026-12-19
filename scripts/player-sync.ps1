@@ -25,7 +25,7 @@ function Measure-Offset([string]$File) {
     $result
 }
 
-function Measure-Playback([string]$Name, [string]$Target, [scriptblock]$Play) {
+function Measure-Playback([string]$Name, [string]$Target, [scriptblock]$Play, [switch]$CheckSound) {
     $means = foreach ($pass in 1..$Passes) {
         $file = Join-Path $work "capture.mp4"
         $log = Join-Path $work "capture.log"
@@ -33,8 +33,14 @@ function Measure-Playback([string]$Name, [string]$Target, [scriptblock]$Play) {
         $capture = Start-Process $cli -ArgumentList $options -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
         $null = $capture.Handle
         Start-Sleep -Seconds 3
-        & $Play | Out-Null
+        $output = & $Play
+        $played = $LASTEXITCODE
         $capture.WaitForExit()
+        if ($played -ne 0) { throw "$Name : lecture en échec" }
+        if ($CheckSound) {
+            $report = $output | ConvertFrom-Json
+            if (-not $report.audible -or $report.sound_losses -gt 0) { throw "$Name : son perdu pendant la lecture" }
+        }
         if ($capture.ExitCode -ne 0) { throw "capture en échec : $(Get-Content "$log.err" -Tail 3)" }
         $result = Measure-Offset $file
         if ($result.pairs -lt $Seconds / 2) { throw "$Name : $($result.pairs) paires seulement ($($result.flashes) flashs, $($result.beeps) bips)" }
@@ -55,14 +61,15 @@ Write-Journal ("clip de test : {0:+0.0;-0.0} ms (positif = son en retard)" -f (M
 
 $probe = & $cli probe-loopback | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw "retard du loopback non mesuré" }
-$delay = $probe.after_output_clock_ms.mean
-Write-Journal ("loopback : {0:+0.0;-0.0} ms après l'horloge de la sortie ({1} signaux)" -f $delay, $probe.signals)
+$after = $probe.after_output_clock_ms
+$delay = $after.mean
+Write-Journal ("loopback : {0:+0.0;-0.0} ms après l'horloge de la sortie ({1} signaux, de {2:0.0} à {3:0.0} ms)" -f $delay, $probe.signals, $after.min, $after.max)
 
 function Write-Offset([string]$Name, [double]$Mean) {
     Write-Journal ("{0} : {1:+0.0;-0.0} ms d'après le loopback, {2:+0.0;-0.0} ms d'après l'horloge de la sortie" -f $Name, $Mean, ($Mean - $delay))
 }
 
-$native = Measure-Playback "lecteur natif" "primary" { & $cli play $clip --gains "0,1" --seconds $Seconds --fullscreen }
+$native = Measure-Playback "lecteur natif" "primary" { & $cli play $clip --gains "0,1" --seconds $Seconds --fullscreen } -CheckSound
 Write-Offset "lecteur natif" $native
 if ($NativeOnly) { return }
 
