@@ -89,16 +89,14 @@ impl Track {
                     tracing::warn!(%error, track, at_secs, "son illisible, remplacé par du silence");
                 }
             }
-            None if self.unreadable > 0 => {
-                tracing::warn!(
-                    track,
-                    at_secs,
-                    packets = self.unreadable,
-                    "son de nouveau lisible"
-                );
-                self.unreadable = 0;
-            }
-            None => {}
+            None => self.forget_unreadable(index),
+        }
+    }
+
+    fn forget_unreadable(&mut self, index: usize) {
+        let packets = std::mem::take(&mut self.unreadable);
+        if packets > 0 {
+            tracing::warn!(track = index + 1, packets, "fin du son illisible");
         }
     }
 }
@@ -180,11 +178,12 @@ impl Reader {
             )
             .map_err(ffmpeg_error)?;
         self.ready.clear();
-        for track in &mut self.tracks {
+        for (index, track) in self.tracks.iter_mut().enumerate() {
             if let Some(decoder) = &mut track.decoder {
                 decoder.flush_buffers();
             }
             track.resampler = None;
+            track.forget_unreadable(index);
         }
         Ok(())
     }
@@ -243,7 +242,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::library::write_source;
+    use crate::library::{Source, write_source};
     use crate::player::voices::{RATE, Voices};
 
     fn clip(name: &str, length: i32) -> PathBuf {
@@ -324,6 +323,38 @@ mod tests {
     }
 
     #[test]
+    fn the_sound_after_a_seek_is_at_its_place_in_time() -> Result<()> {
+        let file = clip("sound-place", 1);
+        Source {
+            level: |secs| if secs < 2.6 { 0.0 } else { 0.2 },
+            ..Source::lasting(5)
+        }
+        .write(&file);
+        let mut reader = Reader::open(&file)?;
+        reader.seek(2.5)?;
+        let mut voices = Voices::new(&[1.0, 0.0]);
+        voices.seek((2.5 * f64::from(RATE)) as i64);
+        loop {
+            match reader.read()? {
+                Item::Sound {
+                    track,
+                    first,
+                    samples,
+                } => voices.push(track, first, &samples),
+                Item::Image(_) => {}
+                Item::End { .. } => break,
+            }
+        }
+        drop(reader);
+        remove(&file);
+        let mut out = vec![0.0; 2 * RATE as usize / 2];
+        assert_eq!(voices.read(&mut out), RATE as usize / 2);
+        let start = out.iter().position(|sample| *sample > 0.1).expect("sound") / 2;
+        assert!(start.abs_diff(RATE as usize / 10) < 1_024, "{start}");
+        Ok(())
+    }
+
+    #[test]
     fn a_missing_file_is_an_error() {
         assert!(Reader::open(Path::new("Z:/absent/clip.mp4")).is_err());
     }
@@ -392,6 +423,9 @@ mod tests {
             }
         }
         assert_eq!(unreadable, [1, 0]);
+        assert_eq!(reader.tracks[0].unreadable, 0);
+        reader.tracks[0].unreadable = 3;
+        reader.seek(0.0)?;
         assert_eq!(reader.tracks[0].unreadable, 0);
         drop(reader);
         remove(&file);
