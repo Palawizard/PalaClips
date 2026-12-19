@@ -13,8 +13,12 @@ $cli = Join-Path $root "target\release\palaclips-cli.exe"
 $work = Join-Path $root "target\player-sync"
 $journals = Join-Path $root "target\journals"
 New-Item -ItemType Directory -Force $work, $journals | Out-Null
+cargo build --release -q -p palaclips-cli
+if ($LASTEXITCODE -ne 0) { throw "compilation échouée" }
 $journal = Join-Path $journals ("player-sync-" + (Get-Date -Format "yyyy-MM-dd_HH-mm") + ".txt")
 $clip = Join-Path $work "Synchro_flash.mp4"
+$mostEarlyMs = 45
+$mostLateMs = 125
 $length = $Seconds + 10
 
 function Write-Journal([string]$Line) { $Line | Tee-Object -FilePath $journal -Append | Write-Host }
@@ -40,6 +44,7 @@ function Measure-Playback([string]$Name, [string]$Target, [scriptblock]$Play, [s
         if ($CheckSound) {
             $report = $output | ConvertFrom-Json
             if (-not $report.audible -or $report.sound_losses -gt 0) { throw "$Name : son perdu pendant la lecture" }
+            if ($report.outputs_opened -ne 1) { throw "$Name : la sortie audio a changé pendant la lecture" }
         }
         if ($capture.ExitCode -ne 0) { throw "capture en échec : $(Get-Content "$log.err" -Tail 3)" }
         $result = Measure-Offset $file
@@ -71,6 +76,9 @@ function Write-Offset([string]$Name, [double]$Mean) {
 
 $native = Measure-Playback "lecteur natif" "primary" { & $cli play $clip --gains "0,1" --seconds $Seconds --fullscreen } -CheckSound
 Write-Offset "lecteur natif" $native
+foreach ($offset in $native, ($native - $delay)) {
+    if ($offset -lt -$mostEarlyMs -or $offset -gt $mostLateMs) { throw "lecteur natif hors limites : son de -$mostEarlyMs à +$mostLateMs ms accepté" }
+}
 if ($NativeOnly) { return }
 
 try {
