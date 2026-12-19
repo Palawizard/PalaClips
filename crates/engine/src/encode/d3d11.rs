@@ -43,7 +43,7 @@ pub fn create_device() -> Result<ID3D11Device> {
     device_with(D3D11_CREATE_DEVICE_FLAG(0))
 }
 
-// The driver threads this turns off were measured at 20 MB and bring nothing to playback.
+// The driver threads this turns off take memory and bring nothing to playback.
 pub fn create_playback_device() -> Result<ID3D11Device> {
     device_with(D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS)
 }
