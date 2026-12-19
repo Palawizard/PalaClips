@@ -103,3 +103,46 @@ fn client_size(window: HWND) -> Result<Size> {
         area.bottom.max(1) as u32,
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
+        WINDOW_EX_STYLE, WS_POPUP,
+    };
+    use windows::core::w;
+
+    use super::*;
+    use crate::encode::warp_device;
+
+    #[test]
+    fn the_drawing_area_follows_the_window_even_once_minimised() {
+        // SAFETY: a window that is never shown, of a class registered by the system.
+        let window = unsafe {
+            let (class, none) = (w!("STATIC"), WINDOW_EX_STYLE(0));
+            CreateWindowExW(
+                none, class, None, WS_POPUP, 0, 0, 320, 200, None, None, None, None,
+            )
+        }
+        .expect("window");
+        let mut screen = WindowScreen::new(&warp_device(), window).expect("screen");
+        for (width, height) in [(320, 200), (640, 360), (0, 0), (100, 300)] {
+            // SAFETY: the window belongs to this thread and is still open.
+            unsafe {
+                let flags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
+                SetWindowPos(window, None, 0, 0, width, height, flags)
+            }
+            .expect("resize");
+            for _ in 0..3 {
+                let target = screen.target().expect("target");
+                let wanted = Size::new(width.max(1) as u32, height.max(1) as u32);
+                assert_eq!(Size::of(&target), wanted);
+                drop(target);
+                screen.present().expect("present");
+            }
+        }
+        drop(screen);
+        // SAFETY: the window belongs to this thread and nothing draws in it any more.
+        unsafe { DestroyWindow(window) }.expect("destroy");
+    }
+}

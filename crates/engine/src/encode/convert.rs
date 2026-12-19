@@ -59,8 +59,8 @@ pub fn fit_rect(input: Size, output: Size) -> RECT {
         output.width as f64 / input.width.max(1) as f64,
         output.height as f64 / input.height.max(1) as f64,
     );
-    let width = (input.width as f64 * scale).round() as i32;
-    let height = (input.height as f64 * scale).round() as i32;
+    let width = (input.width as f64 * scale).round().max(1.0) as i32;
+    let height = (input.height as f64 * scale).round().max(1.0) as i32;
     let left = (output.width as i32 - width) / 2;
     let top = (output.height as i32 - height) / 2;
     RECT {
@@ -348,5 +348,9 @@ mod tests {
             (same.left, same.top, same.right, same.bottom),
             (0, 0, 1920, 1080)
         );
+        for shape in [Size::new(3440, 1440), Size::new(400, 1000)] {
+            let dot = fit_rect(shape, Size::new(1, 1));
+            assert_eq!((dot.left, dot.top, dot.right, dot.bottom), (0, 0, 1, 1));
+        }
     }
 }

@@ -247,6 +247,16 @@ mod tests {
     }
 
     #[test]
+    fn a_wide_image_is_still_drawn_in_a_minimised_window() {
+        let device = warp_device();
+        let target = render_texture(&device, Size::new(1, 1), DXGI_FORMAT_B8G8R8A8_UNORM);
+        let mut painter = Painter::new(&device).expect("painter");
+        painter
+            .paint(&red_image(256, 64), &target.expect("target"))
+            .expect("paint");
+    }
+
+    #[test]
     fn the_range_of_the_colours_and_the_size_of_the_window_may_change() {
         let device = warp_device();
         let mut painter = Painter::new(&device).expect("painter");
@@ -346,5 +356,9 @@ mod tests {
                 );
             }
         }
+        let dot = render_texture(&device, Size::new(1, 1), DXGI_FORMAT_B8G8R8A8_UNORM);
+        let mut wide = decoded_on_the_card(&texture, 1, false);
+        wide.set_height(16);
+        painter.paint(&wide, &dot.expect("dot")).expect("paint");
     }
 }
