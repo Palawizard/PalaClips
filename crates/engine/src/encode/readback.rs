@@ -283,7 +283,7 @@ pub(crate) fn scaler(
 
 pub(crate) fn set_bt709_ranges(scaler: &mut SwsContext, full_input: bool, full_output: bool) {
     // SAFETY: the context is valid; sws_getCoefficients returns a static table.
-    unsafe {
+    let status = unsafe {
         let bt709 = ffi::sws_getCoefficients(ffi::SWS_CS_ITU709 as i32);
         ffi::sws_setColorspaceDetails(
             scaler.as_mut_ptr(),
@@ -294,7 +294,10 @@ pub(crate) fn set_bt709_ranges(scaler: &mut SwsContext, full_input: bool, full_o
             0,
             1 << 16,
             1 << 16,
-        );
+        )
+    };
+    if status < 0 {
+        tracing::warn!(status, "couleurs BT.709 refusées par la conversion d'image");
     }
 }
 
