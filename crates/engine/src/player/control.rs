@@ -88,7 +88,7 @@ impl Player {
 
     pub fn play(&self) {
         self.shared.update(|state| {
-            if state.ended {
+            if state.ended || state.clock.position(Hns::now()) >= state.duration {
                 state.seek(0.0);
             }
             state.playing = !state.failed;

@@ -185,7 +185,7 @@ impl Drop for Bench {
 fn a_clip_opens_paused_on_its_image_then_plays_to_its_end_at_normal_speed() {
     let bench = Bench::new("player-end", 1.0);
     bench.opened();
-    assert!((bench.shown() - 1.0).abs() < 0.04);
+    assert!((bench.shown() - 1.0).abs() < 0.005);
     assert_eq!(bench.player().position_secs(), 1.0);
     let started = Instant::now();
     bench.player().play();
@@ -210,9 +210,71 @@ fn seeking_shows_the_image_of_the_position_and_keeps_playing() {
     bench.shown();
     bench.player().play();
     bench.player().seek(1.5);
-    assert!((bench.shown() - 1.5).abs() < 0.04);
+    assert!((bench.shown() - 1.5).abs() < 0.005);
     assert!(bench.player().playing());
     assert!(matches!(bench.event(), Event::Ended));
+    bench.player().seek(1.02);
+    assert!((bench.shown() - 1.0).abs() < 0.005);
+    bench.player().play();
+    assert!(matches!(bench.event(), Event::Ended));
+}
+
+#[test]
+fn playing_from_the_very_end_starts_the_clip_again() {
+    let bench = Bench::new("player-again", 0.0);
+    bench.opened();
+    bench.shown();
+    bench.player().seek(50.0);
+    assert!(bench.shown() > 1.9);
+    bench.player().play();
+    assert!(bench.shown() < 0.005);
+}
+
+#[test]
+fn a_pause_holds_the_position_until_playback_resumes() {
+    let bench = Bench::new("player-pause", 0.0);
+    bench.opened();
+    bench.shown();
+    bench.player().play();
+    let started = Instant::now();
+    while bench.player().position_secs() < 0.2 {
+        assert!(started.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    bench.player().pause();
+    while bench.player().shared.lock().clock.running {
+        assert!(started.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let paused = bench.player().position_secs();
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(bench.player().position_secs(), paused);
+    assert!(bench.events.try_recv().is_err());
+    bench.player().play();
+    assert!(matches!(bench.event(), Event::Ended));
+}
+
+#[test]
+fn a_redraw_paints_the_same_image_again() {
+    let bench = Bench::new("player-redraw", 1.0);
+    bench.opened();
+    bench.shown();
+    let before = bench.player().stats().shown;
+    bench.player().redraw();
+    let started = Instant::now();
+    while bench.player().stats().shown == before {
+        assert!(started.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(bench.player().position_secs(), 1.0);
+}
+
+#[test]
+fn the_player_keeps_the_gains_it_is_given() {
+    let bench = Bench::new("player-gains", 0.0);
+    bench.opened();
+    bench.player().set_gains(&[0.25, 3.0]);
+    assert_eq!(bench.player().shared.lock().gains, [0.25, 1.0]);
 }
 
 #[test]
@@ -240,7 +302,7 @@ fn only_the_last_of_many_seeks_counts() {
         }
         bench.player().seek(0.7);
         let mut at = bench.shown();
-        while (at - 0.7).abs() > 0.04 {
+        while (at - 0.7).abs() > 0.005 {
             at = bench.shown();
         }
         let position = bench.player().position_secs();
@@ -298,7 +360,7 @@ fn a_seek_among_unreadable_images_keeps_the_player_usable() {
     }
     assert_eq!(bench.player().stats().shown, 1);
     bench.player().seek(0.5);
-    assert!((bench.shown() - 0.5).abs() < 0.04);
+    assert!((bench.shown() - 0.5).abs() < 0.005);
 }
 
 #[test]
