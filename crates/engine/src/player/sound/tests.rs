@@ -135,6 +135,11 @@ fn stall(booth: &mut Booth<'_>) {
     steps(booth, 1);
 }
 
+fn next_try(booth: &Booth<'_>) -> Duration {
+    let at = booth.retry_at.expect("another try");
+    at.saturating_duration_since(Instant::now())
+}
+
 #[test]
 fn a_pause_neither_repeats_nor_loses_any_sound() {
     let (shared, _events) = playing(&[(1.0, numbered())]);
@@ -268,10 +273,16 @@ fn outputs_that_take_no_more_sound_end_in_silence() {
     let before = shared.lock().clock.limit;
     steps(&mut booth, 3);
     assert!(shared.lock().clock.limit > before);
-    assert!(booth.retry_at.is_none());
+    assert!(next_try(&booth) > RETRY_PERIOD);
+    booth.retry_at = Some(Instant::now());
+    steps(&mut booth, 1);
+    stall(&mut booth);
+    assert_eq!(log.borrow().opened, 3);
+    assert!(booth.silent);
+    assert!(next_try(&booth) > RETRY_PERIOD);
     log.borrow_mut().changed = true;
     steps(&mut booth, 2);
-    assert_eq!(log.borrow().opened, 3);
+    assert_eq!(log.borrow().opened, 4);
     assert!(events.try_recv().is_err());
     log.borrow_mut().stuck = false;
     booth.deck.output.reset().expect("reset");
@@ -292,7 +303,7 @@ fn an_output_lost_then_stuck_once_is_tried_again_later() {
     log.borrow_mut().stuck = true;
     stall(&mut booth);
     assert!(matches!(events.try_recv(), Ok(Event::Audible(false))));
-    assert!(booth.retry_at.is_some());
+    assert!(next_try(&booth) <= RETRY_PERIOD);
 }
 
 #[test]
@@ -418,7 +429,7 @@ fn another_output_gets_its_own_second_chance() {
     log.borrow_mut().stuck = true;
     stall(&mut booth);
     stall(&mut booth);
-    assert!(booth.retry_at.is_none());
+    assert!(next_try(&booth) > RETRY_PERIOD);
     log.borrow_mut().changed = true;
     steps(&mut booth, 1);
     stall(&mut booth);
@@ -427,7 +438,7 @@ fn another_output_gets_its_own_second_chance() {
 }
 
 #[test]
-fn a_loss_long_after_another_opens_an_output_at_once() {
+fn an_output_lost_after_a_while_is_replaced_at_once() {
     let (shared, _events) = playing(&[(1.0, numbered())]);
     let log = Rc::new(RefCell::new(Log::default()));
     let mut outputs = Tapes(log.clone());
@@ -435,11 +446,14 @@ fn a_loss_long_after_another_opens_an_output_at_once() {
     steps(&mut booth, 1 + 3);
     log.borrow_mut().unplugged = true;
     steps(&mut booth, 1);
-    let loss = booth.last_loss.as_mut().expect("loss");
-    loss.at = loss.at.checked_sub(REOPEN_PAUSE * 2).expect("time");
+    let long_ago = booth.opened_at.checked_sub(REOPEN_PAUSE * 2);
+    booth.opened_at = long_ago.expect("time");
     steps(&mut booth, 1);
     assert_eq!(log.borrow().opened, 3);
     assert!(!booth.silent);
+    steps(&mut booth, 1);
+    assert_eq!(log.borrow().opened, 3);
+    assert!(booth.silent);
 }
 
 #[test]
@@ -467,5 +481,5 @@ fn an_output_stuck_once_then_lost_is_tried_again_later() {
     log.borrow_mut().unplugged = true;
     steps(&mut booth, 1);
     assert!(booth.silent);
-    assert!(booth.retry_at.is_some());
+    assert!(next_try(&booth) <= RETRY_PERIOD);
 }

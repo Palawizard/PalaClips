@@ -10,6 +10,7 @@ const START_FRAMES: usize = RATE as usize / 10;
 const END_TOLERANCE_SECS: f64 = 0.005;
 const REOPEN_PAUSE: Duration = Duration::from_secs(5);
 const RETRY_PERIOD: Duration = Duration::from_secs(3);
+const STUCK_RETRY_PERIOD: Duration = Duration::from_secs(60);
 const STALLED: Duration = Duration::from_secs(1);
 
 pub(super) trait Outputs {
@@ -183,10 +184,10 @@ fn wait_for_step(shared: &Shared, deck: &Deck) -> Step {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Loss {
-    at: Instant,
-    stuck: bool,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Loss {
+    Gone,
+    Stuck,
 }
 
 struct Booth<'a> {
@@ -195,6 +196,7 @@ struct Booth<'a> {
     deck: Deck,
     silent: bool,
     audible: bool,
+    opened_at: Instant,
     last_loss: Option<Loss>,
     retry_at: Option<Instant>,
 }
@@ -207,6 +209,7 @@ impl<'a> Booth<'a> {
             deck: Deck::new(Box::new(Silence::default()), 0, 0),
             silent: true,
             audible: true,
+            opened_at: Instant::now(),
             last_loss: None,
             retry_at: None,
         };
@@ -227,7 +230,7 @@ impl<'a> Booth<'a> {
             Step::Play => self.deck.play(self.shared),
         };
         if let Err(error) = done {
-            tracing::warn!(%error, "sortie audio perdue pendant la lecture");
+            self.note(&error, "sortie audio perdue pendant la lecture");
             self.replace_lost_output();
         } else if !self.silent && self.shared.lock().clock.running {
             self.announce(true);
@@ -244,14 +247,20 @@ impl<'a> Booth<'a> {
     }
 
     fn replace_lost_output(&mut self) {
-        let loss = Loss {
-            at: Instant::now(),
-            stuck: self.deck.stuck,
+        let loss = if self.deck.stuck {
+            Loss::Stuck
+        } else {
+            Loss::Gone
         };
         match self.last_loss.replace(loss) {
-            Some(last) if last.at.elapsed() <= REOPEN_PAUSE => {
-                // A stuck output opens fine, and trying it again would freeze the image each time.
-                self.continue_in_silence(!(last.stuck && loss.stuck));
+            Some(last) if self.opened_at.elapsed() <= REOPEN_PAUSE => {
+                // A stuck output opens fine, and each new try freezes the image for a second.
+                let stuck_again = last == Loss::Stuck && loss == Loss::Stuck;
+                self.continue_in_silence(if stuck_again {
+                    STUCK_RETRY_PERIOD
+                } else {
+                    RETRY_PERIOD
+                });
             }
             _ => {
                 self.outputs.changed();
@@ -265,26 +274,36 @@ impl<'a> Booth<'a> {
             Ok(output) => {
                 self.retry_at = None;
                 self.silent = false;
+                self.opened_at = Instant::now();
                 self.install(output);
             }
             Err(error) => {
-                tracing::warn!(%error, "aucune sortie audio, lecture sans son");
-                self.continue_in_silence(true);
+                self.note(&error, "aucune sortie audio");
+                self.continue_in_silence(RETRY_PERIOD);
             }
         }
     }
 
-    fn continue_in_silence(&mut self, retry: bool) {
-        self.retry_at = retry.then(|| Instant::now() + RETRY_PERIOD);
+    fn continue_in_silence(&mut self, pause: Duration) {
+        self.retry_at = Some(Instant::now() + pause);
         if !std::mem::replace(&mut self.silent, true) {
             self.install(Box::new(Silence::default()));
         }
         self.announce(false);
     }
 
+    fn note(&self, error: &EngineError, what: &str) {
+        if self.audible {
+            tracing::warn!(%error, "{what}");
+        } else {
+            tracing::debug!(%error, "{what}");
+        }
+    }
+
     fn announce(&mut self, audible: bool) {
         if audible != self.audible && !self.shared.lock().over() {
             self.audible = audible;
+            tracing::info!(audible, "son de la lecture");
             self.shared.emit(Event::Audible(audible));
         }
     }
