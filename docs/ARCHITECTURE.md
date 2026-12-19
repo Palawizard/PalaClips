@@ -240,7 +240,7 @@ tenu pendant un appel système bloquant.
 | Enregistreur | paquets | MP4 hybride | écriture continue |
 | Sources | sondes Windows | listes + crêtes | actif seulement si l'UI est ouverte ou rattachement en attente |
 | Bibliothèque | dossier des clips | index SQLite + miniatures | notifications de fichiers, pas de polling |
-| Lecteur, fichier (`player-file`) | MP4 | paquets vidéo, échantillons par piste | seul à lire le fichier ; s'arrête à 0,5 s de son et 8 images d'avance, ou à 96 Mo de paquets |
+| Lecteur, fichier (`player-file`) | MP4 | paquets vidéo, échantillons par piste | seul à lire le fichier ; s'arrête à 0,5 s de son et 8 images d'avance, à 10 s de son si seules des images manquent, ou à 96 Mo de paquets |
 | Lecteur, image (`player-image`) | paquets vidéo, horloge | fenêtre donnée par l'appelant | décode, convertit et affiche sur le même fil et le même périphérique D3D11 |
 | Lecteur, son (`player-sound`) | échantillons par piste | sortie WASAPI partagée, horloge | mélange les pistes et publie la position entendue |
 
@@ -331,10 +331,13 @@ l'ouverture, les déplacements et la mémoire.
 - Horloge : l'échantillon entendu (`IAudioClock`), prolongé par QPC entre deux relevés et borné à ce
   qui a été écrit. Sans sortie audio, une sortie muette cadencée par QPC la remplace.
 - Synchro : `scripts/player-sync.ps1` la mesure avec des flashs et des bips. Le loopback peut dater le
-  son plus tard que l'horloge de la sortie (42 ms sur un Realtek, `palaclips-cli probe-loopback`) ; le
+  son plus tard que l'horloge de la sortie (42 à 43 ms sur un Realtek, `palaclips-cli probe-loopback`) ; le
   script donne donc l'écart selon les deux.
 - Déplacement exact : lecture depuis l'image clé précédente, images décodées sans être montrées jusqu'à
   la position demandée. Le son ne part qu'une fois l'image affichée (`Event::Shown`).
+- Écran plus lent que le clip : une image n'est affichée que si la suivante n'est pas encore due, sinon elle
+  est sautée (`Stats::skipped`). Si le décodage ne suit pas, une image est affichée au moins toutes les
+  100 ms environ, et l'image prend du retard sur le son.
 - Un gain par piste, avec une rampe courte. Coupure et solo sont des règles d'affichage (`view::mix`
   d'`app-core`) ; le moteur ne reçoit que les gains.
 - Une piste en retard, plus courte ou absente ne bloque pas la lecture : elle est jouée en silence.
@@ -343,10 +346,13 @@ l'ouverture, les déplacements et la mémoire.
   Intel gardait plus de 100 Mo de travail en attente pendant les déplacements.
 - Fichier abîmé : un paquet audio illisible devient du silence, une image illisible est passée. Un
   déplacement dans une partie abîmée montre la première image lisible qui suit, ou garde l'image
-  affichée s'il n'y en a plus (`Event::Unreadable` au lieu de `Event::Shown`). La lecture s'arrête après 120 paquets vidéo illisibles de suite, ou si la
-  première position demandée n'a aucune image lisible.
-- Un fichier coupé s'arrête à la fin de son contenu, pas à la durée annoncée. Un son ou une image daté à
-  plus de 60 s de la position attendue est ignoré.
+  affichée s'il n'y en a plus (`Event::Unreadable` au lieu de `Event::Shown`). La lecture s'arrête après
+  120 paquets vidéo illisibles de suite, ou si la première position demandée n'a aucune image lisible.
+  Seules les erreurs rendues par le décodeur sont vues : une image au contenu abîmé que la carte
+  graphique décode quand même est affichée telle quelle.
+- Un fichier coupé s'arrête à la fin de son contenu, pas à la durée annoncée. Un son daté à plus de 60 s de la
+  position attendue est ignoré, comme une image datée plus de 60 s après son paquet. Si des dates fausses
+  remplissent quand même les 96 Mo sans rien laisser à jouer, la lecture s'arrête sur `Event::Failed`.
 - Une piste audio sans décodeur reste muette à sa place : les gains gardent leur ordre.
 - Si la carte graphique rend une erreur avant la première image, le processeur reprend les paquets déjà
   envoyés depuis l'image clé, puis décode le reste du clip.
