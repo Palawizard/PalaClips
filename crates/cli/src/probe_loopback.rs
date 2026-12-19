@@ -12,6 +12,7 @@ const CHANNELS: usize = 2;
 const BURST_FRAMES: u64 = 960;
 const HALF_PERIOD: u64 = 24;
 const WAIT_MS: u32 = 200;
+const MOST_SPREAD_MS: f64 = 5.0;
 
 struct Burst {
     written: Hns,
@@ -37,7 +38,17 @@ pub fn probe_loopback(seconds: u32, buffer_ms: i64, amplitude: f32) -> Result<()
             Some((after(burst.heard), after(burst.written)))
         })
         .collect();
-    ensure!(!delays.is_empty(), "aucun signal retrouvé dans le loopback");
+    ensure!(
+        !delays.is_empty() && delays.len() == bursts.len(),
+        "{} signaux retrouvés dans le loopback sur {} émis",
+        delays.len(),
+        bursts.len()
+    );
+    let spread = spread(delays.iter().map(|delay| delay.0));
+    ensure!(
+        spread <= MOST_SPREAD_MS,
+        "retard instable : {spread:.1} ms entre le plus court et le plus long"
+    );
     println!(
         "{}",
         json!({
@@ -47,6 +58,10 @@ pub fn probe_loopback(seconds: u32, buffer_ms: i64, amplitude: f32) -> Result<()
         })
     );
     Ok(())
+}
+
+fn spread(delays: impl Iterator<Item = f64> + Clone) -> f64 {
+    delays.clone().fold(f64::NEG_INFINITY, f64::max) - delays.fold(f64::INFINITY, f64::min)
 }
 
 fn summary(delays: impl ExactSizeIterator<Item = f64> + Clone) -> Value {
