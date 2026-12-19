@@ -230,6 +230,22 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs an audio output"]
+    fn the_audio_output_starts_again_from_zero_only_once_stopped() {
+        wasapi::initialize_mta().ok().expect("com");
+        let mut speaker = Speaker::open().expect("speaker");
+        let space = speaker.available().expect("space");
+        speaker.write(&vec![0.0; space * CHANNELS]).expect("write");
+        speaker.start().expect("start");
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(speaker.heard().expect("heard").secs > 0.0);
+        assert!(speaker.reset().is_err());
+        speaker.stop().expect("stop");
+        speaker.reset().expect("reset");
+        assert_eq!(speaker.heard().expect("heard").secs, 0.0);
+    }
+
+    #[test]
     fn a_pause_without_a_device_keeps_the_position() {
         let mut silence = Silence::default();
         silence.start().expect("start");

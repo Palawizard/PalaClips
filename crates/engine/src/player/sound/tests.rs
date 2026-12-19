@@ -8,6 +8,7 @@ use rsmpeg::avutil::ra;
 
 use super::*;
 use crate::player::reader::VideoStream;
+use crate::player::voices::RATE;
 
 const CHUNK: usize = 480;
 
@@ -27,6 +28,16 @@ struct Tape {
     log: Rc<RefCell<Log>>,
     written: usize,
     played: usize,
+    running: bool,
+}
+
+impl Tape {
+    fn must_be_stopped(&self) -> Result<()> {
+        if self.running {
+            return Err(EngineError::Audio("sortie en marche".into()));
+        }
+        Ok(())
+    }
 }
 
 impl Output for Tape {
@@ -51,6 +62,8 @@ impl Output for Tape {
     }
 
     fn start(&mut self) -> Result<()> {
+        self.must_be_stopped()?;
+        self.running = true;
         Ok(())
     }
 
@@ -58,10 +71,12 @@ impl Output for Tape {
         if self.log.borrow().stop_fails {
             return Err(EngineError::Audio("débranché".into()));
         }
+        self.running = false;
         Ok(())
     }
 
     fn reset(&mut self) -> Result<()> {
+        self.must_be_stopped()?;
         (self.written, self.played) = (0, 0);
         Ok(())
     }
@@ -87,6 +102,7 @@ impl Outputs for Tapes {
             log: self.0.clone(),
             written: 0,
             played: 0,
+            running: false,
         }))
     }
 
@@ -174,6 +190,35 @@ fn a_seek_during_a_pause_stays_paused_at_the_new_position() {
     assert!(next(&shared.lock(), &booth.deck).is_none());
     assert_eq!(shared.lock().clock, Clock::stopped(1.5));
     assert_eq!(booth.deck.origin, 72_000);
+}
+
+#[test]
+fn a_seek_during_playback_empties_the_same_output() {
+    let (shared, _events) = playing(&[(1.0, numbered())]);
+    let log = Rc::new(RefCell::new(Log::default()));
+    let mut outputs = Tapes(log.clone());
+    let mut booth = Booth::new(&shared, &mut outputs);
+    steps(&mut booth, 1 + 5);
+    shared.update(|state| state.seek(1.5));
+    steps(&mut booth, 1);
+    assert_eq!(log.borrow().opened, 1);
+    assert_eq!(booth.deck.output.heard().expect("heard").secs, 0.0);
+    assert_eq!((booth.deck.origin, booth.deck.written), (72_000, 0));
+}
+
+#[test]
+fn the_sound_waits_for_the_first_image() {
+    let (shared, _events) = playing(&[(1.0, numbered())]);
+    let mut outputs = Tapes(Rc::default());
+    let mut booth = Booth::new(&shared, &mut outputs);
+    steps(&mut booth, 1);
+    shared.update(|state| state.primed = false);
+    assert!(next(&shared.lock(), &booth.deck).is_none());
+    shared.update(|state| state.primed = true);
+    assert!(matches!(
+        next(&shared.lock(), &booth.deck),
+        Some(Step::Play)
+    ));
 }
 
 #[test]
@@ -286,6 +331,7 @@ fn outputs_that_take_no_more_sound_end_in_silence() {
     assert_eq!(log.borrow().opened, 4);
     assert!(events.try_recv().is_err());
     log.borrow_mut().stuck = false;
+    booth.deck.output.stop().expect("stop");
     booth.deck.output.reset().expect("reset");
     steps(&mut booth, 1);
     assert!(matches!(events.try_recv(), Ok(Event::Audible(true))));

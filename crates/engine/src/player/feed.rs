@@ -99,6 +99,7 @@ mod tests {
 
     use super::*;
     use crate::error::EngineError;
+    use crate::library::write_source;
 
     #[test]
     fn what_was_read_before_a_seek_is_dropped_even_an_error() {
@@ -118,6 +119,29 @@ mod tests {
         assert!(shared.lock().read_all);
         deliver(&shared, old + 1, unreadable(), store);
         assert!(shared.lock().over());
+    }
+
+    #[test]
+    fn without_sound_the_images_tell_how_far_the_file_was_read() -> Result<()> {
+        let path = std::env::temp_dir().join(format!("palaclips-feed-{}.mp4", std::process::id()));
+        write_source(&path, 1);
+        let mut reader = Reader::open(&path)?;
+        let base = reader.video().time_base;
+        let mut state = State::new(&[], 0.0);
+        for image in 0..10 {
+            let packet = loop {
+                if let item @ Item::Image(_) = reader.read()? {
+                    break item;
+                }
+            };
+            store(&mut state, packet, i64::MAX, |ts| {
+                frame_at(seconds(ts, base))
+            });
+            assert_eq!(state.voices.buffered(), image * 1_600);
+        }
+        drop(reader);
+        std::fs::remove_file(&path)?;
+        Ok(())
     }
 
     #[test]

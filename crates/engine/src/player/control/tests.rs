@@ -1,25 +1,25 @@
-use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, unbounded};
-use rsmpeg::ffi;
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
 use super::*;
-use crate::decode::{open_input, seconds};
 use crate::encode::{Size, render_texture, warp_device};
 use crate::library::write_source;
 use crate::player::output::{Heard, Silence};
 use crate::player::screen::Screen;
+
+mod damaged;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
 struct Offscreen {
     target: ID3D11Texture2D,
     lasts: usize,
+    takes: Duration,
 }
 
 impl Screen for Offscreen {
@@ -28,6 +28,7 @@ impl Screen for Offscreen {
     }
 
     fn present(&mut self) -> Result<()> {
+        std::thread::sleep(self.takes);
         self.lasts = self
             .lasts
             .checked_sub(1)
@@ -118,6 +119,16 @@ impl Bench {
     }
 
     fn play_from(folder: PathBuf, start_secs: f64, unplugged: bool, images: usize) -> Self {
+        let screen = (images, Duration::ZERO);
+        Self::play_on(screen, folder, start_secs, unplugged)
+    }
+
+    fn play_on(
+        (lasts, takes): (usize, Duration),
+        folder: PathBuf,
+        start_secs: f64,
+        unplugged: bool,
+    ) -> Self {
         let path = folder.join("clip.mp4");
         let (sender, events) = unbounded();
         let stage = move || {
@@ -129,7 +140,8 @@ impl Bench {
                 hardware: false,
                 screen: Box::new(Offscreen {
                     target,
-                    lasts: images,
+                    lasts,
+                    takes,
                 }),
             })
         };
@@ -255,6 +267,42 @@ fn a_pause_holds_the_position_until_playback_resumes() {
 }
 
 #[test]
+fn a_seek_during_playback_goes_on_to_the_end_with_the_same_output() {
+    let bench = Bench::new("player-reseek", 0.0);
+    bench.opened();
+    bench.shown();
+    bench.player().play();
+    let started = Instant::now();
+    while bench.player().position_secs() < 0.6 {
+        assert!(started.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    bench.player().seek(1.5);
+    assert!((bench.shown() - 1.5).abs() < 0.005);
+    assert!(matches!(bench.event(), Event::Ended));
+    assert!((bench.player().position_secs() - 2.0).abs() < 0.1);
+    assert_eq!(bench.player().stats().outputs_opened, 1);
+}
+
+#[test]
+fn a_screen_slower_than_the_clip_skips_images_instead_of_falling_behind() {
+    let folder = Bench::folder("player-slow-screen");
+    write_source(&folder.join("clip.mp4"), 2);
+    let screen = (usize::MAX, Duration::from_millis(50));
+    let bench = Bench::play_on(screen, folder, 0.0, false);
+    bench.opened();
+    bench.shown();
+    bench.player().play();
+    assert!(matches!(bench.event(), Event::Ended));
+    let stats = bench.player().stats();
+    assert!(stats.skipped > 10, "{stats:?}");
+    assert!(
+        (54..=60).contains(&(stats.shown + stats.skipped)),
+        "{stats:?}"
+    );
+}
+
+#[test]
 fn a_redraw_paints_the_same_image_again() {
     let bench = Bench::new("player-redraw", 1.0);
     bench.opened();
@@ -320,91 +368,6 @@ fn a_seek_past_the_end_stays_at_the_end() {
     bench.player().seek(50.0);
     assert!(bench.shown() > 1.9);
     assert!(bench.player().position_secs() < 2.1);
-}
-
-fn damage_images(path: &Path, times: &[Range<f64>]) {
-    let mut input = open_input(path).expect("input");
-    let mut damaged = Vec::new();
-    while let Some(packet) = input.read_packet().expect("packet") {
-        let stream = &input.streams()[packet.stream_index as usize];
-        let is_image = stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_VIDEO;
-        let at = seconds(packet.pts, stream.time_base);
-        if is_image && times.iter().any(|range| range.contains(&at)) {
-            damaged.push(packet.pos as usize..(packet.pos + i64::from(packet.size)) as usize);
-        }
-    }
-    drop(input);
-    let mut bytes = std::fs::read(path).expect("read");
-    assert!(!damaged.is_empty());
-    for range in damaged {
-        bytes[range].fill(0);
-    }
-    std::fs::write(path, bytes).expect("write");
-}
-
-#[test]
-fn a_seek_among_unreadable_images_keeps_the_player_usable() {
-    let folder = Bench::folder("player-damaged");
-    let path = folder.join("clip.mp4");
-    write_source(&path, 2);
-    damage_images(&path, &[1.0..2.0]);
-    let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
-    bench.opened();
-    bench.shown();
-    for _ in 0..5 {
-        bench.player().seek(1.5);
-        match bench.event() {
-            Event::Unreadable { at_secs } => assert_eq!(at_secs, 1.5),
-            other => panic!("{other:?}"),
-        }
-    }
-    assert_eq!(bench.player().stats().shown, 1);
-    bench.player().seek(0.5);
-    assert!((bench.shown() - 0.5).abs() < 0.005);
-}
-
-#[test]
-fn playback_goes_through_separate_unreadable_parts() {
-    let folder = Bench::folder("player-parts");
-    let path = folder.join("clip.mp4");
-    write_source(&path, 6);
-    damage_images(&path, &[1.01..1.99, 2.01..5.2]);
-    let bench = Bench::play_from(folder, 1.97, false, usize::MAX);
-    assert!(matches!(bench.event(), Event::Opened { .. }));
-    bench.shown();
-    bench.player().play();
-    assert!(matches!(bench.event(), Event::Ended));
-    assert!((bench.player().position_secs() - 6.0).abs() < 0.1);
-}
-
-#[test]
-fn a_long_unreadable_part_stops_the_player() {
-    let folder = Bench::folder("player-long-damage");
-    let path = folder.join("clip.mp4");
-    write_source(&path, 6);
-    damage_images(&path, &[1.0..6.0]);
-    let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
-    assert!(matches!(bench.event(), Event::Opened { .. }));
-    bench.shown();
-    bench.player().seek(1.5);
-    assert!(matches!(
-        bench.event(),
-        Event::Failed(EngineError::Playback(_))
-    ));
-}
-
-#[test]
-fn a_clip_without_any_readable_image_is_reported() {
-    let folder = Bench::folder("player-unreadable");
-    let path = folder.join("clip.mp4");
-    write_source(&path, 2);
-    damage_images(&path, &[0.0..2.0]);
-    let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
-    bench.opened();
-    assert!(matches!(
-        bench.event(),
-        Event::Failed(EngineError::Playback(_))
-    ));
 }
 
 #[test]
