@@ -62,6 +62,7 @@ struct Session {
     opened_at: Instant,
     private_mb: Vec<f64>,
     audible: bool,
+    sound_losses: u32,
 }
 
 impl Session {
@@ -87,6 +88,7 @@ impl Session {
             Ok(event) => {
                 if let Event::Audible(audible) = event {
                     self.audible = audible;
+                    self.sound_losses += u32::from(!audible);
                 }
                 Ok(Some(event))
             }
@@ -191,6 +193,7 @@ fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
         opened_at,
         private_mb: Vec::new(),
         audible: true,
+        sound_losses: 0,
     };
     let ((duration, tracks), opened_ms) = session.expect(|event| match event {
         Event::Opened {
@@ -223,6 +226,7 @@ fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
             "on_graphics_card": stats.on_graphics_card,
         },
         "audible": session.audible,
+        "sound_losses": session.sound_losses,
         "seeks": seeks,
         "playback": playback,
         "private_mb": {
