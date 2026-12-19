@@ -20,6 +20,7 @@ use crate::probe_mf::private_mb;
 const TICK: Duration = Duration::from_millis(10);
 const MEMORY_PERIOD: Duration = Duration::from_secs(1);
 const PATIENCE: Duration = Duration::from_secs(30);
+const LONGEST_STOP: Duration = Duration::from_secs(3);
 const SEEK_STRIDE: f64 = 0.618_034;
 
 #[derive(Debug, clap::Args)]
@@ -161,7 +162,7 @@ impl Session {
             if position != moved.0 {
                 moved = (position, Instant::now());
             }
-            ensure!(moved.1.elapsed() < PATIENCE, "la lecture n'avance plus");
+            ensure!(moved.1.elapsed() < LONGEST_STOP, "la lecture n'avance plus");
         }
         let played = self.player.position_secs() - from;
         let elapsed = started.elapsed().as_secs_f64();
