@@ -75,6 +75,8 @@ impl Player {
         let thread = std::thread::Builder::new()
             .name(name.into())
             .spawn(move || {
+                let _clip =
+                    tracing::info_span!("lecteur", clip = %shared.clip().display()).entered();
                 if catch_unwind(AssertUnwindSafe(|| work(&shared))).is_err() {
                     shared.fail(EngineError::Playback(format!("arrêt du fil {name}")));
                 }

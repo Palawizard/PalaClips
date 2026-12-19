@@ -240,14 +240,19 @@ impl Shared {
         let Some(position) = position else {
             return;
         };
-        tracing::error!(clip = %self.clip.display(), position, %error, "lecture arrêtée");
-        self.emit(Event::Failed(match error {
-            EngineError::Mux(detail)
-            | EngineError::Encoder(detail)
-            | EngineError::Capture(detail)
-            | EngineError::Audio(detail) => EngineError::Playback(detail),
-            other => other,
-        }));
+        let error = playback_error(error);
+        tracing::error!(position, %error, "lecture arrêtée");
+        self.emit(Event::Failed(error));
+    }
+}
+
+pub(super) fn playback_error(error: EngineError) -> EngineError {
+    match error {
+        EngineError::Mux(detail)
+        | EngineError::Encoder(detail)
+        | EngineError::Capture(detail)
+        | EngineError::Audio(detail) => EngineError::Playback(detail),
+        other => other,
     }
 }
 
