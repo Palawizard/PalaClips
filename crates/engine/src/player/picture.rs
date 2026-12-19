@@ -20,6 +20,7 @@ use crate::error::{EngineError, Result};
 
 const LONGEST_NAP: Duration = Duration::from_millis(5);
 const MOST_UNREADABLE: u32 = 120;
+const MOST_AWAY_SECS: f64 = 60.0;
 
 pub(super) struct Stage {
     pub(super) device: ID3D11Device,
@@ -87,6 +88,8 @@ struct Projector<'a> {
 
 pub(super) fn run(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) {
     if let Err(error) = project(shared, stage) {
+    decoded_secs: Option<f64>,
+    misdated: bool,
         shared.fail(error);
     }
 }
@@ -122,6 +125,8 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
     loop {
         let step = projector.step(&mut shared.lock());
         match step {
+        decoded_secs: None,
+        misdated: false,
             Step::Close => return Ok(()),
             Step::Restart(generation) => {
                 projector.decoder.flush();
@@ -132,6 +137,7 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
             Step::Show => projector.show()?,
             Step::Decode(packet) => {
                 shared.notify();
+                projector.decoded_secs = None;
                 projector.decode(&packet)?;
             }
             Step::Drain => projector.drain()?,
@@ -162,6 +168,7 @@ impl Projector<'_> {
             self.forget_unreadable();
         }
         let Some(error) = readable.error.take().map(playback_error) else {
+        self.decoded_secs = self.decoder.decoded_at(packet).or(self.decoded_secs);
             return;
         };
         self.unreadable += 1;
@@ -218,9 +225,20 @@ impl Projector<'_> {
             {
                 self.backlog.hold(texture, slice)?;
             }
-            self.images.push(self.decoder.at(&frame), frame);
+            self.images.push(at_secs, frame);
         }
         Ok(())
+            let at_secs = self.decoder.at(&frame);
+            let misdated = self
+                .decoded_secs
+                .is_some_and(|decoded| at_secs - decoded > MOST_AWAY_SECS);
+            if misdated && !self.misdated {
+                tracing::warn!(at_secs, "image mal datée, ignorée");
+            }
+            self.misdated = misdated;
+            if misdated {
+                continue;
+            }
     }
 
     fn show(&mut self) -> Result<()> {

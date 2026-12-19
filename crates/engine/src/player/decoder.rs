@@ -97,6 +97,10 @@ impl VideoDecoder {
         seconds(packet.pts, self.stream.time_base)
     }
 
+    pub fn decoded_at(&self, packet: &AVPacket) -> Option<f64> {
+        (packet.dts != ffi::AV_NOPTS_VALUE).then(|| seconds(packet.dts, self.stream.time_base))
+    }
+
     pub fn at(&self, frame: &AVFrame) -> f64 {
         seconds(frame.best_effort_timestamp, self.stream.time_base)
     }
