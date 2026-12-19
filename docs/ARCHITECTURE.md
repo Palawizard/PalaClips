@@ -342,12 +342,17 @@ l'ouverture, les déplacements et la mémoire.
 - Une seule image attend sur la carte graphique à la fois (`Backlog`). Sans cette limite, le pilote
   Intel gardait plus de 100 Mo de travail en attente pendant les déplacements.
 - Fichier abîmé : un paquet audio illisible devient du silence, une image illisible est passée. Un
-  déplacement dans une partie sans image lisible garde l'image affichée. La lecture s'arrête après 120
-  paquets vidéo illisibles de suite, ou si la première position demandée n'a aucune image lisible.
+  déplacement dans une partie abîmée montre la première image lisible qui suit, ou garde l'image
+  affichée s'il n'y en a plus. La lecture s'arrête après 120 paquets vidéo illisibles de suite, ou si la
+  première position demandée n'a aucune image lisible.
+- Une piste audio sans décodeur reste muette à sa place : les gains gardent leur ordre.
+- Si la carte graphique rend une erreur avant la première image, le processeur reprend les paquets déjà
+  envoyés depuis l'image clé, puis décode le reste du clip.
 - Sortie audio perdue ou bloquée plus d'une seconde : le lecteur en rouvre une. S'il n'en trouve pas,
-  ou si la nouvelle est perdue en moins de 5 s, il continue sans son et émet `Event::Audible(false)`.
-  Il réessaie toutes les 3 s pendant la lecture, sauf après deux blocages de suite : il attend alors que
-  la sortie par défaut change. `Event::Audible(true)` n'arrive qu'une fois le son vraiment sorti.
+  ou si la nouvelle est perdue moins de 5 s après son ouverture, il continue sans son et émet
+  `Event::Audible(false)`. Pendant la lecture, il réessaie toutes les 3 s, ou toutes les 60 s après deux
+  blocages de suite (chaque essai fige alors l'image une seconde), et tout de suite si la sortie par
+  défaut change. `Event::Audible(true)` n'arrive qu'une fois le son vraiment sorti.
   Changer de sortie perd le son écrit et pas encore entendu : le tampon (40 ms demandés) et la latence
   de la sortie.
 - `Event::Failed` (fichier illisible, écran perdu, fil arrêté) est définitif et n'arrive qu'une fois :
