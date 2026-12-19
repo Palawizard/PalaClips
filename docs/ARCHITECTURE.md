@@ -67,6 +67,8 @@ Modules du moteur (`crates/engine/src/`) :
 | `paths` | Dossiers connus (Vidéos, LocalAppData), nom des clips, mémoire du processus | 4 (fait) |
 | `record` | Enregistrement manuel, découpage, récupération après crash | 6 |
 | `library` | Index des clips (SQLite), miniatures, surveillance du dossier, quota | 6 |
+| `decode` | Ouverture d'un fichier et décodage FFmpeg communs à `library` et à `player` | v2.0 (fait) |
+| `player` | Lecteur de clips natif (`Player`) : image par D3D11VA ou par le processeur, toutes les pistes mélangées, déplacement exact ; utilisé par la CLI, pas encore par l'app | v2.0 (fait) |
 | `engine` | `Engine` / `EngineHandle` : orchestration, threads, cycle de vie | 4 (fait) / 5 |
 
 Les modules non marqués "fait" n'existent pas encore : ils sont créés dans leur phase. Leur cahier des
@@ -238,6 +240,9 @@ tenu pendant un appel système bloquant.
 | Enregistreur | paquets | MP4 hybride | écriture continue |
 | Sources | sondes Windows | listes + crêtes | actif seulement si l'UI est ouverte ou rattachement en attente |
 | Bibliothèque | dossier des clips | index SQLite + miniatures | notifications de fichiers, pas de polling |
+| Lecteur, fichier (`player-file`) | MP4 | paquets vidéo, échantillons par piste | seul à lire le fichier ; s'arrête à 0,5 s de son et 8 images d'avance, ou à 96 Mo de paquets |
+| Lecteur, image (`player-image`) | paquets vidéo, horloge | fenêtre donnée par l'appelant | décode, convertit et affiche sur le même fil et le même périphérique D3D11 |
+| Lecteur, son (`player-sound`) | échantillons par piste | sortie WASAPI partagée, horloge | mélange les pistes et publie la position entendue |
 
 ### Horloge (règle 1)
 
@@ -314,6 +319,39 @@ est enregistré, micro compris (comme la piste 1 d'OBS envoyée au stream).
   audio extraits à la demande et mis en cache. Mute/solo/volume par piste.
 - HEVC/AV1 : si WebView2 ne sait pas décoder le codec sur la machine, le lecteur utilise un
   proxy H.264 généré à la demande (vérifié en phase 6).
+
+### Lecteur natif (`engine::player`)
+
+L'app ne s'en sert pas encore. `palaclips-cli play <fichier>` le lance dans une fenêtre et mesure
+l'ouverture, les déplacements et la mémoire.
+
+- Trois fils partagent un état (`Mutex` et `Condvar`), contrairement au reste du moteur : un déplacement
+  doit vider d'un coup les paquets, le son et l'horloge. Il augmente `generation`, et chaque fil jette
+  ce qui date de la précédente.
+- Horloge : l'échantillon entendu (`IAudioClock`), prolongé par QPC entre deux relevés et borné à ce
+  qui a été écrit. Sans sortie audio, une sortie muette cadencée par QPC la remplace.
+- Synchro : `scripts/player-sync.ps1` la mesure avec des flashs et des bips. Le loopback peut dater le
+  son plus tard que l'horloge de la sortie (42 ms sur un Realtek, `palaclips-cli probe-loopback`) ; le
+  script donne donc l'écart selon les deux.
+- Déplacement exact : lecture depuis l'image clé précédente, images décodées sans être montrées jusqu'à
+  la position demandée. Le son ne part qu'une fois l'image affichée (`Event::Shown`).
+- Un gain par piste, avec une rampe courte. Coupure et solo sont des règles d'affichage (`view::mix`
+  d'`app-core`) ; le moteur ne reçoit que les gains.
+- Une piste en retard, plus courte ou absente ne bloque pas la lecture : elle est jouée en silence.
+- Aucun fichier temporaire : les pistes sont décodées en mémoire au fil de la lecture.
+- Une seule image attend sur la carte graphique à la fois (`Backlog`). Sans cette limite, le pilote
+  Intel gardait plus de 100 Mo de travail en attente pendant les déplacements.
+- Fichier abîmé : un paquet audio illisible devient du silence, une image illisible est passée. Un
+  déplacement dans une partie sans image lisible garde l'image affichée. La lecture s'arrête après 120
+  paquets vidéo illisibles de suite, ou si la première position demandée n'a aucune image lisible.
+- Sortie audio perdue ou bloquée plus d'une seconde : le lecteur en rouvre une. S'il n'en trouve pas,
+  ou si la nouvelle est perdue en moins de 5 s, il continue sans son et émet `Event::Audible(false)`.
+  Il réessaie toutes les 3 s pendant la lecture, sauf après deux blocages de suite : il attend alors que
+  la sortie par défaut change. `Event::Audible(true)` n'arrive qu'une fois le son vraiment sorti.
+  Changer de sortie perd le son écrit et pas encore entendu : le tampon (40 ms demandés) et la latence
+  de la sortie.
+- `Event::Failed` (fichier illisible, écran perdu, fil arrêté) est définitif et n'arrive qu'une fois :
+  le son et l'horloge s'arrêtent, l'appelant ouvre un nouveau lecteur.
 
 ## 6. IPC (contrat)
 
