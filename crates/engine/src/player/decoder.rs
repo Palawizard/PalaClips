@@ -156,6 +156,8 @@ mod tests {
     use rsmpeg::avutil::ra;
 
     use super::*;
+    use crate::encode::frame_texture;
+    use crate::player::backlog::Backlog;
 
     const IMAGES: i64 = 30;
 
@@ -247,6 +249,52 @@ mod tests {
         let seen = instants(&mut decoder, &packets);
         assert!(!decoder.hardware);
         assert_eq!(seen, (0..IMAGES).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_damaged_image_after_the_first_ones_does_not_give_up_the_card() {
+        let (stream, mut packets) = encoded(c"mpeg4");
+        packets[20] = unreadable(&packets[20]);
+        let mut decoder = VideoDecoder::open(&stream, None).expect("decoder");
+        decoder.hardware = true;
+        let seen = instants(&mut decoder, &packets);
+        assert!(seen.len() >= 20, "{seen:?}");
+        assert!(decoder.hardware);
+        assert!(decoder.unanswered.is_empty());
+    }
+
+    #[test]
+    fn packets_sent_before_a_seek_are_never_sent_again() {
+        let (stream, packets) = encoded(c"mpeg4");
+        let mut decoder = VideoDecoder::open(&stream, None).expect("decoder");
+        decoder.hardware = true;
+        decoder
+            .unanswered
+            .push(shared_copy(&packets[0]).expect("copy"));
+        decoder.flush();
+        assert!(decoder.unanswered.is_empty());
+    }
+
+    #[test]
+    #[ignore = "needs a graphics card with a video decoder"]
+    fn the_graphics_card_decodes_every_codec_of_a_clip_in_order() {
+        let device = crate::encode::create_playback_device().expect("device");
+        let mut backlog = Backlog::new(&device).expect("backlog");
+        for encoder in [c"libopenh264", c"libkvazaar", c"libsvtav1"] {
+            let (stream, packets) = encoded(encoder);
+            let mut decoder = VideoDecoder::open(&stream, Some(&device)).expect("decoder");
+            let mut seen = Vec::new();
+            for packet in packets.iter().map(Some).chain([None]) {
+                for frame in decoder.decode(packet).expect("decode").frames {
+                    assert_eq!(frame.format, ffi::AV_PIX_FMT_D3D11, "{encoder:?}");
+                    let (texture, slice) = frame_texture(&frame).expect("texture");
+                    backlog.hold(texture, slice).expect("hold");
+                    seen.push(frame.best_effort_timestamp);
+                }
+            }
+            assert!(decoder.hardware, "{encoder:?}");
+            assert_eq!(seen, (0..IMAGES).collect::<Vec<_>>(), "{encoder:?}");
+        }
     }
 
     #[test]
