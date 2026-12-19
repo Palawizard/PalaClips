@@ -44,6 +44,15 @@ impl Mp4Writer {
         Self::open(path, streams, Some(options))
     }
 
+    #[cfg(test)]
+    pub(crate) fn create_faststart(path: &Path, streams: &[MuxStream]) -> Result<Self> {
+        Self::open(
+            path,
+            streams,
+            Some(AVDictionary::new(c"movflags", c"+faststart", 0)),
+        )
+    }
+
     fn open(path: &Path, streams: &[MuxStream], mut options: Option<AVDictionary>) -> Result<Self> {
         route_ffmpeg_logs();
         let filename = CString::new(path.to_string_lossy().as_bytes())
