@@ -2,11 +2,10 @@ use std::time::{Duration, Instant};
 
 use super::output::{Heard, Output, Silence};
 use super::state::{Clock, Event, Shared, State, secs_at};
-use super::voices::{CHANNELS, RATE};
+use super::voices::CHANNELS;
 use crate::clock::Hns;
 use crate::error::{EngineError, Result};
 
-const START_FRAMES: usize = RATE as usize / 10;
 const END_TOLERANCE_SECS: f64 = 0.005;
 const REOPEN_PAUSE: Duration = Duration::from_secs(5);
 const RETRY_PERIOD: Duration = Duration::from_secs(3);
@@ -166,7 +165,7 @@ fn next(state: &State, deck: &Deck) -> Option<Step> {
     if state.generation != deck.generation {
         return Some(Step::Rewind(state.generation, state.voices.position()));
     }
-    let ready = deck.running || state.read_all || state.voices.buffered() >= START_FRAMES;
+    let ready = deck.running || state.sound_ready();
     match (state.playing && state.primed && ready, deck.running) {
         (true, _) => Some(Step::Play),
         (false, true) => Some(Step::Pause),

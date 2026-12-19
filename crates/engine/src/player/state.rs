@@ -9,6 +9,7 @@ use super::voices::{RATE, Voices};
 use crate::clock::Hns;
 use crate::error::EngineError;
 
+const START_FRAMES: usize = RATE as usize / 10;
 const SOUND_AHEAD: usize = RATE as usize / 2;
 const IMAGES_AHEAD: usize = 8;
 const MOST_SOUND_AHEAD: usize = 10 * RATE as usize;
@@ -151,6 +152,17 @@ impl State {
         !self.read_all
             && self.waiting_bytes < MAX_WAITING_BYTES
             && (sound < SOUND_AHEAD || (self.packets.len() < IMAGES_AHEAD && images_may_come))
+    }
+
+    pub(super) fn sound_ready(&self) -> bool {
+        self.read_all || self.voices.buffered() >= START_FRAMES
+    }
+
+    pub(super) fn starved(&self) -> bool {
+        self.playing
+            && self.primed
+            && self.waiting_bytes >= MAX_WAITING_BYTES
+            && !self.sound_ready()
     }
 
     pub(super) fn push_packet(&mut self, packet: AVPacket) {

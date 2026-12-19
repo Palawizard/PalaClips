@@ -36,6 +36,7 @@ enum Step {
     Drain,
     Nap(Duration),
     Idle,
+    Stuck,
 }
 
 fn next<T>(state: &mut State, generation: u64, images: &mut Images<T>) -> Step {
@@ -66,6 +67,9 @@ fn next<T>(state: &mut State, generation: u64, images: &mut Images<T>) -> Step {
             return Step::Drain;
         }
     }
+    if state.starved() && now >= state.clock.limit {
+        return Step::Stuck;
+    }
     if !state.clock.running {
         return Step::Idle;
     }
@@ -84,12 +88,12 @@ struct Projector<'a> {
     images: Images<AVFrame>,
     generation: u64,
     unreadable: u32,
+    decoded_secs: Option<f64>,
+    misdated: bool,
 }
 
 pub(super) fn run(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) {
     if let Err(error) = project(shared, stage) {
-    decoded_secs: Option<f64>,
-    misdated: bool,
         shared.fail(error);
     }
 }
@@ -121,28 +125,32 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
         images: Images::default(),
         generation: 0,
         unreadable: 0,
+        decoded_secs: None,
+        misdated: false,
     };
     loop {
         let step = projector.step(&mut shared.lock());
         match step {
-        decoded_secs: None,
-        misdated: false,
             Step::Close => return Ok(()),
             Step::Restart(generation) => {
                 projector.decoder.flush();
                 projector.images = Images::default();
                 projector.generation = generation;
                 projector.forget_unreadable();
+                projector.decoded_secs = None;
             }
             Step::Show => projector.show()?,
             Step::Decode(packet) => {
                 shared.notify();
-                projector.decoded_secs = None;
                 projector.decode(&packet)?;
             }
             Step::Drain => projector.drain()?,
             Step::Nap(time) => std::thread::sleep(time),
             Step::Idle => {}
+            Step::Stuck => {
+                let error = "images et son trop éloignés dans le fichier";
+                shared.fail_during(projector.generation, EngineError::Playback(error.into()));
+            }
         }
     }
 }
@@ -160,6 +168,7 @@ impl Projector<'_> {
     fn decode(&mut self, packet: &AVPacket) -> Result<()> {
         let mut readable = self.decoder.decode(Some(packet))?;
         self.note(&mut readable, Some(self.decoder.sent_at(packet)));
+        self.decoded_secs = self.decoder.decoded_at(packet).or(self.decoded_secs);
         self.keep(readable.frames)
     }
 
@@ -168,7 +177,6 @@ impl Projector<'_> {
             self.forget_unreadable();
         }
         let Some(error) = readable.error.take().map(playback_error) else {
-        self.decoded_secs = self.decoder.decoded_at(packet).or(self.decoded_secs);
             return;
         };
         self.unreadable += 1;
@@ -220,14 +228,6 @@ impl Projector<'_> {
 
     fn keep(&mut self, frames: Vec<AVFrame>) -> Result<()> {
         for frame in frames {
-            if frame.format == ffi::AV_PIX_FMT_D3D11
-                && let Some((texture, slice)) = frame_texture(&frame)
-            {
-                self.backlog.hold(texture, slice)?;
-            }
-            self.images.push(at_secs, frame);
-        }
-        Ok(())
             let at_secs = self.decoder.at(&frame);
             let misdated = self
                 .decoded_secs
@@ -239,6 +239,14 @@ impl Projector<'_> {
             if misdated {
                 continue;
             }
+            if frame.format == ffi::AV_PIX_FMT_D3D11
+                && let Some((texture, slice)) = frame_texture(&frame)
+            {
+                self.backlog.hold(texture, slice)?;
+            }
+            self.images.push(at_secs, frame);
+        }
+        Ok(())
     }
 
     fn show(&mut self) -> Result<()> {
@@ -334,5 +342,56 @@ mod tests {
             Step::Nap(time) => assert_eq!(time, LONGEST_NAP),
             _ => panic!("the thread should rest"),
         }
+    }
+
+    fn playing_at(secs: f64) -> State {
+        let mut state = paused_at(secs);
+        state.primed = true;
+        state.playing = true;
+        state.clock = crate::player::state::Clock {
+            secs,
+            at: Hns::now(),
+            limit: secs,
+            running: true,
+        };
+        state
+    }
+
+    #[test]
+    fn a_late_image_waits_for_the_next_one_unless_the_screen_has_frozen() {
+        let mut state = playing_at(1.0);
+        let mut images = Images::default();
+        images.push(0.0, ());
+        images.mark_shown();
+        images.push(0.5, ());
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Nap(_)));
+        state.push_packet(AVPacket::new());
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Decode(_)));
+        std::thread::sleep(Duration::from_millis(110));
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Show));
+    }
+
+    #[test]
+    fn playback_that_nothing_can_move_forward_is_stuck() {
+        let mut state = playing_at(1.0);
+        let mut images = Images::default();
+        images.push(1.0, ());
+        images.mark_shown();
+        for at in [40.0, 41.0, 42.0] {
+            images.push(at, ());
+        }
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Nap(_)));
+        state.waiting_bytes = usize::MAX;
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Stuck));
+        state.clock.limit = 2.0;
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Nap(_)));
+        state.clock = crate::player::state::Clock::stopped(1.0);
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Stuck));
+        state.playing = false;
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Idle));
+        state.playing = true;
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Stuck));
+        state.voices.reach(crate::player::state::frame_at(2.0));
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Idle));
     }
 }
