@@ -14,6 +14,7 @@ use super::reader::VideoStream;
 use super::screen::Screen;
 use super::state::{Event, Shared, State};
 use crate::clock::Hns;
+use crate::decode::Readable;
 use crate::encode::frame_texture;
 use crate::error::{EngineError, Result};
 
@@ -124,7 +125,7 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
                 projector.decoder.flush();
                 projector.images = Images::default();
                 projector.generation = generation;
-                projector.unreadable = 0;
+                projector.forget_unreadable();
             }
             Step::Show => projector.show()?,
             Step::Decode(packet) => {
@@ -149,27 +150,40 @@ impl Projector<'_> {
     }
 
     fn decode(&mut self, packet: &AVPacket) -> Result<()> {
-        match self.decoder.decode(Some(packet)) {
-            Ok(frames) => {
-                self.unreadable = 0;
-                self.keep(frames)
-            }
-            Err(error) => {
-                self.unreadable += 1;
-                tracing::warn!(%error, "image illisible, passée");
-                if self.unreadable == MOST_UNREADABLE {
-                    self.shared.fail_during(self.generation, error);
-                }
-                Ok(())
-            }
+        let readable = self.decoder.decode(Some(packet))?;
+        self.note(&readable, Some(self.decoder.sent_at(packet)));
+        self.keep(readable.frames)
+    }
+
+    fn note(&mut self, readable: &Readable, at_secs: Option<f64>) {
+        if !readable.frames.is_empty() {
+            self.forget_unreadable();
+        }
+        let Some(detail) = &readable.error else {
+            return;
+        };
+        self.unreadable += 1;
+        if self.unreadable == 1 {
+            tracing::warn!(%detail, at_secs, "images illisibles, passées");
+        }
+        if self.unreadable == MOST_UNREADABLE {
+            let error =
+                EngineError::Playback(format!("{MOST_UNREADABLE} images illisibles de suite"));
+            self.shared.fail_during(self.generation, error);
+        }
+    }
+
+    fn forget_unreadable(&mut self) {
+        let images = std::mem::take(&mut self.unreadable);
+        if images > 0 {
+            tracing::warn!(images, "fin de la partie illisible");
         }
     }
 
     fn drain(&mut self) -> Result<()> {
-        match self.decoder.decode(None) {
-            Ok(frames) => self.keep(frames)?,
-            Err(error) => tracing::warn!(%error, "dernières images illisibles"),
-        }
+        let readable = self.decoder.decode(None)?;
+        self.note(&readable, None);
+        self.keep(readable.frames)?;
         self.images.end();
         if self.images.is_empty() {
             self.do_without_image();

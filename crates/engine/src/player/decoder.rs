@@ -7,9 +7,9 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 
 use super::images::AHEAD;
 use super::reader::VideoStream;
-use crate::decode::{ffmpeg_error, frames, seconds, unopened_decoder};
+use crate::decode::{Readable, ffmpeg_error, readable_frames, seconds, unopened_decoder};
 use crate::encode::hw_device_context;
-use crate::error::Result;
+use crate::error::{EngineError, Result};
 
 const SOFTWARE_THREADS: usize = 8;
 const KEPT_IMAGES: c_int = AHEAD as c_int + 4;
@@ -19,6 +19,7 @@ pub struct VideoDecoder {
     context: AVCodecContext,
     hardware: bool,
     decoded: bool,
+    unanswered: Vec<AVPacket>,
 }
 
 impl std::fmt::Debug for VideoDecoder {
@@ -48,32 +49,65 @@ impl VideoDecoder {
             },
             hardware,
             decoded: false,
+            unanswered: Vec::new(),
         })
     }
 
-    pub fn decode(&mut self, packet: Option<&AVPacket>) -> Result<Vec<AVFrame>> {
-        match frames(&mut self.context, packet) {
-            Err(error) if self.hardware && !self.decoded => {
-                tracing::warn!(%error, "codec refusé par la carte graphique, décodage par le processeur");
-                self.context = software_context(&self.stream)?;
-                self.hardware = false;
-                self.decode(packet)
-            }
-            Ok(decoded) => {
-                self.decoded |= !decoded.is_empty();
-                Ok(decoded)
-            }
-            Err(error) => Err(error),
+    pub fn decode(&mut self, packet: Option<&AVPacket>) -> Result<Readable> {
+        let on_trial = self.hardware && !self.decoded;
+        if let Some(packet) = packet.filter(|_| on_trial) {
+            self.unanswered.push(shared_copy(packet)?);
         }
+        let mut readable = readable_frames(&mut self.context, packet);
+        if on_trial
+            && readable.frames.is_empty()
+            && let Some(error) = &readable.error
+        {
+            tracing::warn!(%error, "aucune image par la carte graphique, décodage par le processeur");
+            readable = self.start_again_on_the_processor(packet.is_none())?;
+        }
+        if !readable.frames.is_empty() {
+            self.decoded = true;
+            self.unanswered = Vec::new();
+        }
+        Ok(readable)
+    }
+
+    fn start_again_on_the_processor(&mut self, ended: bool) -> Result<Readable> {
+        self.context = software_context(&self.stream)?;
+        self.hardware = false;
+        let packets = std::mem::take(&mut self.unanswered);
+        let mut all = Readable::default();
+        for packet in packets.iter().map(Some).chain(ended.then_some(None)) {
+            let readable = readable_frames(&mut self.context, packet);
+            all.frames.extend(readable.frames);
+            all.error = all.error.or(readable.error);
+        }
+        Ok(all)
     }
 
     pub fn flush(&mut self) {
         self.context.flush_buffers();
+        self.unanswered.clear();
+    }
+
+    pub fn sent_at(&self, packet: &AVPacket) -> f64 {
+        seconds(packet.pts, self.stream.time_base)
     }
 
     pub fn at(&self, frame: &AVFrame) -> f64 {
         seconds(frame.best_effort_timestamp, self.stream.time_base)
     }
+}
+
+fn shared_copy(packet: &AVPacket) -> Result<AVPacket> {
+    let mut copy = AVPacket::new();
+    // SAFETY: both packets are valid, and the copy only adds a reference to the same content.
+    let referenced = unsafe { ffi::av_packet_ref(copy.as_mut_ptr(), packet.as_ptr()) };
+    if referenced < 0 {
+        return Err(EngineError::Mux("mémoire insuffisante".into()));
+    }
+    Ok(copy)
 }
 
 unsafe extern "C" fn only_d3d11(
@@ -161,7 +195,7 @@ mod tests {
             .iter()
             .map(Some)
             .chain([None])
-            .flat_map(|packet| decoder.decode(packet).expect("decode"))
+            .flat_map(|packet| decoder.decode(packet).expect("decode").frames)
             .map(|frame| frame.best_effort_timestamp)
             .collect()
     }
@@ -178,6 +212,39 @@ mod tests {
                 "{encoder:?}"
             );
         }
+    }
+
+    fn unreadable(packet: &AVPacket) -> AVPacket {
+        let mut damaged = AVPacket::new();
+        // SAFETY: the packet is fresh, and exactly the 64 allocated bytes are written.
+        unsafe {
+            assert_eq!(ffi::av_new_packet(damaged.as_mut_ptr(), 64), 0);
+            damaged.data.write_bytes(0, 64);
+        }
+        damaged.set_pts(packet.pts);
+        damaged.set_dts(packet.dts);
+        damaged
+    }
+
+    #[test]
+    fn a_damaged_image_near_the_end_does_not_hide_the_last_ones() {
+        let (stream, mut packets) = encoded(c"mpeg4");
+        packets[27] = unreadable(&packets[27]);
+        let mut decoder = VideoDecoder::open(&stream, None).expect("decoder");
+        let seen = instants(&mut decoder, &packets);
+        assert_eq!(seen[..27], (0..27).collect::<Vec<_>>());
+        assert_eq!(seen[27..], [28, 29]);
+    }
+
+    #[test]
+    fn leaving_the_card_for_a_damaged_image_loses_no_readable_one() {
+        let (stream, mut packets) = encoded(c"mpeg4");
+        packets.insert(0, unreadable(&packets[0]));
+        let mut decoder = VideoDecoder::open(&stream, None).expect("decoder");
+        decoder.hardware = true;
+        let seen = instants(&mut decoder, &packets);
+        assert!(!decoder.hardware);
+        assert_eq!(seen, (0..IMAGES).collect::<Vec<_>>());
     }
 
     #[test]

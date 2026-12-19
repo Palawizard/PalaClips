@@ -12,6 +12,8 @@ use crate::audio::{CHANNELS, SAMPLE_RATE};
 use crate::encode::route_ffmpeg_logs;
 use crate::error::{EngineError, Result};
 
+const MOST_ERRORS_AT_ONCE: usize = 64;
+
 pub(crate) fn open_input(path: &Path) -> Result<AVFormatContextInput> {
     route_ffmpeg_logs();
     let url = CString::new(path.to_string_lossy().as_bytes())
@@ -70,6 +72,31 @@ pub(crate) fn frames(
             Err(error) => return Err(ffmpeg_error(error)),
         }
     }
+}
+
+#[derive(Default)]
+pub(crate) struct Readable {
+    pub(crate) frames: Vec<AVFrame>,
+    pub(crate) error: Option<EngineError>,
+}
+
+pub(crate) fn readable_frames(context: &mut AVCodecContext, packet: Option<&AVPacket>) -> Readable {
+    let mut readable = Readable {
+        error: context.send_packet(packet).map_err(ffmpeg_error).err(),
+        frames: Vec::new(),
+    };
+    let mut errors = 0;
+    while errors < MOST_ERRORS_AT_ONCE {
+        match context.receive_frame() {
+            Ok(frame) => readable.frames.push(frame),
+            Err(RsmpegError::DecoderDrainError | RsmpegError::DecoderFlushedError) => break,
+            Err(error) => {
+                errors += 1;
+                readable.error.get_or_insert(ffmpeg_error(error));
+            }
+        }
+    }
+    readable
 }
 
 pub(crate) fn interleaved(frame: &AVFrame, resampler: &mut Option<SwrContext>) -> Result<Vec<f32>> {
