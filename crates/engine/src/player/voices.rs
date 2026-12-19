@@ -6,6 +6,7 @@ const RAMP_SECS: f32 = 0.015;
 const SILENCE: f32 = 1e-4;
 const JITTER_FRAMES: u64 = 240;
 const LATE_TRACK_FRAMES: usize = 2 * RATE as usize;
+const MOST_AHEAD_FRAMES: i64 = 60 * RATE as i64;
 
 #[derive(Debug)]
 struct Voice {
@@ -88,7 +89,10 @@ impl Voices {
         } else {
             first
         };
-        let known = ((next - first).max(0) as usize * CHANNELS).min(samples.len());
+        if first.saturating_sub(next) > MOST_AHEAD_FRAMES {
+            return;
+        }
+        let known = (next.saturating_sub(first).max(0) as usize * CHANNELS).min(samples.len());
         let gap = (first - next).max(0) as usize * CHANNELS;
         voice.samples.extend(std::iter::repeat_n(0.0, gap));
         voice.samples.extend(&samples[known..]);
@@ -184,6 +188,17 @@ mod tests {
         let heard = played(&mut voices, 2_000);
         assert_eq!(heard.len(), 1_001 * CHANNELS);
         assert_eq!(heard[1_998..], [0.5, 0.5, 0.75, 0.75]);
+    }
+
+    #[test]
+    fn a_sound_with_an_absurd_time_is_left_out() {
+        let mut voices = Voices::new(&[1.0]);
+        for absurd in [i64::MIN, 10 * 3_600 * i64::from(RATE), i64::MAX] {
+            voices.push(0, absurd, &[0.5; 4]);
+        }
+        assert_eq!(voices.buffered(), 0);
+        voices.push(0, 0, &[0.25; 4]);
+        assert_eq!(played(&mut voices, 4), [0.25; 4]);
     }
 
     #[test]
