@@ -29,6 +29,7 @@ pub struct Stats {
     pub shown: u64,
     pub skipped: u64,
     pub on_graphics_card: bool,
+    pub outputs_opened: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -145,10 +146,10 @@ impl State {
     }
 
     pub(super) fn wants_reading(&self) -> bool {
-        !self.read_all
-            && self.waiting_bytes < MAX_WAITING_BYTES
         let sound = self.voices.buffered();
         let images_may_come = !self.primed || sound < MOST_SOUND_AHEAD;
+        !self.read_all
+            && self.waiting_bytes < MAX_WAITING_BYTES
             && (sound < SOUND_AHEAD || (self.packets.len() < IMAGES_AHEAD && images_may_come))
     }
 
@@ -306,8 +307,6 @@ mod tests {
         assert!(!state.wants_reading());
     }
 
-    }
-
     #[test]
     fn sound_that_goes_on_after_the_last_image_is_not_read_at_once() {
         let mut state = State::new(&[], 0.0);
@@ -317,6 +316,8 @@ mod tests {
         assert!(!state.wants_reading());
         state.voices.read(&mut [0.0; 2]);
         assert!(state.wants_reading());
+    }
+
     fn video() -> VideoStream {
         VideoStream {
             parameters: AVCodecParameters::new(),

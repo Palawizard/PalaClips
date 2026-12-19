@@ -202,6 +202,7 @@ fn another_default_output_continues_where_the_sound_was() {
     log.borrow_mut().changed = true;
     steps(&mut booth, 1 + 3);
     assert_eq!(log.borrow().opened, 2);
+    assert_eq!(shared.lock().stats.outputs_opened, 2);
     assert_eq!(log.borrow().heard, numbered()[..6 * CHUNK * CHANNELS]);
     assert!(events.try_recv().is_err());
 }

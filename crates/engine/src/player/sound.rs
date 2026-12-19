@@ -240,6 +240,7 @@ impl<'a> Booth<'a> {
 
     fn better_output_expected(&mut self) -> bool {
         if self.outputs.changed() {
+            tracing::info!("autre sortie audio par défaut");
             self.last_loss = None;
             return true;
         }
@@ -275,6 +276,7 @@ impl<'a> Booth<'a> {
                 self.retry_at = None;
                 self.silent = false;
                 self.opened_at = Instant::now();
+                self.shared.update(|state| state.stats.outputs_opened += 1);
                 self.install(output);
             }
             Err(error) => {

@@ -60,6 +60,8 @@ impl Speaker {
         let render = client.get_audiorenderclient().map_err(audio_error)?;
         let clock = client.get_audioclock().map_err(audio_error)?;
         let frequency = clock.get_frequency().map_err(audio_error)?.max(1);
+        let name = device.get_friendlyname().unwrap_or_default();
+        tracing::info!(name, "sortie audio ouverte");
         Ok(Self {
             client,
             render,
