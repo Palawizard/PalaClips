@@ -29,6 +29,12 @@ function Measure-Offset([string]$File) {
     $result
 }
 
+function Assert-Offset([string]$Name, [double]$Mean) {
+    foreach ($offset in $Mean, ($Mean - $delay)) {
+        if ($offset -lt -$mostEarlyMs -or $offset -gt $mostLateMs) { throw ("{0} hors limites : {1:0.0} ms, son de -{2} à +{3} ms accepté" -f $Name, $offset, $mostEarlyMs, $mostLateMs) }
+    }
+}
+
 function Measure-Playback([string]$Name, [string]$Target, [scriptblock]$Play, [switch]$CheckSound) {
     $means = foreach ($pass in 1..$Passes) {
         $file = Join-Path $work "capture.mp4"
@@ -52,6 +58,7 @@ function Measure-Playback([string]$Name, [string]$Target, [scriptblock]$Play, [s
         $window = $result.windows[0]
         Write-Journal ("{0,-16} passe {1} : {2,3} paires, min {3,6:+0.0;-0.0} ms, moy {4,6:+0.0;-0.0} ms, max {5,6:+0.0;-0.0} ms, dispersion {6:0.0} ms" -f $Name, $pass, $result.pairs, $window.min_ms, $result.mean_ms, $window.max_ms, $result.fit.dispersion_ms)
         Remove-Item $file
+        if ($CheckSound) { Assert-Offset "$Name, passe $pass" $result.mean_ms }
         $result.mean_ms
     }
     ($means | Measure-Object -Average).Average
@@ -76,9 +83,6 @@ function Write-Offset([string]$Name, [double]$Mean) {
 
 $native = Measure-Playback "lecteur natif" "primary" { & $cli play $clip --gains "0,1" --seconds $Seconds --fullscreen } -CheckSound
 Write-Offset "lecteur natif" $native
-foreach ($offset in $native, ($native - $delay)) {
-    if ($offset -lt -$mostEarlyMs -or $offset -gt $mostLateMs) { throw "lecteur natif hors limites : son de -$mostEarlyMs à +$mostLateMs ms accepté" }
-}
 if ($NativeOnly) { return }
 
 try {
