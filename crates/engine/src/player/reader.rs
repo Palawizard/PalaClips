@@ -8,7 +8,10 @@ use rsmpeg::ffi;
 use rsmpeg::swresample::SwrContext;
 
 use super::state::frame_at;
-use crate::decode::{decoder, ffmpeg_error, frames, interleaved, open_input, seconds, timestamp};
+use super::state::playback_error;
+use crate::decode::{
+    decoder, ffmpeg_error, interleaved, open_input, readable_frames, seconds, timestamp,
+};
 use crate::error::{EngineError, Result};
 
 #[derive(Debug)]
@@ -31,20 +34,70 @@ pub struct VideoStream {
 struct Track {
     stream: usize,
     time_base: AVRational,
-    decoder: AVCodecContext,
+    decoder: Option<AVCodecContext>,
     resampler: Option<SwrContext>,
     unreadable: u64,
 }
 
 impl Track {
-    fn decode(&mut self, packet: Option<&AVPacket>) -> Result<Vec<(i64, Vec<f32>)>> {
-        frames(&mut self.decoder, packet)?
-            .iter()
-            .map(|frame| {
-                let first = frame_at(seconds(frame.best_effort_timestamp, self.time_base));
-                Ok((first, interleaved(frame, &mut self.resampler)?))
+    fn new(
+        index: usize,
+        stream: usize,
+        time_base: AVRational,
+        opened: Result<AVCodecContext>,
+    ) -> Self {
+        let decoder = opened
+            .map_err(playback_error)
+            .inspect_err(|error| {
+                tracing::warn!(%error, track = index + 1, "piste audio sans décodeur, laissée muette");
             })
-            .collect()
+            .ok();
+        Self {
+            stream,
+            time_base,
+            decoder,
+            resampler: None,
+            unreadable: 0,
+        }
+    }
+
+    fn decode(&mut self, packet: Option<&AVPacket>) -> (Vec<(i64, Vec<f32>)>, Option<EngineError>) {
+        let Some(decoder) = &mut self.decoder else {
+            return (Vec::new(), None);
+        };
+        let readable = readable_frames(decoder, packet);
+        let mut error = readable.error;
+        let mut heard = Vec::new();
+        for frame in &readable.frames {
+            let first = frame_at(seconds(frame.best_effort_timestamp, self.time_base));
+            match interleaved(frame, &mut self.resampler) {
+                Ok(samples) => heard.push((first, samples)),
+                Err(unusable) => error = error.or(Some(unusable)),
+            }
+        }
+        (heard, error)
+    }
+
+    fn note(&mut self, index: usize, at_secs: Option<f64>, error: Option<EngineError>) {
+        let track = index + 1;
+        match error.map(playback_error) {
+            Some(error) => {
+                self.unreadable += 1;
+                if self.unreadable == 1 {
+                    tracing::warn!(%error, track, at_secs, "son illisible, remplacé par du silence");
+                }
+            }
+            None if self.unreadable > 0 => {
+                tracing::warn!(
+                    track,
+                    at_secs,
+                    packets = self.unreadable,
+                    "son de nouveau lisible"
+                );
+                self.unreadable = 0;
+            }
+            None => {}
+        }
     }
 }
 
@@ -67,7 +120,7 @@ impl std::fmt::Debug for Reader {
 
 impl Reader {
     pub fn open(path: &Path) -> Result<Self> {
-        if !path.exists() {
+        if !path.try_exists()? {
             return Err(EngineError::FileMissing);
         }
         let input = open_input(path)?;
@@ -85,13 +138,10 @@ impl Reader {
                         },
                     ));
                 }
-                ffi::AVMEDIA_TYPE_AUDIO => tracks.push(Track {
-                    stream: index,
-                    time_base: stream.time_base,
-                    decoder: decoder(&parameters, stream.time_base)?,
-                    resampler: None,
-                    unreadable: 0,
-                }),
+                ffi::AVMEDIA_TYPE_AUDIO => {
+                    let opened = decoder(&parameters, stream.time_base);
+                    tracks.push(Track::new(tracks.len(), index, stream.time_base, opened));
+                }
                 _ => {}
             }
         }
@@ -127,7 +177,9 @@ impl Reader {
             .map_err(ffmpeg_error)?;
         self.ready.clear();
         for track in &mut self.tracks {
-            track.decoder.flush_buffers();
+            if let Some(decoder) = &mut track.decoder {
+                decoder.flush_buffers();
+            }
             track.resampler = None;
         }
         Ok(())
@@ -158,21 +210,15 @@ impl Reader {
 
     fn decode(&mut self, index: usize, packet: Option<&AVPacket>) {
         let track = &mut self.tracks[index];
-        match track.decode(packet) {
-            Ok(heard) => self
-                .ready
-                .extend(heard.into_iter().map(|(first, samples)| Item::Sound {
-                    track: index,
-                    first,
-                    samples,
-                })),
-            Err(error) => {
-                track.unreadable += 1;
-                if track.unreadable == 1 {
-                    tracing::warn!(%error, track = index + 1, "son illisible, remplacé par du silence");
-                }
-            }
-        }
+        let at_secs = packet.map(|packet| seconds(packet.pts, track.time_base));
+        let (heard, error) = track.decode(packet);
+        track.note(index, at_secs, error);
+        self.ready
+            .extend(heard.into_iter().map(|(first, samples)| Item::Sound {
+                track: index,
+                first,
+                samples,
+            }));
     }
 }
 
@@ -264,6 +310,37 @@ mod tests {
     }
 
     #[test]
+    fn a_track_without_a_decoder_stays_silent_at_its_place() -> Result<()> {
+        let file = clip("unknown-codec", 2);
+        let mut bytes = std::fs::read(&file)?;
+        for name in [b"mp4a", b"esds"] {
+            let found = bytes
+                .windows(4)
+                .enumerate()
+                .filter(|(_, window)| window == name);
+            let places: Vec<usize> = found.map(|(at, _)| at).collect();
+            let at = places[places.len() - 2];
+            bytes[at..at + 4].copy_from_slice(b"zzzz");
+        }
+        std::fs::write(&file, bytes)?;
+        let mut reader = Reader::open(&file)?;
+        assert_eq!(reader.track_count(), 2);
+        let mut heard = [0usize; 2];
+        loop {
+            match reader.read()? {
+                Item::Sound { track, samples, .. } => heard[track] += samples.len(),
+                Item::Image(_) => {}
+                Item::End => break,
+            }
+        }
+        drop(reader);
+        remove(&file);
+        assert_eq!(heard[0], 0);
+        assert!(heard[1] > RATE as usize);
+        Ok(())
+    }
+
+    #[test]
     fn a_damaged_sound_packet_does_not_stop_the_clip() -> Result<()> {
         let file = clip("damaged", 3);
         let mut reader = Reader::open(&file)?;
@@ -284,15 +361,19 @@ mod tests {
         std::fs::write(&file, bytes)?;
         let mut reader = Reader::open(&file)?;
         let mut heard = [0usize; 2];
+        let mut unreadable = [0u64; 2];
         loop {
             match reader.read()? {
                 Item::Sound { track, samples, .. } => heard[track] += samples.len() / 2,
                 Item::Image(_) => {}
                 Item::End => break,
             }
+            for (most, track) in unreadable.iter_mut().zip(&reader.tracks) {
+                *most = track.unreadable.max(*most);
+            }
         }
-        assert!(reader.tracks[0].unreadable > 0);
-        assert_eq!(reader.tracks[1].unreadable, 0);
+        assert_eq!(unreadable, [1, 0]);
+        assert_eq!(reader.tracks[0].unreadable, 0);
         drop(reader);
         remove(&file);
         assert!(
