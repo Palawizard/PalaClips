@@ -22,7 +22,9 @@ pub enum Item {
         first: i64,
         samples: Vec<f32>,
     },
-    End,
+    End {
+        reached_secs: f64,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -106,6 +108,7 @@ pub struct Reader {
     video_index: usize,
     video: VideoStream,
     tracks: Vec<Track>,
+    reached_secs: f64,
     ready: VecDeque<Item>,
 }
 
@@ -151,6 +154,7 @@ impl Reader {
             video_index,
             video,
             tracks,
+            reached_secs: 0.0,
             ready: VecDeque::new(),
         })
     }
@@ -195,16 +199,28 @@ impl Reader {
                 for track in 0..self.tracks.len() {
                     self.decode(track, None);
                 }
-                self.ready.push_back(Item::End);
+                self.ready.push_back(Item::End {
+                    reached_secs: self.reached_secs,
+                });
                 continue;
             };
             let stream = packet.stream_index as usize;
+            self.advance(stream, &packet);
             if stream == self.video_index {
                 return Ok(Item::Image(packet));
             }
             if let Some(track) = self.tracks.iter().position(|track| track.stream == stream) {
                 self.decode(track, Some(&packet));
             }
+        }
+    }
+
+    fn advance(&mut self, stream: usize, packet: &AVPacket) {
+        if packet.pts != ffi::AV_NOPTS_VALUE
+            && let Some(stream) = self.input.streams().get(stream)
+        {
+            let end = packet.pts.saturating_add(packet.duration.max(0));
+            self.reached_secs = self.reached_secs.max(seconds(end, stream.time_base));
         }
     }
 
@@ -257,7 +273,10 @@ mod tests {
             match reader.read()? {
                 Item::Image(_) => images += 1,
                 Item::Sound { track, samples, .. } => heard[track] += samples.len() / 2,
-                Item::End => break,
+                Item::End { reached_secs } => {
+                    assert!((reached_secs - 3.0).abs() < 0.1, "{reached_secs}");
+                    break;
+                }
             }
         }
         drop(reader);
@@ -273,7 +292,7 @@ mod tests {
     fn a_seek_restarts_on_the_keyframe_before_and_the_sound_covers_the_position() -> Result<()> {
         let file = clip("seek", 5);
         let mut reader = Reader::open(&file)?;
-        while !matches!(reader.read()?, Item::End) {}
+        while !matches!(reader.read()?, Item::End { .. }) {}
         reader.seek(2.5)?;
         let position = (2.5 * f64::from(RATE)) as i64;
         let mut voices = Voices::new(&[1.0, 1.0]);
@@ -292,7 +311,7 @@ mod tests {
                     first,
                     samples,
                 } => voices.push(track, first, &samples),
-                Item::End => break,
+                Item::End { .. } => break,
             }
         }
         drop(reader);
@@ -330,7 +349,7 @@ mod tests {
             match reader.read()? {
                 Item::Sound { track, samples, .. } => heard[track] += samples.len(),
                 Item::Image(_) => {}
-                Item::End => break,
+                Item::End { .. } => break,
             }
         }
         drop(reader);
@@ -366,7 +385,7 @@ mod tests {
             match reader.read()? {
                 Item::Sound { track, samples, .. } => heard[track] += samples.len() / 2,
                 Item::Image(_) => {}
-                Item::End => break,
+                Item::End { .. } => break,
             }
             for (most, track) in unreadable.iter_mut().zip(&reader.tracks) {
                 *most = track.unreadable.max(*most);

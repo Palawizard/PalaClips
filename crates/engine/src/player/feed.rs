@@ -1,7 +1,9 @@
 use super::reader::{Item, Reader};
-use super::state::{Event, Shared, State, frame_at};
+use super::state::{Event, Shared, State, frame_at, secs_at};
 use crate::decode::seconds;
 use crate::error::Result;
+
+const INCOMPLETE_SECS: f64 = 1.0;
 
 pub(super) fn run(shared: &Shared) {
     match open(shared) {
@@ -71,8 +73,21 @@ fn store(state: &mut State, item: Item, end: i64, frame: impl Fn(i64) -> i64) {
             first,
             samples,
         } => state.voices.push(track, first, &samples),
-        Item::End => {
-            state.voices.end(end);
+        Item::End { reached_secs } => {
+            let announced_secs = secs_at(end);
+            let incomplete = announced_secs - reached_secs > INCOMPLETE_SECS;
+            if incomplete {
+                tracing::warn!(
+                    reached_secs,
+                    announced_secs,
+                    "fichier incomplet, fin avancée"
+                );
+            }
+            state.voices.end(if incomplete {
+                frame_at(reached_secs)
+            } else {
+                end
+            });
             state.read_all = true;
         }
     }
@@ -97,11 +112,22 @@ mod tests {
         let unreadable = || Err(EngineError::Mux("illisible".into()));
         let store = |state: &mut State, _| state.read_all = true;
         deliver(&shared, old, unreadable(), store);
-        deliver(&shared, old, Ok(Item::End), store);
+        deliver(&shared, old, Ok(Item::End { reached_secs: 0.0 }), store);
         assert!(!shared.lock().over() && !shared.lock().read_all);
-        deliver(&shared, old + 1, Ok(Item::End), store);
+        deliver(&shared, old + 1, Ok(Item::End { reached_secs: 0.0 }), store);
         assert!(shared.lock().read_all);
         deliver(&shared, old + 1, unreadable(), store);
         assert!(shared.lock().over());
+    }
+
+    #[test]
+    fn an_incomplete_file_ends_where_its_content_stops() {
+        for (reached_secs, last) in [(3.0, 3.0), (9.8, 10.0)] {
+            let mut state = State::new(&[], 0.0);
+            let end = Item::End { reached_secs };
+            store(&mut state, end, frame_at(10.0), |ts| ts);
+            assert!(state.read_all);
+            assert_eq!(state.voices.buffered() as i64, frame_at(last));
+        }
     }
 }
