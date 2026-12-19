@@ -11,6 +11,7 @@ use crate::error::EngineError;
 
 const SOUND_AHEAD: usize = RATE as usize / 2;
 const IMAGES_AHEAD: usize = 8;
+const MOST_SOUND_AHEAD: usize = 10 * RATE as usize;
 const MAX_WAITING_BYTES: usize = 96 * 1024 * 1024;
 
 #[derive(Debug)]
@@ -145,7 +146,9 @@ impl State {
     pub(super) fn wants_reading(&self) -> bool {
         !self.read_all
             && self.waiting_bytes < MAX_WAITING_BYTES
-            && (self.voices.buffered() < SOUND_AHEAD || self.packets.len() < IMAGES_AHEAD)
+        let sound = self.voices.buffered();
+        let images_may_come = !self.primed || sound < MOST_SOUND_AHEAD;
+            && (sound < SOUND_AHEAD || (self.packets.len() < IMAGES_AHEAD && images_may_come))
     }
 
     pub(super) fn push_packet(&mut self, packet: AVPacket) {
@@ -302,6 +305,17 @@ mod tests {
         assert!(!state.wants_reading());
     }
 
+    }
+
+    #[test]
+    fn sound_that_goes_on_after_the_last_image_is_not_read_at_once() {
+        let mut state = State::new(&[], 0.0);
+        state.voices.reach(MOST_SOUND_AHEAD as i64);
+        assert!(state.wants_reading());
+        state.primed = true;
+        assert!(!state.wants_reading());
+        state.voices.read(&mut [0.0; 2]);
+        assert!(state.wants_reading());
     fn video() -> VideoStream {
         VideoStream {
             parameters: AVCodecParameters::new(),
