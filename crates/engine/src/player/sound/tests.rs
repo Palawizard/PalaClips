@@ -19,6 +19,7 @@ struct Log {
     absent: bool,
     stuck: bool,
     unplugged: bool,
+    moved: bool,
     stop_fails: bool,
 }
 
@@ -36,7 +37,9 @@ impl Output for Tape {
     }
 
     fn write(&mut self, samples: &[f32]) -> Result<()> {
-        if self.log.borrow().unplugged {
+        let moved = std::mem::take(&mut self.log.borrow_mut().moved);
+        self.log.borrow_mut().changed |= moved;
+        if moved || self.log.borrow().unplugged {
             return Err(EngineError::Audio("débranché".into()));
         }
         self.log.borrow_mut().heard.extend(samples);
@@ -127,7 +130,8 @@ fn steps(booth: &mut Booth<'_>, count: usize) {
 
 fn stall(booth: &mut Booth<'_>) {
     steps(booth, 1);
-    std::thread::sleep(STALLED + Duration::from_millis(20));
+    let long_ago = booth.deck.moved_at.checked_sub(STALLED * 2);
+    booth.deck.moved_at = long_ago.expect("time");
     steps(booth, 1);
 }
 
@@ -396,7 +400,8 @@ fn a_long_pause_is_not_a_stuck_output() {
     steps(&mut booth, 1 + 3);
     shared.update(|state| state.playing = false);
     steps(&mut booth, 1);
-    std::thread::sleep(STALLED + Duration::from_millis(20));
+    let long_ago = booth.deck.moved_at.checked_sub(STALLED * 2);
+    booth.deck.moved_at = long_ago.expect("time");
     log.borrow_mut().stuck = true;
     shared.update(|state| state.playing = true);
     steps(&mut booth, 1);
@@ -419,4 +424,48 @@ fn another_output_gets_its_own_second_chance() {
     stall(&mut booth);
     assert!(!booth.silent);
     assert_eq!(log.borrow().opened, 4);
+}
+
+#[test]
+fn a_loss_long_after_another_opens_an_output_at_once() {
+    let (shared, _events) = playing(&[(1.0, numbered())]);
+    let log = Rc::new(RefCell::new(Log::default()));
+    let mut outputs = Tapes(log.clone());
+    let mut booth = Booth::new(&shared, &mut outputs);
+    steps(&mut booth, 1 + 3);
+    log.borrow_mut().unplugged = true;
+    steps(&mut booth, 1);
+    let loss = booth.last_loss.as_mut().expect("loss");
+    loss.at = loss.at.checked_sub(REOPEN_PAUSE * 2).expect("time");
+    steps(&mut booth, 1);
+    assert_eq!(log.borrow().opened, 3);
+    assert!(!booth.silent);
+}
+
+#[test]
+fn a_loss_that_comes_with_a_change_opens_a_single_output() {
+    let (shared, _events) = playing(&[(1.0, numbered())]);
+    let log = Rc::new(RefCell::new(Log::default()));
+    let mut outputs = Tapes(log.clone());
+    let mut booth = Booth::new(&shared, &mut outputs);
+    steps(&mut booth, 1 + 3);
+    log.borrow_mut().moved = true;
+    steps(&mut booth, 1 + 2);
+    assert_eq!(log.borrow().opened, 2);
+    assert!(!booth.silent);
+}
+
+#[test]
+fn an_output_stuck_once_then_lost_is_tried_again_later() {
+    let (shared, _events) = playing(&[(1.0, numbered())]);
+    let log = Rc::new(RefCell::new(Log::default()));
+    let mut outputs = Tapes(log.clone());
+    let mut booth = Booth::new(&shared, &mut outputs);
+    steps(&mut booth, 1 + 3);
+    log.borrow_mut().stuck = true;
+    stall(&mut booth);
+    log.borrow_mut().unplugged = true;
+    steps(&mut booth, 1);
+    assert!(booth.silent);
+    assert!(booth.retry_at.is_some());
 }

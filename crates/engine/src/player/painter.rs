@@ -179,6 +179,7 @@ mod tests {
     use windows::Win32::Graphics::Dxgi::Common::{
         DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_NV12, DXGI_SAMPLE_DESC,
     };
+    use windows::core::Interface;
 
     use super::*;
     use crate::encode::{create_playback_device, render_texture, staging_texture, warp_device};
@@ -274,13 +275,28 @@ mod tests {
         }
     }
 
+    fn decoded_on_the_card(texture: &ID3D11Texture2D, slice: usize, full_range: bool) -> AVFrame {
+        let mut frame = AVFrame::new();
+        frame.set_width(64);
+        frame.set_height(64);
+        frame.set_format(ffi::AV_PIX_FMT_D3D11);
+        // SAFETY: plain fields of a frame owned by the test, which keeps the texture alive.
+        unsafe {
+            let raw = frame.as_mut_ptr();
+            (*raw).data[0] = texture.as_raw().cast();
+            (*raw).data[1] = std::ptr::without_provenance_mut(slice);
+            if full_range {
+                (*raw).color_range = ffi::AVCOL_RANGE_JPEG;
+            }
+        }
+        frame
+    }
+
     #[test]
+    #[ignore = "needs a graphics card with a video processor"]
     fn the_graphics_card_draws_the_requested_image_of_a_texture_array() {
-        let card = create_playback_device().ok().filter(has_video_processor);
-        let Some(device) = card else {
-            eprintln!("no video processor on this machine, nothing checked");
-            return;
-        };
+        let device = create_playback_device().expect("device");
+        assert!(has_video_processor(&device));
         let size = Size::new(64, 64);
         let planes = |[luma, blue, red]: [u8; 3]| -> Vec<u8> {
             let mut bytes = vec![luma; 64 * 64];
@@ -313,16 +329,15 @@ mod tests {
             .expect("texture");
         let texture = texture.expect("texture");
         let target = render_texture(&device, size, DXGI_FORMAT_B8G8R8A8_UNORM).expect("target");
+        let mut painter = Painter::new(&device).expect("painter");
         for (full_range, slice, expected) in [
             (false, 0, [255, 255, 255]),
             (true, 0, [235, 235, 235]),
             (false, 1, [0, 0, 255]),
         ] {
-            let converter = GpuConverter::to_screen(&device, size, size, RATE_HINT, full_range)
-                .expect("converter");
-            converter
-                .convert_slice((&texture, slice), (&target, 0))
-                .expect("convert");
+            painter
+                .paint(&decoded_on_the_card(&texture, slice, full_range), &target)
+                .expect("paint");
             let centre = pixel(&device, &target, 32, 32);
             for (channel, wanted) in centre.into_iter().zip(expected) {
                 assert!(

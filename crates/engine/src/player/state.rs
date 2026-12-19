@@ -305,6 +305,14 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_of_unknown_length_can_still_be_searched() {
+        let mut state = State::new(&[], 0.0);
+        state.opened(video(), 1, 0.0);
+        state.seek(3.0);
+        assert_eq!(state.clock.secs, 3.0);
+    }
+
+    #[test]
     fn a_track_without_a_chosen_gain_stays_silent() {
         let mut state = State::new(&[0.5], 1.0);
         state.opened(video(), 3, 5.0);
