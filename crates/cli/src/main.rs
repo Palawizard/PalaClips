@@ -31,6 +31,7 @@ use palaclips_engine::{
     },
     replay::{buffer_window, estimate_buffer_bytes},
 };
+use tracing_subscriber::fmt::writer::BoxMakeWriter;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -458,15 +459,29 @@ enum Command {
     },
 }
 
+fn prints_json(command: &Command) -> bool {
+    match command {
+        #[cfg(windows)]
+        Command::Play(_) | Command::ProbeLoopback { .. } => true,
+        _ => false,
+    }
+}
+
 #[expect(clippy::too_many_lines)]
 fn main() -> Result<()> {
+    let command = Cli::parse().command;
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
+        .with_writer(if prints_json(&command) {
+            BoxMakeWriter::new(std::io::stderr)
+        } else {
+            BoxMakeWriter::new(std::io::stdout)
+        })
         .init();
 
-    match Cli::parse().command {
+    match command {
         Command::Info => {
             println!("palaclips-engine {VERSION}");
             println!(
