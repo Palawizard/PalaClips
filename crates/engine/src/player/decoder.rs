@@ -7,6 +7,7 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 
 use super::images::AHEAD;
 use super::reader::VideoStream;
+use super::state::playback_error;
 use crate::decode::{Readable, ffmpeg_error, readable_frames, seconds, unopened_decoder};
 use crate::encode::hw_device_context;
 use crate::error::{EngineError, Result};
@@ -35,6 +36,7 @@ impl VideoDecoder {
         let context = match device.map(|device| hardware_context(stream, device)) {
             Some(Ok(context)) => Some(context),
             Some(Err(error)) => {
+                let error = playback_error(error);
                 tracing::warn!(%error, "décodage par la carte graphique indisponible");
                 None
             }
@@ -61,7 +63,7 @@ impl VideoDecoder {
         let mut readable = readable_frames(&mut self.context, packet);
         if on_trial
             && readable.frames.is_empty()
-            && let Some(error) = &readable.error
+            && let Some(error) = readable.error.take().map(playback_error)
         {
             tracing::warn!(%error, "aucune image par la carte graphique, décodage par le processeur");
             readable = self.start_again_on_the_processor(packet.is_none())?;

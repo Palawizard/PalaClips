@@ -12,7 +12,7 @@ use super::images::Images;
 use super::painter::Painter;
 use super::reader::VideoStream;
 use super::screen::Screen;
-use super::state::{Event, Shared, State};
+use super::state::{Event, Shared, State, playback_error};
 use crate::clock::Hns;
 use crate::decode::Readable;
 use crate::encode::frame_texture;
@@ -150,21 +150,21 @@ impl Projector<'_> {
     }
 
     fn decode(&mut self, packet: &AVPacket) -> Result<()> {
-        let readable = self.decoder.decode(Some(packet))?;
-        self.note(&readable, Some(self.decoder.sent_at(packet)));
+        let mut readable = self.decoder.decode(Some(packet))?;
+        self.note(&mut readable, Some(self.decoder.sent_at(packet)));
         self.keep(readable.frames)
     }
 
-    fn note(&mut self, readable: &Readable, at_secs: Option<f64>) {
+    fn note(&mut self, readable: &mut Readable, at_secs: Option<f64>) {
         if !readable.frames.is_empty() {
             self.forget_unreadable();
         }
-        let Some(detail) = &readable.error else {
+        let Some(error) = readable.error.take().map(playback_error) else {
             return;
         };
         self.unreadable += 1;
         if self.unreadable == 1 {
-            tracing::warn!(%detail, at_secs, "images illisibles, passées");
+            tracing::warn!(%error, at_secs, "images illisibles, passées");
         }
         if self.unreadable == MOST_UNREADABLE {
             let error =
@@ -181,8 +181,8 @@ impl Projector<'_> {
     }
 
     fn drain(&mut self) -> Result<()> {
-        let readable = self.decoder.decode(None)?;
-        self.note(&readable, None);
+        let mut readable = self.decoder.decode(None)?;
+        self.note(&mut readable, None);
         self.keep(readable.frames)?;
         self.images.end();
         if self.images.is_empty() {
