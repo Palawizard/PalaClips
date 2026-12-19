@@ -1,12 +1,15 @@
 use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 
 pub const AHEAD: usize = 4;
 const ROUNDING_SECS: f64 = 0.000_5;
+const LONGEST_FREEZE: Duration = Duration::from_millis(100);
 
 #[derive(Debug)]
 pub struct Images<T> {
     queue: VecDeque<(f64, T)>,
     shown: bool,
+    shown_at: Option<Instant>,
     ended: bool,
 }
 
@@ -15,6 +18,7 @@ impl<T> Default for Images<T> {
         Self {
             queue: VecDeque::new(),
             shown: false,
+            shown_at: None,
             ended: false,
         }
     }
@@ -34,16 +38,12 @@ impl<T> Images<T> {
     }
 
     pub fn advance(&mut self, now: f64) -> u64 {
-        let mut skipped = 0;
-        while self
-            .queue
-            .get(1)
-            .is_some_and(|(at, _)| *at <= now + ROUNDING_SECS)
-        {
-            self.queue.pop_front();
-            skipped += u64::from(!std::mem::take(&mut self.shown));
-        }
-        skipped
+        let due = |(at, _): &(f64, T)| *at <= now + ROUNDING_SECS;
+        let passed = self.queue.iter().skip(1).rposition(due);
+        let passed = passed.map_or(0, |index| index + 1);
+        self.queue.drain(..passed);
+        let seen = passed > 0 && std::mem::take(&mut self.shown);
+        passed as u64 - u64::from(seen)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -60,6 +60,12 @@ impl<T> Images<T> {
 
     pub fn mark_shown(&mut self) {
         self.shown = true;
+        self.shown_at = Some(Instant::now());
+    }
+
+    pub fn overdue(&self) -> bool {
+        self.shown_at
+            .is_none_or(|at| at.elapsed() >= LONGEST_FREEZE)
     }
 
     pub fn show_again(&mut self) {
@@ -67,7 +73,8 @@ impl<T> Images<T> {
     }
 
     pub fn next_at(&self) -> Option<f64> {
-        self.queue.get(1).map(|(at, _)| *at)
+        let coming = self.queue.iter().skip(1).map(|(at, _)| *at);
+        coming.min_by(f64::total_cmp)
     }
 }
 
@@ -114,6 +121,30 @@ mod tests {
         images.end();
         assert!(images.settled());
         assert_eq!(images.unseen().map(|(_, image)| *image), Some(1));
+    }
+
+    #[test]
+    fn an_image_dated_too_late_does_not_hold_back_the_next_ones() {
+        for (wrong, next) in [(0, 2.0), (1, 2.0), (2, 3.0)] {
+            let mut images = Images::default();
+            for index in 0..4 {
+                let at = if index == wrong { 50.0 } else { index as f64 };
+                images.push(at, index);
+            }
+            images.advance(1.0);
+            assert_eq!(images.next_at(), Some(next), "{wrong}");
+            assert_eq!(shown_at(&mut images, 3.0), Some(3), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn an_image_is_overdue_once_the_last_one_has_stayed_too_long() {
+        let mut images = thirds(2);
+        assert!(images.overdue());
+        images.mark_shown();
+        assert!(!images.overdue());
+        images.shown_at = Instant::now().checked_sub(LONGEST_FREEZE);
+        assert!(images.overdue());
     }
 
     #[test]

@@ -52,7 +52,9 @@ fn next<T>(state: &mut State, generation: u64, images: &mut Images<T>) -> Step {
     if state.primed {
         state.stats.skipped += skipped;
     }
-    if images.unseen().is_some() && (state.primed || images.settled()) {
+    // Showing an image can last longer than the image: a later one may already be due.
+    let last_chance = state.primed && (!state.clock.running || images.overdue());
+    if images.unseen().is_some() && (images.settled() || last_chance) {
         return Step::Show;
     }
     if images.wants_more() {
