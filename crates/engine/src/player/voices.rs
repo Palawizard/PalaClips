@@ -6,12 +6,13 @@ const RAMP_SECS: f32 = 0.015;
 const SILENCE: f32 = 1e-4;
 const JITTER_FRAMES: u64 = 240;
 const LATE_TRACK_FRAMES: usize = 2 * RATE as usize;
-const MOST_AHEAD_FRAMES: i64 = 60 * RATE as i64;
+const MOST_AWAY_FRAMES: i64 = 60 * RATE as i64;
 
 #[derive(Debug)]
 struct Voice {
     samples: VecDeque<f32>,
     started: bool,
+    misplaced: bool,
     gain: f32,
     target: f32,
 }
@@ -37,6 +38,7 @@ impl Voices {
             .map(|gain| Voice {
                 samples: VecDeque::new(),
                 started: false,
+                misplaced: false,
                 gain: *gain,
                 target: *gain,
             })
@@ -71,11 +73,13 @@ impl Voices {
     }
 
     pub fn reach(&mut self, frame: i64) {
-        self.reached = self.reached.max(frame);
+        if frame.saturating_sub(self.reached) <= MOST_AWAY_FRAMES {
+            self.reached = self.reached.max(frame);
+        }
     }
 
     pub fn end(&mut self, frame: i64) {
-        self.reach(frame);
+        self.reached = self.reached.max(frame);
         self.ended = true;
     }
 
@@ -89,10 +93,20 @@ impl Voices {
         } else {
             first
         };
-        if first.saturating_sub(next) > MOST_AHEAD_FRAMES {
+        let misplaced = first.abs_diff(next) > MOST_AWAY_FRAMES as u64;
+        if misplaced && !voice.misplaced {
+            let at_secs = first as f64 / f64::from(RATE);
+            tracing::warn!(
+                track = track + 1,
+                at_secs,
+                "son mal daté, remplacé par du silence"
+            );
+        }
+        voice.misplaced = misplaced;
+        if misplaced {
             return;
         }
-        let known = (next.saturating_sub(first).max(0) as usize * CHANNELS).min(samples.len());
+        let known = ((next - first).max(0) as usize * CHANNELS).min(samples.len());
         let gap = (first - next).max(0) as usize * CHANNELS;
         voice.samples.extend(std::iter::repeat_n(0.0, gap));
         voice.samples.extend(&samples[known..]);
@@ -192,13 +206,27 @@ mod tests {
 
     #[test]
     fn a_sound_with_an_absurd_time_is_left_out() {
-        let mut voices = Voices::new(&[1.0]);
-        for absurd in [i64::MIN, 10 * 3_600 * i64::from(RATE), i64::MAX] {
-            voices.push(0, absurd, &[0.5; 4]);
+        for position in [0, 48_000] {
+            let mut voices = Voices::new(&[1.0]);
+            voices.seek(position);
+            for absurd in [i64::MIN, 10 * 3_600 * i64::from(RATE), i64::MAX] {
+                voices.push(0, absurd, &[0.5; 4]);
+            }
+            assert_eq!(voices.buffered(), 0);
+            voices.push(0, position, &[0.25; 4]);
+            assert_eq!(played(&mut voices, 4), [0.25; 4]);
         }
-        assert_eq!(voices.buffered(), 0);
-        voices.push(0, 0, &[0.25; 4]);
-        assert_eq!(played(&mut voices, 4), [0.25; 4]);
+    }
+
+    #[test]
+    fn an_image_with_an_absurd_time_does_not_lengthen_the_clip() {
+        let mut voices = Voices::new(&[]);
+        for image in [2, i64::MAX, i64::MIN, 4] {
+            voices.reach(image);
+        }
+        voices.end(6);
+        assert_eq!(played(&mut voices, 10), [0.0; 12]);
+        assert!(voices.finished());
     }
 
     #[test]
