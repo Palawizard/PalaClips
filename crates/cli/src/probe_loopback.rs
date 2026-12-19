@@ -27,6 +27,19 @@ pub fn probe_loopback(seconds: u32, buffer_ms: i64, amplitude: f32) -> Result<()
     let captured = listener
         .join()
         .map_err(|_| anyhow!("fil de capture arrêté"))??;
+    let delays = delays(&bursts, &captured)?;
+    println!(
+        "{}",
+        json!({
+            "signals": delays.len(),
+            "after_output_clock_ms": summary(delays.iter().map(|delay| delay.0)),
+            "after_write_ms": summary(delays.iter().map(|delay| delay.1)),
+        })
+    );
+    Ok(())
+}
+
+fn delays(bursts: &[Burst], captured: &[Hns]) -> Result<Vec<(f64, f64)>> {
     let delays: Vec<(f64, f64)> = bursts
         .iter()
         .filter_map(|burst| {
@@ -49,15 +62,7 @@ pub fn probe_loopback(seconds: u32, buffer_ms: i64, amplitude: f32) -> Result<()
         spread <= MOST_SPREAD_MS,
         "retard instable : {spread:.1} ms entre le plus court et le plus long"
     );
-    println!(
-        "{}",
-        json!({
-            "signals": delays.len(),
-            "after_output_clock_ms": summary(delays.iter().map(|delay| delay.0)),
-            "after_write_ms": summary(delays.iter().map(|delay| delay.1)),
-        })
-    );
-    Ok(())
+    Ok(delays)
 }
 
 fn spread(delays: impl Iterator<Item = f64> + Clone) -> f64 {
@@ -160,6 +165,10 @@ fn listen(deadline: Hns, threshold: f32) -> Result<Vec<Hns>> {
             let Some(offset) = loud.filter(|_| !info.flags.silent) else {
                 continue;
             };
+            ensure!(
+                !info.flags.timestamp_error,
+                "le loopback ne sait pas dater le son"
+            );
             let at =
                 Hns(info.timestamp as i64) + Hns::from_secs_f64(offset as f64 / f64::from(RATE));
             if starts
@@ -172,4 +181,45 @@ fn listen(deadline: Hns, threshold: f32) -> Result<Vec<Hns>> {
     }
     client.stop_stream()?;
     Ok(starts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bursts() -> Vec<Burst> {
+        (1..=4)
+            .map(|second| Burst {
+                written: Hns::from_millis(second * 1_000 - 50),
+                heard: Hns::from_millis(second * 1_000),
+            })
+            .collect()
+    }
+
+    fn captured(delays: [i64; 4]) -> Vec<Hns> {
+        (1..=4)
+            .zip(delays)
+            .map(|(second, delay)| Hns::from_millis(second * 1_000 + delay))
+            .collect()
+    }
+
+    #[test]
+    fn a_steady_delay_is_measured_from_both_clocks() {
+        let delays = delays(&bursts(), &captured([42; 4])).expect("delays");
+        assert_eq!(delays.len(), 4);
+        for (after_heard, after_written) in delays {
+            assert!((after_heard - 42.0).abs() < 1e-6);
+            assert!((after_written - 92.0).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn a_missing_signal_or_an_unsteady_delay_is_refused() {
+        let mut missing = captured([42; 4]);
+        missing.remove(2);
+        assert!(delays(&bursts(), &missing).is_err());
+        assert!(delays(&bursts(), &[]).is_err());
+        assert!(delays(&bursts(), &captured([42, 42, 48, 42])).is_err());
+        assert!(delays(&bursts(), &captured([42, 42, 46, 42])).is_ok());
+    }
 }
