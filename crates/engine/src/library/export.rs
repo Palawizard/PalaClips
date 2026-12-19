@@ -511,11 +511,8 @@ pub(crate) mod file_tests {
             .expect("open");
         let mut packets = Vec::new();
         for index in 0..seconds * FPS {
-            let mut frame = AVFrame::new();
-            frame.set_width(320);
-            frame.set_height(180);
-            frame.set_format(ffi::AV_PIX_FMT_YUV420P);
-            frame.alloc_buffer().expect("buffer");
+            let luma = (index % FPS) as u8 * 8;
+            let mut frame = crate::encode::plain_image([luma, 128, 128], 320, 180);
             frame.set_pts(i64::from(index));
             context.send_frame(Some(&frame)).expect("send");
             while let Ok(packet) = context.receive_packet() {

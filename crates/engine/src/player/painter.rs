@@ -182,27 +182,14 @@ mod tests {
     use windows::core::Interface;
 
     use super::*;
-    use crate::encode::{create_playback_device, render_texture, staging_texture, warp_device};
+    use crate::encode::{
+        create_playback_device, plain_image, render_texture, staging_texture, warp_device,
+    };
 
     const RED_BT709_LIMITED: [u8; 3] = [63, 102, 240];
 
     fn red_image(width: i32, height: i32) -> AVFrame {
-        image(RED_BT709_LIMITED, width, height)
-    }
-
-    fn image(colour: [u8; 3], width: i32, height: i32) -> AVFrame {
-        let mut frame = AVFrame::new();
-        frame.set_width(width);
-        frame.set_height(height);
-        frame.set_format(ffi::AV_PIX_FMT_YUV420P);
-        frame.alloc_buffer().expect("buffer");
-        for (plane, value) in colour.into_iter().enumerate() {
-            let rows = if plane == 0 { height } else { height / 2 };
-            let bytes = rows as usize * frame.linesize[plane] as usize;
-            // SAFETY: the plane holds `rows` lines of `linesize` bytes.
-            unsafe { frame.data[plane].write_bytes(value, bytes) };
-        }
-        frame
+        plain_image(RED_BT709_LIMITED, width, height)
     }
 
     fn pixel(device: &ID3D11Device, target: &ID3D11Texture2D, x: usize, y: usize) -> [u8; 4] {
@@ -268,7 +255,7 @@ mod tests {
         ] {
             let size = Size::new(width, width);
             let target = render_texture(&device, size, DXGI_FORMAT_B8G8R8A8_UNORM).expect("target");
-            let mut light = image([235, 128, 128], 64, 64);
+            let mut light = plain_image([235, 128, 128], 64, 64);
             if full_range {
                 // SAFETY: plain field of a frame owned by this test.
                 unsafe { (*light.as_mut_ptr()).color_range = ffi::AVCOL_RANGE_JPEG };

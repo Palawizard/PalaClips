@@ -254,6 +254,22 @@ fn probe_encoder(device: &ID3D11Device, name: &str, size: Size, fps: u32) -> Res
 }
 
 #[cfg(test)]
+pub(crate) fn plain_image(colour: [u8; 3], width: i32, height: i32) -> rsmpeg::avutil::AVFrame {
+    let mut frame = rsmpeg::avutil::AVFrame::new();
+    frame.set_width(width);
+    frame.set_height(height);
+    frame.set_format(rsmpeg::ffi::AV_PIX_FMT_YUV420P);
+    frame.alloc_buffer().expect("buffer");
+    for (plane, value) in colour.into_iter().enumerate() {
+        let rows = if plane == 0 { height } else { height / 2 };
+        let bytes = rows as usize * frame.linesize[plane] as usize;
+        // SAFETY: the plane holds `rows` lines of `linesize` bytes.
+        unsafe { frame.data[plane].write_bytes(value, bytes) };
+    }
+    frame
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

@@ -156,7 +156,7 @@ mod tests {
     use rsmpeg::avutil::ra;
 
     use super::*;
-    use crate::encode::frame_texture;
+    use crate::encode::{frame_texture, plain_image};
     use crate::player::backlog::Backlog;
 
     const IMAGES: i64 = 30;
@@ -174,11 +174,7 @@ mod tests {
         context.open(None).expect("open");
         let mut packets = Vec::new();
         for index in 0..=IMAGES {
-            let mut frame = AVFrame::new();
-            frame.set_width(320);
-            frame.set_height(192);
-            frame.set_format(ffi::AV_PIX_FMT_YUV420P);
-            frame.alloc_buffer().expect("buffer");
+            let mut frame = plain_image([index as u8 * 8, 128, 128], 320, 192);
             frame.set_pts(index);
             context
                 .send_frame((index < IMAGES).then_some(&frame))
