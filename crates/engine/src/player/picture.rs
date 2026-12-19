@@ -205,7 +205,7 @@ impl Projector<'_> {
                 at_secs,
                 "aucune image lisible ici, la précédente reste affichée"
             );
-            self.shared.emit(Event::Shown { at_secs });
+            self.shared.emit(Event::Unreadable { at_secs });
         }
     }
 

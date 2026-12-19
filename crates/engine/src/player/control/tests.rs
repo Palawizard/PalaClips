@@ -291,7 +291,10 @@ fn a_seek_among_unreadable_images_keeps_the_player_usable() {
     bench.shown();
     for _ in 0..5 {
         bench.player().seek(1.5);
-        assert_eq!(bench.shown(), 1.5);
+        match bench.event() {
+            Event::Unreadable { at_secs } => assert_eq!(at_secs, 1.5),
+            other => panic!("{other:?}"),
+        }
     }
     assert_eq!(bench.player().stats().shown, 1);
     bench.player().seek(0.5);

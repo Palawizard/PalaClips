@@ -18,6 +18,7 @@ const MAX_WAITING_BYTES: usize = 96 * 1024 * 1024;
 pub enum Event {
     Opened { duration_secs: f64, tracks: usize },
     Shown { at_secs: f64 },
+    Unreadable { at_secs: f64 },
     Audible(bool),
     Ended,
     Failed(EngineError),
