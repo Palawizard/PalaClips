@@ -127,14 +127,14 @@ impl Session {
     fn measure_seeks(&mut self, count: u32, duration: f64) -> Result<Value> {
         ensure!(duration > 0.0, "durée du clip inconnue");
         let mut times = Vec::new();
-        let mut worst_gap = 0.0f64;
+        let mut worst_gap: Option<f64> = None;
         let mut unreadable = 0;
         for index in 1..=count {
             let target = (f64::from(index) * SEEK_STRIDE).fract() * duration;
             self.player.seek(target);
             let (at, took) = self.landed()?;
             match at {
-                Some(at) => worst_gap = worst_gap.max((target - at).abs()),
+                Some(at) => worst_gap = worst_gap.max(Some((target - at).abs())),
                 None => unreadable += 1,
             }
             times.push(took);
@@ -146,7 +146,7 @@ impl Session {
             "median_ms": rounded(rank(0.5)),
             "p95_ms": rounded(rank(0.95)),
             "max_ms": rounded(rank(1.0)),
-            "worst_gap_ms": rounded(worst_gap * 1_000.0),
+            "worst_gap_ms": worst_gap.map(|gap| rounded(gap * 1_000.0)),
             "unreadable": unreadable,
         }))
     }
