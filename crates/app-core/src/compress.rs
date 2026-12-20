@@ -95,11 +95,8 @@ pub struct CompressQueue {
 }
 
 fn duration_of(source: &SourceInfo, input: &PlanInput) -> f64 {
-    let end = input
-        .end_secs
-        .unwrap_or(source.duration_secs)
-        .min(source.duration_secs);
-    (end - input.start_secs.max(0.0)).max(0.0)
+    let (start, end) = source.part(input.start_secs, input.end_secs);
+    end - start
 }
 
 pub fn preview(plan: CompressPlan, codec: CompressCodec, duration_secs: f64) -> PlanView {
@@ -617,6 +614,8 @@ mod tests {
             (2.0, Some(99.0), 8.0),
             (-4.0, Some(5.0), 5.0),
             (6.0, Some(5.0), 0.0),
+            (0.0, Some(-1.0), 0.0),
+            (0.0, Some(f64::NAN), 10.0),
         ] {
             wanted.start_secs = start_secs;
             wanted.end_secs = end_secs;

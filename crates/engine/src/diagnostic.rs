@@ -23,7 +23,7 @@ pub const SYSTEM_ENTRY: &str = "system.txt";
 pub const SETTINGS_ENTRY: &str = "settings.json";
 const MASKED_TITLE: &str = "[titre masqué]";
 const TIME_ZONE_ID_DAYLIGHT: u32 = 2;
-pub const MIN_WINDOWS_BUILD: u32 = 20_348;
+const MIN_WINDOWS_BUILD: u32 = 20_348;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {

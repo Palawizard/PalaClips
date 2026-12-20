@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::capture::PreviewCapture;
+use palaclips_engine::config::StorageSettings;
 use palaclips_engine::encode::{EncoderInfo, video_encoders};
 use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptors};
 use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
@@ -56,11 +57,14 @@ impl AppPaths {
         }
     }
 
-    fn default_clips(&self) -> palaclips_engine::Result<PathBuf> {
+    fn clips_root(&self, storage: &StorageSettings) -> palaclips_engine::Result<PathBuf> {
         match self {
-            Self::Installed => paths::default_clips_dir(),
+            Self::Installed => storage.clips_root(),
             #[cfg(test)]
-            Self::Inside(dir) => Ok(dir.join("default-clips")),
+            Self::Inside(dir) => Ok(storage
+                .clips_dir
+                .clone()
+                .unwrap_or_else(|| dir.join("default-clips"))),
         }
     }
 
@@ -330,10 +334,7 @@ impl AppCore {
     }
 
     pub fn clips_root(&self) -> palaclips_engine::Result<PathBuf> {
-        match self.config().storage.clips_dir {
-            Some(dir) => Ok(dir),
-            None => self.paths.default_clips(),
-        }
+        self.paths.clips_root(&self.config().storage)
     }
 
     pub fn open_clips_dir(&self) -> Result<(), Localized> {

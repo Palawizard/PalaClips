@@ -178,7 +178,7 @@ function Checks({
     <>
       <ul aria-live="polite" className="border-t border-line">
         <CheckRow
-          state={!checks ? "warn" : checks.windows_supported ? "ok" : "warn"}
+          state={checks?.windows_supported && checks.windows_build !== null ? "ok" : "warn"}
           label={t("onboarding.checks.windows")}
           detail={
             !checks

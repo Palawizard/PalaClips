@@ -1,6 +1,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use palaclips_engine::config::quota_bytes;
 use palaclips_engine::events::{Localized, Severity};
 use palaclips_engine::library::{
     Clip, ClipQuery, Library, TrackCache, TrackFile, copy_file_to_clipboard, move_to_recycle_bin,
@@ -326,7 +327,7 @@ impl AppCore {
     }
 
     pub fn quota_preview(&self, quota_gb: u32) -> Result<QuotaPreview, Localized> {
-        let quota = u64::from(quota_gb) * 1_000_000_000;
+        let quota = quota_bytes(quota_gb);
         self.with_library(|library| {
             Ok(QuotaPreview {
                 total_bytes: library.total_bytes()?,

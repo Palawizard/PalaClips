@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use palaclips_engine::diagnostic::{self, MIN_WINDOWS_BUILD};
+use palaclips_engine::diagnostic;
 use palaclips_engine::events::Localized;
 use palaclips_engine::paths;
 
@@ -37,7 +37,7 @@ impl AppCore {
         let windows_build = diagnostic::windows_build();
         Ok(FirstLaunchChecks {
             windows_build,
-            windows_supported: windows_build.is_some_and(|build| build >= MIN_WINDOWS_BUILD),
+            windows_supported: !diagnostic::windows_too_old(windows_build),
             clips_dir_writable: is_writable(&root),
         })
     }
