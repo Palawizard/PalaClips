@@ -1,13 +1,16 @@
 use std::rc::Rc;
 
+use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::{Scratch, TestApp};
 use palaclips_app_core::view::leave_guard::PendingChange;
 use palaclips_engine::events::{
     EngineState, SaveOrigin, Severity, SourceMode, TrackDescriptor, TrackKind, TrackState,
 };
 use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
+use slint::language::ColorScheme;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
+use slint::private_unstable_api::re_exports::WindowInner;
 use slint::{ComponentHandle, Model};
 
 use super::*;
@@ -156,7 +159,6 @@ fn every_button_answers_even_without_an_engine() {
     }
     status.invoke_toggle_performance();
     assert!(status.get_performance_open() && app.core.performance_open());
-    status.invoke_open_clip("missing.mp4".into());
 
     let shell = Shell::get(page.ui());
     let shown = || View::ALL[shell.get_view() as usize];
@@ -174,6 +176,40 @@ fn every_button_answers_even_without_an_engine() {
     }
     shell.invoke_open_view(0);
     assert_eq!(shown(), View::ALL[0]);
+}
+
+#[test]
+fn a_clip_opens_or_says_why_it_does_not() {
+    let app = TestApp::new("page-clip");
+    let page = page(&app);
+    let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
+    page.clip_found(Err(Localized::new("file_missing")));
+    assert_ne!(status.get_notice(), "");
+    assert_eq!(shell.get_view(), 0);
+    page.notify(None);
+    assert_eq!(status.get_notice(), "");
+    page.clip_found(Ok("clip.mp4".into()));
+    assert_eq!(View::ALL[shell.get_view() as usize], View::Gallery);
+}
+
+#[test]
+fn the_window_follows_windows_until_a_theme_is_chosen() {
+    let app = TestApp::new("page-theme");
+    let page = page(&app);
+    let ui = page.ui();
+    let palette = crate::ui::Palette::get(ui);
+    let windows = |scheme| {
+        WindowInner::from_pub(ui.window())
+            .context()
+            .set_color_scheme(scheme);
+    };
+    window::apply_theme(ui, Theme::System);
+    for scheme in [ColorScheme::Dark, ColorScheme::Light, ColorScheme::Dark] {
+        windows(scheme);
+        assert_eq!(palette.get_color_scheme(), scheme);
+    }
+    window::apply_theme(ui, Theme::Light);
+    assert_eq!(palette.get_color_scheme(), ColorScheme::Light);
 }
 
 #[test]
@@ -215,6 +251,16 @@ fn the_meters_only_run_at_full_speed_with_the_focus() {
     assert!(!page.timers.meters.running());
     let shown = Status::get(page.ui()).get_levels();
     assert_eq!(shown.row_data(0).expect("meter").fill, 1.0);
+    page.set_focused(true);
+    assert!(page.timers.meters.running());
+    page.receive(AppEvent::Engine(EngineEvent::StateChanged {
+        state: EngineState::Idle,
+    }));
+    page.state.borrow_mut().meters.resize(2);
+    page.set_focused(false);
+    page.step_meters();
+    assert!(!page.timers.meters.running());
+    assert_eq!(shown.row_data(0).expect("meter").hold, 0.0);
     page.set_focused(true);
     assert!(page.timers.meters.running());
     Shell::get(page.ui()).invoke_open_view(1);

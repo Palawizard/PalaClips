@@ -14,7 +14,7 @@ use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{CloseRequestResponse, ComponentHandle, Global, PlatformError};
 
 use crate::page::Page;
-use crate::ui::{Palette, Shell};
+use crate::ui::{MainWindow, Palette, Shell};
 use crate::{app, icons};
 
 const TEST_WINDOW_ENV: &str = "PALACLIPS_TEST_WINDOW";
@@ -56,12 +56,7 @@ pub fn open(core: &Arc<AppCore>) -> Result<(), PlatformError> {
     }
     let page = Page::new(core)?;
     let ui = page.ui();
-    // Setting the property at all would cut its link with the theme of Windows.
-    match core.theme() {
-        Theme::System => {}
-        Theme::Dark => Palette::get(ui).set_color_scheme(ColorScheme::Dark),
-        Theme::Light => Palette::get(ui).set_color_scheme(ColorScheme::Light),
-    }
+    apply_theme(ui, core.theme());
     Shell::get(ui).set_window_icon(icons::window());
     watch(&page);
     WINDOW.set(Some(page.clone()));
@@ -73,6 +68,15 @@ pub fn open(core: &Arc<AppCore>) -> Result<(), PlatformError> {
     page.start();
     set_rate(page.core(), LevelRate::Focused);
     Ok(())
+}
+
+// Setting the property at all would cut its link with the theme of Windows.
+pub fn apply_theme(ui: &MainWindow, theme: Theme) {
+    match theme {
+        Theme::System => {}
+        Theme::Dark => Palette::get(ui).set_color_scheme(ColorScheme::Dark),
+        Theme::Light => Palette::get(ui).set_color_scheme(ColorScheme::Light),
+    }
 }
 
 pub fn close() {

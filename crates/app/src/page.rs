@@ -453,12 +453,16 @@ impl Page {
         self.worker.run(
             move |core| core.get_clip(&path).map(|_| path),
             |found| {
-                window::with_page(|page| match found {
-                    Ok(path) => page.open(Destination::clip(&path)),
-                    Err(error) => page.notify(Some(error)),
-                });
+                window::with_page(|page| page.clip_found(found));
             },
         );
+    }
+
+    fn clip_found(self: &Rc<Self>, found: Result<String, Localized>) {
+        match found {
+            Ok(path) => self.open(Destination::clip(&path)),
+            Err(error) => self.notify(Some(error)),
+        }
     }
 
     fn notify(self: &Rc<Self>, notice: Option<Localized>) {
