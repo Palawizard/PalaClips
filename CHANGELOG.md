@@ -10,6 +10,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   avertit que la touche n'arrive alors plus au jeu (APP-05).
 
 ### Corrigé
+- Notification d'un clip de plus d'une heure : la durée s'affiche en heures (1:15:00 au lieu de
+  75:00).
 - Compression de plusieurs fichiers : si l'un d'eux est illisible, aucun n'entre dans la file. Avant,
   ceux placés avant lui y restaient sans démarrer, et un nouvel essai les ajoutait une deuxième fois.
 - Dossier des clips inaccessible (disque débranché, dossier déplacé) : la galerie garde ses clips,
