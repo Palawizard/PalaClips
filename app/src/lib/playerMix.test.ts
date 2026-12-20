@@ -41,6 +41,26 @@ describe("player mix", () => {
     expect(heardMix(separate, soloed, true).map((track) => track.mute)).toEqual([true, false, false, false]);
   });
 
+  test("soloing_the_full_mix_muted_by_the_setting_plays_it_alone", () => {
+    const opened = openingMix(separate.length, null);
+    const heard = heardMix(separate, opened, true)[0] ?? FULL_MIX;
+    const soloed = changeTrack(separate, opened, true, 0, { ...heard, solo: true });
+    const soloedMix = heardMix(separate, soloed, true);
+    expect(audibleTracks(soloedMix)).toEqual([true, false, false, false]);
+    expect(compressMix(separate, soloed, true)?.single).toEqual({ tracks: [0], gains: [1] });
+    expect(changeTrack(separate, soloed, true, 0, { ...(soloedMix[0] ?? FULL_MIX), solo: false })).toEqual(opened);
+  });
+
+  test("muting_the_soloed_full_mix_is_a_choice_kept_for_the_clip", () => {
+    const opened = openingMix(separate.length, null);
+    const soloed = changeTrack(separate, opened, true, 0, { ...FULL_MIX, mute: true, solo: true });
+    const muted = changeTrack(separate, soloed, true, 0, { ...FULL_MIX, mute: true, solo: true });
+    expect(muted.full_mix_chosen).toBe(true);
+    expect(audibleTracks(heardMix(separate, muted, true))).toEqual([false, false, false, false]);
+    const released = changeTrack(separate, muted, true, 0, { ...FULL_MIX, mute: true });
+    expect(audibleTracks(released.tracks)).toEqual([false, true, true, true]);
+  });
+
   test("a_clip_reopens_with_its_saved_state_unless_its_tracks_changed", () => {
     const stored = { tracks: [FULL_MIX, { ...FULL_MIX, volume: 0.3 }, FULL_MIX, FULL_MIX], full_mix_chosen: true };
     expect(openingMix(separate.length, stored)).toBe(stored);
