@@ -242,6 +242,29 @@ mod tests {
     }
 
     #[test]
+    fn a_damaged_packet_of_a_clip_loses_only_the_images_that_need_it() {
+        for (encoder, lost, reported) in [
+            (c"libopenh264", 7..=7, true),
+            (c"libkvazaar", 5..=7, true),
+            (c"libsvtav1", 7..=7, false),
+        ] {
+            let (stream, mut packets) = encoded(encoder);
+            packets[7] = unreadable(&packets[7]);
+            let mut decoder = VideoDecoder::open(&stream, None).expect("decoder");
+            let mut seen = Vec::new();
+            let mut errors = 0;
+            for packet in packets.iter().map(Some).chain([None]) {
+                let readable = decoder.decode(packet).expect("decode");
+                errors += usize::from(readable.error.is_some());
+                seen.extend(readable.frames.iter().map(|f| f.best_effort_timestamp));
+            }
+            let expected: Vec<_> = (0..IMAGES).filter(|at| !lost.contains(at)).collect();
+            assert_eq!(seen, expected, "{encoder:?}");
+            assert_eq!(errors, usize::from(reported), "{encoder:?}");
+        }
+    }
+
+    #[test]
     fn leaving_the_card_for_a_damaged_image_loses_no_readable_one() {
         let (stream, mut packets) = encoded(c"mpeg4");
         packets.insert(0, unreadable(&packets[0]));
