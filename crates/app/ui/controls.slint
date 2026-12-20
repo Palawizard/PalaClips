@@ -17,6 +17,7 @@ export global Reveal {
 
 // A screen reader gives the focus to every list item, even without a button.
 export component ReadingStop inherits FocusScope {
+    enabled: !Modal.open;
     focus-on-tab-navigation: false;
     focus-gained => { Reveal.show(self.absolute-position, self.height); }
 }
@@ -69,7 +70,7 @@ export component Pressable inherits Rectangle {
         animate background { duration: Theme.quick; easing: Theme.ease-out; }
     }
 
-    // Under the mouse areas: only a screen reader brings the pointer-click reason here.
+    // Under the mouse areas: only a screen reader brings the pointer-click reason here: https://github.com/slint-ui/slint/blob/v1.19.1/internal/backends/winit/accesskit.rs#L1013
     scope := FocusScope {
         // A button disabled by its own press keeps the focus until the user leaves it.
         enabled: root.in-dialog || !Modal.open || root.focused;
@@ -231,6 +232,7 @@ export component Scroller inherits Rectangle {
     }
 
     FocusScope {
+        enabled: !Modal.open;
         focus-on-tab-navigation: false;
         key-pressed(event) => {
             if root.hidden-height <= 0px || Modal.open { return reject; }

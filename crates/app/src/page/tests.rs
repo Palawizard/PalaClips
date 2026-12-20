@@ -1,14 +1,14 @@
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::TestApp;
 use palaclips_app_core::view::leave_guard::PendingChange;
-use palaclips_engine::events::{EngineEvent, EngineState};
+use palaclips_engine::events::{EngineEvent, EngineState, Severity};
 use slint::language::ColorScheme;
-use slint::platform::{PointerEventButton, WindowEvent};
-use slint::private_unstable_api::re_exports::WindowInner;
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::private_unstable_api::re_exports::{AccessibleRole, ItemRc, WindowInner};
 use slint::{ComponentHandle, LogicalPosition, Model, Rgb8Pixel};
 
 use super::*;
-use crate::testing::{Screen, WIDTH, draw_without_a_screen};
+use crate::testing::{Screen, WIDTH, ask_focus, draw_without_a_screen, read_below};
 use crate::ui::Motion;
 
 fn page(app: &TestApp) -> Rc<Page> {
@@ -208,4 +208,44 @@ fn unsaved_changes_keep_the_page_until_a_choice() {
     shell.invoke_open_view(Place::Status);
     shell.invoke_discard();
     assert_eq!(shell.get_view(), Place::Status);
+}
+
+#[test]
+fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
+    let app = TestApp::new("page-dialog-focus");
+    let (page, screen) = page_on_screen(&app);
+    let shell = Shell::get(page.ui());
+    page.receive(AppEvent::Engine(EngineEvent::Alert {
+        severity: Severity::Warning,
+        text: Localized::new("disk_almost_full"),
+        message: String::new(),
+    }));
+    screen.after(1000);
+    let window = WindowInner::from_pub(page.ui().window());
+    let controls: Vec<ItemRc> = read_below(&ItemRc::new_root(window.component()))
+        .into_iter()
+        .filter(|item| {
+            [AccessibleRole::Button, AccessibleRole::ListItem].contains(&item.accessible_role())
+        })
+        .collect();
+    assert!(controls.len() > View::ALL.len());
+
+    let change = PendingChange {
+        page: "nav.audio",
+        restarts: true,
+        recording: false,
+    };
+    page.guard.borrow_mut().set("audio", change);
+    for control in &controls {
+        assert!(ask_focus(window, control), "before the dialog");
+        shell.invoke_open_view(Place::Gallery);
+        screen.after(0);
+        assert!(shell.get_leave().open);
+        ask_focus(window, control);
+        screen.send(WindowEvent::KeyPressed {
+            text: Key::Escape.into(),
+        });
+        assert!(!shell.get_leave().open, "Escape is lost");
+        screen.after(0);
+    }
 }

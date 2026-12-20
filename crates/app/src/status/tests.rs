@@ -8,12 +8,13 @@ use palaclips_engine::events::{
 };
 use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
 use slint::Model;
+use slint::platform::{Key, WindowEvent};
 use slint::private_unstable_api::re_exports::{
-    AccessibleRole, AccessibleStringProperty, FocusReason, ItemRc, WindowInner,
+    AccessibleRole, AccessibleStringProperty, ItemRc, WindowInner,
 };
 
 use super::*;
-use crate::testing::{Screen, draw_without_a_screen};
+use crate::testing::{Screen, ask_focus, draw_without_a_screen, has_focus, read_below};
 use crate::ui::TrackPalette;
 
 fn page(app: &TestApp) -> Rc<StatusPage> {
@@ -382,27 +383,6 @@ fn a_thumbnail_is_read_or_left_empty() {
     assert!(scene::thumbnail(&clip(Some(&file))).is_none());
 }
 
-fn children(item: &ItemRc) -> impl Iterator<Item = ItemRc> {
-    std::iter::successors(item.first_child(), ItemRc::next_sibling)
-}
-
-fn read_below(item: &ItemRc) -> Vec<ItemRc> {
-    let below = children(item).flat_map(|child| {
-        let deeper = read_below(&child);
-        child
-            .is_accessible()
-            .then_some(child)
-            .into_iter()
-            .chain(deeper)
-    });
-    below.collect()
-}
-
-fn is_read_as(focused: &ItemRc, control: &ItemRc) -> bool {
-    focused == control
-        || children(control).any(|child| !child.is_accessible() && is_read_as(focused, &child))
-}
-
 #[test]
 fn a_screen_reader_can_give_the_focus_to_every_control() {
     let app = TestApp::new("page-screen-reader");
@@ -432,9 +412,39 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
         "two tracks, one alert and one clip"
     );
     for control in items.chain(with_role(AccessibleRole::Button)) {
-        window.set_focus_item(control, true, FocusReason::PointerClick);
-        let focused = window.focus_item.borrow().upgrade().expect("focus");
-        assert!(is_read_as(&focused, control), "{:?}", label(control));
+        assert!(ask_focus(window, control), "{:?}", label(control));
+    }
+}
+
+#[test]
+fn a_screen_reader_stops_on_a_disabled_button_that_does_nothing() {
+    let app = TestApp::new("page-disabled");
+    let (page, screen) = page_on_screen(&app);
+    page.ui.show().expect("show");
+    screen.after(0);
+    let window = WindowInner::from_pub(page.ui.window());
+    let disabled = || {
+        let mut read = read_below(&ItemRc::new_root(window.component())).into_iter();
+        let text = |item: &ItemRc, what| item.accessible_string_property(what);
+        read.find(|item| {
+            item.accessible_role() == AccessibleRole::Button
+                && text(item, AccessibleStringProperty::Enabled).is_some_and(|on| on == "false")
+                && text(item, AccessibleStringProperty::Label)
+                    .is_some_and(|label| label.contains("Alt+F10"))
+        })
+    };
+    let save = disabled().expect("save is disabled without a replay");
+    let saves = Rc::new(std::cell::Cell::new(0));
+    let counted = saves.clone();
+    Status::get(&page.ui).on_save(move || counted.set(counted.get() + 1));
+
+    assert!(ask_focus(window, &save));
+    let press = |key: Key| screen.send(WindowEvent::KeyPressed { text: key.into() });
+    press(Key::Return);
+    assert_eq!(saves.get(), 0);
+    for _ in 0..40 {
+        press(Key::Tab);
+        assert!(!has_focus(window, &save), "Tab stops on a disabled button");
     }
 }
 
@@ -466,7 +476,7 @@ fn a_track_under_the_screen_reader_keeps_its_peak_until_it_leaves() {
     let (mix, microphone) = (row("01"), row("02"));
     assert!(said(&mix).contains("-10 dB"), "{}", said(&mix));
 
-    window.set_focus_item(&mix, true, FocusReason::PointerClick);
+    assert!(ask_focus(window, &mix));
     peak_is("-20 dB");
     assert!(said(&mix).contains("-10 dB"), "{}", said(&mix));
     assert!(
@@ -475,7 +485,19 @@ fn a_track_under_the_screen_reader_keeps_its_peak_until_it_leaves() {
         said(&microphone)
     );
 
-    window.set_focus_item(&microphone, true, FocusReason::PointerClick);
+    assert!(ask_focus(window, &microphone));
+    screen.after(0);
+    assert!(said(&mix).contains("-20 dB"), "{}", said(&mix));
+
+    let tracks = Status::get(&page.ui).get_tracks();
+    let mut renamed = tracks.row_data(1).expect("microphone");
+    renamed.title = "Discord".into();
     peak_is("-30 dB");
-    assert!(said(&mix).contains("-30 dB"), "{}", said(&mix));
+    tracks.set_row_data(1, renamed);
+    screen.after(0);
+    let other = said(&microphone);
+    assert!(
+        other.contains("Discord") && other.contains("-30 dB"),
+        "{other}"
+    );
 }

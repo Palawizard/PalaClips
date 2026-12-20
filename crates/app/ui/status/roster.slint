@@ -68,13 +68,20 @@ component Row inherits Columns {
     accessible-label: root.track.number + " " + root.track.title + ", " + Texts.t("roster.peak") + " " + root.read-peak
         + ", " + root.track.state + (root.track.source == "" ? "" : ", " + root.track.source);
 
-    init => { self.read-peak = self.spoken-peak; }
-    changed spoken-peak => {
-        // A screen reader says the line again at each change while it stands on it.
-        if !stop.has-focus { self.read-peak = self.spoken-peak; }
+    function refresh-read-peak() {
+        root.read-peak = root.spoken-peak;
     }
 
-    stop := ReadingStop { }
+    init => { root.refresh-read-peak(); }
+    changed track => { root.refresh-read-peak(); }
+    changed spoken-peak => {
+        // A screen reader says the line again at each change while it stands on it.
+        if !stop.has-focus { root.refresh-read-peak(); }
+    }
+
+    stop := ReadingStop {
+        focus-lost => { root.refresh-read-peak(); }
+    }
 
     Rectangle {
         background: root.tone.with-alpha(root.flashing ? 0.16 : 0);

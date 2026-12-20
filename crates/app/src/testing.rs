@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter, WindowEvent};
+use slint::private_unstable_api::re_exports::{FocusReason, ItemRc, WindowInner};
 use slint::{PhysicalSize, PlatformError, Rgb8Pixel};
 
 pub const WIDTH: u32 = 1180;
@@ -61,4 +62,36 @@ pub fn draw_without_a_screen() -> Screen {
     };
     slint::platform::set_platform(Box::new(platform)).expect("platform");
     Screen { window, clock }
+}
+
+fn children(item: &ItemRc) -> impl Iterator<Item = ItemRc> {
+    std::iter::successors(item.first_child(), ItemRc::next_sibling)
+}
+
+pub fn read_below(item: &ItemRc) -> Vec<ItemRc> {
+    let below = children(item).flat_map(|child| {
+        let deeper = read_below(&child);
+        child
+            .is_accessible()
+            .then_some(child)
+            .into_iter()
+            .chain(deeper)
+    });
+    below.collect()
+}
+
+fn is_read_as(focused: &ItemRc, control: &ItemRc) -> bool {
+    focused == control
+        || children(control).any(|child| !child.is_accessible() && is_read_as(focused, &child))
+}
+
+pub fn has_focus(window: &WindowInner, control: &ItemRc) -> bool {
+    let focused = window.focus_item.borrow().upgrade();
+    focused.is_some_and(|focused| is_read_as(&focused, control))
+}
+
+// The same request as the one of a screen reader.
+pub fn ask_focus(window: &WindowInner, control: &ItemRc) -> bool {
+    window.set_focus_item(control, true, FocusReason::PointerClick);
+    has_focus(window, control)
 }
