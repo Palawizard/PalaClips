@@ -89,14 +89,12 @@ impl Track {
                     tracing::warn!(%error, track, at_secs, "son illisible, remplacé par du silence");
                 }
             }
-            None => self.forget_unreadable(index),
-        }
-    }
-
-    fn forget_unreadable(&mut self, index: usize) {
-        let packets = std::mem::take(&mut self.unreadable);
-        if packets > 0 {
-            tracing::warn!(track = index + 1, packets, "fin du son illisible");
+            None => {
+                let packets = std::mem::take(&mut self.unreadable);
+                if packets > 0 {
+                    tracing::warn!(track, at_secs, packets, "fin du son illisible");
+                }
+            }
         }
     }
 }
@@ -183,7 +181,10 @@ impl Reader {
                 decoder.flush_buffers();
             }
             track.resampler = None;
-            track.forget_unreadable(index);
+            let packets = std::mem::take(&mut track.unreadable);
+            if packets > 0 {
+                tracing::info!(track = index + 1, packets, "son illisible quitté");
+            }
         }
         Ok(())
     }
