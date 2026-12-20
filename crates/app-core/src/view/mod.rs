@@ -1,3 +1,4 @@
+pub mod alerts;
 pub mod config_patch;
 pub mod destination;
 pub mod drafts;
@@ -8,7 +9,9 @@ pub mod leave_guard;
 pub mod levels;
 pub mod library;
 pub mod mix;
+pub mod performance;
 pub mod quality_tabs;
 pub mod scrub;
+pub mod status;
 pub mod time;
 pub mod tracks;

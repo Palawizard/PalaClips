@@ -1,0 +1,400 @@
+use palaclips_engine::EngineConfig;
+use palaclips_engine::config::{CaptureTarget, VideoSettings};
+use palaclips_engine::engine::ReplayEstimate;
+use palaclips_engine::events::{EngineEvent, EngineState, SourceMode, TrackState};
+use palaclips_engine::library::ClipSummary;
+
+use crate::i18n::{Language, phrase, render, text};
+use crate::status::AppStatus;
+use crate::view::format::{bytes, clock, time_of_day};
+use crate::view::gallery::Calendar;
+
+const NO_BREAK_SPACE: &str = "\u{a0}";
+const PATH_PARTS_SHOWN: usize = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReplayPhase {
+    Armed,
+    Idle,
+    Arming,
+    Disarming,
+    Error,
+}
+
+impl ReplayPhase {
+    pub fn name_key(self) -> &'static str {
+        match self {
+            Self::Armed => "status.phase.armed",
+            Self::Idle => "status.phase.idle",
+            Self::Arming => "status.phase.arming",
+            Self::Disarming => "status.phase.disarming",
+            Self::Error => "status.phase.error",
+        }
+    }
+
+    pub fn busy(self) -> bool {
+        matches!(self, Self::Arming | Self::Disarming)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Arm,
+    Disarm,
+    Save,
+    FinishClip,
+    StartRecording,
+    StopRecording,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PendingActions {
+    replay: Option<ReplayPhase>,
+    recording: bool,
+}
+
+impl PendingActions {
+    pub fn started(&mut self, action: Action) {
+        match action {
+            Action::Arm => self.replay = Some(ReplayPhase::Arming),
+            Action::Disarm => self.replay = Some(ReplayPhase::Disarming),
+            Action::StartRecording | Action::StopRecording => self.recording = true,
+            Action::Save | Action::FinishClip => {}
+        }
+    }
+
+    pub fn refused(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn apply(&mut self, event: &EngineEvent) {
+        match event {
+            EngineEvent::StateChanged { .. } => *self = Self::default(),
+            EngineEvent::Alert { text, .. } => match text.code {
+                "replay_arm_failed" => *self = Self::default(),
+                "recording_failed" => self.recording = false,
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+
+    pub fn phase(&self, status: &AppStatus) -> ReplayPhase {
+        if let Some(phase) = self.replay {
+            return phase;
+        }
+        if status.state != EngineState::Idle {
+            return ReplayPhase::Armed;
+        }
+        let failed = status
+            .alerts
+            .iter()
+            .any(|alert| matches!(alert.text.code, "replay_arm_failed" | "replay_stopped"));
+        if failed {
+            ReplayPhase::Error
+        } else {
+            ReplayPhase::Idle
+        }
+    }
+
+    pub fn recording_locked(&self) -> bool {
+        self.recording || self.replay.is_some()
+    }
+}
+
+pub fn recording_config(config: &EngineConfig) -> Option<EngineConfig> {
+    config.records_separately().then(|| EngineConfig {
+        video: config.record_video(),
+        ..config.clone()
+    })
+}
+
+pub fn quality_summary(
+    language: Language,
+    estimate: &ReplayEstimate,
+    video: &VideoSettings,
+) -> String {
+    let resolution = phrase(
+        language,
+        "status.resolutionFps",
+        &[
+            ("height", estimate.height.to_string().into()),
+            ("fps", video.fps.to_string().into()),
+        ],
+    );
+    let size = bytes(language, estimate.file_bytes_per_minute, 0).replace(' ', NO_BREAK_SPACE);
+    phrase(
+        language,
+        "status.qualitySummary",
+        &[
+            ("resolution", resolution.into()),
+            ("codec", video.codec.label().into()),
+            ("size", size.into()),
+        ],
+    )
+}
+
+pub fn source_name(language: Language, status: &AppStatus, config: &EngineConfig) -> String {
+    if let Some(capture) = &status.capture {
+        return render(language, &capture.source);
+    }
+    match &config.capture {
+        CaptureTarget::PrimaryMonitor => text(language, "messages.source_primary_screen"),
+        CaptureTarget::Monitor { device_name, .. } => device_name.clone(),
+        CaptureTarget::Window { exe_name, .. } => exe_name.clone(),
+    }
+}
+
+pub fn source_mode(language: Language, mode: SourceMode) -> String {
+    let size = format!("{}×{}", mode.width, mode.height);
+    mode.refresh_hz.map_or(size.clone(), |hz| {
+        let hz = phrase(language, "units.hz", &[("value", hz.to_string().into())]);
+        format!("{size} · {hz}")
+    })
+}
+
+pub fn fell_back(status: &AppStatus) -> bool {
+    status
+        .alerts
+        .iter()
+        .any(|alert| alert.text.code == "capture_fallback_monitor")
+}
+
+pub fn countdown(ends_at_ms: u64, now_ms: u64) -> String {
+    clock(ends_at_ms.saturating_sub(now_ms).div_ceil(1000) as f64)
+}
+
+pub fn short_path(path: &str) -> String {
+    let parts: Vec<&str> = path.split('\\').filter(|part| !part.is_empty()).collect();
+    if parts.len() <= PATH_PARTS_SHOWN {
+        return path.to_owned();
+    }
+    let shown = [&[parts[0], "…"], &parts[parts.len() - 2..]].concat();
+    let shown = shown.join("\\");
+    if path.starts_with(r"\\") {
+        format!(r"\\{shown}")
+    } else {
+        shown
+    }
+}
+
+pub fn track_state_key(state: TrackState) -> &'static str {
+    match state {
+        TrackState::Capturing => "roster.states.capturing",
+        TrackState::Waiting => "roster.states.waiting",
+        TrackState::Silent => "roster.states.silent",
+        TrackState::Unavailable => "roster.states.unavailable",
+    }
+}
+
+pub fn clip_name(language: Language, clip: &ClipSummary) -> String {
+    if clip.game.is_empty() {
+        text(language, "clips.fallbackName")
+    } else {
+        clip.game.clone()
+    }
+}
+
+pub fn clip_description(calendar: &Calendar, clip: &ClipSummary) -> String {
+    let language = calendar.language;
+    let date = format!(
+        "{} {}",
+        calendar.day_label(clip.modified_ms),
+        time_of_day(language, &calendar.zone, clip.modified_ms)
+    );
+    let tracks = phrase(
+        language,
+        "clips.tracks",
+        &[
+            ("count", clip.tracks.len().into()),
+            ("names", clip.tracks.join(", ").into()),
+        ],
+    );
+    phrase(
+        language,
+        "clips.card",
+        &[
+            ("game", clip_name(language, clip).into()),
+            ("date", date.into()),
+            ("duration", clock(clip.duration_secs).into()),
+            ("tracks", tracks.into()),
+        ],
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use palaclips_engine::config::{RecordVideo, VideoCodec};
+    use palaclips_engine::events::{Localized, Severity};
+
+    use super::*;
+    use crate::status::alert;
+    use crate::view::time::Zone;
+
+    fn failed(code: &'static str) -> EngineEvent {
+        alert(Severity::Error, Localized::new(code))
+    }
+
+    fn state(state: EngineState) -> EngineEvent {
+        EngineEvent::StateChanged { state }
+    }
+
+    #[test]
+    fn the_phase_follows_the_action_then_the_engine() {
+        let mut status = AppStatus::default();
+        let mut pending = PendingActions::default();
+        assert_eq!(pending.phase(&status), ReplayPhase::Idle);
+        pending.started(Action::Arm);
+        assert_eq!(pending.phase(&status), ReplayPhase::Arming);
+        assert!(pending.recording_locked());
+        let armed = state(EngineState::ReplayArmed);
+        status.apply(&armed);
+        pending.apply(&armed);
+        assert_eq!(pending.phase(&status), ReplayPhase::Armed);
+        assert!(!pending.recording_locked());
+    }
+
+    #[test]
+    fn a_replay_that_could_not_arm_is_shown_as_an_error() {
+        let mut status = AppStatus::default();
+        let mut pending = PendingActions::default();
+        pending.started(Action::Arm);
+        let event = failed("replay_arm_failed");
+        status.apply(&event);
+        pending.apply(&event);
+        assert_eq!(pending.phase(&status), ReplayPhase::Error);
+    }
+
+    #[test]
+    fn a_refused_action_gives_the_buttons_back() {
+        let mut pending = PendingActions::default();
+        pending.started(Action::StartRecording);
+        assert!(pending.recording_locked());
+        pending.refused();
+        assert!(!pending.recording_locked());
+        pending.started(Action::StartRecording);
+        pending.apply(&failed("recording_failed"));
+        assert!(!pending.recording_locked());
+    }
+
+    #[test]
+    fn the_quality_is_summed_up_in_the_language() {
+        let video = VideoSettings {
+            fps: 60,
+            codec: VideoCodec::Hevc,
+            ..VideoSettings::default()
+        };
+        let estimate = ReplayEstimate {
+            source_width: 2560,
+            source_height: 1440,
+            width: 2560,
+            height: 1440,
+            video_kbps: 0,
+            audio_tracks: 1,
+            bytes: 0,
+            file_bytes_per_minute: 150 * 1024 * 1024,
+        };
+        assert_eq!(
+            quality_summary(Language::Fr, &estimate, &video),
+            "1440p60 · HEVC · ≈\u{a0}150\u{a0}Mo/min"
+        );
+        assert_eq!(
+            quality_summary(Language::En, &estimate, &video),
+            "1440p60 · HEVC · ≈\u{a0}150\u{a0}MB/min"
+        );
+    }
+
+    #[test]
+    fn the_recording_quality_is_shown_only_when_it_differs() {
+        let mut config = EngineConfig::default();
+        assert!(recording_config(&config).is_none());
+        let video = &config.video;
+        config.record.video = Some(RecordVideo {
+            fps: video.fps / 2,
+            resolution: video.resolution,
+            codec: video.codec,
+            quality: video.quality,
+            bitrate_kbps: video.bitrate_kbps,
+        });
+        let recording = recording_config(&config).expect("another quality");
+        assert_eq!(recording.video.fps, config.video.fps / 2);
+    }
+
+    #[test]
+    fn the_source_is_the_chosen_one_until_the_capture_runs() {
+        let mut status = AppStatus::default();
+        let config = EngineConfig {
+            capture: CaptureTarget::Window {
+                exe_name: "game.exe".into(),
+                title_hint: None,
+            },
+            ..EngineConfig::default()
+        };
+        assert_eq!(source_name(Language::Fr, &status, &config), "game.exe");
+        let mode = SourceMode {
+            width: 2560,
+            height: 1440,
+            refresh_hz: Some(240),
+        };
+        status.apply(&EngineEvent::CaptureStarted {
+            source: Localized::new("source_primary_screen"),
+            width: 2560,
+            height: 1440,
+            fps: 60,
+            source_mode: mode,
+            tracks: Vec::new(),
+        });
+        assert_eq!(
+            source_name(Language::Fr, &status, &config),
+            "Écran principal"
+        );
+        assert_eq!(source_mode(Language::Fr, mode), "2560×1440 · 240 Hz");
+        let unknown = SourceMode {
+            refresh_hz: None,
+            ..mode
+        };
+        assert_eq!(source_mode(Language::Fr, unknown), "2560×1440");
+    }
+
+    #[test]
+    fn the_countdown_ends_at_zero_and_never_shows_zero_too_early() {
+        assert_eq!(countdown(10_000, 0), "00:10");
+        assert_eq!(countdown(10_000, 9_999), "00:01");
+        assert_eq!(countdown(10_000, 10_000), "00:00");
+        assert_eq!(countdown(10_000, 12_000), "00:00");
+    }
+
+    #[test]
+    fn a_long_path_keeps_its_drive_and_its_last_two_folders() {
+        assert_eq!(short_path(r"D:\Clips"), r"D:\Clips");
+        assert_eq!(
+            short_path(r"C:\Users\Someone\Videos\PalaClips"),
+            r"C:\…\Videos\PalaClips"
+        );
+        assert_eq!(
+            short_path(r"\\nas\media\videos\clips"),
+            r"\\nas\…\videos\clips"
+        );
+    }
+
+    #[test]
+    fn a_card_reads_out_the_game_the_day_the_length_and_the_tracks() {
+        let clip = ClipSummary {
+            path: r"C:\Clips\a.mp4".into(),
+            game: String::new(),
+            modified_ms: 0,
+            size_bytes: 1,
+            duration_secs: 62.0,
+            tracks: vec!["Mix complet".into(), "Micro".into()],
+            thumbnail: None,
+        };
+        let calendar = Calendar {
+            language: Language::Fr,
+            zone: Zone::system(),
+            now_ms: 0,
+        };
+        let read = clip_description(&calendar, &clip);
+        assert!(read.starts_with("Clip, aujourd'hui") || read.starts_with("Clip, Aujourd'hui"));
+        assert!(read.ends_with("01:02, 2 pistes : Mix complet, Micro"));
+    }
+}

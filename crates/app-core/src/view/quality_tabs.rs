@@ -1,9 +1,8 @@
-use std::sync::{Mutex, PoisonError};
-
 use palaclips_engine::config::EngineConfig;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum QualityTab {
+    #[default]
     Replay,
     Recording,
     Common,
@@ -61,16 +60,6 @@ pub fn changed_tabs(saved: &EngineConfig, draft: &EngineConfig) -> Vec<QualityTa
         .collect()
 }
 
-static SESSION_TAB: Mutex<QualityTab> = Mutex::new(QualityTab::Replay);
-
-pub fn remembered_tab() -> QualityTab {
-    *SESSION_TAB.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-pub fn remember_tab(tab: QualityTab) {
-    *SESSION_TAB.lock().unwrap_or_else(PoisonError::into_inner) = tab;
-}
-
 #[cfg(test)]
 mod tests {
     use palaclips_engine::config::{GpuPriority, RecordVideo};
@@ -121,12 +110,5 @@ mod tests {
         ] {
             assert_eq!(tab.after(key), next, "{tab:?} {key:?}");
         }
-    }
-
-    #[test]
-    fn the_chosen_tab_is_kept_for_the_session() {
-        assert_eq!(remembered_tab(), QualityTab::Replay);
-        remember_tab(QualityTab::Recording);
-        assert_eq!(remembered_tab(), QualityTab::Recording);
     }
 }
