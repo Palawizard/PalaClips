@@ -4,11 +4,10 @@ use serde_json::Value;
 
 use crate::i18n::{Language, phrase, text};
 use crate::status::ActiveAlert;
-use crate::view::format::number;
+use crate::view::format::{UNKNOWN, number};
 use crate::view::status::ReplayPhase;
 
 const MIB: f64 = 1024.0 * 1024.0;
-const UNKNOWN: &str = "—";
 const CPU_ENCODERS: [(&str, VideoCodec); 2] = [
     ("h264_mf", VideoCodec::H264),
     ("libsvtav1", VideoCodec::Av1),
@@ -256,7 +255,7 @@ mod tests {
         let nested =
             Localized::new("replay_arm_failed").with("reason", Localized::new("no_video_encoder"));
         assert!(lacks_encoder(&[alert(nested)]));
-        assert!(!lacks_encoder(&[alert(Localized::new("disk_low"))]));
+        assert!(!lacks_encoder(&[alert(Localized::new("disk_almost_full"))]));
         let shown = |lacks| encoder_name(Language::Fr, None, lacks, ReplayPhase::Idle);
         assert_eq!(shown(true), "Aucun encodeur vidéo");
         assert_eq!(shown(false), "Replay désarmé");

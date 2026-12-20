@@ -1,6 +1,7 @@
 use crate::i18n::{Language, phrase, text};
 use crate::view::time::Zone;
 
+pub const UNKNOWN: &str = "—";
 const KIB: f64 = 1024.0;
 const MIB: f64 = KIB * 1024.0;
 const GIB: f64 = MIB * 1024.0;

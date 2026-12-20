@@ -47,6 +47,10 @@ impl AppCore {
         self.read(|settings| settings.hotkeys.clone())
     }
 
+    pub fn performance_open(&self) -> bool {
+        self.read(|settings| settings.performance_open)
+    }
+
     pub fn onboarding_needed(&self) -> bool {
         self.read(|settings| !settings.onboarded)
     }

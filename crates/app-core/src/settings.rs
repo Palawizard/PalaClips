@@ -20,6 +20,7 @@ pub struct Settings {
     pub hotkeys: crate::hotkeys::Hotkeys,
     pub theme: Theme,
     pub language: LanguageSetting,
+    pub performance_open: bool,
     pub onboarded: bool,
 }
 
@@ -42,6 +43,7 @@ impl Default for Settings {
             hotkeys: crate::hotkeys::Hotkeys::default(),
             theme: Theme::default(),
             language: LanguageSetting::default(),
+            performance_open: false,
             onboarded: false,
         }
     }

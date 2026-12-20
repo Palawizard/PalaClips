@@ -98,9 +98,9 @@ mod tests {
         dismissed.dismiss(&alert("app_track_silent", "Discord"));
         let same = [
             alert("app_track_silent", "Discord"),
-            alert("disk_low", "2 Go"),
+            alert("disk_almost_full", "2 Go"),
         ];
-        assert_eq!(codes(&dismissed.visible(&same)), ["disk_low"]);
+        assert_eq!(codes(&dismissed.visible(&same)), ["disk_almost_full"]);
         let other = [alert("app_track_silent", "Spotify")];
         assert_eq!(codes(&dismissed.visible(&other)), ["app_track_silent"]);
     }

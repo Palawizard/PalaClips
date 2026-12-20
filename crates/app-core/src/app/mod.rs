@@ -260,7 +260,7 @@ impl AppCore {
             .unwrap_or_default()
     }
 
-    pub(crate) fn tray_state(&self) -> TrayState {
+    pub fn tray_state(&self) -> TrayState {
         self.status
             .lock()
             .map(|status| TrayState {
