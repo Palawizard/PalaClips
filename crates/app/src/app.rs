@@ -106,7 +106,7 @@ pub fn with_tray(action: impl FnOnce(&Tray)) {
     });
 }
 
-fn core() -> Option<Arc<AppCore>> {
+pub fn core() -> Option<Arc<AppCore>> {
     CORE.with(|slot| slot.get().cloned())
 }
 

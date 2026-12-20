@@ -9,7 +9,7 @@ use palaclips_engine::engine::LevelRate;
 use slint::language::ColorScheme;
 use slint::winit_030::winit::dpi::PhysicalPosition;
 use slint::winit_030::winit::event::WindowEvent;
-use slint::winit_030::winit::window::WindowAttributes;
+use slint::winit_030::winit::window::{self, WindowAttributes};
 use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{CloseRequestResponse, ComponentHandle, Global, PlatformError};
 
@@ -43,9 +43,19 @@ fn test_position() -> Option<PhysicalPosition<i32>> {
 }
 
 pub fn attributes(attributes: WindowAttributes) -> WindowAttributes {
+    let theme = app::core().map_or(Theme::System, |core| core.theme());
+    let attributes = attributes.with_theme(title_bar(theme));
     match test_position() {
         Some(position) => attributes.with_position(position).with_active(false),
         None => attributes,
+    }
+}
+
+fn title_bar(theme: Theme) -> Option<window::Theme> {
+    match theme {
+        Theme::System => None,
+        Theme::Dark => Some(window::Theme::Dark),
+        Theme::Light => Some(window::Theme::Light),
     }
 }
 
