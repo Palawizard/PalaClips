@@ -11,6 +11,7 @@ mod react;
 pub mod settings;
 mod shell;
 pub mod status;
+pub mod system;
 #[cfg(test)]
 mod testing;
 pub mod updates;

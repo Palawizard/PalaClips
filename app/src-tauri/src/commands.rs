@@ -7,6 +7,7 @@ use palaclips_app_core::hotkeys::{HotkeyAction, Hotkeys};
 use palaclips_app_core::i18n::{self, Language, LanguageSetting};
 use palaclips_app_core::settings::{Feedback, Player, Theme};
 use palaclips_app_core::status::AppStatus;
+use palaclips_app_core::system::{self, MemoryStatus, PickedApp, StorageStatus};
 use palaclips_app_core::updates::UpdateInfo;
 use palaclips_app_core::{AppCore, compress, internal_error};
 use palaclips_engine::EngineConfig;
@@ -16,7 +17,7 @@ use palaclips_engine::config::CaptureTarget;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::engine::ReplayEstimate;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{Clip, ClipSummary, disk_space, recent_clips};
+use palaclips_engine::library::{Clip, ClipSummary};
 use palaclips_engine::sources::{AppSession, AudioDevice, app_sessions, audio_devices};
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody, Response};
@@ -370,26 +371,12 @@ pub async fn list_recent_clips(
     core: Core<'_>,
     limit: usize,
 ) -> Result<Vec<ClipSummary>, Localized> {
-    let root = core.clips_root()?;
-    Ok(recent_clips(&root, limit))
-}
-
-#[derive(Debug, Serialize)]
-pub struct StorageStatus {
-    clips_dir: String,
-    free_bytes: u64,
-    total_bytes: u64,
+    core.recent_clips(limit)
 }
 
 #[tauri::command]
 pub async fn storage_status(core: Core<'_>) -> Result<StorageStatus, Localized> {
-    let root = core.clips_root()?;
-    let space = disk_space(&root)?;
-    Ok(StorageStatus {
-        clips_dir: root.to_string_lossy().into_owned(),
-        free_bytes: space.free_bytes,
-        total_bytes: space.total_bytes,
-    })
+    core.storage_status()
 }
 
 #[tauri::command]
@@ -520,12 +507,6 @@ pub async fn list_app_sessions() -> Result<Vec<AppSession>, Localized> {
     Ok(app_sessions()?)
 }
 
-#[derive(Debug, Serialize)]
-pub struct PickedApp {
-    exe_name: String,
-    app_name: String,
-}
-
 #[tauri::command]
 pub async fn pick_app_exe(
     app: tauri::AppHandle,
@@ -546,14 +527,7 @@ pub async fn pick_app_exe(
     let path = picked
         .into_path()
         .map_err(|error| Localized::new("file_unreadable").with("detail", error.to_string()))?;
-    let exe_name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .ok_or_else(|| Localized::new("not_an_application"))?;
-    Ok(Some(PickedApp {
-        app_name: palaclips_engine::games::app_name(&path, &exe_name),
-        exe_name,
-    }))
+    PickedApp::at(&path).map(Some)
 }
 
 #[tauri::command]
@@ -605,20 +579,9 @@ pub async fn list_encoders(core: Core<'_>) -> Result<Vec<EncoderInfo>, Localized
     core.encoders()
 }
 
-#[derive(Debug, Serialize)]
-pub struct MemoryStatus {
-    total_bytes: u64,
-    available_bytes: u64,
-}
-
 #[tauri::command]
 pub fn memory_status() -> Result<MemoryStatus, Localized> {
-    let (total_bytes, available_bytes) = palaclips_engine::paths::physical_memory()
-        .ok_or_else(|| Localized::new("memory_unreadable"))?;
-    Ok(MemoryStatus {
-        total_bytes,
-        available_bytes,
-    })
+    system::memory_status()
 }
 
 #[tauri::command]
