@@ -15,6 +15,12 @@ export global Reveal {
     }
 }
 
+// A screen reader gives the focus to every list item, even without a button.
+export component ReadingStop inherits FocusScope {
+    focus-on-tab-navigation: false;
+    focus-gained => { Reveal.show(self.absolute-position, self.height); }
+}
+
 export component Pressable inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> in-dialog;
@@ -63,28 +69,15 @@ export component Pressable inherits Rectangle {
         animate background { duration: Theme.quick; easing: Theme.ease-out; }
     }
 
-    if !root.enabled: TouchArea { mouse-cursor: root.blocked-cursor; }
-
-    touch := TouchArea {
-        x: -root.spread;
-        width: root.width + 2 * root.spread;
-        enabled: root.usable;
-        clicked => {
-            if !root.double-click { root.clicked(); }
-        }
-        double-clicked => {
-            if root.double-click { root.clicked(); }
-        }
-    }
-
+    // Under the mouse areas: only a screen reader brings the pointer-click reason here.
     scope := FocusScope {
         // A button disabled by its own press keeps the focus until the user leaves it.
-        enabled: root.usable || root.focused;
-        focus-on-click: false;
+        enabled: root.in-dialog || !Modal.open || root.focused;
+        focus-on-tab-navigation: root.usable || root.focused;
         focus-gained(reason) => {
             root.focused = true;
             if reason != FocusReason.window-activation {
-                root.ring = reason != FocusReason.pointer-click;
+                root.ring = true;
                 Reveal.show(root.absolute-position, root.height);
             }
         }
@@ -96,6 +89,20 @@ export component Pressable inherits Rectangle {
             if event.text != Key.Return && event.text != " " { return reject; }
             if root.usable && !event.repeat { root.clicked(); }
             return accept;
+        }
+    }
+
+    if !root.enabled: TouchArea { mouse-cursor: root.blocked-cursor; }
+
+    touch := TouchArea {
+        x: -root.spread;
+        width: root.width + 2 * root.spread;
+        enabled: root.usable;
+        clicked => {
+            if !root.double-click { root.clicked(); }
+        }
+        double-clicked => {
+            if root.double-click { root.clicked(); }
         }
     }
 

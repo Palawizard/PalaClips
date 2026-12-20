@@ -59,9 +59,13 @@ component Card inherits Pressable {
                 height: 21px;
                 border-radius: 3px;
                 background: Theme.ground.with-alpha(0.85);
-                duration := Score {
+                duration := Text {
                     text: root.clip-card.duration;
+                    color: Theme.ink;
+                    font-family: Theme.score-font;
                     font-size: 14px;
+                    font-weight: 600;
+                    letter-spacing: 0.14px;
                     accessible-role: none;
                 }
             }

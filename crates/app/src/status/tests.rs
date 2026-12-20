@@ -8,6 +8,9 @@ use palaclips_engine::events::{
 };
 use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
 use slint::Model;
+use slint::private_unstable_api::re_exports::{
+    AccessibleRole, AccessibleStringProperty, FocusReason, ItemRc, WindowInner,
+};
 
 use super::*;
 use crate::testing::{Screen, draw_without_a_screen};
@@ -377,4 +380,102 @@ fn a_thumbnail_is_read_or_left_empty() {
     assert!(scene::thumbnail(&clip(Some(&missing))).is_none());
     std::fs::write(&file, b"not a picture").expect("write");
     assert!(scene::thumbnail(&clip(Some(&file))).is_none());
+}
+
+fn children(item: &ItemRc) -> impl Iterator<Item = ItemRc> {
+    std::iter::successors(item.first_child(), ItemRc::next_sibling)
+}
+
+fn read_below(item: &ItemRc) -> Vec<ItemRc> {
+    let below = children(item).flat_map(|child| {
+        let deeper = read_below(&child);
+        child
+            .is_accessible()
+            .then_some(child)
+            .into_iter()
+            .chain(deeper)
+    });
+    below.collect()
+}
+
+fn is_read_as(focused: &ItemRc, control: &ItemRc) -> bool {
+    focused == control
+        || children(control).any(|child| !child.is_accessible() && is_read_as(focused, &child))
+}
+
+#[test]
+fn a_screen_reader_can_give_the_focus_to_every_control() {
+    let app = TestApp::new("page-screen-reader");
+    let (page, screen) = page_on_screen(&app);
+    page.ui.show().expect("show");
+    for event in every_event() {
+        receive(&app, &page, event);
+    }
+    let card = (clip("clip.mp4", None), Thumbnail::Read(None));
+    page.library_loaded(Ok(vec![card]), None);
+    screen.after(1000);
+
+    let window = WindowInner::from_pub(page.ui.window());
+    let read = read_below(&ItemRc::new_root(window.component()));
+    let label = |item: &ItemRc| item.accessible_string_property(AccessibleStringProperty::Label);
+    let with_role = |role| {
+        read.iter()
+            .filter(move |item| item.accessible_role() == role)
+    };
+    let stray: Vec<_> = with_role(AccessibleRole::None).map(label).collect();
+    assert!(stray.is_empty(), "without a role: {stray:?}");
+
+    let items = with_role(AccessibleRole::ListItem);
+    assert_eq!(
+        items.clone().count(),
+        4,
+        "two tracks, one alert and one clip"
+    );
+    for control in items.chain(with_role(AccessibleRole::Button)) {
+        window.set_focus_item(control, true, FocusReason::PointerClick);
+        let focused = window.focus_item.borrow().upgrade().expect("focus");
+        assert!(is_read_as(&focused, control), "{:?}", label(control));
+    }
+}
+
+#[test]
+fn a_track_under_the_screen_reader_keeps_its_peak_until_it_leaves() {
+    let app = TestApp::new("page-spoken-peak");
+    let (page, screen) = page_on_screen(&app);
+    page.ui.show().expect("show");
+    receive(&app, &page, every_event().remove(0));
+    let peak_is = |peak: &str| {
+        let peaks: Vec<SharedString> = vec![peak.into(); 2];
+        Status::get(&page.ui).set_spoken_peaks(slint::ModelRc::new(slint::VecModel::from(peaks)));
+        screen.after(0);
+    };
+    let window = WindowInner::from_pub(page.ui.window());
+    peak_is("-10 dB");
+    let read = read_below(&ItemRc::new_root(window.component()));
+    let row = |number: &str| {
+        let label = |item: &&ItemRc| {
+            let label = item.accessible_string_property(AccessibleStringProperty::Label);
+            label.is_some_and(|label| label.starts_with(number))
+        };
+        read.iter().find(label).expect("row").clone()
+    };
+    let said = |row: &ItemRc| {
+        let label = row.accessible_string_property(AccessibleStringProperty::Label);
+        label.expect("label").to_string()
+    };
+    let (mix, microphone) = (row("01"), row("02"));
+    assert!(said(&mix).contains("-10 dB"), "{}", said(&mix));
+
+    window.set_focus_item(&mix, true, FocusReason::PointerClick);
+    peak_is("-20 dB");
+    assert!(said(&mix).contains("-10 dB"), "{}", said(&mix));
+    assert!(
+        said(&microphone).contains("-20 dB"),
+        "{}",
+        said(&microphone)
+    );
+
+    window.set_focus_item(&microphone, true, FocusReason::PointerClick);
+    peak_is("-30 dB");
+    assert!(said(&mix).contains("-30 dB"), "{}", said(&mix));
 }

@@ -38,10 +38,20 @@ component Start inherits HorizontalLayout {
     spacing: 8px;
 }
 
-component QualityText inherits Score {
-    font-size: 15px;
-    font-weight: 500;
-    accessible-role: none;
+component QualityText inherits Rectangle {
+    in property <string> text;
+    in property <color> tone;
+    HorizontalLayout {
+        Text {
+            text: root.text;
+            color: root.tone;
+            font-family: Theme.score-font;
+            font-size: 15px;
+            font-weight: 500;
+            letter-spacing: 0.15px;
+            accessible-role: none;
+        }
+    }
 }
 
 component QualityLink inherits Pressable {
@@ -56,11 +66,11 @@ component QualityLink inherits Pressable {
         padding-top: 2px;
         padding-bottom: 2px;
         spacing-horizontal: 4px;
-        QualityText { text: root.quality.format; color: root.tone; }
+        QualityText { text: root.quality.format; tone: root.tone; }
         HorizontalLayout {
             spacing: 4px;
             cross-axis-alignment: center;
-            QualityText { text: root.quality.size; color: root.tone; }
+            QualityText { text: root.quality.size; tone: root.tone; }
             Icon {
                 source: @image-url("../icons/chevron-right.svg");
                 colorize: root.hovered ? Theme.ink : Theme.ink-3;

@@ -1,6 +1,6 @@
-import { Theme, Icon, Score, Title, ColumnLabel, Prose, Hint, Rule, TrackPalette } from "../theme.slint";
+import { Theme, Icon, Title, ColumnLabel, Prose, Hint, Rule, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { TitleButton } from "../controls.slint";
+import { TitleButton, ReadingStop } from "../controls.slint";
 import { Status, TrackRow, TrackIcon, TrackTone, Level } from "../model.slint";
 
 component MeterBar inherits Rectangle {
@@ -61,11 +61,20 @@ component Row inherits Columns {
     in property <string> peak;
     in property <string> spoken-peak;
     in property <bool> flashing;
+    property <string> read-peak;
     property <color> tone: TrackPalette.colors[root.track.color];
     height: 57px;
     accessible-role: list-item;
-    accessible-label: root.track.number + " " + root.track.title;
-    accessible-description: root.track.state + (root.track.source == "" ? "" : ", " + root.track.source);
+    accessible-label: root.track.number + " " + root.track.title + ", " + Texts.t("roster.peak") + " " + root.read-peak
+        + ", " + root.track.state + (root.track.source == "" ? "" : ", " + root.track.source);
+
+    init => { self.read-peak = self.spoken-peak; }
+    changed spoken-peak => {
+        // A screen reader says the line again at each change while it stands on it.
+        if !stop.has-focus { self.read-peak = self.spoken-peak; }
+    }
+
+    stop := ReadingStop { }
 
     Rectangle {
         background: root.tone.with-alpha(root.flashing ? 0.16 : 0);
@@ -77,10 +86,13 @@ component Row inherits Columns {
         height: 32px;
         border-radius: 4px;
         background: root.tone;
-        Score {
+        Text {
             text: root.track.number;
             color: Theme.ground;
+            font-family: Theme.score-font;
             font-size: 18px;
+            font-weight: 600;
+            letter-spacing: 0.18px;
             accessible-role: none;
         }
     }
@@ -120,13 +132,17 @@ component Row inherits Columns {
         level: root.level;
         tone: root.tone;
     }
-    Score {
+    Text {
         x: root.peak-x;
         width: 76px;
         horizontal-alignment: right;
         text: root.peak;
+        color: Theme.ink;
+        font-family: Theme.score-font;
         font-size: 19px;
-        accessible-label: Texts.t("roster.peak") + " " + root.spoken-peak;
+        font-weight: 600;
+        letter-spacing: 0.19px;
+        accessible-role: none;
     }
     Text {
         x: root.state-x;

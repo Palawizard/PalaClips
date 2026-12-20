@@ -1,6 +1,6 @@
-import { Theme, Icon, Prose, Rule, Motion } from "../theme.slint";
+import { Theme, Icon, Rule, Motion } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { TitleButton, IconButton } from "../controls.slint";
+import { TitleButton, IconButton, ReadingStop } from "../controls.slint";
 import { Status, AlertRow, Gravity } from "../model.slint";
 
 component AlertLine inherits Rectangle {
@@ -22,6 +22,8 @@ component AlertLine inherits Rectangle {
     }
     animate offset { duration: 200ms; easing: Theme.ease-out; }
 
+    ReadingStop { }
+
     line := HorizontalLayout {
         y: root.offset;
         padding: 12px;
@@ -41,11 +43,13 @@ component AlertLine inherits Rectangle {
         }
         HorizontalLayout {
             horizontal-stretch: 1;
-            Prose {
+            Text {
                 horizontal-stretch: 1;
                 max-width: 640px;
                 text: root.alert.text;
                 color: Theme.ink;
+                wrap: word-wrap;
+                line-height-factor: Theme.prose-height;
                 accessible-role: none;
             }
             Rectangle { horizontal-stretch: 0; }

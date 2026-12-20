@@ -137,7 +137,15 @@ export component Performance inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
                 cross-axis-alignment: center;
-                Title { text: Texts.t("performance.title"); accessible-role: none; }
+                Text {
+                    text: Texts.t("performance.title");
+                    min-height: 24px;
+                    vertical-alignment: center;
+                    color: Theme.ink;
+                    font-size: 17px;
+                    font-weight: 600;
+                    accessible-role: none;
+                }
                 Icon {
                     size: 18px;
                     source: Status.performance-open ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron-right.svg");
