@@ -36,8 +36,6 @@ component Cell inherits Rectangle {
     in property <string> title;
     in property <bool> muted;
     in property <bool> warns;
-    preferred-width: 0px;
-    horizontal-stretch: 1;
     accessible-role: region;
     accessible-label: root.title;
     VerticalLayout {
@@ -120,6 +118,7 @@ component FramesCell inherits Cell {
 
 export component Performance inherits Rectangle {
     property <bool> wide: root.width >= 720px;
+    property <length> share: root.wide ? (root.width - 3px) / 4 : (root.width - 1px) / 2;
     VerticalLayout {
         alignment: start;
         Rule { }
@@ -128,8 +127,8 @@ export component Performance inherits Rectangle {
             label: Texts.t("performance.title");
             accessible-expandable: true;
             accessible-expanded: Status.performance-open;
-            background: self.hovered ? Theme.surface-hover : transparent;
-            animate background { duration: Theme.quick; easing: ease; }
+            ring-inside: true;
+            fill: self.hovered ? Theme.surface-hover : transparent;
             clicked => { Status.toggle-performance(); }
             HorizontalLayout {
                 padding: 20px;
@@ -148,25 +147,25 @@ export component Performance inherits Rectangle {
         }
         if Status.performance-open: Rule { }
         if Status.performance-open && root.wide: HorizontalLayout {
-            EngineCell { }
+            EngineCell { width: root.share; }
             Separator { }
-            BufferCell { }
+            BufferCell { width: root.share; }
             Separator { }
-            EncoderCell { }
+            EncoderCell { width: root.share; }
             Separator { }
-            FramesCell { }
+            FramesCell { width: root.share; }
         }
         if Status.performance-open && !root.wide: VerticalLayout {
             HorizontalLayout {
-                EngineCell { }
+                EngineCell { width: root.share; }
                 Separator { }
-                BufferCell { }
+                BufferCell { width: root.share; }
             }
             Rule { }
             HorizontalLayout {
-                EncoderCell { }
+                EncoderCell { width: root.share; }
                 Separator { }
-                FramesCell { }
+                FramesCell { width: root.share; }
             }
         }
     }

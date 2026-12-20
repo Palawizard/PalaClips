@@ -5,10 +5,10 @@ use palaclips_engine::events::{EngineEvent, EngineState};
 use slint::language::ColorScheme;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::private_unstable_api::re_exports::WindowInner;
-use slint::{ComponentHandle, LogicalPosition, Model};
+use slint::{ComponentHandle, LogicalPosition, Model, Rgb8Pixel};
 
 use super::*;
-use crate::testing::{Screen, draw_without_a_screen};
+use crate::testing::{Screen, WIDTH, draw_without_a_screen};
 use crate::ui::Motion;
 
 fn page(app: &TestApp) -> Rc<Page> {
@@ -20,6 +20,19 @@ fn page_on_screen(app: &TestApp) -> (Rc<Page>, Screen) {
     let page = Page::new(&app.core).expect("page");
     page.ui().show().expect("show");
     (page, screen)
+}
+
+fn changed_size(before: &[Rgb8Pixel], after: &[Rgb8Pixel]) -> (usize, usize) {
+    let changed = before.iter().zip(after).enumerate();
+    let changed = changed.filter(|(_, (before, after))| before != after);
+    let (columns, rows): (Vec<_>, Vec<_>) = changed
+        .map(|(index, _)| (index % WIDTH as usize, index / WIDTH as usize))
+        .unzip();
+    let size = |values: &[usize]| match (values.iter().min(), values.iter().max()) {
+        (Some(first), Some(last)) => last - first + 1,
+        _ => 0,
+    };
+    (size(&columns), size(&rows))
 }
 
 #[test]
@@ -130,6 +143,37 @@ fn a_pressed_button_shrinks_only_when_windows_allows_motion() {
         screen.send(WindowEvent::PointerReleased { position, button });
         assert!(screen.after(1000) == rest);
     }
+}
+
+#[test]
+fn a_hovered_button_fades_to_its_new_colors() {
+    let app = TestApp::new("page-hover");
+    let (_page, screen) = page_on_screen(&app);
+    let rest = screen.after(1000);
+    let position = LogicalPosition::new(42.0, 150.0);
+    screen.send(WindowEvent::PointerMoved { position });
+    screen.after(0);
+    let halfway = screen.after(40);
+    let settled = screen.after(1000);
+    assert!(halfway != rest && halfway != settled && settled != rest);
+    screen.send(WindowEvent::PointerExited);
+    screen.after(0);
+    assert!(screen.after(1000) == rest);
+}
+
+#[test]
+fn a_pressed_small_button_shrinks_on_its_four_sides() {
+    let app = TestApp::new("page-small-press");
+    let (_page, screen) = page_on_screen(&app);
+    let (position, button) = (LogicalPosition::new(790.0, 184.0), PointerEventButton::Left);
+    screen.send(WindowEvent::PointerMoved { position });
+    screen.after(0);
+    let hovered = screen.after(1000);
+    screen.send(WindowEvent::PointerPressed { position, button });
+    screen.after(0);
+    let (width, height) = changed_size(&hovered, &screen.after(1000));
+    assert_eq!(height, 32);
+    assert!(width > 60, "{width}");
 }
 
 #[test]

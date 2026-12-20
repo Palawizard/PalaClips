@@ -6,7 +6,7 @@ use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferTyp
 use slint::platform::{Platform, WindowAdapter, WindowEvent};
 use slint::{PhysicalSize, PlatformError, Rgb8Pixel};
 
-const WIDTH: u32 = 1180;
+pub const WIDTH: u32 = 1180;
 const HEIGHT: u32 = 1600;
 
 struct Headless {

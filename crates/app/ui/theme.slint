@@ -23,7 +23,7 @@ export global Theme {
     out property <color> warn: dark ? #f2b84b : #9a6200;
     out property <color> focus: dark ? #8fb8ff : #2f6fd8;
     out property <color> meter-ground: dark ? #0b0f18 : #e4e9f1;
-    out property <color> backdrop: #00000080;
+    out property <color> backdrop: #05080eb8;
 
     out property <string> text-font: "Barlow Tabular";
     out property <string> score-font: "Barlow Condensed Tabular";
@@ -63,6 +63,8 @@ export component ColumnLabel inherits Text {
 }
 
 export component Title inherits Text {
+    min-height: 24px;
+    vertical-alignment: center;
     font-size: 17px;
     font-weight: 600;
     color: Theme.ink;

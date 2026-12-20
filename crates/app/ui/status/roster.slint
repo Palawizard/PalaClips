@@ -1,6 +1,6 @@
 import { Theme, Icon, Score, Title, ColumnLabel, Prose, Hint, Rule, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { Button } from "../controls.slint";
+import { TitleButton } from "../controls.slint";
 import { Status, TrackRow, TrackIcon, Level } from "../model.slint";
 
 component MeterBar inherits Rectangle {
@@ -131,6 +131,9 @@ component Row inherits Columns {
     Text {
         x: root.state-x;
         width: max(0px, root.state-width);
+        height: root.height - 1px;
+        vertical-alignment: center;
+        wrap: word-wrap;
         text: root.track.state;
         color: root.track.warns ? Theme.warn : Theme.ink-2;
         font-size: 13px;
@@ -174,8 +177,7 @@ export component Roster inherits Rectangle {
             alignment: space-between;
             cross-axis-alignment: center;
             Title { text: Texts.t("roster.title"); }
-            edit := Button {
-                compact: true;
+            edit := TitleButton {
                 text: Texts.t("roster.edit");
                 clicked => { Status.open-audio(); }
             }

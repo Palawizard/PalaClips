@@ -47,15 +47,10 @@ component QualityText inherits Score {
 component QualityLink inherits Pressable {
     in property <Quality> quality;
     property <color> tone: root.hovered ? Theme.ink : Theme.ink-2;
-    animate tone { duration: Theme.quick; easing: ease; }
+    animate tone { duration: Theme.quick; easing: Theme.ease-out; }
+    spread: 6px;
+    fill: root.hovered ? Theme.surface-hover : transparent;
     label: root.quality.label;
-    Rectangle {
-        x: -6px;
-        width: root.width + 12px;
-        border-radius: root.radius;
-        background: root.hovered ? Theme.surface-hover : transparent;
-        animate background { duration: Theme.quick; easing: ease; }
-    }
     FlexboxLayout {
         alignment: start;
         padding-top: 2px;
@@ -69,7 +64,7 @@ component QualityLink inherits Pressable {
             Icon {
                 source: @image-url("../icons/chevron-right.svg");
                 colorize: root.hovered ? Theme.ink : Theme.ink-3;
-                animate colorize { duration: Theme.quick; easing: ease; }
+                animate colorize { duration: Theme.quick; easing: Theme.ease-out; }
             }
         }
     }
@@ -161,6 +156,7 @@ component Replay inherits Cell {
         Button {
             text: Status.replay.toggle;
             enabled: !Status.replay.busy;
+            blocked-cursor: MouseCursor.wait;
             clicked => { Status.toggle-replay(); }
         }
     }
@@ -209,6 +205,7 @@ component Recording inherits Cell {
             text: Texts.t(Status.recording.running ? "status.stop" : "status.start");
             keys: Status.record-keys;
             enabled: !Status.recording.locked;
+            blocked-cursor: MouseCursor.wait;
             clicked => { Status.toggle-recording(); }
         }
     }
@@ -279,6 +276,7 @@ component Disk inherits Cell {
 export component Banner inherits Rectangle {
     in property <bool> narrow;
     property <length> share: (root.width - 3px) / 5.2;
+    property <length> third: (root.width - 2px) / 3;
     background: Theme.surface;
     vertical-stretch: 0;
     VerticalLayout {
@@ -294,11 +292,11 @@ export component Banner inherits Rectangle {
         if root.narrow: Replay { }
         if root.narrow: Rule { }
         if root.narrow: HorizontalLayout {
-            Recording { horizontal-stretch: 1; }
+            Recording { width: root.third; }
             Separator { }
-            Source { horizontal-stretch: 1; }
+            Source { width: root.third; }
             Separator { }
-            Disk { horizontal-stretch: 1; }
+            Disk { width: root.third; }
         }
     }
 }

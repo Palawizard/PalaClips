@@ -5,8 +5,11 @@ import { Shell } from "model.slint";
 
 export component LeaveDialog inherits Rectangle {
     background: Theme.backdrop;
+    opacity: 0;
+    animate opacity { duration: 150ms; easing: Theme.ease-out; }
 
     init => {
+        self.opacity = 1;
         Modal.open = true;
         if Shell.leave.restarts { stay.take-focus(); } else { apply.take-focus(); }
     }
@@ -62,6 +65,7 @@ export component LeaveDialog inherits Rectangle {
                     stay := Button {
                         in-dialog: true;
                         enabled: !Shell.leave.applying;
+                        blocked-cursor: MouseCursor.wait;
                         kind: ButtonKind.quiet;
                         text: Texts.t("leave.stay");
                         clicked => { Shell.stay(); }
@@ -69,12 +73,14 @@ export component LeaveDialog inherits Rectangle {
                     discard := Button {
                         in-dialog: true;
                         enabled: !Shell.leave.applying;
+                        blocked-cursor: MouseCursor.wait;
                         text: Texts.t("leave.discard");
                         clicked => { Shell.discard(); }
                     }
                     apply := Button {
                         in-dialog: true;
                         enabled: !Shell.leave.applying;
+                        blocked-cursor: MouseCursor.wait;
                         kind: ButtonKind.primary;
                         text: Shell.leave.apply;
                         clicked => { Shell.apply(); }

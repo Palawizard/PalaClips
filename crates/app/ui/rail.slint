@@ -21,22 +21,14 @@ component RailItem inherits Pressable {
     in property <image> icon;
     in property <bool> current;
     property <color> tone: root.current || root.hovered ? Theme.ink : Theme.ink-3;
-    animate tone { duration: Theme.quick; easing: ease; }
+    animate tone { duration: Theme.quick; easing: Theme.ease-out; }
+    fill: root.current ? Theme.surface-2 : root.hovered ? Theme.surface : transparent;
     width: 68px;
     height: 56px;
     label: root.text;
     accessible-role: list-item;
     accessible-item-selectable: true;
     accessible-item-selected: root.current;
-    Rectangle {
-        x: root.width * root.inset;
-        y: root.height * root.inset;
-        width: root.width * (1 - 2 * root.inset);
-        height: root.height * (1 - 2 * root.inset);
-        border-radius: root.radius;
-        background: root.current ? Theme.surface-2 : root.hovered ? Theme.surface : transparent;
-        animate background { duration: Theme.quick; easing: ease; }
-    }
     VerticalLayout {
         alignment: center;
         spacing: 4px;
@@ -68,6 +60,14 @@ export component Rail inherits Rectangle {
         if place == Place.compress { return @image-url("icons/shrink.svg"); }
         return @image-url("icons/sliders-horizontal.svg");
     }
+    pure function current-icon-of(place: Place) -> image {
+        if place == Place.status { return @image-url("icons/gauge-current.svg"); }
+        if place == Place.gallery { return @image-url("icons/clapperboard-current.svg"); }
+        if place == Place.capture { return @image-url("icons/monitor-current.svg"); }
+        if place == Place.audio { return @image-url("icons/audio-lines-current.svg"); }
+        if place == Place.compress { return @image-url("icons/shrink-current.svg"); }
+        return @image-url("icons/sliders-horizontal-current.svg");
+    }
     width: 84px;
     background: Theme.rail;
     accessible-role: navigation;
@@ -90,7 +90,7 @@ export component Rail inherits Rectangle {
                     spacing: 4px;
                     for row[index] in Shell.views: RailItem {
                         text: Texts.t(row.name);
-                        icon: root.icon-of(row.place);
+                        icon: Shell.view == row.place ? root.current-icon-of(row.place) : root.icon-of(row.place);
                         current: Shell.view == row.place;
                         accessible-item-index: index;
                         clicked => { Shell.open-view(row.place); }

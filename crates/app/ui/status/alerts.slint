@@ -1,6 +1,6 @@
 import { Theme, Icon, Prose, Rule, Motion } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { Button, IconButton } from "../controls.slint";
+import { TitleButton, IconButton } from "../controls.slint";
 import { Status, AlertRow, Gravity } from "../model.slint";
 
 component AlertLine inherits Rectangle {
@@ -50,8 +50,7 @@ component AlertLine inherits Rectangle {
             }
             Rectangle { horizontal-stretch: 0; }
         }
-        if root.alert.fix != "": Button {
-            compact: true;
+        if root.alert.fix != "": TitleButton {
             text: root.alert.fix;
             clicked => { Status.open-fix(root.alert.code); }
         }

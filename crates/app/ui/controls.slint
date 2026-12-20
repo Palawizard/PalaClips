@@ -21,12 +21,19 @@ export component Pressable inherits Rectangle {
     in property <bool> double-click;
     in property <length> radius: 6px;
     in property <string> label;
-    in property <MouseCursor> cursor: MouseCursor.default;
+    in property <MouseCursor> blocked-cursor: MouseCursor.not-allowed;
+    in property <color> fill: transparent;
+    in property <color> outline: transparent;
+    in property <length> spread;
+    in property <bool> ring-inside;
     out property <bool> usable: root.enabled && (root.in-dialog || !Modal.open);
     out property <bool> hovered: touch.has-hover && root.usable;
     out property <bool> pressed: touch.pressed && root.usable;
     out property <bool> focused;
-    out property <float> inset: root.pressed && Motion.allowed ? 0.015 : 0;
+    out property <float> press: root.pressed && Motion.allowed ? 1 : 0;
+    property <length> inset-x: root.press * max(1px, plate.parent-width * 0.015);
+    property <length> inset-y: root.press * max(1px, root.height * 0.015);
+    property <length> ring-gap: root.ring-inside ? -3px : 4px;
     property <bool> ring;
     callback clicked();
 
@@ -34,7 +41,7 @@ export component Pressable inherits Rectangle {
         scope.focus();
     }
 
-    animate inset { duration: Theme.quick; easing: Theme.ease-out; }
+    animate press { duration: Theme.quick; easing: Theme.ease-out; }
 
     accessible-role: button;
     accessible-label: root.label;
@@ -43,9 +50,25 @@ export component Pressable inherits Rectangle {
         if root.usable { root.clicked(); }
     }
 
+    plate := Rectangle {
+        property <length> parent-width: root.width + 2 * root.spread;
+        x: root.inset-x - root.spread;
+        y: root.inset-y;
+        width: self.parent-width - 2 * root.inset-x;
+        height: root.height - 2 * root.inset-y;
+        border-radius: root.radius;
+        border-width: root.outline.alpha == 0 ? 0px : 1px;
+        border-color: root.outline;
+        background: root.fill;
+        animate background { duration: Theme.quick; easing: Theme.ease-out; }
+    }
+
+    if !root.enabled: TouchArea { mouse-cursor: root.blocked-cursor; }
+
     touch := TouchArea {
+        x: -root.spread;
+        width: root.width + 2 * root.spread;
         enabled: root.usable;
-        mouse-cursor: root.cursor;
         clicked => {
             if !root.double-click { root.clicked(); }
         }
@@ -79,13 +102,13 @@ export component Pressable inherits Rectangle {
     @children
 
     if root.focused && root.ring: Rectangle {
-        x: -4px;
-        y: -4px;
-        width: root.width + 8px;
-        height: root.height + 8px;
+        x: -root.spread - root.ring-gap;
+        y: -root.ring-gap;
+        width: root.width + 2 * (root.spread + root.ring-gap);
+        height: root.height + 2 * root.ring-gap;
         border-width: 2px;
         border-color: Theme.focus;
-        border-radius: root.radius + 4px;
+        border-radius: max(0px, root.radius + root.ring-gap);
     }
 }
 
@@ -102,26 +125,16 @@ export component Button inherits Pressable {
         : root.primary ? Theme.ground
         : root.kind == ButtonKind.quiet && !root.hovered ? Theme.ink-2
         : Theme.ink;
-    animate tone { duration: Theme.quick; easing: ease; }
+    animate tone { duration: Theme.quick; easing: Theme.ease-out; }
 
     label: root.keys == "" ? root.text : root.text + " (" + root.keys + ")";
+    outline: root.kind == ButtonKind.secondary ? Theme.line-strong : transparent;
+    fill: root.primary
+        ? (!root.enabled ? Theme.surface-2 : root.hovered ? Theme.ink.mix(Theme.surface, 90%) : Theme.ink)
+        : root.hovered ? Theme.surface-hover
+        : transparent;
     height: root.compact ? 32px : 36px;
     horizontal-stretch: 0;
-
-    Rectangle {
-        x: root.width * root.inset;
-        y: root.height * root.inset;
-        width: root.width * (1 - 2 * root.inset);
-        height: root.height * (1 - 2 * root.inset);
-        border-radius: root.radius;
-        border-width: root.kind == ButtonKind.secondary ? 1px : 0px;
-        border-color: Theme.line-strong;
-        background: root.primary
-            ? (!root.enabled ? Theme.surface-2 : root.hovered ? Theme.ink.mix(Theme.surface, 90%) : Theme.ink)
-            : root.hovered ? Theme.surface-hover
-            : transparent;
-        animate background { duration: Theme.quick; easing: ease; }
-    }
 
     HorizontalLayout {
         alignment: center;
@@ -146,6 +159,7 @@ export component Button inherits Pressable {
             color: root.primary && root.enabled ? Theme.ground.mix(Theme.ink, 75%)
                 : root.hovered ? Theme.ink-2
                 : Theme.ink-3;
+            animate color { duration: Theme.quick; easing: Theme.ease-out; }
             font-family: Theme.score-font;
             font-size: 13px;
             font-weight: 500;
@@ -159,15 +173,29 @@ export component IconButton inherits Pressable {
     in property <image> icon;
     width: 24px;
     height: 24px;
-    Rectangle {
-        border-radius: root.radius;
-        background: root.hovered ? Theme.surface-hover : transparent;
-        animate background { duration: Theme.quick; easing: ease; }
-    }
+    fill: root.hovered ? Theme.surface-hover : transparent;
     Icon {
         source: root.icon;
         colorize: root.hovered ? Theme.ink : Theme.ink-3;
-        animate colorize { duration: Theme.quick; easing: ease; }
+        animate colorize { duration: Theme.quick; easing: Theme.ease-out; }
+    }
+}
+
+// The title line keeps its height next to a taller button.
+export component TitleButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    public function take-focus() {
+        button.take-focus();
+    }
+    width: button.preferred-width;
+    height: 24px;
+    horizontal-stretch: 0;
+    button := Button {
+        y: (parent.height - self.height) / 2;
+        compact: true;
+        text: root.text;
+        clicked => { root.clicked(); }
     }
 }
 
