@@ -655,26 +655,29 @@ impl Library {
         self.forget(path).map(|_| ())
     }
 
+    fn oldest_on_disk(&self) -> Result<Vec<Clip>> {
+        let mut clips = self.query(&ClipQuery {
+            sort: ClipSort::Oldest,
+            ..ClipQuery::default()
+        })?;
+        clips.retain(|clip| !matches!(Path::new(&clip.path).try_exists(), Ok(false)));
+        Ok(clips)
+    }
+
     pub fn total_bytes(&self) -> Result<u64> {
-        Ok(self
-            .query(&ClipQuery::default())?
-            .iter()
-            .map(|clip| clip.size_bytes)
-            .sum())
+        let clips = self.oldest_on_disk()?;
+        Ok(clips.iter().map(|clip| clip.size_bytes).sum())
     }
 
     pub fn over_quota(&self, quota_bytes: u64) -> Result<Vec<Clip>> {
-        let total = self.total_bytes()?;
+        let oldest = self.oldest_on_disk()?;
+        let total: u64 = oldest.iter().map(|clip| clip.size_bytes).sum();
         let mut excess = total.saturating_sub(quota_bytes);
         let mut victims = Vec::new();
         if excess == 0 {
             return Ok(victims);
         }
         let in_progress = self.in_progress();
-        let oldest = self.query(&ClipQuery {
-            sort: ClipSort::Oldest,
-            ..ClipQuery::default()
-        })?;
         for clip in oldest {
             if excess == 0 {
                 break;
@@ -1205,6 +1208,30 @@ mod tests {
         assert!(!clips.join("Jeu").join("Jeu_b_replay.mp4").exists());
         assert!(clips.join("Jeu").join("Jeu_a_replay.mp4").exists());
         assert!(library.total_bytes().expect("total") <= quota);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_quota_spares_new_clips_while_the_old_ones_are_away() {
+        let dir = scratch("quota-away");
+        let clips = dir.join("clips");
+        for name in ["a", "b", "c"] {
+            write_clip(&clips.join("Jeu").join(format!("Jeu_{name}.mp4")), 1, 5);
+        }
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        let size = library.query(&ClipQuery::default()).expect("query")[0].size_bytes;
+
+        std::fs::rename(&clips, dir.join("away")).expect("move away");
+        assert!(library.sync().is_err());
+        assert_eq!(library.total_bytes().expect("total"), 0);
+        let saved = clips.join("Jeu").join("Jeu_new.mp4");
+        write_clip(&saved, 1, 9);
+        library
+            .apply_changes(std::slice::from_ref(&saved))
+            .expect("changes");
+        assert!(library.apply_quota(size * 3).expect("apply").is_empty());
+        assert!(saved.exists());
         std::fs::remove_dir_all(&dir).ok();
     }
 
