@@ -191,13 +191,15 @@ pub fn play(args: &PlayArgs) -> Result<()> {
     };
     let report = report(args, window);
     // SAFETY: the window was created on this thread; the player that drew in it is gone.
-    unsafe {
+    let closed = unsafe {
         if IsWindow(Some(window)).as_bool() {
-            DestroyWindow(window)?;
+            DestroyWindow(window)
+        } else {
+            Ok(())
         }
-    }
+    };
     println!("{}", serde_json::to_string_pretty(&report?)?);
-    Ok(())
+    Ok(closed?)
 }
 
 fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
