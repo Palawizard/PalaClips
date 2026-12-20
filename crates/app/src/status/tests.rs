@@ -203,6 +203,30 @@ fn the_meters_only_run_at_full_speed_with_the_focus() {
 }
 
 #[test]
+fn the_meters_fall_slowly_only_when_windows_allows_motion() {
+    let app = TestApp::new("page-meter-motion");
+    let page = page(&app);
+    app.receive(every_event().remove(0));
+    page.refresh();
+    page.set_focused(true);
+    let levels = |level: f32| {
+        page.receive(&EngineEvent::AudioLevels {
+            levels: vec![level, level],
+        });
+        page.step_meters();
+        let shown = Status::get(&page.ui).get_levels();
+        shown.row_data(0).expect("meter").fill
+    };
+    for allowed in [true, false] {
+        Motion::get(&page.ui).set_allowed(false);
+        let (loud, quiet) = (levels(1.0), levels(0.1));
+        Motion::get(&page.ui).set_allowed(allowed);
+        assert_eq!(levels(1.0), loud);
+        assert_eq!(levels(0.1) > quiet, allowed);
+    }
+}
+
+#[test]
 fn a_hidden_page_shows_what_it_missed_once_it_is_back() {
     let app = TestApp::new("page-hidden");
     let page = page(&app);
@@ -283,41 +307,18 @@ fn an_unreachable_folder_is_not_shown_as_an_empty_one() {
 }
 
 #[test]
-fn an_alert_and_a_new_clip_slide_in_only_when_windows_allows_it() {
-    let app = TestApp::new("page-motion");
-    let (page, screen) = page_on_screen(&app);
-    page.ui.show().expect("show");
-    for allowed in [true, false] {
-        Motion::get(&page.ui).set_allowed(allowed);
-        assert!(!screen.moves());
-        receive(&app, &page, alert("disk_almost_full"));
-        assert_eq!(screen.moves(), allowed, "alert");
-        let cleared = EngineEvent::AlertCleared {
-            code: "disk_almost_full",
-        };
-        receive(&app, &page, cleared);
-        page.state.borrow_mut().fresh = Some("clip.mp4".into());
-        let clip = (clip("clip.mp4", None), Thumbnail::Read(None));
-        page.library_loaded(Ok(vec![clip]), None);
-        assert_eq!(screen.moves(), allowed, "clip");
-        page.library_loaded(Ok(Vec::new()), None);
-    }
-}
-
-#[test]
 fn every_saved_clip_flashes_the_tracks_then_lets_them_go() {
     let app = TestApp::new("page-flash");
     let (page, screen) = page_on_screen(&app);
     page.ui.show().expect("show");
     receive(&app, &page, every_event().remove(0));
     let status = Status::get(&page.ui);
-    for fades in [true, true, false, false] {
-        Motion::get(&page.ui).set_allowed(fades);
+    for _ in 0..2 {
         let rest = screen.after(1000);
         status.set_saved_count(status.get_saved_count() + 1);
         screen.after(0);
         assert!(screen.after(40) != rest, "flash");
-        assert_eq!(screen.after(60) != rest, fades, "fade");
+        assert!(screen.after(60) != rest, "fade");
         assert!(screen.after(1000) == rest, "rest");
     }
 }

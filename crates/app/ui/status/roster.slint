@@ -1,4 +1,4 @@
-import { Theme, Icon, Score, Title, ColumnLabel, Prose, Hint, Rule, Motion, TrackPalette } from "../theme.slint";
+import { Theme, Icon, Score, Title, ColumnLabel, Prose, Hint, Rule, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Button } from "../controls.slint";
 import { Status, TrackRow, TrackIcon, Level } from "../model.slint";
@@ -69,7 +69,7 @@ component Row inherits Columns {
 
     Rectangle {
         background: root.tone.with-alpha(root.flashing ? 0.16 : 0);
-        animate background { duration: !Motion.allowed ? 0ms : root.flashing ? 80ms : 600ms; easing: Theme.ease-out; }
+        animate background { duration: root.flashing ? 80ms : 600ms; easing: Theme.ease-out; }
     }
     Rectangle {
         x: 20px;

@@ -34,11 +34,6 @@ impl Screen {
         self.window.dispatch_event(event);
     }
 
-    pub fn moves(&self) -> bool {
-        let first = self.picture();
-        self.after(1000) != first
-    }
-
     pub fn after(&self, ms: u64) -> Vec<Rgb8Pixel> {
         self.clock.set(self.clock.get() + Duration::from_millis(ms));
         self.picture()

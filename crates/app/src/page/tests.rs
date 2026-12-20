@@ -120,16 +120,15 @@ fn the_window_follows_windows_until_a_theme_is_chosen() {
 fn a_pressed_button_shrinks_only_when_windows_allows_motion() {
     let app = TestApp::new("page-press");
     let (page, screen) = page_on_screen(&app);
-    page.ui().show().expect("show");
     let (position, button) = (LogicalPosition::new(42.0, 90.0), PointerEventButton::Left);
     for allowed in [true, false] {
         Motion::get(page.ui()).set_allowed(allowed);
         screen.send(WindowEvent::PointerMoved { position });
-        assert!(!screen.moves());
+        let rest = screen.after(1000);
         screen.send(WindowEvent::PointerPressed { position, button });
-        assert_eq!(screen.moves(), allowed);
+        assert_eq!(screen.after(1000) != rest, allowed);
         screen.send(WindowEvent::PointerReleased { position, button });
-        screen.moves();
+        assert!(screen.after(1000) == rest);
     }
 }
 

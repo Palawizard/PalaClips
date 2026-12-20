@@ -1,4 +1,4 @@
-import { Theme, Icon, Score, Title, Prose, Hint, Motion, TrackPalette } from "../theme.slint";
+import { Theme, Icon, Score, Title, Prose, Hint, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable } from "../controls.slint";
 import { Status, ClipCard } from "../model.slint";
@@ -7,7 +7,7 @@ component Card inherits Pressable {
     in property <ClipCard> clip-card;
     property <length> picture-height: root.width * 9 / 16;
     property <length> pill-width: min(20px, (root.width - 20px) / max(1, root.clip-card.tracks.length) - 4px);
-    property <length> offset: root.clip-card.fresh && Motion.allowed ? -12px : 0px;
+    property <length> offset: root.clip-card.fresh ? -12px : 0px;
 
     double-click: true;
     label: root.clip-card.description;
