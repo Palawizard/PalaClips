@@ -498,6 +498,7 @@
   },
   "messages": {
     "app_not_started": "PalaClips could not start: {reason}",
+    "app_not_answering": "PalaClips is already running but isn't responding. End it in Task Manager, then start it again.",
     "interface_failed": "the interface could not open ({detail}). Start PalaClips again and, if the message comes back, restart Windows.",
     "diagnostic_failed": "couldn't export diagnostics: {detail}",
     "invalid_config": "invalid setting: {detail}",

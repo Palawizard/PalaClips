@@ -45,31 +45,49 @@ pub fn run(log_problem: Option<Localized>) -> Result<(), StartError> {
         .renderer_name("software".into())
         .with_winit_window_attributes_hook(window::attributes)
         .select()?;
-    let hotkeys = shortcuts::start(|id| on_main_thread(move || run_hotkey(id)));
-    if let Err(error) = hotkeys {
-        tracing::warn!(%error, "raccourcis globaux indisponibles");
-    }
+    shortcuts::start(|id| {
+        on_main_thread(move || run_hotkey(id));
+    })
+    .map_err(|error| StartError::Windows(error.to_string()))?;
     let core = AppCore::start(Box::new(NativeShell), log_problem)?;
     CORE.with(|slot| slot.set(core.clone())).ok();
     core.start_library();
-    let tray = Tray::new(core.language(), core.tray_state()).map_err(StartError::Windows)?;
-    TRAY.set(Some(tray));
-    if let Err(error) = taskbar::on_theme_change(|| on_main_thread(refresh_icons)) {
-        tracing::warn!(%error, "thème de la barre des tâches non suivi");
-    }
-    let hidden = std::env::args().any(|argument| argument == autostart::ARGUMENT);
-    let opened = if hidden { Ok(()) } else { window::open(&core) };
-    let ran = opened.and_then(|()| slint::run_event_loop_until_quit());
+    let ran = present(&core);
     window::close();
     TRAY.set(None);
     core.shutdown();
-    Ok(ran?)
+    ran
 }
 
-pub fn on_main_thread(action: impl FnOnce() + Send + 'static) {
-    if let Err(error) = slint::invoke_from_event_loop(action) {
-        tracing::debug!(%error, "action reçue hors de la boucle de la fenêtre");
+fn present(core: &Arc<AppCore>) -> Result<(), StartError> {
+    let tray = Tray::new(core.language(), core.tray_state()).map_err(StartError::Windows)?;
+    TRAY.set(Some(tray));
+    if let Err(error) = taskbar::on_theme_change(|| {
+        on_main_thread(refresh_icons);
+    }) {
+        tracing::warn!(%error, "thème de la barre des tâches non suivi");
     }
+    let hidden = std::env::args().any(|argument| argument == autostart::ARGUMENT);
+    if !hidden {
+        window::open(core)?;
+    }
+    Ok(slint::run_event_loop_until_quit()?)
+}
+
+// Windows kills the process once the message that announces the end of the session is answered.
+pub fn end_session() {
+    tracing::info!("fin de la session Windows");
+    if let Some(core) = core() {
+        core.shutdown();
+    }
+}
+
+pub fn on_main_thread(action: impl FnOnce() + Send + 'static) -> bool {
+    slint::invoke_from_event_loop(action)
+        .inspect_err(
+            |error| tracing::debug!(%error, "action reçue hors de la boucle de la fenêtre"),
+        )
+        .is_ok()
 }
 
 pub fn with_tray(action: impl FnOnce(&Tray)) {

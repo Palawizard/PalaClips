@@ -1,3 +1,6 @@
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
 use windows::Win32::Foundation::{
     CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, WPARAM,
 };
@@ -6,63 +9,132 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW,
-    GetWindowThreadProcessId, RegisterClassExW, SMTO_NORMAL, SendMessageTimeoutW, WM_COPYDATA,
-    WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
-    WS_OVERLAPPED,
+    GetWindowThreadProcessId, RegisterClassExW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_COPYDATA,
+    WM_ENDSESSION, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TRANSPARENT, WS_OVERLAPPED,
 };
-use windows::core::{PCWSTR, Result, w};
+use windows::core::{Error, HSTRING, PCWSTR, Result};
 
-// Same names as the versions built with Tauri: an old and a new PalaClips never run together.
-const MUTEX: PCWSTR = w!("com.palawi.palaclips-sim");
-const CLASS: PCWSTR = w!("com.palawi.palaclips-sic");
-const WINDOW: PCWSTR = w!("com.palawi.palaclips-siw");
 const ARGUMENTS: usize = 1543;
-const HANDOVER_TIMEOUT_MS: u32 = 10_000;
+const ANSWER_TIMEOUT_MS: u32 = 2_000;
+const RETRY_EVERY: Duration = Duration::from_millis(100);
+
+#[derive(Debug, Clone, Copy)]
+pub struct Handlers {
+    pub opened_again: fn() -> bool,
+    pub session_ended: fn(),
+}
+
+thread_local! {
+    static HANDLERS: Cell<Option<Handlers>> = const { Cell::new(None) };
+}
 
 #[derive(Debug)]
 pub enum Claim {
     First(Instance),
     HandedOver,
+    Unanswered,
 }
 
 #[derive(Debug)]
 pub struct Instance {
-    mutex: HANDLE,
-    window: HWND,
+    _mutex: Mutex,
+    window: Result<HWND>,
+    pub alone: bool,
+}
+
+impl Instance {
+    pub fn unreachable(&self) -> Option<&Error> {
+        self.window.as_ref().err()
+    }
 }
 
 impl Drop for Instance {
     fn drop(&mut self) {
-        // SAFETY: both were created by `claim` on this thread and are released once.
-        unsafe {
-            if !self.window.is_invalid() {
-                DestroyWindow(self.window).ok();
-            }
-            CloseHandle(self.mutex).ok();
+        if let Ok(window) = self.window {
+            // SAFETY: the window was created by `listen` on this thread and is destroyed once.
+            unsafe { DestroyWindow(window) }.ok();
         }
     }
 }
 
-pub fn claim() -> Result<Claim> {
-    // SAFETY: creates a named mutex without owning it, closed by `Instance` or below.
-    let mutex = unsafe { CreateMutexW(None, false, MUTEX) }?;
-    // SAFETY: reads the error left by the call just above.
-    let taken = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
-    let mut instance = Instance {
-        mutex,
-        window: HWND::default(),
-    };
-    if taken && hand_over() {
-        return Ok(Claim::HandedOver);
+#[derive(Debug)]
+struct Mutex(HANDLE);
+
+impl Drop for Mutex {
+    fn drop(&mut self) {
+        // SAFETY: the handle was opened by `open` and is closed once.
+        unsafe { CloseHandle(self.0) }.ok();
     }
-    instance.window = listen()?;
-    Ok(Claim::First(instance))
 }
 
-fn hand_over() -> bool {
-    // SAFETY: both names are static strings.
-    let Ok(window) = (unsafe { FindWindowW(CLASS, WINDOW) }) else {
-        return false;
+impl Mutex {
+    fn open(name: &HSTRING) -> Result<(Self, bool)> {
+        // SAFETY: opens a named mutex without owning it, closed by `Mutex`.
+        let mutex = unsafe { CreateMutexW(None, false, name) }?;
+        // SAFETY: reads the error left by the call just above.
+        let taken = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
+        Ok((Self(mutex), taken))
+    }
+}
+
+// Same names as the versions built with Tauri: an old and a new PalaClips never run together.
+struct Names {
+    mutex: HSTRING,
+    class: HSTRING,
+    window: HSTRING,
+}
+
+impl Names {
+    fn of(identifier: &str) -> Self {
+        Self {
+            mutex: format!("{identifier}-sim").into(),
+            class: format!("{identifier}-sic").into(),
+            window: format!("{identifier}-siw").into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Answer {
+    Accepted,
+    Refused,
+    NoWindow,
+}
+
+pub fn claim(identifier: &str, handlers: Handlers, patience: Duration) -> Result<Claim> {
+    let names = Names::of(identifier);
+    let started = Instant::now();
+    loop {
+        let (mutex, taken) = Mutex::open(&names.mutex)?;
+        let answer = taken.then(|| hand_over(&names));
+        let waited_enough = match answer {
+            None => true,
+            Some(Answer::Accepted) => return Ok(Claim::HandedOver),
+            Some(Answer::Refused) if started.elapsed() >= patience => {
+                return Ok(Claim::Unanswered);
+            }
+            Some(Answer::Refused) => false,
+            Some(Answer::NoWindow) => started.elapsed() >= patience / 5,
+        };
+        if waited_enough {
+            HANDLERS.set(Some(handlers));
+            return Ok(Claim::First(Instance {
+                _mutex: mutex,
+                window: listen(&names),
+                alone: !taken,
+            }));
+        }
+        // The first one may be closing: its mutex only disappears once nobody holds it.
+        drop(mutex);
+        std::thread::sleep(RETRY_EVERY);
+    }
+}
+
+fn hand_over(names: &Names) -> Answer {
+    // SAFETY: both names live until the call returns.
+    let Ok(window) = (unsafe { FindWindowW(&names.class, &names.window) }) else {
+        return Answer::NoWindow;
     };
     let mut process = 0;
     // SAFETY: `process` receives the identifier of the owner of the window.
@@ -77,19 +149,24 @@ fn hand_over() -> bool {
         cbData: text.len() as u32,
         lpData: text.as_ptr().cast_mut().cast(),
     };
-    // SAFETY: Windows copies `data` and `text`, alive until the call returns.
-    unsafe {
+    let mut accepted = 0;
+    // SAFETY: Windows copies `data` and `text`, alive until the call returns, like `accepted`.
+    let sent = unsafe {
         SendMessageTimeoutW(
             window,
             WM_COPYDATA,
             WPARAM(0),
             LPARAM((&raw const data) as isize),
-            SMTO_NORMAL,
-            HANDOVER_TIMEOUT_MS,
-            None,
+            SMTO_ABORTIFHUNG,
+            ANSWER_TIMEOUT_MS,
+            Some(&mut accepted),
         )
     };
-    true
+    if sent.0 != 0 && accepted != 0 {
+        Answer::Accepted
+    } else {
+        Answer::Refused
+    }
 }
 
 fn arguments() -> String {
@@ -101,24 +178,24 @@ fn arguments() -> String {
         .join("\0")
 }
 
-fn listen() -> Result<HWND> {
-    // SAFETY: the class and the window only use static strings and `receive`.
+fn listen(names: &Names) -> Result<HWND> {
+    // SAFETY: Windows copies both names, and `receive` lives as long as the program.
     unsafe {
         let module = GetModuleHandleW(None)?;
         let class = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(receive),
             hInstance: module.into(),
-            lpszClassName: CLASS,
+            lpszClassName: PCWSTR(names.class.as_ptr()),
             ..Default::default()
         };
         if RegisterClassExW(&class) == 0 {
-            return Err(windows::core::Error::from_thread());
+            return Err(Error::from_thread());
         }
         CreateWindowExW(
             WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
-            CLASS,
-            WINDOW,
+            &names.class,
+            &names.window,
             WS_OVERLAPPED,
             0,
             0,
@@ -133,10 +210,123 @@ fn listen() -> Result<HWND> {
 }
 
 extern "system" fn receive(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    if message == WM_COPYDATA {
-        crate::app::on_main_thread(crate::app::open_window);
-        return LRESULT(1);
+    match (message, HANDLERS.get()) {
+        (WM_COPYDATA, Some(handlers)) => LRESULT((handlers.opened_again)().into()),
+        (WM_ENDSESSION, Some(handlers)) => {
+            if w.0 != 0 {
+                (handlers.session_ended)();
+            }
+            LRESULT(0)
+        }
+        // SAFETY: forwards the message Windows just gave to this window.
+        _ => unsafe { DefWindowProcW(window, message, w, l) },
     }
-    // SAFETY: forwards the message Windows just gave to this window.
-    unsafe { DefWindowProcW(window, message, w, l) }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, SendMessageW,
+    };
+
+    use super::*;
+
+    const PATIENCE: Duration = Duration::from_millis(500);
+
+    thread_local! {
+        static OPENED: Cell<u32> = const { Cell::new(0) };
+        static ENDED: Cell<u32> = const { Cell::new(0) };
+    }
+
+    fn handlers(opened_again: fn() -> bool) -> Handlers {
+        Handlers {
+            opened_again,
+            session_ended: || ENDED.set(ENDED.get() + 1),
+        }
+    }
+
+    fn identifier(name: &str) -> String {
+        format!("palaclips-test-{name}-{}", std::process::id())
+    }
+
+    fn first(identifier: &str, opened_again: fn() -> bool) -> Instance {
+        match claim(identifier, handlers(opened_again), PATIENCE).expect("claim") {
+            Claim::First(instance) => instance,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn second(identifier: &str) -> &'static str {
+        let identifier = identifier.to_owned();
+        let second = std::thread::spawn(move || {
+            match claim(&identifier, handlers(|| false), PATIENCE).expect("claim") {
+                Claim::First(instance) if instance.alone => "first",
+                Claim::First(_) => "first, with another one",
+                Claim::HandedOver => "handed over",
+                Claim::Unanswered => "unanswered",
+            }
+        });
+        while !second.is_finished() {
+            let mut message = MSG::default();
+            // SAFETY: `message` receives the next message of this thread.
+            while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
+                // SAFETY: dispatches the message just received.
+                unsafe { DispatchMessageW(&message) };
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        second.join().expect("second")
+    }
+
+    #[test]
+    fn a_second_start_hands_over_to_the_first() {
+        let name = identifier("hands-over");
+        let first = first(&name, || {
+            OPENED.set(OPENED.get() + 1);
+            true
+        });
+        assert!(first.alone && first.unreachable().is_none());
+        assert_eq!(second(&name), "handed over");
+        assert_eq!(OPENED.get(), 1);
+    }
+
+    #[test]
+    fn a_first_instance_that_refuses_is_not_taken_for_a_success() {
+        let name = identifier("refuses");
+        let _first = first(&name, || false);
+        assert_eq!(second(&name), "unanswered");
+    }
+
+    #[test]
+    fn a_mutex_without_a_window_does_not_stop_the_start() {
+        let name = identifier("no-window");
+        let _mutex = Mutex::open(&Names::of(&name).mutex).expect("mutex");
+        assert_eq!(second(&name), "first, with another one");
+    }
+
+    #[test]
+    fn the_place_is_free_again_once_the_first_is_closed() {
+        let name = identifier("closed");
+        drop(first(&name, || true));
+        assert_eq!(second(&name), "first");
+    }
+
+    #[test]
+    fn only_a_session_that_really_ends_stops_the_app() {
+        let first = first(&identifier("session"), || true);
+        let window = *first.window.as_ref().expect("window");
+        for (ending, ended) in [(0, 0), (1, 1)] {
+            // SAFETY: the window belongs to this thread and is still open.
+            unsafe { SendMessageW(window, WM_ENDSESSION, Some(WPARAM(ending)), None) };
+            assert_eq!(ENDED.get(), ended);
+        }
+    }
+
+    #[test]
+    fn the_names_are_those_of_the_tauri_version() {
+        let config = include_str!("../../../app/src-tauri/tauri.conf.json");
+        let identifier = crate::shell::APP_ID;
+        assert!(config.contains(&format!("\"identifier\": \"{identifier}\"")));
+        assert_eq!(Names::of(identifier).mutex, "com.palawi.palaclips-sim");
+    }
 }

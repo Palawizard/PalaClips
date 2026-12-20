@@ -6,7 +6,7 @@ use tauri_winrt_notification::Toast;
 
 use crate::{app, autostart, shortcuts, window};
 
-const APP_ID: &str = "com.palawi.palaclips";
+pub const APP_ID: &str = "com.palawi.palaclips";
 
 #[derive(Debug)]
 pub struct NativeShell;

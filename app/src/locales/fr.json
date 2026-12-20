@@ -498,6 +498,7 @@
   },
   "messages": {
     "app_not_started": "PalaClips n'a pas pu démarrer : {reason}",
+    "app_not_answering": "PalaClips est déjà ouvert mais ne répond pas. Ferme-le dans le Gestionnaire des tâches, puis relance-le.",
     "interface_failed": "l'interface n'a pas pu s'ouvrir ({detail}). Relance PalaClips et, si le message revient, redémarre Windows.",
     "diagnostic_failed": "export du diagnostic impossible : {detail}",
     "invalid_config": "réglage invalide : {detail}",

@@ -16,6 +16,7 @@ mod window;
 mod worker;
 
 use std::process::ExitCode;
+use std::time::Duration;
 
 use palaclips_app_core::i18n::{self, system_language};
 use palaclips_app_core::logging;
@@ -23,11 +24,21 @@ use palaclips_engine::events::Localized;
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MessageBoxW};
 use windows::core::HSTRING;
 
-use crate::instance::Claim;
+use crate::instance::{Claim, Handlers, Instance};
+
+const FIRST_INSTANCE_PATIENCE: Duration = Duration::from_secs(10);
 
 fn main() -> ExitCode {
-    let claim = match instance::claim() {
+    let handlers = Handlers {
+        opened_again: || app::on_main_thread(app::open_window),
+        session_ended: app::end_session,
+    };
+    let claim = match instance::claim(shell::APP_ID, handlers, FIRST_INSTANCE_PATIENCE) {
         Ok(Claim::HandedOver) => return ExitCode::SUCCESS,
+        Ok(Claim::Unanswered) => {
+            show_failure(&Localized::new("app_not_answering"));
+            return ExitCode::FAILURE;
+        }
         Ok(Claim::First(instance)) => Ok(instance),
         Err(error) => Err(error),
     };
@@ -36,8 +47,11 @@ fn main() -> ExitCode {
         version = palaclips_engine::VERSION,
         "démarrage de PalaClips"
     );
-    if let Err(error) = &claim {
+    if let Some(error) = claim.as_ref().map_or_else(Some, Instance::unreachable) {
         tracing::warn!(%error, "un second lancement n'ouvrira pas la fenêtre de celui-ci");
+    }
+    if claim.as_ref().is_ok_and(|instance| !instance.alone) {
+        tracing::warn!("un autre PalaClips est ouvert et ne reçoit pas les messages");
     }
     match app::run(log_problem) {
         Ok(()) => ExitCode::SUCCESS,
