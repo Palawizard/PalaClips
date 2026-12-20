@@ -10,7 +10,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   avertit que la touche n'arrive alors plus au jeu (APP-05).
 
 ### Corrigé
+- Galerie : quand le dossier des clips disparaît (disque débranché), une alerte le dit en quelques
+  secondes, et les clips reviennent dès qu'il est de nouveau là, sans relancer PalaClips. Ouvrir le
+  dossier ne le recrée plus vide.
+- Galerie : un index illisible est annoncé comme tel au lieu de « se charge encore », et un clip
+  auquel Windows refuse l'accès n'est plus annoncé comme supprimé.
+- Quota : une alerte prévient quand Windows refuse de supprimer des clips, par exemple ouverts dans
+  une autre app.
 - Compression : quand un fichier d'un lot est refusé, le message donne son nom.
+- Un journal des enregistrements illisible est signalé au démarrage au lieu de passer pour vide.
 - Échecs qui n'allaient que dans le journal, maintenant affichés : raccourcis enregistrés devenus non
   valables, action demandée par un raccourci ou par le menu de la zone de notification, clip
   enregistré que la galerie ne peut pas lister, journal impossible à écrire. Au premier lancement,

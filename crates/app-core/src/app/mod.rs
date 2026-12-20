@@ -18,6 +18,7 @@ use palaclips_engine::{EngineError, diagnostic, migrate, paths};
 
 use crate::compress::CompressQueue;
 use crate::hotkeys::{HotkeyAction, Shortcut};
+use crate::library::LibraryState;
 use crate::settings::{self, Settings};
 use crate::shell::{AppEvent, Shell, TrayState};
 use crate::status::{AppStatus, TrackInfo, alert};
@@ -103,6 +104,8 @@ pub struct AppCore {
     handle: OnceLock<EngineHandle>,
     status: Mutex<AppStatus>,
     pub(crate) library: Mutex<Option<Library>>,
+    pub(crate) library_state: Mutex<LibraryState>,
+    pub(crate) library_opening: Mutex<()>,
     pub(crate) library_watch: Mutex<Option<LibraryWatch>>,
     pub(crate) track_cache: Mutex<Option<TrackCache>>,
     pub(crate) extracting: Mutex<()>,
@@ -167,6 +170,8 @@ impl AppCore {
             handle: OnceLock::new(),
             status: Mutex::default(),
             library: Mutex::default(),
+            library_state: Mutex::default(),
+            library_opening: Mutex::default(),
             library_watch: Mutex::default(),
             track_cache: Mutex::default(),
             extracting: Mutex::default(),
@@ -349,6 +354,7 @@ impl AppCore {
 
     pub fn open_clips_dir(&self) -> Result<(), Localized> {
         let root = self.clips_root()?;
+        self.check_folder(&root)?;
         std::fs::create_dir_all(&root).map_err(|error| {
             Localized::new("clips_dir_not_created").with("detail", error.to_string())
         })?;

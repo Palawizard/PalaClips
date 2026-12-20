@@ -106,7 +106,7 @@ impl AppCore {
         let storage = config.storage.clone();
         self.engine()?.configure(config)?;
         if previous.clips_dir != storage.clips_dir {
-            self.start_library();
+            self.reload_library_in_background();
         } else if previous.quota_gb != storage.quota_gb {
             self.library_changed(&[]);
         }

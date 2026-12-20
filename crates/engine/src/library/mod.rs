@@ -27,7 +27,7 @@ pub use compress_audio::AudioSelection;
 #[cfg(test)]
 pub(crate) use export::file_tests::{Container, Source, write_source};
 pub use export::{ExportRequest, export_clip, partial_path};
-pub use index::{Clip, ClipKind, ClipQuery, ClipSort, Library, SyncReport};
+pub use index::{Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, SyncReport};
 pub use media::{
     PEAK_BINS, TrackCache, TrackFile, copy_file_to_clipboard, thumbnail_from_file, track_peaks,
 };
@@ -116,12 +116,14 @@ pub fn move_to_recycle_bin(path: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn recent_clips(root: &Path, limit: usize) -> Vec<ClipSummary> {
+pub fn recent_clips(root: &Path, limit: usize) -> Result<Vec<ClipSummary>> {
     let mut clips: Vec<(u64, PathBuf, u64)> = Vec::new();
+    let entries = match std::fs::read_dir(root) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries?,
+    };
     let dirs = std::iter::once(root.to_path_buf()).chain(
-        std::fs::read_dir(root)
-            .into_iter()
-            .flatten()
+        entries
             .flatten()
             .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
             .map(|entry| entry.path()),
@@ -147,7 +149,7 @@ pub fn recent_clips(root: &Path, limit: usize) -> Vec<ClipSummary> {
         }
     }
     clips.sort_by_key(|clip| std::cmp::Reverse(clip.0));
-    clips
+    Ok(clips
         .into_iter()
         .take(limit)
         .filter_map(|(modified_ms, path, size_bytes)| {
@@ -170,7 +172,7 @@ pub fn recent_clips(root: &Path, limit: usize) -> Vec<ClipSummary> {
                 thumbnail,
             })
         })
-        .collect()
+        .collect())
 }
 
 fn game_of(root: &Path, clip: &Path) -> String {

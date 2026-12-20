@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
+use palaclips_engine::EngineError;
 use palaclips_engine::config::quota_bytes;
 use palaclips_engine::events::{Localized, Severity};
-use palaclips_engine::library::{Clip, Library, watch};
+use palaclips_engine::library::{Clip, ClipQuery, Library, QuotaOutcome, watch};
 use serde::Serialize;
 
 use crate::shell::AppEvent;
@@ -11,7 +13,19 @@ use crate::status::alert;
 use crate::{AppCore, internal_error};
 
 pub(crate) const LIBRARY_LOADING: &str = "library_loading";
-const LIBRARY_ALERTS: [&str; 2] = ["library_failed", "clips_folder_unreachable"];
+const FOLDER_UNREACHABLE: &str = "clips_folder_unreachable";
+const INDEX_UNREADABLE: &str = "library_unreadable";
+const LIBRARY_ALERTS: [&str; 3] = ["library_failed", INDEX_UNREADABLE, FOLDER_UNREACHABLE];
+const QUOTA_NOT_MET: &str = "quota_not_met";
+const FOLDER_CHECK_EVERY: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Clone, Default)]
+pub(crate) enum LibraryState {
+    #[default]
+    Loading,
+    Ready(PathBuf),
+    Failed(Localized),
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LibraryChange {
@@ -25,18 +39,83 @@ pub struct QuotaPreview {
 }
 
 pub(crate) fn folder_unreachable(root: &Path) -> Localized {
-    Localized::new("clips_folder_unreachable").with("dir", root.display().to_string())
+    Localized::new(FOLDER_UNREACHABLE).with("dir", root.display().to_string())
 }
 
 impl AppCore {
     pub fn start_library(self: &Arc<Self>) {
         let core = self.clone();
+        self.in_library_thread(move || {
+            core.reload_library();
+            let app = Arc::downgrade(&core);
+            drop(core);
+            loop {
+                std::thread::sleep(FOLDER_CHECK_EVERY);
+                let Some(core) = app.upgrade() else { return };
+                core.check_clips_folder();
+            }
+        });
+    }
+
+    pub(crate) fn reload_library_in_background(self: &Arc<Self>) {
+        let core = self.clone();
+        self.in_library_thread(move || core.reload_library());
+    }
+
+    fn in_library_thread(&self, work: impl FnOnce() + Send + 'static) {
         let spawned = std::thread::Builder::new()
             .name("palaclips-library".into())
-            .spawn(move || core.reload_library());
+            .spawn(work);
         if let Err(error) = spawned {
             tracing::warn!(%error, "bibliothèque des clips non démarrée");
+            let root = self.clips_root().ok();
+            self.library_unavailable(root.as_deref(), EngineError::from(error).localized());
         }
+    }
+
+    fn library_state(&self) -> LibraryState {
+        self.library_state
+            .lock()
+            .map(|state| state.clone())
+            .unwrap_or_default()
+    }
+
+    fn set_library_state(&self, state: LibraryState) {
+        if let Ok(mut current) = self.library_state.lock() {
+            *current = state;
+        }
+    }
+
+    fn check_clips_folder(self: &Arc<Self>) {
+        match self.library_state() {
+            LibraryState::Ready(root) if !root.is_dir() => {
+                tracing::warn!(root = %root.display(), "dossier des clips disparu");
+                self.library_unavailable(Some(&root), folder_unreachable(&root));
+            }
+            LibraryState::Failed(error)
+                if error.code == FOLDER_UNREACHABLE
+                    && self.clips_root().is_ok_and(|root| root.is_dir()) =>
+            {
+                tracing::info!("dossier des clips de nouveau accessible");
+                self.reload_library();
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn check_folder(&self, root: &Path) -> Result<(), Localized> {
+        let one_clip = ClipQuery {
+            limit: Some(1),
+            ..ClipQuery::default()
+        };
+        let lost = !root.is_dir()
+            && self
+                .with_library(|library| library.query(&one_clip))
+                .is_ok_and(|clips| !clips.is_empty());
+        if lost {
+            return Err(folder_unreachable(root));
+        }
+        Ok(())
     }
 
     pub(crate) fn emit_library(&self, removed: &[PathBuf]) {
@@ -53,9 +132,10 @@ impl AppCore {
         action: impl FnOnce(&mut Library) -> palaclips_engine::Result<T>,
     ) -> Result<T, Localized> {
         let mut library = self.library.lock().map_err(|_| internal_error())?;
-        let library = library
-            .as_mut()
-            .ok_or_else(|| Localized::new(LIBRARY_LOADING))?;
+        let library = library.as_mut().ok_or_else(|| match self.library_state() {
+            LibraryState::Failed(error) => error,
+            _ => Localized::new(LIBRARY_LOADING),
+        })?;
         Ok(action(library)?)
     }
 
@@ -76,24 +156,31 @@ impl AppCore {
                 Localized::new("library_failed")
                     .with("detail", detail.unwrap_or_else(|| error.code.into()))
             };
+            self.set_library_state(LibraryState::Failed(error.clone()));
             self.publish(alert(Severity::Warning, error));
             self.emit_library(&[]);
         }
     }
 
     pub(crate) fn open_library(self: &Arc<Self>) -> Result<(), Localized> {
+        let _opening = self.library_opening.lock().map_err(|_| internal_error())?;
         let root = self.clips_root()?;
         {
             let mut library = self.library.lock().map_err(|_| internal_error())?;
             match library.as_mut() {
                 Some(library) => library.set_root(root.clone()),
                 None => {
-                    *library = Some(Library::open(
-                        &self.paths.library_db()?,
-                        root.clone(),
-                        self.paths.thumbnails()?,
-                        self.paths.recordings(),
-                    )?)
+                    *library = Some(
+                        Library::open(
+                            &self.paths.library_db()?,
+                            root.clone(),
+                            self.paths.thumbnails()?,
+                            self.paths.recordings(),
+                        )
+                        .map_err(|error| {
+                            Localized::new(INDEX_UNREADABLE).with("detail", error.to_string())
+                        })?,
+                    )
                 }
             }
         }
@@ -116,6 +203,7 @@ impl AppCore {
         if let Ok(mut current) = self.library_watch.lock() {
             *current = Some(watching);
         }
+        self.set_library_state(LibraryState::Ready(root));
         for code in LIBRARY_ALERTS {
             self.clear_alert(code);
         }
@@ -146,23 +234,31 @@ impl AppCore {
 
     fn enforce_quota(&self) -> Vec<PathBuf> {
         let Some(quota) = self.config().storage.quota_bytes() else {
+            self.clear_alert(QUOTA_NOT_MET);
             return Vec::new();
         };
-        let deleted = match self.with_library(|library| library.apply_quota(quota)) {
-            Ok(deleted) => deleted,
+        let applied = self.with_library(|library| library.apply_quota(quota));
+        let QuotaOutcome { deleted, refused } = match applied {
+            Ok(outcome) => outcome,
             Err(error) => {
                 tracing::warn!(%error, "quota non appliqué");
                 return Vec::new();
             }
         };
-        if deleted.is_empty() {
-            return Vec::new();
+        let report = |code, clips: &[Clip]| {
+            let size_mb = clips.iter().map(|clip| clip.size_bytes).sum::<u64>() / 1_000_000;
+            Localized::new(code)
+                .with("count", clips.len())
+                .with("size_mb", size_mb)
+        };
+        if refused.is_empty() {
+            self.clear_alert(QUOTA_NOT_MET);
+        } else {
+            self.publish(alert(Severity::Warning, report(QUOTA_NOT_MET, &refused)));
         }
-        let size_mb = deleted.iter().map(|clip| clip.size_bytes).sum::<u64>() / 1_000_000;
-        let text = Localized::new("quota_deleted")
-            .with("count", deleted.len())
-            .with("size_mb", size_mb);
-        self.publish(alert(Severity::Info, text));
+        if !deleted.is_empty() {
+            self.publish(alert(Severity::Info, report("quota_deleted", &deleted)));
+        }
         deleted
             .into_iter()
             .map(|clip| PathBuf::from(clip.path))
@@ -182,8 +278,9 @@ impl AppCore {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
     use palaclips_engine::events::EngineEvent;
-    use palaclips_engine::library::ClipQuery;
 
     use super::*;
     use crate::testing::TestApp;
@@ -238,6 +335,29 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_that_disappears_is_announced_and_comes_back_by_itself() {
+        let app = TestApp::new("folder-comes-back");
+        let clip = app.clip("back");
+        app.core.open_library().expect("library");
+        app.core.check_clips_folder();
+        assert!(app.core.status().expect("status").alerts.is_empty());
+
+        app.lose_clips_dir();
+        app.core.check_clips_folder();
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts[0].text.code, "clips_folder_unreachable");
+        app.shell.clear();
+        app.core.check_clips_folder();
+        assert!(app.shell.events().is_empty());
+
+        app.find_clips_dir();
+        app.core.check_clips_folder();
+        assert!(app.core.status().expect("status").alerts.is_empty());
+        app.core.get_clip(&text(&clip)).expect("clip");
+        assert!(app.core.library_watch.lock().expect("watch").is_some());
+    }
+
+    #[test]
     fn a_folder_left_for_another_one_raises_no_alert() {
         let app = TestApp::new("folder-left");
         let error = || folder_unreachable(Path::new("old"));
@@ -259,7 +379,11 @@ mod tests {
         let db = app.dir.join("library.db");
         std::fs::write(&db, "not a database, only some text".repeat(100)).expect("write");
         app.core.reload_library();
-        assert_eq!(alerts(), ["library_failed"]);
+        assert_eq!(alerts(), ["library_unreadable"]);
+        assert_eq!(
+            code(app.core.list_clips(&ClipQuery::default())),
+            "library_unreadable"
+        );
         assert!(
             app.shell
                 .events()
@@ -303,6 +427,32 @@ mod tests {
         app.core.open_library().expect("library");
         let listed = app.core.list_clips(&ClipQuery::default());
         assert!(listed.expect("clips").is_empty());
+    }
+
+    #[test]
+    fn a_quota_that_cannot_be_met_is_announced_until_it_is() {
+        let app = TestApp::new("quota-not-met");
+        let clip = app.clip("locked");
+        app.core.open_library().expect("library");
+        *app.core.library_watch.lock().expect("watch") = None;
+        app.core
+            .update(|settings| settings.engine.storage.quota_gb = Some(0))
+            .expect("settings");
+        let open = std::fs::File::options()
+            .read(true)
+            .share_mode(1)
+            .open(&clip)
+            .expect("lock");
+        app.core.library_changed(&[]);
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].text.code, "quota_not_met");
+        assert_eq!(alerts[0].text.params["count"], 1);
+        drop(open);
+        app.core.library_changed(&[]);
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].text.code, "quota_deleted");
     }
 
     #[test]

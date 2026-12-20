@@ -474,7 +474,11 @@ regroupés en 200 ms) : État relit `list_recent_clips` et `storage_status`, la 
 recharge et les brouillons de compression d'un fichier disparu passent en erreur. Toute action sur
 un clip connu dont le fichier n'existe plus (`known_clip`) répond `file_missing` et retire le clip
 de la bibliothèque, ce qui relance l'événement. Si c'est le dossier des clips qui est inaccessible,
-la réponse est `clips_folder_unreachable { dir }` et le clip reste dans la bibliothèque.
+la réponse est `clips_folder_unreachable { dir }` et le clip reste dans la bibliothèque ; si Windows
+refuse l'accès au fichier, c'est `clip_inaccessible { detail }`, et il reste aussi. Le dossier des
+clips est vérifié toutes les 5 s : sa disparition publie `clips_folder_unreachable`, son retour
+recharge la bibliothèque. Tant que l'index n'a pas pu s'ouvrir, les commandes de la bibliothèque
+répondent la cause de l'échec, et `library_loading` seulement pendant le chargement.
 
 `performance_stats { cpu_percent, cpu_max_percent, engine_bytes, buffer_bytes, buffered_secs,
 capture: { encoder, width, height, fps, repeated_percent, late_total, late_last_minute,
@@ -508,7 +512,11 @@ sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_un
 `settings_unreadable_kept` (contenu illisible, mis de côté en `settings.json.bak`),
 `settings_newer` (version plus récente, fichier laissé intact), `settings_dir_missing`,
 `quota_deleted { count, size_mb }` (clips supprimés définitivement par le quota),
-`clips_folder_unreachable { dir }` et `library_failed { detail }` (bibliothèque non chargée ;
+`quota_not_met { count, size_mb }` (clips du quota que Windows refuse de supprimer ; retirée dès
+que le quota est tenu), `recordings_unreadable { reason }` (journal des enregistrements en cours
+illisible au démarrage),
+`clips_folder_unreachable { dir }`, `library_unreadable { detail }` (index SQLite illisible) et
+`library_failed { detail }` (bibliothèque non chargée ;
 retirées par `alert_cleared` dès qu'un chargement réussit).
 Erreurs de compression (v1.2) : `not_a_video`, `target_too_small { min_mb }`, `over_target`,
 `compress_cancelled`.

@@ -133,7 +133,7 @@ impl Engine {
         let (event_tx, events) = bounded(EVENT_QUEUE);
         let own_commands = commands.clone();
         if let Some(journal) = journal
-            && !journal.entries().is_empty()
+            && !journal.entries().is_ok_and(|entries| entries.is_empty())
         {
             let recovered = event_tx.clone();
             std::thread::Builder::new()

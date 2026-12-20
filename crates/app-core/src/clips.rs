@@ -1,3 +1,4 @@
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 use palaclips_engine::events::Localized;
@@ -45,11 +46,16 @@ impl AppCore {
         if !known {
             return Err(Localized::new("clip_unknown"));
         }
-        if !path.is_file() {
-            self.library_changed(std::slice::from_ref(&path));
-            return Err(self.missing(&path));
+        match std::fs::metadata(&path) {
+            Ok(metadata) if metadata.is_file() => Ok(path),
+            Err(error) if error.kind() != ErrorKind::NotFound && self.clips_root()?.is_dir() => {
+                Err(Localized::new("clip_inaccessible").with("detail", error.to_string()))
+            }
+            _ => {
+                self.library_changed(std::slice::from_ref(&path));
+                Err(self.missing(&path))
+            }
         }
-        Ok(path)
     }
 
     pub(crate) fn missing(&self, path: &Path) -> Localized {
@@ -262,6 +268,25 @@ mod tests {
         assert_eq!(code(app.core.track_peaks(&text(&climbing))), "clip_unknown");
         assert!(!app.core.may_serve(&climbing));
         assert!(app.core.may_serve(&cache.join("track.m4a")));
+    }
+
+    #[test]
+    fn a_clip_windows_refuses_to_open_is_not_announced_as_deleted() {
+        let app = TestApp::new("inaccessible");
+        app.clip("listed");
+        app.core.open_library().expect("library");
+        let refused = app.clips_dir().join("Jeu").join("refused?.mp4");
+        rusqlite::Connection::open(app.dir.join("library.db"))
+            .and_then(|db| db.execute("UPDATE clips SET path = ?1", [text(&refused)]))
+            .expect("change the path");
+        app.shell.clear();
+        assert_eq!(
+            code(app.core.get_clip(&text(&refused))),
+            "clip_inaccessible"
+        );
+        assert!(app.shell.removed_clips().is_empty());
+        let listed = app.core.list_clips(&ClipQuery::default()).expect("clips");
+        assert_eq!(listed.len(), 1);
     }
 
     #[test]

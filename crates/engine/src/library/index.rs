@@ -143,6 +143,12 @@ pub struct SyncReport {
     pub removed: usize,
 }
 
+#[derive(Debug, Default)]
+pub struct QuotaOutcome {
+    pub deleted: Vec<Clip>,
+    pub refused: Vec<Clip>,
+}
+
 pub struct Library {
     conn: Connection,
     root: PathBuf,
@@ -284,17 +290,19 @@ impl Library {
         self.root = root;
     }
 
-    fn in_progress(&self) -> HashSet<PathBuf> {
-        self.journal
-            .as_ref()
-            .map(|journal| {
-                journal
-                    .entries()
-                    .into_iter()
-                    .map(|(_, path)| path)
-                    .collect()
-            })
-            .unwrap_or_default()
+    fn in_progress(&self) -> Result<HashSet<PathBuf>> {
+        let Some(journal) = &self.journal else {
+            return Ok(HashSet::new());
+        };
+        let entries = journal.entries()?;
+        Ok(entries.into_iter().map(|(_, path)| path).collect())
+    }
+
+    fn in_progress_if_known(&self) -> HashSet<PathBuf> {
+        self.in_progress().unwrap_or_else(|error| {
+            tracing::warn!(%error, "enregistrements en cours inconnus");
+            HashSet::new()
+        })
     }
 
     fn under_root(&self, path: &Path) -> bool {
@@ -340,7 +348,7 @@ impl Library {
         } else {
             self.check_root()?;
         }
-        let in_progress = self.in_progress();
+        let in_progress = self.in_progress_if_known();
         let mut report = SyncReport::default();
         let scan = Scan::of(&self.root)
             .map_err(|error| EngineError::Library(format!("{} : {error}", self.root.display())))?;
@@ -387,7 +395,7 @@ impl Library {
         if paths.iter().any(|path| !is_clip(path)) {
             return self.sync();
         }
-        let in_progress = self.in_progress();
+        let in_progress = self.in_progress_if_known();
         let mut report = SyncReport::default();
         for path in paths {
             if in_progress.contains(path) || !self.under_root(path) {
@@ -675,7 +683,7 @@ impl Library {
         if excess == 0 {
             return Ok(victims);
         }
-        let in_progress = self.in_progress();
+        let in_progress = self.in_progress()?;
         let oldest = self.query(&ClipQuery {
             sort: ClipSort::Oldest,
             ..ClipQuery::default()
@@ -693,23 +701,28 @@ impl Library {
         Ok(victims)
     }
 
-    pub fn apply_quota(&self, quota_bytes: u64) -> Result<Vec<Clip>> {
+    pub fn apply_quota(&self, quota_bytes: u64) -> Result<QuotaOutcome> {
         let victims = self.over_quota(quota_bytes)?;
-        let mut deleted = Vec::new();
+        let mut outcome = QuotaOutcome::default();
         for clip in victims {
             let path = PathBuf::from(&clip.path);
             match std::fs::remove_file(&path) {
                 Ok(()) => {
                     tracing::info!(path = %path.display(), "clip supprimé par le quota");
-                    self.forget_deleted(&path)?;
-                    deleted.push(clip);
+                    if let Err(error) = self.forget_deleted(&path) {
+                        tracing::warn!(%error, path = %path.display(), "clip supprimé encore dans l'index");
+                    }
+                    outcome.deleted.push(clip);
                 }
                 Err(error) => {
                     tracing::warn!(%error, path = %path.display(), "clip du quota non supprimé");
+                    if error.kind() != ErrorKind::NotFound {
+                        outcome.refused.push(clip);
+                    }
                 }
             }
         }
-        Ok(deleted)
+        Ok(outcome)
     }
 
     pub fn contains(&self, path: &Path) -> Result<bool> {

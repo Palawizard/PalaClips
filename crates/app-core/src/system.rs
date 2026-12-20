@@ -60,7 +60,9 @@ impl AppCore {
     }
 
     pub fn recent_clips(&self, limit: usize) -> Result<Vec<ClipSummary>, Localized> {
-        Ok(library::recent_clips(&self.clips_root()?, limit))
+        let root = self.clips_root()?;
+        self.check_folder(&root)?;
+        Ok(library::recent_clips(&root, limit)?)
     }
 }
 
@@ -86,6 +88,19 @@ mod tests {
         app.clip("second");
         assert_eq!(app.core.recent_clips(12).expect("both").len(), 2);
         assert_eq!(app.core.recent_clips(1).expect("one").len(), 1);
+    }
+
+    #[test]
+    fn a_lost_clips_folder_is_neither_read_as_empty_nor_created_again() {
+        let app = TestApp::new("recent-clips-lost");
+        app.clip("lost");
+        app.core.open_library().expect("library");
+        app.lose_clips_dir();
+        let recent = app.core.recent_clips(12).expect_err("lost");
+        assert_eq!(recent.code, "clips_folder_unreachable");
+        let opened = app.core.open_clips_dir().expect_err("lost");
+        assert_eq!(opened.code, "clips_folder_unreachable");
+        assert!(!app.clips_dir().exists());
     }
 
     #[test]

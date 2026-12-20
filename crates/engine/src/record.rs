@@ -39,20 +39,30 @@ impl Journal {
         Self { path }
     }
 
-    pub fn entries(&self) -> Vec<(u32, PathBuf)> {
+    pub fn entries(&self) -> Result<Vec<(u32, PathBuf)>> {
         let _guard = JOURNAL_LOCK.lock();
         self.read()
     }
 
-    fn read(&self) -> Vec<(u32, PathBuf)> {
-        std::fs::read_to_string(&self.path)
-            .unwrap_or_default()
+    fn read(&self) -> Result<Vec<(u32, PathBuf)>> {
+        let bytes = match std::fs::read(&self.path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            read => read?,
+        };
+        let parse = |line: &str| {
+            let (pid, path) = line.split_once('\t')?;
+            Some((pid.parse().ok()?, PathBuf::from(path)))
+        };
+        Ok(String::from_utf8_lossy(&bytes)
             .lines()
             .filter_map(|line| {
-                let (pid, path) = line.split_once('\t')?;
-                Some((pid.parse().ok()?, PathBuf::from(path)))
+                let entry = parse(line);
+                if entry.is_none() {
+                    tracing::warn!(line, "ligne illisible dans le journal des enregistrements");
+                }
+                entry
             })
-            .collect()
+            .collect())
     }
 
     fn write(&self, entries: &[(u32, PathBuf)]) -> Result<()> {
@@ -77,14 +87,14 @@ impl Journal {
 
     pub fn add(&self, file: &Path) -> Result<()> {
         let _guard = JOURNAL_LOCK.lock();
-        let mut entries = self.read();
+        let mut entries = self.read()?;
         entries.push((std::process::id(), file.to_path_buf()));
         self.write(&entries)
     }
 
     pub fn remove(&self, file: &Path) -> Result<()> {
         let _guard = JOURNAL_LOCK.lock();
-        let mut entries = self.read();
+        let mut entries = self.read()?;
         entries.retain(|(_, path)| path != file);
         self.write(&entries)
     }
@@ -146,7 +156,21 @@ pub fn finalize(path: &Path) -> Result<()> {
 }
 
 pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
-    for (pid, path) in journal.entries() {
+    let entries = match journal.entries() {
+        Ok(entries) => entries,
+        Err(error) => {
+            tracing::warn!(%error, "journal des enregistrements illisible");
+            events
+                .try_send(EngineEvent::Alert {
+                    severity: Severity::Warning,
+                    message: format!("Journal des enregistrements illisible : {error}."),
+                    text: Localized::new("recordings_unreadable").with("reason", error.localized()),
+                })
+                .ok();
+            return;
+        }
+    };
+    for (pid, path) in entries {
         if process_alive(pid) {
             continue;
         }
@@ -719,9 +743,42 @@ mod tests {
         journal.add(&dir.join("a.mp4")).expect("add");
         journal.add(&dir.join("b.mp4")).expect("add");
         journal.remove(&dir.join("a.mp4")).expect("remove");
-        assert_eq!(journal.entries(), [(std::process::id(), dir.join("b.mp4"))]);
+        assert_eq!(
+            journal.entries().expect("entries"),
+            [(std::process::id(), dir.join("b.mp4"))]
+        );
         journal.remove(&dir.join("b.mp4")).expect("remove");
         assert!(!dir.join("recordings.txt").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_journal_that_cannot_be_read_is_not_an_empty_one() {
+        let dir = scratch("journal-unreadable");
+        let journal = Journal::at(dir.join("recordings.txt"));
+        assert!(journal.entries().expect("no journal yet").is_empty());
+        std::fs::create_dir_all(dir.join("recordings.txt")).expect("block the journal");
+        assert!(journal.entries().is_err());
+        assert!(journal.add(&dir.join("a.mp4")).is_err());
+        let (events, received) = unbounded();
+        recover_interrupted(&journal, &events);
+        let event = received.try_recv();
+        assert!(
+            matches!(&event, Ok(EngineEvent::Alert { text, .. }) if text.code == "recordings_unreadable"),
+            "{event:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_damaged_line_does_not_hide_the_other_recordings() {
+        let dir = scratch("journal-damaged");
+        let file = dir.join("recordings.txt");
+        std::fs::write(&file, b"\0\xff\0\n42\tC:\\kept.mp4\n").expect("write");
+        assert_eq!(
+            Journal::at(file).entries().expect("entries"),
+            [(42, PathBuf::from("C:\\kept.mp4"))]
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -746,11 +803,11 @@ mod tests {
             "{stopped:?}"
         );
         assert!(matches!(writer.finish(), Err(EngineError::DiskFull)));
-        assert_eq!(journal.entries().len(), 1);
+        assert_eq!(journal.entries().expect("entries").len(), 1);
         journal.write(&[(DEAD_PID, path.clone())])?;
         let (events, received) = unbounded();
         recover_interrupted(&journal, &events);
-        assert!(journal.entries().is_empty());
+        assert!(journal.entries()?.is_empty());
         let info = crate::library::probe_clip(&path)?;
         assert!(info.duration_secs > 0.5, "{}", info.duration_secs);
         let event = received.try_recv();
@@ -771,7 +828,7 @@ mod tests {
         journal.add(&file).expect("add");
         let (events, _) = unbounded();
         recover_interrupted(&journal, &events);
-        assert_eq!(journal.entries().len(), 1);
+        assert_eq!(journal.entries().expect("entries").len(), 1);
         assert_eq!(std::fs::read(&file).expect("read"), b"en cours");
         std::fs::remove_dir_all(&dir).ok();
     }

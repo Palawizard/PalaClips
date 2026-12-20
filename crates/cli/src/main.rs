@@ -511,7 +511,7 @@ fn main() -> Result<()> {
                 Some(dir) => dir,
                 None => palaclips_engine::paths::default_clips_dir()?,
             };
-            let clips = palaclips_engine::library::recent_clips(&root, limit);
+            let clips = palaclips_engine::library::recent_clips(&root, limit)?;
             let space = palaclips_engine::library::disk_space(&root)?;
             println!(
                 "{}",

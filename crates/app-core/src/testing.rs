@@ -273,6 +273,15 @@ impl TestApp {
             .expect("break the library");
     }
 
+    pub fn lose_clips_dir(&self) {
+        *self.core.library_watch.lock().expect("watch") = None;
+        std::fs::rename(self.clips_dir(), self.dir.join("away")).expect("move away");
+    }
+
+    pub fn find_clips_dir(&self) {
+        std::fs::rename(self.dir.join("away"), self.clips_dir()).expect("move back");
+    }
+
     pub fn clips_dir(&self) -> PathBuf {
         self.dir.join("clips")
     }
