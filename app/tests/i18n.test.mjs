@@ -138,6 +138,24 @@ test("every code sent by rust has a text in both languages", () => {
   assert.deepEqual(missing, []);
 });
 
+const SLINT_NOT_TEXT = /@image-url\("[^"]*"\)|"[a-z]\w*(?:\.\w+)+"|^\s*import .*$|^\s*(?:commands|font-family|default-font-family|out property <string> \w+-font):.*$|\/\/.*$/gm;
+
+function slintStrings(source) {
+  return [...source.replace(SLINT_NOT_TEXT, "").matchAll(/"((?:[^"\\]|\\.)*)"/g)]
+    .map((match) => match[1].replace(/\\\{[^}]*\}/g, ""))
+    .filter((text) => LETTER.test(text));
+}
+
+test("every text of the native interface comes from the catalogue", () => {
+  const french = new Map(leaves(fr));
+  const ui = files(join(repo, "crates", "app", "ui"), [".slint"]).map((path) => [relative(repo, path), readFileSync(path, "utf8")]);
+  const keys = ui.flatMap(([path, source]) => [...source.replace(/^\s*import .*$/gm, "").matchAll(/"([a-z]\w*(?:\.\w+)+)"/g)].map((match) => [path, match[1]]));
+  assert.ok(keys.length > 30, `${keys.length} keys`);
+  assert.deepEqual(keys.filter(([, key]) => !french.has(key)), []);
+  assert.deepEqual(ui.flatMap(([path, source]) => slintStrings(source).map((text) => [path, text])), []);
+  assert.deepEqual(slintStrings('Text { text: Texts.t("nav.status") + "Pause"; }'), ["Pause"]);
+});
+
 test("the detector catches a hardcoded string", () => {
   const probe = join(app, "tests", "fixtures", "Hardcoded.tsx");
   assert.equal(hardcodedStrings(probe).length, 5);
