@@ -348,10 +348,11 @@ l'ouverture, les déplacements et la mémoire.
   déplacement dans une partie abîmée montre la première image lisible qui suit, ou garde l'image
   affichée s'il n'y en a plus (`Event::Unreadable` au lieu de `Event::Shown`). La lecture s'arrête après
   120 paquets vidéo illisibles de suite, ou si la première position demandée n'a aucune image lisible.
+  Une image datée plus de 5 s après son paquet compte comme illisible.
   Seules les erreurs rendues par le décodeur sont vues : une image au contenu abîmé que la carte
   graphique décode quand même est affichée telle quelle.
 - Un fichier coupé s'arrête à la fin de son contenu, pas à la durée annoncée. Un son daté à plus de 60 s de la
-  position attendue est ignoré, comme une image datée plus de 60 s après son paquet. Si des dates fausses
+  position attendue est ignoré. Si des dates fausses
   remplissent quand même les 96 Mo sans rien laisser à jouer, la lecture s'arrête sur `Event::Failed`.
 - Une piste audio sans décodeur reste muette à sa place : les gains gardent leur ordre.
 - Si la carte graphique rend une erreur avant la première image, le processeur reprend les paquets déjà

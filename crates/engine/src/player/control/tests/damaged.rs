@@ -130,30 +130,47 @@ fn a_cut_file_ends_early_and_can_be_played_again() {
     assert!(bench.shown() < 0.005);
 }
 
-#[test]
-fn an_image_dated_far_away_is_left_out() {
-    let folder = Bench::folder("player-misdated");
+fn misdated_clip(name: &str, image_pts: fn(i64) -> i64) -> Bench {
+    let folder = Bench::folder(name);
     let source = Source {
-        image_pts: |pts| {
-            if (10..20).contains(&pts) {
-                pts + 6_000
-            } else {
-                pts
-            }
-        },
+        image_pts,
         container: Container::Unfinished,
-        ..Source::lasting(3)
+        ..Source::lasting(8)
     };
     source.write(&folder.join("clip.mp4"));
     let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
     assert!(matches!(bench.event(), Event::Opened { .. }));
     bench.shown();
-    bench.player().play();
-    let started = Instant::now();
-    while bench.player().position_secs() < 1.5 {
-        assert!(started.elapsed() < PATIENCE);
-        std::thread::sleep(Duration::from_millis(5));
+    bench
+}
+
+#[test]
+fn images_dated_too_late_do_not_freeze_the_next_ones() {
+    let dates: [fn(i64) -> i64; 2] = [
+        |pts| pts + 180 * i64::from((10..20).contains(&pts)),
+        |pts| pts + 6_000 * i64::from((10..20).contains(&pts)),
+    ];
+    for (index, image_pts) in dates.into_iter().enumerate() {
+        let bench = misdated_clip(&format!("player-misdated-{index}"), image_pts);
+        bench.player().play();
+        let started = Instant::now();
+        while bench.player().position_secs() < 1.5 {
+            assert!(started.elapsed() < PATIENCE);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let stats = bench.player().stats();
+        assert!(stats.shown + stats.skipped > 30, "{stats:?}");
     }
-    let stats = bench.player().stats();
-    assert!(stats.shown + stats.skipped > 30, "{stats:?}");
+}
+
+#[test]
+fn a_long_misdated_part_is_like_an_unreadable_one() {
+    let bench = misdated_clip("player-long-misdated", |pts| {
+        if pts < 30 { pts } else { pts + 300 }
+    });
+    bench.player().seek(1.5);
+    assert!(matches!(
+        bench.event(),
+        Event::Failed(EngineError::Playback(_))
+    ));
 }

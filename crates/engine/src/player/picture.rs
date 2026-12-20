@@ -7,6 +7,7 @@ use rsmpeg::ffi;
 use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 
 use super::backlog::Backlog;
+use super::damage::Damage;
 use super::decoder::VideoDecoder;
 use super::images::Images;
 use super::painter::Painter;
@@ -19,8 +20,7 @@ use crate::encode::frame_texture;
 use crate::error::{EngineError, Result};
 
 const LONGEST_NAP: Duration = Duration::from_millis(5);
-const MOST_UNREADABLE: u32 = 120;
-const MOST_AWAY_SECS: f64 = 60.0;
+const MOST_AWAY_SECS: f64 = 5.0;
 
 pub(super) struct Stage {
     pub(super) device: ID3D11Device,
@@ -87,9 +87,8 @@ struct Projector<'a> {
     backlog: Backlog,
     images: Images<AVFrame>,
     generation: u64,
-    unreadable: u32,
+    damage: Damage,
     decoded_secs: Option<f64>,
-    misdated: bool,
 }
 
 pub(super) fn run(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) {
@@ -124,9 +123,8 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
         stage,
         images: Images::default(),
         generation: 0,
-        unreadable: 0,
+        damage: Damage::default(),
         decoded_secs: None,
-        misdated: false,
     };
     loop {
         let step = projector.step(&mut shared.lock());
@@ -136,7 +134,9 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
                 projector.decoder.flush();
                 projector.images = Images::default();
                 projector.generation = generation;
-                projector.forget_unreadable();
+                if let Some(images) = projector.damage.forget() {
+                    tracing::info!(images, "partie illisible quittée");
+                }
                 projector.decoded_secs = None;
             }
             Step::Show => projector.show()?,
@@ -166,41 +166,51 @@ impl Projector<'_> {
     }
 
     fn decode(&mut self, packet: &AVPacket) -> Result<()> {
-        let mut readable = self.decoder.decode(Some(packet))?;
-        self.note(&mut readable, Some(self.decoder.sent_at(packet)));
+        let readable = self.decoder.decode(Some(packet))?;
         self.decoded_secs = self.decoder.decoded_at(packet).or(self.decoded_secs);
-        self.keep(readable.frames)
+        self.receive(readable, Some(self.decoder.sent_at(packet)))
     }
 
-    fn note(&mut self, readable: &mut Readable, at_secs: Option<f64>) {
-        if !readable.frames.is_empty() {
-            self.forget_unreadable();
+    fn receive(&mut self, readable: Readable, at_secs: Option<f64>) -> Result<()> {
+        let (misdated, frames): (Vec<_>, Vec<_>) = readable
+            .frames
+            .into_iter()
+            .partition(|frame| self.misdated(frame));
+        let lost = misdated.first().map(|frame| {
+            let dated_secs = self.decoder.at(frame);
+            EngineError::Playback(format!(
+                "image datée de {dated_secs:.3} s, après son paquet"
+            ))
+        });
+        if !frames.is_empty()
+            && let Some(images) = self.damage.readable(frames.len())
+        {
+            tracing::warn!(images, "fin de la partie illisible");
         }
-        let Some(error) = readable.error.take().map(playback_error) else {
-            return;
-        };
-        self.unreadable += 1;
-        if self.unreadable == 1 {
+        if let Some(error) = readable.error.map(playback_error).or(lost) {
+            self.note(&error, at_secs);
+        }
+        self.keep(frames)
+    }
+
+    fn misdated(&self, frame: &AVFrame) -> bool {
+        self.decoded_secs
+            .is_some_and(|decoded| self.decoder.at(frame) - decoded > MOST_AWAY_SECS)
+    }
+
+    fn note(&mut self, error: &EngineError, at_secs: Option<f64>) {
+        if self.damage.unreadable() {
             tracing::warn!(%error, at_secs, "images illisibles, passées");
         }
-        if self.unreadable == MOST_UNREADABLE {
-            let error =
-                EngineError::Playback(format!("{MOST_UNREADABLE} images illisibles de suite"));
+        if self.damage.too_long() {
+            let error = EngineError::Playback("trop d'images illisibles de suite".into());
             self.shared.fail_during(self.generation, error);
         }
     }
 
-    fn forget_unreadable(&mut self) {
-        let images = std::mem::take(&mut self.unreadable);
-        if images > 0 {
-            tracing::warn!(images, "fin de la partie illisible");
-        }
-    }
-
     fn drain(&mut self) -> Result<()> {
-        let mut readable = self.decoder.decode(None)?;
-        self.note(&mut readable, None);
-        self.keep(readable.frames)?;
+        let readable = self.decoder.decode(None)?;
+        self.receive(readable, None)?;
         self.images.end();
         if self.images.is_empty() {
             self.do_without_image();
@@ -229,16 +239,6 @@ impl Projector<'_> {
     fn keep(&mut self, frames: Vec<AVFrame>) -> Result<()> {
         for frame in frames {
             let at_secs = self.decoder.at(&frame);
-            let misdated = self
-                .decoded_secs
-                .is_some_and(|decoded| at_secs - decoded > MOST_AWAY_SECS);
-            if misdated && !self.misdated {
-                tracing::warn!(at_secs, "image mal datée, ignorée");
-            }
-            self.misdated = misdated;
-            if misdated {
-                continue;
-            }
             if frame.format == ffi::AV_PIX_FMT_D3D11
                 && let Some((texture, slice)) = frame_texture(&frame)
             {

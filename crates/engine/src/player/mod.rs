@@ -1,5 +1,6 @@
 mod backlog;
 mod control;
+mod damage;
 mod decoder;
 mod feed;
 mod images;
