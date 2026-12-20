@@ -14,6 +14,7 @@ pub mod status;
 pub mod system;
 #[cfg(test)]
 mod testing;
+pub mod tray;
 pub mod updates;
 pub mod view;
 
