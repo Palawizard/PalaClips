@@ -63,6 +63,13 @@ impl EngineConfig {
         }
     }
 
+    pub fn for_recording(&self) -> Self {
+        Self {
+            video: self.record_video(),
+            ..self.clone()
+        }
+    }
+
     pub fn records_separately(&self) -> bool {
         self.record_video() != self.video
     }

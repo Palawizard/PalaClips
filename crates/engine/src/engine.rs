@@ -579,11 +579,7 @@ impl Core {
             return Ok(());
         }
         let mut pipeline = if recording_only {
-            let config = EngineConfig {
-                video: self.config.record_video(),
-                ..self.config.clone()
-            };
-            Pipeline::start(&config, &self.events)?
+            Pipeline::start(&self.config.for_recording(), &self.events)?
         } else {
             Pipeline::start(&self.config, &self.events)?
         };
