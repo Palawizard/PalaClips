@@ -104,6 +104,7 @@ $native = Measure-Playback "lecteur natif" "primary" { & $cli play $clip --gains
 Write-Offset "lecteur natif" $native
 if ($NativeOnly) { return }
 
+$already = @(Get-Process palaclips-app -ErrorAction SilentlyContinue).Id
 try {
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port"
     & (Join-Path $PSScriptRoot "app-isolated.ps1") -MainScreen -Link $clip -Settings '{ "onboarded": true, "engine": { "replay": { "arm_on_startup": false } } }' | Out-Null
@@ -114,7 +115,7 @@ try {
     Write-Offset "lecteur actuel" $current
 }
 finally {
-    Get-Process palaclips-app -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$root\target\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-Process palaclips-app -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $already -and $_.Path -like "$root\target\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
     Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, Env:PALACLIPS_CONFIG_DIR, Env:PALACLIPS_TEST_WINDOW -ErrorAction SilentlyContinue
 }
 Write-Journal "journal : $journal"
