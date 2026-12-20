@@ -29,6 +29,7 @@ pub enum Event {
 pub struct Stats {
     pub shown: u64,
     pub skipped: u64,
+    pub unreadable: u64,
     pub on_graphics_card: bool,
     pub outputs_opened: u32,
 }

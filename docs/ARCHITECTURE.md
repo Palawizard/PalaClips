@@ -347,10 +347,10 @@ l'ouverture, les déplacements et la mémoire.
 - Une seule image attend sur la carte graphique à la fois (`Backlog`). Sans cette limite, le pilote
   Intel gardait plus de 100 Mo de travail en attente pendant les déplacements.
 - Fichier abîmé : un paquet audio illisible devient du silence, une image illisible est passée. Un
-  déplacement dans une partie abîmée montre la première image lisible qui suit, ou garde l'image
-  affichée s'il n'y en a plus (`Event::Unreadable` au lieu de `Event::Shown`). La lecture s'arrête après
+  déplacement dans une partie abîmée montre la dernière image lisible depuis l'image clé, sinon la première
+  qui suit, sinon garde l'image affichée (`Event::Unreadable` au lieu de `Event::Shown`). La lecture s'arrête après
   120 paquets vidéo illisibles de suite, ou si la première position demandée n'a aucune image lisible.
-  Une image datée plus de 5 s après son paquet compte comme illisible.
+  Une image datée plus de 5 s après son paquet compte comme illisible. `Stats::unreadable` les compte.
   Seules les erreurs rendues par le décodeur sont vues : une image au contenu abîmé que la carte
   graphique décode quand même est affichée telle quelle.
 - Un fichier coupé s'arrête à la fin de son contenu, pas à la durée annoncée. Un son daté à plus de 60 s de la

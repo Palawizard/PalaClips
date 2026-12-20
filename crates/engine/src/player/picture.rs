@@ -134,14 +134,15 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
     loop {
         let step = projector.step(&mut shared.lock());
         match step {
-            Step::Close => return Ok(()),
+            Step::Close => {
+                projector.leave_damage();
+                return Ok(());
+            }
             Step::Restart(generation) => {
                 projector.decoder.flush();
                 projector.images = Images::default();
                 projector.generation = generation;
-                if let Some(images) = projector.damage.forget() {
-                    tracing::info!(images, "partie illisible quittée");
-                }
+                projector.leave_damage();
                 projector.decoded_secs = None;
             }
             Step::Show => projector.show()?,
@@ -204,7 +205,14 @@ impl Projector<'_> {
             .is_some_and(|decoded| self.decoder.at(frame) - decoded > MOST_AWAY_SECS)
     }
 
+    fn leave_damage(&mut self) {
+        if let Some(images) = self.damage.forget() {
+            tracing::info!(images, "partie illisible quittée");
+        }
+    }
+
     fn note(&mut self, error: &EngineError, at_secs: Option<f64>) {
+        self.shared.lock().stats.unreadable += 1;
         if self.damage.unreadable() {
             tracing::warn!(%error, at_secs, "images illisibles, passées");
         }
@@ -217,6 +225,9 @@ impl Projector<'_> {
     fn drain(&mut self) -> Result<()> {
         let readable = self.decoder.decode(None)?;
         self.receive(readable, None)?;
+        if let Some(images) = self.damage.forget() {
+            tracing::warn!(images, "partie illisible jusqu'à la fin du clip");
+        }
         self.images.end();
         if self.images.is_empty() {
             self.do_without_image();

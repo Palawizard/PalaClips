@@ -245,6 +245,7 @@ fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
         "images": {
             "shown": stats.shown,
             "skipped": stats.skipped,
+            "unreadable": stats.unreadable,
             "on_graphics_card": stats.on_graphics_card,
         },
         "audible": session.audible,
