@@ -2,11 +2,11 @@ use palaclips_engine::EngineConfig;
 use palaclips_engine::chime::Sound;
 use palaclips_engine::events::EngineEvent;
 
-use crate::clips::LibraryChange;
 use crate::compress::CompressJob;
 use crate::export::{ExportFinished, ExportProgress};
 use crate::hotkeys::Shortcut;
 use crate::i18n::Language;
+use crate::library::LibraryChange;
 
 #[derive(Debug, Clone)]
 pub enum AppEvent {

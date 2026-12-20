@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use palaclips_app_core::checks::{diagnostic_failed, diagnostic_file_name};
-use palaclips_app_core::clips::{ClipMix, QuotaPreview};
+use palaclips_app_core::clips::ClipMix;
 use palaclips_app_core::export::ExportInput;
 use palaclips_app_core::hotkeys::{HotkeyAction, Hotkeys};
 use palaclips_app_core::i18n::{self, Language, LanguageSetting};
+use palaclips_app_core::library::QuotaPreview;
 use palaclips_app_core::settings::{Feedback, Player, Theme};
 use palaclips_app_core::status::AppStatus;
 use palaclips_app_core::system::{self, MemoryStatus, PickedApp, StorageStatus};

@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use crate::clips::LibraryChange;
+use crate::library::LibraryChange;
 
 const REFRESH_DELAY: Duration = Duration::from_millis(200);
 

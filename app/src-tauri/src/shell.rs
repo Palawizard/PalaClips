@@ -93,9 +93,9 @@ impl Shell for TauriShell {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_app_core::clips::LibraryChange;
     use palaclips_app_core::compress::{CompressJob, JobState};
     use palaclips_app_core::export::{ExportFinished, ExportProgress};
+    use palaclips_app_core::library::LibraryChange;
     use palaclips_engine::events::{EngineEvent, EngineState};
     use palaclips_engine::library::{CompressCodec, CompressPlan};
 

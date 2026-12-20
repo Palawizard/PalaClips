@@ -4,8 +4,8 @@ use palaclips_engine::chime::Sound;
 use palaclips_engine::events::{EngineEvent, EngineState, Localized, SaveOrigin, Severity};
 
 use crate::AppCore;
-use crate::clips::LIBRARY_LOADING;
 use crate::i18n;
+use crate::library::LIBRARY_LOADING;
 use crate::shell::TrayState;
 use crate::status::alert;
 use crate::view::format::clock;
