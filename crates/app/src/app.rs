@@ -74,11 +74,18 @@ fn present(core: &Arc<AppCore>) -> Result<(), StartError> {
     Ok(slint::run_event_loop_until_quit()?)
 }
 
-// Windows kills the process once the message that announces the end of the session is answered.
+// Windows may kill the process once it has its answer, an installer waits for the app to leave.
 pub fn end_session() {
     tracing::info!("fin de la session Windows");
     if let Some(core) = core() {
         core.shutdown();
+    }
+    quit();
+}
+
+fn quit() {
+    if let Err(error) = slint::quit_event_loop() {
+        tracing::warn!(%error, "fermeture de PalaClips impossible");
     }
 }
 
@@ -118,11 +125,7 @@ pub fn open_window() {
 pub fn run_tray(action: TrayAction) {
     match core().and_then(|core| core.run_tray(action)) {
         Some(WindowRequest::Open) => open_window(),
-        Some(WindowRequest::Quit) => {
-            if let Err(error) = slint::quit_event_loop() {
-                tracing::warn!(%error, "fermeture de PalaClips impossible");
-            }
-        }
+        Some(WindowRequest::Quit) => quit(),
         None => {}
     }
 }
