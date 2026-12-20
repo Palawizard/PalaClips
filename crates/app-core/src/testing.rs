@@ -267,6 +267,12 @@ impl TestApp {
         app
     }
 
+    pub fn break_library(&self) {
+        rusqlite::Connection::open(self.dir.join("library.db"))
+            .and_then(|library| library.execute_batch("DROP TABLE clips"))
+            .expect("break the library");
+    }
+
     pub fn clips_dir(&self) -> PathBuf {
         self.dir.join("clips")
     }

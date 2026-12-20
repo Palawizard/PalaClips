@@ -96,7 +96,7 @@ pub fn start_checks(app: &tauri::AppHandle) {
         .spawn(move || {
             loop {
                 if let Err(error) = tauri::async_runtime::block_on(check(&app)) {
-                    tracing::warn!(error = %error.code, "recherche de mise à jour impossible");
+                    tracing::warn!(%error, "recherche de mise à jour impossible");
                 }
                 std::thread::sleep(CHECK_EVERY);
             }

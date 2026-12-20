@@ -3034,8 +3034,6 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tracing",
- "tracing-appender",
- "tracing-subscriber",
  "windows",
 ]
 
@@ -3045,9 +3043,12 @@ version = "1.5.2"
 dependencies = [
  "palaclips-engine",
  "proptest",
+ "rusqlite",
  "serde",
  "serde_json",
  "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
  "url",
  "windows",
 ]

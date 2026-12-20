@@ -8,19 +8,18 @@ use crate::{AppCore, explorer, internal_error};
 
 const WRITE_PROBE: &str = ".palaclips-write-test";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FirstLaunchChecks {
     pub windows_build: Option<u32>,
     pub windows_supported: bool,
-    pub clips_dir_writable: bool,
+    pub clips_dir_problem: Option<String>,
 }
 
-fn is_writable(dir: &Path) -> bool {
+fn check_writable(dir: &Path) -> std::io::Result<()> {
     let probe = dir.join(WRITE_PROBE);
     std::fs::create_dir_all(dir)
         .and_then(|()| std::fs::write(&probe, b""))
         .and_then(|()| std::fs::remove_file(&probe))
-        .is_ok()
 }
 
 pub fn diagnostic_file_name() -> String {
@@ -38,7 +37,7 @@ impl AppCore {
         Ok(FirstLaunchChecks {
             windows_build,
             windows_supported: !diagnostic::windows_too_old(windows_build),
-            clips_dir_writable: is_writable(&root),
+            clips_dir_problem: check_writable(&root).err().map(|error| error.to_string()),
         })
     }
 
@@ -81,7 +80,7 @@ mod tests {
     fn a_clips_folder_is_created_and_left_empty_by_the_write_check() {
         let scratch = Scratch::new("write-check");
         let dir = scratch.join("new").join("clips");
-        assert!(is_writable(&dir));
+        check_writable(&dir).expect("writable");
         assert_eq!(std::fs::read_dir(&dir).expect("dir").count(), 0);
     }
 
@@ -90,6 +89,6 @@ mod tests {
         let scratch = Scratch::new("write-check-file");
         let file = scratch.join("clips");
         std::fs::write(&file, b"").expect("write");
-        assert!(!is_writable(&file));
+        assert!(check_writable(&file).is_err());
     }
 }

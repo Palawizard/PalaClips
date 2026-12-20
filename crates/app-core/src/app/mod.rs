@@ -113,19 +113,29 @@ pub struct AppCore {
 }
 
 impl AppCore {
-    pub fn start(shell: Box<dyn Shell>) -> palaclips_engine::Result<Arc<Self>> {
+    pub fn start(
+        shell: Box<dyn Shell>,
+        log_problem: Option<Localized>,
+    ) -> palaclips_engine::Result<Arc<Self>> {
         migrate_data();
         let (core, problem) = Self::load(shell, AppPaths::Installed);
         core.start_engine()?;
-        core.warn_at_start(problem, diagnostic::windows_build());
+        core.warn_at_start(
+            log_problem.into_iter().chain(problem),
+            diagnostic::windows_build(),
+        );
         core.start_hotkeys();
         Ok(core)
     }
 
-    pub(crate) fn warn_at_start(&self, problem: Option<Localized>, windows_build: Option<u32>) {
+    pub(crate) fn warn_at_start(
+        &self,
+        problems: impl IntoIterator<Item = Localized>,
+        windows_build: Option<u32>,
+    ) {
         let too_old = diagnostic::windows_too_old(windows_build)
             .then(|| EngineError::UnsupportedWindowsBuild.localized());
-        for problem in problem.into_iter().chain(too_old) {
+        for problem in problems.into_iter().chain(too_old) {
             self.publish(alert(Severity::Warning, problem));
         }
     }

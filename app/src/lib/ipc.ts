@@ -228,7 +228,7 @@ export interface OnboardingChecks {
   windows_build: number | null;
   windows_supported: boolean;
   webview: string | null;
-  clips_dir_writable: boolean;
+  clips_dir_problem: string | null;
 }
 
 export function onboardingNeeded(): Promise<boolean> {

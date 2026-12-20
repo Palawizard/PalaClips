@@ -10,6 +10,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   avertit que la touche n'arrive alors plus au jeu (APP-05).
 
 ### Corrigé
+- Échecs qui n'allaient que dans le journal, maintenant affichés : raccourcis enregistrés devenus non
+  valables, action demandée par un raccourci ou par le menu de la zone de notification, clip
+  enregistré que la galerie ne peut pas lister, journal impossible à écrire. Au premier lancement,
+  un dossier des clips non inscriptible donne la cause.
+- Compression : si les encodeurs ne peuvent pas être lus, le fichier échoue avec la cause au lieu de
+  passer par le processeur.
 - Notification d'un clip de plus d'une heure : la durée s'affiche en heures (1:15:00 au lieu de
   75:00).
 - Compression de plusieurs fichiers : si l'un d'eux est illisible, aucun n'entre dans la file. Avant,

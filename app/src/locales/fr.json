@@ -483,6 +483,7 @@
   },
   "toast": {
     "clipSaved": "Clip sauvegardé",
+    "actionFailed": "Action impossible",
     "clipNotSaved": "Clip non sauvegardé",
     "clipInProgress": "Clip en cours",
     "clipInProgressBody": "+{seconds} s"
@@ -568,6 +569,8 @@
     "hotkey_shift_types": "« {keys} » : Maj seul avec une lettre ou un chiffre écrit du texte ; ajoute Ctrl ou Alt.",
     "hotkey_duplicate": "« {keys} » sert déjà à « {action} ».",
     "hotkeys_taken": "{keys} déjà pris par une autre application : tes raccourcis précédents sont gardés.",
+    "hotkeys_invalid": "Raccourcis enregistrés non valables, ceux par défaut les remplacent. {reason} Choisis les tiens dans Réglages → Raccourcis.",
+    "action_failed": "« {action} » n'a pas marché : {reason}.",
     "hotkey_unavailable": "{keys} est déjà pris par une autre application, souvent l'overlay NVIDIA (Alt+F10 et Alt+Shift+F10 y servent au replay). Désactive ce raccourci dans l'overlay (Alt+Z → Paramètres → Raccourcis clavier) ou choisis-en un autre dans Réglages → Raccourcis.",
     "action_save_replay": "Sauvegarder le replay",
     "action_toggle_replay": "Armer ou désarmer le replay",
@@ -577,6 +580,8 @@
     "disk_full": "le disque des clips est plein",
     "disk_almost_full": "Disque des clips presque plein : {free_mb} Mo libres. L'enregistrement s'arrête sous 300 Mo.",
     "recording_recovered": "Enregistrement interrompu récupéré : {name}.",
+    "log_unavailable": "Journal de PalaClips impossible à écrire ({detail}) : un diagnostic exporté sera incomplet.",
+    "clip_not_listed": "« {name} » est enregistré dans le dossier des clips, mais la galerie ne peut pas l'afficher : {reason}.",
     "library_loading": "La bibliothèque des clips se charge encore : réessaie dans un instant.",
     "library_failed": "bibliothèque des clips : {detail}",
     "name_empty": "Le nom ne peut pas être vide.",
@@ -687,7 +692,7 @@
       "webviewVersion": "Version {version}",
       "folder": "Dossier des clips",
       "folderOk": "{path}",
-      "folderReadOnly": "PalaClips ne peut pas écrire dans {path}. Choisis un autre dossier à la question « Où ranger les clips ? »."
+      "folderReadOnly": "PalaClips ne peut pas écrire dans {path} ({detail}). Choisis un autre dossier à la question « Où ranger les clips ? »."
     },
     "screen": {
       "question": "Quel écran capturer ?",

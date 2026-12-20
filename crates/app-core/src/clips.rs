@@ -45,6 +45,7 @@ impl TrackMix {
     }
 }
 
+pub(crate) const LIBRARY_LOADING: &str = "library_loading";
 const LIBRARY_ALERTS: [&str; 2] = ["library_failed", "clips_folder_unreachable"];
 
 #[derive(Debug, Clone, Serialize)]
@@ -85,7 +86,7 @@ impl AppCore {
         let mut library = self.library.lock().map_err(|_| internal_error())?;
         let library = library
             .as_mut()
-            .ok_or_else(|| Localized::new("library_loading"))?;
+            .ok_or_else(|| Localized::new(LIBRARY_LOADING))?;
         Ok(action(library)?)
     }
 
@@ -153,7 +154,13 @@ impl AppCore {
     }
 
     pub(crate) fn library_changed(&self, paths: &[PathBuf]) {
-        let gone = self.with_library(|library| {
+        if let Err(error) = self.index_changes(paths) {
+            tracing::warn!(%error, "bibliothèque des clips non mise à jour");
+        }
+    }
+
+    pub(crate) fn index_changes(&self, paths: &[PathBuf]) -> Result<(), Localized> {
+        let mut removed = self.with_library(|library| {
             library.apply_changes(paths)?;
             let mut gone = Vec::new();
             for path in paths {
@@ -162,14 +169,10 @@ impl AppCore {
                 }
             }
             Ok(gone)
-        });
-        match gone {
-            Ok(mut removed) => {
-                removed.extend(self.enforce_quota());
-                self.emit_library(&removed);
-            }
-            Err(error) => tracing::warn!(%error, "bibliothèque des clips non mise à jour"),
-        }
+        })?;
+        removed.extend(self.enforce_quota());
+        self.emit_library(&removed);
+        Ok(())
     }
 
     fn enforce_quota(&self) -> Vec<PathBuf> {

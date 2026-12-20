@@ -1,8 +1,14 @@
-use palaclips_engine::events::{EngineState, Localized};
+use palaclips_engine::events::{EngineState, Localized, Severity};
+
+use serde::Serialize;
 
 use super::AppCore;
 use crate::hotkeys::{self, HotkeyAction, Hotkeys, Shortcut};
-use crate::status::hotkey_unavailable;
+use crate::i18n;
+use crate::status::{alert, hotkey_unavailable};
+
+const ACTION_FAILED: &str = "action_failed";
+const HOTKEYS_INVALID: &str = "hotkeys_invalid";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Order {
@@ -45,6 +51,12 @@ impl AppCore {
     }
 
     pub(super) fn start_hotkeys(&self) {
+        if let Err(reason) = hotkeys::validate(&self.hotkeys()) {
+            self.publish(alert(
+                Severity::Warning,
+                Localized::new(HOTKEYS_INVALID).with("reason", reason),
+            ));
+        }
         for (_, shortcut) in self.register_hotkeys(&self.usable_hotkeys()) {
             self.publish(hotkey_unavailable(&hotkeys::canonical(&shortcut)));
         }
@@ -81,9 +93,20 @@ impl AppCore {
         let Some(action) = self.action_of(shortcut) else {
             return;
         };
-        if let Err(error) = self.run(action) {
-            tracing::warn!(%error, "action du raccourci impossible");
-        }
+        self.report(action.text(), self.run(action));
+    }
+
+    pub(crate) fn report(&self, action: impl Serialize, done: palaclips_engine::Result<()>) {
+        let Err(error) = done else {
+            self.clear_alert(ACTION_FAILED);
+            return;
+        };
+        tracing::warn!(%error, "action demandée hors de la fenêtre impossible");
+        let text = Localized::new(ACTION_FAILED)
+            .with("action", action)
+            .with("reason", error.localized());
+        self.toast("toast.actionFailed", &i18n::render(self.language(), &text));
+        self.publish(alert(Severity::Warning, text));
     }
 
     pub(super) fn register_hotkeys(
@@ -145,7 +168,9 @@ impl AppCore {
             .inspect_err(|_| {
                 self.suspend_hotkeys();
                 self.register_hotkeys(&previous);
-            })
+            })?;
+        self.clear_alert(HOTKEYS_INVALID);
+        Ok(())
     }
 }
 
@@ -157,6 +182,7 @@ mod tests {
     use crate::AppEvent;
     use crate::app::AppPaths;
     use crate::testing::{FakeShell, Scratch, TestApp};
+    use crate::tray::TrayAction;
 
     fn hotkeys(save_replay: &str) -> Hotkeys {
         Hotkeys {
@@ -179,6 +205,53 @@ mod tests {
             app.shell.events().last(),
             Some(AppEvent::HotkeysChanged)
         ));
+    }
+
+    #[test]
+    fn saved_shortcuts_that_became_invalid_are_announced_until_new_ones_are_chosen() {
+        let app = TestApp::new("hotkeys-became-invalid");
+        app.core
+            .update(|settings| settings.hotkeys = hotkeys("G"))
+            .expect("settings");
+        app.core.start_hotkeys();
+        assert_eq!(app.shell.registered().len(), 3);
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts[0].text.code, "hotkeys_invalid");
+        assert_eq!(
+            alerts[0].text.params["reason"]["code"],
+            "hotkey_needs_modifier"
+        );
+        app.core.set_hotkeys(&hotkeys("F8")).expect("set");
+        assert!(app.core.status().expect("status").alerts.is_empty());
+        assert_eq!(
+            app.core.hotkeys_kept_from_games(),
+            [HotkeyAction::SaveReplay]
+        );
+    }
+
+    #[test]
+    fn an_action_that_fails_from_a_shortcut_or_the_menu_is_announced() {
+        let app = TestApp::new("action-failed");
+        app.core.resume_hotkeys();
+        app.core
+            .run_hotkey(&hotkeys::parse("Alt+F10").expect("keys"));
+        app.core.run_tray(TrayAction::Arm);
+        let toasts = app.shell.toasts();
+        assert_eq!(toasts.len(), 2);
+        assert_eq!(
+            toasts[0],
+            (
+                "Action impossible".to_owned(),
+                "« Sauvegarder le replay » n'a pas marché : le moteur PalaClips est arrêté."
+                    .to_owned()
+            )
+        );
+        assert!(toasts[1].1.contains("Armer le replay"));
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].text.code, "action_failed");
+        app.core.report("again", Ok(()));
+        assert!(app.core.status().expect("status").alerts.is_empty());
     }
 
     #[test]

@@ -1,11 +1,13 @@
 use std::path::{Path, PathBuf};
 
 use palaclips_engine::chime::Sound;
-use palaclips_engine::events::{EngineEvent, EngineState, Localized, SaveOrigin};
+use palaclips_engine::events::{EngineEvent, EngineState, Localized, SaveOrigin, Severity};
 
 use crate::AppCore;
+use crate::clips::LIBRARY_LOADING;
 use crate::i18n;
 use crate::shell::TrayState;
+use crate::status::alert;
 use crate::view::format::clock;
 
 impl AppCore {
@@ -80,7 +82,16 @@ impl AppCore {
     }
 
     fn clip_saved(&self, path: &Path, duration_secs: f64, origin: SaveOrigin) {
-        self.library_changed(&[PathBuf::from(path)]);
+        match self.index_changes(&[PathBuf::from(path)]) {
+            Err(reason) if reason.code != LIBRARY_LOADING => {
+                let name = path.file_name().map(|name| name.to_string_lossy());
+                let text = Localized::new("clip_not_listed")
+                    .with("name", name)
+                    .with("reason", reason);
+                self.publish(alert(Severity::Warning, text));
+            }
+            _ => {}
+        }
         match origin {
             SaveOrigin::Replay => self.chime(Sound::Saved),
             SaveOrigin::PostRoll => self.chime(Sound::ClipFinished),
@@ -107,7 +118,7 @@ impl AppCore {
         }
     }
 
-    fn toast(&self, title: &str, body: &str) {
+    pub(crate) fn toast(&self, title: &str, body: &str) {
         if self.feedback().toast {
             self.shell.toast(&i18n::text(self.language(), title), body);
         }
@@ -174,6 +185,18 @@ mod tests {
         }
         app.core.receive(event);
         assert_eq!(app.shell.toasts()[0].1, "Jeu · 1:15:00");
+    }
+
+    #[test]
+    fn a_saved_clip_the_library_cannot_list_is_announced() {
+        let app = TestApp::new("not-listed");
+        app.core.open_library().expect("library");
+        let clip = app.clip("not-listed");
+        app.break_library();
+        app.core.receive(saved(&clip, SaveOrigin::Replay));
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts[0].text.code, "clip_not_listed");
+        assert_eq!(alerts[0].text.params["name"], "app-core-not-listed.mp4");
     }
 
     #[test]

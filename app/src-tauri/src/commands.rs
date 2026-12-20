@@ -420,7 +420,7 @@ pub struct OnboardingChecks {
     windows_build: Option<u32>,
     windows_supported: bool,
     webview: Option<String>,
-    clips_dir_writable: bool,
+    clips_dir_problem: Option<String>,
 }
 
 #[tauri::command]
@@ -430,7 +430,7 @@ pub async fn onboarding_checks(core: Core<'_>) -> Result<OnboardingChecks, Local
         windows_build: checks.windows_build,
         windows_supported: checks.windows_supported,
         webview: tauri::webview_version().ok(),
-        clips_dir_writable: checks.clips_dir_writable,
+        clips_dir_problem: checks.clips_dir_problem,
     })
 }
 

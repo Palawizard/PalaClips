@@ -338,10 +338,14 @@ fn run_queue(core: &AppCore) {
                 fraction: 0.0,
             },
         );
-        let encoders = core.encoders().unwrap_or_else(|error| {
-            tracing::warn!(%error, "encodeurs introuvables pour la compression");
-            Vec::new()
-        });
+        let encoders = match core.encoders() {
+            Ok(encoders) => encoders,
+            Err(error) => {
+                tracing::warn!(%error, "encodeurs introuvables pour la compression");
+                core.update_job(id, JobState::Failed { error });
+                continue;
+            }
+        };
         let mut reported = (0, -1.0);
         let result = compress(
             &request,

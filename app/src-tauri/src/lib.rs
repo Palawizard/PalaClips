@@ -16,40 +16,10 @@ use crate::shell::TauriShell;
 use crate::window::open_main_window;
 
 pub const AUTOSTART_ARG: &str = "--autostart";
-const LOG_FILES: usize = 7;
-const LOG_FILTER: &str =
-    "warn,palaclips_engine=info,palaclips_app_core=info,palaclips_app_lib=info";
-
-fn init_logging() {
-    let Ok(dir) = palaclips_engine::paths::log_dir() else {
-        return;
-    };
-    let Ok(appender) = tracing_appender::rolling::Builder::new()
-        .rotation(tracing_appender::rolling::Rotation::DAILY)
-        .filename_prefix("palaclips")
-        .filename_suffix("log")
-        .max_log_files(LOG_FILES)
-        .build(dir)
-    else {
-        return;
-    };
-    let filter =
-        tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| LOG_FILTER.into());
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_ansi(false)
-        .with_writer(appender)
-        .try_init();
-    let default_hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        tracing::error!(%info, "panique");
-        default_hook(info);
-    }));
-}
 
 #[expect(clippy::too_many_lines)]
 pub fn run() {
-    init_logging();
+    let log_problem = palaclips_app_core::logging::init().err();
     tracing::info!(
         version = palaclips_engine::VERSION,
         "démarrage de PalaClips"
@@ -164,8 +134,8 @@ pub fn run() {
             commands::check_update,
             commands::install_update,
         ])
-        .setup(|app| {
-            let core = AppCore::start(Box::new(TauriShell(app.handle().clone())))?;
+        .setup(move |app| {
+            let core = AppCore::start(Box::new(TauriShell(app.handle().clone())), log_problem)?;
             let language = core.language();
             app.manage(core.clone());
             app.manage(updates::Updates::default());

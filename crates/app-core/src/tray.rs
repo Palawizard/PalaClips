@@ -81,9 +81,7 @@ impl AppCore {
             TrayAction::Arm => self.engine().and_then(|engine| engine.arm()),
             TrayAction::Disarm => self.engine().and_then(|engine| engine.disarm()),
         };
-        if let Err(error) = done {
-            tracing::warn!(%error, "action du menu impossible");
-        }
+        self.report(action.label(self.language(), self.tray_state()), done);
         None
     }
 }
