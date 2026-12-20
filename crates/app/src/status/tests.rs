@@ -305,6 +305,24 @@ fn an_alert_and_a_new_clip_slide_in_only_when_windows_allows_it() {
 }
 
 #[test]
+fn every_saved_clip_flashes_the_tracks_then_lets_them_go() {
+    let app = TestApp::new("page-flash");
+    let (page, screen) = page_on_screen(&app);
+    page.ui.show().expect("show");
+    receive(&app, &page, every_event().remove(0));
+    let status = Status::get(&page.ui);
+    for fades in [true, true, false, false] {
+        Motion::get(&page.ui).set_allowed(fades);
+        let rest = screen.after(1000);
+        status.set_saved_count(status.get_saved_count() + 1);
+        screen.after(0);
+        assert!(screen.after(40) != rest, "flash");
+        assert_eq!(screen.after(60) != rest, fades, "fade");
+        assert!(screen.after(1000) == rest, "rest");
+    }
+}
+
+#[test]
 fn a_thumbnail_is_read_or_left_empty() {
     let app = TestApp::new("page-thumbnail");
     let dir = Scratch::new("page-thumbnail-file");

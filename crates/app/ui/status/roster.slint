@@ -151,7 +151,7 @@ export component Roster inherits Rectangle {
 
     changed saved => {
         root.flashing = true;
-        flash.restart();
+        flash.start();
     }
     flash := Timer {
         interval: 80ms;
