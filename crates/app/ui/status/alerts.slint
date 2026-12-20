@@ -1,4 +1,4 @@
-import { Theme, Icon, Prose } from "../theme.slint";
+import { Theme, Icon, Prose, Rule } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Button, IconButton } from "../controls.slint";
 import { Status, AlertRow, Gravity } from "../model.slint";
@@ -61,11 +61,7 @@ component AlertLine inherits Rectangle {
             clicked => { root.dismissed(); }
         }
     }
-    Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Theme.line;
-    }
+    Rule { y: parent.height - 1px; }
 }
 
 export component Alerts inherits Rectangle {

@@ -1,4 +1,4 @@
-import { Theme, Title, Prose } from "theme.slint";
+import { Theme, Title, Prose, Rule } from "theme.slint";
 import { Texts } from "texts.slint";
 import { Button, ButtonKind, Modal } from "controls.slint";
 import { Shell } from "model.slint";
@@ -52,7 +52,7 @@ export component LeaveDialog inherits Rectangle {
                     Prose { text: Shell.leave.pages; }
                     if Shell.leave.warning != "": Prose { text: Shell.leave.warning; }
                 }
-                Rectangle { height: 1px; background: Theme.line; }
+                Rule { }
                 HorizontalLayout {
                     alignment: end;
                     padding: 12px;

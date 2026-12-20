@@ -1,4 +1,4 @@
-import { Theme, Icon, Score, Title, ColumnLabel, Prose, Hint } from "../theme.slint";
+import { Theme, Icon, Score, Title, ColumnLabel, Prose, Hint, Rule, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Button } from "../controls.slint";
 import { Status, TrackRow, TrackIcon, Level } from "../model.slint";
@@ -51,8 +51,8 @@ component Heading inherits Columns {
         text: Texts.t("roster.peak").to-uppercase();
     }
     ColumnLabel { x: root.state-x; text: Texts.t("roster.state").to-uppercase(); }
-    Rectangle { y: 0px; height: 1px; background: Theme.line; }
-    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    Rule { y: 0px; }
+    Rule { y: parent.height - 1px; }
 }
 
 component Row inherits Columns {
@@ -61,7 +61,7 @@ component Row inherits Columns {
     in property <string> peak;
     in property <string> spoken-peak;
     in property <bool> flashing;
-    property <color> tone: Theme.tracks[root.track.color];
+    property <color> tone: TrackPalette.colors[root.track.color];
     height: 57px;
     accessible-role: list-item;
     accessible-label: root.track.number + " " + root.track.title;
@@ -138,7 +138,7 @@ component Row inherits Columns {
         accessible-role: none;
         Tooltip { Hint { text: root.track.state; } }
     }
-    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    Rule { y: parent.height - 1px; }
 }
 
 export component Roster inherits Rectangle {

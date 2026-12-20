@@ -1,4 +1,4 @@
-import { Theme, Icon, Score, Title, Prose, Hint } from "../theme.slint";
+import { Theme, Icon, Score, Title, Prose, Hint, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable } from "../controls.slint";
 import { Status, ClipCard } from "../model.slint";
@@ -89,7 +89,7 @@ component Card inherits Pressable {
             width: root.pill-width;
             height: 6px;
             border-radius: 3px;
-            background: Theme.tracks[track];
+            background: TrackPalette.colors[track];
         }
     }
     Tooltip { Hint { text: Texts.t("clips.openHint"); } }
