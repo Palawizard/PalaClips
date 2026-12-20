@@ -9,7 +9,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ### Corrigé
 - Dossier des clips inaccessible au lancement (disque débranché, dossier déplacé) : les favoris et
-  les mixages ne sont plus perdus. Les clips les retrouvent quand le dossier revient au même endroit.
+  les mixages ne sont plus perdus. Les clips les retrouvent quand le dossier revient au même endroit,
+  au plus tard au lancement suivant.
 - Clip introuvable puis revenu à la même place : il retrouve son favori et son mixage.
 
 ## [1.5.2] - 2026-12-18
