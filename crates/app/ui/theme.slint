@@ -76,7 +76,7 @@ export component Prose inherits Text {
     color: Theme.ink-2;
 }
 
-// Slint only hides a Text or an Image from screen readers where it is declared, not through a component.
+// Slint only hides a Text or an Image from screen readers where it is declared, not through a component: https://github.com/slint-ui/slint/blob/v1.19.1/internal/compiler/passes/lower_accessibility.rs#L24
 export component Icon inherits Rectangle {
     in property <length> size: 16px;
     in property <image> source;
