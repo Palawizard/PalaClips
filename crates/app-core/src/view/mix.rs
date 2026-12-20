@@ -33,7 +33,7 @@ pub fn heard_mix(kinds: &[TrackKind], state: &ClipMix, setting: bool) -> Vec<Tra
         .iter()
         .enumerate()
         .map(|(index, track)| TrackMix {
-            mute: track.mute || (muted && kinds.get(index) == Some(&TrackKind::Mix)),
+            mute: track.mute || (muted && !track.solo && kinds.get(index) == Some(&TrackKind::Mix)),
             ..*track
         })
         .collect()
@@ -190,6 +190,48 @@ mod tests {
             mutes(&heard_mix(&SEPARATE, &soloed, true)),
             [true, false, false, false]
         );
+    }
+
+    #[test]
+    fn soloing_the_full_mix_muted_by_the_setting_plays_it_alone() {
+        let heard = heard_mix(&SEPARATE, &opened(), true)[0];
+        let soloed = changed(
+            &opened(),
+            true,
+            0,
+            TrackMix {
+                solo: true,
+                ..heard
+            },
+        );
+        let soloed_mix = heard_mix(&SEPARATE, &soloed, true);
+        assert_eq!(audible_tracks(&soloed_mix), [true, false, false, false]);
+        assert_eq!(
+            compress_mix(&SEPARATE, &soloed, true).map(|mix| mix.single),
+            Some(kept(&[0], &[1.0]))
+        );
+        let released = TrackMix {
+            solo: false,
+            ..soloed_mix[0]
+        };
+        assert_eq!(changed(&soloed, true, 0, released), opened());
+    }
+
+    #[test]
+    fn muting_the_soloed_full_mix_is_a_choice_kept_for_the_clip() {
+        let silent = TrackMix {
+            solo: true,
+            ..MUTED
+        };
+        let soloed = changed(&opened(), true, 0, silent);
+        let muted = changed(&soloed, true, 0, silent);
+        assert!(muted.full_mix_chosen);
+        assert_eq!(
+            audible_tracks(&heard_mix(&SEPARATE, &muted, true)),
+            [false; 4]
+        );
+        let released = changed(&muted, true, 0, MUTED);
+        assert_eq!(audible_tracks(&released.tracks), [false, true, true, true]);
     }
 
     #[test]

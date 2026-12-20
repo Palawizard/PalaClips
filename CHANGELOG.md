@@ -18,6 +18,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Raccourcis : si les nouveaux ne peuvent pas être enregistrés dans les réglages, les précédents
   reviennent tout de suite. Si ceux du fichier de réglages sont invalides, quitter la page des
   raccourcis remet ceux par défaut au lieu de n'en laisser aucun.
+- Lecteur : mettre en solo le mix complet coupé par le réglage le fait entendre. Avant, le lecteur
+  restait muet.
 
 ## [1.5.2] - 2026-12-18
 

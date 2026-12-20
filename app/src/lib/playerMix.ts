@@ -20,7 +20,7 @@ function mutesFullMix(kinds: TrackKind[], state: ClipMix, setting: boolean): boo
 
 export function heardMix(kinds: TrackKind[], state: ClipMix, setting: boolean): TrackMix[] {
   const muted = mutesFullMix(kinds, state, setting);
-  return state.tracks.map((track, index) => (muted && kinds[index] === "mix" ? { ...track, mute: true } : track));
+  return state.tracks.map((track, index) => (muted && kinds[index] === "mix" && !track.solo ? { ...track, mute: true } : track));
 }
 
 export function changeTrack(kinds: TrackKind[], state: ClipMix, setting: boolean, index: number, next: TrackMix): ClipMix {
