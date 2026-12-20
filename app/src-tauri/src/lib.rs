@@ -2,6 +2,7 @@ mod commands;
 mod media;
 mod shell;
 mod shortcuts;
+mod theme_icon;
 mod tray;
 mod updates;
 mod window;
@@ -9,6 +10,8 @@ mod window;
 use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
+use palaclips_engine::events::EngineState;
+use palaclips_engine::taskbar;
 use tauri::{Manager, RunEvent};
 use tauri_plugin_global_shortcut::ShortcutState;
 
@@ -16,6 +19,20 @@ use crate::shell::TauriShell;
 use crate::window::open_main_window;
 
 pub const AUTOSTART_ARG: &str = "--autostart";
+
+fn follow_taskbar_theme(app: &tauri::AppHandle) {
+    let handle = app.clone();
+    let followed = taskbar::on_theme_change(move || {
+        let recording = handle
+            .try_state::<Arc<AppCore>>()
+            .is_some_and(|core| core.state() == EngineState::Recording);
+        tray::refresh_icon(&handle, recording);
+        window::refresh_icon(&handle);
+    });
+    if let Err(error) = followed {
+        tracing::warn!(%error, "thème de la barre des tâches non suivi");
+    }
+}
 
 #[expect(clippy::too_many_lines)]
 pub fn run() {
@@ -146,6 +163,7 @@ pub fn run() {
             }
             core.start_library();
             tray::build(app.handle(), language)?;
+            follow_taskbar_theme(app.handle());
             if !std::env::args().any(|arg| arg == AUTOSTART_ARG) {
                 open_main_window(app.handle())?;
             }

@@ -8,6 +8,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ### Ajouté
 - Raccourcis : F1 à F11 s'utilisent aussi seules, sans Ctrl, Alt ni Maj. Réglages → Raccourcis
   avertit que la touche n'arrive alors plus au jeu (APP-05).
+- Logo : triangle plus grand et liseré, lisible aussi à 16 pixels. Quand la barre des tâches est
+  claire, l'icône de la zone de notification et celle de la fenêtre passent en version claire.
 
 ### Corrigé
 - Galerie : quand le dossier des clips disparaît (disque débranché), une alerte le dit en quelques

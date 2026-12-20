@@ -7,6 +7,7 @@ use tauri::Manager;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
+use crate::theme_icon;
 use crate::window::open_main_window;
 
 const TRAY: &str = "main";
@@ -39,13 +40,13 @@ pub fn refresh_menu(app: &tauri::AppHandle, language: Language, state: TrayState
 }
 
 pub fn refresh_icon(app: &tauri::AppHandle, recording: bool) {
-    let (Some(tray), Some(icon)) = (app.tray_by_id(TRAY), app.default_window_icon()) else {
+    let Some(tray) = app.tray_by_id(TRAY) else {
         return;
     };
     let icon = if recording {
-        recording_icon(icon)
+        recording_icon(&theme_icon::tray())
     } else {
-        icon.clone()
+        theme_icon::tray()
     };
     if let Err(error) = tray.set_icon(Some(icon)) {
         tracing::warn!(%error, "icône de la zone de notification non changée");
@@ -78,7 +79,8 @@ fn show_window(app: &tauri::AppHandle) {
 
 pub fn build(app: &tauri::AppHandle, language: Language) -> tauri::Result<()> {
     let menu = menu(app, language, TrayState::default())?;
-    let mut tray = TrayIconBuilder::with_id(TRAY)
+    let tray = TrayIconBuilder::with_id(TRAY)
+        .icon(theme_icon::tray())
         .tooltip("PalaClips")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -97,9 +99,6 @@ pub fn build(app: &tauri::AppHandle, language: Language) -> tauri::Result<()> {
                 show_window(tray.app_handle());
             }
         });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
     tray.build(app)?;
     Ok(())
 }
