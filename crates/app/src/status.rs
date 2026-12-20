@@ -12,9 +12,7 @@ use palaclips_app_core::system::StorageStatus;
 use palaclips_app_core::view::alerts::{focus_after_dismissal, sentence};
 use palaclips_app_core::view::format::decibel_label;
 use palaclips_app_core::view::gallery::Calendar;
-use palaclips_app_core::view::status::{
-    QualitySummary, empty_hint, empty_hint_words, recording_config,
-};
+use palaclips_app_core::view::status::{QualitySummary, recording_config};
 use palaclips_app_core::view::time::Zone;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::{ReplayEstimate, estimate_replay};
@@ -26,6 +24,7 @@ use crate::ui::{AlertRow, ClipCard, HintWord, Level, MainWindow, Motion, Status,
 use crate::window;
 use crate::worker::Worker;
 
+mod messages;
 mod scene;
 mod state;
 
@@ -46,6 +45,7 @@ struct Models {
     peaks: Rows<SharedString>,
     spoken_peaks: Rows<SharedString>,
     clips: Rows<ClipCard>,
+    empty_words: Rows<HintWord>,
 }
 
 #[derive(Default)]
@@ -272,26 +272,6 @@ impl StatusPage {
         self.follow_countdown(status.clip_ends_at_ms.is_some());
     }
 
-    fn show_messages(&self, shown: &Status<'_>, state: &State, language: Language) {
-        let hotkeys = self.core.hotkeys();
-        let keys = hotkeys.save_replay.as_deref();
-        let words = empty_hint_words(language, keys).into_iter().map(Into::into);
-        shown.set_empty_hint(empty_hint(language, keys).into());
-        shown.set_empty_words(words.collect::<Vec<HintWord>>().as_slice().into());
-        shown.set_save_keys(hotkeys.save_replay.unwrap_or_default().into());
-        shown.set_record_keys(hotkeys.toggle_recording.unwrap_or_default().into());
-        let render = |message: &Option<Localized>| -> SharedString {
-            message
-                .as_ref()
-                .map(|message| sentence(&i18n::render(language, message)))
-                .unwrap_or_default()
-                .into()
-        };
-        shown.set_action_error(render(&state.action_error));
-        shown.set_notice(render(&state.notice));
-        shown.set_clips_error(render(&state.clips_error));
-    }
-
     fn follow_countdown(self: &Rc<Self>, counting: bool) {
         let timer = &self.timers.countdown;
         if !counting {
@@ -444,6 +424,7 @@ impl StatusPage {
         status.set_peaks(self.models.peaks.model());
         status.set_spoken_peaks(self.models.spoken_peaks.model());
         status.set_clips(self.models.clips.model());
+        status.set_empty_words(self.models.empty_words.model());
     }
 
     fn connect_actions(self: &Rc<Self>) {
