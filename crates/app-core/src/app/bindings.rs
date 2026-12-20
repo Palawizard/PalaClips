@@ -1,46 +1,13 @@
-use palaclips_engine::events::{EngineState, Localized, Severity};
-
-use serde::Serialize;
+use palaclips_engine::events::{Localized, Severity};
 
 use super::AppCore;
+use crate::actions;
 use crate::hotkeys::{self, HotkeyAction, Hotkeys, Shortcut};
-use crate::i18n;
 use crate::status::{alert, hotkey_unavailable};
 
-const ACTION_FAILED: &str = "action_failed";
 const HOTKEYS_INVALID: &str = "hotkeys_invalid";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Order {
-    SaveReplay,
-    StartRecording,
-    StopRecording,
-    Arm,
-    Disarm,
-}
-
-fn order(action: HotkeyAction, state: EngineState) -> Order {
-    match (action, state) {
-        (HotkeyAction::SaveReplay, _) => Order::SaveReplay,
-        (HotkeyAction::ToggleRecording, EngineState::Recording) => Order::StopRecording,
-        (HotkeyAction::ToggleRecording, _) => Order::StartRecording,
-        (HotkeyAction::ToggleReplay, EngineState::Idle) => Order::Arm,
-        (HotkeyAction::ToggleReplay, _) => Order::Disarm,
-    }
-}
-
 impl AppCore {
-    pub fn run(&self, action: HotkeyAction) -> palaclips_engine::Result<()> {
-        let engine = self.engine()?;
-        match order(action, self.state()) {
-            Order::SaveReplay => engine.save_replay(),
-            Order::StartRecording => engine.start_recording(),
-            Order::StopRecording => engine.stop_recording(),
-            Order::Arm => engine.arm(),
-            Order::Disarm => engine.disarm(),
-        }
-    }
-
     fn usable_hotkeys(&self) -> Vec<(HotkeyAction, Shortcut)> {
         hotkeys::validate(&self.hotkeys())
             .inspect_err(|error| {
@@ -93,20 +60,7 @@ impl AppCore {
         let Some(action) = self.action_of(shortcut) else {
             return;
         };
-        self.report(action.text(), self.run(action));
-    }
-
-    pub(crate) fn report(&self, action: impl Serialize, done: palaclips_engine::Result<()>) {
-        let Err(error) = done else {
-            self.clear_alert(ACTION_FAILED);
-            return;
-        };
-        tracing::warn!(%error, "action demandée hors de la fenêtre impossible");
-        let text = Localized::new(ACTION_FAILED)
-            .with("action", action)
-            .with("reason", error.localized());
-        self.toast("toast.actionFailed", &i18n::render(self.language(), &text));
-        self.publish(alert(Severity::Warning, text));
+        self.run_from_outside(actions::of_hotkey(action, self.state()), action.text());
     }
 
     pub(super) fn register_hotkeys(
@@ -182,7 +136,6 @@ mod tests {
     use crate::AppEvent;
     use crate::app::AppPaths;
     use crate::testing::{FakeShell, Scratch, TestApp};
-    use crate::tray::TrayAction;
 
     fn hotkeys(save_replay: &str) -> Hotkeys {
         Hotkeys {
@@ -227,31 +180,6 @@ mod tests {
             app.core.hotkeys_kept_from_games(),
             [HotkeyAction::SaveReplay]
         );
-    }
-
-    #[test]
-    fn an_action_that_fails_from_a_shortcut_or_the_menu_is_announced() {
-        let app = TestApp::new("action-failed");
-        app.core.resume_hotkeys();
-        app.core
-            .run_hotkey(&hotkeys::parse("Alt+F10").expect("keys"));
-        app.core.run_tray(TrayAction::Arm);
-        let toasts = app.shell.toasts();
-        assert_eq!(toasts.len(), 2);
-        assert_eq!(
-            toasts[0],
-            (
-                "Action impossible".to_owned(),
-                "« Sauvegarder le replay » n'a pas marché : le moteur PalaClips est arrêté."
-                    .to_owned()
-            )
-        );
-        assert!(toasts[1].1.contains("Armer le replay"));
-        let alerts = app.core.status().expect("status").alerts;
-        assert_eq!(alerts.len(), 1);
-        assert_eq!(alerts[0].text.code, "action_failed");
-        app.core.report("again", Ok(()));
-        assert!(app.core.status().expect("status").alerts.is_empty());
     }
 
     #[test]
@@ -309,30 +237,6 @@ mod tests {
         assert_eq!(app.core.action_of(&other[0].1), None);
         app.core.suspend_hotkeys();
         assert_eq!(app.core.action_of(&bindings[0].1), None);
-    }
-
-    #[test]
-    fn a_shortcut_starts_or_stops_depending_on_what_runs() {
-        use EngineState::{Idle, Recording, ReplayArmed};
-        for (action, state, expected) in [
-            (HotkeyAction::SaveReplay, Idle, Order::SaveReplay),
-            (HotkeyAction::SaveReplay, Recording, Order::SaveReplay),
-            (HotkeyAction::ToggleRecording, Idle, Order::StartRecording),
-            (
-                HotkeyAction::ToggleRecording,
-                ReplayArmed,
-                Order::StartRecording,
-            ),
-            (
-                HotkeyAction::ToggleRecording,
-                Recording,
-                Order::StopRecording,
-            ),
-            (HotkeyAction::ToggleReplay, Idle, Order::Arm),
-            (HotkeyAction::ToggleReplay, ReplayArmed, Order::Disarm),
-        ] {
-            assert_eq!(order(action, state), expected, "{action:?} {state:?}");
-        }
     }
 
     #[test]

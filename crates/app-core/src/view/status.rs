@@ -4,8 +4,9 @@ use palaclips_engine::engine::ReplayEstimate;
 use palaclips_engine::events::{EngineEvent, EngineState, SourceMode, TrackState};
 use palaclips_engine::library::ClipSummary;
 
+use crate::actions::Action;
 use crate::i18n::{Language, phrase, render, text};
-use crate::status::AppStatus;
+use crate::status::{AppStatus, REPLAY_FAILURES};
 use crate::view::format::{bytes, clock, time_of_day};
 use crate::view::gallery::Calendar;
 
@@ -34,32 +35,6 @@ impl ReplayPhase {
 
     pub fn busy(self) -> bool {
         matches!(self, Self::Arming | Self::Disarming)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
-    Arm,
-    Disarm,
-    Save,
-    FinishClip,
-    StartRecording,
-    StopRecording,
-}
-
-pub fn replay_toggle(state: EngineState) -> Action {
-    if state == EngineState::Idle {
-        Action::Arm
-    } else {
-        Action::Disarm
-    }
-}
-
-pub fn recording_toggle(state: EngineState) -> Action {
-    if state == EngineState::Recording {
-        Action::StopRecording
-    } else {
-        Action::StartRecording
     }
 }
 
@@ -105,7 +80,7 @@ impl PendingActions {
         let failed = status
             .alerts
             .iter()
-            .any(|alert| matches!(alert.text.code, "replay_arm_failed" | "replay_stopped"));
+            .any(|alert| REPLAY_FAILURES.contains(&alert.text.code));
         if failed {
             ReplayPhase::Error
         } else {
@@ -119,10 +94,7 @@ impl PendingActions {
 }
 
 pub fn recording_config(config: &EngineConfig) -> Option<EngineConfig> {
-    config.records_separately().then(|| EngineConfig {
-        video: config.record_video(),
-        ..config.clone()
-    })
+    config.records_separately().then(|| config.for_recording())
 }
 
 pub fn quality_summary(
@@ -268,26 +240,6 @@ mod tests {
         pending.apply(&armed);
         assert_eq!(pending.phase(&status), ReplayPhase::Armed);
         assert!(!pending.recording_locked());
-    }
-
-    #[test]
-    fn a_button_does_the_opposite_of_what_runs() {
-        for (state, replay, recording) in [
-            (EngineState::Idle, Action::Arm, Action::StartRecording),
-            (
-                EngineState::ReplayArmed,
-                Action::Disarm,
-                Action::StartRecording,
-            ),
-            (
-                EngineState::Recording,
-                Action::Disarm,
-                Action::StopRecording,
-            ),
-        ] {
-            assert_eq!(replay_toggle(state), replay);
-            assert_eq!(recording_toggle(state), recording);
-        }
     }
 
     #[test]

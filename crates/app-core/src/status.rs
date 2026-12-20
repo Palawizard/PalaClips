@@ -6,6 +6,8 @@ use serde::Serialize;
 
 use crate::i18n::{self, Language};
 
+pub const REPLAY_FAILURES: [&str; 2] = ["replay_arm_failed", "replay_stopped"];
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ActiveAlert {
     pub severity: Severity,
@@ -66,10 +68,8 @@ impl AppStatus {
                     self.recording_bytes = 0;
                 }
                 if *state != EngineState::Idle {
-                    self.alerts.retain(|alert| {
-                        alert.text.code != "replay_arm_failed"
-                            && alert.text.code != "replay_stopped"
-                    });
+                    self.alerts
+                        .retain(|alert| !REPLAY_FAILURES.contains(&alert.text.code));
                 }
                 if *state == EngineState::Idle {
                     self.clear_capture_alerts();
@@ -168,7 +168,7 @@ impl AppStatus {
     }
 }
 
-fn unix_millis() -> u64 {
+pub fn unix_millis() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64)

@@ -1,9 +1,11 @@
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
+use palaclips_app_core::actions::{Action, recording_toggle, replay_toggle};
 use palaclips_app_core::i18n::{self, Language};
+use palaclips_app_core::status::unix_millis;
 use palaclips_app_core::system::StorageStatus;
 use palaclips_app_core::view::alerts::{fixed_in, focus_after_dismissal};
 use palaclips_app_core::view::destination::{Destination, View};
@@ -11,9 +13,7 @@ use palaclips_app_core::view::format::decibel_label;
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveStep};
 use palaclips_app_core::view::quality_tabs::QualityTab;
-use palaclips_app_core::view::status::{
-    Action, quality_summary, recording_config, recording_toggle, replay_toggle,
-};
+use palaclips_app_core::view::status::{quality_summary, recording_config};
 use palaclips_app_core::view::time::Zone;
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::EngineConfig;
@@ -219,7 +219,7 @@ impl Page {
         let calendar = Calendar {
             language,
             zone: Zone::system(),
-            now_ms: now_ms(),
+            now_ms: unix_millis(),
         };
         let quality = |estimate: &Option<ReplayEstimate>, video| {
             estimate
@@ -354,14 +354,7 @@ impl Page {
     }
 
     fn run(self: &Rc<Self>, action: Action) {
-        let done = self.core.engine().and_then(|engine| match action {
-            Action::Arm => engine.arm(),
-            Action::Disarm => engine.disarm(),
-            Action::Save => engine.save_replay(),
-            Action::FinishClip => engine.finish_clip(),
-            Action::StartRecording => engine.start_recording(),
-            Action::StopRecording => engine.stop_recording(),
-        });
+        let done = self.core.run(action);
         {
             let mut state = self.state.borrow_mut();
             match &done {
@@ -632,12 +625,6 @@ fn read_storage(core: &AppCore) -> Option<StorageStatus> {
     core.storage_status()
         .inspect_err(|error| tracing::warn!(code = error.code, "espace disque illisible"))
         .ok()
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
 
 #[cfg(test)]

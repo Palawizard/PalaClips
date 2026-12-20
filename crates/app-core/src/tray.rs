@@ -1,5 +1,5 @@
 use crate::AppCore;
-use crate::hotkeys::HotkeyAction;
+use crate::actions::{Action, recording_toggle};
 use crate::i18n::{self, Language};
 use crate::shell::TrayState;
 
@@ -72,16 +72,16 @@ pub enum WindowRequest {
 
 impl AppCore {
     pub fn run_tray(&self, action: TrayAction) -> Option<WindowRequest> {
-        let done = match action {
+        let wanted = match action {
             TrayAction::Open => return Some(WindowRequest::Open),
             TrayAction::Quit => return Some(WindowRequest::Quit),
-            TrayAction::Save => self.run(HotkeyAction::SaveReplay),
-            TrayAction::Record => self.run(HotkeyAction::ToggleRecording),
-            TrayAction::Finish => self.engine().and_then(|engine| engine.finish_clip()),
-            TrayAction::Arm => self.engine().and_then(|engine| engine.arm()),
-            TrayAction::Disarm => self.engine().and_then(|engine| engine.disarm()),
+            TrayAction::Save => Action::Save,
+            TrayAction::Record => recording_toggle(self.state()),
+            TrayAction::Finish => Action::FinishClip,
+            TrayAction::Arm => Action::Arm,
+            TrayAction::Disarm => Action::Disarm,
         };
-        self.report(action.label(self.language(), self.tray_state()), done);
+        self.run_from_outside(wanted, action.label(self.language(), self.tray_state()));
         None
     }
 }

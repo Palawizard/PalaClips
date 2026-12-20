@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use palaclips_app_core::actions::Action;
 use palaclips_app_core::checks::{diagnostic_failed, diagnostic_file_name};
 use palaclips_app_core::clips::ClipMix;
 use palaclips_app_core::export::ExportInput;
@@ -145,22 +146,22 @@ pub fn set_language(core: Core<'_>, language: LanguageSetting) -> Result<Languag
 
 #[tauri::command]
 pub fn replay_arm(core: Core<'_>) -> Result<(), Localized> {
-    Ok(core.engine()?.arm()?)
+    Ok(core.run(Action::Arm)?)
 }
 
 #[tauri::command]
 pub fn replay_disarm(core: Core<'_>) -> Result<(), Localized> {
-    Ok(core.engine()?.disarm()?)
+    Ok(core.run(Action::Disarm)?)
 }
 
 #[tauri::command]
 pub fn replay_save(core: Core<'_>) -> Result<(), Localized> {
-    Ok(core.engine()?.save_replay()?)
+    Ok(core.run(Action::Save)?)
 }
 
 #[tauri::command]
 pub fn replay_finish_clip(core: Core<'_>) -> Result<(), Localized> {
-    Ok(core.engine()?.finish_clip()?)
+    Ok(core.run(Action::FinishClip)?)
 }
 
 #[tauri::command]
@@ -261,12 +262,12 @@ pub fn compress_reveal(core: Core<'_>, id: u32) -> Result<(), Localized> {
 
 #[tauri::command]
 pub fn record_start(core: Core<'_>) -> Result<(), Localized> {
-    Ok(core.engine()?.start_recording()?)
+    Ok(core.run(Action::StartRecording)?)
 }
 
 #[tauri::command]
 pub fn record_stop(core: Core<'_>) -> Result<(), Localized> {
-    Ok(core.engine()?.stop_recording()?)
+    Ok(core.run(Action::StopRecording)?)
 }
 
 #[tauri::command]

@@ -92,11 +92,7 @@ impl AppCore {
             try_video_output(&config, &self.encoders()?)?;
         }
         if config.records_separately() && current.record_video() != config.record_video() {
-            let recording = EngineConfig {
-                video: config.record_video(),
-                ..config.clone()
-            };
-            try_video_output(&recording, &self.encoders()?)?;
+            try_video_output(&config.for_recording(), &self.encoders()?)?;
         }
         self.apply(config)?;
         Ok(self.config())
@@ -168,8 +164,8 @@ impl AppCore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::actions::Action;
     use crate::app::AppPaths;
-    use crate::hotkeys::HotkeyAction;
     use crate::shell::Shell;
     use crate::testing::{FakeShell, Scratch, TestApp, wait_until, write_clip};
 
@@ -437,6 +433,6 @@ mod tests {
     fn a_stopped_engine_is_reported_instead_of_ignored() {
         let app = TestApp::new("stopped-engine");
         assert!(matches!(app.core.engine(), Err(EngineError::Stopped)));
-        assert!(app.core.run(HotkeyAction::ToggleRecording).is_err());
+        assert!(app.core.run(Action::StartRecording).is_err());
     }
 }
