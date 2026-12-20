@@ -1,3 +1,4 @@
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 
@@ -18,7 +19,9 @@ impl Worker {
             .name("palaclips-window".into())
             .spawn(move || {
                 for job in jobs {
-                    job(&core);
+                    if catch_unwind(AssertUnwindSafe(|| job(&core))).is_err() {
+                        tracing::error!("un travail de la fenêtre a échoué");
+                    }
                 }
             })?;
         Ok(Self(sender))

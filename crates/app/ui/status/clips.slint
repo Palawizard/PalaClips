@@ -112,7 +112,11 @@ export component RecentClips inherits Rectangle {
         padding-bottom: 24px;
         spacing: 12px;
         Title { text: Texts.t("clips.title"); }
-        if Status.clips-loaded && Status.clips.length == 0: Rectangle {
+        if Status.clips-error != "": Prose {
+            text: Status.clips-error;
+            color: Theme.warn;
+        }
+        if Status.clips-error == "" && Status.clips-loaded && Status.clips.length == 0: Rectangle {
             border-width: 1px;
             border-color: Theme.line-strong;
             border-radius: 6px;

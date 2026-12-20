@@ -9,6 +9,7 @@ mod page;
 mod rows;
 mod shell;
 mod shortcuts;
+mod state;
 mod status;
 mod tray;
 mod ui;

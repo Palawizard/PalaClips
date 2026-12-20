@@ -47,6 +47,22 @@ pub enum Action {
     StopRecording,
 }
 
+pub fn replay_toggle(state: EngineState) -> Action {
+    if state == EngineState::Idle {
+        Action::Arm
+    } else {
+        Action::Disarm
+    }
+}
+
+pub fn recording_toggle(state: EngineState) -> Action {
+    if state == EngineState::Recording {
+        Action::StopRecording
+    } else {
+        Action::StartRecording
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PendingActions {
     replay: Option<ReplayPhase>,
@@ -252,6 +268,26 @@ mod tests {
         pending.apply(&armed);
         assert_eq!(pending.phase(&status), ReplayPhase::Armed);
         assert!(!pending.recording_locked());
+    }
+
+    #[test]
+    fn a_button_does_the_opposite_of_what_runs() {
+        for (state, replay, recording) in [
+            (EngineState::Idle, Action::Arm, Action::StartRecording),
+            (
+                EngineState::ReplayArmed,
+                Action::Disarm,
+                Action::StartRecording,
+            ),
+            (
+                EngineState::Recording,
+                Action::Disarm,
+                Action::StopRecording,
+            ),
+        ] {
+            assert_eq!(replay_toggle(state), replay);
+            assert_eq!(recording_toggle(state), recording);
+        }
     }
 
     #[test]

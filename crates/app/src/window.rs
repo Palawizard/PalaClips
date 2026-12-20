@@ -56,11 +56,12 @@ pub fn open(core: &Arc<AppCore>) -> Result<(), PlatformError> {
     }
     let page = Page::new(core)?;
     let ui = page.ui();
-    Palette::get(ui).set_color_scheme(match core.theme() {
-        Theme::System => ColorScheme::Unknown,
-        Theme::Dark => ColorScheme::Dark,
-        Theme::Light => ColorScheme::Light,
-    });
+    // Setting the property at all would cut its link with the theme of Windows.
+    match core.theme() {
+        Theme::System => {}
+        Theme::Dark => Palette::get(ui).set_color_scheme(ColorScheme::Dark),
+        Theme::Light => Palette::get(ui).set_color_scheme(ColorScheme::Light),
+    }
     Shell::get(ui).set_window_icon(icons::window());
     watch(&page);
     WINDOW.set(Some(page.clone()));
@@ -141,6 +142,7 @@ fn watch(page: &Rc<Page>) {
             _ => return EventResult::Propagate,
         };
         if let Some(page) = watched.upgrade() {
+            page.set_focused(rate == LevelRate::Focused);
             set_rate(page.core(), rate);
         }
         EventResult::Propagate

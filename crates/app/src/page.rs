@@ -5,27 +5,25 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use palaclips_app_core::i18n::{self, Language};
 use palaclips_app_core::system::StorageStatus;
-use palaclips_app_core::view::alerts::{Dismissed, fixed_in, focus_after_dismissal};
-use palaclips_app_core::view::destination::{Destination, Navigation, View};
+use palaclips_app_core::view::alerts::{fixed_in, focus_after_dismissal};
+use palaclips_app_core::view::destination::{Destination, View};
 use palaclips_app_core::view::format::decibel_label;
 use palaclips_app_core::view::gallery::Calendar;
-use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveGuard, LeaveStep};
-use palaclips_app_core::view::levels::Meters;
-use palaclips_app_core::view::library::PendingRefresh;
-use palaclips_app_core::view::performance::Measures;
+use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveStep};
 use palaclips_app_core::view::quality_tabs::QualityTab;
-use palaclips_app_core::view::status::{Action, PendingActions, quality_summary, recording_config};
+use palaclips_app_core::view::status::{
+    Action, quality_summary, recording_config, recording_toggle, replay_toggle,
+};
 use palaclips_app_core::view::time::Zone;
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::{ReplayEstimate, estimate_replay};
-use palaclips_engine::events::{EngineEvent, EngineState, Localized};
-use palaclips_engine::library::ClipSummary;
-use slint::{Global, Image, PlatformError, SharedString, Timer, TimerMode};
+use palaclips_engine::events::{EngineEvent, Localized};
+use slint::{Global, PlatformError, SharedString, Timer, TimerMode};
 
-use crate::icons::Pixels;
 use crate::rows::Rows;
-use crate::status::{self, Picture, Scene};
+use crate::state::{LeaveAction, ReadClips, State, Thumbnail};
+use crate::status::{self, Scene};
 use crate::ui::{AlertRow, ClipCard, Level, MainWindow, Shell, Status, Texts, TrackRow};
 use crate::worker::Worker;
 use crate::{motion, window};
@@ -35,40 +33,6 @@ const METER_FRAME: Duration = Duration::from_millis(33);
 const COUNTDOWN_TICK: Duration = Duration::from_millis(250);
 const NOTICE: Duration = Duration::from_secs(6);
 const SPOKEN_PEAKS: Duration = Duration::from_secs(2);
-
-#[derive(Debug)]
-enum LeaveAction {
-    Open(Destination),
-    Close,
-}
-
-#[derive(Default)]
-struct Estimates {
-    asked_for: Option<EngineConfig>,
-    replay: Option<ReplayEstimate>,
-    recording: Option<ReplayEstimate>,
-}
-
-#[derive(Default)]
-struct State {
-    navigation: Navigation,
-    guard: LeaveGuard<LeaveAction>,
-    pending: PendingActions,
-    dismissed: Dismissed,
-    meters: Meters,
-    animated: bool,
-    spoken_at: Option<Instant>,
-    measures: Option<Measures>,
-    clips: Option<Vec<Picture>>,
-    fresh: Option<String>,
-    saved: i32,
-    storage: Option<StorageStatus>,
-    estimates: Estimates,
-    library: PendingRefresh,
-    performance_open: bool,
-    action_error: Option<Localized>,
-    notice: Option<Localized>,
-}
 
 #[derive(Default)]
 struct Models {
@@ -160,35 +124,16 @@ impl Page {
     }
 
     fn receive_engine(self: &Rc<Self>, event: &EngineEvent) {
-        let mut state = self.state.borrow_mut();
-        state.pending.apply(event);
-        match event {
-            EngineEvent::AudioLevels { levels } => {
-                state.meters.push(levels, Instant::now());
-                drop(state);
-                self.start_meters();
-                return;
-            }
-            EngineEvent::PerformanceStats { .. } => state.measures = Measures::read(event),
-            EngineEvent::ClipSaved { path, .. } => {
-                state.fresh = Some(path.clone());
-                state.saved += 1;
-                drop(state);
-                self.load_library();
-            }
-            EngineEvent::StateChanged {
-                state: EngineState::Idle,
-            } => state.meters.clear(),
-            EngineEvent::CaptureStarted { .. } | EngineEvent::SourceChanged { .. } => {
-                state.estimates.asked_for = None;
-            }
-            EngineEvent::Alert { text, .. } if text.code == "recording_recovered" => {
-                drop(state);
-                self.load_library();
-            }
-            _ => {}
+        let reaction = self.state.borrow_mut().receive(event, Instant::now());
+        if reaction.clips {
+            self.load_library();
         }
-        self.refresh();
+        if reaction.page {
+            self.refresh();
+        }
+        if reaction.meters {
+            self.move_meters();
+        }
     }
 
     fn load_changed_library(self: &Rc<Self>) {
@@ -199,45 +144,21 @@ impl Page {
     }
 
     fn load_library(&self) {
-        let known: Vec<(String, u64)> = self
-            .state
-            .borrow()
-            .clips
-            .iter()
-            .flatten()
-            .filter(|picture| picture.image.size().width > 0)
-            .map(|Picture { clip, .. }| (clip.path.clone(), clip.modified_ms))
-            .collect();
+        let shown = self.state.borrow().shown_thumbnails();
         self.worker.run(
-            move |core| (read_clips(core, &known), read_storage(core)),
+            move |core| (read_clips(core, &shown), read_storage(core)),
             |(clips, storage)| window::with_page(|page| page.library_loaded(clips, storage)),
         );
     }
 
-    fn library_loaded(
-        self: &Rc<Self>,
-        clips: Vec<(ClipSummary, Option<Pixels>)>,
-        storage: Option<StorageStatus>,
-    ) {
-        {
+    fn library_loaded(self: &Rc<Self>, clips: ReadClips, storage: Option<StorageStatus>) {
+        let complete = {
             let mut state = self.state.borrow_mut();
-            let mut shown = state.clips.take().unwrap_or_default();
-            let pictures = clips
-                .into_iter()
-                .map(|(clip, pixels)| {
-                    let image = match pixels {
-                        Some(pixels) => Image::from_rgba8(pixels),
-                        None => shown
-                            .iter_mut()
-                            .find(|picture| same_file(&picture.clip, &clip))
-                            .map(|picture| std::mem::take(&mut picture.image))
-                            .unwrap_or_default(),
-                    };
-                    Picture { clip, image }
-                })
-                .collect();
-            state.clips = Some(pictures);
             state.storage = storage;
+            state.clips_read(clips)
+        };
+        if !complete {
+            self.load_library();
         }
         self.refresh();
     }
@@ -254,8 +175,8 @@ impl Page {
             move |_| {
                 let recording = recording_config(&config);
                 (
-                    estimate_replay(&config).ok(),
-                    recording.and_then(|config| estimate_replay(&config).ok()),
+                    read_estimate(&config),
+                    recording.as_ref().and_then(read_estimate),
                 )
             },
             |(replay, recording)| {
@@ -272,14 +193,16 @@ impl Page {
     }
 
     fn refresh(self: &Rc<Self>) {
+        let language = self.core.language();
         let status = match self.core.status() {
             Ok(status) => status,
             Err(error) => {
                 tracing::warn!(code = error.code, "état du moteur illisible");
+                let message = i18n::render(language, &error);
+                Status::get(&self.ui).set_action_error(message.into());
                 return;
             }
         };
-        let language = self.core.language();
         let config = self.core.config();
         self.estimate(&config);
         Texts::get(&self.ui).set_language(language_index(language));
@@ -351,6 +274,7 @@ impl Page {
         };
         shown.set_action_error(render(&state.action_error));
         shown.set_notice(render(&state.notice));
+        shown.set_clips_error(render(&state.clips_error));
     }
 
     fn follow_countdown(self: &Rc<Self>, counting: bool) {
@@ -365,28 +289,43 @@ impl Page {
         }
     }
 
-    fn start_meters(self: &Rc<Self>) {
+    pub fn set_focused(self: &Rc<Self>, focused: bool) {
+        self.state.borrow_mut().in_background = !focused;
+        if focused {
+            self.move_meters();
+        }
+    }
+
+    fn move_meters(self: &Rc<Self>) {
         let mut state = self.state.borrow_mut();
-        if self.timers.meters.running() || state.navigation.view() != View::Status {
+        if state.navigation.view() != View::Status {
             return;
         }
-        state.animated = motion::allowed();
-        let page = Rc::downgrade(self);
-        self.timers
-            .meters
-            .start(TimerMode::Repeated, METER_FRAME, move || {
-                with(&page, Self::step_meters);
-            });
+        if state.in_background {
+            drop(state);
+            self.step_meters();
+        } else if !self.timers.meters.running() {
+            state.animated = motion::allowed();
+            let page = Rc::downgrade(self);
+            self.timers
+                .meters
+                .start(TimerMode::Repeated, METER_FRAME, move || {
+                    with(&page, Self::step_meters);
+                });
+        }
     }
 
     fn step_meters(self: &Rc<Self>) {
         let language = self.core.language();
         let mut state = self.state.borrow_mut();
-        let animated = state.animated;
-        let moving = state.meters.draw(Instant::now(), animated);
-        if !moving || state.navigation.view() != View::Status {
-            self.timers.meters.stop();
+        let animated = state.animated && !state.in_background;
+        let moving =
+            state.meters.draw(Instant::now(), animated) && state.navigation.view() == View::Status;
+        if !moving {
             state.spoken_at = None;
+        }
+        if !moving || state.in_background {
+            self.timers.meters.stop();
         }
         self.draw_levels(&mut state, language);
     }
@@ -434,24 +373,14 @@ impl Page {
         self.refresh();
     }
 
-    fn toggle_recording(self: &Rc<Self>) {
-        self.run(if self.core.state() == EngineState::Recording {
-            Action::StopRecording
-        } else {
-            Action::StartRecording
-        });
-    }
-
-    fn toggle_replay(self: &Rc<Self>) {
-        self.run(if self.core.state() == EngineState::Idle {
-            Action::Arm
-        } else {
-            Action::Disarm
-        });
-    }
-
     fn dismiss(self: &Rc<Self>, code: &str) -> Option<usize> {
-        let alerts = self.core.status().ok()?.alerts;
+        let alerts = match self.core.status() {
+            Ok(status) => status.alerts,
+            Err(_) => {
+                self.refresh();
+                return None;
+            }
+        };
         let mut state = self.state.borrow_mut();
         let visible = state.dismissed.visible(&alerts);
         let index = visible.iter().position(|alert| alert.text.code == code)?;
@@ -478,16 +407,22 @@ impl Page {
 
     fn follow(self: &Rc<Self>, action: LeaveAction) {
         match action {
-            LeaveAction::Close => crate::app::on_main_thread(window::close),
+            LeaveAction::Close => {
+                crate::app::on_main_thread(window::close);
+            }
             LeaveAction::Open(destination) => {
                 let mut state = self.state.borrow_mut();
                 state.navigation.open(&destination);
                 let view = state.navigation.view();
+                if view != View::Status {
+                    state.meters.resize(0);
+                }
                 drop(state);
                 let index = View::ALL.iter().position(|known| *known == view);
                 Shell::get(&self.ui).set_view(index.unwrap_or_default() as i32);
                 self.apply_performance_panel();
                 self.refresh();
+                self.move_meters();
             }
         }
     }
@@ -587,8 +522,10 @@ impl Page {
         let status = Status::get(&self.ui);
         status.on_save(self.handler(|page| page.run(Action::Save)));
         status.on_finish_clip(self.handler(|page| page.run(Action::FinishClip)));
-        status.on_toggle_replay(self.handler(Self::toggle_replay));
-        status.on_toggle_recording(self.handler(Self::toggle_recording));
+        status.on_toggle_replay(self.handler(|page| page.run(replay_toggle(page.core.state()))));
+        status.on_toggle_recording(
+            self.handler(|page| page.run(recording_toggle(page.core.state()))),
+        );
         status.on_toggle_performance(self.handler(Self::toggle_performance));
         status.on_open_replay_quality(
             self.handler(|page| page.open(Destination::quality(QualityTab::Replay))),
@@ -663,25 +600,28 @@ pub fn language_index(language: Language) -> i32 {
     }
 }
 
-fn same_file(a: &ClipSummary, b: &ClipSummary) -> bool {
-    a.path == b.path && a.modified_ms == b.modified_ms
+fn read_clips(core: &AppCore, shown: &[(String, u64)]) -> ReadClips {
+    let clips = core
+        .recent_clips(RECENT_CLIPS)
+        .inspect_err(|error| tracing::warn!(code = error.code, "derniers clips illisibles"))?;
+    let read = clips.into_iter().map(|clip| {
+        let already = shown
+            .iter()
+            .any(|(path, modified_ms)| *path == clip.path && *modified_ms == clip.modified_ms);
+        let thumbnail = if already {
+            Thumbnail::Shown
+        } else {
+            Thumbnail::Read(status::thumbnail(&clip))
+        };
+        (clip, thumbnail)
+    });
+    Ok(read.collect())
 }
 
-fn read_clips(core: &AppCore, known: &[(String, u64)]) -> Vec<(ClipSummary, Option<Pixels>)> {
-    let clips = core.recent_clips(RECENT_CLIPS).unwrap_or_else(|error| {
-        tracing::warn!(code = error.code, "derniers clips illisibles");
-        Vec::new()
-    });
-    clips
-        .into_iter()
-        .map(|clip| {
-            let already = known
-                .iter()
-                .any(|(path, modified_ms)| *path == clip.path && *modified_ms == clip.modified_ms);
-            let pixels = (!already).then(|| status::thumbnail(&clip)).flatten();
-            (clip, pixels)
-        })
-        .collect()
+fn read_estimate(config: &EngineConfig) -> Option<ReplayEstimate> {
+    estimate_replay(config)
+        .inspect_err(|error| tracing::warn!(%error, "qualité de la capture non estimée"))
+        .ok()
 }
 
 fn read_storage(core: &AppCore) -> Option<StorageStatus> {
@@ -695,3 +635,6 @@ fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
+
+#[cfg(test)]
+mod tests;

@@ -337,7 +337,7 @@ pub fn thumbnail(clip: &ClipSummary) -> Option<Pixels> {
     match image {
         Ok(image) => image.to_rgba8(),
         Err(error) => {
-            tracing::debug!(%error, path, "vignette illisible");
+            tracing::warn!(%error, path, "vignette illisible");
             None
         }
     }
@@ -360,3 +360,6 @@ fn color_index(color: TrackColor) -> i32 {
         TrackColor::Application(slot) => FIRST_APPLICATION_COLOR + slot as i32,
     }
 }
+
+#[cfg(test)]
+mod tests;
