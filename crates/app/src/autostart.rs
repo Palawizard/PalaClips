@@ -40,20 +40,12 @@ pub fn set(enabled: bool) -> Result<()> {
 
 impl Registry {
     fn enabled(self) -> Result<bool> {
-        let roots = [self.machine, self.user];
-        let mut registered = false;
-        for root in roots {
-            registered |= read(root, RUN)?.is_some();
-        }
-        if !registered {
-            return Ok(false);
-        }
-        for root in roots {
-            if !approved(read(root, APPROVED)?.as_deref()) {
-                return Ok(false);
+        for root in [self.machine, self.user] {
+            if read(root, RUN)?.is_some() && approved(read(root, APPROVED)?.as_deref()) {
+                return Ok(true);
             }
         }
-        Ok(true)
+        Ok(false)
     }
 
     fn enable(self, exe: &Path) -> Result<()> {
@@ -148,6 +140,7 @@ mod tests {
     use super::*;
 
     const EXE: &str = r"C:\Program Files\PalaClips\palaclips.exe";
+    const REFUSAL: [u8; 12] = [3, 0, 0, 0, 9, 8, 7, 6, 5, 4, 3, 2];
 
     struct Hive(HKEY);
 
@@ -208,8 +201,7 @@ mod tests {
     fn enabling_again_lifts_the_refusal_of_the_task_manager() {
         in_private_hives("autostart-refused", |registry| {
             registry.enable(Path::new(EXE)).expect("enable");
-            let refusal = [3, 0, 0, 0, 9, 8, 7, 6, 5, 4, 3, 2];
-            write(registry.user, APPROVED, REG_BINARY, &refusal).expect("refuse");
+            write(registry.user, APPROVED, REG_BINARY, &REFUSAL).expect("refuse");
             assert_eq!(registry.enabled(), Ok(false));
             registry.enable(Path::new(EXE)).expect("enable");
             assert_eq!(registry.enabled(), Ok(true));
@@ -227,11 +219,23 @@ mod tests {
     }
 
     #[test]
+    fn a_refusal_left_by_an_old_entry_does_not_hide_the_new_one() {
+        in_private_hives("autostart-old-refusal", |registry| {
+            write(registry.machine, RUN, REG_SZ, &[0, 0]).expect("machine entry");
+            write(registry.machine, APPROVED, REG_BINARY, &REFUSAL).expect("refuse");
+            assert_eq!(registry.enabled(), Ok(false));
+            registry.disable().expect("disable");
+            registry.enable(Path::new(EXE)).expect("enable");
+            assert_eq!(registry.enabled(), Ok(true));
+        });
+    }
+
+    #[test]
     fn an_app_is_approved_until_the_task_manager_dates_its_refusal() {
         assert!(approved(None));
         assert!(approved(Some(&APPROVAL)));
         assert!(approved(Some(&[3, 0])));
-        assert!(!approved(Some(&[3, 0, 0, 0, 9, 8, 7, 6, 5, 4, 3, 2])));
+        assert!(!approved(Some(&REFUSAL)));
     }
 
     #[test]
