@@ -37,6 +37,9 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[dev-dependencies]
+palaclips-app-core = { workspace = true, features = ["testing"] }
+
 [build-dependencies]
 slint-build = "=1.19.1"
 

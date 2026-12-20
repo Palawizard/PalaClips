@@ -29,7 +29,7 @@ const MAX_PREVIEWS: usize = 12;
 #[derive(Debug)]
 pub(crate) enum AppPaths {
     Installed,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     Inside(PathBuf),
 }
 
@@ -37,7 +37,7 @@ impl AppPaths {
     fn settings(&self) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => paths::settings_path(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Ok(dir.join("settings.json")),
         }
     }
@@ -45,7 +45,7 @@ impl AppPaths {
     pub(crate) fn library_db(&self) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => paths::library_db(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Ok(dir.join("library.db")),
         }
     }
@@ -53,7 +53,7 @@ impl AppPaths {
     pub(crate) fn thumbnails(&self) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => paths::thumbnail_dir(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Ok(dir.join("thumbnails")),
         }
     }
@@ -61,7 +61,7 @@ impl AppPaths {
     fn clips_root(&self, storage: &StorageSettings) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => storage.clips_root(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Ok(storage
                 .clips_dir
                 .clone()
@@ -72,7 +72,7 @@ impl AppPaths {
     pub(crate) fn recordings(&self) -> Option<Journal> {
         match self {
             Self::Installed => Journal::open_default().ok(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Some(Journal::at(dir.join("recordings.json"))),
         }
     }
@@ -80,7 +80,7 @@ impl AppPaths {
     pub(crate) fn track_cache(&self) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => paths::track_cache_dir(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Ok(dir.join("tracks")),
         }
     }

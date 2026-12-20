@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::AacEncoder;
+use palaclips_engine::events::EngineEvent;
 use palaclips_engine::mux::{Mp4Writer, MuxStream};
 
 use crate::app::AppPaths;
@@ -267,6 +268,11 @@ impl TestApp {
         app
     }
 
+    pub fn receive(&self, event: EngineEvent) {
+        self.core.receive(event);
+    }
+
+    #[cfg(test)]
     pub fn break_library(&self) {
         rusqlite::Connection::open(self.dir.join("library.db"))
             .and_then(|library| library.execute_batch("DROP TABLE clips"))

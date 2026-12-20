@@ -9,6 +9,9 @@ authors.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+testing = []
+
 [dependencies]
 palaclips-engine.workspace = true
 serde.workspace = true
