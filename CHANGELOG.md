@@ -5,6 +5,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+### Corrigé
+- Dossier des clips inaccessible (disque débranché, dossier déplacé) : la galerie garde ses clips,
+  leurs favoris et leurs mixages. Avant, la bibliothèque se vidait.
+
 ## [1.5.2] - 2026-12-18
 
 ### Corrigé
