@@ -193,9 +193,12 @@ fn an_alert_offers_its_page_only_when_one_fixes_it() {
     let status = after(&[
         alert(
             Severity::Warning,
-            Localized::new("hotkey_unavailable").with("shortcut", "Alt+F10"),
+            Localized::new("hotkey_unavailable").with("keys", "Alt+F10"),
         ),
-        alert(Severity::Error, Localized::new("engine_stopped")),
+        alert(
+            Severity::Warning,
+            Localized::new("library_failed").with("detail", "accès refusé"),
+        ),
     ]);
     let config = EngineConfig::default();
     let visible: Vec<&ActiveAlert> = status.alerts.iter().collect();
@@ -204,8 +207,8 @@ fn an_alert_offers_its_page_only_when_one_fixes_it() {
         .iter()
         .map(|row| (row.gravity, row.fix.is_empty()))
         .collect();
-    assert_eq!(shown, [(Gravity::Warning, false), (Gravity::Error, true)]);
-    assert_eq!(rows[1].text, "Le moteur PalaClips est arrêté.");
+    assert_eq!(shown, [(Gravity::Warning, false), (Gravity::Warning, true)]);
+    assert_eq!(rows[1].text, "Bibliothèque des clips : accès refusé.");
     assert!(!rows[0].text.is_empty());
 }
 

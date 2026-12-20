@@ -174,7 +174,8 @@ fn a_pressed_small_button_shrinks_on_its_four_sides() {
     let pressed = screen.after(1000);
     let (width, height) = changed_size(&hovered, &pressed);
     assert!(width > 60 && height == 32, "{width} x {height}");
-    let middle = 184 * WIDTH as usize..185 * WIDTH as usize;
+    let row = position.y as usize * WIDTH as usize;
+    let middle = row..row + WIDTH as usize;
     let sides = changed_size(&hovered[middle.clone()], &pressed[middle]);
     assert_eq!(sides, (width, 1));
 }
