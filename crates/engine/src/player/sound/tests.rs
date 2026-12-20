@@ -174,6 +174,37 @@ fn a_pause_neither_repeats_nor_loses_any_sound() {
 }
 
 #[test]
+fn a_pause_does_not_count_on_the_sound_still_in_the_output() {
+    let (shared, _events) = playing(&[(1.0, numbered())]);
+    let log = Rc::new(RefCell::new(Log::default()));
+    let mut outputs = Tapes(log.clone());
+    let mut booth = Booth::new(&shared, &mut outputs);
+    steps(&mut booth, 1 + 3);
+    log.borrow_mut().stuck = true;
+    steps(&mut booth, 1);
+    let clock = shared.lock().clock;
+    assert!(clock.running && clock.limit > clock.secs);
+    shared.update(|state| state.playing = false);
+    steps(&mut booth, 1);
+    assert_eq!(shared.lock().clock, Clock::stopped(clock.secs));
+}
+
+#[test]
+fn the_sound_starts_with_a_tenth_of_a_second_ahead_or_the_whole_file_read() {
+    let almost = vec![0.2; (RATE as usize / 10 - 1) * CHANNELS];
+    let (shared, _events) = playing(&[(1.0, almost)]);
+    let mut state = shared.lock();
+    let deck = Deck::new(Box::new(Silence::default()), state.generation, 0);
+    assert!(next(&state, &deck).is_none());
+    state.read_all = true;
+    assert!(matches!(next(&state, &deck), Some(Step::Play)));
+    state.read_all = false;
+    let frames = state.voices.buffered() as i64;
+    state.voices.push(0, frames, &[0.2; CHANNELS]);
+    assert!(matches!(next(&state, &deck), Some(Step::Play)));
+}
+
+#[test]
 fn a_seek_during_a_pause_stays_paused_at_the_new_position() {
     let (shared, _events) = playing(&[(1.0, numbered())]);
     let mut outputs = Tapes(Rc::default());

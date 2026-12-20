@@ -45,13 +45,16 @@ impl Deck {
     }
 
     fn clock(&self, heard: Heard) -> Clock {
-        let start = secs_at(self.origin);
         let limit = secs_at(self.origin + self.written);
+        let secs = (secs_at(self.origin) + heard.secs).min(limit);
+        if !self.running {
+            return Clock::stopped(secs);
+        }
         Clock {
-            secs: (start + heard.secs).min(limit),
+            secs,
             at: heard.at,
             limit,
-            running: self.running && heard.secs > 0.0,
+            running: heard.secs > 0.0,
         }
     }
 
