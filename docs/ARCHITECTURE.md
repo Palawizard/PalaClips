@@ -356,8 +356,9 @@ l'ouverture, les déplacements et la mémoire.
   être compté, et une image au contenu abîmé que la carte
   graphique décode quand même est affichée telle quelle.
 - Un fichier coupé s'arrête à la fin de son contenu, pas à la durée annoncée, s'il manque plus d'une seconde. Un son
-  daté plus de 13 s après la position attendue, ou plus de 60 s avant, est ignoré : le lecteur ne lit jamais autant
-  d'avance, sauf si une piste reprend seule longtemps après la dernière image, et elle reste alors muette. Si des dates fausses
+  daté plus de 13 s après la position attendue, ou plus de 60 s avant, est ignoré : en lecture continue, le
+  lecteur ne prend pas autant d'avance. Une piste qui reprend longtemps après la dernière image peut donc
+  rester muette. Si des dates fausses
   remplissent quand même les 96 Mo sans rien laisser à jouer, la lecture s'arrête sur `Event::Failed`.
 - Une piste audio sans décodeur reste muette à sa place : les gains gardent leur ordre.
 - Si la carte graphique rend une erreur avant la première image, le processeur reprend les paquets déjà
