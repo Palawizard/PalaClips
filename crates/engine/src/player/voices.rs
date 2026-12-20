@@ -13,6 +13,7 @@ struct Voice {
     samples: VecDeque<f32>,
     started: bool,
     misplaced: bool,
+    late: bool,
     left_behind: bool,
     gain: f32,
     target: f32,
@@ -27,6 +28,7 @@ impl Voice {
 #[derive(Debug)]
 pub struct Voices {
     voices: Vec<Voice>,
+    origin: i64,
     position: i64,
     reached: i64,
     ended: bool,
@@ -40,6 +42,7 @@ impl Voices {
                 samples: VecDeque::new(),
                 started: false,
                 misplaced: false,
+                late: false,
                 left_behind: false,
                 gain: *gain,
                 target: *gain,
@@ -47,6 +50,7 @@ impl Voices {
             .collect();
         Self {
             voices,
+            origin: 0,
             position: 0,
             reached: 0,
             ended: false,
@@ -64,6 +68,7 @@ impl Voices {
     }
 
     pub fn seek(&mut self, frame: i64) {
+        self.origin = frame;
         self.position = frame;
         self.reached = frame;
         self.ended = false;
@@ -110,6 +115,11 @@ impl Voices {
             return;
         }
         let known = ((next - first).max(0) as usize * CHANNELS).min(samples.len());
+        let late = known > 0 && self.position > self.origin;
+        if late && !voice.late {
+            tracing::warn!(track = track + 1, "son arrivé trop tard, passé");
+        }
+        voice.late = late;
         let gap = (first - next).max(0) as usize * CHANNELS;
         voice.samples.extend(std::iter::repeat_n(0.0, gap));
         voice.samples.extend(&samples[known..]);
