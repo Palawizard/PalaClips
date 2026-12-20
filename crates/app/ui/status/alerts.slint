@@ -1,4 +1,4 @@
-import { Theme, Icon, Prose, Rule } from "../theme.slint";
+import { Theme, Icon, Prose, Rule, Motion } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Button, IconButton } from "../controls.slint";
 import { Status, AlertRow, Gravity } from "../model.slint";
@@ -7,7 +7,7 @@ component AlertLine inherits Rectangle {
     in property <AlertRow> alert;
     in property <bool> takes-focus;
     in property <int> dismissals;
-    property <length> offset: -4px;
+    property <length> offset: Motion.allowed ? -4px : 0px;
     callback dismissed();
 
     background: Theme.surface-2;

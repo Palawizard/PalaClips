@@ -217,13 +217,11 @@ fn the_meters_fall_slowly_only_when_windows_allows_motion() {
         let shown = Status::get(&page.ui).get_levels();
         shown.row_data(0).expect("meter").fill
     };
-    for allowed in [true, false] {
-        Motion::get(&page.ui).set_allowed(false);
-        let (loud, quiet) = (levels(1.0), levels(0.1));
-        Motion::get(&page.ui).set_allowed(allowed);
-        assert_eq!(levels(1.0), loud);
-        assert_eq!(levels(0.1) > quiet, allowed);
-    }
+    assert_eq!(levels(1.0), 1.0);
+    assert!(levels(0.1) > 0.9);
+    Motion::get(&page.ui).set_allowed(false);
+    assert_eq!(levels(1.0), 1.0);
+    assert!((levels(0.1) - 2.0 / 3.0).abs() < 0.001);
 }
 
 #[test]
@@ -304,6 +302,44 @@ fn an_unreachable_folder_is_not_shown_as_an_empty_one() {
     page.library_loaded(Ok(Vec::new()), None);
     assert_eq!(status.get_clips_error(), "");
     assert!(status.get_clips_loaded());
+}
+
+#[test]
+fn an_alert_slides_in_only_when_windows_allows_motion() {
+    let app = TestApp::new("page-alert-motion");
+    let (page, screen) = page_on_screen(&app);
+    page.ui.show().expect("show");
+    for allowed in [true, false] {
+        Motion::get(&page.ui).set_allowed(allowed);
+        receive(&app, &page, alert("disk_almost_full"));
+        let arrived = screen.after(0);
+        assert_eq!(screen.after(1000) != arrived, allowed);
+        let cleared = EngineEvent::AlertCleared {
+            code: "disk_almost_full",
+        };
+        receive(&app, &page, cleared);
+        screen.after(0);
+    }
+}
+
+#[test]
+fn a_new_clip_slides_into_its_place() {
+    let app = TestApp::new("page-clip-motion");
+    let (page, screen) = page_on_screen(&app);
+    page.ui.show().expect("show");
+    let draw = |fresh: Option<&str>| {
+        page.state.borrow_mut().fresh = fresh.map(Into::into);
+        page.library_loaded(Ok(Vec::new()), None);
+        screen.after(0);
+        let card = (clip("clip.mp4", None), Thumbnail::Read(None));
+        page.library_loaded(Ok(vec![card]), None);
+        (screen.after(0), screen.after(1000))
+    };
+    let (placed, still) = draw(None);
+    assert!(placed == still);
+    let (arrived, settled) = draw(Some("clip.mp4"));
+    assert!(arrived != settled);
+    assert!(settled == still);
 }
 
 #[test]
