@@ -33,15 +33,27 @@ ouverte (APP-02, PERF-01).
 | `crates/engine` | Capture, audio, encodage, replay, mux, sources, bibliothèque de clips | **Non, jamais** |
 | `crates/cli` | Banc de test du moteur, une sous-commande par phase | Non |
 | `crates/app-core` | Logique de l'app : réglages, état, réactions aux événements du moteur, bibliothèque, export, compression, raccourcis, textes, règles d'affichage (`view`) | **Non, jamais** |
+| `crates/app` | App native (Slint) : fenêtre, page État, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
 | `app/src-tauri` | Shell : commandes, événements, fenêtre, zone de notification, toasts, plugins | Oui |
 | `app/src` | UI React 19 + TypeScript + Tailwind 4 | - |
 
 `AppCore` (`crates/app-core/src/app/`) tient les réglages, le moteur et l'`AppStatus`. Il parle au
 système par le trait `Shell` (`shell.rs`) : émettre un `AppEvent`, afficher un toast, jouer un son,
 rafraîchir la zone de notification, prendre ou rendre un raccourci. `TauriShell`
-(`app/src-tauri/src/shell.rs`) est sa seule implémentation hors des tests. Presque toutes les
-commandes Tauri ne font qu'appeler `AppCore` ; l'état du stockage et de la mémoire, le choix d'une
-appli, le démarrage avec Windows et le menu de la zone de notification restent dans `app/src-tauri`.
+(`app/src-tauri/src/shell.rs`) et `NativeShell` (`crates/app/src/shell.rs`) l'implémentent. Presque
+toutes les commandes Tauri ne font qu'appeler `AppCore`.
+
+Dans `crates/app`, l'interface vit sur le fil principal. `AppCore` appelle `NativeShell` depuis ses
+propres fils ; chaque appel est renvoyé au fil principal (`app::on_main_thread`). La fenêtre est créée
+à l'ouverture et détruite à la fermeture : sans fenêtre, aucun `AppEvent` n'est transmis. `page.rs`
+garde l'état de l'interface et relit `AppCore` à chaque événement, `status.rs` traduit cet état en
+textes et en valeurs pour les fichiers `ui/*.slint`, et `worker.rs` fait hors du fil principal les
+lectures de la bibliothèque, des vignettes et du disque. Les textes viennent du même catalogue que
+l'UI React (`app/src/locales/`), et `npm test` refuse un texte écrit dans un fichier `.slint`.
+
+L'app native reprend l'instance unique, l'entrée de démarrage et le dossier de données de l'app
+Tauri : les deux ne tournent pas ensemble. `pwsh scripts/app-isolated.ps1 -Native` la lance avec des
+réglages de test.
 
 `crates/app-core/src/view/` contient les règles d'affichage sans interface : formats, dates, grille de
 la galerie, vumètres, mixage du lecteur, glisser, brouillons de compression, garde de sortie. L'UI
