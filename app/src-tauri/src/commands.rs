@@ -22,7 +22,6 @@ use palaclips_engine::sources::{AppSession, AudioDevice, app_sessions, audio_dev
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody, Response};
 use tauri::{Manager, State};
-use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 
 use crate::window::MAIN_WINDOW;
@@ -69,27 +68,13 @@ pub fn set_hotkeys(core: Core<'_>, hotkeys: Hotkeys) -> Result<(), Localized> {
 }
 
 #[tauri::command]
-pub fn get_autostart(app: tauri::AppHandle) -> Result<bool, Localized> {
-    if palaclips_engine::paths::isolated_dir().is_some() {
-        return Ok(false);
-    }
-    app.autolaunch()
-        .is_enabled()
-        .map_err(|error| Localized::new("autostart_unreadable").with("detail", error.to_string()))
+pub fn get_autostart(core: Core<'_>) -> Result<bool, Localized> {
+    core.autostart()
 }
 
 #[tauri::command]
-pub fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<(), Localized> {
-    if palaclips_engine::paths::isolated_dir().is_some() {
-        return Ok(());
-    }
-    let autolaunch = app.autolaunch();
-    if enabled {
-        autolaunch.enable()
-    } else {
-        autolaunch.disable()
-    }
-    .map_err(|error| Localized::new("autostart_not_changed").with("detail", error.to_string()))
+pub fn set_autostart(core: Core<'_>, enabled: bool) -> Result<(), Localized> {
+    core.set_autostart(enabled)
 }
 
 #[tauri::command]

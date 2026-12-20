@@ -139,7 +139,25 @@ impl AppCore {
         })?;
         self.shell
             .refresh_tray_menu(self.language(), self.tray_state());
-        self.shell.disable_autostart()
+        self.set_autostart(false)
+    }
+
+    pub fn autostart(&self) -> Result<bool, Localized> {
+        if self.isolated {
+            return Ok(false);
+        }
+        self.shell
+            .autostart()
+            .map_err(|error| Localized::new("autostart_unreadable").with("detail", error))
+    }
+
+    pub fn set_autostart(&self, enabled: bool) -> Result<(), Localized> {
+        if self.isolated {
+            return Ok(());
+        }
+        self.shell
+            .set_autostart(enabled)
+            .map_err(|error| Localized::new("autostart_not_changed").with("detail", error))
     }
 }
 
@@ -148,6 +166,7 @@ mod tests {
     use super::*;
     use crate::app::AppPaths;
     use crate::hotkeys::HotkeyAction;
+    use crate::shell::Shell;
     use crate::testing::{FakeShell, Scratch, TestApp, wait_until, write_clip};
 
     #[test]
@@ -338,6 +357,7 @@ mod tests {
                 settings.language = LanguageSetting::En;
             })
             .expect("settings");
+        app.core.set_autostart(true).expect("autostart");
         app.shell.clear();
         app.core.reset().expect("reset");
         app.shell.wait_for(library_event);
@@ -353,7 +373,30 @@ mod tests {
         assert_eq!(theme, Settings::default().theme);
         assert_eq!(language, Settings::default().language);
         assert_eq!(app.core.config().storage.clips_dir, None);
-        assert!(app.shell.autostart_disabled());
+        assert_eq!(app.core.autostart(), Ok(false));
+    }
+
+    #[test]
+    fn starting_with_windows_is_read_and_written_through_the_shell() {
+        let app = TestApp::new("autostart");
+        assert_eq!(app.core.autostart(), Ok(false));
+        app.core.set_autostart(true).expect("enable");
+        assert_eq!(app.core.autostart(), Ok(true));
+        app.shell.break_autostart();
+        let unread = app.core.autostart().expect_err("unreadable");
+        assert_eq!(unread.code, "autostart_unreadable");
+        let unchanged = app.core.set_autostart(false).expect_err("unchanged");
+        assert_eq!(unchanged.code, "autostart_not_changed");
+    }
+
+    #[test]
+    fn isolated_data_never_touches_the_start_with_windows() {
+        let mut app = TestApp::new("autostart-isolated");
+        app.core.set_autostart(true).expect("enable");
+        Arc::get_mut(&mut app.core).expect("only owner").isolated = true;
+        assert_eq!(app.core.autostart(), Ok(false));
+        app.core.set_autostart(false).expect("ignored");
+        assert_eq!(app.shell.autostart(), Ok(true));
     }
 
     #[test]

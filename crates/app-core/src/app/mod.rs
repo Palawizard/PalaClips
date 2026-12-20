@@ -85,6 +85,7 @@ impl AppPaths {
 pub struct AppCore {
     pub(crate) shell: Box<dyn Shell>,
     pub(crate) paths: AppPaths,
+    pub(crate) isolated: bool,
     settings_path: Option<PathBuf>,
     settings_writable: bool,
     settings: Mutex<Settings>,
@@ -138,6 +139,7 @@ impl AppCore {
         let core = Self {
             shell,
             paths,
+            isolated: paths::isolated_dir().is_some(),
             settings_path,
             settings_writable: loaded.writable,
             settings: Mutex::new(loaded.settings),

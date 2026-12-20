@@ -2,7 +2,6 @@ use palaclips_app_core::hotkeys::Shortcut;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::{AppEvent, Shell, TrayState};
 use palaclips_engine::chime::{self, Sound};
-use palaclips_engine::events::Localized;
 use serde::Serialize;
 use tauri::Emitter;
 use tauri_plugin_autostart::ManagerExt;
@@ -74,13 +73,21 @@ impl Shell for TauriShell {
         shortcuts::unregister(&self.0, shortcut);
     }
 
-    fn disable_autostart(&self) -> Result<(), Localized> {
-        if palaclips_engine::paths::isolated_dir().is_some() {
-            return Ok(());
+    fn autostart(&self) -> Result<bool, String> {
+        self.0
+            .autolaunch()
+            .is_enabled()
+            .map_err(|error| error.to_string())
+    }
+
+    fn set_autostart(&self, enabled: bool) -> Result<(), String> {
+        let autolaunch = self.0.autolaunch();
+        if enabled {
+            autolaunch.enable()
+        } else {
+            autolaunch.disable()
         }
-        self.0.autolaunch().disable().map_err(|error| {
-            Localized::new("autostart_not_disabled").with("detail", error.to_string())
-        })
+        .map_err(|error| error.to_string())
     }
 }
 

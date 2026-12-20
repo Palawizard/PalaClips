@@ -549,7 +549,6 @@
     "settings_dir_missing": "Settings folder not found: settings won't be saved.",
     "autostart_unreadable": "Couldn't read the Start with Windows setting: {detail}.",
     "autostart_not_changed": "Couldn't change Start with Windows: {detail}.",
-    "autostart_not_disabled": "Couldn't turn off Start with Windows: {detail}.",
     "folder_unreadable": "Can't read this folder: {detail}.",
     "clips_dir_not_created": "Can't create the clips folder: {detail}.",
     "explorer_failed": "Can't open File Explorer: {detail}.",

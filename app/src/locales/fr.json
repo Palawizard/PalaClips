@@ -549,7 +549,6 @@
     "settings_dir_missing": "Dossier des réglages introuvable : ils ne seront pas enregistrés.",
     "autostart_unreadable": "Démarrage avec Windows illisible : {detail}.",
     "autostart_not_changed": "Démarrage avec Windows non modifié : {detail}.",
-    "autostart_not_disabled": "Démarrage avec Windows non désactivé : {detail}.",
     "folder_unreadable": "Dossier illisible : {detail}.",
     "clips_dir_not_created": "Dossier des clips impossible à créer : {detail}.",
     "explorer_failed": "Explorateur impossible à ouvrir : {detail}.",
