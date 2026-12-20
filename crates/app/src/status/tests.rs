@@ -14,7 +14,7 @@ use slint::private_unstable_api::re_exports::{
 use slint::{LogicalPosition, Model};
 
 use super::*;
-use crate::testing::{Screen, ask_focus, draw_without_a_screen, has_focus, read_below};
+use crate::testing::{Screen, ask_focus, draw_without_a_screen, has_focus, is_whole, read_below};
 use crate::ui::TrackPalette;
 
 fn page(app: &TestApp) -> Rc<StatusPage> {
@@ -502,25 +502,52 @@ fn a_track_under_the_screen_reader_keeps_its_peak_until_it_leaves() {
     );
 }
 
-#[test]
-fn a_track_out_of_view_does_not_pull_the_page_back() {
-    let app = TestApp::new("page-return");
-    let (page, screen) = page_on_screen(&app);
+fn page_with_sixty_tracks(app: &TestApp) -> (Rc<StatusPage>, Screen) {
+    let (page, screen) = page_on_screen(app);
     page.ui.show().expect("show");
     let mut capture = every_event().remove(0);
     let EngineEvent::CaptureStarted { tracks, .. } = &mut capture else {
         panic!("capture expected");
     };
     *tracks = tracks.iter().cloned().cycle().take(60).collect();
-    receive(&app, &page, capture);
+    receive(app, &page, capture);
     screen.send(WindowEvent::WindowActiveChanged(true));
-    let top = screen.after(1000);
+    screen.after(1000);
+    (page, screen)
+}
 
-    let window = WindowInner::from_pub(page.ui.window());
-    let track = read_below(&ItemRc::new_root(window.component()))
+fn lines(window: &WindowInner) -> Vec<ItemRc> {
+    read_below(&ItemRc::new_root(window.component()))
         .into_iter()
-        .find(|item| item.accessible_role() == AccessibleRole::ListItem)
-        .expect("a track");
+        .filter(|item| item.accessible_role() == AccessibleRole::ListItem)
+        .collect()
+}
+
+#[test]
+fn a_screen_reader_walks_through_a_list_longer_than_the_window() {
+    let app = TestApp::new("page-walk");
+    let (page, screen) = page_with_sixty_tracks(&app);
+    let window = WindowInner::from_pub(page.ui.window());
+    let lines = lines(window);
+    assert_eq!(lines.len(), 60);
+    let there_and_back = (0..60).chain((0..60).rev());
+    for (step, line) in there_and_back.enumerate() {
+        assert!(ask_focus(window, &lines[line]), "step {step}, line {line}");
+        screen.after(20);
+        assert!(
+            is_whole(window, &lines[line]),
+            "step {step}, line {line} is cut"
+        );
+    }
+}
+
+#[test]
+fn a_track_out_of_view_does_not_pull_the_page_back() {
+    let app = TestApp::new("page-return");
+    let (page, screen) = page_with_sixty_tracks(&app);
+    let top = screen.after(1000);
+    let window = WindowInner::from_pub(page.ui.window());
+    let track = lines(window).remove(0);
     let corner = track.map_to_window(track.geometry().origin);
     let position = LogicalPosition::new(corner.x + 300.0, corner.y + 4.0);
     let button = PointerEventButton::Left;

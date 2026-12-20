@@ -93,6 +93,30 @@ pub fn has_focus(window: &WindowInner, control: &ItemRc) -> bool {
     focused.is_some_and(|focused| is_read_as(&focused, control))
 }
 
+fn in_window(item: &ItemRc) -> (f32, f32) {
+    let place = item.geometry();
+    let top = item.map_to_window(place.origin).y;
+    (top, top + place.size.height)
+}
+
+fn around(item: &ItemRc, wanted: &ItemRc) -> Option<Vec<ItemRc>> {
+    if item == wanted {
+        return Some(Vec::new());
+    }
+    let mut found = children(item).find_map(|child| around(&child, wanted))?;
+    found.push(item.clone());
+    Some(found)
+}
+
+pub fn is_whole(window: &WindowInner, item: &ItemRc) -> bool {
+    let (top, bottom) = in_window(item);
+    let around = around(&ItemRc::new_root(window.component()), item).expect("item on the page");
+    around
+        .iter()
+        .map(in_window)
+        .all(|(first, last)| first <= top && bottom <= last)
+}
+
 // The same request as the one of a screen reader.
 pub fn ask_focus(window: &WindowInner, control: &ItemRc) -> bool {
     window.set_focus_item(control, true, FocusReason::PointerClick);

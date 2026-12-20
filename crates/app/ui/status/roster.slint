@@ -80,7 +80,6 @@ component Row inherits Columns {
     }
 
     stop := ReadingStop {
-        line-height: root.height;
         focus-lost => { root.refresh-read-peak(); }
     }
 
