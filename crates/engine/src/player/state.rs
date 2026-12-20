@@ -165,6 +165,10 @@ impl State {
             && !self.sound_ready()
     }
 
+    pub(super) fn leave_late_tracks(&mut self) -> bool {
+        self.voices.leave_behind(START_FRAMES)
+    }
+
     pub(super) fn push_packet(&mut self, packet: AVPacket) {
         self.waiting_bytes += packet.size.max(0) as usize;
         self.packets.push_back(packet);

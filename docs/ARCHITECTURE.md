@@ -340,7 +340,9 @@ l'ouverture, les déplacements et la mémoire.
   100 ms environ, et l'image prend du retard sur le son.
 - Un gain par piste, avec une rampe courte. Coupure et solo sont des règles d'affichage (`view::mix`
   d'`app-core`) ; le moteur ne reçoit que les gains.
-- Une piste en retard, plus courte ou absente ne bloque pas la lecture : elle est jouée en silence.
+- Une piste en retard, plus courte ou absente ne bloque pas la lecture : elle est jouée en silence, après 2 s
+  de retard sur les autres, ou dès que les 96 Mo de paquets vidéo en attente sont pleins. Elle se fait
+  entendre de nouveau quand son contenu rattrape la lecture.
 - Aucun fichier temporaire : les pistes sont décodées en mémoire au fil de la lecture.
 - Une seule image attend sur la carte graphique à la fois (`Backlog`). Sans cette limite, le pilote
   Intel gardait plus de 100 Mo de travail en attente pendant les déplacements.

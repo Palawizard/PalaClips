@@ -13,6 +13,7 @@ struct Voice {
     samples: VecDeque<f32>,
     started: bool,
     misplaced: bool,
+    left_behind: bool,
     gain: f32,
     target: f32,
 }
@@ -39,6 +40,7 @@ impl Voices {
                 samples: VecDeque::new(),
                 started: false,
                 misplaced: false,
+                left_behind: false,
                 gain: *gain,
                 target: *gain,
             })
@@ -68,6 +70,7 @@ impl Voices {
         for voice in &mut self.voices {
             voice.samples.clear();
             voice.started = false;
+            voice.left_behind = false;
             voice.gain = voice.target;
         }
     }
@@ -110,7 +113,22 @@ impl Voices {
         let gap = (first - next).max(0) as usize * CHANNELS;
         voice.samples.extend(std::iter::repeat_n(0.0, gap));
         voice.samples.extend(&samples[known..]);
-        voice.started |= known < samples.len();
+        if known < samples.len() {
+            voice.started = true;
+            voice.left_behind = false;
+        }
+    }
+
+    pub fn leave_behind(&mut self, least: usize) -> bool {
+        let mut left = false;
+        for (index, voice) in self.voices.iter_mut().enumerate() {
+            if !voice.left_behind && voice.frames() < least {
+                voice.left_behind = true;
+                left = true;
+                tracing::warn!(track = index + 1, "piste audio en retard, plus attendue");
+            }
+        }
+        left
     }
 
     pub fn buffered(&self) -> usize {
@@ -120,9 +138,11 @@ impl Voices {
         if self.ended {
             return longest;
         }
-        frames()
+        let awaited = self.voices.iter().filter(|voice| !voice.left_behind);
+        awaited
+            .map(Voice::frames)
             .min()
-            .unwrap_or(silent)
+            .unwrap_or(longest)
             .max(longest.saturating_sub(LATE_TRACK_FRAMES))
     }
 
@@ -202,6 +222,26 @@ mod tests {
         let heard = played(&mut voices, 2_000);
         assert_eq!(heard.len(), 1_001 * CHANNELS);
         assert_eq!(heard[1_998..], [0.5, 0.5, 0.75, 0.75]);
+    }
+
+    #[test]
+    fn a_track_left_behind_is_silent_until_its_sound_comes_back() {
+        let sound = |level: f32, frames: usize| vec![level; frames * CHANNELS];
+        let mut voices = Voices::new(&[1.0, 1.0]);
+        voices.push(0, 0, &sound(0.5, 6_000));
+        voices.push(1, 0, &sound(0.25, 1_000));
+        assert_eq!(played(&mut voices, 9_000), sound(0.75, 1_000));
+        assert!(voices.leave_behind(1));
+        assert!(!voices.leave_behind(1));
+        assert_eq!(played(&mut voices, 2_000), sound(0.5, 2_000));
+        voices.push(1, 1_000, &sound(0.25, 1_000));
+        assert_eq!(voices.buffered(), 3_000);
+        voices.push(1, 2_000, &sound(0.25, 2_000));
+        assert_eq!(played(&mut voices, 9_000), sound(0.75, 1_000));
+        assert!(voices.leave_behind(1));
+        voices.seek(0);
+        voices.push(0, 0, &sound(0.5, 1_000));
+        assert_eq!(voices.buffered(), 0);
     }
 
     #[test]

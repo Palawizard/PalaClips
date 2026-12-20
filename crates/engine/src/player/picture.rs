@@ -36,6 +36,7 @@ enum Step {
     Drain,
     Nap(Duration),
     Idle,
+    Unblock,
     Stuck,
 }
 
@@ -68,7 +69,11 @@ fn next<T>(state: &mut State, generation: u64, images: &mut Images<T>) -> Step {
         }
     }
     if state.starved() && now >= state.clock.limit {
-        return Step::Stuck;
+        return if state.leave_late_tracks() {
+            Step::Unblock
+        } else {
+            Step::Stuck
+        };
     }
     if !state.clock.running {
         return Step::Idle;
@@ -147,6 +152,7 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
             Step::Drain => projector.drain()?,
             Step::Nap(time) => std::thread::sleep(time),
             Step::Idle => {}
+            Step::Unblock => shared.notify(),
             Step::Stuck => {
                 let error = "images et son trop éloignés dans le fichier";
                 shared.fail_during(projector.generation, EngineError::Playback(error.into()));
@@ -275,6 +281,7 @@ impl Projector<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::player::voices::{RATE, Voices};
 
     fn paused_at(secs: f64) -> State {
         State::new(&[], secs)
@@ -369,6 +376,26 @@ mod tests {
         assert!(matches!(next(&mut state, 1, &mut images), Step::Decode(_)));
         std::thread::sleep(Duration::from_millis(110));
         assert!(matches!(next(&mut state, 1, &mut images), Step::Show));
+    }
+
+    #[test]
+    fn a_track_that_stays_behind_is_left_once_no_more_can_be_read() {
+        let mut state = playing_at(0.0);
+        state.voices = Voices::new(&[1.0, 1.0]);
+        state.voices.push(0, 0, &[0.5; RATE as usize]);
+        state.clock = crate::player::state::Clock::stopped(0.0);
+        let mut images = Images::default();
+        images.push(0.0, ());
+        images.mark_shown();
+        for at in [1.0, 2.0, 3.0] {
+            images.push(at, ());
+        }
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Idle));
+        state.waiting_bytes = usize::MAX;
+        assert!(!state.sound_ready());
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Unblock));
+        assert!(state.sound_ready());
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Idle));
     }
 
     #[test]
