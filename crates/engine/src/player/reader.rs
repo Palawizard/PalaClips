@@ -199,7 +199,9 @@ impl Reader {
                 break;
             }
             if let Err(error) = self.jump(dts - 1) {
-                tracing::warn!(%error, "image clé précédente introuvable");
+                let target_secs = seconds(target, self.video.time_base);
+                let found_secs = seconds(pts, self.video.time_base);
+                tracing::warn!(%error, target_secs, found_secs, "image clé précédente introuvable");
                 return self.jump(target);
             }
             landed = self.next_image()?.filter(|(_, earlier)| *earlier < dts);
