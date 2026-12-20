@@ -9,10 +9,10 @@ use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW,
-    GetWindowThreadProcessId, RegisterClassExW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_COPYDATA,
-    WM_ENDSESSION, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TRANSPARENT, WS_OVERLAPPED,
+    AllowSetForegroundWindow, ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW,
+    DestroyWindow, FindWindowW, GetWindowThreadProcessId, MSGFLT_ALLOW, RegisterClassExW,
+    SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_COPYDATA, WM_ENDSESSION, WNDCLASSEXW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_OVERLAPPED,
 };
 use windows::core::{Error, HSTRING, PCWSTR, Result};
 
@@ -41,12 +41,16 @@ pub enum Claim {
 pub struct Instance {
     _mutex: Option<Mutex>,
     window: Result<HWND>,
+    open_to_all: Result<()>,
     pub alone: bool,
 }
 
 impl Instance {
     pub fn unreachable(&self) -> Option<&Error> {
-        self.window.as_ref().err()
+        self.window
+            .as_ref()
+            .err()
+            .or(self.open_to_all.as_ref().err())
     }
 }
 
@@ -126,9 +130,13 @@ pub fn claim(identifier: &str, handlers: Handlers, patience: Duration) -> Result
         };
         if waited_enough {
             HANDLERS.set(Some(handlers));
+            let window = listen(&names);
             return Ok(Claim::First(Instance {
                 _mutex: mutex,
-                window: listen(&names),
+                open_to_all: window
+                    .as_ref()
+                    .map_or(Ok(()), |window| open_to_all(*window)),
+                window,
                 alone: !taken,
             }));
         }
@@ -214,6 +222,12 @@ fn listen(names: &Names) -> Result<HWND> {
             None,
         )
     }
+}
+
+// Windows drops the messages of a normal program to a window opened as administrator.
+fn open_to_all(window: HWND) -> Result<()> {
+    // SAFETY: the window was just created by this thread.
+    unsafe { ChangeWindowMessageFilterEx(window, WM_COPYDATA, MSGFLT_ALLOW, None) }
 }
 
 extern "system" fn receive(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -316,9 +330,7 @@ mod tests {
         assert_eq!(second(&name), "first, with another one");
     }
 
-    #[test]
-    fn a_first_instance_started_as_administrator_is_still_seen() {
-        let name = identifier("administrator");
+    fn refused_mutex(identifier: &str) -> Mutex {
         let mut rights = ACL::default();
         let mut security = SECURITY_DESCRIPTOR::default();
         let descriptor = PSECURITY_DESCRIPTOR((&raw mut security).cast());
@@ -333,10 +345,25 @@ mod tests {
                 lpSecurityDescriptor: descriptor.0,
                 bInheritHandle: false.into(),
             };
-            CreateMutexW(Some(&attributes), false, &Names::of(&name).mutex)
+            CreateMutexW(Some(&attributes), false, &Names::of(identifier).mutex)
         };
-        let _mutex = Mutex(mutex.expect("mutex"));
+        Mutex(mutex.expect("mutex"))
+    }
+
+    #[test]
+    fn a_refused_mutex_counts_as_taken() {
+        let name = identifier("refused-mutex");
+        let _mutex = refused_mutex(&name);
         assert_eq!(second(&name), "first, with another one");
+    }
+
+    #[test]
+    fn a_first_instance_is_reached_behind_a_refused_mutex() {
+        let name = identifier("refused-mutex-window");
+        let _mutex = refused_mutex(&name);
+        let first = first(&name, || true);
+        assert!(!first.alone && first.unreachable().is_none());
+        assert_eq!(second(&name), "handed over");
     }
 
     #[test]
