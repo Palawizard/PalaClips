@@ -1,4 +1,4 @@
-import { Theme, Icon, Score, Title, Hint } from "../theme.slint";
+import { Theme, Icon, Score, Title, Hint, Rule, Separator } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable } from "../controls.slint";
 import { Status } from "../model.slint";
@@ -56,7 +56,7 @@ component Cell inherits Rectangle {
             Tooltip { Hint { text: root.title; } }
         }
         if root.muted: Score {
-            text: "—";
+            text: Status.performance.unknown;
             font-size: 20px;
             font-weight: 500;
             color: Theme.ink-3;
@@ -118,16 +118,11 @@ component FramesCell inherits Cell {
     if Status.performance.capturing: Detail { text: Status.performance.late-last-minute; }
 }
 
-component Separator inherits Rectangle {
-    width: 1px;
-    background: Theme.line;
-}
-
 export component Performance inherits Rectangle {
     property <bool> wide: root.width >= 720px;
     VerticalLayout {
         alignment: start;
-        Rectangle { height: 1px; background: Theme.line; }
+        Rule { }
         toggle := Pressable {
             radius: 0px;
             label: Texts.t("performance.title");
@@ -150,7 +145,7 @@ export component Performance inherits Rectangle {
                 }
             }
         }
-        if Status.performance-open: Rectangle { height: 1px; background: Theme.line; }
+        if Status.performance-open: Rule { }
         if Status.performance-open && root.wide: HorizontalLayout {
             EngineCell { }
             Separator { }
@@ -166,7 +161,7 @@ export component Performance inherits Rectangle {
                 Separator { }
                 BufferCell { }
             }
-            Rectangle { height: 1px; background: Theme.line; }
+            Rule { }
             HorizontalLayout {
                 EncoderCell { }
                 Separator { }

@@ -9,8 +9,9 @@ mod page;
 mod rows;
 mod shell;
 mod shortcuts;
-mod state;
 mod status;
+#[cfg(test)]
+mod testing;
 mod tray;
 mod ui;
 mod window;

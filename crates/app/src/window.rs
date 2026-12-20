@@ -75,7 +75,7 @@ pub fn open(core: &Arc<AppCore>) -> Result<(), PlatformError> {
         close();
         return Err(error);
     }
-    page.start();
+    page.status().start();
     set_rate(page.core(), LevelRate::Focused);
     Ok(())
 }
@@ -156,7 +156,7 @@ fn watch(page: &Rc<Page>) {
             _ => return EventResult::Propagate,
         };
         if let Some(page) = watched.upgrade() {
-            page.set_focused(rate == LevelRate::Focused);
+            page.status().set_focused(rate == LevelRate::Focused);
             set_rate(page.core(), rate);
         }
         EventResult::Propagate

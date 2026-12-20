@@ -1,3 +1,5 @@
+use crate::i18n::{Language, phrase, text};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PendingChange {
     pub page: &'static str,
@@ -128,6 +130,62 @@ impl<A> LeaveGuard<A> {
         self.entries
             .retain(|entry| !request.entries.contains(entry));
         Some(request.action)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LeaveText {
+    pub pages: String,
+    pub warning: String,
+    pub apply: String,
+    pub restarts: bool,
+}
+
+impl LeaveText {
+    pub fn new(language: Language, changes: &[PendingChange]) -> Self {
+        let restarts = changes.iter().any(|change| change.restarts);
+        let recording = changes.iter().any(|change| change.recording);
+        let names: Vec<String> = changes
+            .iter()
+            .map(|change| text(language, change.page))
+            .collect();
+        let warning = match (recording, restarts) {
+            (true, _) => text(language, "settings.restartAfterRecording"),
+            (false, true) => text(language, "settings.restartWarning"),
+            (false, false) => String::new(),
+        };
+        let apply = if restarts && !recording {
+            "leave.applyRestart"
+        } else {
+            "settings.apply"
+        };
+        Self {
+            pages: phrase(
+                language,
+                "leave.pages",
+                &[
+                    ("count", names.len().into()),
+                    ("pages", listed(language, &names).into()),
+                ],
+            ),
+            warning,
+            apply: text(language, apply),
+            restarts,
+        }
+    }
+}
+
+fn listed(language: Language, names: &[String]) -> String {
+    match names.split_last() {
+        Some((last, first)) if !first.is_empty() => phrase(
+            language,
+            "leave.list",
+            &[
+                ("first", first.join(", ").into()),
+                ("last", last.as_str().into()),
+            ],
+        ),
+        _ => names.concat(),
     }
 }
 
@@ -278,5 +336,32 @@ mod tests {
         let mut guard = asking();
         assert_eq!(guard.applied(true), None);
         assert!(guard.asking().is_some());
+    }
+
+    #[test]
+    fn the_dialog_says_what_applying_costs() {
+        let change = |page, restarts, recording| PendingChange {
+            page,
+            restarts,
+            recording,
+        };
+        let asked = |changes: &[PendingChange]| LeaveText::new(Language::Fr, changes);
+        let simple = asked(&[change("nav.audio", false, false)]);
+        assert!(simple.warning.is_empty() && !simple.restarts);
+
+        let restarts = asked(&[
+            change("nav.status", false, false),
+            change("nav.audio", true, false),
+            change("nav.capture", false, false),
+        ]);
+        let names = ["nav.status", "nav.audio", "nav.capture"].map(|key| text(Language::Fr, key));
+        let listed = format!("{}, {} et {}", names[0], names[1], names[2]);
+        assert!(restarts.pages.contains(&listed), "{}", restarts.pages);
+        assert!(restarts.restarts && !restarts.warning.is_empty());
+        assert_ne!(restarts.apply, simple.apply);
+
+        let recording = asked(&[change("nav.audio", true, true)]);
+        assert_eq!(recording.apply, simple.apply);
+        assert_ne!(recording.warning, restarts.warning);
     }
 }

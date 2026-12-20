@@ -2,10 +2,8 @@ use std::time::Instant;
 
 use palaclips_app_core::system::StorageStatus;
 use palaclips_app_core::view::alerts::Dismissed;
-use palaclips_app_core::view::destination::{Destination, Navigation};
-use palaclips_app_core::view::leave_guard::LeaveGuard;
 use palaclips_app_core::view::levels::Meters;
-use palaclips_app_core::view::library::PendingRefresh;
+use palaclips_app_core::view::library::{PendingRefresh, brings_a_clip};
 use palaclips_app_core::view::performance::Measures;
 use palaclips_app_core::view::status::PendingActions;
 use palaclips_engine::EngineConfig;
@@ -14,14 +12,8 @@ use palaclips_engine::events::{EngineEvent, EngineState, Localized};
 use palaclips_engine::library::ClipSummary;
 use slint::Image;
 
+use super::scene::Picture;
 use crate::icons::Pixels;
-use crate::status::Picture;
-
-#[derive(Debug)]
-pub enum LeaveAction {
-    Open(Destination),
-    Close,
-}
 
 #[derive(Default)]
 pub struct Estimates {
@@ -32,8 +24,6 @@ pub struct Estimates {
 
 #[derive(Default)]
 pub struct State {
-    pub navigation: Navigation,
-    pub guard: LeaveGuard<LeaveAction>,
     pub pending: PendingActions,
     pub dismissed: Dismissed,
     pub meters: Meters,
@@ -73,6 +63,7 @@ impl State {
         self.pending.apply(event);
         let mut reaction = Reaction {
             page: true,
+            clips: brings_a_clip(event),
             ..Default::default()
         };
         match event {
@@ -85,7 +76,6 @@ impl State {
             EngineEvent::ClipSaved { path, .. } => {
                 self.fresh = Some(path.clone());
                 self.saved += 1;
-                reaction.clips = true;
             }
             EngineEvent::StateChanged {
                 state: EngineState::Idle,
@@ -95,9 +85,6 @@ impl State {
             }
             EngineEvent::CaptureStarted { .. } | EngineEvent::SourceChanged { .. } => {
                 self.estimates.asked_for = None;
-            }
-            EngineEvent::Alert { text, .. } if text.code == "recording_recovered" => {
-                reaction.clips = true;
             }
             _ => {}
         }

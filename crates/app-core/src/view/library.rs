@@ -1,5 +1,7 @@
 use std::time::{Duration, Instant};
 
+use palaclips_engine::events::EngineEvent;
+
 use crate::library::LibraryChange;
 
 const REFRESH_DELAY: Duration = Duration::from_millis(200);
@@ -32,9 +34,28 @@ impl PendingRefresh {
     }
 }
 
+pub fn brings_a_clip(event: &EngineEvent) -> bool {
+    match event {
+        EngineEvent::ClipSaved { .. } => true,
+        EngineEvent::Alert { text, .. } => text.code == "recording_recovered",
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use palaclips_engine::events::{Localized, Severity};
+
     use super::*;
+    use crate::status::alert;
+
+    #[test]
+    fn a_recovered_recording_is_a_new_clip() {
+        for (code, brings) in [("recording_recovered", true), ("recording_failed", false)] {
+            let event = alert(Severity::Info, Localized::new(code));
+            assert_eq!(brings_a_clip(&event), brings, "{code}");
+        }
+    }
 
     fn removed(paths: &[&str]) -> LibraryChange {
         LibraryChange {

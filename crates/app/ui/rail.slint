@@ -1,7 +1,7 @@
-import { Theme, Icon } from "theme.slint";
+import { Theme, Icon, Separator } from "theme.slint";
 import { Texts } from "texts.slint";
 import { Pressable } from "controls.slint";
-import { Shell } from "model.slint";
+import { Shell, Place } from "model.slint";
 
 component Mark inherits Rectangle {
     width: 32px;
@@ -58,14 +58,14 @@ component RailItem inherits Pressable {
 }
 
 export component Rail inherits Rectangle {
-    property <[image]> icons: [
-        @image-url("icons/gauge.svg"),
-        @image-url("icons/clapperboard.svg"),
-        @image-url("icons/monitor.svg"),
-        @image-url("icons/audio-lines.svg"),
-        @image-url("icons/shrink.svg"),
-        @image-url("icons/sliders-horizontal.svg"),
-    ];
+    pure function icon-of(place: Place) -> image {
+        if place == Place.status { return @image-url("icons/gauge.svg"); }
+        if place == Place.gallery { return @image-url("icons/clapperboard.svg"); }
+        if place == Place.capture { return @image-url("icons/monitor.svg"); }
+        if place == Place.audio { return @image-url("icons/audio-lines.svg"); }
+        if place == Place.compress { return @image-url("icons/shrink.svg"); }
+        return @image-url("icons/sliders-horizontal.svg");
+    }
     width: 84px;
     background: Theme.rail;
     accessible-role: navigation;
@@ -86,20 +86,16 @@ export component Rail inherits Rectangle {
                 accessible-item-count: Shell.views.length;
                 VerticalLayout {
                     spacing: 4px;
-                    for key[index] in Shell.views: RailItem {
-                        text: Texts.t(key);
-                        icon: root.icons[index];
-                        current: Shell.view == index;
+                    for row[index] in Shell.views: RailItem {
+                        text: Texts.t(row.name);
+                        icon: root.icon-of(row.place);
+                        current: Shell.view == row.place;
                         accessible-item-index: index;
-                        clicked => { Shell.open-view(index); }
+                        clicked => { Shell.open-view(row.place); }
                     }
                 }
             }
         }
     }
-    Rectangle {
-        x: parent.width - 1px;
-        width: 1px;
-        background: Theme.line;
-    }
+    Separator { x: parent.width - 1px; }
 }

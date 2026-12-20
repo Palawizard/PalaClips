@@ -146,7 +146,9 @@
     "extend": "Extend",
     "finishClip": "Finish now",
     "quality": "Replay & quality",
-    "qualitySummary": "{resolution} · {codec} · ≈ {size}/min",
+    "qualityFormat": "{resolution} · {codec} ·",
+    "qualitySize": "≈ {size}/min",
+    "qualitySummary": "{format} {size}",
     "resolutionFps": "{height}p{fps}",
     "qualityLink": "Replay & quality: {summary}"
   },

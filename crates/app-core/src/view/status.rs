@@ -33,6 +33,13 @@ impl ReplayPhase {
         }
     }
 
+    pub fn toggle_key(self) -> &'static str {
+        match self {
+            Self::Armed | Self::Disarming => "status.disarm",
+            Self::Idle | Self::Arming | Self::Error => "status.arm",
+        }
+    }
+
     pub fn busy(self) -> bool {
         matches!(self, Self::Arming | Self::Disarming)
     }
@@ -97,29 +104,76 @@ pub fn recording_config(config: &EngineConfig) -> Option<EngineConfig> {
     config.records_separately().then(|| config.for_recording())
 }
 
-pub fn quality_summary(
-    language: Language,
-    estimate: &ReplayEstimate,
-    video: &VideoSettings,
-) -> String {
-    let resolution = phrase(
-        language,
-        "status.resolutionFps",
-        &[
-            ("height", estimate.height.to_string().into()),
-            ("fps", video.fps.to_string().into()),
-        ],
-    );
-    let size = bytes(language, estimate.file_bytes_per_minute, 0).replace(' ', NO_BREAK_SPACE);
-    phrase(
-        language,
-        "status.qualitySummary",
-        &[
-            ("resolution", resolution.into()),
-            ("codec", video.codec.label().into()),
-            ("size", size.into()),
-        ],
-    )
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QualitySummary {
+    pub format: String,
+    pub size: String,
+    pub label: String,
+}
+
+impl QualitySummary {
+    pub fn new(language: Language, estimate: &ReplayEstimate, video: &VideoSettings) -> Self {
+        let resolution = phrase(
+            language,
+            "status.resolutionFps",
+            &[
+                ("height", estimate.height.to_string().into()),
+                ("fps", video.fps.to_string().into()),
+            ],
+        );
+        let format = phrase(
+            language,
+            "status.qualityFormat",
+            &[
+                ("resolution", resolution.into()),
+                ("codec", video.codec.label().into()),
+            ],
+        );
+        let size = bytes(language, estimate.file_bytes_per_minute, 0).replace(' ', NO_BREAK_SPACE);
+        let size = phrase(language, "status.qualitySize", &[("size", size.into())]);
+        let summary = phrase(
+            language,
+            "status.qualitySummary",
+            &[
+                ("format", format.as_str().into()),
+                ("size", size.as_str().into()),
+            ],
+        );
+        let label = phrase(
+            language,
+            "status.qualityLink",
+            &[("summary", summary.into())],
+        );
+        Self {
+            format,
+            size,
+            label,
+        }
+    }
+}
+
+pub fn save_key(clip_in_progress: bool) -> &'static str {
+    if clip_in_progress {
+        "status.extend"
+    } else {
+        "status.save"
+    }
+}
+
+// The shortcut is shown on its own between the two parts.
+pub fn empty_hint(language: Language, has_keys: bool) -> (String, String) {
+    if !has_keys {
+        return (text(language, "clips.emptyNoKeys"), String::new());
+    }
+    let hint = text(language, "clips.emptyWithKeys");
+    match hint.split_once("{keys}") {
+        Some((before, after)) => (before.to_owned(), after.to_owned()),
+        None => (hint, String::new()),
+    }
+}
+
+pub fn track_warns(state: Option<TrackState>) -> bool {
+    matches!(state, Some(TrackState::Silent | TrackState::Unavailable))
 }
 
 pub fn source_name(language: Language, status: &AppStatus, config: &EngineConfig) -> String {
@@ -282,14 +336,47 @@ mod tests {
             bytes: 0,
             file_bytes_per_minute: 150 * 1024 * 1024,
         };
-        assert_eq!(
-            quality_summary(Language::Fr, &estimate, &video),
-            "1440p60 · HEVC · ≈\u{a0}150\u{a0}Mo/min"
-        );
-        assert_eq!(
-            quality_summary(Language::En, &estimate, &video),
-            "1440p60 · HEVC · ≈\u{a0}150\u{a0}MB/min"
-        );
+        for (language, size, label) in [
+            (
+                Language::Fr,
+                "≈\u{a0}150\u{a0}Mo/min",
+                "Replay et qualité : 1440p60 · HEVC · ≈\u{a0}150\u{a0}Mo/min",
+            ),
+            (
+                Language::En,
+                "≈\u{a0}150\u{a0}MB/min",
+                "Replay & quality: 1440p60 · HEVC · ≈\u{a0}150\u{a0}MB/min",
+            ),
+        ] {
+            let quality = QualitySummary::new(language, &estimate, &video);
+            assert_eq!(quality.format, "1440p60 · HEVC ·");
+            assert_eq!(quality.size, size);
+            assert_eq!(quality.label, label);
+        }
+    }
+
+    #[test]
+    fn the_empty_list_names_the_shortcut_when_there_is_one() {
+        for language in [Language::Fr, Language::En] {
+            let (before, after) = empty_hint(language, true);
+            assert!(!before.is_empty() && !after.is_empty());
+            assert!(!before.contains('{') && !after.contains('}'));
+            let (hint, rest) = empty_hint(language, false);
+            assert!(!hint.is_empty() && rest.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_track_warns_only_when_silent_or_unavailable() {
+        for (state, warns) in [
+            (None, false),
+            (Some(TrackState::Capturing), false),
+            (Some(TrackState::Waiting), false),
+            (Some(TrackState::Silent), true),
+            (Some(TrackState::Unavailable), true),
+        ] {
+            assert_eq!(track_warns(state), warns, "{state:?}");
+        }
     }
 
     #[test]

@@ -4,7 +4,7 @@ use palaclips_engine::events::TrackKind;
 use crate::i18n::Language;
 use crate::settings::default_names;
 
-const APP_COLORS: u32 = 11;
+pub const APP_COLORS: u32 = 11;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackColor {
@@ -48,6 +48,15 @@ fn named(title: &str, [mix, microphone, game]: [Option<&str>; 3]) -> Option<Trac
     ]
     .into_iter()
     .find_map(|(name, kind)| (name == Some(title)).then_some(kind))
+}
+
+pub fn app_order(audio: &AudioSettings) -> Vec<String> {
+    audio
+        .app_tracks
+        .iter()
+        .filter(|track| track.enabled)
+        .map(|track| track.label.clone())
+        .collect()
 }
 
 pub fn chosen_name(name: &str, default_name: &str) -> Option<String> {
