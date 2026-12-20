@@ -216,10 +216,16 @@ impl Reader {
     }
 
     fn advance(&mut self, stream: usize, packet: &AVPacket) {
-        if packet.pts != ffi::AV_NOPTS_VALUE
+        // A wrong date only shows in the pts: the dts always follows the order of the file.
+        let start = if packet.dts == ffi::AV_NOPTS_VALUE {
+            packet.pts
+        } else {
+            packet.dts
+        };
+        if start != ffi::AV_NOPTS_VALUE
             && let Some(stream) = self.input.streams().get(stream)
         {
-            let end = packet.pts.saturating_add(packet.duration.max(0));
+            let end = start.saturating_add(packet.duration.max(0));
             self.reached_secs = self.reached_secs.max(seconds(end, stream.time_base));
         }
     }

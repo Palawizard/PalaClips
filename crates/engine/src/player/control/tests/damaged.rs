@@ -108,11 +108,11 @@ fn an_interrupted_recording_plays_to_the_end_of_its_content() {
     assert!((2.0..4.1).contains(&last), "{last}");
 }
 
-#[test]
-fn a_cut_file_ends_early_and_can_be_played_again() {
-    let folder = Bench::folder("player-cut");
+fn cut_clip(name: &str, image_pts: fn(i64) -> i64) -> Bench {
+    let folder = Bench::folder(name);
     let path = folder.join("clip.mp4");
     let source = Source {
+        image_pts,
         container: Container::Faststart,
         ..Source::lasting(6)
     };
@@ -126,8 +126,19 @@ fn a_cut_file_ends_early_and_can_be_played_again() {
     assert!(matches!(bench.event(), Event::Ended));
     let last = bench.player().position_secs();
     assert!((2.1..5.0).contains(&last), "{last}");
+    bench
+}
+
+#[test]
+fn a_cut_file_ends_early_and_can_be_played_again() {
+    let bench = cut_clip("player-cut", |pts| pts);
     bench.player().play();
     assert!(bench.shown() < 0.005);
+}
+
+#[test]
+fn an_image_dated_too_late_does_not_hide_that_a_file_is_cut() {
+    cut_clip("player-cut-misdated", |pts| pts + 90 * i64::from(pts == 70));
 }
 
 fn misdated_clip(name: &str, image_pts: fn(i64) -> i64) -> Bench {
