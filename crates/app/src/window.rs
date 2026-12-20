@@ -162,3 +162,19 @@ fn watch(page: &Rc<Page>) {
         EventResult::Propagate
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_title_bar_takes_the_chosen_theme_or_the_one_of_windows() {
+        for (theme, expected) in [
+            (Theme::System, None),
+            (Theme::Dark, Some(window::Theme::Dark)),
+            (Theme::Light, Some(window::Theme::Light)),
+        ] {
+            assert_eq!(title_bar(theme), expected);
+        }
+    }
+}
