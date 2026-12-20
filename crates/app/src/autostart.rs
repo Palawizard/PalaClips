@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, WIN32_ERROR};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_BINARY, REG_SZ, REG_VALUE_TYPE, RRF_RT_ANY,
@@ -12,44 +14,70 @@ const RUN: PCWSTR = w!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run");
 const APPROVED: PCWSTR =
     w!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
 const APPROVAL: [u8; 12] = [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-const ROOTS: [HKEY; 2] = [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER];
+
+#[derive(Clone, Copy)]
+struct Registry {
+    machine: HKEY,
+    user: HKEY,
+}
+
+const WINDOWS: Registry = Registry {
+    machine: HKEY_LOCAL_MACHINE,
+    user: HKEY_CURRENT_USER,
+};
 
 pub fn enabled() -> Result<bool> {
-    let mut registered = false;
-    for root in ROOTS {
-        registered |= exists(root, RUN)?;
-    }
-    if !registered {
-        return Ok(false);
-    }
-    for root in ROOTS {
-        if !approved(read(root, APPROVED)?.as_deref()) {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    WINDOWS.enabled()
 }
 
 pub fn set(enabled: bool) -> Result<()> {
-    if !enabled {
-        return delete(RUN);
+    if enabled {
+        WINDOWS.enable(&std::env::current_exe()?)
+    } else {
+        WINDOWS.disable()
     }
-    let exe = std::env::current_exe()?;
-    let command = HSTRING::from(format!("\"{}\" {ARGUMENT}", exe.display()));
-    let mut bytes: Vec<u8> = command.iter().flat_map(|unit| unit.to_le_bytes()).collect();
-    bytes.extend([0, 0]);
-    write(RUN, REG_SZ, &bytes)?;
-    write(APPROVED, REG_BINARY, &APPROVAL)
+}
+
+impl Registry {
+    fn enabled(self) -> Result<bool> {
+        let roots = [self.machine, self.user];
+        let mut registered = false;
+        for root in roots {
+            registered |= read(root, RUN)?.is_some();
+        }
+        if !registered {
+            return Ok(false);
+        }
+        for root in roots {
+            if !approved(read(root, APPROVED)?.as_deref()) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn enable(self, exe: &Path) -> Result<()> {
+        let command = HSTRING::from(format!("\"{}\" {ARGUMENT}", exe.display()));
+        let mut bytes: Vec<u8> = command.iter().flat_map(|unit| unit.to_le_bytes()).collect();
+        bytes.extend([0, 0]);
+        write(self.user, RUN, REG_SZ, &bytes)?;
+        write(self.user, APPROVED, REG_BINARY, &APPROVAL)
+    }
+
+    // The versions built with Tauri wrote for the whole machine when started as administrator.
+    fn disable(self) -> Result<()> {
+        delete(self.user, RUN)?;
+        if read(self.machine, RUN)?.is_some() {
+            delete(self.machine, RUN)?;
+        }
+        Ok(())
+    }
 }
 
 fn approved(value: Option<&[u8]>) -> bool {
     value
         .and_then(<[u8]>::last_chunk::<8>)
         .is_none_or(|disabled_at| *disabled_at == [0; 8])
-}
-
-fn exists(root: HKEY, key: PCWSTR) -> Result<bool> {
-    Ok(read(root, key)?.is_some())
 }
 
 fn read(root: HKEY, key: PCWSTR) -> Result<Option<Vec<u8>>> {
@@ -80,11 +108,11 @@ fn read(root: HKEY, key: PCWSTR) -> Result<Option<Vec<u8>>> {
     }
 }
 
-fn write(key: PCWSTR, kind: REG_VALUE_TYPE, bytes: &[u8]) -> Result<()> {
+fn write(root: HKEY, key: PCWSTR, kind: REG_VALUE_TYPE, bytes: &[u8]) -> Result<()> {
     // SAFETY: `bytes` stays alive during the call and its exact length is given.
     checked(unsafe {
         RegSetKeyValueW(
-            HKEY_CURRENT_USER,
+            root,
             key,
             VALUE,
             kind.0,
@@ -94,9 +122,9 @@ fn write(key: PCWSTR, kind: REG_VALUE_TYPE, bytes: &[u8]) -> Result<()> {
     })
 }
 
-fn delete(key: PCWSTR) -> Result<()> {
+fn delete(root: HKEY, key: PCWSTR) -> Result<()> {
     // SAFETY: both names are static strings.
-    match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key, VALUE) } {
+    match unsafe { RegDeleteKeyValueW(root, key, VALUE) } {
         ERROR_FILE_NOT_FOUND => Ok(()),
         result => checked(result),
     }
@@ -112,7 +140,91 @@ fn checked(result: WIN32_ERROR) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_app_core::testing::Scratch;
+    use windows::Win32::System::Registry::{
+        KEY_ALL_ACCESS, REG_PROCESS_APPKEY, RegCloseKey, RegLoadAppKeyW,
+    };
+
     use super::*;
+
+    const EXE: &str = r"C:\Program Files\PalaClips\palaclips.exe";
+
+    struct Hive(HKEY);
+
+    impl Hive {
+        fn new(dir: &Path, name: &str) -> Self {
+            let mut key = HKEY::default();
+            let file = HSTRING::from(dir.join(name).as_path());
+            // SAFETY: `key` receives the root of a private hive kept in `file`.
+            let loaded = unsafe {
+                RegLoadAppKeyW(&file, &mut key, KEY_ALL_ACCESS.0, REG_PROCESS_APPKEY, None)
+            };
+            checked(loaded).expect("hive");
+            Self(key)
+        }
+    }
+
+    impl Drop for Hive {
+        fn drop(&mut self) {
+            // SAFETY: the key was opened by `new` and is closed once.
+            unsafe { RegCloseKey(self.0) }.ok().ok();
+        }
+    }
+
+    fn in_private_hives(name: &str, check: impl FnOnce(Registry)) {
+        let dir = Scratch::new(name);
+        let (machine, user) = (Hive::new(&dir, "machine"), Hive::new(&dir, "user"));
+        check(Registry {
+            machine: machine.0,
+            user: user.0,
+        });
+    }
+
+    fn command(root: HKEY) -> Option<String> {
+        let bytes = read(root, RUN).expect("read")?;
+        let units: Vec<u16> = bytes
+            .chunks_exact(2)
+            .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
+            .collect();
+        Some(String::from_utf16_lossy(&units))
+    }
+
+    #[test]
+    fn the_app_starts_with_windows_only_while_asked() {
+        in_private_hives("autostart", |registry| {
+            assert_eq!(registry.enabled(), Ok(false));
+            registry.enable(Path::new(EXE)).expect("enable");
+            assert_eq!(registry.enabled(), Ok(true));
+            let expected = format!("\"{EXE}\" --autostart\0");
+            assert_eq!(command(registry.user), Some(expected));
+            assert_eq!(command(registry.machine), None);
+            registry.disable().expect("disable");
+            assert_eq!(registry.enabled(), Ok(false));
+            registry.disable().expect("nothing left to disable");
+        });
+    }
+
+    #[test]
+    fn enabling_again_lifts_the_refusal_of_the_task_manager() {
+        in_private_hives("autostart-refused", |registry| {
+            registry.enable(Path::new(EXE)).expect("enable");
+            let refusal = [3, 0, 0, 0, 9, 8, 7, 6, 5, 4, 3, 2];
+            write(registry.user, APPROVED, REG_BINARY, &refusal).expect("refuse");
+            assert_eq!(registry.enabled(), Ok(false));
+            registry.enable(Path::new(EXE)).expect("enable");
+            assert_eq!(registry.enabled(), Ok(true));
+        });
+    }
+
+    #[test]
+    fn disabling_also_removes_the_entry_of_the_whole_machine() {
+        in_private_hives("autostart-machine", |registry| {
+            write(registry.machine, RUN, REG_SZ, &[0, 0]).expect("machine entry");
+            assert_eq!(registry.enabled(), Ok(true));
+            registry.disable().expect("disable");
+            assert_eq!(registry.enabled(), Ok(false));
+        });
+    }
 
     #[test]
     fn an_app_is_approved_until_the_task_manager_dates_its_refusal() {
