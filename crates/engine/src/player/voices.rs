@@ -8,6 +8,7 @@ const JITTER_FRAMES: u64 = 240;
 const LATE_TRACK_FRAMES: usize = 2 * RATE as usize;
 const MOST_AWAY_FRAMES: i64 = 60 * RATE as i64;
 pub const MOST_SOUND_AHEAD: usize = 10 * RATE as usize;
+const LONGEST_HOLE_FRAMES: i64 = (MOST_SOUND_AHEAD + LATE_TRACK_FRAMES) as i64 + RATE as i64;
 
 #[derive(Debug)]
 struct Voice {
@@ -102,7 +103,7 @@ impl Voices {
         } else {
             first
         };
-        let misplaced = first.saturating_sub(next) > MOST_SOUND_AHEAD as i64
+        let misplaced = first.saturating_sub(next) > LONGEST_HOLE_FRAMES
             || next.saturating_sub(first) > MOST_AWAY_FRAMES;
         if misplaced && !voice.misplaced {
             let at_secs = first as f64 / f64::from(RATE);
@@ -283,6 +284,32 @@ mod tests {
         assert_eq!(heard[..600], [0.5; 600]);
         assert_eq!(heard[600..1_200], [0.0; 600]);
         assert_eq!(heard[1_200..], [0.25; 600]);
+    }
+
+    #[test]
+    fn only_a_hole_longer_than_what_is_read_ahead_is_refused() {
+        let longest = 13 * i64::from(RATE);
+        for (first, kept) in [(longest, true), (longest + 1, false)] {
+            let mut voices = Voices::new(&[1.0]);
+            voices.push(0, first, &[0.5; 4]);
+            assert_eq!(voices.buffered() > 0, kept, "{first}");
+        }
+    }
+
+    #[test]
+    fn a_track_is_heard_again_after_a_long_silence() {
+        let second = RATE as usize;
+        let mut voices = Voices::new(&[0.0, 1.0]);
+        for at in 0..30 {
+            voices.push(0, (at * second) as i64, &vec![0.5; second * CHANNELS]);
+            while voices.buffered() >= MOST_SOUND_AHEAD {
+                assert_eq!(played(&mut voices, second), vec![0.0; second * CHANNELS]);
+            }
+        }
+        voices.push(1, 30 * second as i64, &[0.25; 4]);
+        voices.end(0);
+        let heard = played(&mut voices, 30 * second);
+        assert_eq!(heard[heard.len() - 4..], [0.25; 4]);
     }
 
     #[test]

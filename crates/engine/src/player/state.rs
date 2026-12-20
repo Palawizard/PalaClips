@@ -327,7 +327,10 @@ mod tests {
     #[test]
     fn a_sound_dated_too_late_does_not_stop_the_reading() {
         let mut state = State::new(&[1.0], 0.0);
+        state.opened(video(), 1, 60.0);
         state.primed = true;
+        state.voices.push(0, 0, &[0.5; 600]);
+        assert_eq!(state.voices.buffered(), 300);
         state.voices.push(0, 30 * i64::from(RATE), &[0.5; 600]);
         assert!(state.wants_reading());
     }
