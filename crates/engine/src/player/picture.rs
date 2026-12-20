@@ -217,6 +217,8 @@ impl Projector<'_> {
             tracing::warn!(%error, at_secs, "images illisibles, passées");
         }
         if self.damage.too_long() {
+            let on_graphics_card = self.shared.lock().stats.on_graphics_card;
+            tracing::warn!(%error, at_secs, on_graphics_card, "dernière image illisible");
             let error = EngineError::Playback("trop d'images illisibles de suite".into());
             self.shared.fail_during(self.generation, error);
         }

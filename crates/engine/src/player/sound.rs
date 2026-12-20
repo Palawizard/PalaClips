@@ -198,6 +198,7 @@ struct Booth<'a> {
     deck: Deck,
     silent: bool,
     audible: bool,
+    noted: String,
     opened_at: Instant,
     last_loss: Option<Loss>,
     retry_at: Option<Instant>,
@@ -211,6 +212,7 @@ impl<'a> Booth<'a> {
             deck: Deck::new(Box::new(Silence::default()), 0, 0),
             silent: true,
             audible: true,
+            noted: String::new(),
             opened_at: Instant::now(),
             last_loss: None,
             retry_at: None,
@@ -296,9 +298,11 @@ impl<'a> Booth<'a> {
         self.announce(false);
     }
 
-    fn note(&self, error: &EngineError, what: &str) {
-        if self.audible {
+    fn note(&mut self, error: &EngineError, what: &str) {
+        let cause = error.to_string();
+        if self.audible || cause != self.noted {
             tracing::warn!(%error, "{what}");
+            self.noted = cause;
         } else {
             tracing::debug!(%error, "{what}");
         }
