@@ -227,7 +227,8 @@ charges :
 
 ## 3. Threads et flux de données
 
-Tous les échanges passent par des canaux **bornés** (`crossbeam-channel`). Aucun verrou n'est
+Les échanges passent par des canaux **bornés** (`crossbeam-channel`), sauf dans le bus de mixage (`MixBus`)
+et le lecteur natif, où les fils partagent un état (`Mutex` et `Condvar`). Aucun verrou n'est
 tenu pendant un appel système bloquant.
 
 | Thread | Entrée | Sortie | Notes |
@@ -325,7 +326,7 @@ est enregistré, micro compris (comme la piste 1 d'OBS envoyée au stream).
 L'app ne s'en sert pas encore. `palaclips-cli play <fichier>` le lance dans une fenêtre et mesure
 l'ouverture, les déplacements et la mémoire.
 
-- Trois fils partagent un état (`Mutex` et `Condvar`), contrairement au reste du moteur : un déplacement
+- Trois fils partagent un état (`Mutex` et `Condvar`) : un déplacement
   doit vider d'un coup les paquets, le son et l'horloge. Il augmente `generation`, et chaque fil jette
   ce qui date de la précédente.
 - Horloge : l'échantillon entendu (`IAudioClock`), prolongé par QPC entre deux relevés et borné à ce
@@ -351,10 +352,11 @@ l'ouverture, les déplacements et la mémoire.
   qui suit, sinon garde l'image affichée (`Event::Unreadable` au lieu de `Event::Shown`). La lecture s'arrête après
   120 paquets vidéo illisibles de suite, ou si la première position demandée n'a aucune image lisible.
   Une image datée plus de 5 s après son paquet compte comme illisible. `Stats::unreadable` les compte.
-  Seules les erreurs rendues par le décodeur sont vues : une image au contenu abîmé que la carte
+  Seules les erreurs rendues par le décodeur sont vues : en AV1, un paquet vide de sens est sauté sans
+  être compté, et une image au contenu abîmé que la carte
   graphique décode quand même est affichée telle quelle.
-- Un fichier coupé s'arrête à la fin de son contenu, pas à la durée annoncée. Un son daté à plus de 60 s de la
-  position attendue est ignoré. Si des dates fausses
+- Un fichier coupé s'arrête à la fin de son contenu, pas à la durée annoncée, s'il manque plus d'une seconde. Un son
+  daté plus de 10 s après la position attendue, ou plus de 60 s avant, est ignoré. Si des dates fausses
   remplissent quand même les 96 Mo sans rien laisser à jouer, la lecture s'arrête sur `Event::Failed`.
 - Une piste audio sans décodeur reste muette à sa place : les gains gardent leur ordre.
 - Si la carte graphique rend une erreur avant la première image, le processeur reprend les paquets déjà
