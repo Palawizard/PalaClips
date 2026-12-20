@@ -23,5 +23,8 @@ windows = { workspace = true, features = [
     "Win32_System_Time",
 ] }
 
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true

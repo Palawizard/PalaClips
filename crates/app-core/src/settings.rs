@@ -217,6 +217,9 @@ fn merge_patch(target: &mut Value, patch: Value) {
 pub fn patched(config: &EngineConfig, patch: Value) -> serde_json::Result<EngineConfig> {
     let mut value = serde_json::to_value(config)?;
     merge_patch(&mut value, patch);
+    if let Some(Value::Object(names)) = value.pointer_mut("/storage/game_names") {
+        names.retain(|_, name| !name.is_null());
+    }
     serde_json::from_value(value)
 }
 

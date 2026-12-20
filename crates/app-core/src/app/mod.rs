@@ -117,17 +117,17 @@ impl AppCore {
         migrate_data();
         let (core, problem) = Self::load(shell, AppPaths::Installed);
         core.start_engine()?;
-        if let Some(problem) = problem {
-            core.publish(alert(Severity::Warning, problem));
-        }
-        if diagnostic::windows_too_old(diagnostic::windows_build()) {
-            core.publish(alert(
-                Severity::Warning,
-                EngineError::UnsupportedWindowsBuild.localized(),
-            ));
-        }
+        core.warn_at_start(problem, diagnostic::windows_build());
         core.start_hotkeys();
         Ok(core)
+    }
+
+    pub(crate) fn warn_at_start(&self, problem: Option<Localized>, windows_build: Option<u32>) {
+        let too_old = diagnostic::windows_too_old(windows_build)
+            .then(|| EngineError::UnsupportedWindowsBuild.localized());
+        for problem in problem.into_iter().chain(too_old) {
+            self.publish(alert(Severity::Warning, problem));
+        }
     }
 
     pub(crate) fn load(shell: Box<dyn Shell>, paths: AppPaths) -> (Arc<Self>, Option<Localized>) {

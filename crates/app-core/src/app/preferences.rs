@@ -256,6 +256,23 @@ mod tests {
     }
 
     #[test]
+    fn unreadable_settings_and_an_old_windows_are_announced_at_the_start() {
+        let dir = Scratch::new("unreadable-settings");
+        std::fs::write(dir.join("settings.json"), "{ broken").expect("write");
+        let (core, problem) = AppCore::load(
+            Box::new(FakeShell::default()),
+            AppPaths::Inside(dir.to_path_buf()),
+        );
+        core.warn_at_start(problem, Some(19_045));
+        let alerts = core.status().expect("status").alerts;
+        let codes: Vec<_> = alerts.iter().map(|alert| alert.text.code).collect();
+        assert_eq!(
+            codes,
+            ["settings_unreadable_kept", "unsupported_windows_build"]
+        );
+    }
+
+    #[test]
     fn a_change_that_cannot_be_saved_changes_nothing() {
         let app = TestApp::new("settings-not-saved");
         let before = app.core.config();
