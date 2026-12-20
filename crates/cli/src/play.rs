@@ -134,7 +134,10 @@ impl Session {
             self.player.seek(target);
             let (at, took) = self.landed()?;
             match at {
-                Some(at) => worst_gap = worst_gap.max(Some((target - at).abs())),
+                Some(at) => {
+                    let gap = (target - at).abs();
+                    worst_gap = Some(worst_gap.map_or(gap, |worst| worst.max(gap)));
+                }
                 None => unreadable += 1,
             }
             times.push(took);
