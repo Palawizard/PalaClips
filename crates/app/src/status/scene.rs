@@ -4,15 +4,15 @@ use std::rc::Rc;
 use palaclips_app_core::i18n::{Language, phrase, render, text};
 use palaclips_app_core::status::{ActiveAlert, AppStatus};
 use palaclips_app_core::system::StorageStatus;
-use palaclips_app_core::view::alerts::fixed_in;
+use palaclips_app_core::view::alerts::{fixed_in, sentence};
 use palaclips_app_core::view::format::{UNKNOWN, bytes, clock, relative_time};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::performance::{
     Measures, capture_cells, encoder_name, engine_cell, lacks_encoder,
 };
 use palaclips_app_core::view::status::{
-    QualitySummary, ReplayPhase, clip_description, clip_name, countdown, fell_back, save_key,
-    short_path, source_mode, source_name, track_state_key, track_warns,
+    HintWord, QualitySummary, ReplayPhase, TrackTone, clip_description, clip_name, countdown,
+    fell_back, save_key, short_path, source_mode, source_name, track_state_key, track_tone,
 };
 use palaclips_app_core::view::tracks::{TrackColor, app_order, kind_of_title, track_color};
 use palaclips_engine::EngineConfig;
@@ -117,7 +117,7 @@ impl Scene<'_> {
                     Severity::Warning => Gravity::Warning,
                     Severity::Error => Gravity::Error,
                 },
-                text: render(self.language, &alert.text).into(),
+                text: sentence(&render(self.language, &alert.text)).into(),
                 fix: fixed_in(alert.text.code)
                     .map(|destination| {
                         let page = text(self.language, destination.name_key());
@@ -149,7 +149,7 @@ impl Scene<'_> {
                 state: track
                     .state
                     .map_or_else(|| UNKNOWN.into(), |state| self.text(track_state_key(state))),
-                warns: track_warns(track.state),
+                tone: track_tone(track.state).into(),
             })
             .collect()
     }
@@ -225,6 +225,25 @@ impl Scene<'_> {
 
     fn text(&self, key: &str) -> slint::SharedString {
         text(self.language, key).into()
+    }
+}
+
+impl From<TrackTone> for crate::ui::TrackTone {
+    fn from(tone: TrackTone) -> Self {
+        match tone {
+            TrackTone::Active => Self::Active,
+            TrackTone::Faint => Self::Faint,
+            TrackTone::Warning => Self::Warning,
+        }
+    }
+}
+
+impl From<HintWord> for crate::ui::HintWord {
+    fn from(word: HintWord) -> Self {
+        Self {
+            text: word.text.into(),
+            key: word.key,
+        }
     }
 }
 

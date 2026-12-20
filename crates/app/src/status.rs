@@ -9,10 +9,12 @@ use palaclips_app_core::i18n::{self, Language};
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::status::unix_millis;
 use palaclips_app_core::system::StorageStatus;
-use palaclips_app_core::view::alerts::focus_after_dismissal;
+use palaclips_app_core::view::alerts::{focus_after_dismissal, sentence};
 use palaclips_app_core::view::format::decibel_label;
 use palaclips_app_core::view::gallery::Calendar;
-use palaclips_app_core::view::status::{QualitySummary, empty_hint, recording_config};
+use palaclips_app_core::view::status::{
+    QualitySummary, empty_hint, empty_hint_words, recording_config,
+};
 use palaclips_app_core::view::time::Zone;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::{ReplayEstimate, estimate_replay};
@@ -20,7 +22,7 @@ use palaclips_engine::events::{EngineEvent, Localized};
 use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
 
 use crate::rows::Rows;
-use crate::ui::{AlertRow, ClipCard, Level, MainWindow, Motion, Status, TrackRow};
+use crate::ui::{AlertRow, ClipCard, HintWord, Level, MainWindow, Motion, Status, TrackRow};
 use crate::window;
 use crate::worker::Worker;
 
@@ -272,15 +274,16 @@ impl StatusPage {
 
     fn show_messages(&self, shown: &Status<'_>, state: &State, language: Language) {
         let hotkeys = self.core.hotkeys();
-        let (before, after) = empty_hint(language, hotkeys.save_replay.is_some());
-        shown.set_empty_before(before.into());
-        shown.set_empty_after(after.into());
+        let keys = hotkeys.save_replay.as_deref();
+        let words = empty_hint_words(language, keys).into_iter().map(Into::into);
+        shown.set_empty_hint(empty_hint(language, keys).into());
+        shown.set_empty_words(words.collect::<Vec<HintWord>>().as_slice().into());
         shown.set_save_keys(hotkeys.save_replay.unwrap_or_default().into());
         shown.set_record_keys(hotkeys.toggle_recording.unwrap_or_default().into());
         let render = |message: &Option<Localized>| -> SharedString {
             message
                 .as_ref()
-                .map(|message| i18n::render(language, message))
+                .map(|message| sentence(&i18n::render(language, message)))
                 .unwrap_or_default()
                 .into()
         };

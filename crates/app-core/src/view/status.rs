@@ -160,20 +160,57 @@ pub fn save_key(clip_in_progress: bool) -> &'static str {
     }
 }
 
-// The shortcut is shown on its own between the two parts.
-pub fn empty_hint(language: Language, has_keys: bool) -> (String, String) {
-    if !has_keys {
-        return (text(language, "clips.emptyNoKeys"), String::new());
-    }
-    let hint = text(language, "clips.emptyWithKeys");
-    match hint.split_once("{keys}") {
-        Some((before, after)) => (before.to_owned(), after.to_owned()),
-        None => (hint, String::new()),
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HintWord {
+    pub text: String,
+    pub key: bool,
+}
+
+pub fn empty_hint(language: Language, keys: Option<&str>) -> String {
+    match keys {
+        None => text(language, "clips.emptyNoKeys"),
+        Some(keys) => phrase(language, "clips.emptyWithKeys", &[("keys", keys.into())]),
     }
 }
 
-pub fn track_warns(state: Option<TrackState>) -> bool {
-    matches!(state, Some(TrackState::Silent | TrackState::Unavailable))
+// The shortcut has its own font, and the line may break between any two words.
+pub fn empty_hint_words(language: Language, keys: Option<&str>) -> Vec<HintWord> {
+    let words = |part: &str| -> Vec<HintWord> {
+        let plain = |word: &str| HintWord {
+            text: word.to_owned(),
+            key: false,
+        };
+        part.split(' ')
+            .filter(|word| !word.is_empty())
+            .map(plain)
+            .collect()
+    };
+    let hint = text(language, "clips.emptyWithKeys");
+    match (keys, hint.split_once("{keys}")) {
+        (Some(keys), Some((before, after))) => {
+            let shortcut = HintWord {
+                text: keys.to_owned(),
+                key: true,
+            };
+            [words(before), vec![shortcut], words(after)].concat()
+        }
+        _ => words(&empty_hint(language, keys)),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrackTone {
+    Active,
+    Faint,
+    Warning,
+}
+
+pub fn track_tone(state: Option<TrackState>) -> TrackTone {
+    match state {
+        Some(TrackState::Capturing) => TrackTone::Active,
+        Some(TrackState::Waiting) | None => TrackTone::Faint,
+        Some(TrackState::Silent | TrackState::Unavailable) => TrackTone::Warning,
+    }
 }
 
 pub fn source_name(language: Language, status: &AppStatus, config: &EngineConfig) -> String {
@@ -358,11 +395,17 @@ mod tests {
     #[test]
     fn the_empty_list_names_the_shortcut_when_there_is_one() {
         for language in [Language::Fr, Language::En] {
-            let (before, after) = empty_hint(language, true);
-            assert!(!before.is_empty() && !after.is_empty());
-            assert!(!before.contains('{') && !after.contains('}'));
-            let (hint, rest) = empty_hint(language, false);
-            assert!(!hint.is_empty() && rest.is_empty());
+            for keys in [Some("Alt+F10"), None] {
+                let words = empty_hint_words(language, keys);
+                let shown: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();
+                assert_eq!(shown.join(" "), empty_hint(language, keys));
+                let shortcut: Vec<&str> = words
+                    .iter()
+                    .filter(|word| word.key)
+                    .map(|word| word.text.as_str())
+                    .collect();
+                assert_eq!(shortcut, keys.into_iter().collect::<Vec<_>>());
+            }
         }
     }
 
@@ -382,15 +425,15 @@ mod tests {
     }
 
     #[test]
-    fn a_track_warns_only_when_silent_or_unavailable() {
-        for (state, warns) in [
-            (None, false),
-            (Some(TrackState::Capturing), false),
-            (Some(TrackState::Waiting), false),
-            (Some(TrackState::Silent), true),
-            (Some(TrackState::Unavailable), true),
+    fn a_track_stands_out_only_when_silent_or_unavailable() {
+        for (state, tone) in [
+            (None, TrackTone::Faint),
+            (Some(TrackState::Capturing), TrackTone::Active),
+            (Some(TrackState::Waiting), TrackTone::Faint),
+            (Some(TrackState::Silent), TrackTone::Warning),
+            (Some(TrackState::Unavailable), TrackTone::Warning),
         ] {
-            assert_eq!(track_warns(state), warns, "{state:?}");
+            assert_eq!(track_tone(state), tone, "{state:?}");
         }
     }
 

@@ -50,6 +50,20 @@ impl Dismissed {
     }
 }
 
+// Some messages are written to follow a colon in another one.
+pub fn sentence(message: &str) -> String {
+    let mut letters = message.chars();
+    let Some(first) = letters.next() else {
+        return String::new();
+    };
+    let stop = if message.ends_with(['.', '!', '?', '…']) {
+        ""
+    } else {
+        "."
+    };
+    format!("{}{}{stop}", first.to_uppercase(), letters.as_str())
+}
+
 pub fn focus_after_dismissal(dismissed: usize, left: usize) -> Option<usize> {
     left.checked_sub(1).map(|last| dismissed.min(last))
 }
@@ -124,5 +138,17 @@ mod tests {
         assert_eq!(focus_after_dismissal(0, 2), Some(0));
         assert_eq!(focus_after_dismissal(2, 2), Some(1));
         assert_eq!(focus_after_dismissal(0, 0), None);
+    }
+
+    #[test]
+    fn a_message_shown_alone_reads_as_a_sentence() {
+        for (message, shown) in [
+            ("", ""),
+            ("écran introuvable", "Écran introuvable."),
+            ("Le disque est plein.", "Le disque est plein."),
+            ("Reconnecter ?", "Reconnecter ?"),
+        ] {
+            assert_eq!(sentence(message), shown);
+        }
     }
 }

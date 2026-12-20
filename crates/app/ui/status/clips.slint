@@ -155,10 +155,20 @@ export component RecentClips inherits Rectangle {
                     color: Theme.ink;
                     wrap: word-wrap;
                 }
-                if Status.save-keys == "": Prose { text: Status.empty-before; }
-                if Status.save-keys != "": StyledText {
-                    text: @markdown("\{Status.empty-before}**\{Status.save-keys}**\{Status.empty-after}");
-                    default-color: Theme.ink-2;
+                FlexboxLayout {
+                    alignment: start;
+                    spacing-horizontal: 3px;
+                    accessible-role: text;
+                    accessible-label: Status.empty-hint;
+                    for word in Status.empty-words: Text {
+                        text: word.text;
+                        height: 20px;
+                        vertical-alignment: center;
+                        color: word.key ? Theme.ink : Theme.ink-2;
+                        font-family: word.key ? Theme.score-font : Theme.text-font;
+                        font-weight: word.key ? 600 : 400;
+                        accessible-role: none;
+                    }
                 }
             }
         }

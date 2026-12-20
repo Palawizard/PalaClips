@@ -6,6 +6,7 @@ use palaclips_engine::events::{
 use slint::Model;
 
 use super::*;
+use crate::ui::TrackTone;
 
 fn scene<'a>(
     language: Language,
@@ -135,13 +136,13 @@ fn the_recording_button_is_locked_while_an_action_runs() {
 }
 
 #[test]
-fn a_track_warns_only_when_silent_or_unavailable() {
+fn a_track_stands_out_only_when_silent_or_unavailable() {
     let config = EngineConfig::default();
-    for (state, warns) in [
-        (TrackState::Capturing, false),
-        (TrackState::Waiting, false),
-        (TrackState::Silent, true),
-        (TrackState::Unavailable, true),
+    for (state, tone) in [
+        (TrackState::Capturing, TrackTone::Active),
+        (TrackState::Waiting, TrackTone::Faint),
+        (TrackState::Silent, TrackTone::Warning),
+        (TrackState::Unavailable, TrackTone::Warning),
     ] {
         let status = after(&[
             capture(&[("Micro", TrackKind::Microphone)]),
@@ -153,7 +154,7 @@ fn a_track_warns_only_when_silent_or_unavailable() {
             },
         ]);
         let rows = scene(Language::Fr, ReplayPhase::Armed, &status, &config).tracks();
-        assert_eq!(rows[0].warns, warns, "{state:?}");
+        assert_eq!(rows[0].tone, tone, "{state:?}");
         assert_eq!(
             (rows[0].number.as_str(), rows[0].source.as_str()),
             ("01", "Micro USB")
@@ -161,7 +162,10 @@ fn a_track_warns_only_when_silent_or_unavailable() {
     }
     let status = after(&[capture(&[("Micro", TrackKind::Microphone)])]);
     let rows = scene(Language::Fr, ReplayPhase::Armed, &status, &config).tracks();
-    assert_eq!((rows[0].state.as_str(), rows[0].warns), (UNKNOWN, false));
+    assert_eq!(
+        (rows[0].state.as_str(), rows[0].tone),
+        (UNKNOWN, TrackTone::Faint)
+    );
 }
 
 #[test]

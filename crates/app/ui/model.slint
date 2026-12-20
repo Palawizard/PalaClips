@@ -1,7 +1,13 @@
 export enum Place { status, gallery, capture, audio, compress, settings }
 export enum Gravity { info, warning, error }
 export enum Witness { armed, idle, failed }
+export enum TrackTone { active, faint, warning }
 export enum TrackIcon { mix, microphone, game, application }
+
+export struct HintWord {
+    text: string,
+    key: bool,
+}
 
 export struct AlertRow {
     code: string,
@@ -57,7 +63,7 @@ export struct TrackRow {
     icon: TrackIcon,
     color: int,
     state: string,
-    warns: bool,
+    tone: TrackTone,
 }
 
 export struct Level {
@@ -126,8 +132,8 @@ export global Status {
     in property <bool> performance-open;
     in property <string> save-keys;
     in property <string> record-keys;
-    in property <string> empty-before;
-    in property <string> empty-after;
+    in property <string> empty-hint;
+    in property <[HintWord]> empty-words;
     in property <string> action-error;
     in property <string> notice;
 

@@ -1,7 +1,7 @@
 import { Theme, Icon, Score, Title, ColumnLabel, Prose, Hint, Rule, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { TitleButton } from "../controls.slint";
-import { Status, TrackRow, TrackIcon, Level } from "../model.slint";
+import { Status, TrackRow, TrackIcon, TrackTone, Level } from "../model.slint";
 
 component MeterBar inherits Rectangle {
     in property <Level> level;
@@ -135,7 +135,9 @@ component Row inherits Columns {
         vertical-alignment: center;
         wrap: word-wrap;
         text: root.track.state;
-        color: root.track.warns ? Theme.warn : Theme.ink-2;
+        color: root.track.tone == TrackTone.warning ? Theme.warn
+            : root.track.tone == TrackTone.active ? Theme.ink-2
+            : Theme.ink-3;
         font-size: 13px;
         overflow: elide;
         accessible-role: none;
