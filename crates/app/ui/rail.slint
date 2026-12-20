@@ -21,6 +21,7 @@ component RailItem inherits Pressable {
     in property <image> icon;
     in property <bool> current;
     property <color> tone: root.current || root.hovered ? Theme.ink : Theme.ink-3;
+    animate tone { duration: Theme.quick; easing: ease; }
     width: 68px;
     height: 56px;
     label: root.text;
@@ -28,12 +29,13 @@ component RailItem inherits Pressable {
     accessible-item-selectable: true;
     accessible-item-selected: root.current;
     Rectangle {
-        x: root.inset;
-        y: root.inset;
-        width: root.width - 2 * root.inset;
-        height: root.height - 2 * root.inset;
+        x: root.width * root.inset;
+        y: root.height * root.inset;
+        width: root.width * (1 - 2 * root.inset);
+        height: root.height * (1 - 2 * root.inset);
         border-radius: root.radius;
         background: root.current ? Theme.surface-2 : root.hovered ? Theme.surface : transparent;
+        animate background { duration: Theme.quick; easing: ease; }
     }
     VerticalLayout {
         alignment: center;

@@ -47,12 +47,14 @@ component QualityText inherits Score {
 component QualityLink inherits Pressable {
     in property <Quality> quality;
     property <color> tone: root.hovered ? Theme.ink : Theme.ink-2;
+    animate tone { duration: Theme.quick; easing: ease; }
     label: root.quality.label;
     Rectangle {
         x: -6px;
         width: root.width + 12px;
         border-radius: root.radius;
         background: root.hovered ? Theme.surface-hover : transparent;
+        animate background { duration: Theme.quick; easing: ease; }
     }
     FlexboxLayout {
         alignment: start;
@@ -67,6 +69,7 @@ component QualityLink inherits Pressable {
             Icon {
                 source: @image-url("../icons/chevron-right.svg");
                 colorize: root.hovered ? Theme.ink : Theme.ink-3;
+                animate colorize { duration: Theme.quick; easing: ease; }
             }
         }
     }

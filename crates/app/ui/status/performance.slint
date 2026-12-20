@@ -129,6 +129,7 @@ export component Performance inherits Rectangle {
             accessible-expandable: true;
             accessible-expanded: Status.performance-open;
             background: self.hovered ? Theme.surface-hover : transparent;
+            animate background { duration: Theme.quick; easing: ease; }
             clicked => { Status.toggle-performance(); }
             HorizontalLayout {
                 padding: 20px;

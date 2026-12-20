@@ -24,6 +24,7 @@ component Card inherits Pressable {
         border-width: 1px;
         border-color: root.hovered ? Theme.line-strong : Theme.line;
         background: root.hovered ? Theme.surface-hover : Theme.surface;
+        animate background, border-color { duration: Theme.quick; easing: ease; }
 
         Rectangle {
             x: 1px;
@@ -77,7 +78,7 @@ component Card inherits Pressable {
             }
             Text {
                 text: root.clip-card.age;
-                color: Theme.ink-3;
+                color: root.hovered ? Theme.ink-2 : Theme.ink-3;
                 font-size: 12px;
                 vertical-alignment: center;
                 accessible-role: none;

@@ -26,7 +26,7 @@ export component Pressable inherits Rectangle {
     out property <bool> hovered: touch.has-hover && root.usable;
     out property <bool> pressed: touch.pressed && root.usable;
     out property <bool> focused;
-    out property <length> inset: root.pressed && Motion.allowed ? 1px : 0px;
+    out property <float> inset: root.pressed && Motion.allowed ? 0.015 : 0;
     property <bool> ring;
     callback clicked();
 
@@ -34,7 +34,7 @@ export component Pressable inherits Rectangle {
         scope.focus();
     }
 
-    animate inset { duration: 120ms; easing: Theme.ease-out; }
+    animate inset { duration: Theme.quick; easing: Theme.ease-out; }
 
     accessible-role: button;
     accessible-label: root.label;
@@ -102,16 +102,17 @@ export component Button inherits Pressable {
         : root.primary ? Theme.ground
         : root.kind == ButtonKind.quiet && !root.hovered ? Theme.ink-2
         : Theme.ink;
+    animate tone { duration: Theme.quick; easing: ease; }
 
     label: root.keys == "" ? root.text : root.text + " (" + root.keys + ")";
     height: root.compact ? 32px : 36px;
     horizontal-stretch: 0;
 
     Rectangle {
-        x: root.inset;
-        y: root.inset;
-        width: root.width - 2 * root.inset;
-        height: root.height - 2 * root.inset;
+        x: root.width * root.inset;
+        y: root.height * root.inset;
+        width: root.width * (1 - 2 * root.inset);
+        height: root.height * (1 - 2 * root.inset);
         border-radius: root.radius;
         border-width: root.kind == ButtonKind.secondary ? 1px : 0px;
         border-color: Theme.line-strong;
@@ -119,6 +120,7 @@ export component Button inherits Pressable {
             ? (!root.enabled ? Theme.surface-2 : root.hovered ? Theme.ink.mix(Theme.surface, 90%) : Theme.ink)
             : root.hovered ? Theme.surface-hover
             : transparent;
+        animate background { duration: Theme.quick; easing: ease; }
     }
 
     HorizontalLayout {
@@ -141,7 +143,9 @@ export component Button inherits Pressable {
         }
         if root.keys != "": Text {
             text: root.keys;
-            color: root.primary && root.enabled ? Theme.ground.mix(Theme.ink, 75%) : Theme.ink-3;
+            color: root.primary && root.enabled ? Theme.ground.mix(Theme.ink, 75%)
+                : root.hovered ? Theme.ink-2
+                : Theme.ink-3;
             font-family: Theme.score-font;
             font-size: 13px;
             font-weight: 500;
@@ -158,10 +162,12 @@ export component IconButton inherits Pressable {
     Rectangle {
         border-radius: root.radius;
         background: root.hovered ? Theme.surface-hover : transparent;
+        animate background { duration: Theme.quick; easing: ease; }
     }
     Icon {
         source: root.icon;
         colorize: root.hovered ? Theme.ink : Theme.ink-3;
+        animate colorize { duration: Theme.quick; easing: ease; }
     }
 }
 
