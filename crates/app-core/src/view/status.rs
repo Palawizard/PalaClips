@@ -367,6 +367,21 @@ mod tests {
     }
 
     #[test]
+    fn a_button_says_what_it_will_do() {
+        for (phase, key) in [
+            (ReplayPhase::Idle, "status.arm"),
+            (ReplayPhase::Arming, "status.arm"),
+            (ReplayPhase::Error, "status.arm"),
+            (ReplayPhase::Armed, "status.disarm"),
+            (ReplayPhase::Disarming, "status.disarm"),
+        ] {
+            assert_eq!(phase.toggle_key(), key, "{phase:?}");
+        }
+        assert_eq!(save_key(false), "status.save");
+        assert_eq!(save_key(true), "status.extend");
+    }
+
+    #[test]
     fn a_track_warns_only_when_silent_or_unavailable() {
         for (state, warns) in [
             (None, false),

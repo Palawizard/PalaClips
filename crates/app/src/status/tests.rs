@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+
+use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::{Scratch, TestApp};
 use palaclips_app_core::view::tracks::APP_COLORS;
 use palaclips_engine::events::{
@@ -238,12 +241,16 @@ fn a_clip_saved_while_the_page_is_hidden_stays_new_until_it_is_shown() {
 }
 
 #[test]
-fn every_track_has_a_color_of_its_own() {
+fn every_track_has_a_color_of_its_own_in_both_themes() {
     let app = TestApp::new("page-colors");
     let page = page(&app);
-    let colors = TrackPalette::get(&page.ui).get_colors();
     let known = scene::FIRST_APPLICATION_COLOR as usize + APP_COLORS as usize;
-    assert_eq!(colors.row_count(), known);
+    for theme in [Theme::Dark, Theme::Light] {
+        window::apply_theme(&page.ui, theme);
+        let colors = TrackPalette::get(&page.ui).get_colors();
+        let different: HashSet<u32> = colors.iter().map(|color| color.as_argb_encoded()).collect();
+        assert_eq!((colors.row_count(), different.len()), (known, known));
+    }
 }
 
 #[test]

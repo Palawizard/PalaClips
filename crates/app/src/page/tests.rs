@@ -1,9 +1,10 @@
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::TestApp;
 use palaclips_app_core::view::leave_guard::PendingChange;
-use slint::ComponentHandle;
+use palaclips_engine::events::{EngineEvent, EngineState};
 use slint::language::ColorScheme;
 use slint::private_unstable_api::re_exports::WindowInner;
+use slint::{ComponentHandle, Model};
 
 use super::*;
 use crate::testing::draw_without_a_screen;
@@ -13,6 +14,24 @@ fn page(app: &TestApp) -> Rc<Page> {
     let page = Page::new(&app.core).expect("page");
     page.ui().show().expect("show");
     page
+}
+
+#[test]
+fn the_status_page_is_drawn_again_when_it_is_reopened() {
+    let app = TestApp::new("page-reopened");
+    let page = page(&app);
+    let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
+    let receive = |state| {
+        let event = EngineEvent::StateChanged { state };
+        app.receive(event.clone());
+        page.receive(AppEvent::Engine(event));
+        status.get_replay().armed
+    };
+    assert!(receive(EngineState::ReplayArmed));
+    shell.invoke_open_view(Place::Gallery);
+    assert!(receive(EngineState::Idle));
+    shell.invoke_open_view(Place::Status);
+    assert!(!status.get_replay().armed);
 }
 
 #[test]
@@ -43,8 +62,14 @@ fn the_rail_opens_every_page_under_its_name() {
     let app = TestApp::new("page-rail");
     let page = page(&app);
     let shell = Shell::get(page.ui());
-    for view in View::ALL {
-        shell.invoke_open_view(place_of(view));
+    let rows: Vec<RailRow> = shell.get_views().iter().collect();
+    assert_eq!(rows.len(), View::ALL.len());
+    for (view, row) in View::ALL.into_iter().zip(rows) {
+        assert_eq!(
+            (row.place, row.name.as_str()),
+            (place_of(view), view.name_key())
+        );
+        shell.invoke_open_view(row.place);
         assert_eq!(page.navigation.borrow().view(), view);
         assert_eq!(shell.get_view(), place_of(view));
         assert_eq!(shell.get_view_name(), view.name_key());
@@ -93,12 +118,18 @@ fn unsaved_changes_keep_the_page_until_a_choice() {
     shell.invoke_open_view(Place::Gallery);
     let change = PendingChange {
         page: "nav.audio",
-        restarts: false,
+        restarts: true,
         recording: false,
     };
     page.guard.borrow_mut().set("audio", change);
     shell.invoke_open_view(Place::Status);
-    assert!(shell.get_leave().open);
+    let asked = shell.get_leave();
+    let text = LeaveText::new(app.core.language(), &[change]);
+    assert!(asked.open && asked.restarts);
+    assert_eq!(
+        [asked.pages, asked.warning, asked.apply].map(String::from),
+        [text.pages, text.warning, text.apply]
+    );
     assert_eq!(shell.get_view(), Place::Gallery);
     assert!(!page.may_close());
     shell.invoke_stay();

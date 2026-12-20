@@ -215,8 +215,8 @@ fn a_cell_without_an_estimate_shows_no_quality() {
     };
     let shown = scene.replay(Some(quality), 0).quality;
     assert_eq!(
-        (shown.format.as_str(), shown.size.as_str()),
-        ("1440p60 · H.264 ·", "150 Mo/min")
+        [shown.format, shown.size, shown.label],
+        ["1440p60 · H.264 ·", "150 Mo/min", "Replay"]
     );
     assert_eq!(scene.recording(None, false).quality, Quality::default());
 }

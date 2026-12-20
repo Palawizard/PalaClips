@@ -86,6 +86,8 @@ fn hash(text: &str) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_engine::config::AppTrack;
+
     use super::*;
 
     const SLOTS_OF_THE_WEB_INTERFACE: [(&str, u32); 4] = [
@@ -94,6 +96,25 @@ mod tests {
         ("Mozilla Firefox", 10),
         ("Écoute \u{1F3A7} zoé", 4),
     ];
+
+    #[test]
+    fn only_the_tracks_that_are_on_take_a_color() {
+        let track = |label: &str, enabled| AppTrack {
+            exe_name: format!("{label}.exe"),
+            label: label.into(),
+            enabled,
+            sync_offset_ms: 0,
+        };
+        let audio = AudioSettings {
+            app_tracks: vec![
+                track("Discord", true),
+                track("Spotify", false),
+                track("Firefox", true),
+            ],
+            ..AudioSettings::default()
+        };
+        assert_eq!(app_order(&audio), ["Discord", "Firefox"]);
+    }
 
     #[test]
     fn a_track_is_known_by_its_name_in_either_language() {
