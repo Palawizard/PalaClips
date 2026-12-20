@@ -1,24 +1,24 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rsmpeg::avcodec::{AVCodec, AVCodecContext, AVCodecParameters, AVPacket};
+use rsmpeg::avcodec::{AVCodecContext, AVCodecParameters, AVPacket};
 use rsmpeg::avformat::AVFormatContextInput;
-use rsmpeg::avutil::{AVChannelLayout, AVFrame, AVRational};
-use rsmpeg::error::RsmpegError;
+use rsmpeg::avutil::{AVFrame, AVRational};
 use rsmpeg::ffi;
 use rsmpeg::swresample::SwrContext;
 use rsmpeg::swscale::SwsContext;
 use serde::Deserialize;
 
-use super::media::open_input;
 use super::stream_title;
+use crate::audio::{CHANNELS, SAMPLE_RATE};
 use crate::config::EncoderChoice;
+use crate::decode::{decoder, ffmpeg_error, frames, interleaved, open_input, seconds, timestamp};
 use crate::encode::{AacEncoder, EncoderInfo, Size, SystemFrameEncoder, codec_of_id, pick_encoder};
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
 
-pub(super) const MIX_RATE: u32 = 48_000;
-pub(super) const MIX_CHANNELS: usize = 2;
+pub(super) const MIX_RATE: u32 = SAMPLE_RATE;
+pub(super) const MIX_CHANNELS: usize = CHANNELS;
 const AUDIO_LEAD_SECS: f64 = 0.03;
 const MIN_EXPORT_SECS: f64 = 0.5;
 
@@ -59,48 +59,6 @@ pub fn export_clip(
         Err(error) => {
             std::fs::remove_file(&partial).ok();
             Err(error)
-        }
-    }
-}
-
-pub(super) fn ffmpeg_error(error: RsmpegError) -> EngineError {
-    EngineError::Mux(error.to_string())
-}
-
-pub(super) fn seconds(ts: i64, base: AVRational) -> f64 {
-    ts as f64 * f64::from(base.num) / f64::from(base.den.max(1))
-}
-
-pub(super) fn timestamp(seconds: f64, base: AVRational) -> i64 {
-    (seconds * f64::from(base.den) / f64::from(base.num.max(1))).round() as i64
-}
-
-pub(super) fn decoder(
-    parameters: &AVCodecParameters,
-    time_base: AVRational,
-) -> Result<AVCodecContext> {
-    let codec = AVCodec::find_decoder(parameters.codec_id)
-        .ok_or_else(|| EngineError::Mux("décodeur absent".into()))?;
-    let mut context = AVCodecContext::new(&codec);
-    context.apply_codecpar(parameters).map_err(ffmpeg_error)?;
-    context.set_pkt_timebase(time_base);
-    context.open(None).map_err(ffmpeg_error)?;
-    Ok(context)
-}
-
-pub(super) fn frames(
-    context: &mut AVCodecContext,
-    packet: Option<&AVPacket>,
-) -> Result<Vec<AVFrame>> {
-    context.send_packet(packet).map_err(ffmpeg_error)?;
-    let mut decoded = Vec::new();
-    loop {
-        match context.receive_frame() {
-            Ok(frame) => decoded.push(frame),
-            Err(RsmpegError::DecoderDrainError | RsmpegError::DecoderFlushedError) => {
-                return Ok(decoded);
-            }
-            Err(error) => return Err(ffmpeg_error(error)),
         }
     }
 }
@@ -491,39 +449,6 @@ fn to_encoder_format(frame: &AVFrame, video: &mut PreciseVideo) -> Result<AVFram
     Ok(converted)
 }
 
-pub(super) fn interleaved(frame: &AVFrame, resampler: &mut Option<SwrContext>) -> Result<Vec<f32>> {
-    let stereo = AVChannelLayout::from_nb_channels(MIX_CHANNELS as i32);
-    if resampler.is_none() {
-        let mut context = SwrContext::new(
-            &stereo,
-            ffi::AV_SAMPLE_FMT_FLT,
-            MIX_RATE as i32,
-            &frame.ch_layout,
-            frame.format,
-            frame.sample_rate,
-        )
-        .map_err(ffmpeg_error)?;
-        context.init().map_err(ffmpeg_error)?;
-        *resampler = Some(context);
-    }
-    let resampler = resampler
-        .as_mut()
-        .ok_or_else(|| EngineError::Mux("rééchantillonnage impossible".into()))?;
-    let mut output = AVFrame::new();
-    output.set_ch_layout(stereo.into_inner());
-    output.set_format(ffi::AV_SAMPLE_FMT_FLT);
-    output.set_sample_rate(MIX_RATE as i32);
-    resampler
-        .convert_frame(Some(frame), &mut output)
-        .map_err(ffmpeg_error)?;
-    let count = output.nb_samples.max(0) as usize * MIX_CHANNELS;
-    if count == 0 {
-        return Ok(Vec::new());
-    }
-    // SAFETY: swr_convert_frame filled `nb_samples` interleaved stereo f32 samples in data[0].
-    Ok(unsafe { std::slice::from_raw_parts(output.data[0].cast::<f32>(), count) }.to_vec())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -550,9 +475,10 @@ mod tests {
 }
 
 #[cfg(test)]
-pub(super) mod file_tests {
+pub(crate) mod file_tests {
     use super::*;
     use crate::library::probe_clip;
+    use rsmpeg::avcodec::AVCodec;
 
     const FPS: i32 = 30;
 
@@ -565,7 +491,7 @@ pub(super) mod file_tests {
         dir
     }
 
-    fn video_packets(seconds: i32) -> (MuxStream, Vec<AVPacket>) {
+    fn video_packets(seconds: i32, reordered: i32) -> (MuxStream, Vec<AVPacket>) {
         let codec = AVCodec::find_encoder(ffi::AV_CODEC_ID_MPEG4).expect("mpeg4");
         let mut context = AVCodecContext::new(&codec);
         context.set_width(320);
@@ -574,7 +500,7 @@ pub(super) mod file_tests {
         context.set_time_base(rsmpeg::avutil::ra(1, FPS));
         context.set_framerate(rsmpeg::avutil::ra(FPS, 1));
         context.set_gop_size(FPS);
-        context.set_max_b_frames(0);
+        context.set_max_b_frames(reordered);
         context.set_flags(context.flags | ffi::AV_CODEC_FLAG_GLOBAL_HEADER as i32);
         context
             .open(Some(rsmpeg::avutil::AVDictionary::new_int(
@@ -585,11 +511,8 @@ pub(super) mod file_tests {
             .expect("open");
         let mut packets = Vec::new();
         for index in 0..seconds * FPS {
-            let mut frame = AVFrame::new();
-            frame.set_width(320);
-            frame.set_height(180);
-            frame.set_format(ffi::AV_PIX_FMT_YUV420P);
-            frame.alloc_buffer().expect("buffer");
+            let luma = (index % FPS) as u8 * 8;
+            let mut frame = crate::encode::plain_image([luma, 128, 128], 320, 180);
             frame.set_pts(i64::from(index));
             context.send_frame(Some(&frame)).expect("send");
             while let Ok(packet) = context.receive_packet() {
@@ -609,37 +532,96 @@ pub(super) mod file_tests {
         (stream, packets)
     }
 
-    pub(in crate::library) fn write_source(path: &Path, seconds: i32) {
-        let (video, video_packets) = video_packets(seconds);
-        let mut streams = vec![video];
-        let mut packets: Vec<(f64, usize, AVPacket)> = video_packets
-            .into_iter()
-            .map(|packet| (packet.pts as f64 / f64::from(FPS), 0, packet))
-            .collect();
-        for (track, title) in ["Mix", "Discord"].into_iter().enumerate() {
-            let mut encoder = AacEncoder::open(MIX_RATE, MIX_CHANNELS).expect("aac");
-            let samples = vec![0.2f32; MIX_RATE as usize * MIX_CHANNELS * seconds as usize];
-            for chunk in samples.chunks(960) {
-                encoder
-                    .encode(chunk, &mut |packet| {
-                        packets.push((packet.pts as f64 / f64::from(MIX_RATE), track + 1, packet));
-                        Ok(())
-                    })
-                    .expect("encode");
+    pub(crate) enum Container {
+        Usual,
+        Faststart,
+        Unfinished,
+    }
+
+    pub(crate) struct Source {
+        pub(crate) seconds: i32,
+        pub(crate) level: fn(f64) -> f32,
+        pub(crate) image_pts: fn(i64) -> i64,
+        pub(crate) container: Container,
+        pub(crate) tracks: usize,
+        pub(crate) reordered: i32,
+    }
+
+    impl Source {
+        pub(crate) fn lasting(seconds: i32) -> Self {
+            Self {
+                seconds,
+                level: |_| 0.2,
+                image_pts: |pts| pts,
+                container: Container::Usual,
+                tracks: 2,
+                reordered: 0,
             }
-            streams.push(MuxStream {
-                codec_parameters: encoder.codec_parameters(),
-                time_base: encoder.time_base(),
-                frame_rate: None,
-                title: Some(title.into()),
-            });
         }
-        packets.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        let mut writer = Mp4Writer::create(path, &streams).expect("writer");
-        for (_, stream, packet) in packets {
-            writer.write(stream, packet).expect("write");
+
+        pub(crate) fn write(&self, path: &Path) {
+            let (streams, packets) = self.content();
+            let mut writer = match self.container {
+                Container::Usual => Mp4Writer::create(path, &streams),
+                Container::Faststart => Mp4Writer::create_faststart(path, &streams),
+                Container::Unfinished => Mp4Writer::create_fragmented(path, &streams),
+            }
+            .expect("writer");
+            for (stream, packet) in packets {
+                writer.write(stream, packet).expect("write");
+            }
+            if !matches!(self.container, Container::Unfinished) {
+                writer.finish().expect("finish");
+            }
         }
-        writer.finish().expect("finish");
+
+        fn content(&self) -> (Vec<MuxStream>, Vec<(usize, AVPacket)>) {
+            let (video, video_packets) = video_packets(self.seconds, self.reordered);
+            let mut streams = vec![video];
+            let mut packets: Vec<(f64, usize, AVPacket)> = video_packets
+                .into_iter()
+                .map(|mut packet| {
+                    let at = packet.dts as f64 / f64::from(FPS);
+                    packet.set_pts((self.image_pts)(packet.pts));
+                    (at, 0, packet)
+                })
+                .collect();
+            let samples: Vec<f32> = (0..MIX_RATE as usize * self.seconds as usize)
+                .map(|frame| (self.level)(frame as f64 / f64::from(MIX_RATE)))
+                .flat_map(|level| [level; MIX_CHANNELS])
+                .collect();
+            let titles = ["Mix", "Discord"].into_iter().take(self.tracks);
+            for (track, title) in titles.enumerate() {
+                let mut encoder = AacEncoder::open(MIX_RATE, MIX_CHANNELS).expect("aac");
+                for chunk in samples.chunks(960) {
+                    encoder
+                        .encode(chunk, &mut |packet| {
+                            let at = packet.pts as f64 / f64::from(MIX_RATE);
+                            packets.push((at, track + 1, packet));
+                            Ok(())
+                        })
+                        .expect("encode");
+                }
+                streams.push(MuxStream {
+                    codec_parameters: encoder.codec_parameters(),
+                    time_base: encoder.time_base(),
+                    frame_rate: None,
+                    title: Some(title.into()),
+                });
+            }
+            packets.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            let packets = packets.into_iter();
+            (
+                streams,
+                packets
+                    .map(|(_, stream, packet)| (stream, packet))
+                    .collect(),
+            )
+        }
+    }
+
+    pub(crate) fn write_source(path: &Path, seconds: i32) {
+        Source::lasting(seconds).write(path);
     }
 
     fn request(dir: &Path, tracks: Vec<usize>, mix: bool) -> ExportRequest {

@@ -8,6 +8,8 @@ pub mod chime;
 pub mod clock;
 pub mod config;
 #[cfg(windows)]
+mod decode;
+#[cfg(windows)]
 pub mod diagnostic;
 #[cfg(windows)]
 pub mod encode;
@@ -28,6 +30,8 @@ pub mod mux;
 pub mod paths;
 #[cfg(windows)]
 pub mod perf;
+#[cfg(windows)]
+pub mod player;
 #[cfg(windows)]
 pub mod record;
 pub mod replay;

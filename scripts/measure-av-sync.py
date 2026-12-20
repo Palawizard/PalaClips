@@ -2,6 +2,7 @@ import argparse
 import array
 import json
 import subprocess
+import sys
 
 parser = argparse.ArgumentParser(description="Mesure le décalage son − image d'un MP4 PalaClips à partir des flashs et bips de probe-av-emitter")
 parser.add_argument("file")
@@ -11,13 +12,21 @@ parser.add_argument("--json", action="store_true", help="sortie JSON")
 args = parser.parse_args()
 
 
+def output(*command):
+    result = subprocess.run(command, capture_output=True)
+    problems = result.stderr.decode(errors="replace").strip()
+    if result.returncode:
+        sys.exit(f"{command[0]} en échec : {problems}")
+    if problems:
+        print(problems, file=sys.stderr)
+    return result.stdout
+
+
 def decode(*options):
-    return subprocess.run(["ffmpeg", "-v", "error", "-i", args.file, *options, "-"], capture_output=True, check=True).stdout
+    return output("ffmpeg", "-v", "error", "-i", args.file, *options, "-")
 
 
-rate = subprocess.run(
-    ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", args.file],
-    capture_output=True, text=True, check=True).stdout.strip().split("/")
+rate = output("ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", args.file).decode().strip().split("/")
 fps = int(rate[0]) / int(rate[1])
 
 frame_bytes = 64 * 36

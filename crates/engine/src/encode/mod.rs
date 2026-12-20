@@ -20,9 +20,13 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 pub use audio::AacEncoder;
 pub use convert::{GpuConverter, Size, fit_rect, output_size};
 pub use d3d11::{create_device, frame_texture, render_texture, staging_texture};
+pub(crate) use d3d11::{create_playback_device, ffmpeg_error, gpu_error, hw_device_context};
 pub use hdr::{HdrToSdr, blob_bytes, compile_shader};
 pub use log::route_ffmpeg_logs;
+#[cfg(test)]
+pub(crate) use readback::tests::warp_device;
 pub use readback::{FrameConverter, SystemConverter};
+pub(crate) use readback::{scaler, set_bt709_ranges};
 pub use thumbnail::{THUMBNAIL_WIDTH, encode_jpeg, encode_png_rgba, write_thumbnail};
 pub use video::{
     SOFTWARE_ENCODERS, SystemFrameEncoder, VideoEncoder, VideoEncoderSettings, is_software_encoder,
@@ -247,6 +251,22 @@ fn probe_encoder(device: &ID3D11Device, name: &str, size: Size, fps: u32) -> Res
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+pub(crate) fn plain_image(colour: [u8; 3], width: i32, height: i32) -> rsmpeg::avutil::AVFrame {
+    let mut frame = rsmpeg::avutil::AVFrame::new();
+    frame.set_width(width);
+    frame.set_height(height);
+    frame.set_format(rsmpeg::ffi::AV_PIX_FMT_YUV420P);
+    frame.alloc_buffer().expect("buffer");
+    for (plane, value) in colour.into_iter().enumerate() {
+        let rows = if plane == 0 { height } else { height / 2 };
+        let bytes = rows as usize * frame.linesize[plane] as usize;
+        // SAFETY: the plane holds `rows` lines of `linesize` bytes.
+        unsafe { frame.data[plane].write_bytes(value, bytes) };
+    }
+    frame
 }
 
 #[cfg(test)]

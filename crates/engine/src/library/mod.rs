@@ -24,6 +24,8 @@ pub use compress::{
     SourceInfo, compress, compressed_name, plan as plan_compression, probe_source,
 };
 pub use compress_audio::AudioSelection;
+#[cfg(test)]
+pub(crate) use export::file_tests::{Container, Source, write_source};
 pub use export::{ExportRequest, export_clip, partial_path};
 pub use index::{Clip, ClipKind, ClipQuery, ClipSort, Library, SyncReport};
 pub use media::{
