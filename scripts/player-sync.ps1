@@ -34,7 +34,7 @@ function Get-Problem([string]$File) { (Get-Content $File -Tail 3 -ErrorAction Si
 
 function Measure-Offset([string]$File) {
     $result = python -I -X utf8 (Join-Path $root "scripts\measure-av-sync.py") $File --audio 0 --window $length --json 2> $problems | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0) { throw "mesure impossible sur $File : $(Get-Problem $problems)" }
+    if ($LASTEXITCODE -ne 0 -or (Get-Problem $problems)) { throw "mesure impossible sur $File : $(Get-Problem $problems)" }
     $result
 }
 

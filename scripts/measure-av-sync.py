@@ -15,8 +15,10 @@ args = parser.parse_args()
 def output(*command):
     result = subprocess.run(command, capture_output=True)
     problems = result.stderr.decode(errors="replace").strip()
-    if result.returncode or problems:
+    if result.returncode:
         sys.exit(f"{command[0]} en échec : {problems}")
+    if problems:
+        print(problems, file=sys.stderr)
     return result.stdout
 
 
