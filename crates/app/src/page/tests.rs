@@ -159,6 +159,7 @@ fn every_button_answers_even_without_an_engine() {
     }
     status.invoke_toggle_performance();
     assert!(status.get_performance_open() && app.core.performance_open());
+    status.invoke_open_clip("missing.mp4".into());
 
     let shell = Shell::get(page.ui());
     let shown = || View::ALL[shell.get_view() as usize];
@@ -245,7 +246,8 @@ fn the_meters_only_run_at_full_speed_with_the_focus() {
             levels: vec![1.0, 1.0],
         })
     };
-    page.state.borrow_mut().meters.resize(2);
+    app.receive(every_event().remove(0));
+    page.refresh();
     page.set_focused(false);
     page.receive(levels());
     assert!(!page.timers.meters.running());
@@ -253,14 +255,14 @@ fn the_meters_only_run_at_full_speed_with_the_focus() {
     assert_eq!(shown.row_data(0).expect("meter").fill, 1.0);
     page.set_focused(true);
     assert!(page.timers.meters.running());
+    page.set_focused(false);
+    page.receive(levels());
+    assert!(!page.timers.meters.running());
     page.receive(AppEvent::Engine(EngineEvent::StateChanged {
         state: EngineState::Idle,
     }));
-    page.state.borrow_mut().meters.resize(2);
-    page.set_focused(false);
-    page.step_meters();
-    assert!(!page.timers.meters.running());
-    assert_eq!(shown.row_data(0).expect("meter").hold, 0.0);
+    let stopped = shown.row_data(0).expect("meter");
+    assert_eq!((stopped.fill, stopped.hold), (0.0, 0.0));
     page.set_focused(true);
     assert!(page.timers.meters.running());
     Shell::get(page.ui()).invoke_open_view(1);
