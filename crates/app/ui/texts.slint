@@ -1,0 +1,7 @@
+export global Texts {
+    in property <int> language;
+    pure callback find(string, int) -> string;
+    public pure function t(key: string) -> string {
+        return find(key, language);
+    }
+}

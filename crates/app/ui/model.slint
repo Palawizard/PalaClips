@@ -1,0 +1,150 @@
+export enum Gravity { info, warning, error }
+export enum Witness { armed, idle, failed }
+export enum TrackIcon { mix, microphone, game, application }
+
+export struct AlertRow {
+    code: string,
+    gravity: Gravity,
+    text: string,
+    fix: string,
+}
+
+export struct Quality {
+    format: string,
+    size: string,
+    label: string,
+}
+
+export struct ReplayCell {
+    witness: Witness,
+    phase: string,
+    armed: bool,
+    busy: bool,
+    buffered: string,
+    total: string,
+    memory: string,
+    quality: Quality,
+    countdown: string,
+    save: string,
+    toggle: string,
+}
+
+export struct RecordingCell {
+    running: bool,
+    locked: bool,
+    elapsed: string,
+    size: string,
+    quality: Quality,
+}
+
+export struct SourceCell {
+    name: string,
+    mode: string,
+    fell-back: bool,
+}
+
+export struct DiskCell {
+    free: string,
+    folder: string,
+    short-folder: string,
+}
+
+export struct TrackRow {
+    number: string,
+    title: string,
+    source: string,
+    icon: TrackIcon,
+    color: int,
+    state: string,
+    warns: bool,
+}
+
+export struct Level {
+    fill: float,
+    hold: float,
+}
+
+export struct ClipCard {
+    path: string,
+    name: string,
+    age: string,
+    duration: string,
+    description: string,
+    thumbnail: image,
+    tracks: [int],
+    fresh: bool,
+}
+
+export struct PerformanceCells {
+    cpu: string,
+    cpu-max: string,
+    memory: string,
+    measured: bool,
+    capturing: bool,
+    lacks-encoder: bool,
+    encoder: string,
+    buffer: string,
+    buffered: string,
+    size: string,
+    lag: string,
+    repeated: string,
+    late: string,
+    late-last-minute: string,
+}
+
+export struct LeaveRequest {
+    open: bool,
+    pages: string,
+    warning: string,
+    apply: string,
+    restarts: bool,
+    applying: bool,
+}
+
+export global Status {
+    in property <[AlertRow]> alerts;
+    in property <ReplayCell> replay;
+    in property <RecordingCell> recording;
+    in property <SourceCell> source;
+    in property <DiskCell> disk;
+    in property <[TrackRow]> tracks;
+    in property <[Level]> levels;
+    in property <[string]> peaks;
+    in property <[string]> spoken-peaks;
+    in property <int> saved-count;
+    in property <[ClipCard]> clips;
+    in property <bool> clips-loaded;
+    in property <PerformanceCells> performance;
+    in property <bool> performance-open;
+    in property <string> save-keys;
+    in property <string> record-keys;
+    in property <string> empty-before;
+    in property <string> empty-after;
+    in property <string> action-error;
+    in property <string> notice;
+
+    callback save();
+    callback toggle-replay();
+    callback finish-clip();
+    callback toggle-recording();
+    callback open-replay-quality();
+    callback open-recording-quality();
+    callback open-source();
+    callback open-audio();
+    callback open-fix(string);
+    callback dismiss(string) -> int;
+    callback open-clip(string);
+    callback toggle-performance();
+}
+
+export global Shell {
+    in property <image> window-icon;
+    in property <int> view;
+    in property <[string]> views;
+    in property <LeaveRequest> leave;
+
+    callback open-view(int);
+    callback stay();
+    callback discard();
+    callback apply();
+}

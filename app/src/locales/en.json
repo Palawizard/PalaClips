@@ -497,6 +497,8 @@
     "videos": "Videos"
   },
   "messages": {
+    "app_not_started": "PalaClips could not start: {reason}",
+    "interface_failed": "the interface could not open ({detail}). Start PalaClips again and, if the message comes back, restart Windows.",
     "diagnostic_failed": "couldn't export diagnostics: {detail}",
     "invalid_config": "invalid setting: {detail}",
     "no_hardware_encoder": "no graphics card encoder worked: update your graphics driver, or pick “Processor” in Settings → Replay & quality",
@@ -789,6 +791,7 @@
       "one": "Page: {pages}.",
       "other": "Pages: {pages}."
     },
+    "list": "{first} and {last}",
     "stay": "Stay",
     "discard": "Don't apply",
     "applyRestart": "Apply and restart"

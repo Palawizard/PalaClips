@@ -1,0 +1,58 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod autostart;
+mod icons;
+mod instance;
+mod motion;
+mod page;
+mod rows;
+mod shell;
+mod shortcuts;
+mod status;
+mod tray;
+mod ui;
+mod window;
+mod worker;
+
+use std::process::ExitCode;
+
+use palaclips_app_core::i18n::{self, system_language};
+use palaclips_app_core::logging;
+use palaclips_engine::events::Localized;
+use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MessageBoxW};
+use windows::core::HSTRING;
+
+use crate::instance::Claim;
+
+fn main() -> ExitCode {
+    let claim = match instance::claim() {
+        Ok(Claim::HandedOver) => return ExitCode::SUCCESS,
+        Ok(Claim::First(instance)) => Ok(instance),
+        Err(error) => Err(error),
+    };
+    let log_problem = logging::init().err();
+    tracing::info!(
+        version = palaclips_engine::VERSION,
+        "démarrage de PalaClips"
+    );
+    if let Err(error) = &claim {
+        tracing::warn!(%error, "un second lancement n'ouvrira pas la fenêtre de celui-ci");
+    }
+    match app::run(log_problem) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            tracing::error!(%error, "PalaClips n'a pas pu démarrer");
+            show_failure(&error.localized());
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn show_failure(failure: &Localized) {
+    let language = system_language();
+    let text = HSTRING::from(i18n::render(language, failure));
+    let title = HSTRING::from(i18n::text(language, "app.name"));
+    // SAFETY: both strings end with a zero and live until the box is closed.
+    unsafe { MessageBoxW(None, &text, &title, MB_OK | MB_ICONERROR | MB_SETFOREGROUND) };
+}

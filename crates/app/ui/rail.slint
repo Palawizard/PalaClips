@@ -1,0 +1,105 @@
+import { Theme, Icon } from "theme.slint";
+import { Texts } from "texts.slint";
+import { Pressable } from "controls.slint";
+import { Shell } from "model.slint";
+
+component Mark inherits Rectangle {
+    width: 32px;
+    height: 32px;
+    accessible-role: image;
+    accessible-label: Texts.t("app.name");
+    Path {
+        viewbox-width: 64;
+        viewbox-height: 64;
+        commands: "M17 10 L37.6 21.3 L17 21.3 Z M17 26.3 L46.7 26.3 L57 32 L46.7 37.7 L17 37.7 Z M17 42.7 L37.6 42.7 L17 54 Z";
+        fill: Theme.ink;
+    }
+}
+
+component RailItem inherits Pressable {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> current;
+    property <color> tone: root.current || root.hovered ? Theme.ink : Theme.ink-3;
+    width: 68px;
+    height: 56px;
+    label: root.text;
+    accessible-role: list-item;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
+    Rectangle {
+        x: root.inset;
+        y: root.inset;
+        width: root.width - 2 * root.inset;
+        height: root.height - 2 * root.inset;
+        border-radius: root.radius;
+        background: root.current ? Theme.surface-2 : root.hovered ? Theme.surface : transparent;
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                size: 20px;
+                source: root.icon;
+                colorize: root.tone;
+            }
+        }
+        Text {
+            text: root.text;
+            color: root.tone;
+            font-size: 12px;
+            font-weight: 500;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+export component Rail inherits Rectangle {
+    property <[image]> icons: [
+        @image-url("icons/gauge.svg"),
+        @image-url("icons/clapperboard.svg"),
+        @image-url("icons/monitor.svg"),
+        @image-url("icons/audio-lines.svg"),
+        @image-url("icons/shrink.svg"),
+        @image-url("icons/sliders-horizontal.svg"),
+    ];
+    width: 84px;
+    background: Theme.rail;
+    accessible-role: navigation;
+    accessible-label: Texts.t("nav.label");
+    VerticalLayout {
+        alignment: start;
+        padding-top: 16px;
+        spacing: 20px;
+        HorizontalLayout {
+            alignment: center;
+            Mark { }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                accessible-role: list;
+                accessible-label: Texts.t("nav.label");
+                accessible-item-count: Shell.views.length;
+                VerticalLayout {
+                    spacing: 4px;
+                    for key[index] in Shell.views: RailItem {
+                        text: Texts.t(key);
+                        icon: root.icons[index];
+                        current: Shell.view == index;
+                        accessible-item-index: index;
+                        clicked => { Shell.open-view(index); }
+                    }
+                }
+            }
+        }
+    }
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: Theme.line;
+    }
+}

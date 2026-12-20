@@ -1,0 +1,93 @@
+import { Palette } from "std-widgets.slint";
+
+import "./fonts/BarlowTabular-Regular.ttf";
+import "./fonts/BarlowTabular-Medium.ttf";
+import "./fonts/BarlowTabular-SemiBold.ttf";
+import "./fonts/BarlowCondensedTabular-Medium.ttf";
+import "./fonts/BarlowCondensedTabular-SemiBold.ttf";
+
+export global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    out property <color> ground: dark ? #0f1420 : #eef1f6;
+    out property <color> rail: dark ? #0a0e17 : #e2e7ef;
+    out property <color> surface: dark ? #171d2b : #ffffff;
+    out property <color> surface-2: dark ? #1e2536 : #f5f7fb;
+    out property <color> surface-hover: dark ? #232b3e : #edf1f7;
+    out property <color> line: dark ? #262e40 : #d9dfe9;
+    out property <color> line-strong: dark ? #343d52 : #c3cbd9;
+    out property <color> ink: dark ? #e8ecf4 : #121826;
+    out property <color> ink-2: dark ? #a7b0c3 : #445066;
+    out property <color> ink-3: dark ? #7b869c : #536076;
+    out property <color> rec: dark ? #ff4d5e : #d92639;
+    out property <color> warn: dark ? #f2b84b : #9a6200;
+    out property <color> focus: dark ? #8fb8ff : #2f6fd8;
+    out property <color> meter-ground: dark ? #0b0f18 : #e4e9f1;
+    out property <color> backdrop: #00000080;
+
+    out property <[color]> tracks: dark ? [
+        #e8ecf4, #f2b84b, #7fd18b,
+        #4fc1b9, #8f86f5, #5aa9e6, #e58fb8, #c9b458, #6fd6e8, #b98cf2, #e6a16a, #9cc2ff, #8fd1a6, #d6a0e0,
+    ] : [
+        #2b3345, #8a5f00, #23703a,
+        #127a73, #5b4fd6, #1f6fb3, #b23f78, #7d6a00, #0d778a, #7d3fc7, #a85314, #2f5fbf, #2d7a4c, #9a3fa8,
+    ];
+
+    out property <string> text-font: "Barlow Tabular";
+    out property <string> score-font: "Barlow Condensed Tabular";
+    out property <easing> ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    out property <float> prose-height: 1.2;
+}
+
+export component Score inherits Text {
+    font-family: Theme.score-font;
+    font-weight: 600;
+    letter-spacing: self.font-size * 0.01;
+    color: Theme.ink;
+}
+
+export component ColumnLabel inherits Text {
+    font-family: Theme.score-font;
+    font-weight: 500;
+    font-size: 12px;
+    letter-spacing: 0.96px;
+    color: Theme.ink-3;
+    overflow: elide;
+}
+
+export component Title inherits Text {
+    font-size: 17px;
+    font-weight: 600;
+    color: Theme.ink;
+}
+
+export component Prose inherits Text {
+    wrap: word-wrap;
+    line-height-factor: Theme.prose-height;
+    color: Theme.ink-2;
+}
+
+export component Icon inherits Image {
+    in property <length> size: 16px;
+    width: size;
+    height: size;
+    accessible-role: none;
+}
+
+export component Hint inherits Rectangle {
+    in property <string> text;
+    background: Theme.surface-2;
+    border-color: Theme.line-strong;
+    border-width: 1px;
+    border-radius: 4px;
+    HorizontalLayout {
+        padding: 6px;
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.text;
+            color: Theme.ink;
+            font-size: 12px;
+        }
+    }
+}

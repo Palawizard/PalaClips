@@ -1,0 +1,240 @@
+import { Theme, Icon } from "theme.slint";
+
+export global Modal {
+    in-out property <bool> open;
+}
+
+export global Reveal {
+    out property <Point> at;
+    out property <length> height;
+    out property <int> count;
+    public function show(at: Point, height: length) {
+        self.at = at;
+        self.height = height;
+        self.count += 1;
+    }
+}
+
+export component Pressable inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <bool> in-dialog;
+    in property <bool> double-click;
+    in property <length> radius: 6px;
+    in property <string> label;
+    in property <MouseCursor> cursor: MouseCursor.default;
+    out property <bool> usable: root.enabled && (root.in-dialog || !Modal.open);
+    out property <bool> hovered: touch.has-hover && root.usable;
+    out property <bool> pressed: touch.pressed && root.usable;
+    out property <bool> focused;
+    out property <length> inset: root.pressed ? 1px : 0px;
+    property <bool> ring;
+    callback clicked();
+
+    public function take-focus() {
+        scope.focus();
+    }
+
+    animate inset { duration: 120ms; easing: Theme.ease-out; }
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.usable;
+    accessible-action-default => {
+        if root.usable { root.clicked(); }
+    }
+
+    touch := TouchArea {
+        enabled: root.usable;
+        mouse-cursor: root.cursor;
+        clicked => {
+            if !root.double-click { root.clicked(); }
+        }
+        double-clicked => {
+            if root.double-click { root.clicked(); }
+        }
+    }
+
+    scope := FocusScope {
+        // A button disabled by its own press keeps the focus until the user leaves it.
+        enabled: root.usable || root.focused;
+        focus-on-click: false;
+        focus-gained(reason) => {
+            root.focused = true;
+            if reason != FocusReason.window-activation {
+                root.ring = reason != FocusReason.pointer-click;
+                Reveal.show(root.absolute-position, root.height);
+            }
+        }
+        focus-lost(reason) => {
+            root.focused = false;
+            if reason != FocusReason.window-activation { root.ring = false; }
+        }
+        key-pressed(event) => {
+            if event.text != Key.Return && event.text != " " { return reject; }
+            if root.usable && !event.repeat { root.clicked(); }
+            return accept;
+        }
+    }
+
+    @children
+
+    if root.focused && root.ring: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: root.width + 8px;
+        height: root.height + 8px;
+        border-width: 2px;
+        border-color: Theme.focus;
+        border-radius: root.radius + 4px;
+    }
+}
+
+export enum ButtonKind { primary, secondary, quiet }
+
+export component Button inherits Pressable {
+    in property <string> text;
+    in property <string> keys;
+    in property <image> icon;
+    in property <ButtonKind> kind: ButtonKind.secondary;
+    in property <bool> compact;
+    property <bool> primary: root.kind == ButtonKind.primary;
+    property <color> tone: !root.enabled ? Theme.ink-3
+        : root.primary ? Theme.ground
+        : root.kind == ButtonKind.quiet && !root.hovered ? Theme.ink-2
+        : Theme.ink;
+
+    label: root.keys == "" ? root.text : root.text + " (" + root.keys + ")";
+    height: root.compact ? 32px : 36px;
+    horizontal-stretch: 0;
+
+    Rectangle {
+        x: root.inset;
+        y: root.inset;
+        width: root.width - 2 * root.inset;
+        height: root.height - 2 * root.inset;
+        border-radius: root.radius;
+        border-width: root.kind == ButtonKind.secondary ? 1px : 0px;
+        border-color: Theme.line-strong;
+        background: root.primary
+            ? (!root.enabled ? Theme.surface-2 : root.hovered ? Theme.ink.mix(Theme.surface, 90%) : Theme.ink)
+            : root.hovered ? Theme.surface-hover
+            : transparent;
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        cross-axis-alignment: center;
+        spacing: 8px;
+        padding-left: root.compact ? 10px : 14px;
+        padding-right: self.padding-left;
+        if root.icon.width > 0: Icon {
+            source: root.icon;
+            colorize: root.tone;
+        }
+        Text {
+            text: root.text;
+            color: root.tone;
+            font-size: root.compact ? 13px : 14px;
+            font-weight: root.primary ? 600 : 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if root.keys != "": Text {
+            text: root.keys;
+            color: root.primary && root.enabled ? Theme.ground.mix(Theme.ink, 75%) : Theme.ink-3;
+            font-family: Theme.score-font;
+            font-size: 13px;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+export component IconButton inherits Pressable {
+    in property <image> icon;
+    width: 24px;
+    height: 24px;
+    Rectangle {
+        border-radius: root.radius;
+        background: root.hovered ? Theme.surface-hover : transparent;
+    }
+    Icon {
+        source: root.icon;
+        colorize: root.hovered ? Theme.ink : Theme.ink-3;
+    }
+}
+
+export component Scroller inherits Rectangle {
+    in property <length> least-height;
+    property <length> hidden-height: max(0px, flick.content-height - flick.height);
+    property <length> step: max(40px, flick.height - 60px);
+    property <int> reveal: Reveal.count;
+    clip: true;
+
+    function scroll-to(offset: length) {
+        flick.content-y = -clamp(offset, 0px, root.hidden-height);
+    }
+
+    changed reveal => {
+        if Reveal.at.x >= root.absolute-position.x && Reveal.at.x < root.absolute-position.x + root.width {
+            if Reveal.at.y < root.absolute-position.y + 12px {
+                root.scroll-to(-flick.content-y - (root.absolute-position.y + 12px - Reveal.at.y));
+            } else if Reveal.at.y + Reveal.height > root.absolute-position.y + root.height - 12px {
+                root.scroll-to(-flick.content-y + Reveal.at.y + Reveal.height + 12px - root.absolute-position.y - root.height);
+            }
+        }
+    }
+    changed hidden-height => {
+        root.scroll-to(-flick.content-y);
+    }
+
+    FocusScope {
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if root.hidden-height <= 0px || Modal.open { return reject; }
+            if event.text == Key.PageDown { root.scroll-to(-flick.content-y + root.step); return accept; }
+            if event.text == Key.PageUp { root.scroll-to(-flick.content-y - root.step); return accept; }
+            if event.text == Key.Home { root.scroll-to(0px); return accept; }
+            if event.text == Key.End { root.scroll-to(root.hidden-height); return accept; }
+            return reject;
+        }
+        flick := Flickable {
+            x: 0px;
+            width: root.width;
+            height: root.height;
+            mouse-drag-pan-enabled: false;
+            content-width: self.width;
+            content-height: max(content.preferred-height, root.least-height);
+            content := VerticalLayout {
+                width: flick.width;
+                height: flick.content-height;
+                @children
+            }
+        }
+    }
+
+    if root.hidden-height > 0px: Rectangle {
+        property <length> thumb-height: max(32px, root.height * (flick.height / flick.content-height));
+        property <length> travel: root.height - self.thumb-height;
+        x: root.width - 10px;
+        width: 10px;
+        Rectangle {
+            x: 3px;
+            y: parent.travel * (-flick.content-y / root.hidden-height);
+            width: 4px;
+            height: parent.thumb-height;
+            border-radius: 2px;
+            background: grip.has-hover || grip.pressed ? Theme.ink-3 : Theme.line-strong;
+        }
+        grip := TouchArea {
+            property <length> from;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down { self.from = -flick.content-y; }
+            }
+            moved => {
+                root.scroll-to(self.from + (self.mouse-y - self.pressed-y) / parent.travel * root.hidden-height);
+            }
+        }
+    }
+}

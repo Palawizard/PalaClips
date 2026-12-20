@@ -1,0 +1,86 @@
+import { Theme, Title, Prose } from "theme.slint";
+import { Texts } from "texts.slint";
+import { Button, ButtonKind, Modal } from "controls.slint";
+import { Shell } from "model.slint";
+
+export component LeaveDialog inherits Rectangle {
+    background: Theme.backdrop;
+
+    init => {
+        Modal.open = true;
+        if Shell.leave.restarts { stay.take-focus(); } else { apply.take-focus(); }
+    }
+
+    function step(forward: bool) {
+        if stay.focused {
+            if forward { discard.take-focus(); } else { apply.take-focus(); }
+        } else if discard.focused {
+            if forward { apply.take-focus(); } else { stay.take-focus(); }
+        } else {
+            if forward { stay.take-focus(); } else { discard.take-focus(); }
+        }
+    }
+
+    TouchArea { }
+
+    FocusScope {
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape { Shell.stay(); return accept; }
+            if event.text == Key.Backtab { root.step(false); return accept; }
+            if event.text == Key.Tab { root.step(true); return accept; }
+            return reject;
+        }
+
+        panel := Rectangle {
+            width: min(440px, root.width - 48px);
+            height: content.preferred-height;
+            background: Theme.surface-2;
+            border-width: 1px;
+            border-color: Theme.line-strong;
+            border-radius: 6px;
+            accessible-role: groupbox;
+            accessible-label: Texts.t("leave.title");
+            accessible-description: Shell.leave.pages + " " + Shell.leave.warning;
+
+            content := VerticalLayout {
+                VerticalLayout {
+                    padding: 20px;
+                    padding-bottom: 16px;
+                    spacing: 8px;
+                    Title { text: Texts.t("leave.title"); }
+                    Prose { text: Shell.leave.pages; }
+                    if Shell.leave.warning != "": Prose { text: Shell.leave.warning; }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                HorizontalLayout {
+                    alignment: end;
+                    padding: 12px;
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 8px;
+                    stay := Button {
+                        in-dialog: true;
+                        enabled: !Shell.leave.applying;
+                        kind: ButtonKind.quiet;
+                        text: Texts.t("leave.stay");
+                        clicked => { Shell.stay(); }
+                    }
+                    discard := Button {
+                        in-dialog: true;
+                        enabled: !Shell.leave.applying;
+                        text: Texts.t("leave.discard");
+                        clicked => { Shell.discard(); }
+                    }
+                    apply := Button {
+                        in-dialog: true;
+                        enabled: !Shell.leave.applying;
+                        kind: ButtonKind.primary;
+                        text: Shell.leave.apply;
+                        clicked => { Shell.apply(); }
+                    }
+                }
+            }
+        }
+    }
+}

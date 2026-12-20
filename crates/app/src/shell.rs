@@ -1,0 +1,69 @@
+use palaclips_app_core::hotkeys::Shortcut;
+use palaclips_app_core::i18n::Language;
+use palaclips_app_core::{AppEvent, Shell, TrayState};
+use palaclips_engine::chime::{self, Sound};
+use tauri_winrt_notification::Toast;
+
+use crate::{app, autostart, shortcuts, window};
+
+const APP_ID: &str = "com.palawi.palaclips";
+
+#[derive(Debug)]
+pub struct NativeShell;
+
+impl Shell for NativeShell {
+    fn emit(&self, event: &AppEvent) {
+        if window::is_open() {
+            let event = event.clone();
+            app::on_main_thread(move || window::receive(event));
+        }
+    }
+
+    fn toast(&self, title: &str, body: &str) {
+        let toast = Toast::new(app_id()).title(title).text1(body).sound(None);
+        if let Err(error) = toast.show() {
+            tracing::warn!(%error, "notification non affichée");
+        }
+    }
+
+    fn play(&self, sound: Sound) {
+        chime::play(sound);
+    }
+
+    fn refresh_tray_menu(&self, language: Language, state: TrayState) {
+        app::on_main_thread(move || app::with_tray(|tray| tray.refresh_menu(language, state)));
+    }
+
+    fn refresh_tray_icon(&self, recording: bool) {
+        app::on_main_thread(move || app::with_tray(|tray| tray.refresh_icon(recording)));
+    }
+
+    fn register_hotkey(&self, shortcut: &Shortcut) -> Result<(), String> {
+        shortcuts::register(shortcut)
+    }
+
+    fn unregister_hotkey(&self, shortcut: &Shortcut) {
+        shortcuts::unregister(shortcut);
+    }
+
+    fn autostart(&self) -> Result<bool, String> {
+        autostart::enabled().map_err(|error| error.message())
+    }
+
+    fn set_autostart(&self, enabled: bool) -> Result<(), String> {
+        autostart::set(enabled).map_err(|error| error.message())
+    }
+}
+
+// Windows drops the notifications of an identifier that no installer registered.
+fn app_id() -> &'static str {
+    let built_here = std::env::current_exe().is_ok_and(|exe| {
+        exe.parent()
+            .is_some_and(|dir| dir.ends_with("target/debug") || dir.ends_with("target/release"))
+    });
+    if built_here {
+        Toast::POWERSHELL_APP_ID
+    } else {
+        APP_ID
+    }
+}

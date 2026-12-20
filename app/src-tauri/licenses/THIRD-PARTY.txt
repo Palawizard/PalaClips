@@ -17,4 +17,22 @@ FFmpeg 8.1 (n8.1)
   PalaClips loads these libraries dynamically from its installation folder:
   you may replace them with your own compatible FFmpeg build.
 
+Slint 1.19
+  Licence / license : Slint Royalty-free Desktop, Mobile, and Web Applications
+  License, version 2.0
+  https://slint.dev
+
+Barlow, Barlow Condensed
+  Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+  Licence / license : SIL Open Font License, version 1.1
+  https://openfontlicense.org
+  Polices modifiées (chiffres de même largeur) et renommées « Barlow Tabular »
+  et « Barlow Condensed Tabular » / modified fonts (digits of equal width),
+  renamed "Barlow Tabular" and "Barlow Condensed Tabular".
+
+Lucide
+  Copyright (c) Lucide Icons and Contributors
+  Licence / license : ISC
+  https://lucide.dev/license
+
 FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.

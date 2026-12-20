@@ -1,0 +1,124 @@
+use std::cell::{OnceCell, RefCell};
+use std::sync::Arc;
+
+use palaclips_app_core::i18n;
+use palaclips_app_core::tray::{TrayAction, WindowRequest};
+use palaclips_app_core::{AppCore, Shell};
+use palaclips_engine::events::{EngineState, Localized};
+use palaclips_engine::{EngineError, taskbar};
+use slint::BackendSelector;
+
+use crate::shell::NativeShell;
+use crate::tray::Tray;
+use crate::{autostart, shortcuts, window};
+
+thread_local! {
+    static CORE: OnceCell<Arc<AppCore>> = const { OnceCell::new() };
+    static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StartError {
+    #[error(transparent)]
+    Engine(#[from] EngineError),
+    #[error(transparent)]
+    Interface(#[from] slint::PlatformError),
+    #[error("{0}")]
+    Windows(String),
+}
+
+impl StartError {
+    pub fn localized(&self) -> Localized {
+        let reason = match self {
+            Self::Engine(error) => error.localized(),
+            Self::Interface(_) | Self::Windows(_) => {
+                Localized::new("interface_failed").with("detail", self.to_string())
+            }
+        };
+        Localized::new("app_not_started").with("reason", reason)
+    }
+}
+
+pub fn run(log_problem: Option<Localized>) -> Result<(), StartError> {
+    BackendSelector::new()
+        .backend_name("winit".into())
+        .renderer_name("software".into())
+        .with_winit_window_attributes_hook(window::attributes)
+        .select()?;
+    let hotkeys = shortcuts::start(|id| on_main_thread(move || run_hotkey(id)));
+    if let Err(error) = hotkeys {
+        tracing::warn!(%error, "raccourcis globaux indisponibles");
+    }
+    let core = AppCore::start(Box::new(NativeShell), log_problem)?;
+    CORE.with(|slot| slot.set(core.clone())).ok();
+    core.start_library();
+    let tray = Tray::new(core.language(), core.tray_state()).map_err(StartError::Windows)?;
+    TRAY.set(Some(tray));
+    if let Err(error) = taskbar::on_theme_change(|| on_main_thread(refresh_icons)) {
+        tracing::warn!(%error, "thème de la barre des tâches non suivi");
+    }
+    let hidden = std::env::args().any(|argument| argument == autostart::ARGUMENT);
+    let opened = if hidden { Ok(()) } else { window::open(&core) };
+    let ran = opened.and_then(|()| slint::run_event_loop_until_quit());
+    window::close();
+    TRAY.set(None);
+    core.shutdown();
+    Ok(ran?)
+}
+
+pub fn on_main_thread(action: impl FnOnce() + Send + 'static) {
+    if let Err(error) = slint::invoke_from_event_loop(action) {
+        tracing::debug!(%error, "action reçue hors de la boucle de la fenêtre");
+    }
+}
+
+pub fn with_tray(action: impl FnOnce(&Tray)) {
+    TRAY.with_borrow(|tray| {
+        if let Some(tray) = tray {
+            action(tray);
+        }
+    });
+}
+
+fn core() -> Option<Arc<AppCore>> {
+    CORE.with(|slot| slot.get().cloned())
+}
+
+pub fn open_window() {
+    if let Some(core) = core()
+        && let Err(error) = window::open(&core)
+    {
+        tracing::warn!(%error, "ouverture de la fenêtre impossible");
+        let language = core.language();
+        NativeShell.toast(
+            &i18n::text(language, "app.name"),
+            &i18n::render(language, &StartError::from(error).localized()),
+        );
+    }
+}
+
+pub fn run_tray(action: TrayAction) {
+    match core().and_then(|core| core.run_tray(action)) {
+        Some(WindowRequest::Open) => open_window(),
+        Some(WindowRequest::Quit) => {
+            if let Err(error) = slint::quit_event_loop() {
+                tracing::warn!(%error, "fermeture de PalaClips impossible");
+            }
+        }
+        None => {}
+    }
+}
+
+fn run_hotkey(id: u32) {
+    if let Some(core) = core()
+        && let Some(shortcut) = shortcuts::registered(id)
+    {
+        core.run_hotkey(&shortcut);
+    }
+}
+
+fn refresh_icons() {
+    let recording = core().is_some_and(|core| core.state() == EngineState::Recording);
+    with_tray(|tray| tray.refresh_icon(recording));
+    window::refresh_icon();
+}
