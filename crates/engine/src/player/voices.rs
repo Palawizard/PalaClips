@@ -7,6 +7,7 @@ const SILENCE: f32 = 1e-4;
 const JITTER_FRAMES: u64 = 240;
 const LATE_TRACK_FRAMES: usize = 2 * RATE as usize;
 const MOST_AWAY_FRAMES: i64 = 60 * RATE as i64;
+pub const MOST_SOUND_AHEAD: usize = 10 * RATE as usize;
 
 #[derive(Debug)]
 struct Voice {
@@ -101,7 +102,8 @@ impl Voices {
         } else {
             first
         };
-        let misplaced = first.abs_diff(next) > MOST_AWAY_FRAMES as u64;
+        let misplaced = first.saturating_sub(next) > MOST_SOUND_AHEAD as i64
+            || next.saturating_sub(first) > MOST_AWAY_FRAMES;
         if misplaced && !voice.misplaced {
             let at_secs = first as f64 / f64::from(RATE);
             tracing::warn!(
@@ -266,6 +268,21 @@ mod tests {
             voices.push(0, position, &[0.25; 4]);
             assert_eq!(played(&mut voices, 4), [0.25; 4]);
         }
+    }
+
+    #[test]
+    fn a_sound_dated_too_late_does_not_hide_the_next_ones() {
+        let late = 30 * i64::from(RATE);
+        let mut voices = Voices::new(&[1.0]);
+        voices.push(0, 0, &[0.5; 600]);
+        voices.push(0, late, &[0.9; 600]);
+        voices.push(0, 600, &[0.25; 600]);
+        voices.end(900);
+        let heard = played(&mut voices, 2_000);
+        assert_eq!(heard.len(), 900 * CHANNELS);
+        assert_eq!(heard[..600], [0.5; 600]);
+        assert_eq!(heard[600..1_200], [0.0; 600]);
+        assert_eq!(heard[1_200..], [0.25; 600]);
     }
 
     #[test]

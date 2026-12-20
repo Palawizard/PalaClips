@@ -5,14 +5,13 @@ use parking_lot::{Condvar, Mutex, MutexGuard};
 use rsmpeg::avcodec::AVPacket;
 
 use super::reader::VideoStream;
-use super::voices::{RATE, Voices};
+use super::voices::{MOST_SOUND_AHEAD, RATE, Voices};
 use crate::clock::Hns;
 use crate::error::EngineError;
 
 const START_FRAMES: usize = RATE as usize / 10;
 const SOUND_AHEAD: usize = RATE as usize / 2;
 const IMAGES_AHEAD: usize = 8;
-const MOST_SOUND_AHEAD: usize = 10 * RATE as usize;
 const MAX_WAITING_BYTES: usize = 96 * 1024 * 1024;
 
 #[derive(Debug)]
@@ -260,6 +259,7 @@ impl Shared {
             Some(position)
         });
         let Some(position) = position else {
+            tracing::debug!(%error, "erreur dépassée, ignorée");
             return;
         };
         let error = playback_error(error);
@@ -322,6 +322,14 @@ mod tests {
         assert!(state.packets.is_empty());
         state.waiting_bytes = MAX_WAITING_BYTES;
         assert!(!state.wants_reading());
+    }
+
+    #[test]
+    fn a_sound_dated_too_late_does_not_stop_the_reading() {
+        let mut state = State::new(&[1.0], 0.0);
+        state.primed = true;
+        state.voices.push(0, 30 * i64::from(RATE), &[0.5; 600]);
+        assert!(state.wants_reading());
     }
 
     #[test]
