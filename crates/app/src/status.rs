@@ -213,7 +213,7 @@ impl StatusPage {
             Ok(status) => status,
             Err(error) => {
                 tracing::warn!(code = error.code, "état du moteur illisible");
-                let message = i18n::render(language, &error);
+                let message = sentence(&i18n::render(language, &error));
                 Status::get(&self.ui).set_action_error(message.into());
                 return;
             }

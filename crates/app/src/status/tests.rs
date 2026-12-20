@@ -165,7 +165,11 @@ fn every_button_answers_even_without_an_engine() {
     for action in actions {
         status.set_action_error(SharedString::new());
         action();
-        assert_ne!(status.get_action_error(), "");
+        let error = status.get_action_error();
+        assert!(
+            error.starts_with(char::is_uppercase) && error.ends_with('.'),
+            "{error}"
+        );
     }
     status.invoke_toggle_performance();
     assert!(status.get_performance_open() && app.core.performance_open());

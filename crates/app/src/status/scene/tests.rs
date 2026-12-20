@@ -195,7 +195,7 @@ fn an_alert_offers_its_page_only_when_one_fixes_it() {
             Severity::Warning,
             Localized::new("hotkey_unavailable").with("shortcut", "Alt+F10"),
         ),
-        alert(Severity::Error, Localized::new("internal_error")),
+        alert(Severity::Error, Localized::new("engine_stopped")),
     ]);
     let config = EngineConfig::default();
     let visible: Vec<&ActiveAlert> = status.alerts.iter().collect();
@@ -205,7 +205,8 @@ fn an_alert_offers_its_page_only_when_one_fixes_it() {
         .map(|row| (row.gravity, row.fix.is_empty()))
         .collect();
     assert_eq!(shown, [(Gravity::Warning, false), (Gravity::Error, true)]);
-    assert!(rows.iter().all(|row| !row.text.is_empty()));
+    assert_eq!(rows[1].text, "Le moteur PalaClips est arrêté.");
+    assert!(!rows[0].text.is_empty());
 }
 
 #[test]
