@@ -171,9 +171,12 @@ fn a_pressed_small_button_shrinks_on_its_four_sides() {
     let hovered = screen.after(1000);
     screen.send(WindowEvent::PointerPressed { position, button });
     screen.after(0);
-    let (width, height) = changed_size(&hovered, &screen.after(1000));
-    assert_eq!(height, 32);
-    assert!(width > 60, "{width}");
+    let pressed = screen.after(1000);
+    let (width, height) = changed_size(&hovered, &pressed);
+    assert!(width > 60 && height == 32, "{width} x {height}");
+    let middle = 184 * WIDTH as usize..185 * WIDTH as usize;
+    let sides = changed_size(&hovered[middle.clone()], &pressed[middle]);
+    assert_eq!(sides, (width, 1));
 }
 
 #[test]
