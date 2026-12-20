@@ -503,46 +503,56 @@ fn a_track_under_the_screen_reader_keeps_its_peak_until_it_leaves() {
 }
 
 #[test]
-fn coming_back_to_the_window_does_not_scroll_to_the_line_clicked_before() {
+fn a_track_out_of_view_does_not_pull_the_page_back() {
     let app = TestApp::new("page-return");
     let (page, screen) = page_on_screen(&app);
     page.ui.show().expect("show");
-    let Some(EngineEvent::CaptureStarted {
-        source,
-        width,
-        height,
-        fps,
-        source_mode,
-        tracks,
-    }) = every_event().into_iter().next()
-    else {
+    let mut capture = every_event().remove(0);
+    let EngineEvent::CaptureStarted { tracks, .. } = &mut capture else {
         panic!("capture expected");
     };
-    let tracks = tracks.into_iter().cycle().take(60).collect();
-    let many = EngineEvent::CaptureStarted {
-        source,
-        width,
-        height,
-        fps,
-        source_mode,
-        tracks,
-    };
-    receive(&app, &page, many);
+    *tracks = tracks.iter().cloned().cycle().take(60).collect();
+    receive(&app, &page, capture);
     screen.send(WindowEvent::WindowActiveChanged(true));
     let top = screen.after(1000);
 
-    let (position, button) = (LogicalPosition::new(300.0, 700.0), PointerEventButton::Left);
+    let window = WindowInner::from_pub(page.ui.window());
+    let track = read_below(&ItemRc::new_root(window.component()))
+        .into_iter()
+        .find(|item| item.accessible_role() == AccessibleRole::ListItem)
+        .expect("a track");
+    let corner = track.map_to_window(track.geometry().origin);
+    let position = LogicalPosition::new(corner.x + 300.0, corner.y + 4.0);
+    let button = PointerEventButton::Left;
+    let scroll = || {
+        screen.send(WindowEvent::PointerScrolled {
+            position,
+            delta_x: 0.0,
+            delta_y: -900.0,
+        });
+        screen.send(WindowEvent::PointerExited);
+        screen.after(1000)
+    };
+    let come_back = || {
+        for active in [false, true] {
+            screen.send(WindowEvent::WindowActiveChanged(active));
+        }
+        screen.after(1000)
+    };
+
     screen.send(WindowEvent::PointerPressed { position, button });
     screen.send(WindowEvent::PointerReleased { position, button });
-    screen.send(WindowEvent::PointerScrolled {
-        position,
-        delta_x: 0.0,
-        delta_y: -900.0,
-    });
-    let scrolled = screen.after(1000);
+    assert!(!has_focus(window, &track), "the mouse focused the track");
+    let scrolled = scroll();
     assert!(top != scrolled, "the tracks did not scroll");
-    for active in [false, true] {
-        screen.send(WindowEvent::WindowActiveChanged(active));
-    }
-    assert!(scrolled == screen.after(1000), "the page moved");
+    let size = page.ui.window().size().to_logical(1.0);
+    screen.send(WindowEvent::Resized { size });
+    assert!(scrolled == come_back(), "the page moved");
+
+    screen.send(WindowEvent::KeyPressed {
+        text: Key::Home.into(),
+    });
+    assert!(top == screen.after(1000), "the page lost its keys");
+    assert!(ask_focus(window, &track));
+    assert!(scroll() == come_back(), "the page moved back to the track");
 }

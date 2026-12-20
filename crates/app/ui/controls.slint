@@ -17,10 +17,14 @@ export global Reveal {
 
 // A screen reader gives the focus to every list item, even without a button.
 export component ReadingStop inherits FocusScope {
+    in property <length> line-height;
+    // Without a surface, the mouse never gives it the focus.
+    width: 0px;
+    height: 0px;
     enabled: !Modal.open;
     focus-on-tab-navigation: false;
     focus-gained(reason) => {
-        if reason != FocusReason.window-activation { Reveal.show(self.absolute-position, self.height); }
+        if reason != FocusReason.window-activation { Reveal.show(self.absolute-position, self.line-height); }
     }
 }
 

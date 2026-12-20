@@ -41,7 +41,10 @@ impl Screen {
     }
 
     fn picture(&self) -> Vec<Rgb8Pixel> {
-        self.window.set_size(PhysicalSize::new(WIDTH, HEIGHT));
+        let size = PhysicalSize::new(WIDTH, HEIGHT);
+        if self.window.size() != size {
+            self.window.set_size(size);
+        }
         slint::platform::update_timers_and_animations();
         self.window.request_redraw();
         let mut pixels = vec![Rgb8Pixel::default(); (WIDTH * HEIGHT) as usize];
