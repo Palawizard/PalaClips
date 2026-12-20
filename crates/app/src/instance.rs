@@ -2,7 +2,8 @@ use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, WPARAM,
+    CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM,
+    LRESULT, WPARAM,
 };
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -38,7 +39,7 @@ pub enum Claim {
 
 #[derive(Debug)]
 pub struct Instance {
-    _mutex: Mutex,
+    _mutex: Option<Mutex>,
     window: Result<HWND>,
     pub alone: bool,
 }
@@ -69,12 +70,18 @@ impl Drop for Mutex {
 }
 
 impl Mutex {
-    fn open(name: &HSTRING) -> Result<(Self, bool)> {
+    // A first instance started as administrator refuses its mutex to the others.
+    fn open(name: &HSTRING) -> Result<(Option<Self>, bool)> {
         // SAFETY: opens a named mutex without owning it, closed by `Mutex`.
-        let mutex = unsafe { CreateMutexW(None, false, name) }?;
+        let mutex = match unsafe { CreateMutexW(None, false, name) } {
+            Err(error) if error.code() == ERROR_ACCESS_DENIED.to_hresult() => {
+                return Ok((None, true));
+            }
+            opened => opened?,
+        };
         // SAFETY: reads the error left by the call just above.
         let taken = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
-        Ok((Self(mutex), taken))
+        Ok((Some(Self(mutex)), taken))
     }
 }
 
@@ -225,6 +232,11 @@ extern "system" fn receive(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> 
 
 #[cfg(test)]
 mod tests {
+    use windows::Win32::Security::{
+        ACL, ACL_REVISION, InitializeAcl, InitializeSecurityDescriptor, PSECURITY_DESCRIPTOR,
+        SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SetSecurityDescriptorDacl,
+    };
+    use windows::Win32::System::SystemServices::SECURITY_DESCRIPTOR_REVISION;
     use windows::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, SendMessageW,
     };
@@ -301,6 +313,29 @@ mod tests {
     fn a_mutex_without_a_window_does_not_stop_the_start() {
         let name = identifier("no-window");
         let _mutex = Mutex::open(&Names::of(&name).mutex).expect("mutex");
+        assert_eq!(second(&name), "first, with another one");
+    }
+
+    #[test]
+    fn a_first_instance_started_as_administrator_is_still_seen() {
+        let name = identifier("administrator");
+        let mut rights = ACL::default();
+        let mut security = SECURITY_DESCRIPTOR::default();
+        let descriptor = PSECURITY_DESCRIPTOR((&raw mut security).cast());
+        // SAFETY: the list without any right and its descriptor outlive the creation of the mutex.
+        let mutex = unsafe {
+            InitializeAcl(&mut rights, size_of::<ACL>() as u32, ACL_REVISION).expect("acl");
+            InitializeSecurityDescriptor(descriptor, SECURITY_DESCRIPTOR_REVISION)
+                .expect("descriptor");
+            SetSecurityDescriptorDacl(descriptor, true, Some(&rights), false).expect("dacl");
+            let attributes = SECURITY_ATTRIBUTES {
+                nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+                lpSecurityDescriptor: descriptor.0,
+                bInheritHandle: false.into(),
+            };
+            CreateMutexW(Some(&attributes), false, &Names::of(&name).mutex)
+        };
+        let _mutex = Mutex(mutex.expect("mutex"));
         assert_eq!(second(&name), "first, with another one");
     }
 
