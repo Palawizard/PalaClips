@@ -99,12 +99,15 @@ impl Track {
     }
 }
 
+const MOST_JUMPS_BACK: usize = 4;
+
 pub struct Reader {
     input: AVFormatContextInput,
     video_index: usize,
     video: VideoStream,
     tracks: Vec<Track>,
     reached_secs: f64,
+    pending: VecDeque<AVPacket>,
     ready: VecDeque<Item>,
 }
 
@@ -151,6 +154,7 @@ impl Reader {
             video,
             tracks,
             reached_secs: 0.0,
+            pending: VecDeque::new(),
             ready: VecDeque::new(),
         })
     }
@@ -168,13 +172,7 @@ impl Reader {
     }
 
     pub fn seek(&mut self, to: f64) -> Result<()> {
-        self.input
-            .seek(
-                self.video_index as i32,
-                timestamp(to.max(0.0), self.video.time_base),
-                ffi::AVSEEK_FLAG_BACKWARD as i32,
-            )
-            .map_err(ffmpeg_error)?;
+        self.jump_before(timestamp(to.max(0.0), self.video.time_base))?;
         self.ready.clear();
         for (index, track) in self.tracks.iter_mut().enumerate() {
             if let Some(decoder) = &mut track.decoder {
@@ -189,13 +187,58 @@ impl Reader {
         Ok(())
     }
 
+    fn jump_before(&mut self, target: i64) -> Result<()> {
+        self.jump(target)?;
+        let mut landed = self.next_image()?;
+        for _ in 0..MOST_JUMPS_BACK {
+            // A jump follows the dts: with reordered images, this keyframe may come after the target.
+            let Some((pts, dts)) = landed else {
+                break;
+            };
+            if pts <= target || dts == ffi::AV_NOPTS_VALUE {
+                break;
+            }
+            if self.jump(dts - 1).is_err() {
+                return self.jump(target);
+            }
+            landed = self.next_image()?.filter(|(_, earlier)| *earlier < dts);
+        }
+        Ok(())
+    }
+
+    fn jump(&mut self, to: i64) -> Result<()> {
+        self.pending.clear();
+        let flags = ffi::AVSEEK_FLAG_BACKWARD as i32;
+        self.input
+            .seek(self.video_index as i32, to, flags)
+            .map_err(ffmpeg_error)
+    }
+
+    fn next_image(&mut self) -> Result<Option<(i64, i64)>> {
+        while let Some(packet) = self.input.read_packet().map_err(ffmpeg_error)? {
+            let image = (packet.stream_index as usize == self.video_index)
+                .then_some((packet.pts, packet.dts));
+            self.pending.push_back(packet);
+            if image.is_some() {
+                return Ok(image);
+            }
+        }
+        Ok(None)
+    }
+
+    fn next_packet(&mut self) -> Result<Option<AVPacket>> {
+        match self.pending.pop_front() {
+            Some(packet) => Ok(Some(packet)),
+            None => self.input.read_packet().map_err(ffmpeg_error),
+        }
+    }
+
     pub fn read(&mut self) -> Result<Item> {
         loop {
             if let Some(item) = self.ready.pop_front() {
                 return Ok(item);
             }
-            let packet = self.input.read_packet().map_err(ffmpeg_error)?;
-            let Some(packet) = packet else {
+            let Some(packet) = self.next_packet()? else {
                 for track in 0..self.tracks.len() {
                     self.decode(track, None);
                 }
