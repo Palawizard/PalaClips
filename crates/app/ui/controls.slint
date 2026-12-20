@@ -19,7 +19,9 @@ export global Reveal {
 export component ReadingStop inherits FocusScope {
     enabled: !Modal.open;
     focus-on-tab-navigation: false;
-    focus-gained => { Reveal.show(self.absolute-position, self.height); }
+    focus-gained(reason) => {
+        if reason != FocusReason.window-activation { Reveal.show(self.absolute-position, self.height); }
+    }
 }
 
 export component Pressable inherits Rectangle {

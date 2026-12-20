@@ -8,7 +8,7 @@ use slint::private_unstable_api::re_exports::{AccessibleRole, ItemRc, WindowInne
 use slint::{ComponentHandle, LogicalPosition, Model, Rgb8Pixel};
 
 use super::*;
-use crate::testing::{Screen, WIDTH, ask_focus, draw_without_a_screen, read_below};
+use crate::testing::{Screen, WIDTH, ask_focus, draw_without_a_screen, has_focus, read_below};
 use crate::ui::Motion;
 
 fn page(app: &TestApp) -> Rc<Page> {
@@ -215,11 +215,13 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
     let app = TestApp::new("page-dialog-focus");
     let (page, screen) = page_on_screen(&app);
     let shell = Shell::get(page.ui());
-    page.receive(AppEvent::Engine(EngineEvent::Alert {
+    let alert = EngineEvent::Alert {
         severity: Severity::Warning,
         text: Localized::new("disk_almost_full"),
         message: String::new(),
-    }));
+    };
+    app.receive(alert.clone());
+    page.receive(AppEvent::Engine(alert));
     screen.after(1000);
     let window = WindowInner::from_pub(page.ui().window());
     let controls: Vec<ItemRc> = read_below(&ItemRc::new_root(window.component()))
@@ -228,7 +230,10 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
             [AccessibleRole::Button, AccessibleRole::ListItem].contains(&item.accessible_role())
         })
         .collect();
-    assert!(controls.len() > View::ALL.len());
+    let lines = controls
+        .iter()
+        .filter(|item| item.accessible_role() == AccessibleRole::ListItem);
+    assert_eq!(lines.count(), View::ALL.len() + 1, "the rail and the alert");
 
     let change = PendingChange {
         page: "nav.audio",
@@ -242,6 +247,14 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
         screen.after(0);
         assert!(shell.get_leave().open);
         ask_focus(window, control);
+        let below = read_below(&ItemRc::new_root(window.component()));
+        let mut in_dialog = below.iter().filter(|item| !controls.contains(item));
+        assert!(
+            in_dialog
+                .any(|item| has_focus(window, item)
+                    && item.accessible_role() == AccessibleRole::Button),
+            "no button of the dialog has the focus"
+        );
         screen.send(WindowEvent::KeyPressed {
             text: Key::Escape.into(),
         });

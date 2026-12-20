@@ -7,11 +7,11 @@ use palaclips_engine::events::{
     EngineState, SaveOrigin, Severity, SourceMode, TrackDescriptor, TrackKind, TrackState,
 };
 use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
-use slint::Model;
-use slint::platform::{Key, WindowEvent};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::private_unstable_api::re_exports::{
     AccessibleRole, AccessibleStringProperty, ItemRc, WindowInner,
 };
+use slint::{LogicalPosition, Model};
 
 use super::*;
 use crate::testing::{Screen, ask_focus, draw_without_a_screen, has_focus, read_below};
@@ -500,4 +500,49 @@ fn a_track_under_the_screen_reader_keeps_its_peak_until_it_leaves() {
         other.contains("Discord") && other.contains("-30 dB"),
         "{other}"
     );
+}
+
+#[test]
+fn coming_back_to_the_window_does_not_scroll_to_the_line_clicked_before() {
+    let app = TestApp::new("page-return");
+    let (page, screen) = page_on_screen(&app);
+    page.ui.show().expect("show");
+    let Some(EngineEvent::CaptureStarted {
+        source,
+        width,
+        height,
+        fps,
+        source_mode,
+        tracks,
+    }) = every_event().into_iter().next()
+    else {
+        panic!("capture expected");
+    };
+    let tracks = tracks.into_iter().cycle().take(60).collect();
+    let many = EngineEvent::CaptureStarted {
+        source,
+        width,
+        height,
+        fps,
+        source_mode,
+        tracks,
+    };
+    receive(&app, &page, many);
+    screen.send(WindowEvent::WindowActiveChanged(true));
+    let top = screen.after(1000);
+
+    let (position, button) = (LogicalPosition::new(300.0, 700.0), PointerEventButton::Left);
+    screen.send(WindowEvent::PointerPressed { position, button });
+    screen.send(WindowEvent::PointerReleased { position, button });
+    screen.send(WindowEvent::PointerScrolled {
+        position,
+        delta_x: 0.0,
+        delta_y: -900.0,
+    });
+    let scrolled = screen.after(1000);
+    assert!(top != scrolled, "the tracks did not scroll");
+    for active in [false, true] {
+        screen.send(WindowEvent::WindowActiveChanged(active));
+    }
+    assert!(scrolled == screen.after(1000), "the page moved");
 }
