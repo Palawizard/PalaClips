@@ -374,7 +374,7 @@ impl Worker {
                 _ => streams[0].name.clone(),
             };
             self.sum.reset(streams.len(), self.filler.written_frames());
-            self.report(TrackState::Capturing, Some(name.clone()));
+            self.report(TrackState::Capturing, shown_source(&self.source, &name));
             if self.source.is_application() {
                 tracing::info!(track = %self.title, app = %name, instances = streams.len(), "application rattachée");
                 if current_device.is_some() {
@@ -856,6 +856,10 @@ impl Drop for CaptureStream {
     }
 }
 
+fn shown_source(source: &AudioSource, name: &str) -> Option<String> {
+    (*source != AudioSource::DesktopExceptPalaClips).then(|| name.to_owned())
+}
+
 fn open_stream(
     enumerator: &DeviceEnumerator,
     source: &AudioSource,
@@ -1043,6 +1047,19 @@ mod tests {
             }
         }
         alerts
+    }
+
+    #[test]
+    fn the_desktop_without_palaclips_shows_no_source_name() {
+        let device = AudioSource::SystemMix { device_id: None };
+        assert_eq!(
+            shown_source(&device, "Speakers").as_deref(),
+            Some("Speakers")
+        );
+        assert_eq!(
+            shown_source(&AudioSource::DesktopExceptPalaClips, "internal"),
+            None
+        );
     }
 
     #[test]
