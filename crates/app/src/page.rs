@@ -244,7 +244,7 @@ fn with(page: &Weak<Page>, action: impl FnOnce(&Rc<Page>)) {
     }
 }
 
-pub fn connect_texts(ui: &MainWindow) {
+fn connect_texts(ui: &MainWindow) {
     Texts::get(ui).on_find(|key, language| {
         let language = if language == language_index(Language::En) {
             Language::En
@@ -255,7 +255,7 @@ pub fn connect_texts(ui: &MainWindow) {
     });
 }
 
-pub fn language_index(language: Language) -> i32 {
+fn language_index(language: Language) -> i32 {
     match language {
         Language::Fr => 0,
         Language::En => 1,
