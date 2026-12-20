@@ -31,6 +31,10 @@ export global Theme {
     out property <float> prose-height: 1.2;
 }
 
+export global Motion {
+    in property <bool> allowed: true;
+}
+
 export global TrackPalette {
     out property <[color]> colors: Theme.dark ? [
         #e8ecf4, #f2b84b, #7fd18b,

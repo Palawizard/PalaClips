@@ -1,4 +1,4 @@
-import { Theme, Icon } from "theme.slint";
+import { Theme, Icon, Motion } from "theme.slint";
 
 export global Modal {
     in-out property <bool> open;
@@ -26,7 +26,7 @@ export component Pressable inherits Rectangle {
     out property <bool> hovered: touch.has-hover && root.usable;
     out property <bool> pressed: touch.pressed && root.usable;
     out property <bool> focused;
-    out property <length> inset: root.pressed ? 1px : 0px;
+    out property <length> inset: root.pressed && Motion.allowed ? 1px : 0px;
     property <bool> ring;
     callback clicked();
 

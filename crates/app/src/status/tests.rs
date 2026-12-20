@@ -10,16 +10,20 @@ use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
 use slint::Model;
 
 use super::*;
-use crate::testing::draw_without_a_screen;
+use crate::testing::{Screen, draw_without_a_screen};
 use crate::ui::TrackPalette;
 
 fn page(app: &TestApp) -> Rc<StatusPage> {
-    draw_without_a_screen();
+    page_on_screen(app).0
+}
+
+fn page_on_screen(app: &TestApp) -> (Rc<StatusPage>, Screen) {
+    let screen = draw_without_a_screen();
     let ui = MainWindow::new().expect("window");
     let worker = Rc::new(Worker::start(&app.core).expect("worker"));
     let page = StatusPage::new(&ui, &app.core, &worker);
     page.refresh();
-    page
+    (page, screen)
 }
 
 fn receive(app: &TestApp, page: &Rc<StatusPage>, event: EngineEvent) {
@@ -43,6 +47,18 @@ fn alert(code: &'static str) -> EngineEvent {
         severity: Severity::Warning,
         text: Localized::new(code),
         message: String::new(),
+    }
+}
+
+fn clip(path: &str, thumbnail: Option<&std::path::Path>) -> ClipSummary {
+    ClipSummary {
+        path: path.into(),
+        game: String::new(),
+        modified_ms: 0,
+        size_bytes: 1,
+        duration_secs: 1.0,
+        tracks: Vec::new(),
+        thumbnail: thumbnail.map(|path| path.to_string_lossy().into_owned()),
     }
 }
 
@@ -267,24 +283,39 @@ fn an_unreachable_folder_is_not_shown_as_an_empty_one() {
 }
 
 #[test]
+fn an_alert_and_a_new_clip_slide_in_only_when_windows_allows_it() {
+    let app = TestApp::new("page-motion");
+    let (page, screen) = page_on_screen(&app);
+    page.ui.show().expect("show");
+    for allowed in [true, false] {
+        Motion::get(&page.ui).set_allowed(allowed);
+        assert!(!screen.moves());
+        receive(&app, &page, alert("disk_almost_full"));
+        assert_eq!(screen.moves(), allowed, "alert");
+        let cleared = EngineEvent::AlertCleared {
+            code: "disk_almost_full",
+        };
+        receive(&app, &page, cleared);
+        page.state.borrow_mut().fresh = Some("clip.mp4".into());
+        let clip = (clip("clip.mp4", None), Thumbnail::Read(None));
+        page.library_loaded(Ok(vec![clip]), None);
+        assert_eq!(screen.moves(), allowed, "clip");
+        page.library_loaded(Ok(Vec::new()), None);
+    }
+}
+
+#[test]
 fn a_thumbnail_is_read_or_left_empty() {
     let app = TestApp::new("page-thumbnail");
     let dir = Scratch::new("page-thumbnail-file");
     let file = dir.join("thumbnail.jpg");
     thumbnail_from_file(&app.video_clip("clip"), &file).expect("thumbnail");
-    let clip = |thumbnail: Option<&std::path::Path>| ClipSummary {
-        path: "clip.mp4".into(),
-        game: String::new(),
-        modified_ms: 0,
-        size_bytes: 1,
-        duration_secs: 1.0,
-        tracks: Vec::new(),
-        thumbnail: thumbnail.map(|path| path.to_string_lossy().into_owned()),
-    };
+    let clip = |thumbnail| clip("clip.mp4", thumbnail);
     let pixels = scene::thumbnail(&clip(Some(&file))).expect("pixels");
     assert!(pixels.width() > 0 && pixels.height() > 0);
     assert!(scene::thumbnail(&clip(None)).is_none());
-    assert!(scene::thumbnail(&clip(Some(&dir.join("missing.jpg")))).is_none());
+    let missing = dir.join("missing.jpg");
+    assert!(scene::thumbnail(&clip(Some(&missing))).is_none());
     std::fs::write(&file, b"not a picture").expect("write");
     assert!(scene::thumbnail(&clip(Some(&file))).is_none());
 }

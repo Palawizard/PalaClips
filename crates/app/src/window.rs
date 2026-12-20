@@ -14,8 +14,8 @@ use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{CloseRequestResponse, ComponentHandle, Global, PlatformError};
 
 use crate::page::Page;
-use crate::ui::{MainWindow, Palette, Shell};
-use crate::{app, icons};
+use crate::ui::{MainWindow, Motion, Palette, Shell};
+use crate::{app, icons, motion};
 
 const TEST_WINDOW_ENV: &str = "PALACLIPS_TEST_WINDOW";
 
@@ -67,6 +67,7 @@ pub fn open(core: &Arc<AppCore>) -> Result<(), PlatformError> {
     let page = Page::new(core)?;
     let ui = page.ui();
     apply_theme(ui, core.theme());
+    Motion::get(ui).set_allowed(motion::allowed());
     Shell::get(ui).set_window_icon(icons::window());
     watch(&page);
     WINDOW.set(Some(page.clone()));
@@ -156,6 +157,9 @@ fn watch(page: &Rc<Page>) {
             _ => return EventResult::Propagate,
         };
         if let Some(page) = watched.upgrade() {
+            if rate == LevelRate::Focused {
+                Motion::get(page.ui()).set_allowed(motion::allowed());
+            }
             page.status().set_focused(rate == LevelRate::Focused);
             set_rate(page.core(), rate);
         }

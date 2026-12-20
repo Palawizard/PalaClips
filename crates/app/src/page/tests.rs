@@ -3,17 +3,23 @@ use palaclips_app_core::testing::TestApp;
 use palaclips_app_core::view::leave_guard::PendingChange;
 use palaclips_engine::events::{EngineEvent, EngineState};
 use slint::language::ColorScheme;
+use slint::platform::{PointerEventButton, WindowEvent};
 use slint::private_unstable_api::re_exports::WindowInner;
-use slint::{ComponentHandle, Model};
+use slint::{ComponentHandle, LogicalPosition, Model};
 
 use super::*;
-use crate::testing::draw_without_a_screen;
+use crate::testing::{Screen, draw_without_a_screen};
+use crate::ui::Motion;
 
 fn page(app: &TestApp) -> Rc<Page> {
-    draw_without_a_screen();
+    page_on_screen(app).0
+}
+
+fn page_on_screen(app: &TestApp) -> (Rc<Page>, Screen) {
+    let screen = draw_without_a_screen();
     let page = Page::new(&app.core).expect("page");
     page.ui().show().expect("show");
-    page
+    (page, screen)
 }
 
 #[test]
@@ -108,6 +114,23 @@ fn the_window_follows_windows_until_a_theme_is_chosen() {
     }
     window::apply_theme(ui, Theme::Light);
     assert_eq!(palette.get_color_scheme(), ColorScheme::Light);
+}
+
+#[test]
+fn a_pressed_button_shrinks_only_when_windows_allows_motion() {
+    let app = TestApp::new("page-press");
+    let (page, screen) = page_on_screen(&app);
+    page.ui().show().expect("show");
+    let (position, button) = (LogicalPosition::new(42.0, 90.0), PointerEventButton::Left);
+    for allowed in [true, false] {
+        Motion::get(page.ui()).set_allowed(allowed);
+        screen.send(WindowEvent::PointerMoved { position });
+        assert!(!screen.moves());
+        screen.send(WindowEvent::PointerPressed { position, button });
+        assert_eq!(screen.moves(), allowed);
+        screen.send(WindowEvent::PointerReleased { position, button });
+        screen.moves();
+    }
 }
 
 #[test]

@@ -20,9 +20,9 @@ use palaclips_engine::events::{EngineEvent, Localized};
 use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
 
 use crate::rows::Rows;
-use crate::ui::{AlertRow, ClipCard, Level, MainWindow, Status, TrackRow};
+use crate::ui::{AlertRow, ClipCard, Level, MainWindow, Motion, Status, TrackRow};
+use crate::window;
 use crate::worker::Worker;
-use crate::{motion, window};
 
 mod scene;
 mod state;
@@ -309,15 +309,12 @@ impl StatusPage {
     }
 
     fn move_meters(self: &Rc<Self>) {
-        let mut state = self.state.borrow_mut();
         if !self.shown.get() {
             return;
         }
-        if state.in_background {
-            drop(state);
+        if self.state.borrow().in_background {
             self.step_meters();
         } else if !self.timers.meters.running() {
-            state.animated = motion::allowed();
             let page = Rc::downgrade(self);
             self.timers
                 .meters
@@ -330,7 +327,7 @@ impl StatusPage {
     fn step_meters(self: &Rc<Self>) {
         let language = self.core.language();
         let mut state = self.state.borrow_mut();
-        let animated = state.animated && !state.in_background;
+        let animated = Motion::get(&self.ui).get_allowed() && !state.in_background;
         let moving = state.meters.draw(Instant::now(), animated) && self.shown.get();
         if !moving {
             state.spoken_at = None;

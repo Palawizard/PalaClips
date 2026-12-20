@@ -27,7 +27,6 @@ pub struct State {
     pub pending: PendingActions,
     pub dismissed: Dismissed,
     pub meters: Meters,
-    pub animated: bool,
     pub in_background: bool,
     pub spoken_at: Option<Instant>,
     pub measures: Option<Measures>,
