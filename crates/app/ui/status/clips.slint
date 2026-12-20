@@ -105,8 +105,7 @@ component Card inherits Pressable {
 component DashedFrame inherits Path {
     property <float> w: root.width / 1px - 0.5;
     property <float> h: root.height / 1px - 0.5;
-    viewbox-width: root.width / 1px;
-    viewbox-height: root.height / 1px;
+    fit: ImageFit.preserve;
     stroke: Theme.line-strong;
     stroke-width: 1px;
     stroke-dash-array: [4px, 3px];

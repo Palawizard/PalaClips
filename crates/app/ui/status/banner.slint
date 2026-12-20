@@ -197,6 +197,7 @@ component Recording inherits Cell {
     }
     if Status.recording.quality.label != "": QualityLink {
         quality: Status.recording.quality;
+        max-width: self.preferred-width;
         clicked => { Status.open-recording-quality(); }
     }
     Rectangle { vertical-stretch: 1; }
