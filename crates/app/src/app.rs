@@ -80,7 +80,8 @@ pub fn end_session() {
     if let Some(core) = core() {
         core.shutdown();
     }
-    quit();
+    // Asked directly, it would be forgotten when the loop has not started yet.
+    on_main_thread(quit);
 }
 
 fn quit() {
