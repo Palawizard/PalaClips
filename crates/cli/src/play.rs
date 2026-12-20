@@ -21,6 +21,7 @@ const TICK: Duration = Duration::from_millis(10);
 const MEMORY_PERIOD: Duration = Duration::from_secs(1);
 const PATIENCE: Duration = Duration::from_secs(30);
 const LONGEST_STOP: Duration = Duration::from_secs(3);
+const MOST_LOST_SECS: f64 = 1.0;
 const SEEK_STRIDE: f64 = 0.618_034;
 
 #[derive(Debug, clap::Args)]
@@ -151,9 +152,9 @@ impl Session {
     }
 
     fn play(&mut self, seconds: Option<f64>) -> Result<Value> {
+        self.player.play();
         let from = self.player.position_secs();
         let started = Instant::now();
-        self.player.play();
         let mut ended = false;
         let mut moved = (from, started);
         while !ended && seconds.is_none_or(|most| started.elapsed().as_secs_f64() < most) {
@@ -167,6 +168,7 @@ impl Session {
         let played = self.player.position_secs() - from;
         let elapsed = started.elapsed().as_secs_f64();
         self.player.pause();
+        check_pace(played, elapsed)?;
         Ok(json!({
             "ended": ended,
             "played_s": rounded(played),
@@ -259,6 +261,26 @@ fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
     }))
 }
 
+fn check_pace(played: f64, elapsed: f64) -> Result<()> {
+    ensure!(
+        elapsed - played < MOST_LOST_SECS,
+        "{played:.2} s lues en {elapsed:.2} s"
+    );
+    Ok(())
+}
+
 fn rounded(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_playback_that_loses_time_is_refused() {
+        assert!(check_pace(19.7, 20.0).is_ok());
+        assert!(check_pace(0.0, 2.0).is_err());
+        assert!(check_pace(18.5, 20.0).is_err());
+    }
 }
