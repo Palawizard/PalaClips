@@ -43,18 +43,19 @@ rafraîchir la zone de notification, prendre ou rendre un raccourci. `TauriShell
 (`app/src-tauri/src/shell.rs`) et `NativeShell` (`crates/app/src/shell.rs`) l'implémentent. Presque
 toutes les commandes Tauri ne font qu'appeler `AppCore`.
 
-Armer, sauvegarder ou enregistrer passe toujours par `AppCore::run` (`actions.rs`), que la demande vienne
-d'un bouton, d'un raccourci ou de la zone de notification : une action réussie y efface l'alerte laissée
-par un échec précédent.
+Armer, sauvegarder ou enregistrer passe toujours par `AppCore::run`
+(`crates/app-core/src/actions.rs`), que la demande vienne d'un bouton, d'un raccourci ou de la zone de
+notification : une action réussie y efface l'alerte laissée par un échec précédent.
 
 Dans `crates/app`, l'interface vit sur le fil principal. `AppCore` appelle `NativeShell` depuis ses
-propres fils ; chaque appel est renvoyé au fil principal (`app::on_main_thread`). La fenêtre est créée
-à l'ouverture et détruite à la fermeture : sans fenêtre, aucun `AppEvent` n'est transmis. `page.rs`
-tient la navigation, la garde de sortie et la distribution des événements. `status.rs` est la page État :
-elle garde son état, ses listes et ses minuteurs, relit `AppCore` à chaque événement et ne se redessine
-que si elle est affichée. `status/scene.rs` en tire les valeurs pour les fichiers `ui/*.slint`, et
-`worker.rs` fait hors du fil principal les lectures de la bibliothèque, des vignettes et du disque. Les textes viennent du même catalogue que
-l'UI React (`app/src/locales/`), et `npm test` refuse un texte écrit dans un fichier `.slint`.
+propres fils ; chaque appel est renvoyé au fil principal (`app::on_main_thread`). La fenêtre est créée à
+l'ouverture et détruite à la fermeture : sans fenêtre, aucun `AppEvent` n'est transmis. `page.rs` tient
+la navigation, la garde de sortie et la distribution des événements. `status.rs` est la page État : elle
+garde son état, ses listes et ses minuteurs, relit `AppCore` à chaque événement et ne se redessine que
+si elle est affichée. `status/scene.rs` en tire les valeurs pour les fichiers `ui/*.slint`, et
+`worker.rs` fait hors du fil principal les lectures de la bibliothèque, des vignettes et du disque. Les
+textes viennent du même catalogue que l'UI React (`app/src/locales/`), et `npm test` refuse un texte
+écrit dans un fichier `.slint`.
 
 L'app native reprend l'instance unique, l'entrée de démarrage et le dossier de données de l'app
 Tauri : les deux ne tournent pas ensemble. `pwsh scripts/app-isolated.ps1 -Native` la lance avec des
