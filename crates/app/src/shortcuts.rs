@@ -97,6 +97,20 @@ mod tests {
     }
 
     #[test]
+    fn each_modifier_is_the_one_asked_for() {
+        for (text, modifier) in [
+            ("Ctrl+F10", HotKeyModifiers::CONTROL),
+            ("Alt+F10", HotKeyModifiers::ALT),
+            ("Shift+F10", HotKeyModifiers::SHIFT),
+            ("Super+F10", HotKeyModifiers::META),
+        ] {
+            let shortcut = Shortcut::from_str(text).expect("shortcut");
+            let expected = HotKey::new(Some(modifier), Code::F10);
+            assert_eq!(to_hotkey(&shortcut), Some(expected), "{text}");
+        }
+    }
+
+    #[test]
     fn a_shortcut_asked_from_another_thread_is_refused() {
         let shortcut = Shortcut::from_str("Alt+F10").expect("shortcut");
         assert!(register(&shortcut).is_err());

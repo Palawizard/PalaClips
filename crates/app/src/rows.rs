@@ -15,8 +15,7 @@ impl<T: Clone + 'static> Rows<T> {
         self.0.clone().into()
     }
 
-    // Rows that did not change are left alone: the interface only redraws the others and keeps
-    // the focus and the animations of the elements already shown.
+    // A row left alone is not drawn again and keeps its focus and its animations.
     pub fn update<K: PartialEq>(
         &self,
         wanted: Vec<T>,
@@ -60,6 +59,13 @@ impl<T: Clone + 'static> Rows<T> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::pin::Pin;
+
+    use slint::private_unstable_api::re_exports::{
+        ModelChangeListener, ModelChangeListenerContainer,
+    };
+
     use super::*;
 
     type Row = (&'static str, i32);
@@ -85,6 +91,44 @@ mod tests {
         ] {
             assert_eq!(update(&rows, wanted), wanted);
         }
+    }
+
+    #[derive(Default)]
+    struct Changes(RefCell<Vec<(&'static str, usize)>>);
+
+    impl ModelChangeListener for Changes {
+        fn row_changed(self: Pin<&Self>, row: usize) {
+            self.0.borrow_mut().push(("changed", row));
+        }
+
+        fn row_added(self: Pin<&Self>, row: usize, _: usize) {
+            self.0.borrow_mut().push(("added", row));
+        }
+
+        fn row_removed(self: Pin<&Self>, row: usize, _: usize) {
+            self.0.borrow_mut().push(("removed", row));
+        }
+
+        fn reset(self: Pin<&Self>) {
+            self.0.borrow_mut().push(("reset", 0));
+        }
+    }
+
+    #[test]
+    fn unchanged_rows_are_left_alone() {
+        let rows = Rows::default();
+        update(&rows, &[("a", 1), ("b", 1), ("c", 1)]);
+        let changes = Box::pin(ModelChangeListenerContainer::<Changes>::default());
+        rows.0
+            .model_tracker()
+            .attach_peer(changes.as_ref().model_peer());
+        let seen = || std::mem::take(&mut *changes.0.borrow_mut());
+        update(&rows, &[("a", 1), ("b", 1), ("c", 1)]);
+        assert_eq!(seen(), []);
+        update(&rows, &[("a", 1), ("b", 2), ("c", 1)]);
+        assert_eq!(seen(), [("changed", 1)]);
+        update(&rows, &[("new", 1), ("a", 1), ("c", 1)]);
+        assert_eq!(seen(), [("added", 0), ("removed", 2)]);
     }
 
     #[test]
