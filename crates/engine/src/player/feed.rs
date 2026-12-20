@@ -128,7 +128,8 @@ mod tests {
         let mut reader = Reader::open(&path)?;
         let base = reader.video().time_base;
         let mut state = State::new(&[], 0.0);
-        for image in 0..10 {
+        let mut buffered = Vec::new();
+        for _ in 0..10 {
             let packet = loop {
                 if let item @ Item::Image(_) = reader.read()? {
                     break item;
@@ -137,10 +138,14 @@ mod tests {
             store(&mut state, packet, i64::MAX, |ts| {
                 frame_at(seconds(ts, base))
             });
-            assert_eq!(state.voices.buffered(), image * 1_600);
+            buffered.push(state.voices.buffered());
         }
         drop(reader);
         std::fs::remove_file(&path)?;
+        assert_eq!(
+            buffered,
+            (0..10).map(|image| image * 1_600).collect::<Vec<_>>()
+        );
         Ok(())
     }
 
