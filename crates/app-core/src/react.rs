@@ -6,6 +6,7 @@ use palaclips_engine::events::{EngineEvent, EngineState, Localized, SaveOrigin};
 use crate::AppCore;
 use crate::i18n;
 use crate::shell::TrayState;
+use crate::view::format::clock;
 
 impl AppCore {
     pub(crate) fn react(&self, event: &EngineEvent) {
@@ -57,8 +58,11 @@ impl AppCore {
         self.chime(Sound::Saved);
         self.toast(
             "toast.clipInProgress",
-            &i18n::text(language, "toast.clipInProgressBody")
-                .replace("{seconds}", &format!("{}", seconds.round() as u64)),
+            &i18n::phrase(
+                language,
+                "toast.clipInProgressBody",
+                &[("seconds", (seconds.round() as u64).into())],
+            ),
         );
     }
 
@@ -87,10 +91,9 @@ impl AppCore {
             .and_then(Path::file_name)
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let seconds = duration_secs.round() as u64;
         self.toast(
             "toast.clipSaved",
-            &format!("{game} · {}:{:02}", seconds / 60, seconds % 60),
+            &format!("{game} · {}", clock(duration_secs)),
         );
     }
 
@@ -158,8 +161,19 @@ mod tests {
         assert_eq!(app.shell.sounds(), [Sound::Saved]);
         assert_eq!(
             app.shell.toasts(),
-            [("Clip sauvegardé".to_owned(), "Jeu · 1:15".to_owned())]
+            [("Clip sauvegardé".to_owned(), "Jeu · 01:15".to_owned())]
         );
+    }
+
+    #[test]
+    fn a_clip_of_more_than_an_hour_is_announced_with_its_hours() {
+        let app = TestApp::new("long-clip");
+        let mut event = saved(&app.clip("long"), SaveOrigin::Recording);
+        if let EngineEvent::ClipSaved { duration_secs, .. } = &mut event {
+            *duration_secs = 4500.0;
+        }
+        app.core.receive(event);
+        assert_eq!(app.shell.toasts()[0].1, "Jeu · 1:15:00");
     }
 
     #[test]
