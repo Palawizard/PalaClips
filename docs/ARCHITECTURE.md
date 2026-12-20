@@ -227,8 +227,8 @@ charges :
 
 ## 3. Threads et flux de données
 
-Les échanges passent par des canaux **bornés** (`crossbeam-channel`), sauf dans le bus de mixage (`MixBus`)
-et le lecteur natif, où les fils partagent un état (`Mutex` et `Condvar`). Aucun verrou n'est
+La plupart des échanges passent par des canaux **bornés** (`crossbeam-channel`). Le bus de mixage (`MixBus`)
+et le lecteur natif partagent plutôt un état entre leurs fils (`Mutex` et `Condvar`). Aucun verrou n'est
 tenu pendant un appel système bloquant.
 
 | Thread | Entrée | Sortie | Notes |
@@ -356,7 +356,8 @@ l'ouverture, les déplacements et la mémoire.
   être compté, et une image au contenu abîmé que la carte
   graphique décode quand même est affichée telle quelle.
 - Un fichier coupé s'arrête à la fin de son contenu, pas à la durée annoncée, s'il manque plus d'une seconde. Un son
-  daté plus de 10 s après la position attendue, ou plus de 60 s avant, est ignoré. Si des dates fausses
+  daté plus de 13 s après la position attendue, ou plus de 60 s avant, est ignoré : le lecteur ne lit jamais autant
+  d'avance, sauf si une piste reprend seule longtemps après la dernière image, et elle reste alors muette. Si des dates fausses
   remplissent quand même les 96 Mo sans rien laisser à jouer, la lecture s'arrête sur `Event::Failed`.
 - Une piste audio sans décodeur reste muette à sa place : les gains gardent leur ordre.
 - Si la carte graphique rend une erreur avant la première image, le processeur reprend les paquets déjà
