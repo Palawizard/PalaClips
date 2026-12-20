@@ -1,5 +1,10 @@
 import { connect } from "./cdp.mjs";
 
+process.on("uncaughtException", (error) => {
+  console.error(error.message ?? error);
+  process.exit(1);
+});
+
 const [port, action, seconds = "20"] = process.argv.slice(2);
 const { send, page, evaluate, close } = await connect(port);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -12,7 +17,8 @@ async function until(what, expression, timeout = 30_000) {
   throw new Error(`${what} : rien après ${timeout} ms`);
 }
 const gesture = async (expression) => {
-  const { result } = await send("Runtime.evaluate", { expression, awaitPromise: true, userGesture: true });
+  const { result, error } = await send("Runtime.evaluate", { expression, awaitPromise: true, userGesture: true });
+  if (error) throw new Error(error.message);
   if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
 };
 const toggle = () => gesture("document.querySelector('button[aria-keyshortcuts=\"Space\"]').click()");

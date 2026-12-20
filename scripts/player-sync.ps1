@@ -33,8 +33,8 @@ trap {
 function Get-Problem([string]$File) { (Get-Content $File -Tail 3 -ErrorAction SilentlyContinue) -join " " }
 
 function Measure-Offset([string]$File) {
-    $result = python -I -X utf8 (Join-Path $root "scripts\measure-av-sync.py") $File --audio 0 --window $length --json | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0) { throw "mesure impossible sur $File" }
+    $result = python -I -X utf8 (Join-Path $root "scripts\measure-av-sync.py") $File --audio 0 --window $length --json 2> $problems | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) { throw "mesure impossible sur $File : $(Get-Problem $problems)" }
     $result
 }
 
@@ -86,8 +86,8 @@ if ($LASTEXITCODE -ne 0) { throw "compilation échouée" }
 $flash = "color=black:size=2560x1440:rate=60:duration=$length,drawbox=c=white:t=fill:enable='gte(t,0.99)*lt(mod(t+0.001,1),0.05)'"
 $beep = "aevalsrc='0.4*sin(2*PI*1000*t)*gte(t,1)*lt(mod(t,1),0.05)':s=48000:c=stereo:d=$length"
 ffmpeg -v error -y -f lavfi -i $flash -f lavfi -i $beep -map 0:v -map 1:a -map 1:a -c:v h264_nvenc -b:v 20M -g 120 -pix_fmt yuv420p -c:a aac -b:a 192k `
-    -metadata:s:a:0 title="Mix complet" -metadata:s:a:0 handler_name="Mix complet" -metadata:s:a:1 title="Micro" -metadata:s:a:1 handler_name="Micro" $clip
-if ($LASTEXITCODE -ne 0) { throw "clip de test non créé" }
+    -metadata:s:a:0 title="Mix complet" -metadata:s:a:0 handler_name="Mix complet" -metadata:s:a:1 title="Micro" -metadata:s:a:1 handler_name="Micro" $clip 2> $problems
+if ($LASTEXITCODE -ne 0) { throw "clip de test non créé : $(Get-Problem $problems)" }
 Write-Journal ("clip de test : {0:+0.0;-0.0} ms (positif = son en retard)" -f (Measure-Offset $clip).mean_ms)
 
 $probe = & $cli probe-loopback 2> $problems | ConvertFrom-Json
