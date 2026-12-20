@@ -583,6 +583,7 @@
     "log_unavailable": "Journal de PalaClips impossible à écrire ({detail}) : un diagnostic exporté sera incomplet.",
     "clip_not_listed": "« {name} » est enregistré dans le dossier des clips, mais la galerie ne peut pas l'afficher : {reason}.",
     "library_loading": "La bibliothèque des clips se charge encore : réessaie dans un instant.",
+    "compress_file_refused": "« {name} » : {reason}",
     "library_failed": "bibliothèque des clips : {detail}",
     "name_empty": "Le nom ne peut pas être vide.",
     "name_forbidden_characters": "« {name} » ne peut pas servir de nom de fichier : retire les caractères < > : \" / \\ | ? * ™ ® ©, les doubles espaces et les points ou espaces en début et fin.",

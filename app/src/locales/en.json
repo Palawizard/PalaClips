@@ -583,6 +583,7 @@
     "log_unavailable": "PalaClips can't write its log ({detail}): an exported diagnostic will be incomplete.",
     "clip_not_listed": "“{name}” is saved in the clips folder, but the gallery can't show it: {reason}.",
     "library_loading": "The clip library is still loading: try again in a moment.",
+    "compress_file_refused": "“{name}”: {reason}",
     "library_failed": "clip library: {detail}",
     "name_empty": "The name can't be empty.",
     "name_forbidden_characters": "“{name}” can't be used as a file name: remove the characters < > : \" / \\ | ? * ™ ® ©, double spaces and leading or trailing dots or spaces.",

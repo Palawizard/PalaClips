@@ -10,6 +10,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   avertit que la touche n'arrive alors plus au jeu (APP-05).
 
 ### Corrigé
+- Compression : quand un fichier d'un lot est refusé, le message donne son nom.
 - Échecs qui n'allaient que dans le journal, maintenant affichés : raccourcis enregistrés devenus non
   valables, action demandée par un raccourci ou par le menu de la zone de notification, clip
   enregistré que la galerie ne peut pas lister, journal impossible à écrire. Au premier lancement,

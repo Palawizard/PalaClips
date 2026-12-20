@@ -155,7 +155,13 @@ impl AppCore {
         inputs: Vec<CompressInput>,
     ) -> Result<Vec<CompressJob>, Localized> {
         for input in &inputs {
-            self.source_info(Path::new(&input.source.path))?;
+            let path = Path::new(&input.source.path);
+            self.source_info(path).map_err(|reason| {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                Localized::new("compress_file_refused")
+                    .with("name", name.to_string_lossy())
+                    .with("reason", reason)
+            })?;
         }
         let mut queue = self.compress.lock().map_err(|_| internal_error())?;
         if !inputs.is_empty() {
@@ -519,7 +525,10 @@ mod tests {
         app.core.compress.lock().expect("queue").worker = true;
         let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/blank.mp4");
         let batch = vec![input(&video), input(&app.dir.join("deleted.mp4"))];
-        assert!(app.core.compress_add(batch).is_err());
+        let refused = app.core.compress_add(batch).expect_err("refused");
+        assert_eq!(refused.code, "compress_file_refused");
+        assert_eq!(refused.params["name"], "deleted.mp4");
+        assert_eq!(refused.params["reason"]["code"], "file_missing");
         assert_eq!(states(&app), []);
         app.core.compress_add(vec![input(&video)]).expect("added");
         assert_eq!(states(&app), [(1, "queued")]);
