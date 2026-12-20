@@ -198,7 +198,8 @@ impl Reader {
             if pts <= target || dts == ffi::AV_NOPTS_VALUE {
                 break;
             }
-            if self.jump(dts - 1).is_err() {
+            if let Err(error) = self.jump(dts - 1) {
+                tracing::warn!(%error, "image clé précédente introuvable");
                 return self.jump(target);
             }
             landed = self.next_image()?.filter(|(_, earlier)| *earlier < dts);
