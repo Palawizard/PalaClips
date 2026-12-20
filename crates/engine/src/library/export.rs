@@ -543,6 +543,7 @@ pub(crate) mod file_tests {
         pub(crate) level: fn(f64) -> f32,
         pub(crate) image_pts: fn(i64) -> i64,
         pub(crate) container: Container,
+        pub(crate) tracks: usize,
     }
 
     impl Source {
@@ -552,6 +553,7 @@ pub(crate) mod file_tests {
                 level: |_| 0.2,
                 image_pts: |pts| pts,
                 container: Container::Usual,
+                tracks: 2,
             }
         }
 
@@ -586,7 +588,8 @@ pub(crate) mod file_tests {
                 .map(|frame| (self.level)(frame as f64 / f64::from(MIX_RATE)))
                 .flat_map(|level| [level; MIX_CHANNELS])
                 .collect();
-            for (track, title) in ["Mix", "Discord"].into_iter().enumerate() {
+            let titles = ["Mix", "Discord"].into_iter().take(self.tracks);
+            for (track, title) in titles.enumerate() {
                 let mut encoder = AacEncoder::open(MIX_RATE, MIX_CHANNELS).expect("aac");
                 for chunk in samples.chunks(960) {
                     encoder

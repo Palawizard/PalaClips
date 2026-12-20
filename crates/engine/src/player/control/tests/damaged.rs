@@ -4,7 +4,7 @@ use rsmpeg::ffi;
 
 use super::*;
 use crate::decode::{open_input, seconds};
-use crate::library::{Container, Source};
+use crate::library::Container;
 
 fn damage_images(path: &Path, times: &[Range<f64>]) {
     let mut input = open_input(path).expect("input");
@@ -48,6 +48,22 @@ fn a_seek_among_unreadable_images_keeps_the_player_usable() {
 }
 
 #[test]
+fn playback_goes_on_after_a_seek_into_an_unreadable_end() {
+    let folder = Bench::folder("player-damaged-end");
+    let path = folder.join("clip.mp4");
+    write_source(&path, 2);
+    damage_images(&path, &[1.0..2.0]);
+    let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
+    bench.opened();
+    bench.shown();
+    bench.player().play();
+    bench.player().seek(1.5);
+    assert!(matches!(bench.event(), Event::Unreadable { at_secs: 1.5 }));
+    assert!(matches!(bench.event(), Event::Ended));
+    assert!((bench.player().position_secs() - 2.0).abs() < 0.1);
+}
+
+#[test]
 fn playback_goes_through_separate_unreadable_parts() {
     let folder = Bench::folder("player-parts");
     let path = folder.join("clip.mp4");
@@ -55,10 +71,12 @@ fn playback_goes_through_separate_unreadable_parts() {
     damage_images(&path, &[1.01..1.99, 2.01..5.2]);
     let bench = Bench::play_from(folder, 1.97, false, usize::MAX);
     assert!(matches!(bench.event(), Event::Opened { .. }));
-    bench.shown();
+    let shown = bench.shown();
+    assert!((shown - 1.0).abs() < 0.005, "{shown}");
     bench.player().play();
     assert!(matches!(bench.event(), Event::Ended));
     assert!((bench.player().position_secs() - 6.0).abs() < 0.1);
+    assert!(bench.player().stats().unreadable > 100);
 }
 
 #[test]
@@ -91,6 +109,16 @@ fn a_clip_without_any_readable_image_is_reported() {
     ));
 }
 
+fn content_end(path: &Path) -> f64 {
+    let mut input = open_input(path).expect("input");
+    let mut end = 0.0f64;
+    while let Ok(Some(packet)) = input.read_packet() {
+        let time_base = input.streams()[packet.stream_index as usize].time_base;
+        end = end.max(seconds(packet.dts + packet.duration, time_base));
+    }
+    end
+}
+
 #[test]
 fn an_interrupted_recording_plays_to_the_end_of_its_content() {
     let folder = Bench::folder("player-interrupted");
@@ -98,14 +126,17 @@ fn an_interrupted_recording_plays_to_the_end_of_its_content() {
         container: Container::Unfinished,
         ..Source::lasting(4)
     };
-    source.write(&folder.join("clip.mp4"));
+    let path = folder.join("clip.mp4");
+    source.write(&path);
+    let end = content_end(&path);
+    assert!((2.0..4.1).contains(&end), "{end}");
     let bench = Bench::play_from(folder, 1.5, false, usize::MAX);
     assert!(matches!(bench.event(), Event::Opened { .. }));
     bench.shown();
     bench.player().play();
     assert!(matches!(bench.event(), Event::Ended));
     let last = bench.player().position_secs();
-    assert!((2.0..4.1).contains(&last), "{last}");
+    assert!((last - end).abs() < 0.1, "{last} {end}");
 }
 
 fn cut_clip(name: &str, image_pts: fn(i64) -> i64) -> Bench {
@@ -119,13 +150,15 @@ fn cut_clip(name: &str, image_pts: fn(i64) -> i64) -> Bench {
     source.write(&path);
     let bytes = std::fs::read(&path).expect("read");
     std::fs::write(&path, &bytes[..bytes.len() * 55 / 100]).expect("write");
+    let end = content_end(&path);
+    assert!((2.1..5.0).contains(&end), "{end}");
     let bench = Bench::play_from(folder, 2.0, false, usize::MAX);
     assert!(matches!(bench.event(), Event::Opened { .. }));
     bench.shown();
     bench.player().play();
     assert!(matches!(bench.event(), Event::Ended));
     let last = bench.player().position_secs();
-    assert!((2.1..5.0).contains(&last), "{last}");
+    assert!((last - end).abs() < 0.1, "{last} {end}");
     bench
 }
 
@@ -171,6 +204,7 @@ fn images_dated_too_late_do_not_freeze_the_next_ones() {
         }
         let stats = bench.player().stats();
         assert!(stats.shown + stats.skipped > 30, "{stats:?}");
+        assert_eq!(stats.unreadable, 10);
     }
 }
 

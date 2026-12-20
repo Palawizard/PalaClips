@@ -8,9 +8,10 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
 use super::*;
 use crate::encode::{Size, render_texture, warp_device};
-use crate::library::write_source;
+use crate::library::{Source, write_source};
 use crate::player::output::{Heard, Silence};
 use crate::player::screen::Screen;
+use crate::player::voices::{CHANNELS, RATE};
 
 mod damaged;
 
@@ -300,6 +301,67 @@ fn a_screen_slower_than_the_clip_skips_images_instead_of_falling_behind() {
         (54..=60).contains(&(stats.shown + stats.skipped)),
         "{stats:?}"
     );
+}
+
+#[test]
+fn a_clip_without_sound_plays_at_normal_speed() {
+    let folder = Bench::folder("player-mute");
+    let source = Source {
+        tracks: 0,
+        ..Source::lasting(2)
+    };
+    source.write(&folder.join("clip.mp4"));
+    let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
+    assert!(matches!(bench.event(), Event::Opened { tracks: 0, .. }));
+    bench.shown();
+    let started = Instant::now();
+    bench.player().play();
+    assert!(matches!(bench.event(), Event::Ended));
+    assert!(started.elapsed() > Duration::from_millis(1_800));
+    assert!((bench.player().position_secs() - 2.0).abs() < 0.1);
+    bench.player().seek(1.5);
+    assert!((bench.shown() - 1.5).abs() < 0.005);
+}
+
+fn playing_with_full_memory(name: &str, frames: usize) -> Bench {
+    let bench = Bench::new(name, 0.0);
+    bench.opened();
+    bench.shown();
+    let started = Instant::now();
+    while bench.player().shared.lock().wants_reading() {
+        assert!(started.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    bench.player().shared.update(|state| {
+        state.voices.seek(0);
+        state.voices.push(0, 0, &vec![0.2; frames * CHANNELS]);
+        state.waiting_bytes = usize::MAX / 2;
+        state.playing = true;
+    });
+    bench
+}
+
+#[test]
+fn a_late_track_does_not_hold_the_others_once_the_memory_is_full() {
+    let bench = playing_with_full_memory("player-late-track", RATE as usize);
+    let started = Instant::now();
+    while bench.player().position_secs() < 0.3 {
+        assert!(started.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn nothing_to_play_with_a_full_memory_stops_the_player_once() {
+    let bench = playing_with_full_memory("player-stuck", 0);
+    match bench.event() {
+        Event::Failed(EngineError::Playback(detail)) => {
+            assert_eq!(detail, "images et son trop éloignés dans le fichier");
+        }
+        other => panic!("{other:?}"),
+    }
+    let after = bench.events.recv_timeout(Duration::from_millis(300));
+    assert!(after.is_err(), "{after:?}");
 }
 
 #[test]
