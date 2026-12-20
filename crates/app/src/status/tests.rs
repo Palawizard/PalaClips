@@ -201,6 +201,43 @@ fn a_hidden_page_shows_what_it_missed_once_it_is_back() {
 }
 
 #[test]
+fn a_dismissed_alert_that_comes_back_while_the_page_is_hidden_is_shown() {
+    let app = TestApp::new("page-alert-back");
+    let page = page(&app);
+    let shown = Status::get(&page.ui);
+    receive(&app, &page, alert("disk_almost_full"));
+    shown.invoke_dismiss("disk_almost_full".into());
+    page.hide();
+    page.show();
+    assert_eq!(shown.get_alerts().row_count(), 0);
+    page.hide();
+    let cleared = EngineEvent::AlertCleared {
+        code: "disk_almost_full",
+    };
+    receive(&app, &page, cleared);
+    receive(&app, &page, alert("disk_almost_full"));
+    page.show();
+    assert_eq!(shown.get_alerts().row_count(), 1);
+}
+
+#[test]
+fn a_clip_saved_while_the_page_is_hidden_stays_new_until_it_is_shown() {
+    let app = TestApp::new("page-fresh");
+    let page = page(&app);
+    let saved = every_event()
+        .into_iter()
+        .find(|event| matches!(event, EngineEvent::ClipSaved { .. }))
+        .expect("saved clip");
+    page.hide();
+    receive(&app, &page, saved);
+    page.hide();
+    assert!(page.state.borrow().fresh.is_some());
+    page.show();
+    page.hide();
+    assert!(page.state.borrow().fresh.is_none());
+}
+
+#[test]
 fn every_track_has_a_color_of_its_own() {
     let app = TestApp::new("page-colors");
     let page = page(&app);

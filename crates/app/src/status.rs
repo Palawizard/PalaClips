@@ -94,7 +94,9 @@ impl StatusPage {
     }
 
     pub fn hide(&self) {
-        self.shown.set(false);
+        if !self.shown.replace(false) {
+            return;
+        }
         self.timers.countdown.stop();
         let mut state = self.state.borrow_mut();
         state.meters.resize(0);
@@ -193,11 +195,17 @@ impl StatusPage {
         self.refresh();
     }
 
-    // Hidden, the page keeps what it learns and draws it once it is open again.
     pub fn refresh(self: &Rc<Self>) {
-        if !self.shown.get() {
-            return;
+        if self.shown.get() {
+            self.draw();
+        } else if let Ok(status) = self.core.status() {
+            // An alert that goes away and comes back while the page is hidden has to be shown again.
+            let mut state = self.state.borrow_mut();
+            state.dismissed.forget_gone(&status.alerts);
         }
+    }
+
+    fn draw(self: &Rc<Self>) {
         let language = self.core.language();
         let status = match self.core.status() {
             Ok(status) => status,

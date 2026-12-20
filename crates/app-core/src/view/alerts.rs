@@ -33,12 +33,16 @@ impl Dismissed {
         self.0.insert(alert.text.code, alert.message.clone());
     }
 
-    pub fn visible<'a>(&mut self, alerts: &'a [ActiveAlert]) -> Vec<&'a ActiveAlert> {
+    pub fn forget_gone(&mut self, alerts: &[ActiveAlert]) {
         self.0.retain(|code, message| {
             alerts
                 .iter()
                 .any(|alert| alert.text.code == *code && alert.message == *message)
         });
+    }
+
+    pub fn visible<'a>(&mut self, alerts: &'a [ActiveAlert]) -> Vec<&'a ActiveAlert> {
+        self.forget_gone(alerts);
         alerts
             .iter()
             .filter(|alert| !self.0.contains_key(alert.text.code))
