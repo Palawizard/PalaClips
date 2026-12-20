@@ -57,6 +57,17 @@ impl AppCore {
             .unwrap_or_default()
     }
 
+    pub fn hotkeys_kept_from_games(&self) -> Vec<HotkeyAction> {
+        self.hotkeys()
+            .bindings()
+            .into_iter()
+            .filter(|(_, keys)| {
+                hotkeys::parse(keys).is_ok_and(|shortcut| hotkeys::kept_from_games(&shortcut))
+            })
+            .map(|(action, _)| action)
+            .collect()
+    }
+
     fn action_of(&self, shortcut: &Shortcut) -> Option<HotkeyAction> {
         self.shortcuts.lock().ok().and_then(|shortcuts| {
             shortcuts

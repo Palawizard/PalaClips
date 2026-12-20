@@ -153,20 +153,25 @@ export function HotkeysSection({ only }: { only?: HotkeyAction }) {
       {(only ? [only] : ACTIONS).map((action) => {
         const unavailable = view.unavailable.includes(action);
         const label = t(`messages.action_${action}`);
+        const keys = view.hotkeys[action];
+        const help =
+          listening === action
+            ? t("settings.hotkeys.listeningHelp")
+            : keys && view.kept_from_games.includes(action)
+              ? t("settings.hotkeys.gameKey", { keys })
+              : undefined;
         return (
           <SettingRow
             key={action}
             label={label}
-            help={
-              listening === action ? t("settings.hotkeys.listeningHelp") : undefined
-            }
+            help={help}
             error={
               errors[action] ?? (unavailable ? t("settings.hotkeys.unavailable") : null)
             }
           >
             <HotkeyField
               label={label}
-              keys={view.hotkeys[action]}
+              keys={keys}
               listening={listening === action}
               faulty={unavailable || Boolean(errors[action])}
               onListen={() => listen(action)}

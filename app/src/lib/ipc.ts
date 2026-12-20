@@ -115,6 +115,7 @@ export interface Hotkeys {
 export interface HotkeysView {
   hotkeys: Hotkeys;
   unavailable: HotkeyAction[];
+  kept_from_games: HotkeyAction[];
 }
 
 export function getHotkeys(): Promise<HotkeysView> {

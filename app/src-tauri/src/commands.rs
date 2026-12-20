@@ -42,6 +42,7 @@ pub fn get_config(core: Core<'_>) -> EngineConfig {
 pub struct HotkeysView {
     hotkeys: Hotkeys,
     unavailable: Vec<HotkeyAction>,
+    kept_from_games: Vec<HotkeyAction>,
 }
 
 #[tauri::command]
@@ -49,6 +50,7 @@ pub fn get_hotkeys(core: Core<'_>) -> HotkeysView {
     HotkeysView {
         hotkeys: core.hotkeys(),
         unavailable: core.unavailable_hotkeys(),
+        kept_from_games: core.hotkeys_kept_from_games(),
     }
 }
 
