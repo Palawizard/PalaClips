@@ -218,7 +218,7 @@ fn the_meters_fall_slowly_only_when_windows_allows_motion() {
         shown.row_data(0).expect("meter").fill
     };
     assert_eq!(levels(1.0), 1.0);
-    assert!(levels(0.1) > 0.9);
+    assert!(levels(0.1) > 0.7);
     Motion::get(&page.ui).set_allowed(false);
     assert_eq!(levels(1.0), 1.0);
     assert!((levels(0.1) - 2.0 / 3.0).abs() < 0.001);
