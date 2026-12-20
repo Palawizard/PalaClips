@@ -1,4 +1,4 @@
-use palaclips_engine::config::VideoCodec;
+use palaclips_engine::encode::SOFTWARE_ENCODERS;
 use palaclips_engine::events::{CapturePerformance, EngineEvent};
 use serde_json::Value;
 
@@ -8,10 +8,6 @@ use crate::view::format::{UNKNOWN, number};
 use crate::view::status::ReplayPhase;
 
 const MIB: f64 = 1024.0 * 1024.0;
-const CPU_ENCODERS: [(&str, VideoCodec); 2] = [
-    ("h264_mf", VideoCodec::H264),
-    ("libsvtav1", VideoCodec::Av1),
-];
 const ENCODER_ALERTS: [&str; 2] = ["no_hardware_encoder", "no_video_encoder"];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -130,7 +126,7 @@ pub fn encoder_name(
             },
         );
     };
-    CPU_ENCODERS
+    SOFTWARE_ENCODERS
         .iter()
         .find(|(name, _)| *name == capture.encoder)
         .map_or_else(
