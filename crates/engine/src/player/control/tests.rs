@@ -1,15 +1,17 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, unbounded};
-use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
+use windows::Win32::Graphics::Direct3D11::{ID3D11Device, ID3D11Texture2D};
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
 use super::*;
 use crate::encode::{Size, render_texture, warp_device};
 use crate::library::{Source, write_source};
 use crate::player::output::{Heard, Silence};
+use crate::player::painter::tests::pixel;
 use crate::player::screen::Screen;
 use crate::player::voices::{CHANNELS, RATE};
 
@@ -18,6 +20,8 @@ mod damaged;
 const PATIENCE: Duration = Duration::from_secs(20);
 
 struct Offscreen {
+    device: ID3D11Device,
+    centre: Arc<AtomicU8>,
     target: ID3D11Texture2D,
     lasts: usize,
     takes: Duration,
@@ -30,6 +34,8 @@ impl Screen for Offscreen {
 
     fn present(&mut self) -> Result<()> {
         std::thread::sleep(self.takes);
+        let [_, green, ..] = pixel(&self.device, &self.target, 32, 18);
+        self.centre.store(green, Ordering::Relaxed);
         self.lasts = self
             .lasts
             .checked_sub(1)
@@ -100,6 +106,7 @@ struct Bench {
     player: Option<Player>,
     events: Receiver<Event>,
     folder: PathBuf,
+    centre: Arc<AtomicU8>,
 }
 
 impl Bench {
@@ -132,14 +139,18 @@ impl Bench {
     ) -> Self {
         let path = folder.join("clip.mp4");
         let (sender, events) = unbounded();
+        let centre: Arc<AtomicU8> = Arc::default();
+        let drawn = centre.clone();
         let stage = move || {
             let device = warp_device();
             let size = Size::new(64, 36);
             let target = render_texture(&device, size, DXGI_FORMAT_B8G8R8A8_UNORM)?;
             Ok(Stage {
-                device,
+                device: device.clone(),
                 hardware: false,
                 screen: Box::new(Offscreen {
+                    device,
+                    centre: drawn,
                     target,
                     lasts,
                     takes,
@@ -155,6 +166,7 @@ impl Bench {
             player: Some(player.expect("player")),
             events,
             folder,
+            centre,
         }
     }
 
@@ -171,6 +183,10 @@ impl Bench {
             Event::Shown { at_secs } => at_secs,
             other => panic!("{other:?}"),
         }
+    }
+
+    fn centre(&self) -> u8 {
+        self.centre.load(Ordering::Relaxed)
     }
 
     fn opened(&self) {
@@ -370,13 +386,101 @@ fn a_redraw_paints_the_same_image_again() {
     bench.opened();
     bench.shown();
     let before = bench.player().stats().shown;
+    let image = bench.centre.swap(255, Ordering::Relaxed);
     bench.player().redraw();
     let started = Instant::now();
     while bench.player().stats().shown == before {
         assert!(started.elapsed() < PATIENCE);
         std::thread::sleep(Duration::from_millis(5));
     }
+    assert_eq!(bench.centre(), image);
     assert_eq!(bench.player().position_secs(), 1.0);
+}
+
+#[test]
+fn the_image_drawn_is_the_one_of_the_position() {
+    let bench = Bench::new("player-pixels", 1.5);
+    bench.opened();
+    for (at_secs, level) in [(1.5, 121u8), (1.0, 0), (0.5, 121), (1.8, 205)] {
+        bench.player().seek(at_secs);
+        while (bench.shown() - at_secs).abs() > 0.005 {}
+        let centre = bench.centre();
+        assert!(centre.abs_diff(level) < 6, "{at_secs}: {centre}");
+    }
+}
+
+#[test]
+fn a_seek_between_reordered_images_never_shows_a_later_one() {
+    let folder = Bench::folder("player-reordered");
+    let source = Source {
+        reordered: 2,
+        ..Source::lasting(3)
+    };
+    source.write(&folder.join("clip.mp4"));
+    let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
+    assert!(matches!(bench.event(), Event::Opened { .. }));
+    let first = bench.shown();
+    for index in 25..65 {
+        let at_secs = first + f64::from(index) / 30.0;
+        bench.player().seek(at_secs);
+        let shown = bench.shown();
+        assert!((shown - at_secs).abs() < 0.005, "{at_secs}: {shown}");
+    }
+}
+
+#[test]
+fn orders_given_before_the_clip_is_open_are_followed() {
+    let bench = Bench::new("player-early", 0.0);
+    bench.player().play();
+    bench.player().seek(1.5);
+    bench.opened();
+    assert!((bench.shown() - 1.5).abs() < 0.005);
+    assert!(matches!(bench.event(), Event::Ended));
+    assert!((bench.player().position_secs() - 2.0).abs() < 0.1);
+}
+
+#[test]
+fn the_player_may_be_used_inside_its_own_events() {
+    let folder = Bench::folder("player-inside");
+    let path = folder.join("clip.mp4");
+    write_source(&path, 2);
+    let slot: Arc<Mutex<Option<Player>>> = Arc::default();
+    let own = slot.clone();
+    let (sender, ended) = unbounded();
+    let on_event = move |event| {
+        let guard = own.lock().expect("slot");
+        let player = guard.as_ref().expect("player");
+        assert!(player.position_secs() >= 0.0 && player.stats().skipped < 60);
+        match event {
+            Event::Shown { .. } => player.play(),
+            Event::Ended => sender.send(player.playing()).expect("send"),
+            _ => {}
+        }
+    };
+    let stage = || {
+        let device = warp_device();
+        let size = Size::new(64, 36);
+        Ok(Stage {
+            screen: Box::new(Offscreen {
+                device: device.clone(),
+                centre: Arc::default(),
+                target: render_texture(&device, size, DXGI_FORMAT_B8G8R8A8_UNORM)?,
+                lasts: usize::MAX,
+                takes: Duration::ZERO,
+            }),
+            device,
+            hardware: false,
+        })
+    };
+    let shared = Shared::new(&path, State::new(&[1.0], 1.0), Box::new(on_event));
+    let mut guard = slot.lock().expect("slot");
+    let player = Player::start(shared, stage, || TestOutputs { unplugged: false });
+    *guard = Some(player.expect("player"));
+    drop(guard);
+    assert_eq!(ended.recv_timeout(PATIENCE), Ok(false));
+    let player = slot.lock().expect("slot").take();
+    drop(player);
+    std::fs::remove_dir_all(folder).expect("remove");
 }
 
 #[test]

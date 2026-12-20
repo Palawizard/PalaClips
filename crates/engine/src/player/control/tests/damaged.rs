@@ -26,6 +26,13 @@ fn damage_images(path: &Path, times: &[Range<f64>]) {
     std::fs::write(path, bytes).expect("write");
 }
 
+fn failed_with(bench: &Bench, cause: &str) {
+    match bench.event() {
+        Event::Failed(EngineError::Playback(detail)) => assert_eq!(detail, cause),
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn a_seek_among_unreadable_images_keeps_the_player_usable() {
     let folder = Bench::folder("player-damaged");
@@ -89,10 +96,7 @@ fn a_long_unreadable_part_stops_the_player() {
     assert!(matches!(bench.event(), Event::Opened { .. }));
     bench.shown();
     bench.player().seek(1.5);
-    assert!(matches!(
-        bench.event(),
-        Event::Failed(EngineError::Playback(_))
-    ));
+    failed_with(&bench, "trop d'images illisibles de suite");
 }
 
 #[test]
@@ -103,10 +107,7 @@ fn a_clip_without_any_readable_image_is_reported() {
     damage_images(&path, &[0.0..2.0]);
     let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
     bench.opened();
-    assert!(matches!(
-        bench.event(),
-        Event::Failed(EngineError::Playback(_))
-    ));
+    failed_with(&bench, "aucune image lisible à cet endroit de la vidéo");
 }
 
 fn content_end(path: &Path) -> f64 {
@@ -139,7 +140,7 @@ fn an_interrupted_recording_plays_to_the_end_of_its_content() {
     assert!((last - end).abs() < 0.1, "{last} {end}");
 }
 
-fn cut_clip(name: &str, image_pts: fn(i64) -> i64) -> Bench {
+fn cut_folder(name: &str, image_pts: fn(i64) -> i64) -> PathBuf {
     let folder = Bench::folder(name);
     let path = folder.join("clip.mp4");
     let source = Source {
@@ -150,7 +151,12 @@ fn cut_clip(name: &str, image_pts: fn(i64) -> i64) -> Bench {
     source.write(&path);
     let bytes = std::fs::read(&path).expect("read");
     std::fs::write(&path, &bytes[..bytes.len() * 55 / 100]).expect("write");
-    let end = content_end(&path);
+    folder
+}
+
+fn cut_clip(name: &str, image_pts: fn(i64) -> i64) -> Bench {
+    let folder = cut_folder(name, image_pts);
+    let end = content_end(&folder.join("clip.mp4"));
     assert!((2.1..5.0).contains(&end), "{end}");
     let bench = Bench::play_from(folder, 2.0, false, usize::MAX);
     assert!(matches!(bench.event(), Event::Opened { .. }));
@@ -167,6 +173,28 @@ fn a_cut_file_ends_early_and_can_be_played_again() {
     let bench = cut_clip("player-cut", |pts| pts);
     bench.player().play();
     assert!(bench.shown() < 0.005);
+}
+
+#[test]
+fn a_seek_into_the_missing_part_of_a_file_keeps_the_player_usable() {
+    let folder = cut_folder("player-cut-seek", |pts| pts);
+    let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
+    assert!(matches!(bench.event(), Event::Opened { .. }));
+    bench.shown();
+    bench.player().seek(5.5);
+    assert!(matches!(bench.event(), Event::Unreadable { at_secs: 5.5 }));
+    bench.player().play();
+    assert!(matches!(bench.event(), Event::Ended));
+    bench.player().seek(1.0);
+    assert!((bench.shown() - 1.0).abs() < 0.005);
+}
+
+#[test]
+fn opening_a_clip_in_its_missing_part_is_reported() {
+    let folder = cut_folder("player-cut-open", |pts| pts);
+    let bench = Bench::play_from(folder, 5.5, false, usize::MAX);
+    assert!(matches!(bench.event(), Event::Opened { .. }));
+    failed_with(&bench, "aucune image lisible à cet endroit de la vidéo");
 }
 
 #[test]
@@ -214,8 +242,5 @@ fn a_long_misdated_part_is_like_an_unreadable_one() {
         if pts < 30 { pts } else { pts + 300 }
     });
     bench.player().seek(1.5);
-    assert!(matches!(
-        bench.event(),
-        Event::Failed(EngineError::Playback(_))
-    ));
+    failed_with(&bench, "trop d'images illisibles de suite");
 }

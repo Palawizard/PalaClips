@@ -131,3 +131,31 @@ pub(crate) fn interleaved(frame: &AVFrame, resampler: &mut Option<SwrContext>) -
     // SAFETY: swr_convert_frame filled `nb_samples` interleaved stereo f32 samples in data[0].
     Ok(unsafe { std::slice::from_raw_parts(output.data[0].cast::<f32>(), count) }.to_vec())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sound_of_another_shape_becomes_stereo_at_the_rate_of_the_app() {
+        let mut resampler = None;
+        let mut heard = Vec::new();
+        for _ in 0..44 {
+            let mut frame = AVFrame::new();
+            frame.set_ch_layout(AVChannelLayout::from_nb_channels(1).into_inner());
+            frame.set_format(ffi::AV_SAMPLE_FMT_FLTP);
+            frame.set_sample_rate(44_100);
+            frame.set_nb_samples(1_024);
+            frame.alloc_buffer().expect("buffer");
+            // SAFETY: the buffer was just allocated for 1024 mono samples.
+            unsafe { std::slice::from_raw_parts_mut(frame.data[0].cast::<f32>(), 1_024) }.fill(0.5);
+            heard.extend(interleaved(&frame, &mut resampler).expect("convert"));
+        }
+        let expected = 44 * 1_024 * SAMPLE_RATE as usize / 44_100;
+        assert!((heard.len() / CHANNELS).abs_diff(expected) < 100);
+        let middle = &heard[heard.len() / 4..heard.len() / 2];
+        let level = middle[0];
+        assert!((0.3..0.6).contains(&level), "{level}");
+        assert!(middle.iter().all(|sample| (sample - level).abs() < 0.01));
+    }
+}

@@ -154,6 +154,7 @@ fn software_context(stream: &VideoStream) -> Result<AVCodecContext> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::ffi::CStr;
 
     use rsmpeg::avcodec::AVCodec;
@@ -283,6 +284,12 @@ mod tests {
         for encoder in [c"libopenh264", c"libkvazaar", c"libsvtav1"] {
             let (stream, packets) = encoded(encoder);
             let mut decoder = VideoDecoder::open(&stream, Some(&device)).expect("decoder");
+            let mut kept = VecDeque::new();
+            for packet in &packets[..20] {
+                kept.extend(decoder.decode(Some(packet)).expect("decode").frames);
+                kept.drain(..kept.len().saturating_sub(AHEAD + 1));
+            }
+            decoder.flush();
             let mut seen = Vec::new();
             for packet in packets.iter().map(Some).chain([None]) {
                 for frame in decoder.decode(packet).expect("decode").frames {
@@ -290,7 +297,9 @@ mod tests {
                     let (texture, slice) = frame_texture(&frame).expect("texture");
                     backlog.hold(texture, slice).expect("hold");
                     seen.push(frame.best_effort_timestamp);
+                    kept.push_back(frame);
                 }
+                kept.drain(..kept.len().saturating_sub(AHEAD + 1));
             }
             assert!(decoder.hardware, "{encoder:?}");
             assert_eq!(seen, (0..IMAGES).collect::<Vec<_>>(), "{encoder:?}");

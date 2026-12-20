@@ -491,7 +491,7 @@ pub(crate) mod file_tests {
         dir
     }
 
-    fn video_packets(seconds: i32) -> (MuxStream, Vec<AVPacket>) {
+    fn video_packets(seconds: i32, reordered: i32) -> (MuxStream, Vec<AVPacket>) {
         let codec = AVCodec::find_encoder(ffi::AV_CODEC_ID_MPEG4).expect("mpeg4");
         let mut context = AVCodecContext::new(&codec);
         context.set_width(320);
@@ -500,7 +500,7 @@ pub(crate) mod file_tests {
         context.set_time_base(rsmpeg::avutil::ra(1, FPS));
         context.set_framerate(rsmpeg::avutil::ra(FPS, 1));
         context.set_gop_size(FPS);
-        context.set_max_b_frames(0);
+        context.set_max_b_frames(reordered);
         context.set_flags(context.flags | ffi::AV_CODEC_FLAG_GLOBAL_HEADER as i32);
         context
             .open(Some(rsmpeg::avutil::AVDictionary::new_int(
@@ -544,6 +544,7 @@ pub(crate) mod file_tests {
         pub(crate) image_pts: fn(i64) -> i64,
         pub(crate) container: Container,
         pub(crate) tracks: usize,
+        pub(crate) reordered: i32,
     }
 
     impl Source {
@@ -554,6 +555,7 @@ pub(crate) mod file_tests {
                 image_pts: |pts| pts,
                 container: Container::Usual,
                 tracks: 2,
+                reordered: 0,
             }
         }
 
@@ -574,12 +576,12 @@ pub(crate) mod file_tests {
         }
 
         fn content(&self) -> (Vec<MuxStream>, Vec<(usize, AVPacket)>) {
-            let (video, video_packets) = video_packets(self.seconds);
+            let (video, video_packets) = video_packets(self.seconds, self.reordered);
             let mut streams = vec![video];
             let mut packets: Vec<(f64, usize, AVPacket)> = video_packets
                 .into_iter()
                 .map(|mut packet| {
-                    let at = packet.pts as f64 / f64::from(FPS);
+                    let at = packet.dts as f64 / f64::from(FPS);
                     packet.set_pts((self.image_pts)(packet.pts));
                     (at, 0, packet)
                 })

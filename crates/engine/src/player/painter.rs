@@ -171,7 +171,7 @@ fn is_full_range(frame: &AVFrame) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use windows::Win32::Graphics::Direct3D11::{
         D3D11_BIND_RENDER_TARGET, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_SUBRESOURCE_DATA,
         D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT,
@@ -192,7 +192,12 @@ mod tests {
         plain_image(RED_BT709_LIMITED, width, height)
     }
 
-    fn pixel(device: &ID3D11Device, target: &ID3D11Texture2D, x: usize, y: usize) -> [u8; 4] {
+    pub(in crate::player) fn pixel(
+        device: &ID3D11Device,
+        target: &ID3D11Texture2D,
+        x: usize,
+        y: usize,
+    ) -> [u8; 4] {
         let copy =
             staging_texture(device, Size::of(target), DXGI_FORMAT_B8G8R8A8_UNORM).expect("copy");
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
