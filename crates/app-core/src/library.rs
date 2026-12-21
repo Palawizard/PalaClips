@@ -294,6 +294,7 @@ impl AppCore {
     }
 
     pub fn quota_preview(&self, quota_gb: u32) -> Result<QuotaPreview, Localized> {
+        self.check_folder(&self.clips_root()?)?;
         let quota = quota_bytes(quota_gb);
         self.with_library(|library| {
             Ok(QuotaPreview {
@@ -383,6 +384,18 @@ mod tests {
         assert!(app.core.status().expect("status").alerts.is_empty());
         app.core.get_clip(&text(&clip)).expect("clip");
         assert!(app.core.library_watch.lock().expect("watch").is_some());
+    }
+
+    #[test]
+    fn a_quota_is_not_previewed_while_the_clips_are_out_of_reach() {
+        let app = TestApp::new("quota-out-of-reach");
+        app.clip("away");
+        app.core.open_library().expect("library");
+        app.lose_clips_dir();
+        assert_eq!(code(app.core.quota_preview(0)), "clips_folder_unreachable");
+        app.find_clips_dir();
+        let preview = app.core.quota_preview(0).expect("preview");
+        assert_eq!(preview.deleted.len(), 1);
     }
 
     #[test]

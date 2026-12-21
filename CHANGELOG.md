@@ -20,6 +20,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   auquel Windows refuse l'accès n'est plus annoncé comme supprimé.
 - Quota : une alerte prévient quand Windows refuse de supprimer des clips, par exemple ouverts dans
   une autre app.
+- Quota : tant que le dossier des clips est inaccessible, le réglage est refusé avec un message. Avant, il
+  s'appliquait sans demander de confirmation, et des clips pouvaient être supprimés au retour du dossier.
 - Export d'un extrait : le son enregistré juste avant la première image est gardé, au lieu de laisser
   un court silence au début.
 - Export d'un extrait : un export sans aucune image échoue au lieu de laisser un fichier vide. Si le
