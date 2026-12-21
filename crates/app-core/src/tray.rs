@@ -1,3 +1,5 @@
+use palaclips_engine::events::EngineState;
+
 use crate::AppCore;
 use crate::actions::{Action, recording_toggle};
 use crate::i18n::{self, Language};
@@ -41,6 +43,18 @@ impl TrayAction {
         Self::ALL.into_iter().find(|action| action.id() == id)
     }
 
+    fn wanted(self, state: EngineState) -> Result<Action, WindowRequest> {
+        Ok(match self {
+            Self::Open => return Err(WindowRequest::Open),
+            Self::Quit => return Err(WindowRequest::Quit),
+            Self::Save => Action::Save,
+            Self::Finish => Action::FinishClip,
+            Self::Record => recording_toggle(state),
+            Self::Arm => Action::Arm,
+            Self::Disarm => Action::Disarm,
+        })
+    }
+
     fn label(self, language: Language, state: TrayState) -> String {
         let key = match self {
             Self::Open => "tray.open",
@@ -72,17 +86,13 @@ pub enum WindowRequest {
 
 impl AppCore {
     pub fn run_tray(&self, action: TrayAction) -> Option<WindowRequest> {
-        let wanted = match action {
-            TrayAction::Open => return Some(WindowRequest::Open),
-            TrayAction::Quit => return Some(WindowRequest::Quit),
-            TrayAction::Save => Action::Save,
-            TrayAction::Record => recording_toggle(self.state()),
-            TrayAction::Finish => Action::FinishClip,
-            TrayAction::Arm => Action::Arm,
-            TrayAction::Disarm => Action::Disarm,
-        };
-        self.run_from_outside(wanted, action.label(self.language(), self.tray_state()));
-        None
+        match action.wanted(self.state()) {
+            Err(request) => Some(request),
+            Ok(wanted) => {
+                self.run_from_outside(wanted, action.label(self.language(), self.tray_state()));
+                None
+            }
+        }
     }
 }
 
@@ -144,6 +154,27 @@ mod tests {
             assert_eq!(TrayAction::from_id(action.id()), Some(action));
         }
         assert_eq!(TrayAction::from_id("other"), None);
+    }
+
+    #[test]
+    fn every_item_does_what_it_says() {
+        use EngineState::{Idle, Recording, ReplayArmed};
+        for state in [Idle, ReplayArmed, Recording] {
+            let recording = if state == Recording {
+                Action::StopRecording
+            } else {
+                Action::StartRecording
+            };
+            for (item, expected) in [
+                (TrayAction::Save, Action::Save),
+                (TrayAction::Finish, Action::FinishClip),
+                (TrayAction::Record, recording),
+                (TrayAction::Arm, Action::Arm),
+                (TrayAction::Disarm, Action::Disarm),
+            ] {
+                assert_eq!(item.wanted(state), Ok(expected), "{item:?} {state:?}");
+            }
+        }
     }
 
     #[test]

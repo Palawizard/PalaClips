@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use palaclips_engine::EngineError;
+use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{
     AudioSelection, CompressCodec, CompressPlan, CompressRequest, Quality, SourceInfo, compress,
@@ -274,7 +275,7 @@ impl AppCore {
         let core = self.clone();
         std::thread::Builder::new()
             .name("palaclips-compress".into())
-            .spawn(move || run_queue(&core))
+            .spawn(move || run_queue(&core, AppCore::encoders))
             .map_err(|error| {
                 tracing::warn!(%error, "file de compression non démarrée");
                 internal_error()
@@ -335,7 +336,10 @@ impl AppCore {
     }
 }
 
-fn run_queue(core: &AppCore) {
+fn run_queue(
+    core: &AppCore,
+    read_encoders: impl Fn(&AppCore) -> Result<Vec<EncoderInfo>, Localized>,
+) {
     while let Some((id, request, cancel)) = core.next_request() {
         core.update_job(
             id,
@@ -344,7 +348,7 @@ fn run_queue(core: &AppCore) {
                 fraction: 0.0,
             },
         );
-        let encoders = match core.encoders() {
+        let encoders = match read_encoders(core) {
             Ok(encoders) => encoders,
             Err(error) => {
                 tracing::warn!(%error, "encodeurs introuvables pour la compression");
@@ -688,8 +692,22 @@ mod tests {
         let app = TestApp::new("compress-missing");
         *app.core.encoders_cache() = Some(Vec::new());
         fill(&app, vec![JobState::Queued]);
-        run_queue(&app.core);
+        run_queue(&app.core, AppCore::encoders);
         assert_eq!(states(&app), [(1, "failed")]);
+        assert!(!app.core.compress.lock().expect("queue").worker);
+    }
+
+    #[test]
+    fn every_waiting_file_fails_with_the_cause_when_the_encoders_cannot_be_read() {
+        let app = TestApp::new("compress-no-encoders");
+        fill(&app, vec![JobState::Queued, JobState::Queued]);
+        run_queue(&app.core, |_| Err(Localized::new("no_video_encoder")));
+        assert_eq!(states(&app), [(1, "failed"), (2, "failed")]);
+        for job in app.core.compress_jobs() {
+            assert!(
+                matches!(&job.state, JobState::Failed { error } if error.code == "no_video_encoder")
+            );
+        }
         assert!(!app.core.compress.lock().expect("queue").worker);
     }
 

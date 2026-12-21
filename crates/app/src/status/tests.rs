@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use palaclips_app_core::settings::Theme;
-use palaclips_app_core::testing::{Scratch, TestApp};
+use palaclips_app_core::testing::{Scratch, TestApp, wait_until};
 use palaclips_app_core::view::tracks::APP_COLORS;
 use palaclips_engine::events::{
     EngineState, SaveOrigin, Severity, SourceMode, TrackDescriptor, TrackKind, TrackState,
@@ -175,6 +175,77 @@ fn every_button_answers_even_without_an_engine() {
     }
     status.invoke_toggle_performance();
     assert!(status.get_performance_open() && app.core.performance_open());
+}
+
+#[test]
+fn every_button_asks_the_engine_for_its_own_action() {
+    let app = TestApp::with_engine("page-button-actions");
+    let page = page(&app);
+    let status = Status::get(&page.ui);
+    let announced = || -> Vec<&str> {
+        let alerts = app.core.status().expect("status").alerts;
+        alerts.iter().map(|alert| alert.text.code).collect()
+    };
+    receive(
+        &app,
+        &page,
+        EngineEvent::StateChanged {
+            state: EngineState::Recording,
+        },
+    );
+    status.invoke_toggle_recording();
+    assert!(page.state.borrow().pending.recording_locked());
+    assert!(status.get_replay().armed);
+    page.state.borrow_mut().pending.refused();
+    status.invoke_toggle_replay();
+    assert!(!status.get_replay().armed);
+
+    status.invoke_finish_clip();
+    assert!(announced().is_empty());
+    status.invoke_save();
+    wait_until(|| !announced().is_empty());
+    assert_eq!(announced(), ["clip_save_failed"]);
+    assert_eq!(status.get_action_error(), "");
+}
+
+#[test]
+fn each_estimate_is_shown_on_its_own_cell() {
+    let app = TestApp::new("page-estimates");
+    let page = page(&app);
+    let estimate = |height| ReplayEstimate {
+        source_width: 2560,
+        source_height: 1440,
+        width: 1280,
+        height,
+        video_kbps: 1_000,
+        audio_tracks: 1,
+        bytes: 1,
+        file_bytes_per_minute: 1,
+    };
+    let shown = Status::get(&page.ui);
+    page.estimated(Some(estimate(720)), Some(estimate(1080)));
+    assert!(shown.get_replay().quality.format.starts_with("720p"));
+    assert!(shown.get_recording().quality.format.starts_with("1080p"));
+    page.estimated(Some(estimate(720)), None);
+    assert!(shown.get_replay().quality.format.starts_with("720p"));
+    assert_eq!(shown.get_recording().quality.format, "");
+}
+
+#[test]
+fn the_countdown_only_runs_while_a_clip_ends_on_a_page_that_is_shown() {
+    let app = TestApp::new("page-countdown");
+    let page = page(&app);
+    let post_roll = |ends_in_secs| EngineEvent::PostRoll { ends_in_secs };
+    page.show();
+    assert!(!page.timers.countdown.running());
+    receive(&app, &page, post_roll(Some(10.0)));
+    assert!(page.timers.countdown.running());
+    page.hide();
+    assert!(!page.timers.countdown.running());
+    page.show();
+    assert!(page.timers.countdown.running());
+    receive(&app, &page, post_roll(None));
+    assert!(!page.timers.countdown.running());
 }
 
 #[test]

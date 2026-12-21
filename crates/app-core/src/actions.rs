@@ -73,6 +73,8 @@ impl AppCore {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_engine::EngineError;
+
     use super::*;
     use crate::hotkeys;
     use crate::testing::TestApp;
@@ -120,6 +122,17 @@ mod tests {
         ] {
             assert_eq!(of_hotkey(hotkey, state), expected, "{hotkey:?} {state:?}");
         }
+    }
+
+    #[test]
+    fn an_engine_stopped_twice_refuses_the_next_action() {
+        let app = TestApp::with_engine("action-stopped");
+        app.core.shutdown();
+        app.core.shutdown();
+        assert!(matches!(
+            app.core.run(Action::Save),
+            Err(EngineError::Stopped)
+        ));
     }
 
     #[test]

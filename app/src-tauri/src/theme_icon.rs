@@ -25,7 +25,11 @@ const LIGHT: Icons = Icons {
 
 impl Icons {
     fn current() -> Self {
-        if taskbar::is_light() { LIGHT } else { DARK }
+        Self::on(taskbar::is_light())
+    }
+
+    fn on(light_taskbar: bool) -> Self {
+        if light_taskbar { LIGHT } else { DARK }
     }
 
     fn for_tray(self, side: i32) -> Image<'static> {
@@ -60,5 +64,17 @@ mod tests {
             }
             assert_eq!(icons().window.width(), 48);
         }
+    }
+
+    #[test]
+    fn a_light_taskbar_gets_the_lighter_icon() {
+        let brightness = |light| {
+            let icon = Icons::on(light).for_tray(32);
+            let pixels = icon.rgba().chunks_exact(4);
+            pixels
+                .map(|pixel| (u64::from(pixel[0]) + u64::from(pixel[1])) * u64::from(pixel[3]))
+                .sum::<u64>()
+        };
+        assert!(brightness(true) > brightness(false));
     }
 }

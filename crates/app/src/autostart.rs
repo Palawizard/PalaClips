@@ -239,6 +239,14 @@ mod tests {
     }
 
     #[test]
+    fn the_entry_is_the_one_of_the_tauri_version() {
+        let config = include_str!("../../../app/src-tauri/tauri.conf.json");
+        // SAFETY: `VALUE` is a static string that ends with a zero.
+        let name = unsafe { VALUE.to_string() }.expect("name");
+        assert!(config.contains(&format!("\"productName\": \"{name}\"")));
+    }
+
+    #[test]
     fn a_missing_value_is_read_as_absent() {
         assert_eq!(
             read(HKEY_CURRENT_USER, w!("SOFTWARE\\PalaClips absent")),

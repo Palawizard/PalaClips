@@ -42,9 +42,9 @@ pub fn get_config(core: Core<'_>) -> EngineConfig {
 
 #[derive(Debug, Serialize)]
 pub struct HotkeysView {
-    hotkeys: Hotkeys,
-    unavailable: Vec<HotkeyAction>,
-    kept_from_games: Vec<HotkeyAction>,
+    pub(crate) hotkeys: Hotkeys,
+    pub(crate) unavailable: Vec<HotkeyAction>,
+    pub(crate) kept_from_games: Vec<HotkeyAction>,
 }
 
 #[tauri::command]
@@ -419,10 +419,10 @@ pub fn onboarding_needed(core: Core<'_>) -> bool {
 
 #[derive(Debug, Serialize)]
 pub struct OnboardingChecks {
-    windows_build: Option<u32>,
-    windows_supported: bool,
-    webview: Option<String>,
-    clips_dir_problem: Option<String>,
+    pub(crate) windows_build: Option<u32>,
+    pub(crate) windows_supported: bool,
+    pub(crate) webview: Option<String>,
+    pub(crate) clips_dir_problem: Option<String>,
 }
 
 #[tauri::command]

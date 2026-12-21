@@ -132,6 +132,15 @@ fn set_rate(core: &AppCore, rate: LevelRate) {
     core.apply_performance(rate != LevelRate::Off);
 }
 
+fn rate_after(event: &WindowEvent, minimized: impl Fn() -> bool) -> Option<LevelRate> {
+    match event {
+        WindowEvent::Focused(true) => Some(LevelRate::Focused),
+        WindowEvent::Focused(false) if !minimized() => Some(LevelRate::Background),
+        WindowEvent::Resized(_) if minimized() => Some(LevelRate::Off),
+        _ => None,
+    }
+}
+
 fn watch(page: &Rc<Page>) {
     let window = page.ui().window();
     let asked: Weak<Page> = Rc::downgrade(page);
@@ -150,11 +159,8 @@ fn watch(page: &Rc<Page>) {
                 .flatten()
                 .unwrap_or(false)
         };
-        let rate = match event {
-            WindowEvent::Focused(true) => LevelRate::Focused,
-            WindowEvent::Focused(false) if !minimized() => LevelRate::Background,
-            WindowEvent::Resized(_) if minimized() => LevelRate::Off,
-            _ => return EventResult::Propagate,
+        let Some(rate) = rate_after(event, minimized) else {
+            return EventResult::Propagate;
         };
         if let Some(page) = watched.upgrade() {
             if rate == LevelRate::Focused {
@@ -169,7 +175,26 @@ fn watch(page: &Rc<Page>) {
 
 #[cfg(test)]
 mod tests {
+    use slint::winit_030::winit::dpi::PhysicalSize;
+
     use super::*;
+
+    #[test]
+    fn the_levels_slow_down_without_the_focus_and_stop_once_minimized() {
+        let (gained, lost) = (WindowEvent::Focused(true), WindowEvent::Focused(false));
+        let resized = WindowEvent::Resized(PhysicalSize::new(0, 0));
+        for (event, minimized, expected) in [
+            (&gained, false, Some(LevelRate::Focused)),
+            (&lost, false, Some(LevelRate::Background)),
+            (&lost, true, None),
+            (&resized, true, Some(LevelRate::Off)),
+            (&resized, false, None),
+            (&WindowEvent::Destroyed, true, None),
+        ] {
+            let rate = rate_after(event, || minimized);
+            assert_eq!(rate, expected, "{event:?} {minimized}");
+        }
+    }
 
     #[test]
     fn the_title_bar_takes_the_chosen_theme_or_the_one_of_windows() {
