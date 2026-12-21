@@ -72,7 +72,7 @@ export component Card inherits ClipTile {
     property <bool> picking;
 
     function answer-request() {
-        if Gallery.wants-focus && Gallery.focused == root.card.index {
+        if Gallery.wants-focus && Gallery.focused-path == root.card.path {
             Gallery.wants-focus = false;
             root.take-focus();
         }

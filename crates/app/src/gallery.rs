@@ -295,6 +295,9 @@ impl GalleryPage {
         }
         shown.set_tab_stop(state.tab_stop(&placed) as i32);
         shown.set_focused(state.focus.index as i32);
+        // The card of a clip just removed still exists when the focus is asked for, at the same place.
+        let focused = clip_at(state.focus.index).map(|clip| clip.path.as_str());
+        shown.set_focused_path(focused.unwrap_or_default().into());
         // A card made again at another place takes back the focus it had.
         shown.set_wants_focus(state.focus.held);
         self.models.days.replace(days);
