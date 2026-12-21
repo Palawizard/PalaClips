@@ -122,13 +122,18 @@ pub fn close() {
     }
 }
 
-// For a failure whose own place on screen is gone: the page says it, or a notification does.
-pub fn tell(error: Localized) {
-    match page() {
-        Some(page) => page.fail(error),
-        None => {
-            if let Some(core) = app::core() {
+// For failures whose own place on screen is gone: the page says them, or notifications do.
+pub fn tell(errors: Vec<Localized>) {
+    match (page(), app::core()) {
+        (Some(page), _) => page.fail_all(errors),
+        (None, Some(core)) => {
+            for error in errors {
                 core.tell_without_a_window(&[], &error);
+            }
+        }
+        (None, None) => {
+            for error in errors {
+                tracing::warn!(%error, "erreur sans personne pour la dire");
             }
         }
     }
@@ -138,9 +143,7 @@ pub fn tell(error: Localized) {
 pub fn receive(event: AppEvent) {
     match (page(), event) {
         (Some(page), event) => page.receive(event),
-        (None, AppEvent::ExportFinished(finished)) => {
-            finished.trouble().into_iter().for_each(tell);
-        }
+        (None, AppEvent::ExportFinished(finished)) => tell(finished.trouble()),
         (None, _) => {}
     }
 }

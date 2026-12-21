@@ -70,6 +70,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Export et compression d'une partie de vidéo : quand la première image lisible arrive plus d'une
   demi-seconde après le début choisi, le résultat le dit au lieu de commencer plus tard sans rien
   signaler.
+- Export : un export interrompu par une erreur interne ne laisse plus de fichier partiel, qui
+  bloquait son nom pour les exports suivants.
 - Export et compression avec plusieurs pistes mélangées : une piste plus courte que les autres
   n'oblige plus à garder tout le son en mémoire, et l'arrondi des dates ne laisse plus de petits trous
   dans le son.

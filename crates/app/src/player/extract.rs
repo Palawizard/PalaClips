@@ -142,7 +142,8 @@ impl PlayerPage {
 
 // The clip is borrowed while its export is read: the page is told once it is free.
 fn tell_later(errors: impl IntoIterator<Item = Localized>) {
-    for error in errors {
-        app::on_main_thread(move || window::tell(error));
+    let errors: Vec<Localized> = errors.into_iter().collect();
+    if !errors.is_empty() {
+        app::on_main_thread(move || window::tell(errors));
     }
 }

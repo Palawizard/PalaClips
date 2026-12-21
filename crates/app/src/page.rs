@@ -109,9 +109,7 @@ impl Page {
             }
             AppEvent::ExportProgress(progress) => self.player.export_moved(&progress),
             AppEvent::ExportFinished(finished) => {
-                for error in self.player.export_finished(finished) {
-                    self.fail(error);
-                }
+                self.fail_all(self.player.export_finished(finished));
             }
             AppEvent::CompressChanged(_) => {}
         }
@@ -210,6 +208,15 @@ impl Page {
             self.gallery.show();
             self.gallery.notify(Notice::Gone(Box::new(clip)));
         }
+    }
+
+    // A page shows one message at a time: the others wait on the status page.
+    pub fn fail_all(&self, errors: Vec<Localized>) {
+        let mut errors = errors.into_iter();
+        if let Some(first) = errors.next() {
+            self.fail(first);
+        }
+        errors.for_each(|error| self.core.keep_failure(error));
     }
 
     pub fn fail(&self, error: Localized) {
