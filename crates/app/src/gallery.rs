@@ -9,7 +9,7 @@ use palaclips_app_core::i18n::Language;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::filters::{Filters, KINDS, PERIODS, SORTS};
-use palaclips_app_core::view::gallery::Calendar;
+use palaclips_app_core::view::gallery::{Calendar, Listed, counted, listed};
 use palaclips_app_core::view::grid::{DAY_HEIGHT, GAP, INSET, Viewport};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::Clip;
@@ -237,13 +237,13 @@ impl GalleryPage {
             let shown = Gallery::get(&self.ui);
             let state = self.state.borrow();
             let clips = state.clips.as_ref();
-            let count = clips.map(|clips| scene::counted(language, "gallery.count", clips.len()));
+            let count = clips.map(|clips| counted(language, "gallery.count", clips.len()));
             let selected = state.selection.len();
             shown.set_state(state_of(&state));
             shown.set_total(state.listed().len() as i32);
             shown.set_count(count.unwrap_or_default().into());
             shown.set_selected(selected as i32);
-            shown.set_selected_text(scene::counted(language, "gallery.selected", selected).into());
+            shown.set_selected_text(counted(language, "gallery.selected", selected).into());
             show_messages(&shown, &state, language);
             self.show_filters(&shown, &state, language);
         }
@@ -425,12 +425,10 @@ fn show_messages(shown: &Gallery<'_>, state: &State, language: Language) {
     let renaming = state.renaming.as_ref();
     let refused = renaming.and_then(|renaming| renaming.error.as_ref());
     let renamed = renaming.map(|renaming| renaming.path.as_str().into());
-    let notice = state
-        .notice
-        .as_ref()
-        .map(|notice| scene::notice_text(language, notice));
+    let notice = state.notice.as_ref();
+    let notice = notice.map(|notice| notice.text(language));
     let trash = state.trash_notice.as_ref();
-    let trash = trash.map(|notice| scene::trash_text(language, notice));
+    let trash = trash.map(|notice| notice.text(language));
     let error = state.error.as_ref().or(state.list_error.as_ref());
     shown.set_error(error.map(message).unwrap_or_default());
     shown.set_notice(notice.unwrap_or_default().into());
@@ -440,12 +438,14 @@ fn show_messages(shown: &Gallery<'_>, state: &State, language: Language) {
 }
 
 fn state_of(state: &State) -> GalleryState {
-    match &state.clips {
-        None if state.list_error.is_some() => GalleryState::Unreadable,
-        None => GalleryState::Loading,
-        Some(clips) if !clips.is_empty() => GalleryState::Clips,
-        Some(_) if state.filters.hide_clips() => GalleryState::NoMatch,
-        Some(_) => GalleryState::NoClips,
+    let clips = state.clips.as_ref().map(Vec::len);
+    let unreadable = state.list_error.is_some();
+    match listed(clips, unreadable, state.filters.hide_clips()) {
+        Listed::Unreadable => GalleryState::Unreadable,
+        Listed::Loading => GalleryState::Loading,
+        Listed::Clips => GalleryState::Clips,
+        Listed::NoMatch => GalleryState::NoMatch,
+        Listed::NoClips => GalleryState::NoClips,
     }
 }
 

@@ -2,12 +2,13 @@ use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::settings;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::cut::CUT_ENDS;
-use palaclips_app_core::view::extract::{MODE_KEYS, SOUND_KEYS, range_label};
-use palaclips_app_core::view::format::{bytes, clock, number, precise_time};
+use palaclips_app_core::view::extract::{MODE_KEYS, SOUND_KEYS, export_troubles, exported_label};
+use palaclips_app_core::view::format::{bytes, clock, percent, precise_time};
 use palaclips_app_core::view::gallery::{
     Calendar, clip_title, game_beside_the_title, read_together,
 };
 use palaclips_app_core::view::mix::audible_tracks;
+use palaclips_app_core::view::player::{TrackState, played_share, share_of, time, track_name};
 use palaclips_app_core::view::scrub::ScrubMedia;
 use palaclips_app_core::view::tracks::{app_order, track_color};
 use palaclips_engine::config::AudioSettings;
@@ -54,13 +55,7 @@ impl Scene<'_> {
     }
 
     fn percent(&self, share: f64) -> SharedString {
-        let value = number(self.language(), share * 100.0, 0);
-        phrase(
-            self.language(),
-            "units.percent",
-            &[("value", value.as_str().into())],
-        )
-        .into()
+        percent(self.language(), share * 100.0, 0).into()
     }
 
     fn precise(&self, seconds: f64) -> SharedString {
@@ -109,16 +104,11 @@ impl Scene<'_> {
     pub fn show_time(&self, shown: &Player<'_>, width: f32) {
         let opened = self.opened;
         let (position, playing) = (opened.position(), opened.media.playing());
-        let steps = f64::from(width.max(1.0));
-        let played = (share_of(position, opened.duration) * steps).round() / steps;
-        shown.set_played(played as f32);
-        shown.set_time(if playing {
-            clock(position).into()
-        } else {
-            self.precise(position)
-        });
-        if !playing {
-            shown.set_spoken_time(self.precise(position));
+        let time = time(position, opened.clip.fps, playing);
+        shown.set_played(played_share(position, opened.duration, width));
+        shown.set_time(time.shown.into());
+        if let Some(spoken) = time.spoken {
+            shown.set_spoken_time(spoken.into());
         }
         if !opened.scrub.scrubbing() {
             shown.set_playing(playing);
@@ -126,19 +116,9 @@ impl Scene<'_> {
     }
 
     pub fn troubles(&self) -> Vec<SharedString> {
-        let troubles = self.opened.troubles;
-        [
-            (troubles.unreadable_image, "player.unreadableImage"),
-            (troubles.incomplete, "player.incomplete"),
-            (
-                troubles.no_output && !self.opened.kinds.is_empty(),
-                "player.noOutput",
-            ),
-        ]
-        .into_iter()
-        .filter(|(there, _)| *there)
-        .map(|(_, key)| self.text(key))
-        .collect()
+        let has_sound = !self.opened.kinds.is_empty();
+        let texts = self.opened.troubles.texts(self.language(), has_sound);
+        texts.into_iter().map(Into::into).collect()
     }
 
     pub fn tracks(&self) -> Vec<PlayerTrack> {
@@ -156,12 +136,12 @@ impl Scene<'_> {
                     .kinds
                     .get(index)
                     .map_or(0, |kind| color_index(track_color(*kind, title, &order)));
-                let name = self.track_name(index, title);
+                let name = track_name(self.language(), index, title);
                 let named = |key| {
                     let params = [("name", name.as_str().into())];
                     phrase(self.language(), key, &params).into()
                 };
-                let (message, warns) = self.track_message(index);
+                let state = self.track_state(index);
                 PlayerTrack {
                     number: format!("{:02}", index + 1).into(),
                     color,
@@ -174,8 +154,8 @@ impl Scene<'_> {
                         Some(Wave::Read { picture, .. }) => picture.clone(),
                         _ => slint::Image::default(),
                     },
-                    message,
-                    warns,
+                    message: state.message(self.language()).into(),
+                    warns: state.warns(),
                     mute_label: named("player.mute"),
                     solo_label: named("player.solo"),
                     volume_label: named("player.volume"),
@@ -186,85 +166,50 @@ impl Scene<'_> {
             .collect()
     }
 
-    fn track_name(&self, index: usize, title: &str) -> String {
-        if title.trim().is_empty() {
-            let params = [("number", (index + 1).into())];
-            phrase(self.language(), "player.untitled", &params)
-        } else {
-            title.to_owned()
-        }
-    }
-
-    fn track_message(&self, index: usize) -> (SharedString, bool) {
+    fn track_state(&self, index: usize) -> TrackState {
         let opened = self.opened;
-        if opened.readable.get(index) == Some(&false) {
-            return (self.text("player.trackUnreadable"), true);
-        }
-        if opened.late.contains(&index) {
-            return (self.text("player.trackTooLate"), true);
-        }
-        if opened.damaged.contains(&index) {
-            return (self.text("player.trackDamaged"), true);
-        }
         let waits = matches!(opened.waves.get(index), Some(Wave::Waiting));
-        if waits && opened.waves_error.is_none() {
-            return (self.text("player.preparing"), false);
+        if opened.readable.get(index) == Some(&false) {
+            TrackState::Unreadable
+        } else if opened.late.contains(&index) {
+            TrackState::TooLate
+        } else if opened.damaged.contains(&index) {
+            TrackState::Damaged
+        } else if waits && opened.waves_error.is_none() {
+            TrackState::Preparing
+        } else {
+            TrackState::Fine
         }
-        (SharedString::default(), false)
     }
 
     pub fn show_extract(&self, shown: &Player<'_>) {
         let (opened, language) = (self.opened, self.language());
-        let (extract, export, cut) = (&opened.extract, &opened.export, opened.cut);
-        let time = |seconds| {
-            if extract.precise {
-                precise_time(seconds, opened.clip.fps)
-            } else {
-                clock(seconds)
-            }
-        };
-        let range = format!("{} → {}", time(cut.start), time(cut.end));
-        let length = [("value", time(cut.length()).into())];
-        let options = [
-            ("count", extract.tracks(&opened.mix).len().into()),
-            ("total", opened.kinds.len().into()),
-        ];
-        let warning = extract.warning(&opened.kinds, &opened.mix);
-        let done = export.path.as_deref().map(|path| {
-            let name = std::path::Path::new(path).file_name().unwrap_or_default();
-            let name = name.to_string_lossy().into_owned();
-            phrase(language, "export.done", &[("name", name.into())])
-        });
-        let length = phrase(language, "export.duration", &length);
-        shown.set_extract_label(range_label(language, &range, &length).into());
-        shown.set_extract_range(range.into());
-        shown.set_extract_length(length.into());
+        let (extract, export) = (&opened.extract, &opened.export);
+        let texts = extract.texts(
+            language,
+            opened.cut,
+            opened.clip.fps,
+            &opened.kinds,
+            &opened.mix,
+        );
+        let done = export.path.as_deref();
+        let done = done.map(|path| exported_label(language, path));
+        let told = export_troubles(language, export.error.as_ref(), &export.warnings);
+        shown.set_extract_label(texts.label.into());
+        shown.set_extract_range(texts.range.into());
+        shown.set_extract_length(texts.length.into());
         shown.set_mode(extract.mode() as i32);
         shown.set_sound(extract.sound() as i32);
-        shown.set_mode_help(self.text(if extract.precise {
-            "export.preciseHelp"
-        } else {
-            "export.fastHelp"
-        }));
-        shown.set_options(phrase(language, "export.options", &options).into());
+        shown.set_mode_help(texts.mode_help.into());
+        shown.set_options(texts.options.into());
         shown.set_follows_mix(extract.follows_mix());
-        shown.set_extract_warning(warning.map(|key| self.text(key)).unwrap_or_default());
+        shown.set_extract_warning(texts.warning.into());
         shown.set_ready(extract.is_ready());
         shown.set_exporting(export.running);
         shown.set_progress(export.progress as f32);
         shown.set_percent(self.percent(export.progress));
         shown.set_exported(done.unwrap_or_default().into());
-        let told = export.error.iter().chain(&export.warnings);
-        let told: Vec<String> = told.map(|text| self.message(Some(text)).into()).collect();
-        shown.set_export_error(told.join(" ").into());
+        shown.set_export_error(told.into());
         shown.set_copied(export.copied);
-    }
-}
-
-fn share_of(seconds: f64, duration: f64) -> f64 {
-    if duration > 0.0 {
-        (seconds / duration).clamp(0.0, 1.0)
-    } else {
-        0.0
     }
 }

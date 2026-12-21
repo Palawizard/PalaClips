@@ -10,6 +10,7 @@ use palaclips_app_core::settings;
 use palaclips_app_core::view::cut::{AtCutEnd, Cut, CutEdge, Jump, frame_secs};
 use palaclips_app_core::view::extract::Extract;
 use palaclips_app_core::view::mix::{change_track, heard_mix, opening_mix};
+use palaclips_app_core::view::player::Troubles;
 use palaclips_app_core::view::scrub::{ScrubMedia, ScrubSession};
 use palaclips_app_core::view::tracks::kind_of_title;
 use palaclips_engine::config::AudioSettings;
@@ -38,13 +39,6 @@ impl ClipToPlay {
             plays,
         })
     }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Troubles {
-    pub no_output: bool,
-    pub unreadable_image: bool,
-    pub incomplete: bool,
 }
 
 #[derive(Default)]

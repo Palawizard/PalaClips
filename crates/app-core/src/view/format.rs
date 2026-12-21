@@ -88,6 +88,11 @@ fn rounded_digits(value: f64, max_decimals: usize) -> (String, String) {
     )
 }
 
+pub fn percent(language: Language, value: f64, decimals: usize) -> String {
+    let value = number(language, value, decimals);
+    phrase(language, "units.percent", &[("value", value.into())])
+}
+
 pub fn bytes(language: Language, value: u64, megabyte_decimals: usize) -> String {
     let value = value as f64;
     let (key, unit, decimals) = if value >= TIB {
@@ -233,6 +238,13 @@ mod tests {
                 decibel_label(language, decibels(float(&input[0])))
             });
         }
+    }
+
+    #[test]
+    fn a_percentage_is_written_as_the_language_does() {
+        assert_eq!(percent(Language::Fr, 42.0, 0), "42 %");
+        assert_eq!(percent(Language::En, 42.0, 0), "42%");
+        assert_eq!(percent(Language::Fr, 12.34, 1), "12,3 %");
     }
 
     #[test]

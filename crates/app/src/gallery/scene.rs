@@ -10,7 +10,6 @@ use palaclips_engine::config::AudioSettings;
 use palaclips_engine::library::{Clip, ClipKind};
 use slint::{Image, Model};
 
-use super::state::{Notice, TrashNotice};
 use crate::menus::{choices, shortcuts};
 use crate::tiles::track_colors;
 use crate::ui::{GalleryCard, GalleryDay, MenuIcon, MenuRow};
@@ -75,31 +74,6 @@ pub fn same_card(a: &GalleryCard, b: &GalleryCard) -> bool {
                 tracks: a.tracks.clone(),
                 ..b.clone()
             }
-}
-
-pub fn counted(language: Language, key: &str, count: usize) -> String {
-    phrase(language, key, &[("count", count.into())])
-}
-
-pub fn notice_text(language: Language, notice: &Notice) -> String {
-    match notice {
-        Notice::Copied(1) => text(language, "gallery.copied"),
-        Notice::Copied(count) => counted(language, "gallery.copiedMany", *count),
-        Notice::Gone(clip) => {
-            let name = clip_title(language, clip);
-            phrase(language, "gallery.clipGone", &[("name", name.into())])
-        }
-    }
-}
-
-pub fn trash_text(language: Language, notice: &TrashNotice) -> String {
-    match notice {
-        TrashNotice::One(clip) => {
-            let name = clip_title(language, clip);
-            phrase(language, "gallery.trashPending", &[("name", name.into())])
-        }
-        TrashNotice::Many(count) => counted(language, "gallery.trashPendingMany", *count),
-    }
 }
 
 pub fn sort_choices(language: Language) -> Vec<MenuRow> {

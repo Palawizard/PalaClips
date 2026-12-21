@@ -104,6 +104,75 @@ pub fn clip_title(language: Language, clip: &Clip) -> String {
 }
 
 // An automatic name already says the game.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Notice {
+    Copied(usize),
+    Gone(Box<Clip>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TrashNotice {
+    One(Box<Clip>),
+    Many(usize),
+}
+
+pub fn counted(language: Language, key: &str, count: usize) -> String {
+    phrase(language, key, &[("count", count.into())])
+}
+
+impl Notice {
+    pub fn text(&self, language: Language) -> String {
+        match self {
+            Self::Copied(1) => text(language, "gallery.copied"),
+            Self::Copied(count) => counted(language, "gallery.copiedMany", *count),
+            Self::Gone(clip) => {
+                let name = clip_title(language, clip);
+                phrase(language, "gallery.clipGone", &[("name", name.into())])
+            }
+        }
+    }
+}
+
+impl TrashNotice {
+    pub fn of(clips: &[Clip]) -> Option<Self> {
+        match clips {
+            [] => None,
+            [clip] => Some(Self::One(Box::new(clip.clone()))),
+            _ => Some(Self::Many(clips.len())),
+        }
+    }
+
+    pub fn text(&self, language: Language) -> String {
+        match self {
+            Self::One(clip) => {
+                let name = clip_title(language, clip);
+                phrase(language, "gallery.trashPending", &[("name", name.into())])
+            }
+            Self::Many(count) => counted(language, "gallery.trashPendingMany", *count),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Listed {
+    Loading,
+    Unreadable,
+    Clips,
+    NoMatch,
+    NoClips,
+}
+
+// An empty list is only the fault of the filters when one of them hides clips.
+pub fn listed(clips: Option<usize>, unreadable: bool, filtered: bool) -> Listed {
+    match clips {
+        None if unreadable => Listed::Unreadable,
+        None => Listed::Loading,
+        Some(count) if count > 0 => Listed::Clips,
+        Some(_) if filtered => Listed::NoMatch,
+        Some(_) => Listed::NoClips,
+    }
+}
+
 pub fn game_beside_the_title(language: Language, clip: &Clip) -> String {
     if auto_named(clip) {
         String::new()
@@ -220,6 +289,39 @@ mod tests {
 
     use super::*;
     use crate::testing::Scratch;
+
+    #[test]
+    fn a_notice_names_the_clip_when_there_is_only_one() {
+        let named = clip("Fortnite", "Victoire", 0);
+        let gone = Notice::Gone(Box::new(named.clone()));
+        assert_eq!(
+            gone.text(Language::Fr),
+            "« Victoire » n'existe plus : il a été supprimé ou déplacé."
+        );
+        assert_eq!(
+            Notice::Copied(1).text(Language::Fr),
+            "Fichier copié : colle-le dans Discord ou dans l'Explorateur."
+        );
+        assert!(
+            Notice::Copied(3)
+                .text(Language::Fr)
+                .starts_with("3 fichiers")
+        );
+        assert_eq!(TrashNotice::of(&[]), None);
+        let one = TrashNotice::of(std::slice::from_ref(&named)).expect("one");
+        assert_eq!(one.text(Language::Fr), "« Victoire » part à la Corbeille.");
+        let many = TrashNotice::of(&[named.clone(), named]).expect("many");
+        assert_eq!(many.text(Language::Fr), "2 clips partent à la Corbeille.");
+    }
+
+    #[test]
+    fn an_empty_list_blames_the_filters_only_when_they_hide_clips() {
+        assert_eq!(listed(None, false, true), Listed::Loading);
+        assert_eq!(listed(None, true, false), Listed::Unreadable);
+        assert_eq!(listed(Some(2), true, true), Listed::Clips);
+        assert_eq!(listed(Some(0), false, true), Listed::NoMatch);
+        assert_eq!(listed(Some(0), false, false), Listed::NoClips);
+    }
 
     const HOUR_MS: u64 = 3_600_000;
     const NOON_AFTER_SPRING_CHANGE: u64 = 1_774_778_400_000;

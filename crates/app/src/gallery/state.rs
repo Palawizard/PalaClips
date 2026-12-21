@@ -3,7 +3,8 @@ use std::time::Instant;
 
 use palaclips_app_core::clips::Listing;
 use palaclips_app_core::view::filters::Filters;
-use palaclips_app_core::view::gallery::{Calendar, Step};
+pub use palaclips_app_core::view::gallery::Notice;
+use palaclips_app_core::view::gallery::{Calendar, Step, TrashNotice};
 use palaclips_app_core::view::grid::{Grid, PlacedCard, Viewport};
 use palaclips_app_core::view::library::PendingRefresh;
 use palaclips_app_core::view::menu::CardAction;
@@ -14,18 +15,6 @@ use palaclips_engine::library::Clip;
 
 use super::keys::Move;
 use super::pictures::Pictures;
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum Notice {
-    Copied(usize),
-    Gone(Box<Clip>),
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum TrashNotice {
-    One(Box<Clip>),
-    Many(usize),
-}
 
 pub struct OpenMenu {
     pub targets: Vec<Clip>,
@@ -234,11 +223,10 @@ impl State {
             .listed()
             .iter()
             .position(|clip| paths.contains(&clip.path));
-        self.trash_notice = match targets {
-            [] => return Vec::new(),
-            [clip] => Some(TrashNotice::One(Box::new(clip.clone()))),
-            _ => Some(TrashNotice::Many(targets.len())),
+        let Some(notice) = TrashNotice::of(targets) else {
+            return Vec::new();
         };
+        self.trash_notice = Some(notice);
         if let Some(clips) = &mut self.clips {
             clips.retain(|clip| !paths.contains(&clip.path));
         }

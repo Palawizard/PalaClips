@@ -15,6 +15,7 @@ pub mod library;
 pub mod menu;
 pub mod mix;
 pub mod performance;
+pub mod player;
 pub mod quality_tabs;
 pub mod scrub;
 pub mod selection;
