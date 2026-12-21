@@ -34,7 +34,6 @@ pub struct Page {
     status: Rc<StatusPage>,
     gallery: Rc<GalleryPage>,
     player: Rc<PlayerPage>,
-    // Where the player goes back to.
     exit: Cell<View>,
     // The last clip asked for: an answer to an older question is not played.
     asked: Cell<u64>,
@@ -169,7 +168,6 @@ impl Page {
         }
     }
 
-    // The gallery stays out of memory while a clip plays, and comes back to it.
     fn play(&self, found: ClipToPlay) {
         let from = self.navigation.borrow().view();
         let destination = Destination::clip(&found.clip.path);
@@ -214,7 +212,6 @@ impl Page {
         }
     }
 
-    // Said on the page in front, whichever page asked for what failed.
     pub fn fail(&self, error: Localized) {
         if self.player.is_open() {
             self.player.tell(error);

@@ -35,7 +35,6 @@ impl GalleryPage {
         self.draw();
     }
 
-    // False leaves the key to the page.
     fn key(self: &Rc<Self>, index: usize, event: &KeyEvent) -> bool {
         let Some(command) = command(event) else {
             return false;

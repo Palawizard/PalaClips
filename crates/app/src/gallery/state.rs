@@ -52,7 +52,6 @@ enum AfterLoad {
     FocusOn(String),
 }
 
-// Where the page has to put the focus itself, because what had it is gone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FocusTo {
     Card,
@@ -107,7 +106,6 @@ impl State {
         self.menu.is_some() || self.renaming.is_some()
     }
 
-    // True once the clips that arrived too early have to be read.
     pub fn is_late(&self) -> bool {
         self.stale && !self.is_busy()
     }
