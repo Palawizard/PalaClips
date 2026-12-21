@@ -8,6 +8,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+. (Join-Path $PSScriptRoot "av-sync.ps1")
 $env:PATH = "$root\third_party\ffmpeg\bin;$env:PATH"
 $cli = Join-Path $root "target\release\palaclips-cli.exe"
 $work = Join-Path $root "target\player-sync"
@@ -31,12 +32,6 @@ trap {
 }
 
 function Get-Problem([string]$File) { (Get-Content $File -Tail 3 -ErrorAction SilentlyContinue) -join " " }
-
-function Measure-Offset([string]$File) {
-    $result = python -I -X utf8 (Join-Path $root "scripts\measure-av-sync.py") $File --audio 0 --window $length --json 2> $problems | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0 -or (Get-Problem $problems)) { throw "mesure impossible sur $File : $(Get-Problem $problems)" }
-    $result
-}
 
 function Assert-Offset([string]$Name, [double]$Measured, [double]$Tolerance = 0) {
     foreach ($offset in $Measured, ($Measured - $delay)) {
@@ -66,7 +61,7 @@ function Measure-Playback([string]$Name, [string]$Target, [scriptblock]$Play, [s
             Write-Journal "$Name, passe $pass : décodage par $(if ($images.on_graphics_card) { "la carte graphique" } else { "le processeur" })"
         }
         if ($capture.ExitCode -ne 0) { throw "capture en échec : $(Get-Problem "$log.err")" }
-        $result = Measure-Offset $file
+        $result = Measure-AvSync $file -Window $length
         if ($result.pairs -lt $fewestPairs) { throw "$Name : $($result.pairs) paires seulement ($($result.flashes) flashs, $($result.beeps) bips)" }
         $window = $result.windows[0]
         Write-Journal ("{0,-16} passe {1} : {2,3} paires, min {3,6:+0.0;-0.0} ms, moy {4,6:+0.0;-0.0} ms, max {5,6:+0.0;-0.0} ms, dispersion {6:0.0} ms" -f $Name, $pass, $result.pairs, $window.min_ms, $result.mean_ms, $window.max_ms, $result.fit.dispersion_ms)
@@ -88,7 +83,7 @@ $beep = "aevalsrc='0.4*sin(2*PI*1000*t)*gte(t,1)*lt(mod(t,1),0.05)':s=48000:c=st
 ffmpeg -v error -y -f lavfi -i $flash -f lavfi -i $beep -map 0:v -map 1:a -map 1:a -c:v h264_nvenc -b:v 20M -g 120 -pix_fmt yuv420p -c:a aac -b:a 192k `
     -metadata:s:a:0 title="Mix complet" -metadata:s:a:0 handler_name="Mix complet" -metadata:s:a:1 title="Micro" -metadata:s:a:1 handler_name="Micro" $clip 2> $problems
 if ($LASTEXITCODE -ne 0) { throw "clip de test non créé : $(Get-Problem $problems)" }
-Write-Journal ("clip de test : {0:+0.0;-0.0} ms (positif = son en retard)" -f (Measure-Offset $clip).mean_ms)
+Write-Journal ("clip de test : {0:+0.0;-0.0} ms (positif = son en retard)" -f (Measure-AvSync $clip -Window $length).mean_ms)
 
 $probe = & $cli probe-loopback 2> $problems | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw "retard du loopback non mesuré : $(Get-Problem $problems)" }

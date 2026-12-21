@@ -9,6 +9,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+. (Join-Path $PSScriptRoot "av-sync.ps1")
 $journalDir = Join-Path $root "target\journals"
 $isolated = Join-Path $root "target\test-$Name"
 $clips = Join-Path $isolated "clips"
@@ -133,7 +134,7 @@ try {
                 $length = [double](ffprobe -v error -select_streams v:0 -show_entries stream=duration -of csv=p=0 $copy)
                 $title = if ($case.After -gt 0) { "jonction vers $([math]::Round($length - $case.After, 1)) s" } else { "clip instantané de référence" }
                 Write-Journal "synchro $($case.Label) : $title"
-                Write-Journal ((python -I -X utf8 (Join-Path $root "scripts\measure-av-sync.py") $copy --audio 0 --window 5) -join "`n")
+                Write-Journal (Measure-AvSync $copy -Window 5 -Text)
             }
             $failures += Test-Clips $case.Label
             Stop-Replay $replay $case.Label
