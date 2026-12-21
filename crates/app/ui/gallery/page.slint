@@ -1,39 +1,12 @@
-import { Theme, Icon, Rule, Hint } from "../theme.slint";
+import { Theme, Icon, Rule } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Button, Scroller } from "../controls.slint";
 import { TextField, Select, Segments } from "../fields.slint";
-import { MenuOwner } from "../menu.slint";
+import { Shortcuts } from "../shortcuts.slint";
 import { Notice } from "../notice.slint";
 import { DashedFrame, NoClips } from "../empty.slint";
 import { Gallery, GalleryState } from "model.slint";
 import { Grid, Skeleton } from "grid.slint";
-
-component Shortcuts inherits Pressable {
-    width: 36px;
-    height: 36px;
-    label: Texts.t("shortcuts.title");
-    outline: Theme.line-strong;
-    fill: root.hovered || menu.open ? Theme.surface-hover : transparent;
-    accessible-expandable: true;
-    accessible-expanded: menu.open;
-    clicked => {
-        menu.show-help(Gallery.shortcuts, root.label, {
-            x: root.absolute-position.x,
-            y: root.absolute-position.y,
-            width: root.width,
-            height: root.height,
-            from-end: true,
-        });
-    }
-    Icon {
-        source: @image-url("../icons/keyboard.svg");
-        colorize: root.hovered || menu.open ? Theme.ink : Theme.ink-2;
-    }
-    menu := MenuOwner {
-        closed => { root.take-focus(); }
-    }
-    Tooltip { Hint { text: root.label; } }
-}
 
 component FavoritesFilter inherits Pressable {
     height: 36px;
@@ -107,7 +80,7 @@ component TitleLine inherits HorizontalLayout {
         current: Gallery.sort;
         picked(index) => { Gallery.pick-sort(index); }
     }
-    if Gallery.selected == 0: Shortcuts { }
+    if Gallery.selected == 0: Shortcuts { rows: Gallery.shortcuts; }
 }
 
 component FilterLine inherits FlexboxLayout {

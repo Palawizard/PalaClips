@@ -672,7 +672,17 @@
     "soloShort": "S",
     "volume": "Volume de {name}",
     "position": "Position de lecture",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "atCutEnd": "À la fin de la découpe",
+    "cutContinue": "Continuer la lecture",
+    "cutStop": "S'arrêter à la fin de la découpe",
+    "cutRepeat": "Relire la découpe en boucle",
+    "tracksHeight": "Hauteur du panneau des pistes",
+    "noOutput": "Aucune sortie audio sur ce PC : le clip est lu sans son.",
+    "unreadableImage": "Image illisible à cet endroit du clip.",
+    "incomplete": "Fichier incomplet : la lecture s'est arrêtée avant la fin.",
+    "trackUnreadable": "Format audio non pris en charge",
+    "trackTooLate": "Piste trop décalée dans le fichier : lue sans son"
   },
   "export": {
     "title": "Découpe",

@@ -672,7 +672,17 @@
     "soloShort": "S",
     "volume": "{name} volume",
     "position": "Playback position",
-    "retry": "Retry"
+    "retry": "Retry",
+    "atCutEnd": "At the end of the cut",
+    "cutContinue": "Keep playing",
+    "cutStop": "Stop at the end of the cut",
+    "cutRepeat": "Play the cut in a loop",
+    "tracksHeight": "Height of the track panel",
+    "noOutput": "No audio output on this PC: the clip plays without sound.",
+    "unreadableImage": "The picture can't be read at this point of the clip.",
+    "incomplete": "Incomplete file: playback stopped before the end.",
+    "trackUnreadable": "Audio format not supported",
+    "trackTooLate": "Track too far off in the file: played without sound"
   },
   "export": {
     "title": "Trim",

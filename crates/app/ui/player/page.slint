@@ -1,0 +1,112 @@
+import { Theme, Prose } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Modal, Button } from "../controls.slint";
+import { Notice } from "../notice.slint";
+import { Player, Tips } from "model.slint";
+import { Cover } from "../cover.slint";
+import { Header, Tip } from "header.slint";
+import { Transport } from "transport.slint";
+import { Splitter, Tracks } from "tracks.slint";
+import { Export } from "export.slint";
+
+component Stage inherits Rectangle {
+    callback retried();
+    background: Theme.meter-ground;
+    clip: true;
+    video := Rectangle {
+        property <length> left: self.absolute-position.x;
+        property <length> top: self.absolute-position.y;
+        width: min(root.width, root.height * 16 / 9);
+        height: self.width * 9 / 16;
+        background: black;
+        function place() { Player.video-placed(self.left, self.top, self.width, self.height); }
+        init => { self.place(); }
+        changed left => { self.place(); }
+        changed top => { self.place(); }
+        changed width => { self.place(); }
+        changed height => { self.place(); }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Player.toggle(); }
+    }
+    if Player.failure != "": Rectangle {
+        background: Theme.meter-ground;
+        VerticalLayout {
+            alignment: center;
+            padding: 20px;
+            spacing: 12px;
+            Prose {
+                text: Player.failure;
+                color: Theme.warn;
+                horizontal-alignment: center;
+                accessible-live-region: AccessibleLiveness.assertive;
+            }
+            HorizontalLayout {
+                alignment: center;
+                Button {
+                    text: Texts.t("player.retry");
+                    clicked => {
+                        root.retried();
+                        Player.retry();
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component PlayerPage inherits Rectangle {
+    in property <bool> narrow;
+    in property <length> window-height;
+    property <length> room: root.height - header.height - notices.preferred-height - transport.preferred-height - export.preferred-height;
+
+    init => { header.take-focus(); }
+
+    FocusScope {
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if Modal.open { return reject; }
+            return Player.key(event) ? accept : reject;
+        }
+        VerticalLayout {
+            header := Header { narrow: root.narrow; }
+            notices := VerticalLayout {
+                vertical-stretch: 0;
+                if Player.error != "": Notice { text: Player.error; tone: Theme.warn; }
+                if Player.notice != "": Notice { text: Player.notice; }
+            }
+            stage := Stage {
+                height: Player.video-height(root.window-height, root.room, Player.tracks-height);
+                retried => { transport.take-focus(); }
+            }
+            transport := Transport { }
+            Rectangle {
+                vertical-stretch: 1;
+                min-height: 0px;
+                preferred-height: 0px;
+                Tracks {
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                    retried => { transport.take-focus(); }
+                }
+                Splitter {
+                    y: -4px;
+                    room: root.room;
+                    video: stage.height;
+                }
+            }
+            export := Export { vertical-stretch: 0; }
+        }
+    }
+
+    if Tips.text != "": Tip {
+        x: clamp(Tips.x - root.absolute-position.x - self.width / 2, 8px, root.width - self.width - 8px);
+        y: Tips.y - root.absolute-position.y + 6px;
+    }
+    property <string> tip: Tips.text;
+    changed tip => {
+        if self.tip == "" { Cover.tip(0px, 0px, 0px, 0px); }
+    }
+}

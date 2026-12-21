@@ -19,9 +19,10 @@ pub struct Listing {
     pub games: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Notice {
     Copied(usize),
+    Gone(Box<Clip>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -192,6 +193,10 @@ impl State {
         self.selection.clear();
         self.focus = Focus::default();
         self.view.top = 0.0;
+    }
+
+    pub fn focus_on_after_load(&mut self, path: String) {
+        self.after_load = AfterLoad::FocusOn(path);
     }
 
     pub fn focus_after_load(&mut self) {

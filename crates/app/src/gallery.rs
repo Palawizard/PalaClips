@@ -31,6 +31,7 @@ mod state;
 
 use pictures::Wanted;
 use scene::Scene;
+pub use state::Notice;
 use state::{FocusTo, Listing, State};
 
 const SEARCH_PAUSE: Duration = Duration::from_millis(150);
@@ -86,6 +87,11 @@ impl GalleryPage {
         self.shown.set(true);
         self.refresh();
         self.load();
+    }
+
+    pub fn show_on(&self, path: String) {
+        self.state.borrow_mut().focus_on_after_load(path);
+        self.show();
     }
 
     pub fn hide(&self) {
@@ -400,6 +406,7 @@ fn show_messages(shown: &Gallery<'_>, state: &State, language: Language) {
     let renamed = renaming.map(|renaming| renaming.path.as_str().into());
     let notice = state
         .notice
+        .as_ref()
         .map(|notice| scene::notice_text(language, notice));
     let trash = state.trash_notice.as_ref();
     let trash = trash.map(|notice| scene::trash_text(language, notice));

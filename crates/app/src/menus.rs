@@ -38,3 +38,12 @@ pub fn choices(texts: impl IntoIterator<Item = String>) -> Vec<MenuRow> {
     });
     rows.collect()
 }
+
+pub fn shortcuts(rows: Vec<(String, String)>) -> Vec<MenuRow> {
+    let rows = rows.into_iter().map(|(keys, text)| MenuRow {
+        text: text.into(),
+        keys: keys.into(),
+        ..MenuRow::default()
+    });
+    rows.collect()
+}

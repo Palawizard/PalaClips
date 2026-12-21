@@ -243,6 +243,8 @@ export component TitleButton inherits Rectangle {
 }
 
 export component Scroller inherits Rectangle {
+    // Home and End may already mean something else on the page.
+    in property <bool> to-the-ends: true;
     in property <length> least-height;
     in-out property <length> content-y <=> flick.content-y;
     property <length> hidden-height: max(0px, flick.content-height - flick.height);
@@ -264,8 +266,8 @@ export component Scroller inherits Rectangle {
             if root.hidden-height <= 0px || Modal.open { return reject; }
             if event.text == Key.PageDown { root.scroll-to(-flick.content-y + root.step); return accept; }
             if event.text == Key.PageUp { root.scroll-to(-flick.content-y - root.step); return accept; }
-            if event.text == Key.Home { root.scroll-to(0px); return accept; }
-            if event.text == Key.End { root.scroll-to(root.hidden-height); return accept; }
+            if root.to-the-ends && event.text == Key.Home { root.scroll-to(0px); return accept; }
+            if root.to-the-ends && event.text == Key.End { root.scroll-to(root.hidden-height); return accept; }
             return reject;
         }
         flick := Flickable {

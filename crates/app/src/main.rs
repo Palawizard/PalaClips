@@ -8,6 +8,7 @@ mod instance;
 mod menus;
 mod motion;
 mod page;
+mod player;
 mod rows;
 mod shell;
 mod shortcuts;

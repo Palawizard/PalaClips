@@ -1,0 +1,273 @@
+import { Theme, Rule, Prose, TrackPalette } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Modal, Pressable, TitleButton, Scroller } from "../controls.slint";
+import { Slider } from "../slider.slint";
+import { Player, PlayerTrack } from "model.slint";
+
+component Line inherits HorizontalLayout {
+    padding: 10px;
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+component Wave inherits Rectangle {
+    in property <PlayerTrack> track;
+    in property <color> tone;
+    height: 36px;
+    border-radius: 2px;
+    background: Theme.meter-ground;
+    clip: true;
+    if !root.track.warns: Image {
+        width: 100%;
+        height: 100%;
+        source: root.track.wave;
+        image-fit: fill;
+        colorize: root.tone;
+        accessible-role: none;
+    }
+    Rectangle {
+        x: 0px;
+        width: root.width * Player.cut-from;
+        background: Theme.ground.with-alpha(0.55);
+    }
+    Rectangle {
+        x: root.width * Player.cut-to;
+        width: root.width - self.x;
+        background: Theme.ground.with-alpha(0.55);
+    }
+    if root.track.message != "": Text {
+        x: 10px;
+        width: parent.width - 20px;
+        text: root.track.message;
+        color: root.track.warns ? Theme.warn : Theme.ink-3;
+        font-size: 13px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: root.width * Player.played - 1px;
+        width: 2px;
+        background: Theme.ink;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left { return; }
+            if event.kind == PointerEventKind.down {
+                Player.scrub-start(self.mouse-x, self.width);
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                Player.scrub-end();
+            }
+        }
+        moved => { Player.scrub-move(self.mouse-x, self.width); }
+    }
+}
+
+component Letter inherits Pressable {
+    in property <string> text;
+    in property <bool> on;
+    in property <color> tone: Theme.ink;
+    width: 32px;
+    height: 32px;
+    outline: root.on ? root.tone : Theme.line-strong;
+    fill: root.on ? root.tone : root.hovered ? Theme.surface-hover : transparent;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    Text {
+        text: root.text;
+        color: root.on ? Theme.ground : root.hovered ? Theme.ink : Theme.ink-2;
+        font-family: Theme.score-font;
+        font-size: 15px;
+        font-weight: 600;
+        accessible-role: none;
+    }
+}
+
+component Lane inherits Rectangle {
+    in property <PlayerTrack> track;
+    in property <int> index;
+    in property <length> name-width;
+    in property <length> volume-width;
+    property <color> tone: TrackPalette.colors[root.track.color];
+    height: 53px;
+    accessible-role: groupbox;
+    accessible-label: root.track.name;
+    HorizontalLayout {
+        padding: 8px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 16px;
+        cross-axis-alignment: center;
+        Rectangle {
+            width: 44px;
+            height: 32px;
+            border-radius: 4px;
+            border-width: root.track.audible ? 0px : 1px;
+            border-color: Theme.line-strong;
+            background: root.track.audible ? root.tone : Theme.surface-2;
+            Text {
+                text: root.track.number;
+                color: root.track.audible ? Theme.ground : Theme.ink-2;
+                font-family: Theme.score-font;
+                font-size: 18px;
+                font-weight: 600;
+                accessible-role: none;
+            }
+        }
+        Text {
+            width: root.name-width;
+            text: root.track.name;
+            color: root.track.audible ? Theme.ink : Theme.ink-2;
+            font-size: 15px;
+            font-weight: 600;
+            overflow: elide;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Wave {
+            horizontal-stretch: 1;
+            track: root.track;
+            tone: root.tone;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Letter {
+                text: Texts.t("player.muteShort");
+                label: root.track.mute-label;
+                on: root.track.mute;
+                clicked => { Player.mute(root.index); }
+            }
+            Letter {
+                text: Texts.t("player.soloShort");
+                label: root.track.solo-label;
+                on: root.track.solo;
+                tone: root.tone;
+                clicked => { Player.solo(root.index); }
+            }
+        }
+        HorizontalLayout {
+            width: root.volume-width;
+            spacing: 10px;
+            cross-axis-alignment: center;
+            Slider {
+                horizontal-stretch: 1;
+                label: root.track.volume-label;
+                spoken: root.track.percent;
+                value: root.track.volume;
+                tone: root.tone;
+                moved(value) => { Player.set-volume(root.index, value); }
+            }
+            Text {
+                width: 48px;
+                text: root.track.percent;
+                color: Theme.ink-2;
+                font-family: Theme.score-font;
+                font-size: 15px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+// The bar between the video and the tracks: it gives more height to one or to the other.
+export component Splitter inherits Rectangle {
+    in property <length> room;
+    in property <length> video;
+    height: 9px;
+    accessible-role: slider;
+    accessible-label: Texts.t("player.tracksHeight");
+    accessible-value: round((root.room - root.video) / 1px);
+    accessible-action-increment => { root.by(16px); }
+    accessible-action-decrement => { root.by(-16px); }
+
+    function by(more: length) {
+        Player.resize-tracks(root.room, root.video - more);
+        Player.tracks-resized();
+    }
+
+    scope := FocusScope {
+        width: 0px;
+        enabled: !Modal.open;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.UpArrow { root.by(16px); return accept; }
+            if event.text == Key.DownArrow { root.by(-16px); return accept; }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        property <length> grab;
+        mouse-cursor: ns-resize;
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left { return; }
+            if event.kind == PointerEventKind.down {
+                self.grab = root.absolute-position.y + self.mouse-y - root.video;
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                Player.tracks-resized();
+            }
+        }
+        moved => { Player.resize-tracks(root.room, root.absolute-position.y + self.mouse-y - self.grab); }
+    }
+    Rectangle {
+        height: touch.has-hover || touch.pressed || scope.has-focus ? 3px : 1px;
+        background: touch.has-hover || touch.pressed ? Theme.ink-3 : scope.has-focus ? Theme.focus : Theme.line;
+    }
+}
+
+export component Tracks inherits Rectangle {
+    property <length> name-width: clamp(root.width * 0.16, 110px, 180px);
+    property <length> volume-width: clamp(root.width * 0.15, 130px, 170px);
+    property <length> wave-width: root.width - 40px - 44px - 70px - 64px - root.name-width - root.volume-width;
+    callback retried();
+    init => { Player.waves-sized(self.wave-width); }
+    changed wave-width => { Player.waves-sized(self.wave-width); }
+    Scroller {
+        to-the-ends: false;
+        VerticalLayout {
+            alignment: start;
+            for trouble in Player.troubles: Line {
+                Prose {
+                    text: trouble;
+                    color: Theme.warn;
+                    accessible-live-region: AccessibleLiveness.polite;
+                }
+            }
+            if Player.waves-error != "": Line {
+                spacing: 12px;
+                cross-axis-alignment: center;
+                Prose {
+                    horizontal-stretch: 1;
+                    text: Player.waves-error;
+                    color: Theme.warn;
+                    accessible-live-region: AccessibleLiveness.polite;
+                }
+                TitleButton {
+                    text: Texts.t("player.retry");
+                    clicked => {
+                        root.retried();
+                        Player.retry-waves();
+                    }
+                }
+            }
+            if Player.tracks.length == 0: Line {
+                Prose { text: Texts.t("player.noAudio"); }
+            }
+            Rectangle {
+                height: lanes.preferred-height;
+                accessible-role: groupbox;
+                accessible-label: Texts.t("player.tracks");
+                lanes := VerticalLayout {
+                    for track[index] in Player.tracks: Lane {
+                        track: track;
+                        index: index;
+                        name-width: root.name-width;
+                        volume-width: root.volume-width;
+                    }
+                }
+            }
+        }
+    }
+}

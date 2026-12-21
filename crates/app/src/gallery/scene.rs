@@ -11,7 +11,7 @@ use palaclips_engine::library::{Clip, ClipKind};
 use slint::{Image, Model};
 
 use super::state::{Notice, TrashNotice};
-use crate::menus::choices;
+use crate::menus::{choices, shortcuts};
 use crate::tiles::track_colors;
 use crate::ui::{GalleryCard, GalleryDay, MenuIcon, MenuRow};
 
@@ -86,10 +86,14 @@ pub fn counted(language: Language, key: &str, count: usize) -> String {
     phrase(language, key, &[("count", count.into())])
 }
 
-pub fn notice_text(language: Language, notice: Notice) -> String {
+pub fn notice_text(language: Language, notice: &Notice) -> String {
     match notice {
         Notice::Copied(1) => text(language, "gallery.copied"),
-        Notice::Copied(count) => counted(language, "gallery.copiedMany", count),
+        Notice::Copied(count) => counted(language, "gallery.copiedMany", *count),
+        Notice::Gone(clip) => {
+            let name = clip_title(language, clip);
+            phrase(language, "gallery.clipGone", &[("name", name.into())])
+        }
     }
 }
 
@@ -121,13 +125,7 @@ pub fn game_choices(language: Language, games: &[String]) -> Vec<MenuRow> {
 }
 
 pub fn shortcut_rows(language: Language) -> Vec<MenuRow> {
-    let rows = gallery_shortcuts(language).into_iter();
-    rows.map(|(keys, text)| MenuRow {
-        text: text.into(),
-        keys: keys.into(),
-        ..MenuRow::default()
-    })
-    .collect()
+    shortcuts(gallery_shortcuts(language))
 }
 
 pub fn menu_row(row: CardMenuRow) -> MenuRow {

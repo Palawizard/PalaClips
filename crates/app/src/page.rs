@@ -1,25 +1,27 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use palaclips_app_core::i18n::{self, Language};
 use palaclips_app_core::view::alerts::fixed_in;
-use palaclips_app_core::view::destination::{Destination, Navigation, View};
+use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
 use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveGuard, LeaveStep, LeaveText};
 use palaclips_app_core::view::quality_tabs::QualityTab;
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::events::Localized;
 use slint::{Global, PlatformError};
 
-use crate::gallery::GalleryPage;
+use crate::gallery::{GalleryPage, Notice};
+use crate::player::{ClipToPlay, PlayerPage};
 use crate::status::StatusPage;
-use crate::ui::{Gallery, LeaveRequest, MainWindow, Place, RailRow, Shell, Status, Texts};
+use crate::ui::{Gallery, LeaveRequest, MainWindow, Place, Player, RailRow, Shell, Status, Texts};
 use crate::worker::Worker;
 use crate::{menus, window};
 
 #[derive(Debug)]
 enum LeaveAction {
     Open(Destination),
+    Play(Box<ClipToPlay>),
     Close,
 }
 
@@ -31,6 +33,9 @@ pub struct Page {
     guard: RefCell<LeaveGuard<LeaveAction>>,
     status: Rc<StatusPage>,
     gallery: Rc<GalleryPage>,
+    player: Rc<PlayerPage>,
+    // Where the player goes back to.
+    exit: Cell<View>,
 }
 
 impl Page {
@@ -45,12 +50,15 @@ impl Page {
             core: core.clone(),
             status: StatusPage::new(&ui, core, &worker),
             gallery: GalleryPage::new(&ui, core, &worker),
+            player: PlayerPage::new(&ui, core, &worker),
+            exit: Cell::new(View::Gallery),
             worker,
             navigation: RefCell::default(),
             guard: RefCell::default(),
             ui,
         });
         page.connect_links();
+        page.connect_player();
         page.connect_shell();
         page.refresh();
         Ok(page)
@@ -72,6 +80,10 @@ impl Page {
         &self.gallery
     }
 
+    pub fn player(&self) -> &Rc<PlayerPage> {
+        &self.player
+    }
+
     pub fn may_close(&self) -> bool {
         let leave = self.guard.borrow_mut().leave(LeaveAction::Close);
         self.show_leave_request();
@@ -83,12 +95,19 @@ impl Page {
             AppEvent::Engine(event) => self.status.receive(&event),
             AppEvent::ConfigChanged(_) | AppEvent::HotkeysChanged => self.refresh(),
             AppEvent::LibraryChanged(change) => {
+                if self.player.shows(&change.removed) {
+                    self.clip_gone();
+                }
                 self.gallery.library_changed(change.clone());
                 self.status.library_changed(change);
             }
-            AppEvent::CompressChanged(_)
-            | AppEvent::ExportProgress { .. }
-            | AppEvent::ExportFinished { .. } => {}
+            AppEvent::ExportProgress(progress) => self.player.export_moved(&progress),
+            AppEvent::ExportFinished(finished) => {
+                if let Some(error) = self.player.export_finished(finished) {
+                    self.fail(error);
+                }
+            }
+            AppEvent::CompressChanged(_) => {}
         }
     }
 
@@ -96,11 +115,15 @@ impl Page {
         Texts::get(&self.ui).set_language(language_index(self.core.language()));
         self.status.refresh();
         self.gallery.refresh();
+        self.player.refresh();
     }
 
     fn open(&self, destination: Destination) {
         let leaves = self.navigation.borrow().leaves_page(&destination);
-        let action = LeaveAction::Open(destination);
+        self.leave(leaves, LeaveAction::Open(destination));
+    }
+
+    fn leave(&self, leaves: bool, action: LeaveAction) {
         let allowed = if leaves {
             self.guard.borrow_mut().leave(action)
         } else {
@@ -117,7 +140,9 @@ impl Page {
             LeaveAction::Close => {
                 crate::app::on_main_thread(window::close);
             }
+            LeaveAction::Play(found) => self.play(*found),
             LeaveAction::Open(destination) => {
+                self.player.close();
                 self.navigation.borrow_mut().open(&destination);
                 let view = self.navigation.borrow().view();
                 if view == View::Status {
@@ -132,6 +157,54 @@ impl Page {
                     self.gallery.hide();
                 }
             }
+        }
+    }
+
+    // The gallery stays out of memory while a clip plays, and comes back to it.
+    fn play(&self, found: ClipToPlay) {
+        let from = self.navigation.borrow().view();
+        let destination = Destination::clip(&found.clip.path);
+        self.navigation.borrow_mut().open(&destination);
+        self.exit.set(if from == View::Gallery {
+            View::Gallery
+        } else {
+            player_exit(self.navigation.borrow().request())
+        });
+        self.status.hide();
+        self.gallery.hide();
+        self.player.open(found);
+        self.show_view(View::Gallery);
+    }
+
+    fn leave_player(&self) {
+        let exit = self.exit.get();
+        if exit != View::Gallery {
+            return self.open(Destination::page(exit));
+        }
+        if let Some(clip) = self.player.close() {
+            self.gallery.show_on(clip.path);
+        }
+    }
+
+    fn trash_played(&self) {
+        if let Some(clip) = self.player.close() {
+            self.gallery.show();
+            self.gallery.trash_played(&clip);
+        }
+    }
+
+    fn clip_gone(&self) {
+        if let Some(clip) = self.player.close() {
+            self.gallery.show();
+            self.gallery.notify(Notice::Gone(Box::new(clip)));
+        }
+    }
+
+    fn fail(&self, error: Localized) {
+        if self.navigation.borrow().view() == View::Gallery {
+            self.gallery.fail(error);
+        } else {
+            self.status.notify(Some(error));
         }
     }
 
@@ -163,21 +236,27 @@ impl Page {
     fn open_clip(self: &Rc<Self>, path: String) {
         self.status.notify(None);
         self.worker.run(
-            move |core| core.get_clip(&path).map(|_| path),
-            |found| {
-                window::with_page(|page| page.clip_found(found));
-            },
+            move |core| ClipToPlay::read(core, &path, false),
+            |found| window::with_page(|page| page.clip_found(found)),
         );
     }
 
-    fn clip_found(&self, found: Result<String, Localized>) {
+    pub(crate) fn clip_found(&self, found: Result<ClipToPlay, Localized>) {
         match found {
-            Ok(path) => self.open(Destination::clip(&path)),
-            Err(error) if self.navigation.borrow().view() == View::Gallery => {
-                self.gallery.fail(error);
+            Ok(found) => {
+                let destination = Destination::clip(&found.clip.path);
+                let leaves = self.navigation.borrow().leaves_page(&destination);
+                self.leave(leaves, LeaveAction::Play(Box::new(found)));
             }
-            Err(error) => self.status.notify(Some(error)),
+            Err(error) => self.fail(error),
         }
+    }
+
+    fn connect_player(self: &Rc<Self>) {
+        let player = Player::get(&self.ui);
+        player.on_back(self.handler(|page| page.leave_player()));
+        player.on_trash(self.handler(|page| page.trash_played()));
+        player.on_compress(self.handler(|page| page.open(Destination::page(View::Compress))));
     }
 
     fn connect_links(self: &Rc<Self>) {

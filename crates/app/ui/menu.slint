@@ -1,5 +1,6 @@
 import { Theme, Icon } from "theme.slint";
 import { Modal, FocusRing } from "controls.slint";
+import { Cover } from "cover.slint";
 
 export enum MenuIcon { none, open, star, pencil, copy, shrink, folder, trash, select }
 
@@ -58,6 +59,7 @@ export global Menus {
         if self.open {
             self.open = false;
             Modal.menu = false;
+            Cover.menu(0px, 0px, 0px, 0px);
             self.chosen = self.read-only ? -1 : chosen;
             self.closings += 1;
         }
@@ -236,7 +238,13 @@ export component MenuLayer inherits Rectangle {
             return accept;
         }
 
-        Rectangle {
+        box := Rectangle {
+            function cover() { Cover.menu(self.x, self.y, self.width, self.height); }
+            init => { self.cover(); }
+            changed x => { self.cover(); }
+            changed y => { self.cover(); }
+            changed width => { self.cover(); }
+            changed height => { self.cover(); }
             x: clamp(Menus.place.from-end ? Menus.place.x + Menus.place.width - self.width : Menus.place.x, root.margin, root.width - self.width - root.margin);
             y: root.upward ? Menus.place.y - 4px - self.height : Menus.place.y + Menus.place.height + 4px;
             width: clamp(lines.preferred-width + 10px, Menus.place.width, 420px);

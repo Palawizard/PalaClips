@@ -96,6 +96,8 @@ pub fn close() {
         if let Err(error) = page.ui().hide() {
             tracing::warn!(%error, "fenêtre non masquée avant sa fermeture");
         }
+        // The file of a clip on its way to the recycle bin must not be open any more.
+        page.player().close_with_the_window();
         page.gallery().close();
         set_rate(page.core(), LevelRate::Off);
         page.core().window_closed();
@@ -160,6 +162,9 @@ fn watch(page: &Rc<Page>) {
                 .flatten()
                 .unwrap_or(false)
         };
+        if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
+            app::on_main_thread(|| with_page(|page| page.player().rescale()));
+        }
         let Some(rate) = rate_after(event, minimized) else {
             return EventResult::Propagate;
         };

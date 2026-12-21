@@ -84,13 +84,18 @@ impl GalleryPage {
         );
     }
 
-    pub(super) fn notify(self: &Rc<Self>, notice: Notice) {
+    pub fn notify(self: &Rc<Self>, notice: Notice) {
         self.state.borrow_mut().notice = Some(notice);
         self.draw();
         self.after(&self.timers.notice, NOTICE, |page| {
             page.state.borrow_mut().notice = None;
             page.draw();
         });
+    }
+
+    pub fn trash_played(self: &Rc<Self>, clip: &Clip) {
+        self.state.borrow_mut().focus_after_load();
+        self.trash(std::slice::from_ref(clip));
     }
 
     fn trash(self: &Rc<Self>, targets: &[Clip]) {
