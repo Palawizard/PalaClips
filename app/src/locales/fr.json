@@ -45,7 +45,7 @@
       "name": "Nom"
     },
     "loading": "Chargement de la galerie",
-    "noMatch": "Aucun clip ne correspond aux filtres.",
+    "noMatch": "Aucun clip ne correspond aux filtres",
     "clearFilters": "Effacer les filtres",
     "recordingChip": "Enr.",
     "card": "{name}, {game}, {date}, {duration}, {tracks}",
