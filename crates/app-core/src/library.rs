@@ -12,11 +12,12 @@ use crate::shell::AppEvent;
 use crate::status::alert;
 use crate::{AppCore, internal_error};
 
-pub(crate) const LIBRARY_LOADING: &str = "library_loading";
+const LIBRARY_LOADING: &str = "library_loading";
 const FOLDER_UNREACHABLE: &str = "clips_folder_unreachable";
 const INDEX_UNREADABLE: &str = "library_unreadable";
 const LIBRARY_ALERTS: [&str; 3] = ["library_failed", INDEX_UNREADABLE, FOLDER_UNREACHABLE];
 const QUOTA_NOT_MET: &str = "quota_not_met";
+const QUOTA_NOT_APPLIED: &str = "quota_not_applied";
 const FOLDER_CHECK_EVERY: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Default)]
@@ -80,23 +81,23 @@ impl AppCore {
             .unwrap_or_default()
     }
 
+    pub(crate) fn library_is_ready(&self) -> bool {
+        matches!(self.library_state(), LibraryState::Ready(_))
+    }
+
     fn set_library_state(&self, state: LibraryState) {
         if let Ok(mut current) = self.library_state.lock() {
             *current = state;
         }
     }
 
-    fn check_clips_folder(self: &Arc<Self>) {
+    pub(crate) fn check_clips_folder(self: &Arc<Self>) {
         match self.library_state() {
             LibraryState::Ready(root) if !root.is_dir() => {
                 tracing::warn!(root = %root.display(), "dossier des clips disparu");
                 self.library_unavailable(Some(&root), folder_unreachable(&root));
             }
-            LibraryState::Failed(error)
-                if error.code == FOLDER_UNREACHABLE
-                    && self.clips_root().is_ok_and(|root| root.is_dir()) =>
-            {
-                tracing::info!("dossier des clips de nouveau accessible");
+            LibraryState::Failed(_) if self.clips_root().is_ok_and(|root| root.is_dir()) => {
                 self.reload_library();
             }
             _ => {}
@@ -142,24 +143,33 @@ impl AppCore {
     fn reload_library(self: &Arc<Self>) {
         let root = self.clips_root().ok();
         if let Err(error) = self.open_library() {
-            tracing::warn!(%error, "bibliothèque des clips indisponible");
             self.library_unavailable(root.as_deref(), error);
         }
     }
 
     fn library_unavailable(&self, root: Option<&Path>, error: Localized) {
-        if self.clips_root().ok().as_deref() == root {
-            let error = if LIBRARY_ALERTS.contains(&error.code) {
-                error
-            } else {
-                let detail = error.params.get("detail").cloned();
-                Localized::new("library_failed")
-                    .with("detail", detail.unwrap_or_else(|| error.code.into()))
-            };
-            self.set_library_state(LibraryState::Failed(error.clone()));
-            self.publish(alert(Severity::Warning, error));
-            self.emit_library(&[]);
+        if self.clips_root().ok().as_deref() != root {
+            return;
         }
+        let error = if LIBRARY_ALERTS.contains(&error.code) {
+            error
+        } else {
+            let detail = error.params.get("detail").cloned();
+            Localized::new("library_failed")
+                .with("detail", detail.unwrap_or_else(|| error.code.into()))
+        };
+        if matches!(self.library_state(), LibraryState::Failed(known) if known == error) {
+            return;
+        }
+        tracing::warn!(%error, "bibliothèque des clips indisponible");
+        self.set_library_state(LibraryState::Failed(error.clone()));
+        for code in LIBRARY_ALERTS {
+            if code != error.code {
+                self.clear_alert(code);
+            }
+        }
+        self.publish(alert(Severity::Warning, error));
+        self.emit_library(&[]);
     }
 
     pub(crate) fn open_library(self: &Arc<Self>) -> Result<(), Localized> {
@@ -235,6 +245,7 @@ impl AppCore {
     fn enforce_quota(&self) -> Vec<PathBuf> {
         let Some(quota) = self.config().storage.quota_bytes() else {
             self.clear_alert(QUOTA_NOT_MET);
+            self.clear_alert(QUOTA_NOT_APPLIED);
             return Vec::new();
         };
         let applied = self.with_library(|library| library.apply_quota(quota));
@@ -242,9 +253,12 @@ impl AppCore {
             Ok(outcome) => outcome,
             Err(error) => {
                 tracing::warn!(%error, "quota non appliqué");
+                let text = Localized::new(QUOTA_NOT_APPLIED).with("reason", error);
+                self.publish(alert(Severity::Warning, text));
                 return Vec::new();
             }
         };
+        self.clear_alert(QUOTA_NOT_APPLIED);
         let report = |code, clips: &[Clip]| {
             let size_mb = clips.iter().map(|clip| clip.size_bytes).sum::<u64>() / 1_000_000;
             Localized::new(code)
@@ -399,8 +413,18 @@ mod tests {
         app.core
             .library_unavailable(Some(&app.clips_dir()), refused.localized());
         assert_eq!(alerts(), ["library_failed"]);
-        app.core.reload_library();
+        app.shell.clear();
+        app.core
+            .library_unavailable(Some(&app.clips_dir()), refused.localized());
+        assert!(app.shell.events().is_empty());
+        app.core
+            .library_unavailable(Some(&app.clips_dir()), folder_unreachable(&app.clips_dir()));
+        assert_eq!(alerts(), ["clips_folder_unreachable"]);
+        app.core
+            .library_unavailable(Some(&app.clips_dir()), refused.localized());
+        app.core.check_clips_folder();
         assert!(alerts().is_empty());
+        assert!(app.core.library_is_ready());
     }
 
     #[test]
@@ -453,6 +477,29 @@ mod tests {
         let alerts = app.core.status().expect("status").alerts;
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].text.code, "quota_deleted");
+    }
+
+    #[test]
+    fn a_quota_that_cannot_be_applied_is_announced_until_it_is() {
+        let app = TestApp::new("quota-not-applied");
+        let clip = app.clip("kept");
+        app.core.open_library().expect("library");
+        *app.core.library_watch.lock().expect("watch") = None;
+        app.core
+            .update(|settings| settings.engine.storage.quota_gb = Some(0))
+            .expect("settings");
+        let codes = || -> Vec<&str> {
+            let status = app.core.status().expect("status");
+            status.alerts.iter().map(|alert| alert.text.code).collect()
+        };
+        let journal = app.dir.join("recordings.json");
+        std::fs::create_dir(&journal).expect("block the journal");
+        app.core.library_changed(&[]);
+        assert_eq!(codes(), ["quota_not_applied"]);
+        assert!(clip.exists());
+        std::fs::remove_dir(&journal).expect("unblock");
+        app.core.library_changed(&[]);
+        assert_eq!(codes(), ["quota_deleted"]);
     }
 
     #[test]
