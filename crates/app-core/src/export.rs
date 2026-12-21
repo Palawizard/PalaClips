@@ -9,6 +9,7 @@ use palaclips_engine::events::Localized;
 use palaclips_engine::library::{ExportRequest, Exported, export_clip, partial_path};
 use serde::{Deserialize, Serialize};
 
+use crate::actions::about_clips;
 use crate::shell::AppEvent;
 use crate::{AppCore, internal_error};
 
@@ -37,6 +38,8 @@ pub struct ExportProgress {
 #[derive(Debug, Clone, Serialize)]
 pub struct ExportFinished {
     pub id: u32,
+    #[serde(skip)]
+    pub source: String,
     pub path: Option<String>,
     pub error: Option<Localized>,
     pub warnings: Vec<Localized>,
@@ -64,10 +67,16 @@ pub(crate) fn sound_late(code: &'static str, tracks: &[usize]) -> Option<Localiz
 impl ExportFinished {
     // What someone has to read when the export bar is not there to show it.
     pub fn trouble(self) -> Vec<Localized> {
-        match self.failure() {
-            Some(failure) => vec![failure.clone()],
-            None => self.warnings,
-        }
+        let clips: &[String] = if self.source.is_empty() {
+            &[]
+        } else {
+            std::slice::from_ref(&self.source)
+        };
+        let told = match self.failure() {
+            Some(failure) => std::slice::from_ref(failure),
+            None => self.warnings.as_slice(),
+        };
+        told.iter().map(|error| about_clips(clips, error)).collect()
     }
 
     // Someone who cancels an export does not have to be told that it stopped.
@@ -143,18 +152,12 @@ impl AppCore {
                 self.shell.emit(&AppEvent::ExportProgress(moved));
             }
         };
-        let exporting = AssertUnwindSafe(|| export_clip(request, encoders, &mut report, cancel));
-        let source = request.source.display();
-        let result = match catch_unwind(exporting) {
-            Ok(result) => result.map_err(|error| {
-                tracing::warn!(%error, %source, "export impossible");
-                error.localized()
-            }),
-            Err(_) => {
-                tracing::error!(%source, "export interrompu par une panique");
-                Err(internal_error())
-            }
-        };
+        let result = guarded(&request.source, || {
+            export_clip(request, encoders, &mut report, cancel)
+        });
+        if result.is_err() {
+            forget_partial(&request.output);
+        }
         self.forget_export(id);
         if result.is_ok() {
             self.library_changed(std::slice::from_ref(&request.output));
@@ -164,6 +167,7 @@ impl AppCore {
             .then(|| request.output.to_string_lossy().into_owned());
         self.shell.emit(&AppEvent::ExportFinished(ExportFinished {
             id,
+            source: request.source.to_string_lossy().into_owned(),
             path,
             warnings: result.as_ref().map(warnings).unwrap_or_default(),
             error: result.err(),
@@ -182,6 +186,33 @@ impl AppCore {
         {
             running.cancel.store(true, Ordering::Relaxed);
         }
+    }
+}
+
+fn guarded<T>(
+    source: &Path,
+    export: impl FnOnce() -> palaclips_engine::Result<T>,
+) -> Result<T, Localized> {
+    let source = source.display();
+    match catch_unwind(AssertUnwindSafe(export)) {
+        Ok(result) => result.map_err(|error| {
+            tracing::warn!(%error, %source, "export impossible");
+            error.localized()
+        }),
+        Err(_) => {
+            tracing::error!(%source, "export interrompu par une panique");
+            Err(internal_error())
+        }
+    }
+}
+
+// A partial file left behind would keep its name taken for every later export.
+fn forget_partial(output: &Path) {
+    let partial = partial_path(output);
+    if let Err(error) = std::fs::remove_file(&partial)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(%error, partial = %partial.display(), "fichier partiel de l'export non retiré");
     }
 }
 
@@ -237,6 +268,42 @@ mod tests {
         }
         assert!(app.shell.events().is_empty());
         assert!(app.core.exports.lock().expect("exports").is_empty());
+    }
+
+    #[test]
+    fn trouble_left_for_someone_else_names_the_clip() {
+        let ended = |error: Option<&'static str>| ExportFinished {
+            id: 1,
+            source: r"C:\Clips\Fortnite\Victoire.mp4".into(),
+            path: None,
+            error: error.map(Localized::new),
+            warnings: vec![Localized::new("export_shorter").with("seconds", 2)],
+        };
+        let failed = ended(Some("disk_full")).trouble();
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].code, "clip_failed");
+        assert_eq!(failed[0].params["clip"], "Victoire.mp4");
+        assert_eq!(failed[0].params["reason"]["code"], "disk_full");
+        let warned = ended(None).trouble();
+        assert_eq!(warned[0].params["reason"]["code"], "export_shorter");
+        let cancelled = ExportFinished {
+            warnings: Vec::new(),
+            ..ended(Some("export_cancelled"))
+        };
+        assert!(cancelled.trouble().is_empty());
+    }
+
+    #[test]
+    fn an_export_that_panics_ends_with_an_error_and_leaves_no_partial_file() {
+        let dir = Scratch::new("export-panic");
+        let output = dir.join("extrait.mp4");
+        std::fs::write(partial_path(&output), b"half").expect("partial");
+        let ended = guarded::<()>(&dir.join("source.mp4"), || panic!("export"));
+        assert_eq!(ended.expect_err("panic").code, "internal_error");
+        forget_partial(&output);
+        assert!(!partial_path(&output).exists());
+        assert_eq!(unique_path(&output, |_| false), output);
+        forget_partial(&output);
     }
 
     fn finished(app: &TestApp) -> ExportFinished {

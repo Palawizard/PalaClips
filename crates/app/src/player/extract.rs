@@ -143,13 +143,6 @@ impl PlayerPage {
 // The clip is borrowed while its export is read: the page is told once it is free.
 fn tell_later(errors: impl IntoIterator<Item = Localized>) {
     for error in errors {
-        app::on_main_thread(move || match window::page() {
-            Some(page) => page.fail(error),
-            None => {
-                if let Some(core) = app::core() {
-                    core.tell_without_a_window(&[], &error);
-                }
-            }
-        });
+        app::on_main_thread(move || window::tell(error));
     }
 }

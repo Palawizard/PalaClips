@@ -13,7 +13,7 @@ pub(crate) const CLIP_FAILED: &str = "clip_failed";
 pub(crate) const CLIPS_FAILED: &str = "clips_failed";
 
 // The alert outlives the page that knew which clip it was about.
-fn about_clips(clips: &[String], error: &Localized) -> Localized {
+pub(crate) fn about_clips(clips: &[String], error: &Localized) -> Localized {
     let Some((first, others)) = clips.split_first() else {
         return error.clone();
     };

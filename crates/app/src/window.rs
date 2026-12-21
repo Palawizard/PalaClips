@@ -7,6 +7,7 @@ use std::time::Duration;
 use palaclips_app_core::AppCore;
 use palaclips_app_core::settings::Theme;
 use palaclips_engine::engine::LevelRate;
+use palaclips_engine::events::Localized;
 use slint::language::ColorScheme;
 use slint::winit_030::winit::dpi::PhysicalPosition;
 use slint::winit_030::winit::event::WindowEvent;
@@ -118,6 +119,18 @@ pub fn close() {
         set_rate(page.core(), LevelRate::Off);
         page.core().window_closed();
         LAST_WORKER.set(Some(page.worker()));
+    }
+}
+
+// For a failure whose own place on screen is gone: the page says it, or a notification does.
+pub fn tell(error: Localized) {
+    match page() {
+        Some(page) => page.fail(error),
+        None => {
+            if let Some(core) = app::core() {
+                core.tell_without_a_window(&[], &error);
+            }
+        }
     }
 }
 

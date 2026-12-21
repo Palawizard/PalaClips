@@ -125,6 +125,7 @@ impl OnScreen {
 fn finished(id: u32, path: Option<&str>, error: Option<&'static str>) -> ExportFinished {
     ExportFinished {
         id,
+        source: String::new(),
         path: path.map(Into::into),
         error: error.map(Localized::new),
         warnings: Vec::new(),

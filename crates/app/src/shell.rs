@@ -24,11 +24,7 @@ impl Shell for NativeShell {
         app::on_main_thread(move || match (window::page(), event) {
             (Some(page), event) => page.receive(event),
             (None, AppEvent::ExportFinished(finished)) => {
-                if let Some(core) = app::core() {
-                    for error in finished.trouble() {
-                        core.tell_without_a_window(&[], &error);
-                    }
-                }
+                finished.trouble().into_iter().for_each(window::tell);
             }
             (None, _) => {}
         });

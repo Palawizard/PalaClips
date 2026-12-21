@@ -200,6 +200,7 @@ mod tests {
             (
                 AppEvent::ExportFinished(ExportFinished {
                     id: 1,
+                    source: String::new(),
                     path: None,
                     error: None,
                     warnings: Vec::new(),
