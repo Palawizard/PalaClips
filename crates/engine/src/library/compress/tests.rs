@@ -278,6 +278,42 @@ fn a_part_between_reordered_images_starts_on_the_asked_image() -> Result<()> {
 }
 
 #[test]
+fn a_late_track_among_the_mixed_ones_is_named_by_its_place_in_the_clip() -> Result<()> {
+    let dir = crate::library::scratch("compress", "late-track");
+    let input = dir.join("source.mp4");
+    let source = crate::library::Source {
+        tracks: 3,
+        ..crate::library::Source::lasting(2)
+    };
+    source.write(&input);
+    let info = probe_source(&input)?;
+    let (codec, target) = (CompressCodec::Av1, 200_000);
+    let audio = Some(AudioSelection {
+        tracks: vec![2, 0],
+        gains: Vec::new(),
+    });
+    let request = CompressRequest {
+        output: compressed_name(&input, target),
+        source: input,
+        target_bytes: target,
+        codec,
+        all_tracks: false,
+        plan: plan(&info, target, codec, false, audio.as_ref(), 2.0)?,
+        audio,
+        start_secs: 0.0,
+        end_secs: None,
+    };
+    let partial = dir.join("small.part.mp4");
+    let mut encode = Encode::open(&request, &info, &request.plan, &svt(), 0.0, 2.0, &partial)?;
+    assert!(encode.late_tracks().is_empty());
+    encode.outputs[0].mixer.lose_sound_of(1);
+    assert_eq!(encode.late_tracks(), [2]);
+    drop(encode);
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
 fn a_cancelled_compression_leaves_no_file() -> Result<()> {
     let dir =
         std::env::temp_dir().join(format!("palaclips-compress-cancel-{}", std::process::id()));

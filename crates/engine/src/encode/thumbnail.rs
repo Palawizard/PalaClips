@@ -116,6 +116,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_packet_that_gives_no_image_is_refused_and_writes_no_file() {
+        let dir = crate::library::scratch("thumbnail", "no-image");
+        let clip = dir.join("source.mp4");
+        let source = crate::library::Source {
+            reordered: 2,
+            ..crate::library::Source::lasting(1)
+        };
+        source.write(&clip);
+        let mut input = crate::decode::open_input(&clip).expect("input");
+        let parameters = input.streams()[0].codecpar().clone();
+        let mut shown_before = i64::MIN;
+        let between = loop {
+            let packet = input.read_packet().expect("read").expect("packet");
+            if packet.stream_index != 0 {
+                continue;
+            }
+            if packet.pts < shown_before {
+                break packet;
+            }
+            shown_before = packet.pts;
+        };
+        let thumbnail = dir.join("thumbnails").join("source.jpg");
+        let refused = write_thumbnail(&parameters, &between, &thumbnail);
+        assert!(
+            matches!(refused, Err(EngineError::ClipDamaged(_))),
+            "{refused:?}"
+        );
+        assert!(!thumbnail.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn png_encoder_writes_a_png_signature() {
         let pixels = [255u8, 0, 0, 128].repeat(4 * 4);
         let png = encode_png_rgba(&pixels, 4, 4).expect("png");

@@ -110,7 +110,7 @@ impl Source {
                 (at, 0, packet)
             })
             .collect();
-        let titles = ["Mix", "Discord"].into_iter().take(self.tracks);
+        let titles = ["Mix", "Discord", "Jeu"].into_iter().take(self.tracks);
         for (track, title) in titles.enumerate() {
             let samples: Vec<f32> = (0..SAMPLE_RATE as usize * self.seconds as usize)
                 .map(|frame| (self.level)(track, frame as f64 / f64::from(SAMPLE_RATE)))

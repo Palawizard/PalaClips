@@ -71,6 +71,16 @@ impl Mixer {
             .collect()
     }
 
+    #[cfg(test)]
+    pub(super) fn lose_sound_of(&mut self, late: usize) {
+        let long = vec![0.5; 12 * SAMPLE_RATE as usize * CHANNELS];
+        for track in (0..self.tracks.len()).filter(|track| *track != late) {
+            self.add(track, 0, &long, 1.0);
+        }
+        self.take(false);
+        self.add(late, 0, &[0.5; 8], 1.0);
+    }
+
     pub(super) fn late_tracks(
         &self,
         source: &Path,

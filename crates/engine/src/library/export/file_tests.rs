@@ -120,6 +120,26 @@ fn a_clip_whose_images_start_after_the_asked_start_is_told_late() -> Result<()> 
 }
 
 #[test]
+fn a_late_track_among_the_chosen_ones_is_named_by_its_place_in_the_clip() -> Result<()> {
+    let dir = scratch("late-track");
+    let source = Source {
+        tracks: 3,
+        ..Source::lasting(2)
+    };
+    source.write(&dir.join("source.mp4"));
+    let mut asked = request(&dir, vec![0, 2], true);
+    (asked.start_secs, asked.end_secs) = (0.0, 2.0);
+    let mut export = Export::open(&asked, &[], &partial_path(&asked.output))?;
+    assert!(export.late_tracks(0.0).is_empty());
+    let (mixer, _) = export.mix.as_mut().expect("mix");
+    mixer.lose_sound_of(1);
+    assert_eq!(export.late_tracks(0.0), [2]);
+    drop(export);
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
 fn a_clip_that_stops_before_the_asked_end_is_told_shorter() -> Result<()> {
     let dir = scratch("shorter");
     write_source(&dir.join("source.mp4"), 3);

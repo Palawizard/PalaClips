@@ -333,11 +333,7 @@ impl<'a> Export<'a> {
         let exported = Exported {
             late_start_secs: self.late_start,
             missing_secs: (missing > SHORTER_BY_SECS).then_some(missing),
-            late_tracks: self.mix.as_ref().map_or_else(Vec::new, |(mixer, _)| {
-                mixer.late_tracks(&self.request.source, begin, |slot| {
-                    self.request.tracks[slot]
-                })
-            }),
+            late_tracks: self.late_tracks(begin),
         };
         if let Some(missing_secs) = exported.missing_secs {
             tracing::warn!(
@@ -399,6 +395,15 @@ impl<'a> Export<'a> {
             self.last_image = Some(at);
         }
         Ok(finished)
+    }
+
+    fn late_tracks(&self, begin: f64) -> Vec<usize> {
+        let Some((mixer, _)) = self.mix.as_ref() else {
+            return Vec::new();
+        };
+        mixer.late_tracks(&self.request.source, begin, |slot| {
+            self.request.tracks[slot]
+        })
     }
 
     fn mix_packet(&mut self, position: usize, packet: Option<&AVPacket>, begin: f64) -> Result<()> {
