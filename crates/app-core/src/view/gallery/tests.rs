@@ -40,7 +40,7 @@ fn an_empty_list_blames_the_filters_only_when_they_hide_clips() {
 
 #[test]
 fn the_error_of_an_action_is_shown_before_the_error_of_the_list() {
-    let action = Localized::new("clip_missing");
+    let action = Localized::new("clip_unknown");
     let list = Localized::new("library_unreadable");
     assert_eq!(error_shown(Some(&action), Some(&list)), Some(&action));
     assert_eq!(error_shown(None, Some(&list)), Some(&list));
