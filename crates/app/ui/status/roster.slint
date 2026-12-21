@@ -1,8 +1,9 @@
-import { Theme, Icon, Title, ColumnLabel, Prose, Hint, Rule, TrackPalette } from "../theme.slint";
+import { Theme, Title, ColumnLabel, Prose, Hint, Rule, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { TitleButton, ReadingStop } from "../controls.slint";
-import { Status, TrackRow, TrackIcon, TrackTone } from "../model.slint";
+import { Status, TrackRow, TrackTone } from "../model.slint";
 import { Level, Levels, MeterBar } from "../meter.slint";
+import { NumberPlate, TrackGlyph } from "../track.slint";
 
 component Columns inherits Rectangle {
     property <length> flexible: max(0px, root.width - 40px - 52px - 76px - 64px);
@@ -69,30 +70,15 @@ component Row inherits Columns {
         background: root.tone.with-alpha(root.flashing ? 0.16 : 0);
         animate background { duration: root.flashing ? 80ms : 600ms; easing: Theme.ease-out; }
     }
-    Rectangle {
+    NumberPlate {
         x: 20px;
-        width: 44px;
-        height: 32px;
-        border-radius: 4px;
-        background: root.tone;
-        Text {
-            text: root.track.number;
-            color: Theme.ground;
-            font-family: Theme.score-font;
-            font-size: 18px;
-            font-weight: 600;
-            letter-spacing: 0.18px;
-            accessible-role: none;
-        }
+        number: root.track.number;
+        tone: root.tone;
     }
-    Icon {
+    TrackGlyph {
         x: root.track-x;
-        size: 18px;
-        source: root.track.icon == TrackIcon.mix ? @image-url("../icons/layers.svg")
-            : root.track.icon == TrackIcon.microphone ? @image-url("../icons/mic.svg")
-            : root.track.icon == TrackIcon.game ? @image-url("../icons/gamepad-2.svg")
-            : @image-url("../icons/app-window.svg");
-        colorize: root.tone;
+        kind: root.track.icon;
+        tone: root.tone;
     }
     VerticalLayout {
         x: root.track-x + 28px;

@@ -1,7 +1,5 @@
-use palaclips_app_core::AppEvent;
 use palaclips_app_core::testing::TestApp;
 use palaclips_engine::config::CaptureTarget;
-use palaclips_engine::events::EngineEvent;
 use slint::platform::Key;
 use slint::private_unstable_api::re_exports::{AccessibleRole, AccessibleStringProperty};
 use slint::{Model, SharedPixelBuffer};
@@ -68,23 +66,6 @@ impl Opened {
         let mut keys: Vec<String> = state.running.keys().cloned().collect();
         keys.sort();
         keys
-    }
-
-    fn arm(&self, app: &TestApp) {
-        app.receive(Self::armed());
-        self.believe_armed();
-    }
-
-    // The engine stays off: what the page saves is not refused by a restart.
-    fn believe_armed(&self) {
-        self.page.receive(AppEvent::Engine(Self::armed()));
-        self.settle();
-    }
-
-    fn armed() -> EngineEvent {
-        EngineEvent::StateChanged {
-            state: EngineState::ReplayArmed,
-        }
     }
 }
 

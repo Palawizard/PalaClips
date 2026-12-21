@@ -2,7 +2,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use palaclips_app_core::AppEvent;
 use palaclips_app_core::testing::TestApp;
+use palaclips_engine::events::{EngineEvent, EngineState};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::private_unstable_api::re_exports::{
@@ -211,6 +213,12 @@ pub fn ask_focus(window: &WindowInner, control: &ItemRc) -> bool {
     has_focus(window, control)
 }
 
+fn armed() -> EngineEvent {
+    EngineEvent::StateChanged {
+        state: EngineState::ReplayArmed,
+    }
+}
+
 // Where the mouse has to be: a share of the width and of the height of an item.
 pub fn inside(item: &ItemRc, across: f32, down: f32) -> (f32, f32) {
     let place = item.geometry();
@@ -221,13 +229,14 @@ pub fn inside(item: &ItemRc, across: f32, down: f32) -> (f32, f32) {
     )
 }
 
-const CONTROLS: [AccessibleRole; 8] = [
+const CONTROLS: [AccessibleRole; 9] = [
     AccessibleRole::Button,
     AccessibleRole::Checkbox,
     AccessibleRole::Combobox,
     AccessibleRole::ListItem,
     AccessibleRole::RadioButton,
     AccessibleRole::Slider,
+    AccessibleRole::Spinbox,
     AccessibleRole::Switch,
     AccessibleRole::TextInput,
 ];
@@ -332,6 +341,21 @@ impl Opened {
             self.screen.send(event);
         }
         self.settle();
+    }
+
+    pub fn receive(&self, event: EngineEvent) {
+        self.page.receive(AppEvent::Engine(event));
+        self.settle();
+    }
+
+    pub fn arm(&self, app: &TestApp) {
+        app.receive(armed());
+        self.believe_armed();
+    }
+
+    // The engine stays off: what the page saves is not refused by a restart.
+    pub fn believe_armed(&self) {
+        self.receive(armed());
     }
 
     pub fn items(&self, role: AccessibleRole) -> Vec<ItemRc> {
