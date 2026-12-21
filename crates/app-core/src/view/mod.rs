@@ -2,6 +2,7 @@ pub mod alerts;
 pub mod config_patch;
 pub mod destination;
 pub mod drafts;
+pub mod filters;
 pub mod format;
 pub mod gallery;
 pub mod games;
