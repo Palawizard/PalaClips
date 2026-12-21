@@ -197,11 +197,7 @@ impl GalleryPage {
 
     // The player or another page may have taken the place of the gallery since.
     fn fail(&self, error: Localized) {
-        if self.shown.get() {
-            self.tell(error);
-        } else {
-            window::with_page(|page| page.fail(error));
-        }
+        window::tell(vec![error]);
     }
 
     pub fn tell(&self, error: Localized) {

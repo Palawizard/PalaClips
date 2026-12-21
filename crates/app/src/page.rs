@@ -5,6 +5,7 @@ use std::sync::Arc;
 use palaclips_app_core::i18n::{self, Language};
 use palaclips_app_core::view::alerts::fixed_in;
 use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
+use palaclips_app_core::view::failures::{FailurePlace, Front, failure_place};
 use palaclips_app_core::view::labels::clip_hint_key;
 use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveGuard, LeaveStep, LeaveText};
 use palaclips_app_core::view::quality_tabs::QualityTab;
@@ -223,17 +224,19 @@ impl Page {
         errors.for_each(|error| self.core.keep_failure(error));
     }
 
-    pub fn fail(&self, error: Localized) {
-        if self.player.is_open() {
-            self.player.tell(error);
-        } else if self.navigation.borrow().view() == View::Gallery {
-            self.gallery.tell(error);
-        } else {
-            // The notice of the status page lasts a moment, and the other pages have no place for it.
-            if self.navigation.borrow().view() == View::Status {
+    fn fail(&self, error: Localized) {
+        let front = Front {
+            view: self.navigation.borrow().view(),
+            player_open: self.player.is_open(),
+        };
+        match failure_place(Some(front)) {
+            FailurePlace::Player => self.player.tell(error),
+            FailurePlace::Page(_) => self.gallery.tell(error),
+            FailurePlace::StatusNotice => {
                 self.status.notify(Some(error.clone()));
+                self.core.keep_failure(error);
             }
-            self.core.keep_failure(error);
+            FailurePlace::Kept | FailurePlace::Announced => self.core.keep_failure(error),
         }
     }
 

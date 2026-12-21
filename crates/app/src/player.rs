@@ -291,7 +291,7 @@ impl PlayerPage {
         if self.shows_player(id) {
             self.change(|opened| done(self, opened, answer));
         } else if let Err(error) = answer {
-            window::with_page(|page| page.fail(error));
+            window::tell(vec![error]);
         }
     }
 

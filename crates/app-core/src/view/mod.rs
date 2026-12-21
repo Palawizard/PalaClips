@@ -6,6 +6,7 @@ pub mod cut;
 pub mod destination;
 pub mod drafts;
 pub mod extract;
+pub mod failures;
 pub mod filters;
 pub mod format;
 pub mod gallery;

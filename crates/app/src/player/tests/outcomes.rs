@@ -159,11 +159,11 @@ fn an_error_of_another_page_is_said_in_the_player_in_front() {
     let opened = OnScreen::at(&app, Place::Gallery);
     let gallery = Gallery::get(opened.page.ui());
     opened.play(clip());
-    opened.page.fail(Localized::new("disk_full"));
+    crate::window::tell(vec![Localized::new("disk_full")]);
     assert_ne!(opened.player_shown().get_error(), "");
     assert_eq!(gallery.get_error(), "");
     opened.player_shown().invoke_back();
-    opened.page.fail(Localized::new("disk_full"));
+    crate::window::tell(vec![Localized::new("disk_full")]);
     assert_ne!(gallery.get_error(), "");
 }
 
