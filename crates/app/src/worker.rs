@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
+use palaclips_app_core::clips::Done;
 use palaclips_app_core::{AppCore, internal_error};
 use palaclips_engine::events::Localized;
 
@@ -22,6 +23,10 @@ pub fn noted<T>(answer: Result<T, Localized>, about: &str) -> Result<T, Localize
 pub trait Outcome {
     fn failure(&self) -> Option<&Localized>;
     fn failed(error: Localized) -> Self;
+
+    fn left_aside(&self, asked: &[String]) -> Vec<String> {
+        asked.to_vec()
+    }
 }
 
 impl<T> Outcome for Result<T, Localized> {
@@ -34,13 +39,18 @@ impl<T> Outcome for Result<T, Localized> {
     }
 }
 
-impl<T: Default> Outcome for (T, Option<Localized>) {
+impl Outcome for Done {
     fn failure(&self) -> Option<&Localized> {
         self.1.as_ref()
     }
 
     fn failed(error: Localized) -> Self {
-        (T::default(), Some(error))
+        (Vec::new(), Some(error))
+    }
+
+    fn left_aside(&self, asked: &[String]) -> Vec<String> {
+        let left = asked.iter().filter(|clip| !self.0.contains(clip));
+        left.cloned().collect()
     }
 }
 
@@ -84,9 +94,10 @@ fn answer_of<T>(
     })
 }
 
-fn tell_lost(core: &AppCore, clips: &[String], answer: &impl Outcome) {
+// Only the clips the action left aside are named: the others went well.
+pub fn tell_lost(core: &AppCore, clips: &[String], answer: &impl Outcome) {
     if let Some(error) = answer.failure() {
-        core.tell_without_a_window(clips, error);
+        core.tell_without_a_window(&answer.left_aside(clips), error);
     }
 }
 
@@ -186,15 +197,24 @@ mod tests {
             |_| Ok::<(), Localized>(()),
             |_, _| panic!("no page is open"),
         );
-        let done = (vec!["a.mp4"], Some(Localized::new("disk_full")));
-        worker.act(Vec::new(), move |_| done, |_, _| panic!("no page is open"));
+        let asked = vec![
+            "C:/clips/done.mp4".to_owned(),
+            "C:/clips/left.mp4".to_owned(),
+        ];
+        let done: Done = (vec![asked[0].clone()], Some(Localized::new("disk_full")));
+        worker.act(asked, move |_| done, |_, _| panic!("no page is open"));
         assert!(worker.wait(Duration::from_secs(20)));
         let codes = || {
             let alerts = app.core.status().expect("status").alerts;
             let codes = alerts.iter().map(|alert| alert.text.code);
             codes.collect::<Vec<_>>()
         };
-        assert_eq!(codes(), ["clip_failed", "disk_full"]);
+        assert_eq!(codes(), ["clip_failed", "clip_failed"]);
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(
+            alerts[1].text.params["clip"], "left.mp4",
+            "not the one that went well"
+        );
         assert_eq!(app.shell.toasts().len(), 2);
     }
 
@@ -229,7 +249,7 @@ mod tests {
         );
         worker.act(
             Vec::new(),
-            |_| -> (Vec<u8>, Option<Localized>) { panic!("expected by the test") },
+            |_| -> Done { panic!("expected by the test") },
             move |_, _| panic!("no page is open"),
         );
         assert!(worker.wait(Duration::from_secs(20)));

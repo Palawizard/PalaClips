@@ -107,12 +107,9 @@ impl GalleryPage {
 
     // The app may stop right after the window, before the worker had time to do it.
     pub fn close(&self) {
-        let mut waiting = self.state.borrow_mut().trash.flush();
-        let (done, failed) = self.core.trash_clips(waiting.clone());
-        if let Some(error) = failed {
-            waiting.retain(|path| !done.contains(path));
-            self.core.tell_without_a_window(&waiting, &error);
-        }
+        let waiting = self.state.borrow_mut().trash.flush();
+        let answer = self.core.trash_clips(waiting.clone());
+        crate::worker::tell_lost(&self.core, &waiting, &answer);
     }
 
     pub fn refresh(&self) {
