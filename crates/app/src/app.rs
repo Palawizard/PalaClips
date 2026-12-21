@@ -91,6 +91,12 @@ fn quit() {
     }
 }
 
+#[cfg(test)]
+pub fn on_main_thread(action: impl FnOnce() + Send + 'static) -> bool {
+    crate::testing::main_thread::post(Box::new(action))
+}
+
+#[cfg(not(test))]
 pub fn on_main_thread(action: impl FnOnce() + Send + 'static) -> bool {
     slint::invoke_from_event_loop(action)
         .inspect_err(

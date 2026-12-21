@@ -16,11 +16,6 @@ pub(super) fn on_disk(app: &TestApp, names: &[&str]) -> Vec<Clip> {
 }
 
 impl Opened {
-    pub(super) fn work_done(&self) {
-        self.settle();
-        assert!(self.page.worker().wait(Duration::from_secs(20)));
-    }
-
     pub(super) fn paths(&self) -> Vec<PathBuf> {
         let cards = self.cards().into_iter();
         cards.map(|card| card.path.as_str().into()).collect()

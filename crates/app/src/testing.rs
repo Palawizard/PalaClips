@@ -22,6 +22,48 @@ const TALL: PhysicalSize = PhysicalSize {
     height: 1600,
 };
 
+// Stands for the event loop: what a thread sends back to the window waits here for the test to run it.
+pub mod main_thread {
+    use std::cell::RefCell;
+    use std::sync::mpsc::{Receiver, Sender, channel};
+
+    type Job = Box<dyn FnOnce() + Send>;
+
+    thread_local! {
+        static HOME: RefCell<Option<Sender<Job>>> = const { RefCell::new(None) };
+        static INBOX: RefCell<Option<Receiver<Job>>> = const { RefCell::new(None) };
+    }
+
+    pub fn open() {
+        let (home, inbox) = channel();
+        HOME.set(Some(home));
+        INBOX.set(Some(inbox));
+    }
+
+    pub fn home() -> Option<Sender<Job>> {
+        HOME.with_borrow(Clone::clone)
+    }
+
+    pub fn join(home: Option<Sender<Job>>) {
+        HOME.set(home);
+    }
+
+    pub fn is_known() -> bool {
+        HOME.with_borrow(Option::is_some)
+    }
+
+    pub fn post(job: Job) -> bool {
+        HOME.with_borrow(|home| home.as_ref().is_some_and(|home| home.send(job).is_ok()))
+    }
+
+    pub fn run() {
+        let next = || INBOX.with_borrow(|inbox| inbox.as_ref()?.try_recv().ok());
+        while let Some(job) = next() {
+            job();
+        }
+    }
+}
+
 struct Headless {
     window: Rc<MinimalSoftwareWindow>,
     clock: Rc<Cell<Duration>>,
@@ -82,6 +124,7 @@ pub fn draw_without_a_screen() -> Screen {
         clock: clock.clone(),
     };
     slint::platform::set_platform(Box::new(platform)).expect("platform");
+    main_thread::open();
     Screen {
         window,
         clock,
@@ -189,10 +232,17 @@ pub struct Opened {
     pub screen: Screen,
 }
 
+impl Drop for Opened {
+    fn drop(&mut self) {
+        crate::window::show_in_a_test(None);
+    }
+}
+
 impl Opened {
     pub fn at(app: &TestApp, place: Place) -> Self {
         let screen = draw_without_a_screen();
         let page = Page::new(&app.core).expect("page");
+        crate::window::show_in_a_test(Some(&page));
         page.ui().show().expect("show");
         Shell::get(page.ui()).invoke_open_view(place);
         let opened = Self { page, screen };
@@ -210,6 +260,14 @@ impl Opened {
         for _ in 0..3 {
             self.screen.after(1);
         }
+    }
+
+    // Waits for what the worker was given, then lets its answers reach the page.
+    pub fn work_done(&self) {
+        self.settle();
+        assert!(self.page.worker().wait(Duration::from_secs(20)));
+        main_thread::run();
+        self.settle();
     }
 
     pub fn window(&self) -> &WindowInner {

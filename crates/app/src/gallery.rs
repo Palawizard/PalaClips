@@ -18,7 +18,7 @@ use crate::rows::Rows;
 use crate::tiles::thumbnail;
 use crate::ui::{Gallery, GalleryCard, GalleryDay, GalleryState, MainWindow, MenuRow};
 use crate::window;
-use crate::worker::{Outcome, Worker, noted};
+use crate::worker::{Outcome, Unanswered, Worker, noted};
 
 mod actions;
 mod cards;
@@ -149,7 +149,7 @@ impl GalleryPage {
         timer.start(TimerMode::SingleShot, pause, move || with(&page, action));
     }
 
-    fn ask<T: Send + 'static>(
+    fn ask<T: Unanswered + Send + 'static>(
         &self,
         work: impl FnOnce(&AppCore) -> T + Send + 'static,
         done: impl FnOnce(&Rc<Self>, T) + Send + 'static,

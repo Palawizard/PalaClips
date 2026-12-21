@@ -116,12 +116,6 @@ fn the_star_is_kept_in_the_library_for_every_chosen_clip() {
     opened.press("f");
     opened.work_done();
     assert_eq!(stars(), [true, true, false], "a mixed choice gets them all");
-    // The answer of the worker never comes back to the page in a test.
-    let starred: Vec<String> = shown[..2]
-        .iter()
-        .map(|path| path.to_string_lossy().into_owned())
-        .collect();
-    opened.gallery().state.borrow_mut().starred(&starred, true);
     opened.press("f");
     opened.work_done();
     assert_eq!(stars(), [false, false, false]);

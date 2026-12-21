@@ -29,8 +29,20 @@ thread_local! {
     static LAST_WORKER: RefCell<Option<Rc<Worker>>> = const { RefCell::new(None) };
 }
 
+#[cfg(not(test))]
 pub fn is_open() -> bool {
     OPEN.load(Ordering::Relaxed)
+}
+
+// Tests run side by side: each has its own window, known to the threads it started.
+#[cfg(test)]
+pub fn is_open() -> bool {
+    crate::testing::main_thread::is_known()
+}
+
+#[cfg(test)]
+pub fn show_in_a_test(page: Option<&Rc<Page>>) {
+    WINDOW.set(page.cloned());
 }
 
 fn current() -> Option<Rc<Page>> {
