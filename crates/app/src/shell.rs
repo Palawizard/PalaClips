@@ -16,6 +16,14 @@ impl Shell for NativeShell {
         if window::is_open() {
             let event = event.clone();
             app::on_main_thread(move || window::receive(event));
+        } else if let AppEvent::ExportFinished(finished) = event
+            && let Some(error) = finished.clone().failure()
+        {
+            app::on_main_thread(move || {
+                if let Some(core) = app::core() {
+                    core.tell_without_a_window(&error);
+                }
+            });
         }
     }
 

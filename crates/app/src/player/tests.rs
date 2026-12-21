@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use palaclips_app_core::AppEvent;
 use palaclips_app_core::export::{ExportFinished, ExportProgress};
+use palaclips_app_core::i18n;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::testing::{TestApp, listed_clip};
 use palaclips_app_core::view::cut::{AtCutEnd, CutEdge};
@@ -19,6 +20,8 @@ use crate::testing::{
     Opened as OnScreen, ask_focus, has_focus, inside, label, read_without_a_role,
 };
 use crate::ui::{CutSide, Gallery, Place, Shell};
+
+mod outcomes;
 
 const LENGTH: f64 = 60.0;
 
@@ -313,12 +316,12 @@ fn an_export_is_followed_even_when_it_ends_before_its_number_is_known() {
             .is_none()
     );
     assert!(shown.get_exporting());
-    page.change(|opened| opened.export.numbered(7));
+    page.change(|opened| assert!(opened.export.numbered(7).is_empty()));
     assert!(!shown.get_exporting());
     assert!(shown.get_exported().contains("x.mp4"));
 
     page.change(|opened| opened.export = Export::started());
-    page.change(|opened| opened.export.numbered(8));
+    page.change(|opened| assert!(opened.export.numbered(8).is_empty()));
     page.export_moved(&ExportProgress {
         id: 8,
         progress: 0.5,
@@ -328,7 +331,7 @@ fn an_export_is_followed_even_when_it_ends_before_its_number_is_known() {
     assert!(page.export_finished(refused).is_none());
     assert_ne!(shown.get_export_error(), "");
     page.change(|opened| opened.export = Export::started());
-    page.change(|opened| opened.export.numbered(9));
+    page.change(|opened| assert!(opened.export.numbered(9).is_empty()));
     page.export_finished(finished(9, None, Some("export_cancelled")));
     assert_eq!(shown.get_export_error(), "");
 }

@@ -69,6 +69,11 @@ impl AppCore {
         self.toast("toast.actionFailed", &i18n::render(self.language(), &text));
         self.publish(alert(Severity::Warning, text));
     }
+
+    // For what ends after the window is closed, with no page left to say it.
+    pub fn tell_without_a_window(&self, error: &Localized) {
+        self.toast("toast.actionFailed", &i18n::render(self.language(), error));
+    }
 }
 
 #[cfg(test)]

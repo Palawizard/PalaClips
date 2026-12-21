@@ -39,6 +39,12 @@ pub struct ExportFinished {
     pub error: Option<Localized>,
 }
 
+impl ExportFinished {
+    pub fn failure(self) -> Option<Localized> {
+        self.error.filter(|error| error.code != "export_cancelled")
+    }
+}
+
 impl AppCore {
     pub fn start_export(self: &Arc<Self>, input: ExportInput) -> Result<u32, Localized> {
         let source = self.known_clip(&input.path)?;

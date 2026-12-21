@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use std::sync::atomic::Ordering;
 
 use palaclips_app_core::export::{ExportFinished, ExportProgress};
 use palaclips_engine::events::Localized;
@@ -7,6 +8,7 @@ use slint::Global;
 use super::state::Export;
 use super::{NOTICE, PlayerPage};
 use crate::ui::Player as Shown;
+use crate::{app, window};
 
 impl PlayerPage {
     pub(super) fn connect_extract(self: &Rc<Self>) {
@@ -18,11 +20,7 @@ impl PlayerPage {
             page.change(|opened| opened.extract.mixed = sound == 1);
         }));
         shown.on_toggle_exported(self.picker(|page, index| {
-            let player = page.core.player();
-            page.change(|opened| {
-                let heard = opened.heard(player);
-                opened.extract.toggle(index, &heard);
-            });
+            page.change(|opened| opened.extract.toggle(index, &opened.mix));
         }));
         shown.on_follow_mix(self.handler(|page| {
             page.change(|opened| opened.extract.follow_mix());
@@ -63,24 +61,27 @@ impl PlayerPage {
     }
 
     fn export(self: &Rc<Self>) {
-        let player = self.core.player();
+        let language = self.core.language();
         let request = {
             let mut opened = self.opened.borrow_mut();
-            let Some(opened) = opened.as_mut() else {
-                return;
-            };
-            if opened.export.running || !opened.extract.is_ready() {
-                return;
-            }
-            opened.export = Export::started();
-            let (path, cut, heard) = (&opened.clip.path, opened.cut, opened.heard(player));
-            let language = self.core.language();
-            opened.extract.request(path, cut, &heard, language)
+            opened.as_mut().and_then(|opened| {
+                let request = opened.export(language)?;
+                Some((request, opened.export.cancelled.clone()))
+            })
+        };
+        let Some((request, cancelled)) = request else {
+            return;
         };
         self.draw();
         let core = self.core.clone();
         self.ask(
-            move |_| core.start_export(request),
+            move |_| {
+                let id = core.start_export(request)?;
+                if cancelled.load(Ordering::Relaxed) {
+                    core.cancel_export(id);
+                }
+                Ok(id)
+            },
             |page, opened, started| match started {
                 Err(error) => {
                     opened.export = Export {
@@ -89,10 +90,12 @@ impl PlayerPage {
                     }
                 }
                 Ok(id) => {
-                    if opened.export.cancelled {
+                    if opened.export.cancelled.load(Ordering::Relaxed) {
                         page.core.cancel_export(id);
                     }
-                    opened.export.numbered(id);
+                    for error in opened.export.numbered(id) {
+                        app::on_main_thread(move || window::with_page(|page| page.fail(error)));
+                    }
                 }
             },
         );
@@ -100,7 +103,7 @@ impl PlayerPage {
 
     fn cancel_export(self: &Rc<Self>) {
         self.change(|opened| {
-            opened.export.cancelled = true;
+            opened.export.cancelled.store(true, Ordering::Relaxed);
             if let Some(id) = opened.export.id {
                 self.core.cancel_export(id);
             }
@@ -124,9 +127,7 @@ impl PlayerPage {
         let export =
             export.filter(|export| export.running && export.id.is_none_or(|id| id == finished.id));
         let Some(export) = export else {
-            return finished
-                .error
-                .filter(|error| error.code != "export_cancelled");
+            return finished.failure();
         };
         if export.id.is_some() {
             export.finish(finished);

@@ -1,9 +1,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
+use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use palaclips_app_core::i18n;
 use palaclips_app_core::status::unix_millis;
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::menu::player_shortcuts;
@@ -15,7 +15,7 @@ use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
 
 use crate::rows::Rows;
 use crate::ui::{MainWindow, MenuRow, Player as Shown, PlayerTrack};
-use crate::worker::Worker;
+use crate::worker::{Worker, noted};
 use crate::{menus, window};
 
 mod extract;
@@ -29,11 +29,13 @@ mod surface;
 mod waves;
 
 use scene::Scene;
+use stage::end;
 pub use state::ClipToPlay;
 use state::{Opened, Wave};
 use surface::{Area, Surface};
 
 const NOTICE: Duration = Duration::from_secs(6);
+const LAST_WAIT: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 struct Models {
@@ -64,6 +66,7 @@ pub struct PlayerPage {
     wave_width: Cell<f32>,
     opened: RefCell<Option<Opened>>,
     closing: RefCell<Vec<(u64, Surface)>>,
+    ends: Cell<u64>,
     area: Cell<Area>,
     covers: Cell<[Area; 2]>,
     models: Models,
@@ -81,6 +84,7 @@ impl PlayerPage {
             wave_width: Cell::default(),
             opened: RefCell::default(),
             closing: RefCell::default(),
+            ends: Cell::default(),
             area: Cell::default(),
             covers: Cell::default(),
             models: Models::default(),
@@ -95,7 +99,8 @@ impl PlayerPage {
     }
 
     pub fn open(&self, found: ClipToPlay) {
-        self.close();
+        let area = self.area.get();
+        let replaces = self.close().is_some();
         let opened = Opened::new(found, &self.core.config().audio, self.core.language());
         let shown = Shown::get(&self.ui);
         shown.set_extract_name(opened.extract.name.as_str().into());
@@ -105,18 +110,28 @@ impl PlayerPage {
         self.opened.replace(Some(opened));
         self.refresh();
         shown.set_open(true);
+        if replaces {
+            // The page stays the same and does not say again where the video goes.
+            self.area.set(area);
+            self.place();
+        }
         self.read_waves();
     }
 
-    // Gives back the clip that was open.
     pub fn close(&self) -> Option<Clip> {
         self.save_mix();
+        self.discard()
+    }
+
+    // For a clip that is gone: there is nothing left to save its mix on.
+    pub fn discard(&self) -> Option<Clip> {
+        self.timers.mix.stop();
         let mut opened = self.opened.take()?;
         self.waves.take();
         self.area.take();
         self.timers.time.stop();
         Shown::get(&self.ui).set_open(false);
-        self.let_go(opened.id, opened.media.stop(), opened.surface.take());
+        self.let_go(opened.media.stop(), opened.surface.take());
         Some(opened.clip)
     }
 
@@ -127,9 +142,30 @@ impl PlayerPage {
         };
         self.timers.time.stop();
         if opened.mix_unsaved {
-            mix_saved(&self.core.set_clip_mix(&opened.clip.path, opened.mix));
+            let path = &opened.clip.path;
+            if let Err(error) = noted(self.core.set_clip_mix(path, opened.mix), path) {
+                self.core.tell_without_a_window(&error);
+            }
         }
-        drop(opened.media.stop());
+        // A file on a network drive that no longer answers must not hold the whole app.
+        let (sender, ended) = channel();
+        let ending = end(opened.media.stop(), move || {
+            sender.send(()).ok();
+        });
+        if ending.is_ok() && ended.recv_timeout(LAST_WAIT).is_err() {
+            tracing::warn!(
+                path = opened.clip.path,
+                "lecteur encore ouvert après sa fenêtre"
+            );
+        }
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.opened.borrow().is_some()
+    }
+
+    pub fn tell(&self, error: Localized) {
+        self.change(|opened| opened.error = Some(error));
     }
 
     pub fn path(&self) -> Option<String> {
@@ -220,17 +256,38 @@ impl PlayerPage {
 
     fn ask<T: Send + 'static>(
         &self,
-        work: impl FnOnce(&AppCore) -> T + Send + 'static,
-        done: impl FnOnce(&Rc<Self>, &mut Opened, T) + Send + 'static,
+        work: impl FnOnce(&AppCore) -> Result<T, Localized> + Send + 'static,
+        done: impl FnOnce(&Rc<Self>, &mut Opened, Result<T, Localized>) + Send + 'static,
     ) {
-        let id = self.opened.borrow().as_ref().map(|opened| opened.id);
-        if let Some(id) = id {
-            self.worker.run(work, move |answer| {
-                on_player(id, |page| {
-                    page.change(|opened| done(page, opened, answer));
-                });
-            });
+        let opened = self.opened.borrow();
+        let Some((id, path)) = opened
+            .as_ref()
+            .map(|opened| (opened.id, opened.clip.path.clone()))
+        else {
+            return;
+        };
+        self.worker.run(
+            move |core| noted(work(core), &path),
+            move |answer| window::with_page(|page| page.player().answered(id, answer, done)),
+        );
+    }
+
+    fn answered<T>(
+        self: &Rc<Self>,
+        id: u64,
+        answer: Result<T, Localized>,
+        done: impl FnOnce(&Rc<Self>, &mut Opened, Result<T, Localized>),
+    ) {
+        if self.shows_player(id) {
+            self.change(|opened| done(self, opened, answer));
+        } else if let Err(error) = answer {
+            window::with_page(|page| page.fail(error));
         }
+    }
+
+    fn shows_player(&self, id: u64) -> bool {
+        let opened = self.opened.borrow();
+        opened.as_ref().is_some_and(|opened| opened.id == id)
     }
 
     fn keep(&self, change: impl FnOnce(&mut settings::Player) + Send + 'static) {
@@ -242,16 +299,24 @@ impl PlayerPage {
 
     fn save_mix(&self) {
         self.timers.mix.stop();
-        let mut opened = self.opened.borrow_mut();
-        let Some(opened) = opened.as_mut().filter(|opened| opened.mix_unsaved) else {
-            return;
+        let unsaved = {
+            let mut opened = self.opened.borrow_mut();
+            let opened = opened.as_mut().filter(|opened| opened.mix_unsaved);
+            opened.map(|opened| {
+                opened.mix_unsaved = false;
+                (opened.clip.path.clone(), opened.mix.clone())
+            })
         };
-        opened.mix_unsaved = false;
-        let (path, mix) = (opened.clip.path.clone(), opened.mix.clone());
-        self.worker.run(
-            move |core| core.set_clip_mix(&path, mix),
-            |saved| mix_saved(&saved),
-        );
+        if let Some((path, mix)) = unsaved {
+            self.ask(
+                move |core| core.set_clip_mix(&path, mix),
+                |_, opened, saved| {
+                    if let Err(error) = saved {
+                        opened.error = Some(error);
+                    }
+                },
+            );
+        }
     }
 
     fn wave_pixels(&self) -> f32 {
@@ -288,7 +353,7 @@ impl PlayerPage {
         match Worker::start(&self.core) {
             Ok(worker) => {
                 worker.run(
-                    move |core| core.prepare_player(&path),
+                    move |core| noted(core.prepare_player(&path), &path),
                     move |files| on_player(id, |page| page.waves_ready(files)),
                 );
                 self.waves.replace(Some(worker));
@@ -323,7 +388,7 @@ impl PlayerPage {
         }
         let asked = files.clone();
         waves.run(
-            move |core| core.track_peaks(&asked[index].path),
+            move |core| noted(core.track_peaks(&asked[index].path), &asked[index].path),
             move |peaks| {
                 on_player(id, |page| {
                     page.wave_read(index, peaks);
@@ -419,13 +484,6 @@ impl PlayerPage {
     }
 }
 
-fn mix_saved(saved: &Result<(), Localized>) {
-    if let Err(error) = saved {
-        let error = i18n::render(i18n::Language::Fr, error);
-        tracing::warn!(error, "mixage du clip non enregistré");
-    }
-}
-
 fn with(page: &Weak<PlayerPage>, action: impl FnOnce(&Rc<PlayerPage>)) {
     if let Some(page) = page.upgrade() {
         action(&page);
@@ -438,8 +496,7 @@ fn on_page(action: impl FnOnce(&Rc<PlayerPage>)) {
 
 fn on_player(id: u64, action: impl FnOnce(&Rc<PlayerPage>)) {
     on_page(|page| {
-        let opened = page.opened.borrow().as_ref().map(|opened| opened.id);
-        if opened == Some(id) {
+        if page.shows_player(id) {
             action(page);
         }
     });

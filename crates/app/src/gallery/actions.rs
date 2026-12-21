@@ -11,6 +11,7 @@ use slint::Global;
 use super::GalleryPage;
 use super::state::{Notice, Renaming};
 use crate::ui::Gallery;
+use crate::worker::noted;
 
 const NOTICE: Duration = Duration::from_secs(6);
 
@@ -32,7 +33,7 @@ impl GalleryPage {
             CardAction::Favorite => self.set_favorites(paths, !all_favorites(targets)),
             CardAction::Copy => self.copy(paths),
             CardAction::Reveal => self.ask(
-                move |core| core.reveal_clip(&first),
+                move |core| noted(core.reveal_clip(&first), &first),
                 |page, done| page.finish(done.err()),
             ),
             CardAction::Rename => {
@@ -76,7 +77,7 @@ impl GalleryPage {
     fn copy(&self, paths: Vec<String>) {
         let count = paths.len();
         self.ask(
-            move |core| core.copy_clips(&paths),
+            move |core| noted(core.copy_clips(&paths), &paths.join(", ")),
             move |page, copied| match copied {
                 Ok(()) => page.notify(Notice::Copied(count)),
                 Err(error) => page.fail(error),
@@ -184,22 +185,34 @@ impl GalleryPage {
         drop(state);
         let asked = path.clone();
         self.ask(
-            move |core| core.rename_clip(&asked, &name),
+            move |core| noted(core.rename_clip(&asked, &name), &asked),
             move |page, renamed| page.name_changed(&path, renamed),
         );
     }
 
     pub(super) fn name_changed(&self, path: &str, renamed: Result<String, Localized>) {
-        match renamed {
-            Ok(new) => {
-                self.state.borrow_mut().renamed(path, new);
-                self.stop_renaming();
-            }
-            Err(error) => {
-                if let Some(renaming) = &mut self.state.borrow_mut().renaming {
-                    (renaming.sent, renaming.error) = (false, Some(error));
+        let mut state = self.state.borrow_mut();
+        // Another name may be being typed since.
+        let named = state.renaming.as_mut().filter(|now| now.path == path);
+        match (renamed, named) {
+            (Ok(new), named) => {
+                let typed = named.is_some();
+                state.renamed(path, new);
+                drop(state);
+                if typed {
+                    self.stop_renaming();
+                } else {
+                    self.draw();
                 }
+            }
+            (Err(error), Some(renaming)) => {
+                (renaming.sent, renaming.error) = (false, Some(error));
+                drop(state);
                 self.draw();
+            }
+            (Err(error), None) => {
+                drop(state);
+                self.fail(error);
             }
         }
     }
@@ -218,7 +231,7 @@ impl GalleryPage {
 }
 
 // One clip that fails does not stop the others.
-fn for_each(
+pub(super) fn for_each(
     core: &AppCore,
     paths: Vec<String>,
     act: impl Fn(&AppCore, &str) -> Result<(), Localized>,

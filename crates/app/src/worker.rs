@@ -3,10 +3,18 @@ use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 
 use palaclips_app_core::AppCore;
+use palaclips_engine::events::Localized;
 
 use crate::app;
 
 type Job = Box<dyn FnOnce(&AppCore) + Send>;
+
+// The page shows the failure for a moment only: the log keeps what it was about.
+pub fn noted<T>(answer: Result<T, Localized>, about: &str) -> Result<T, Localized> {
+    answer.inspect_err(|error| {
+        tracing::warn!(code = error.code, params = ?error.params, about, "demande refusée");
+    })
+}
 
 // A single thread, so that the answers arrive in the order of the questions.
 pub struct Worker(Sender<Job>);

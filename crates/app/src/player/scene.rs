@@ -150,7 +150,7 @@ impl Scene<'_> {
         let opened = self.opened;
         let heard = opened.heard(self.player);
         let audible = audible_tracks(&heard.tracks);
-        let kept = opened.extract.tracks(&heard);
+        let kept = opened.extract.tracks(&opened.mix);
         let order = app_order(self.audio);
         let tracks = heard.tracks.iter().zip(audible).enumerate();
         tracks
@@ -218,7 +218,6 @@ impl Scene<'_> {
     pub fn show_extract(&self, shown: &Player<'_>) {
         let (opened, language) = (self.opened, self.language());
         let (extract, export, cut) = (&opened.extract, &opened.export, opened.cut);
-        let heard = opened.heard(self.player);
         let time = |seconds| {
             if extract.precise {
                 precise_time(seconds, opened.clip.fps)
@@ -229,10 +228,10 @@ impl Scene<'_> {
         let range = format!("{} → {}", time(cut.start), time(cut.end));
         let length = [("value", time(cut.length()).into())];
         let options = [
-            ("count", extract.tracks(&heard).len().into()),
+            ("count", extract.tracks(&opened.mix).len().into()),
             ("total", opened.kinds.len().into()),
         ];
-        let warning = extract.warning(&opened.kinds, &heard);
+        let warning = extract.warning(&opened.kinds, &opened.mix);
         let done = export.path.as_deref().map(|path| {
             let name = std::path::Path::new(path).file_name().unwrap_or_default();
             let name = name.to_string_lossy().into_owned();

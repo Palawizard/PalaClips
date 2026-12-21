@@ -15,7 +15,7 @@ use crate::gallery::{GalleryPage, Notice};
 use crate::player::{ClipToPlay, PlayerPage};
 use crate::status::StatusPage;
 use crate::ui::{Gallery, LeaveRequest, MainWindow, Place, Player, RailRow, Shell, Status, Texts};
-use crate::worker::Worker;
+use crate::worker::{Worker, noted};
 use crate::{menus, window};
 
 #[derive(Debug)]
@@ -36,6 +36,8 @@ pub struct Page {
     player: Rc<PlayerPage>,
     // Where the player goes back to.
     exit: Cell<View>,
+    // The last clip asked for: an answer to an older question is not played.
+    asked: Cell<u64>,
 }
 
 impl Page {
@@ -52,6 +54,7 @@ impl Page {
             gallery: GalleryPage::new(&ui, core, &worker),
             player: PlayerPage::new(&ui, core, &worker),
             exit: Cell::new(View::Gallery),
+            asked: Cell::default(),
             worker,
             navigation: RefCell::default(),
             guard: RefCell::default(),
@@ -143,6 +146,7 @@ impl Page {
             }
             LeaveAction::Play(found) => self.play(*found),
             LeaveAction::Open(destination) => {
+                self.next_asked();
                 self.player.close();
                 self.navigation.borrow_mut().open(&destination);
                 let view = self.navigation.borrow().view();
@@ -200,15 +204,18 @@ impl Page {
     }
 
     fn clip_gone(&self) {
-        if let Some(clip) = self.player.close() {
+        if let Some(clip) = self.player.discard() {
             self.gallery.show();
             self.gallery.notify(Notice::Gone(Box::new(clip)));
         }
     }
 
-    fn fail(&self, error: Localized) {
-        if self.navigation.borrow().view() == View::Gallery {
-            self.gallery.fail(error);
+    // Said on the page in front, whichever page asked for what failed.
+    pub fn fail(&self, error: Localized) {
+        if self.player.is_open() {
+            self.player.tell(error);
+        } else if self.navigation.borrow().view() == View::Gallery {
+            self.gallery.tell(error);
         } else {
             self.status.notify(Some(error));
         }
@@ -242,10 +249,22 @@ impl Page {
     fn open_clip(self: &Rc<Self>, path: String) {
         self.status.notify(None);
         let plays = self.core.player().play_on_click;
+        let asked = self.next_asked();
         self.worker.run(
-            move |core| ClipToPlay::read(core, &path, plays),
-            |found| window::with_page(|page| page.clip_found(found)),
+            move |core| noted(ClipToPlay::read(core, &path, plays), &path),
+            move |found| window::with_page(|page| page.clip_answered(asked, found)),
         );
+    }
+
+    pub(crate) fn next_asked(&self) -> u64 {
+        self.asked.set(self.asked.get() + 1);
+        self.asked.get()
+    }
+
+    pub(crate) fn clip_answered(&self, asked: u64, found: Result<ClipToPlay, Localized>) {
+        if asked == self.asked.get() {
+            self.clip_found(found);
+        }
     }
 
     pub(crate) fn clip_found(&self, found: Result<ClipToPlay, Localized>) {

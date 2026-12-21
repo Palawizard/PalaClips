@@ -1,9 +1,10 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::clips::{ClipMix, TrackMix};
-use palaclips_app_core::export::ExportFinished;
+use palaclips_app_core::export::{ExportFinished, ExportInput};
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::settings;
 use palaclips_app_core::view::cut::{AtCutEnd, Cut, CutEdge, Jump, frame_secs};
@@ -59,7 +60,8 @@ pub enum Wave {
 #[derive(Default)]
 pub struct Export {
     pub running: bool,
-    pub cancelled: bool,
+    // Read by the thread that starts the export too: the clip may be closed before its number is known.
+    pub cancelled: Arc<AtomicBool>,
     pub id: Option<u32>,
     // An export may end before the page has learnt its number.
     pub ended: Vec<ExportFinished>,
@@ -77,21 +79,22 @@ impl Export {
         }
     }
 
-    pub fn numbered(&mut self, id: u32) {
+    // Gives back the errors of the exports of other clips that ended in the meantime.
+    pub fn numbered(&mut self, id: u32) -> Vec<Localized> {
         self.id = Some(id);
-        let mut ended = std::mem::take(&mut self.ended).into_iter();
-        if let Some(finished) = ended.find(|finished| finished.id == id) {
+        let ended = std::mem::take(&mut self.ended);
+        let (own, others): (Vec<_>, Vec<_>) = ended.into_iter().partition(|ended| ended.id == id);
+        if let Some(finished) = own.into_iter().next() {
             self.finish(finished);
         }
+        let others = others.into_iter();
+        others.filter_map(ExportFinished::failure).collect()
     }
 
     pub fn finish(&mut self, finished: ExportFinished) {
-        let error = finished
-            .error
-            .filter(|error| error.code != "export_cancelled");
         *self = Self {
-            path: finished.path,
-            error,
+            path: finished.path.clone(),
+            error: finished.failure(),
             ..Self::default()
         };
     }
@@ -162,6 +165,23 @@ impl Opened {
             tracks: heard_mix(&self.kinds, &self.mix, player.mute_full_mix),
             full_mix_chosen: self.mix.full_mix_chosen,
         }
+    }
+
+    // The files keep a full mix that only the setting muted, so this reads the mix someone chose.
+    pub fn export(&mut self, language: Language) -> Option<ExportInput> {
+        if self.export.running || !self.extract.is_ready() {
+            return None;
+        }
+        self.export = Export::started();
+        let (path, cut) = (&self.clip.path, self.cut);
+        Some(self.extract.request(path, cut, &self.mix, language))
+    }
+
+    // The next player says again what goes wrong, not what has come back.
+    pub fn forget_failure(&mut self) {
+        self.failure = None;
+        self.troubles = Troubles::default();
+        self.late.clear();
     }
 
     pub fn change_track(

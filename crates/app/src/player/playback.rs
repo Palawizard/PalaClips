@@ -43,7 +43,7 @@ impl PlayerPage {
         let page = Rc::downgrade(self);
         shown.on_key(move |event| page.upgrade().is_some_and(|page| page.key(&event)));
         shown.on_retry(self.handler(|page| {
-            page.change(|opened| opened.failure = None);
+            page.change(Opened::forget_failure);
             page.place();
         }));
         shown.on_pick_cut_end(self.picker(|page, index| {
@@ -187,7 +187,7 @@ impl PlayerPage {
                 tracing::warn!(%error, path = opened.clip.path, "lecture arrêtée");
                 opened.failure = Some(error.localized());
                 let player = opened.media.stop();
-                self.let_go(opened.id, player, opened.surface.take());
+                self.let_go(player, opened.surface.take());
                 opened.scrub.loaded(&mut opened.media);
             }
         });

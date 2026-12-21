@@ -70,15 +70,14 @@ impl Pixels {
     }
 }
 
-pub fn window_of(window: &slint::Window) -> Option<HWND> {
-    let handle = window.with_winit_window(|window| {
-        let handle = window.window_handle().ok()?;
+pub fn window_of(window: &slint::Window) -> Option<std::result::Result<HWND, String>> {
+    window.with_winit_window(|window| {
+        let handle = window.window_handle().map_err(|error| error.to_string())?;
         match handle.as_raw() {
-            RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
-            _ => None,
+            RawWindowHandle::Win32(handle) => Ok(HWND(handle.hwnd.get() as *mut _)),
+            other => Err(format!("{other:?}")),
         }
-    });
-    Some(HWND(handle?? as *mut _))
+    })
 }
 
 // The clicks go through to the page, which stays the only one to handle them.
@@ -140,7 +139,7 @@ impl Surface {
 
     // True when the picture has to be drawn again at its new size.
     pub fn place(&mut self, place: Pixels) -> Result<bool> {
-        let before = std::mem::replace(&mut self.place, place);
+        let before = self.place;
         if before == place {
             return Ok(false);
         }
@@ -156,6 +155,7 @@ impl Surface {
                 SWP_NOACTIVATE | SWP_NOZORDER,
             )
         }?;
+        self.place = place;
         Ok((before.width(), before.height()) != (place.width(), place.height()))
     }
 

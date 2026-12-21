@@ -90,11 +90,12 @@ impl PlayerPage {
 
     fn start(&self, opened: &mut Opened, place: Pixels) {
         let Some(parent) = window_of(self.ui.window()) else {
-            tracing::warn!("la fenêtre de l'app ne peut pas recevoir la vidéo");
+            tracing::warn!("la fenêtre de l'app n'est pas encore là pour la vidéo");
             return;
         };
-        let started = Surface::new(parent, place)
-            .map_err(|error| EngineError::PlaybackScreenLost(error.to_string()))
+        let started = parent
+            .and_then(|parent| Surface::new(parent, place).map_err(|error| error.to_string()))
+            .map_err(EngineError::PlaybackScreenLost)
             .and_then(|surface| {
                 let id = opened.id;
                 let gains = player_gains(&opened.heard(self.core.player()).tracks);
@@ -133,24 +134,18 @@ impl PlayerPage {
     }
 
     // The player waits for its threads: that is not the time of the window, but destroying the surface is.
-    pub(super) fn let_go(
-        &self,
-        id: u64,
-        player: Option<Box<dyn Playback>>,
-        surface: Option<Surface>,
-    ) {
+    pub(super) fn let_go(&self, player: Option<Box<dyn Playback>>, surface: Option<Surface>) {
+        // A clip opened again after a failure has a second player: each one ends on its own.
+        let id = self.ends.get() + 1;
+        self.ends.set(id);
         if let Some(surface) = surface {
             surface.hide();
             self.closing.borrow_mut().push((id, surface));
         }
-        let closed = std::thread::Builder::new()
-            .name("palaclips-player-end".into())
-            .spawn(move || {
-                drop(player);
-                app::on_main_thread(move || on_page(|page| page.closed(id)));
-            });
-        if let Err(error) = closed {
-            tracing::warn!(%error, "lecteur fermé dans le fil de la fenêtre");
+        let ending = end(player, move || {
+            app::on_main_thread(move || on_page(|page| page.closed(id)));
+        });
+        if ending.is_err() {
             self.closed(id);
         }
     }
@@ -160,4 +155,19 @@ impl PlayerPage {
             .borrow_mut()
             .retain(|(closing, _)| *closing != id);
     }
+}
+
+pub(super) fn end(
+    player: Option<Box<dyn Playback>>,
+    then: impl FnOnce() + Send + 'static,
+) -> std::io::Result<()> {
+    let ending = std::thread::Builder::new()
+        .name("palaclips-player-end".into())
+        .spawn(move || {
+            drop(player);
+            then();
+        });
+    ending.map(drop).inspect_err(|error| {
+        tracing::warn!(%error, "lecteur fermé dans le fil de la fenêtre");
+    })
 }

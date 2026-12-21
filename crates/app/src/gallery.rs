@@ -20,7 +20,7 @@ use crate::rows::Rows;
 use crate::tiles::thumbnail;
 use crate::ui::{Gallery, GalleryCard, GalleryDay, GalleryState, MainWindow, MenuRow};
 use crate::window;
-use crate::worker::Worker;
+use crate::worker::{Worker, noted};
 
 mod actions;
 mod cards;
@@ -108,8 +108,8 @@ impl GalleryPage {
     pub fn close(&self) {
         let waiting = self.state.borrow_mut().trash.flush();
         for path in waiting {
-            if let Err(error) = self.core.trash_clip(&path) {
-                tracing::warn!(code = error.code, path, "clip non mis à la Corbeille");
+            if let Err(error) = noted(self.core.trash_clip(&path), &path) {
+                self.core.tell_without_a_window(&error);
             }
         }
     }
@@ -174,7 +174,7 @@ impl GalleryPage {
         let query = state.filters.query(&self.calendar());
         drop(state);
         self.ask(
-            move |core| read_listing(core, &query),
+            move |core| noted(read_listing(core, &query), "galerie"),
             move |page, answer| page.loaded(request, answer),
         );
     }
@@ -195,7 +195,16 @@ impl GalleryPage {
         self.give_focus(focus);
     }
 
-    pub fn fail(&self, error: Localized) {
+    // The player or another page may have taken the place of the gallery since.
+    fn fail(&self, error: Localized) {
+        if self.shown.get() {
+            self.tell(error);
+        } else {
+            window::with_page(|page| page.fail(error));
+        }
+    }
+
+    pub fn tell(&self, error: Localized) {
         self.state.borrow_mut().error = Some(error);
         self.draw();
     }

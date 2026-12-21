@@ -309,6 +309,10 @@ impl TestApp {
         self.dir.join("clips")
     }
 
+    pub fn open_library(&self) {
+        self.core.open_library().expect("library");
+    }
+
     pub fn video_clip(&self, name: &str) -> PathBuf {
         let path = self.clips_dir().join("Jeu").join(format!("{name}.mp4"));
         std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
