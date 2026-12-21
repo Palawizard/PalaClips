@@ -181,7 +181,7 @@ fn an_export_that_does_not_start_still_tells_how_the_one_of_another_clip_ended()
         page.export_finished(finished(3, None, Some("disk_full")))
             .is_empty()
     );
-    let refused = Err(Localized::new("invalid_file_name"));
+    let refused = Err(Localized::new("file_missing"));
     page.answered(id, refused, |page, opened, started| {
         page.export_started(opened, started);
     });
@@ -190,9 +190,9 @@ fn an_export_that_does_not_start_still_tells_how_the_one_of_another_clip_ended()
         let opened = opened.as_ref().expect("clip");
         [&opened.export.error, &opened.error].map(|error| error.as_ref().map(|error| error.code))
     };
-    assert_eq!(told(), [Some("invalid_file_name"), None::<&str>]);
+    assert_eq!(told(), [Some("file_missing"), None::<&str>]);
     crate::testing::main_thread::run();
-    assert_eq!(told(), [Some("invalid_file_name"), Some("disk_full")]);
+    assert_eq!(told(), [Some("file_missing"), Some("disk_full")]);
 }
 
 #[test]
