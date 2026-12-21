@@ -20,6 +20,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   auquel Windows refuse l'accès n'est plus annoncé comme supprimé.
 - Quota : une alerte prévient quand Windows refuse de supprimer des clips, par exemple ouverts dans
   une autre app.
+- Export d'un extrait : le son enregistré juste avant la première image est gardé, au lieu de laisser
+  un court silence au début.
 - Compression : quand un fichier d'un lot est refusé, le message donne son nom.
 - Un journal des enregistrements illisible est signalé au démarrage au lieu de passer pour vide, et un
   enregistrement interrompu impossible à récupérer est nommé, avec la cause (s'il y en a plusieurs,
