@@ -26,7 +26,7 @@ impl Shell for NativeShell {
             (None, AppEvent::ExportFinished(finished)) => {
                 if let Some(core) = app::core() {
                     for error in finished.trouble() {
-                        core.tell_without_a_window(&error);
+                        core.tell_without_a_window(&[], &error);
                     }
                 }
             }

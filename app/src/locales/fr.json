@@ -612,6 +612,8 @@
     "hotkeys_taken": "{keys} déjà pris par une autre application : tes raccourcis précédents sont gardés.",
     "hotkeys_invalid": "Raccourcis enregistrés non valables, ceux par défaut les remplacent. {reason} Choisis les tiens dans Réglages → Raccourcis.",
     "action_failed": "« {action} » n'a pas marché : {reason}.",
+    "clip_failed": "{clip} : {reason}",
+    "clips_failed": "{clip} et {others} de plus : {reason}",
     "hotkey_unavailable": "{keys} est déjà pris par une autre application, souvent l'overlay NVIDIA (Alt+F10 et Alt+Shift+F10 y servent au replay). Désactive ce raccourci dans l'overlay (Alt+Z → Paramètres → Raccourcis clavier) ou choisis-en un autre dans Réglages → Raccourcis.",
     "action_save_replay": "Sauvegarder le replay",
     "action_toggle_replay": "Armer ou désarmer le replay",

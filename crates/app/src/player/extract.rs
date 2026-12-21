@@ -147,7 +147,7 @@ fn tell_later(errors: impl IntoIterator<Item = Localized>) {
             Some(page) => page.fail(error),
             None => {
                 if let Some(core) = app::core() {
-                    core.tell_without_a_window(&error);
+                    core.tell_without_a_window(&[], &error);
                 }
             }
         });

@@ -32,6 +32,7 @@ impl GalleryPage {
             CardAction::Favorite => self.set_favorites(paths, !all_favorites(targets)),
             CardAction::Copy => self.copy(paths),
             CardAction::Reveal => self.change(
+                vec![first.clone()],
                 move |core| noted(core.reveal_clip(&first), &first),
                 |page, done| page.finish(done.err()),
             ),
@@ -62,6 +63,7 @@ impl GalleryPage {
 
     fn set_favorites(&self, paths: Vec<String>, favorite: bool) {
         self.change(
+            paths.clone(),
             move |core| {
                 let mark = |core: &AppCore, path: &str| core.set_clip_favorite(path, favorite);
                 for_each(core, paths, mark)
@@ -76,6 +78,7 @@ impl GalleryPage {
     fn copy(&self, paths: Vec<String>) {
         let count = paths.len();
         self.change(
+            paths.clone(),
             move |core| noted(core.copy_clips(&paths), &paths.join(", ")),
             move |page, copied| match copied {
                 Ok(()) => page.notify(Notice::Copied(count)),
@@ -141,6 +144,7 @@ impl GalleryPage {
         self.state.borrow_mut().throwing(&paths);
         let asked = paths.clone();
         self.change(
+            paths.clone(),
             move |core| for_each(core, asked, AppCore::trash_clip),
             move |page, (_, error)| page.thrown(&paths, error),
         );
@@ -184,6 +188,7 @@ impl GalleryPage {
         drop(state);
         let asked = path.clone();
         self.change(
+            vec![path.clone()],
             move |core| noted(core.rename_clip(&asked, &name), &asked),
             move |page, renamed| page.name_changed(&path, renamed),
         );

@@ -142,7 +142,8 @@ impl PlayerPage {
         if opened.mix_unsaved {
             let path = &opened.clip.path;
             if let Err(error) = noted(self.core.set_clip_mix(path, opened.mix), path) {
-                self.core.tell_without_a_window(&error);
+                self.core
+                    .tell_without_a_window(std::slice::from_ref(path), &error);
             }
         }
         // A file on a network drive that no longer answers must not hold the whole app.
@@ -261,6 +262,7 @@ impl PlayerPage {
             return;
         };
         self.worker.act(
+            vec![path.clone()],
             move |core| noted(work(core), &path),
             move |page, answer| page.player().answered(id, answer, done),
         );

@@ -84,9 +84,9 @@ fn answer_of<T>(
     })
 }
 
-fn tell_lost(core: &AppCore, answer: &impl Outcome) {
+fn tell_lost(core: &AppCore, clips: &[String], answer: &impl Outcome) {
     if let Some(error) = answer.failure() {
-        core.tell_without_a_window(error);
+        core.tell_without_a_window(clips, error);
     }
 }
 
@@ -127,19 +127,20 @@ impl Worker {
     // What changes a clip may end once the window is closed, with no page left to tell a failure.
     pub fn act<T: Outcome + Send + 'static>(
         &self,
+        clips: Vec<String>,
         work: impl FnOnce(&AppCore) -> T + Send + 'static,
         done: impl FnOnce(&Rc<Page>, T) + Send + 'static,
     ) {
         self.send(Box::new(move |core| {
             let answer = answer_of(core, work, T::failed);
             if !window::is_open() {
-                return tell_lost(core, &answer);
+                return tell_lost(core, &clips, &answer);
             }
             app::on_main_thread(move || match window::page() {
                 Some(page) => done(&page, answer),
                 None => {
                     if let Some(core) = app::core() {
-                        tell_lost(&core, &answer);
+                        tell_lost(&core, &clips, &answer);
                     }
                 }
             });
@@ -175,20 +176,25 @@ mod tests {
         let app = TestApp::new("worker-lost");
         let worker = Worker::start(&app.core).expect("worker");
         let refused = || Err::<(), _>(Localized::new("clip_unknown"));
-        worker.act(move |_| refused(), |_, _| panic!("no page is open"));
         worker.act(
+            vec!["C:/clips/a.mp4".into()],
+            move |_| refused(),
+            |_, _| panic!("no page is open"),
+        );
+        worker.act(
+            Vec::new(),
             |_| Ok::<(), Localized>(()),
             |_, _| panic!("no page is open"),
         );
         let done = (vec!["a.mp4"], Some(Localized::new("disk_full")));
-        worker.act(move |_| done, |_, _| panic!("no page is open"));
+        worker.act(Vec::new(), move |_| done, |_, _| panic!("no page is open"));
         assert!(worker.wait(Duration::from_secs(20)));
         let codes = || {
             let alerts = app.core.status().expect("status").alerts;
             let codes = alerts.iter().map(|alert| alert.text.code);
             codes.collect::<Vec<_>>()
         };
-        assert_eq!(codes(), ["clip_unknown", "disk_full"]);
+        assert_eq!(codes(), ["clip_failed", "disk_full"]);
         assert_eq!(app.shell.toasts().len(), 2);
     }
 
@@ -222,6 +228,7 @@ mod tests {
             move |answer| assert_eq!(answer, (Vec::new(), None)),
         );
         worker.act(
+            Vec::new(),
             |_| -> (Vec<u8>, Option<Localized>) { panic!("expected by the test") },
             move |_, _| panic!("no page is open"),
         );

@@ -108,7 +108,7 @@ impl GalleryPage {
         let waiting = self.state.borrow_mut().trash.flush();
         for path in waiting {
             if let Err(error) = noted(self.core.trash_clip(&path), &path) {
-                self.core.tell_without_a_window(&error);
+                self.core.tell_without_a_window(&[path], &error);
             }
         }
     }
@@ -161,11 +161,12 @@ impl GalleryPage {
 
     fn change<T: Outcome + Send + 'static>(
         &self,
+        clips: Vec<String>,
         work: impl FnOnce(&AppCore) -> T + Send + 'static,
         done: impl FnOnce(&Rc<Self>, T) + Send + 'static,
     ) {
         self.worker
-            .act(work, |page, answer| done(page.gallery(), answer));
+            .act(clips, work, |page, answer| done(page.gallery(), answer));
     }
 
     fn load(&self) {
