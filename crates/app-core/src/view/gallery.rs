@@ -241,13 +241,26 @@ pub enum Step {
     Down,
 }
 
+fn days_have_a_title(sort: ClipSort) -> bool {
+    matches!(sort, ClipSort::Newest | ClipSort::Oldest)
+}
+
+// Without the title of its day above it, a card has to say the day itself.
+pub fn card_time(calendar: &Calendar, sort: ClipSort, ms: u64) -> String {
+    if days_have_a_title(sort) {
+        time_of_day(calendar.language, &calendar.zone, ms)
+    } else {
+        calendar.day_and_time(ms)
+    }
+}
+
 pub fn grid_rows(
     clips: &[Clip],
     columns: usize,
     sort: ClipSort,
     calendar: &Calendar,
 ) -> Vec<GridRow> {
-    let by_day = matches!(sort, ClipSort::Newest | ClipSort::Oldest);
+    let by_day = days_have_a_title(sort);
     let mut rows = Vec::new();
     let mut first = 0;
     for group in clips.chunk_by(|a, b| !by_day || calendar.same_day(a.modified_ms, b.modified_ms)) {

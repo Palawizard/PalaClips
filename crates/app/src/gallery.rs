@@ -268,6 +268,7 @@ impl GalleryPage {
         let scene = Scene {
             calendar,
             audio: &config.audio,
+            sort: state.filters.sort,
         };
         let placed = state.placed();
         let clips = state.clips.as_deref().unwrap_or_default();

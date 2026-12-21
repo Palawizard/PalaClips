@@ -1,15 +1,15 @@
 use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::view::filters::{KINDS, PERIODS, SORTS, kind_key, period_key, sort_key};
-use palaclips_app_core::view::format::{bytes, clock, time_of_day};
+use palaclips_app_core::view::format::{bytes, clock};
 use palaclips_app_core::view::gallery::{
-    Calendar, card_description, clip_title, game_beside_the_title,
+    Calendar, card_description, card_time, clip_title, game_beside_the_title,
 };
 use palaclips_app_core::view::grid::{PlacedCard, PlacedDay};
 use palaclips_app_core::view::menu::{
     CardAction, CardMenuRow, favorite_key, gallery_shortcuts, standing_key,
 };
 use palaclips_engine::config::AudioSettings;
-use palaclips_engine::library::{Clip, ClipKind};
+use palaclips_engine::library::{Clip, ClipKind, ClipSort};
 use slint::{Image, Model};
 
 use crate::menus::{choices, shortcuts};
@@ -19,6 +19,7 @@ use crate::ui::{GalleryCard, GalleryDay, MenuIcon, MenuRow};
 pub struct Scene<'a> {
     pub calendar: &'a Calendar,
     pub audio: &'a AudioSettings,
+    pub sort: ClipSort,
 }
 
 impl Scene<'_> {
@@ -39,7 +40,7 @@ impl Scene<'_> {
             y: place.y,
             file_name: clip.name.as_str().into(),
             game: game_beside_the_title(language, clip).into(),
-            time: time_of_day(language, &self.calendar.zone, clip.modified_ms).into(),
+            time: card_time(self.calendar, self.sort, clip.modified_ms).into(),
             size: bytes(language, clip.size_bytes, 0).into(),
             duration: clock(clip.duration_secs).into(),
             description: card_description(self.calendar, clip).into(),

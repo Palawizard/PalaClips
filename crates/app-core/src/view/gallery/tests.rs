@@ -252,3 +252,15 @@ fn arrows_move_through_rows_of_different_lengths() {
     assert_eq!(moves(6, Step::Right), 6);
     assert_eq!(neighbour(&[], 0, Step::Right), 0);
 }
+
+#[test]
+fn a_card_says_its_day_when_no_title_does() {
+    let (_, now) = expected();
+    let calendar = calendar(Language::Fr, now);
+    let hour = card_time(&calendar, ClipSort::Newest, now);
+    assert_eq!(card_time(&calendar, ClipSort::Oldest, now), hour);
+    for sort in [ClipSort::Largest, ClipSort::Longest, ClipSort::Name] {
+        let shown = card_time(&calendar, sort, now);
+        assert_eq!(shown, format!("Aujourd'hui {hour}"), "{sort:?}");
+    }
+}
