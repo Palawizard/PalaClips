@@ -1,10 +1,10 @@
 use std::collections::VecDeque;
 
+use crate::audio::JITTER_FRAMES;
 pub use crate::audio::{CHANNELS, SAMPLE_RATE as RATE};
 
 const RAMP_SECS: f32 = 0.015;
 const SILENCE: f32 = 1e-4;
-const JITTER_FRAMES: u64 = 240;
 const MISSED_FRAMES: usize = RATE as usize;
 const LATE_TRACK_FRAMES: usize = 2 * RATE as usize;
 const MOST_AWAY_FRAMES: i64 = 60 * RATE as i64;

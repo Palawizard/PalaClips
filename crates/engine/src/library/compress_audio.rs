@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use crate::audio::bounded_gain;
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct AudioSelection {
     pub tracks: Vec<usize>,
@@ -23,7 +25,12 @@ pub(super) fn audio_layout(
         .iter()
         .enumerate()
         .filter(|(_, track)| **track < count)
-        .map(|(place, track)| (*track, gain(selection.gains.get(place).copied())))
+        .map(|(place, track)| {
+            (
+                *track,
+                bounded_gain(selection.gains.get(place).copied(), 1.0),
+            )
+        })
         .collect();
     chosen.sort_by_key(|(track, _)| *track);
     chosen.dedup_by_key(|(track, _)| *track);
@@ -34,12 +41,6 @@ pub(super) fn audio_layout(
     } else {
         vec![chosen]
     }
-}
-
-fn gain(value: Option<f32>) -> f32 {
-    value
-        .filter(|gain| gain.is_finite())
-        .map_or(1.0, |gain| gain.clamp(0.0, 1.0))
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use rsmpeg::ffi;
 
 use super::reader::VideoStream;
 use super::voices::{MOST_SOUND_AHEAD, RATE, Voices};
+use crate::audio::bounded_gain;
 use crate::clock::Hns;
 use crate::decode::seconds;
 use crate::error::EngineError;
@@ -216,14 +217,8 @@ impl State {
 }
 
 fn bounded(gains: &[f32]) -> Vec<f32> {
-    let safe = |gain: &f32| {
-        if gain.is_nan() {
-            0.0
-        } else {
-            gain.clamp(0.0, 1.0)
-        }
-    };
-    gains.iter().map(safe).collect()
+    let gains = gains.iter();
+    gains.map(|gain| bounded_gain(Some(*gain), 0.0)).collect()
 }
 
 pub(super) struct Shared {

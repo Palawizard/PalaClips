@@ -395,6 +395,10 @@ l'ouverture, les déplacements et la mémoire.
   défaut change. `Event::Audible(true)` n'arrive qu'une fois le son vraiment sorti.
   Changer de sortie perd le son écrit et pas encore entendu : le tampon (40 ms demandés) et la latence
   de la sortie.
+- Lecteur, export et compression partent d'une position par le même code (`packets.rs`) : l'image clé trouvée
+  n'est jamais après la position demandée, même quand les images sont réordonnées. Le mélange de l'export et
+  de la compression (`library/mixer.rs`) attend une piste en retard 10 s au plus.
+- Un volume absent coupe la piste dans le lecteur, et la laisse à plein volume à l'export et à la compression.
 - `Event::Failed` (`Read`, `ClipDamaged`, `PlaybackScreenLost`, `PlaybackStopped`) est définitif et n'arrive
   qu'une fois : le son et l'horloge s'arrêtent, l'appelant ouvre un nouveau lecteur.
 

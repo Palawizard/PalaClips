@@ -2,14 +2,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rsmpeg::avcodec::{AVCodecContext, AVCodecParameters, AVPacket};
-use rsmpeg::avformat::AVFormatContextInput;
 use rsmpeg::avutil::{AVFrame, AVRational};
 use rsmpeg::ffi;
 use rsmpeg::swscale::SwsContext;
 use serde::Deserialize;
 
+use super::mixer::Mixer;
 use super::stream_title;
-use crate::audio::{CHANNELS, SAMPLE_RATE};
+use crate::audio::{CHANNELS, SAMPLE_RATE, bounded_gain};
 use crate::config::EncoderChoice;
 use crate::decode::{
     Resampler, decoder, ffmpeg_error, frames, interleaved, open_input, seconds, timestamp,
@@ -17,9 +17,8 @@ use crate::decode::{
 use crate::encode::{AacEncoder, EncoderInfo, Size, SystemFrameEncoder, codec_of_id, pick_encoder};
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
+use crate::packets::Packets;
 
-pub(super) const MIX_RATE: u32 = SAMPLE_RATE;
-pub(super) const MIX_CHANNELS: usize = CHANNELS;
 const AUDIO_LEAD_SECS: f64 = 0.03;
 const MIN_EXPORT_SECS: f64 = 0.5;
 
@@ -64,57 +63,6 @@ pub fn export_clip(
     }
 }
 
-#[derive(Debug, Default)]
-pub(super) struct Mixer {
-    mixed: Vec<f32>,
-    origin: i64,
-    reached: Vec<i64>,
-}
-
-impl Mixer {
-    pub(super) fn new(tracks: usize) -> Self {
-        Self {
-            mixed: Vec::new(),
-            origin: 0,
-            reached: vec![0; tracks],
-        }
-    }
-
-    pub(super) fn add(&mut self, track: usize, first: i64, samples: &[f32], gain: f32) {
-        let (first, samples) = if first < self.origin {
-            let skip = ((self.origin - first) as usize * MIX_CHANNELS).min(samples.len());
-            (self.origin, &samples[skip..])
-        } else {
-            (first, samples)
-        };
-        let offset = (first - self.origin) as usize * MIX_CHANNELS;
-        if self.mixed.len() < offset + samples.len() {
-            self.mixed.resize(offset + samples.len(), 0.0);
-        }
-        for (slot, sample) in self.mixed[offset..].iter_mut().zip(samples) {
-            *slot += sample * gain;
-        }
-        let end = first + (samples.len() / MIX_CHANNELS) as i64;
-        if let Some(reached) = self.reached.get_mut(track) {
-            *reached = (*reached).max(end);
-        }
-    }
-
-    pub(super) fn take(&mut self, all: bool) -> Vec<f32> {
-        let ready = if all {
-            self.mixed.len() / MIX_CHANNELS
-        } else {
-            let slowest = self.reached.iter().copied().min().unwrap_or(self.origin);
-            ((slowest - self.origin).max(0) as usize).min(self.mixed.len() / MIX_CHANNELS)
-        };
-        self.origin += ready as i64;
-        self.mixed
-            .drain(..ready * MIX_CHANNELS)
-            .map(|sample| sample.clamp(-1.0, 1.0))
-            .collect()
-    }
-}
-
 struct AudioIn {
     stream: usize,
     time_base: AVRational,
@@ -131,7 +79,7 @@ struct PreciseVideo {
 
 struct Export<'a> {
     request: &'a ExportRequest,
-    input: AVFormatContextInput,
+    packets: Packets,
     writer: Mp4Writer,
     video: usize,
     video_base: AVRational,
@@ -146,7 +94,7 @@ impl<'a> Export<'a> {
         if request.end_secs - request.start_secs.max(0.0) < MIN_EXPORT_SECS {
             return Err(EngineError::ExportTooShort);
         }
-        let mut input = open_input(&request.source)?;
+        let input = open_input(&request.source)?;
         let streams: Vec<(AVCodecParameters, AVRational, AVRational, Option<String>)> = input
             .streams()
             .iter()
@@ -227,7 +175,7 @@ impl<'a> Export<'a> {
             title: None,
         }];
         let mix = if request.mix && !selected.is_empty() {
-            let encoder = AacEncoder::open(MIX_RATE, MIX_CHANNELS)?;
+            let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS)?;
             specs.push(MuxStream {
                 codec_parameters: encoder.codec_parameters(),
                 time_base: encoder.time_base(),
@@ -263,15 +211,13 @@ impl<'a> Export<'a> {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        let start = timestamp(request.start_secs.max(0.0), *video_base);
-        input
-            .seek(video as i32, start, ffi::AVSEEK_FLAG_BACKWARD as i32)
-            .map_err(ffmpeg_error)?;
+        let mut packets = Packets::new(input, video, *video_base);
+        packets.seek_before(request.start_secs)?;
         Ok(Self {
             writer: Mp4Writer::create(partial, &specs)?,
             video_base: *video_base,
             request,
-            input,
+            packets,
             video,
             precise,
             audio,
@@ -284,7 +230,7 @@ impl<'a> Export<'a> {
         let end = self.request.end_secs;
         let mut cut = self.precise.as_ref().map(|_| start);
         let mut video_done = false;
-        while let Some(mut packet) = self.input.read_packet().map_err(ffmpeg_error)? {
+        while let Some(mut packet) = self.packets.read()? {
             if cancel.load(Ordering::Relaxed) {
                 return Err(EngineError::ExportCancelled);
             }
@@ -394,10 +340,11 @@ impl<'a> Export<'a> {
             return Ok(());
         };
         for frame in frames(decoder, packet)? {
-            let first = ((seconds(frame.best_effort_timestamp, base) - begin) * f64::from(MIX_RATE))
-                .round() as i64;
+            let first = ((seconds(frame.best_effort_timestamp, base) - begin)
+                * f64::from(SAMPLE_RATE))
+            .round() as i64;
             let samples = interleaved(&frame, resampler)?;
-            let gain = self.request.gains.get(position).copied().unwrap_or(1.0);
+            let gain = bounded_gain(self.request.gains.get(position).copied(), 1.0);
             mixer.add(position, first, &samples, gain);
         }
         self.flush_mix(false)
@@ -451,34 +398,9 @@ fn to_encoder_format(frame: &AVFrame, video: &mut PreciseVideo) -> Result<AVFram
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mixed_tracks_add_up_and_wait_for_the_slowest_track() {
-        let mut mixer = Mixer::new(2);
-        mixer.add(0, 0, &[0.25; 8], 1.0);
-        assert!(mixer.take(false).is_empty());
-        mixer.add(1, 0, &[1.0; 4], 0.5);
-        assert_eq!(mixer.take(false), [0.75; 4]);
-        mixer.add(1, 2, &[0.5; 4], 1.0);
-        assert_eq!(mixer.take(false), [0.75; 4]);
-        assert!(mixer.take(true).is_empty());
-    }
-
-    #[test]
-    fn a_loud_mix_is_clamped_and_samples_before_the_cut_are_dropped() {
-        let mut mixer = Mixer::new(1);
-        mixer.add(0, -2, &[0.9; 8], 1.0);
-        mixer.add(0, 0, &[0.9; 4], 1.0);
-        assert_eq!(mixer.take(true), [1.0; 4]);
-    }
-}
-
-#[cfg(test)]
 mod file_tests {
     use super::*;
-    use crate::library::{probe_clip, write_source};
+    use crate::library::{Source, probe_clip, write_source};
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir()
@@ -528,6 +450,23 @@ mod file_tests {
         assert_eq!(info.tracks, ["Discord"]);
         assert_eq!(progress.last(), Some(&1.0));
         assert!(!partial_path(&dir.join("cut.mp4")).exists());
+        std::fs::remove_dir_all(&dir).ok();
+        Ok(())
+    }
+
+    #[test]
+    fn a_fast_cut_between_reordered_images_never_starts_after_the_asked_time() -> Result<()> {
+        let dir = scratch("reordered");
+        let source = Source {
+            reordered: 2,
+            ..Source::lasting(4)
+        };
+        source.write(&dir.join("source.mp4"));
+        let mut asked = request(&dir, vec![0], false);
+        asked.start_secs = 1.98;
+        run(&asked)?;
+        let kept = probe_clip(&dir.join("cut.mp4"))?.duration_secs;
+        assert!((kept - 2.0).abs() < 0.15, "{kept}");
         std::fs::remove_dir_all(&dir).ok();
         Ok(())
     }

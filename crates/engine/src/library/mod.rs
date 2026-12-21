@@ -15,6 +15,7 @@ mod compress_audio;
 mod export;
 mod index;
 mod media;
+mod mixer;
 #[cfg(test)]
 mod test_clips;
 mod watch;

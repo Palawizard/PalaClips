@@ -54,6 +54,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Lecteur : mettre en solo le mix complet coupé par le réglage le fait entendre. Avant, le lecteur
   restait muet.
 - Page État : le mix complet n'affiche plus un nom interne en français ("tout sauf PalaClips").
+- Export et compression d'une partie de vidéo : sur certaines vidéos venues d'une autre app (images
+  réordonnées), le début pouvait manquer, jusqu'à une image clé entière. La partie commence
+  maintenant au bon endroit.
+- Export et compression avec plusieurs pistes mélangées : une piste plus courte que les autres
+  n'oblige plus à garder tout le son en mémoire, et l'arrondi des dates ne laisse plus de petits trous
+  dans le son.
 
 ## [1.5.2] - 2026-12-18
 

@@ -4,15 +4,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rsmpeg::avcodec::{AVCodecContext, AVPacket};
 use rsmpeg::avfilter::{AVFilter, AVFilterGraph, AVFilterInOut};
-use rsmpeg::avformat::AVFormatContextInput;
 use rsmpeg::avutil::{AVFrame, AVRational, ra};
 use rsmpeg::error::RsmpegError;
 use rsmpeg::ffi;
 use serde::{Deserialize, Serialize};
 
 use super::compress_audio::{AudioSelection, audio_layout};
-use super::export::{MIX_CHANNELS, MIX_RATE, Mixer};
+use super::mixer::Mixer;
 use super::stream_title;
+use crate::audio::{CHANNELS, SAMPLE_RATE};
 use crate::config::{EncoderChoice, VideoCodec};
 use crate::decode::{
     Resampler, decoder, ffmpeg_error, frames, interleaved, open_input, seconds, timestamp,
@@ -20,6 +20,7 @@ use crate::decode::{
 use crate::encode::{AacEncoder, EncoderInfo, Size, SystemFrameEncoder, pick_encoder};
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
+use crate::packets::Packets;
 
 const SIZE_MARGIN: f64 = 0.97;
 const CONTAINER_SHARE: f64 = 0.01;
@@ -657,7 +658,7 @@ struct AudioOut {
 }
 
 struct Encode {
-    input: AVFormatContextInput,
+    packets: Packets,
     writer: Mp4Writer,
     video: usize,
     video_base: AVRational,
@@ -682,7 +683,7 @@ impl Encode {
         end: f64,
         partial: &Path,
     ) -> Result<Self> {
-        let mut input = open_input(&request.source)?;
+        let input = open_input(&request.source)?;
         let streams: Vec<(
             ffi::AVMediaType,
             rsmpeg::avcodec::AVCodecParameters,
@@ -756,8 +757,8 @@ impl Encode {
         for (output, chosen) in layout.iter().enumerate() {
             let title_track = if chosen.len() == 1 { chosen[0].0 } else { 0 };
             let encoder = AacEncoder::open_with_bitrate(
-                MIX_RATE,
-                MIX_CHANNELS,
+                SAMPLE_RATE,
+                CHANNELS,
                 i64::from(plan.audio_kbps) * 1_000,
             )?;
             specs.push(MuxStream {
@@ -785,16 +786,11 @@ impl Encode {
                 });
             }
         }
-        input
-            .seek(
-                video as i32,
-                timestamp(start, *video_base),
-                ffi::AVSEEK_FLAG_BACKWARD as i32,
-            )
-            .map_err(ffmpeg_error)?;
+        let mut packets = Packets::new(input, video, *video_base);
+        packets.seek_before(start)?;
         Ok(Self {
             writer: Mp4Writer::create(partial, &specs)?,
-            input,
+            packets,
             video,
             video_base: *video_base,
             decoder,
@@ -810,7 +806,7 @@ impl Encode {
 
     fn run(mut self, progress: &mut dyn FnMut(f64), cancel: &AtomicBool) -> Result<()> {
         let mut video_done = false;
-        while let Some(packet) = self.input.read_packet().map_err(ffmpeg_error)? {
+        while let Some(packet) = self.packets.read()? {
             if cancel.load(Ordering::Relaxed) {
                 return Err(EngineError::CompressCancelled);
             }
@@ -910,7 +906,7 @@ impl Encode {
         let output = &mut self.outputs[input.output];
         for frame in frames(&mut input.decoder, packet)? {
             let first = ((seconds(frame.best_effort_timestamp, input.time_base) - start)
-                * f64::from(MIX_RATE))
+                * f64::from(SAMPLE_RATE))
             .round() as i64;
             let samples = interleaved(&frame, &mut input.resampler)?;
             output.mixer.add(input.slot, first, &samples, input.gain);
@@ -1174,6 +1170,56 @@ mod tests {
         assert!(seen.last().is_some_and(|step| step.fraction == 1.0));
         std::fs::remove_dir_all(&dir).ok();
         Ok(())
+    }
+
+    #[test]
+    fn a_part_between_reordered_images_starts_on_the_asked_image() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("palaclips-reordered-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir)?;
+        let input = dir.join("source.mp4");
+        let source = crate::library::Source {
+            reordered: 2,
+            ..crate::library::Source::lasting(3)
+        };
+        source.write(&input);
+        let info = probe_source(&input)?;
+        let (codec, target) = (CompressCodec::Av1, 100_000);
+        let request = CompressRequest {
+            output: compressed_name(&input, target),
+            source: input,
+            target_bytes: target,
+            codec,
+            all_tracks: false,
+            audio: None,
+            start_secs: 0.95,
+            end_secs: Some(2.0),
+            plan: plan(&info, target, codec, false, None, 1.05)?,
+        };
+        compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false))?;
+        assert!(first_luma(&request.output)? > 150);
+        std::fs::remove_dir_all(&dir).ok();
+        Ok(())
+    }
+
+    fn first_luma(path: &Path) -> Result<u8> {
+        let mut input = open_input(path)?;
+        let stream = &input.streams()[0];
+        let mut decoder = decoder(&stream.codecpar(), stream.time_base)?;
+        loop {
+            let packet = input.read_packet().map_err(ffmpeg_error)?;
+            if packet
+                .as_ref()
+                .is_some_and(|packet| packet.stream_index != 0)
+            {
+                continue;
+            }
+            if let Some(frame) = frames(&mut decoder, packet.as_ref())?.first() {
+                // SAFETY: a decoded planar image has at least one byte in its first plane.
+                return Ok(unsafe { *frame.data[0] });
+            }
+            assert!(packet.is_some(), "no image");
+        }
     }
 
     #[test]
