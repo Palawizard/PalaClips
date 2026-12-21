@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use palaclips_app_core::view::gallery::state::OpenMenu;
 use palaclips_app_core::view::menu::{CardAction, card_menu};
 use palaclips_app_core::view::selection::Pick;
 use palaclips_engine::library::Clip;
@@ -7,7 +8,6 @@ use slint::Global;
 use slint::language::KeyEvent;
 
 use super::keys::{Command, command};
-use super::state::OpenMenu;
 use super::{GalleryPage, scene};
 use crate::ui::Gallery;
 use crate::wiring::{handler, indexed, with};

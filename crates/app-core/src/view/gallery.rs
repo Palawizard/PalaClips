@@ -291,5 +291,7 @@ pub fn neighbour(rows: &[GridRow], index: usize, step: Step) -> usize {
     neighbour_in_rows(&cards, index, step)
 }
 
+pub mod state;
+
 #[cfg(test)]
 mod tests;

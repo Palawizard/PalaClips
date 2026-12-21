@@ -1,3 +1,4 @@
+use palaclips_app_core::view::gallery::state::Move;
 use palaclips_app_core::view::menu::CardAction;
 use palaclips_app_core::view::selection::Pick;
 use palaclips_app_core::view::steps::Step;
@@ -5,13 +6,6 @@ use slint::language::KeyEvent;
 use slint::platform::Key;
 
 use crate::keys::{arrow, is};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Move {
-    Alone,
-    Extend,
-    KeepSelection,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {

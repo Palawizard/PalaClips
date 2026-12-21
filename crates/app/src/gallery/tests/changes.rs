@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use palaclips_app_core::view::gallery::Notice;
 use palaclips_engine::library::ClipQuery;
 
 use super::recycle::on_disk;

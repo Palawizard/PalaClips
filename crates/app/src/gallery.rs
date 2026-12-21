@@ -9,6 +9,7 @@ use palaclips_app_core::i18n::Language;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::filters::{Filters, KINDS, PERIODS, SORTS, game_at, game_index};
+use palaclips_app_core::view::gallery::state::{FocusTo, State};
 use palaclips_app_core::view::gallery::{Calendar, Listed, counted, error_shown, listed};
 use palaclips_app_core::view::grid::{DAY_HEIGHT, GAP, INSET, Viewport};
 use palaclips_engine::events::Localized;
@@ -26,11 +27,8 @@ mod actions;
 mod cards;
 mod keys;
 mod scene;
-mod state;
 
 use scene::Scene;
-pub use state::Notice;
-use state::{FocusTo, State};
 
 const SEARCH_PAUSE: Duration = Duration::from_millis(150);
 

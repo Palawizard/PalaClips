@@ -2,7 +2,8 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use palaclips_app_core::view::alerts::NOTICE;
-use palaclips_app_core::view::gallery::new_name;
+use palaclips_app_core::view::gallery::state::Renaming;
+use palaclips_app_core::view::gallery::{Notice, new_name};
 use palaclips_app_core::view::menu::{CardAction, all_favorites};
 use palaclips_app_core::view::selection::Pick;
 use palaclips_engine::events::Localized;
@@ -10,7 +11,6 @@ use palaclips_engine::library::Clip;
 use slint::Global;
 
 use super::GalleryPage;
-use super::state::{Notice, Renaming};
 use crate::ui::Gallery;
 use crate::wiring::after;
 use crate::worker::noted;
