@@ -1,5 +1,4 @@
 use std::cell::{Cell, RefCell};
-use std::panic::catch_unwind;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -16,8 +15,8 @@ use palaclips_engine::events::Localized;
 use palaclips_engine::library::Clip;
 use slint::{ComponentHandle, Global, SharedString, Timer};
 
+use crate::pictures::{self, Pictures, Thumbnail};
 use crate::rows::Rows;
-use crate::tiles::thumbnail;
 use crate::ui::{Gallery, GalleryCard, GalleryDay, GalleryState, MainWindow, MenuRow};
 use crate::window;
 use crate::wiring::{after, handler, with};
@@ -26,11 +25,9 @@ use crate::worker::{Outcome, Unanswered, Worker, noted};
 mod actions;
 mod cards;
 mod keys;
-mod pictures;
 mod scene;
 mod state;
 
-use pictures::Wanted;
 use scene::Scene;
 pub use state::Notice;
 use state::{FocusTo, State};
@@ -63,6 +60,7 @@ pub struct GalleryPage {
     worker: Rc<Worker>,
     shown: Cell<bool>,
     state: RefCell<State>,
+    pictures: RefCell<Pictures>,
     models: Models,
     timers: Timers,
 }
@@ -75,6 +73,7 @@ impl GalleryPage {
             worker: worker.clone(),
             shown: Cell::new(false),
             state: RefCell::default(),
+            pictures: RefCell::default(),
             models: Models::default(),
             timers: Timers::default(),
         });
@@ -100,6 +99,7 @@ impl GalleryPage {
             self.timers.notice.stop();
             self.throw_waiting();
             self.state.borrow_mut().hidden();
+            self.pictures.borrow_mut().forget();
             self.models
                 .cards
                 .update(Vec::new(), |_| (), scene::same_card);
@@ -255,8 +255,7 @@ impl GalleryPage {
     fn draw_cards(&self, calendar: &Calendar) {
         let config = self.core.config();
         let shown = Gallery::get(&self.ui);
-        let mut state = self.state.borrow_mut();
-        let state = &mut *state;
+        let state = self.state.borrow();
         let scene = Scene {
             calendar,
             audio: &config.audio,
@@ -269,10 +268,13 @@ impl GalleryPage {
             .iter()
             .filter_map(|card| clip_at(card.index))
             .collect();
-        state.pictures.keep_only(&near);
-        let cards = placed.iter().zip(&near).map(|(place, clip)| {
+        let thumbnails: Vec<Thumbnail> = near.iter().map(|clip| Thumbnail::from(*clip)).collect();
+        let mut pictures = self.pictures.borrow_mut();
+        pictures.keep_only(&thumbnails);
+        let cards = placed.iter().zip(&near).zip(&thumbnails);
+        let cards = cards.map(|((place, clip), thumbnail)| {
             let selected = state.selection.has(&clip.path);
-            scene.card(clip, place, state.pictures.get(clip), selected)
+            scene.card(clip, place, pictures.of(thumbnail), selected)
         });
         let cards: Vec<GalleryCard> = cards.collect();
         let days = state.grid.iter().flat_map(|grid| grid.days_in(state.view));
@@ -297,17 +299,14 @@ impl GalleryPage {
         self.models
             .cards
             .update(cards, |card| card.path.clone(), scene::same_card);
-        let batch = state.pictures.next_batch(&near);
+        let batch = pictures.next_batch(&thumbnails);
         if !batch.is_empty() {
-            self.ask(
-                move |_| read_pictures(batch, thumbnail),
-                Self::pictures_read,
-            );
+            self.ask(move |_| pictures::read_batch(batch), Self::pictures_read);
         }
     }
 
     fn pictures_read(self: &Rc<Self>, read: pictures::Batch) {
-        self.state.borrow_mut().pictures.read(read);
+        self.pictures.borrow_mut().read(read);
         if self.shown.get() {
             self.draw_cards(&self.calendar());
         }
@@ -446,22 +445,6 @@ fn state_of(state: &State) -> GalleryState {
         Listed::NoMatch => GalleryState::NoMatch,
         Listed::NoClips => GalleryState::NoClips,
     }
-}
-
-fn read_pictures(
-    batch: Vec<Wanted>,
-    read: fn(Option<&str>) -> Option<crate::icons::Pixels>,
-) -> pictures::Batch {
-    let pictures = batch.into_iter().map(|wanted| {
-        // One picture that can not be read must not take the others of its batch with it.
-        let pixels = catch_unwind(|| read(wanted.thumbnail.as_deref()));
-        let pixels = pixels.unwrap_or_else(|_| {
-            tracing::error!(clip = wanted.key.0, "lecture de la vignette interrompue");
-            None
-        });
-        (wanted.key, pixels)
-    });
-    pictures.collect()
 }
 
 #[cfg(test)]

@@ -15,7 +15,6 @@ use palaclips_engine::events::Localized;
 use palaclips_engine::library::Clip;
 
 use super::keys::Move;
-use super::pictures::Pictures;
 
 pub struct OpenMenu {
     pub targets: Vec<Clip>,
@@ -66,7 +65,6 @@ pub struct State {
     pub grid: Option<Grid>,
     pub width: f32,
     pub view: Viewport,
-    pub pictures: Pictures,
     pub menu: Option<OpenMenu>,
     pub renaming: Option<Renaming>,
     pub library: PendingRefresh,
@@ -271,7 +269,6 @@ impl State {
             return;
         };
         let new = &renamed.path;
-        self.pictures.renamed(old, new, clip.modified_ms);
         self.selection.renamed(old, new);
         if self.focus.path.as_deref() == Some(old) {
             self.focus.path = Some(new.clone());
@@ -308,7 +305,6 @@ impl State {
 
     pub fn hidden(&mut self) {
         self.library.cancel();
-        self.pictures.forget();
         self.selection.clear();
         self.focus.held = false;
         self.after_load = AfterLoad::KeepFocus;

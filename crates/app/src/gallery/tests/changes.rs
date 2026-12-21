@@ -174,23 +174,6 @@ fn ctrl_c_copies_the_files_of_the_chosen_clips_and_says_so() {
 }
 
 #[test]
-fn a_thumbnail_whose_read_breaks_does_not_take_the_others_with_it() {
-    let wanted = |name: &str| pictures::Wanted {
-        key: (name.to_owned(), 1),
-        thumbnail: Some(name.to_owned()),
-    };
-    let read = read_pictures(vec![wanted("a"), wanted("broken"), wanted("c")], |path| {
-        assert_ne!(path, Some("broken"), "read");
-        Some(crate::icons::Pixels::new(1, 1))
-    });
-    let kept: Vec<(&str, bool)> = read
-        .iter()
-        .map(|(key, pixels)| (key.0.as_str(), pixels.is_some()))
-        .collect();
-    assert_eq!(kept, [("a", true), ("broken", false), ("c", true)]);
-}
-
-#[test]
 fn an_unreadable_gallery_asks_for_its_clips_again() {
     let app = TestApp::new("gallery-reload");
     let opened = Opened::empty(&app);

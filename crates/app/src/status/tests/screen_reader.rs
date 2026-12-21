@@ -33,10 +33,7 @@ fn page_with(app: &TestApp, track_count: usize, clip_count: usize) -> (Rc<Status
     page.ui.show().expect("show");
     let tracks: Vec<_> = TRACKS.into_iter().cycle().take(track_count).collect();
     receive(app, &page, capture_started(&tracks));
-    let cards = (0..clip_count).map(|index| {
-        let clip = clip(&format!("clip-{index}.mp4"), None);
-        (clip, Thumbnail::Read(None))
-    });
+    let cards = (0..clip_count).map(|index| clip(&format!("clip-{index}.mp4"), None));
     page.library_loaded(Ok(cards.collect()), None);
     screen.send(WindowEvent::WindowActiveChanged(true));
     screen.after(1000);
@@ -51,7 +48,7 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     for event in every_event() {
         receive(&app, &page, event);
     }
-    let card = (clip("clip.mp4", None), Thumbnail::Read(None));
+    let card = clip("clip.mp4", None);
     page.library_loaded(Ok(vec![card]), None);
     screen.after(1000);
 
@@ -83,7 +80,7 @@ fn everything_read_on_the_page_has_a_role() {
     for event in every_event() {
         receive(&app, &page, event);
     }
-    let card = (clip("clip.mp4", None), Thumbnail::Read(None));
+    let card = clip("clip.mp4", None);
     page.library_loaded(Ok(vec![card]), None);
     Status::get(&page.ui).invoke_toggle_performance();
     assert!(Status::get(&page.ui).get_performance_open());
@@ -459,7 +456,7 @@ fn a_clip_that_goes_away_gives_its_focus_to_the_next_one() {
     };
     assert!(ask_focus(window, &cards()[2]));
     screen.after(1);
-    let left = ["clip-0.mp4", "clip-1.mp4"].map(|path| (clip(path, None), Thumbnail::Read(None)));
+    let left = ["clip-0.mp4", "clip-1.mp4"].map(|path| clip(path, None));
     page.library_loaded(Ok(left.into()), None);
     screen.after(1000);
     assert_eq!(cards().len(), 2);

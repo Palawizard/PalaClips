@@ -12,9 +12,10 @@ use palaclips_app_core::view::menu::{
 };
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::library::{Clip, ClipKind, ClipSort};
-use slint::{Image, Model};
+use slint::Model;
 
 use crate::menus::{choices, shortcuts};
+use crate::pictures::Picture;
 use crate::tiles::track_colors;
 use crate::ui::{GalleryCard, GalleryDay, MenuIcon, MenuRow};
 
@@ -29,7 +30,7 @@ impl Scene<'_> {
         &self,
         clip: &Clip,
         place: &PlacedCard,
-        picture: Option<&Image>,
+        picture: Picture,
         selected: bool,
     ) -> GalleryCard {
         let language = self.calendar.language;
@@ -48,8 +49,8 @@ impl Scene<'_> {
             description: card_description(self.calendar, clip).into(),
             actions: named("gallery.actions"),
             rename_label: named("gallery.renameLabel"),
-            thumbnail: picture.cloned().unwrap_or_default(),
-            waiting: picture.is_none(),
+            thumbnail: picture.image,
+            waiting: picture.waits,
             recording: clip.kind == ClipKind::Recording,
             favorite: clip.favorite,
             favorite_label: text(language, favorite_key(clip.favorite)).into(),

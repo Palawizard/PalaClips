@@ -13,11 +13,12 @@ use palaclips_app_core::view::status::{QualitySummary, recording_config};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::{ReplayEstimate, estimate_replay};
 use palaclips_engine::events::{EngineEvent, Localized};
+use palaclips_engine::library::ClipSummary;
 use slint::{ComponentHandle, Global, Model, SharedString, Timer, TimerMode};
 
 use crate::meters::LevelMeters;
+use crate::pictures::{self, Pictures};
 use crate::rows::Rows;
-use crate::tiles::thumbnail;
 use crate::ui::{AlertRow, ClipCard, HintWord, MainWindow, Status, TrackRow};
 use crate::window;
 use crate::wiring::with;
@@ -28,7 +29,7 @@ mod scene;
 mod state;
 
 use scene::Scene;
-use state::{ReadClips, State, Thumbnail};
+use state::State;
 
 const RECENT_CLIPS: usize = 12;
 const COUNTDOWN_TICK: Duration = Duration::from_millis(250);
@@ -55,6 +56,7 @@ pub struct StatusPage {
     meters: Rc<LevelMeters>,
     shown: Cell<bool>,
     state: RefCell<State>,
+    pictures: RefCell<Pictures>,
     models: Models,
     timers: Timers,
 }
@@ -73,6 +75,7 @@ impl StatusPage {
             meters: meters.clone(),
             shown: Cell::new(true),
             state: RefCell::default(),
+            pictures: RefCell::default(),
             models: Models::default(),
             timers: Timers::default(),
         });
@@ -121,24 +124,45 @@ impl StatusPage {
     }
 
     fn load_library(&self) {
-        let shown = self.state.borrow().shown_thumbnails();
         self.worker.run(
-            move |core| (read_clips(core, &shown), read_storage(core)),
+            |core| (read_clips(core), read_storage(core)),
             |(clips, storage)| {
                 window::with_page(|page| page.status().library_loaded(clips, storage))
             },
         );
     }
 
-    fn library_loaded(self: &Rc<Self>, clips: ReadClips, storage: Option<StorageStatus>) {
-        let complete = {
+    fn library_loaded(
+        self: &Rc<Self>,
+        clips: Result<Vec<ClipSummary>, Localized>,
+        storage: Option<StorageStatus>,
+    ) {
+        {
             let mut state = self.state.borrow_mut();
             state.storage = storage;
-            state.clips_read(clips)
-        };
-        if !complete {
-            self.load_library();
+            state.clips_read(clips);
         }
+        self.read_pictures();
+        self.refresh();
+    }
+
+    // Even while the page is hidden, so that it comes back with its pictures.
+    fn read_pictures(&self) {
+        let thumbnails = self.state.borrow().thumbnails();
+        let mut pictures = self.pictures.borrow_mut();
+        pictures.keep_only(&thumbnails);
+        let batch = pictures.next_batch(&thumbnails);
+        if !batch.is_empty() {
+            self.worker.run(
+                move |_| pictures::read_batch(batch),
+                |read| window::with_page(|page| page.status().pictures_read(read)),
+            );
+        }
+    }
+
+    fn pictures_read(self: &Rc<Self>, read: pictures::Batch) {
+        self.pictures.borrow_mut().read(read);
+        self.read_pictures();
         self.refresh();
     }
 
@@ -250,7 +274,8 @@ impl StatusPage {
         self.meters.resize(status.tracks.len());
         self.models.tracks.replace(scene.tracks());
         if let Some(clips) = &state.clips {
-            let cards = scene.clips(clips, state.fresh.as_deref(), &calendar);
+            let pictures = self.pictures.borrow();
+            let cards = scene.clips(clips, &pictures, state.fresh.as_deref(), &calendar);
             self.keep_focus(
                 &self.models.clips,
                 |card| &card.path,
@@ -400,22 +425,9 @@ impl StatusPage {
     }
 }
 
-fn read_clips(core: &AppCore, shown: &[(String, u64)]) -> ReadClips {
-    let clips = core
-        .recent_clips(RECENT_CLIPS)
-        .inspect_err(|error| tracing::warn!(code = error.code, "derniers clips illisibles"))?;
-    let read = clips.into_iter().map(|clip| {
-        let already = shown
-            .iter()
-            .any(|(path, modified_ms)| *path == clip.path && *modified_ms == clip.modified_ms);
-        let thumbnail = if already {
-            Thumbnail::Shown
-        } else {
-            Thumbnail::Read(thumbnail(clip.thumbnail.as_deref()))
-        };
-        (clip, thumbnail)
-    });
-    Ok(read.collect())
+fn read_clips(core: &AppCore) -> Result<Vec<ClipSummary>, Localized> {
+    core.recent_clips(RECENT_CLIPS)
+        .inspect_err(|error| tracing::warn!(code = error.code, "derniers clips illisibles"))
 }
 
 fn read_estimate(config: &EngineConfig) -> Option<ReplayEstimate> {

@@ -16,6 +16,7 @@ mod menus;
 mod meters;
 mod motion;
 mod page;
+mod pictures;
 mod player;
 mod rows;
 mod shell;

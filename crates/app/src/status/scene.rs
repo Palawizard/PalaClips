@@ -16,9 +16,9 @@ use palaclips_app_core::view::tracks::{app_order, track_color};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::events::{EngineState, Severity};
 use palaclips_engine::library::ClipSummary;
-use slint::Image;
 
 use crate::audio::icon_of;
+use crate::pictures::Pictures;
 use crate::tiles::{color_index, track_colors};
 use crate::ui::{
     AlertRow, ClipCard, DiskCell, Gravity, PerformanceCells, Quality, RecordingCell, ReplayCell,
@@ -30,11 +30,6 @@ pub struct Scene<'a> {
     pub status: &'a AppStatus,
     pub config: &'a EngineConfig,
     pub phase: ReplayPhase,
-}
-
-pub struct Picture {
-    pub clip: ClipSummary,
-    pub image: Image,
 }
 
 impl Scene<'_> {
@@ -147,14 +142,15 @@ impl Scene<'_> {
 
     pub fn clips(
         &self,
-        pictures: &[Picture],
+        clips: &[ClipSummary],
+        pictures: &Pictures,
         fresh: Option<&str>,
         calendar: &Calendar,
     ) -> Vec<ClipCard> {
         let audio = &self.config.audio;
-        pictures
-            .iter()
-            .map(|Picture { clip, image }| ClipCard {
+        let cards = clips.iter().map(|clip| {
+            let picture = pictures.of(&clip.into());
+            ClipCard {
                 path: clip.path.as_str().into(),
                 name: clip_name(self.language, clip).into(),
                 age: relative_time(
@@ -166,11 +162,13 @@ impl Scene<'_> {
                 .into(),
                 duration: clock(clip.duration_secs).into(),
                 description: clip_description(calendar, clip).into(),
-                thumbnail: image.clone(),
+                thumbnail: picture.image,
+                waiting: picture.waits,
                 tracks: track_colors(&clip.tracks, audio),
                 fresh: fresh == Some(clip.path.as_str()),
-            })
-            .collect()
+            }
+        });
+        cards.collect()
     }
 
     pub fn performance(&self, measures: Option<&Measures>) -> PerformanceCells {

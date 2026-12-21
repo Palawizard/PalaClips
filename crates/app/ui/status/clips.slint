@@ -9,6 +9,7 @@ component Card inherits ClipTile {
     property <float> arrival: root.clip-card.fresh ? 0 : 1;
 
     thumbnail: root.clip-card.thumbnail;
+    waiting: root.clip-card.waiting;
     duration: root.clip-card.duration;
     label: root.clip-card.description;
     property <string> hint: Shell.clip-hint;

@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::path::Path;
 
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::{
@@ -12,9 +11,9 @@ use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
 use slint::Model;
 
 use super::*;
-use crate::testing::{Screen, draw_without_a_screen};
+use crate::testing::{Opened, Screen, draw_without_a_screen};
 use crate::tiles::FIRST_APPLICATION_COLOR;
-use crate::ui::{Motion, TrackPalette};
+use crate::ui::{Motion, Place, TrackPalette};
 
 mod screen_reader;
 
@@ -354,7 +353,7 @@ fn a_new_clip_slides_into_its_place() {
         page.state.borrow_mut().fresh = fresh.map(Into::into);
         page.library_loaded(Ok(Vec::new()), None);
         screen.after(0);
-        let card = (clip("clip.mp4", None), Thumbnail::Read(None));
+        let card = clip("clip.mp4", None);
         page.library_loaded(Ok(vec![card]), None);
         (screen.after(0), screen.after(1000))
     };
@@ -383,24 +382,6 @@ fn every_saved_clip_flashes_the_tracks_then_lets_them_go() {
 }
 
 #[test]
-fn only_a_new_or_changed_clip_has_its_thumbnail_read() {
-    let app = TestApp::new("page-read-clips");
-    let path = app.video_clip("clip").to_string_lossy().into_owned();
-    let read = |shown: &[(String, u64)]| {
-        let clips = read_clips(&app.core, shown).expect("clips");
-        assert_eq!(clips.len(), 1);
-        clips.into_iter().next().expect("clip")
-    };
-    let (clip, thumbnail) = read(&[]);
-    assert!(matches!(thumbnail, Thumbnail::Read(_)));
-    let modified = clip.modified_ms;
-    let (_, thumbnail) = read(&[(path.clone(), modified)]);
-    assert!(matches!(thumbnail, Thumbnail::Shown));
-    let (_, thumbnail) = read(&[(path, modified + 1)]);
-    assert!(matches!(thumbnail, Thumbnail::Read(_)));
-}
-
-#[test]
 fn a_change_of_the_library_is_read_after_a_pause() {
     let app = TestApp::new("page-library-changed");
     let (page, screen) = page_on_screen(&app);
@@ -420,17 +401,27 @@ fn a_change_of_the_library_is_read_after_a_pause() {
 }
 
 #[test]
-fn a_thumbnail_is_read_or_left_empty() {
-    let app = TestApp::new("page-thumbnail");
-    let dir = Scratch::new("page-thumbnail-file");
+fn the_pictures_of_the_clips_come_after_the_clips_themselves() {
+    let app = TestApp::new("page-pictures");
+    let dir = Scratch::new("page-pictures-files");
     let file = dir.join("thumbnail.jpg");
     thumbnail_from_file(&app.video_clip("clip"), &file).expect("thumbnail");
-    let read = |file: &Path| thumbnail(file.to_str());
-    let pixels = read(&file).expect("pixels");
-    assert!(pixels.width() > 0 && pixels.height() > 0);
-    assert!(thumbnail(None).is_none());
-    let missing = dir.join("missing.jpg");
-    assert!(read(&missing).is_none());
-    std::fs::write(&file, b"not a picture").expect("write");
-    assert!(read(&file).is_none());
+    let opened = Opened::at(&app, Place::Status);
+    opened.work_done();
+    let clips = (0..10).map(|index| clip(&format!("{index}.mp4"), Some(&file)));
+    let without = clip("without.mp4", None);
+    let cards = || -> Vec<(bool, bool)> {
+        let cards = Status::get(opened.page.ui()).get_clips();
+        let state = |card: ClipCard| (card.waiting, card.thumbnail.size().width > 0);
+        cards.iter().map(state).collect()
+    };
+    let page = opened.page.status();
+    page.library_loaded(Ok(clips.chain([without]).collect()), None);
+    let mut expected = vec![(true, false); 10];
+    expected.push((false, false));
+    assert_eq!(cards(), expected);
+    opened.work_done();
+    opened.work_done();
+    expected[..10].fill((false, true));
+    assert_eq!(cards(), expected);
 }
