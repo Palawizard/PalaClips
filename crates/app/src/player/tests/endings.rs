@@ -281,6 +281,7 @@ fn a_player_that_does_not_end_does_not_hold_the_window_that_closes() {
 fn the_warnings_of_one_export_do_not_write_over_each_other() {
     let app = TestApp::new("player-two-warnings");
     let opened = OnScreen::at(&app, Place::Gallery);
+    let gallery = Gallery::get(opened.page.ui());
     let warned = ExportFinished {
         warnings: vec![
             Localized::new("export_starts_late").with("seconds", 1.5),
@@ -292,5 +293,7 @@ fn the_warnings_of_one_export_do_not_write_over_each_other() {
     opened.settle();
     let alerts = app.core.status().expect("status").alerts;
     let kept: Vec<&str> = alerts.iter().map(|alert| alert.text.code).collect();
-    assert_eq!(kept, ["export_shorter"], "the first one is on the page");
+    assert_eq!(kept, ["export_shorter"]);
+    let said = gallery.get_error();
+    assert!(said.contains("1.5"), "the first one is on the page: {said}");
 }

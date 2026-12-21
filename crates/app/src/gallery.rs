@@ -309,7 +309,10 @@ impl GalleryPage {
             .update(cards, |card| card.path.clone(), scene::same_card);
         let batch = state.pictures.next_batch(&near);
         if !batch.is_empty() {
-            self.ask(move |_| read_pictures(batch), Self::pictures_read);
+            self.ask(
+                move |_| read_pictures(batch, thumbnail),
+                Self::pictures_read,
+            );
         }
     }
 
@@ -450,17 +453,20 @@ fn state_of(state: &State) -> GalleryState {
     }
 }
 
-fn read_pictures(batch: Vec<Wanted>) -> pictures::Batch {
-    let read = batch.into_iter().map(|wanted| {
+fn read_pictures(
+    batch: Vec<Wanted>,
+    read: fn(Option<&str>) -> Option<crate::icons::Pixels>,
+) -> pictures::Batch {
+    let pictures = batch.into_iter().map(|wanted| {
         // One picture that can not be read must not take the others of its batch with it.
-        let read = catch_unwind(|| thumbnail(wanted.thumbnail.as_deref()));
-        let pixels = read.unwrap_or_else(|_| {
+        let pixels = catch_unwind(|| read(wanted.thumbnail.as_deref()));
+        let pixels = pixels.unwrap_or_else(|_| {
             tracing::error!(clip = wanted.key.0, "lecture de la vignette interrompue");
             None
         });
         (wanted.key, pixels)
     });
-    read.collect()
+    pictures.collect()
 }
 
 fn with(page: &Weak<GalleryPage>, action: impl FnOnce(&Rc<GalleryPage>)) {
