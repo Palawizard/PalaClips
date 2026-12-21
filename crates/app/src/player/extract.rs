@@ -6,7 +6,7 @@ use palaclips_engine::events::Localized;
 use slint::Global;
 
 use super::PlayerPage;
-use super::state::{CopyOf, Export, keep_error};
+use super::state::{CopyOf, Export, Opened, keep_error};
 use crate::ui::Player as Shown;
 use crate::{app, window};
 
@@ -78,23 +78,27 @@ impl PlayerPage {
                 }
                 Ok(id)
             },
-            |page, opened, started| match started {
-                Err(error) => {
-                    opened.export = Export {
-                        error: Some(error),
-                        ..Export::default()
-                    }
-                }
-                Ok(id) => {
-                    if opened.export.cancelled.load(Ordering::Relaxed) {
-                        page.core.cancel_export(id);
-                    }
-                    for error in opened.export.numbered(id) {
-                        app::on_main_thread(move || window::with_page(|page| page.fail(error)));
-                    }
-                }
-            },
+            |page, opened, started| page.export_started(opened, started),
         );
+    }
+
+    pub(super) fn export_started(&self, opened: &mut Opened, started: Result<u32, Localized>) {
+        match started {
+            Err(error) => {
+                opened.export = Export {
+                    error: Some(error),
+                    ..Export::default()
+                }
+            }
+            Ok(id) => {
+                if opened.export.cancelled.load(Ordering::Relaxed) {
+                    self.core.cancel_export(id);
+                }
+                for error in opened.export.numbered(id) {
+                    app::on_main_thread(move || window::with_page(|page| page.fail(error)));
+                }
+            }
+        }
     }
 
     fn cancel_export(self: &Rc<Self>) {

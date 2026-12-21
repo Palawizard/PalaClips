@@ -263,19 +263,7 @@ mod tests {
     #[test]
     fn cancelling_an_export_leaves_the_others_running() {
         let app = TestApp::new("export-cancel");
-        let flags = [1, 2].map(|id| {
-            let flag = Arc::new(AtomicBool::new(false));
-            let running = Running {
-                cancel: flag.clone(),
-                output: PathBuf::new(),
-            };
-            app.core
-                .exports
-                .lock()
-                .expect("exports")
-                .insert(id, running);
-            flag
-        });
+        let flags = [1, 2].map(|id| app.running_export(id));
         app.core.cancel_export(2);
         assert_eq!(
             flags.map(|flag| flag.load(Ordering::Relaxed)),

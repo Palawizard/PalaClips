@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -336,6 +337,17 @@ impl TestApp {
 
     pub fn open_library(&self) {
         self.core.open_library().expect("library");
+    }
+
+    pub fn running_export(&self, id: u32) -> Arc<AtomicBool> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let running = crate::export::Running {
+            cancel: cancel.clone(),
+            output: PathBuf::new(),
+        };
+        let mut exports = self.core.exports.lock().expect("exports");
+        exports.insert(id, running);
+        cancel
     }
 
     pub fn video_clip(&self, name: &str) -> PathBuf {

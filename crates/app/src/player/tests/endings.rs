@@ -124,3 +124,43 @@ fn a_track_that_can_not_be_read_says_so_and_the_export_follows_the_mix_again() {
     assert!(shown.get_follows_mix());
     assert_eq!(exported(), before);
 }
+
+#[test]
+fn an_export_is_cancelled_whether_its_number_is_known_or_not_yet() {
+    use std::sync::atomic::Ordering;
+    let app = TestApp::new("player-export-cancel");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    let (page, shown) = (opened.player(), opened.player_shown());
+    let id = page.opened.borrow().as_ref().expect("clip").id;
+    let stopped = [7, 8].map(|id| app.running_export(id));
+    let stopped = || [0, 1].map(|index| stopped[index].load(Ordering::Relaxed));
+
+    page.change(|opened| opened.export = Export::started());
+    shown.invoke_cancel_export();
+    assert_eq!(stopped(), [false, false], "nothing to stop yet");
+    assert!(shown.get_exporting());
+    page.answered(id, Ok(7), |page, opened, started| {
+        page.export_started(opened, started);
+    });
+    assert_eq!(stopped(), [true, false]);
+    page.export_finished(finished(7, None, Some("export_cancelled")));
+    assert!(!shown.get_exporting());
+    assert_eq!(shown.get_export_error(), "");
+
+    page.change(|opened| opened.export = Export::started());
+    page.answered(id, Ok(8), |page, opened, started| {
+        page.export_started(opened, started);
+    });
+    assert_eq!(stopped(), [true, false]);
+    shown.invoke_cancel_export();
+    assert_eq!(stopped(), [true, true]);
+
+    page.change(|opened| opened.export = Export::started());
+    let refused = Err(Localized::new("disk_full"));
+    page.answered(id, refused, |page, opened, started| {
+        page.export_started(opened, started);
+    });
+    assert!(!shown.get_exporting());
+    assert_ne!(shown.get_export_error(), "");
+}
