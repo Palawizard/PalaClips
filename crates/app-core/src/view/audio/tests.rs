@@ -256,7 +256,7 @@ fn an_empty_list_of_applications_only_says_why_once_it_is_known() {
     assert_eq!(state.refusal_text(Language::Fr), "");
     state.refusal = Some(Refusal::AlreadyTracked("Discord".into()));
     assert_eq!(state.refusal_text(Language::Fr), "Discord a déjà sa piste.");
-    state.hear(Err(Localized::new("no_such_code")), 100);
+    state.hear(Err(Localized::new("internal_error")), 100);
     assert_eq!(state.level_of("Zoom.exe"), 0.0);
 }
 
