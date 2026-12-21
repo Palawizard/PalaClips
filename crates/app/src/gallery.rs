@@ -9,7 +9,7 @@ use palaclips_app_core::clips::Listing;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
-use palaclips_app_core::view::filters::{Filters, KINDS, PERIODS, SORTS};
+use palaclips_app_core::view::filters::{Filters, KINDS, PERIODS, SORTS, game_at, game_index};
 use palaclips_app_core::view::gallery::{Calendar, Listed, counted, error_shown, listed};
 use palaclips_app_core::view::grid::{DAY_HEIGHT, GAP, INSET, Viewport};
 use palaclips_engine::events::Localized;
@@ -248,8 +248,8 @@ impl GalleryPage {
         shown.set_favorites(filters.favorites);
         let games = scene::game_choices(language, &state.games);
         self.models.games.replace(games);
-        let game = filters.game.as_ref();
-        shown.set_game(game.map_or(0, |game| place(&state.games, game) + 1));
+        let game = game_index(&state.games, filters.game.as_deref());
+        shown.set_game(game as i32);
     }
 
     fn draw_cards(&self, calendar: &Calendar) {
@@ -392,8 +392,7 @@ impl GalleryPage {
             filters.period = PERIODS.get(index).copied().unwrap_or_default();
         }));
         shown.on_pick_game(self.picker(|filters, games, index| {
-            let game = index.checked_sub(1).and_then(|index| games.get(index));
-            filters.game = game.cloned();
+            filters.game = game_at(games, index);
         }));
         shown.on_toggle_favorites(handler(self, |page| {
             page.change_filters(|filters, _| filters.favorites = !filters.favorites);

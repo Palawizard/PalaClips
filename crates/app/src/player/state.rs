@@ -1,13 +1,13 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::clips::{ClipMix, TrackMix};
-use palaclips_app_core::export::{ExportFinished, ExportInput};
+use palaclips_app_core::export::ExportInput;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::settings;
 use palaclips_app_core::view::cut::{AtCutEnd, Cut, CutEdge, Jump, frame_secs};
+use palaclips_app_core::view::export::Export;
 use palaclips_app_core::view::extract::Extract;
 use palaclips_app_core::view::mix::{change_track, heard_mix, opening_mix};
 use palaclips_app_core::view::player::Troubles;
@@ -60,51 +60,6 @@ pub enum CopyOf {
 // An action that succeeds leaves the failure of another one on the page.
 pub fn keep_error<T>(slot: &mut Option<Localized>, answer: Result<T, Localized>) -> Option<T> {
     answer.map_err(|error| *slot = Some(error)).ok()
-}
-
-#[derive(Default)]
-pub struct Export {
-    pub running: bool,
-    // Read by the thread that starts the export too: the clip may be closed before its number is known.
-    pub cancelled: Arc<AtomicBool>,
-    pub id: Option<u32>,
-    // An export may end before the page has learnt its number.
-    pub ended: Vec<ExportFinished>,
-    pub progress: f64,
-    pub path: Option<String>,
-    pub error: Option<Localized>,
-    pub warnings: Vec<Localized>,
-    pub copied: bool,
-}
-
-impl Export {
-    pub fn started() -> Self {
-        Self {
-            running: true,
-            ..Self::default()
-        }
-    }
-
-    // Gives back the errors of the exports of other clips that ended in the meantime.
-    pub fn numbered(&mut self, id: u32) -> Vec<Localized> {
-        self.id = Some(id);
-        let ended = std::mem::take(&mut self.ended);
-        let (own, others): (Vec<_>, Vec<_>) = ended.into_iter().partition(|ended| ended.id == id);
-        if let Some(finished) = own.into_iter().next() {
-            self.finish(finished);
-        }
-        let others = others.into_iter();
-        others.flat_map(ExportFinished::trouble).collect()
-    }
-
-    pub fn finish(&mut self, finished: ExportFinished) {
-        *self = Self {
-            error: finished.failure().cloned(),
-            path: finished.path,
-            warnings: finished.warnings,
-            ..Self::default()
-        };
-    }
 }
 
 pub struct Opened {

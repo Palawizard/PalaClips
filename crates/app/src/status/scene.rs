@@ -1,8 +1,8 @@
-use palaclips_app_core::i18n::{Language, phrase, text};
+use palaclips_app_core::i18n::{Language, text};
 use palaclips_app_core::status::{ActiveAlert, AppStatus};
 use palaclips_app_core::system::StorageStatus;
-use palaclips_app_core::view::alerts::{fixed_in, message};
-use palaclips_app_core::view::format::{UNKNOWN, bytes, clock, relative_time};
+use palaclips_app_core::view::alerts::{fix_label, message};
+use palaclips_app_core::view::format::{UNKNOWN, bytes, clock, relative_time, track_number};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::labels::{recording_action_key, recording_title_key};
 use palaclips_app_core::view::performance::{
@@ -118,11 +118,7 @@ impl Scene<'_> {
                     Severity::Error => Gravity::Error,
                 },
                 text: message(self.language, &alert.text).into(),
-                fix: fixed_in(alert.text.code)
-                    .map(|destination| {
-                        let page = text(self.language, destination.name_key());
-                        phrase(self.language, "alerts.open", &[("page", page.into())])
-                    })
+                fix: fix_label(self.language, alert.text.code)
                     .unwrap_or_default()
                     .into(),
             })
@@ -136,7 +132,7 @@ impl Scene<'_> {
             .iter()
             .enumerate()
             .map(|(index, track)| TrackRow {
-                number: format!("{:02}", index + 1).into(),
+                number: track_number(index).into(),
                 title: track.title.as_str().into(),
                 source: track.source.as_deref().unwrap_or_default().into(),
                 icon: icon_of(track.kind),

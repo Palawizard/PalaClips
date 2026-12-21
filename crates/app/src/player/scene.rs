@@ -3,13 +3,13 @@ use palaclips_app_core::settings;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::cut::CUT_ENDS;
 use palaclips_app_core::view::extract::{MODE_KEYS, SOUND_KEYS, export_troubles, exported_label};
-use palaclips_app_core::view::format::{bytes, clock, percent, precise_time};
+use palaclips_app_core::view::format::{bytes, clock, percent, precise_time, track_number};
 use palaclips_app_core::view::gallery::{
     Calendar, clip_title, game_beside_the_title, read_together,
 };
 use palaclips_app_core::view::mix::audible_tracks;
 use palaclips_app_core::view::player::{
-    TrackState, play_key, played_share, share_of, time, track_name,
+    TrackFindings, TrackState, play_key, played_share, share_of, time, track_name,
 };
 use palaclips_app_core::view::scrub::ScrubMedia;
 use palaclips_app_core::view::tracks::{app_order, track_color};
@@ -146,7 +146,7 @@ impl Scene<'_> {
                 };
                 let state = self.track_state(index);
                 PlayerTrack {
-                    number: format!("{:02}", index + 1).into(),
+                    number: track_number(index).into(),
                     color,
                     audible,
                     mute: track.mute,
@@ -172,17 +172,13 @@ impl Scene<'_> {
     fn track_state(&self, index: usize) -> TrackState {
         let opened = self.opened;
         let waits = matches!(opened.waves.get(index), Some(Wave::Waiting));
-        if opened.readable.get(index) == Some(&false) {
-            TrackState::Unreadable
-        } else if opened.late.contains(&index) {
-            TrackState::TooLate
-        } else if opened.damaged.contains(&index) {
-            TrackState::Damaged
-        } else if waits && opened.waves_error.is_none() {
-            TrackState::Preparing
-        } else {
-            TrackState::Fine
-        }
+        let found = TrackFindings {
+            unreadable: opened.readable.get(index) == Some(&false),
+            too_late: opened.late.contains(&index),
+            damaged: opened.damaged.contains(&index),
+            preparing: waits && opened.waves_error.is_none(),
+        };
+        found.state()
     }
 
     pub fn show_extract(&self, shown: &Player<'_>) {

@@ -183,18 +183,6 @@ fn trying_again_forgets_what_went_wrong_before() {
 }
 
 #[test]
-fn a_failure_of_another_export_is_given_back_once_the_number_is_known() {
-    let mut export = Export::started();
-    export.ended = vec![
-        finished(3, None, Some("disk_full")),
-        finished(4, None, Some("export_cancelled")),
-    ];
-    let codes: Vec<_> = export.numbered(5).iter().map(|error| error.code).collect();
-    assert_eq!(codes, ["disk_full"]);
-    assert!(export.running);
-}
-
-#[test]
 fn a_click_and_a_drag_on_the_time_bar_move_the_clip() {
     let app = TestApp::new("player-scrub");
     let opened = OnScreen::at(&app, Place::Gallery);

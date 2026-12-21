@@ -27,6 +27,10 @@ pub fn clock(total_seconds: f64) -> String {
     }
 }
 
+pub fn track_number(index: usize) -> String {
+    format!("{:02}", index + 1)
+}
+
 pub fn precise_time(seconds: f64, fps: f64) -> String {
     let rate = 1.0 / super::cut::frame_secs(fps);
     let seconds = seconds.max(0.0);
@@ -180,6 +184,11 @@ mod tests {
             let (text, input) = case.split_last().expect("expected text");
             assert_eq!(Value::from(shown(input)), *text, "{input:?}");
         }
+    }
+
+    #[test]
+    fn a_track_is_numbered_from_one_on_two_digits() {
+        assert_eq!([0, 8, 9].map(track_number), ["01", "09", "10"]);
     }
 
     fn float(value: &Value) -> f64 {

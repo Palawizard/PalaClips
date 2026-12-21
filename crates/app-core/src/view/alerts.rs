@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use palaclips_engine::events::Localized;
 
-use crate::i18n::{Language, render};
+use crate::i18n::{Language, phrase, render, text};
 use crate::status::ActiveAlert;
 use crate::view::destination::{Destination, Section, View};
 
@@ -29,6 +29,11 @@ pub fn fixed_in(code: &str) -> Option<Destination> {
         _ => return None,
     };
     Some(destination)
+}
+
+pub fn fix_label(language: Language, code: &str) -> Option<String> {
+    let page = text(language, fixed_in(code)?.name_key());
+    Some(phrase(language, "alerts.open", &[("page", page.into())]))
 }
 
 #[derive(Debug, Default)]
@@ -110,6 +115,9 @@ mod tests {
             assert_eq!(fixed_in(code), Some(hotkeys), "{code}");
         }
         assert_eq!(fixed_in("recording_failed"), None);
+        let label = |code| fix_label(Language::Fr, code);
+        assert_eq!(label("window_missing").as_deref(), Some("Ouvrir Capture"));
+        assert_eq!(label("recording_failed"), None);
     }
 
     #[test]

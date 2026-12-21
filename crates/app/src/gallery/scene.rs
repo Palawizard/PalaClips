@@ -1,5 +1,7 @@
 use palaclips_app_core::i18n::{Language, phrase, text};
-use palaclips_app_core::view::filters::{KINDS, PERIODS, SORTS, kind_key, period_key, sort_key};
+use palaclips_app_core::view::filters::{
+    self, KINDS, PERIODS, SORTS, kind_key, period_key, sort_key,
+};
 use palaclips_app_core::view::format::{bytes, clock};
 use palaclips_app_core::view::gallery::{
     Calendar, card_description, card_time, clip_title, game_beside_the_title,
@@ -97,8 +99,7 @@ pub fn period_choices(language: Language) -> Vec<MenuRow> {
 }
 
 pub fn game_choices(language: Language, games: &[String]) -> Vec<MenuRow> {
-    let every = text(language, "gallery.allGames");
-    choices(std::iter::once(every).chain(games.iter().cloned()))
+    choices(filters::game_choices(language, games))
 }
 
 pub fn shortcut_rows(language: Language) -> Vec<MenuRow> {

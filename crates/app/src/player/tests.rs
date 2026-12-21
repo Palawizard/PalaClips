@@ -14,12 +14,12 @@ use slint::platform::Key;
 use slint::private_unstable_api::re_exports::AccessibleRole;
 
 use super::media::Playback;
-use super::state::Export;
 use super::*;
 use crate::testing::{
     Opened as OnScreen, ask_focus, has_focus, inside, label, read_without_a_role,
 };
 use crate::ui::{CutSide, Gallery, Place, Shell};
+use palaclips_app_core::view::export::Export;
 
 mod endings;
 mod outcomes;

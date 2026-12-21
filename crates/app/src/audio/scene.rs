@@ -7,6 +7,7 @@ use palaclips_app_core::view::audio::{
     Row, app_detail, game_detail, meter_index, name_taken_text, numbers, rows, running,
     waits_for_apply,
 };
+use palaclips_app_core::view::format::track_number;
 use palaclips_app_core::view::tracks::{app_order, track_color};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::events::TrackKind;
@@ -59,10 +60,7 @@ impl Scene<'_> {
                 AudioTrack {
                     key: row.key.as_str().into(),
                     name: row.label.as_str().into(),
-                    number: number
-                        .map(|number| format!("{:02}", number + 1))
-                        .unwrap_or_default()
-                        .into(),
+                    number: number.map(track_number).unwrap_or_default().into(),
                     icon: icon_of(row.kind),
                     picture: self.picture(row),
                     color: color_index(color),

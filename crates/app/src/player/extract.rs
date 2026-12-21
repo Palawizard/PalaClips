@@ -6,7 +6,7 @@ use palaclips_engine::events::Localized;
 use slint::Global;
 
 use super::PlayerPage;
-use super::state::{CopyOf, Export, Opened, keep_error};
+use super::state::{CopyOf, Opened, keep_error};
 use crate::ui::Player as Shown;
 use crate::wiring::{handler, indexed};
 use crate::{app, window};
@@ -86,12 +86,7 @@ impl PlayerPage {
     pub(super) fn export_started(&self, opened: &mut Opened, started: Result<u32, Localized>) {
         match started {
             Err(error) => {
-                let ended = std::mem::take(&mut opened.export.ended);
-                opened.export = Export {
-                    error: Some(error),
-                    ..Export::default()
-                };
-                tell_later(ended.into_iter().flat_map(ExportFinished::trouble));
+                tell_later(opened.export.refused(error));
             }
             Ok(id) => {
                 if opened.export.cancelled.load(Ordering::Relaxed) {
@@ -125,16 +120,10 @@ impl PlayerPage {
     pub fn export_finished(&self, finished: ExportFinished) -> Vec<Localized> {
         let mut opened = self.opened.borrow_mut();
         let export = opened.as_mut().map(|opened| &mut opened.export);
-        let export =
-            export.filter(|export| export.running && export.id.is_none_or(|id| id == finished.id));
-        let Some(export) = export else {
+        let Some(export) = export.filter(|export| export.may_be(finished.id)) else {
             return finished.trouble();
         };
-        if export.id.is_some() {
-            export.finish(finished);
-        } else {
-            export.ended.push(finished);
-        }
+        export.ended(finished);
         drop(opened);
         self.draw();
         Vec::new()

@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use palaclips_app_core::view::alerts::NOTICE;
+use palaclips_app_core::view::gallery::new_name;
 use palaclips_app_core::view::menu::{CardAction, all_favorites};
 use palaclips_app_core::view::selection::Pick;
 use palaclips_engine::events::Localized;
@@ -176,12 +177,11 @@ impl GalleryPage {
             return;
         }
         let path = renaming.path.clone();
-        let name = name.trim().to_owned();
         let before = state.listed().iter().find(|clip| clip.path == path);
-        if name.is_empty() || before.is_none_or(|clip| clip.name == name) {
+        let Some(name) = before.and_then(|clip| new_name(name, clip)) else {
             drop(state);
             return self.stop_renaming();
-        }
+        };
         if let Some(renaming) = &mut state.renaming {
             renaming.sent = true;
         }
