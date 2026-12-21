@@ -5,14 +5,47 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+### Ajouté
+- Raccourcis : F1 à F11 s'utilisent aussi seules, sans Ctrl, Alt ni Maj. Réglages → Raccourcis
+  avertit que la touche n'arrive alors plus au jeu (APP-05). Adapté du code de JosueMeserom (#160).
+- Logo : triangle plus grand et liseré, lisible aussi à 16 pixels. Quand la barre des tâches est
+  claire, l'icône de la zone de notification et celle de la fenêtre passent en version claire.
+  Adapté de la proposition de JosueMeserom (#161).
+
 ### Corrigé
+- Galerie : quand le dossier des clips disparaît (disque débranché), une alerte le dit en quelques
+  secondes, et les clips reviennent dès qu'il est de nouveau là, sans relancer PalaClips. Ouvrir le
+  dossier ne le recrée plus vide.
+- Galerie : un index illisible est annoncé comme tel au lieu de "se charge encore", et un clip
+  auquel Windows refuse l'accès n'est plus annoncé comme supprimé.
+- Quota : une alerte prévient quand Windows refuse de supprimer des clips, par exemple ouverts dans
+  une autre app.
+- Compression : quand un fichier d'un lot est refusé, le message donne son nom.
+- Un journal des enregistrements illisible est signalé au démarrage au lieu de passer pour vide, et un
+  enregistrement interrompu impossible à récupérer est nommé, avec la cause (s'il y en a plusieurs,
+  tous sont nommés et les causes sont dans le journal). S'il est sur un disque débranché, PalaClips
+  réessaie au démarrage suivant au lieu de l'oublier.
+- Galerie : quand la bibliothèque ne peut pas être mise à jour après un changement du dossier des
+  clips, une alerte le dit et elle se recharge seule.
+- Échecs qui n'allaient que dans le journal, maintenant affichés : raccourcis enregistrés devenus non
+  valables, action demandée par un raccourci ou par le menu de la zone de notification, clip
+  enregistré que la galerie ne peut pas lister, quota impossible à appliquer, journal impossible à
+  écrire. Au premier lancement, un dossier des clips non inscriptible donne la cause.
+- Une notification prévient aussi quand le replay ne s'arme pas ou s'arrête, et quand un
+  enregistrement ou un clip en cours est interrompu. Avant, seule la fenêtre le disait.
+- Enregistrement terminé alors que le journal des enregistrements est bloqué : la vidéo est annoncée
+  comme sauvegardée au lieu de passer pour un échec.
+- Compression : si les encodeurs ne peuvent pas être lus, le fichier échoue avec la cause au lieu de
+  passer par le processeur.
+- Notification d'un clip : la durée s'affiche en heures à partir d'une heure (1:15:00 au lieu de
+  75:00), et toujours avec deux chiffres pour les minutes (01:15 au lieu de 1:15).
 - Compression de plusieurs fichiers : si l'un d'eux est illisible, aucun n'entre dans la file. Avant,
   ceux placés avant lui y restaient sans démarrer, et un nouvel essai les ajoutait une deuxième fois.
 - Dossier des clips inaccessible (disque débranché, dossier déplacé) : la galerie garde ses clips,
   leurs favoris et leurs mixages, et un message dit quoi faire. Avant, la bibliothèque se vidait.
 - Clip introuvable puis revenu à la même place : il retrouve son favori et son mixage.
-- Bibliothèque des clips qui ne se charge pas : une alerte donne la cause. Avant, rien ne
-  s'affichait.
+- Bibliothèque des clips qui ne se charge pas : une alerte donne la cause, et PalaClips réessaie
+  toutes les 5 secondes. Avant, rien ne s'affichait.
 - Réglages illisibles au lancement parce qu'un autre programme tient le fichier : PalaClips n'écrit
   plus par-dessus et demande de relancer.
 - Raccourcis : si les nouveaux ne peuvent pas être enregistrés dans les réglages, les précédents

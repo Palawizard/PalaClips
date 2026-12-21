@@ -1,0 +1,156 @@
+use std::collections::HashMap;
+
+use crate::status::ActiveAlert;
+use crate::view::destination::{Destination, Section, View};
+
+pub fn fixed_in(code: &str) -> Option<Destination> {
+    let destination = match code {
+        "capture_fallback_monitor"
+        | "captured_window_closed"
+        | "window_missing"
+        | "monitor_missing"
+        | "primary_monitor_missing" => Destination::page(View::Capture),
+        "app_track_silent"
+        | "audio_device_unavailable"
+        | "no_audio_device"
+        | "device_in_exclusive_use" => Destination::page(View::Audio),
+        "cpu_encoder_overloaded"
+        | "capture_gpu_saturated"
+        | "no_hardware_encoder"
+        | "codec_unavailable" => Destination::settings(Section::Replay),
+        "hotkey_unavailable" | "hotkeys_taken" | "hotkeys_invalid" => {
+            Destination::settings(Section::Hotkeys)
+        }
+        "update_available" => Destination::settings(Section::General),
+        _ => return None,
+    };
+    Some(destination)
+}
+
+#[derive(Debug, Default)]
+pub struct Dismissed(HashMap<&'static str, String>);
+
+impl Dismissed {
+    pub fn dismiss(&mut self, alert: &ActiveAlert) {
+        self.0.insert(alert.text.code, alert.message.clone());
+    }
+
+    pub fn forget_gone(&mut self, alerts: &[ActiveAlert]) {
+        self.0.retain(|code, message| {
+            alerts
+                .iter()
+                .any(|alert| alert.text.code == *code && alert.message == *message)
+        });
+    }
+
+    pub fn visible<'a>(&mut self, alerts: &'a [ActiveAlert]) -> Vec<&'a ActiveAlert> {
+        self.forget_gone(alerts);
+        alerts
+            .iter()
+            .filter(|alert| !self.0.contains_key(alert.text.code))
+            .collect()
+    }
+}
+
+// Some messages are written to follow a colon in another one.
+pub fn sentence(message: &str) -> String {
+    let mut letters = message.chars();
+    let Some(first) = letters.next() else {
+        return String::new();
+    };
+    let stop = if message.ends_with(['.', '!', '?', '…']) {
+        ""
+    } else {
+        "."
+    };
+    format!("{}{}{stop}", first.to_uppercase(), letters.as_str())
+}
+
+pub fn focus_after_dismissal(dismissed: usize, left: usize) -> Option<usize> {
+    left.checked_sub(1).map(|last| dismissed.min(last))
+}
+
+#[cfg(test)]
+mod tests {
+    use palaclips_engine::events::{Localized, Severity};
+
+    use super::*;
+    use crate::i18n::{Language, text};
+
+    fn alert(code: &'static str, message: &str) -> ActiveAlert {
+        ActiveAlert {
+            severity: Severity::Warning,
+            text: Localized::new(code),
+            message: message.into(),
+        }
+    }
+
+    fn codes(visible: &[&ActiveAlert]) -> Vec<&'static str> {
+        visible.iter().map(|alert| alert.text.code).collect()
+    }
+
+    #[test]
+    fn an_alert_leads_to_the_page_that_fixes_it() {
+        assert_eq!(
+            fixed_in("window_missing"),
+            Some(Destination::page(View::Capture))
+        );
+        for code in ["hotkeys_taken", "hotkeys_invalid"] {
+            let hotkeys = Destination::settings(Section::Hotkeys);
+            assert_eq!(fixed_in(code), Some(hotkeys), "{code}");
+        }
+        assert_eq!(fixed_in("recording_failed"), None);
+    }
+
+    #[test]
+    fn every_page_an_alert_opens_has_a_name_in_both_languages() {
+        for code in ["window_missing", "no_audio_device", "update_available"] {
+            let key = fixed_in(code).expect("page").name_key();
+            for language in [Language::Fr, Language::En] {
+                assert_ne!(text(language, key), key);
+            }
+        }
+    }
+
+    #[test]
+    fn a_dismissed_alert_comes_back_with_another_message() {
+        let mut dismissed = Dismissed::default();
+        dismissed.dismiss(&alert("app_track_silent", "Discord"));
+        let same = [
+            alert("app_track_silent", "Discord"),
+            alert("disk_almost_full", "2 Go"),
+        ];
+        assert_eq!(codes(&dismissed.visible(&same)), ["disk_almost_full"]);
+        let other = [alert("app_track_silent", "Spotify")];
+        assert_eq!(codes(&dismissed.visible(&other)), ["app_track_silent"]);
+    }
+
+    #[test]
+    fn a_problem_that_ended_then_returns_is_shown_again() {
+        let mut dismissed = Dismissed::default();
+        let silent = [alert("app_track_silent", "Discord")];
+        dismissed.dismiss(&silent[0]);
+        assert!(dismissed.visible(&silent).is_empty());
+        assert!(dismissed.visible(&[]).is_empty());
+        assert_eq!(codes(&dismissed.visible(&silent)), ["app_track_silent"]);
+    }
+
+    #[test]
+    fn the_focus_goes_to_the_next_alert_then_to_the_last_one() {
+        assert_eq!(focus_after_dismissal(0, 2), Some(0));
+        assert_eq!(focus_after_dismissal(2, 2), Some(1));
+        assert_eq!(focus_after_dismissal(0, 0), None);
+    }
+
+    #[test]
+    fn a_message_shown_alone_reads_as_a_sentence() {
+        for (message, shown) in [
+            ("", ""),
+            ("écran introuvable", "Écran introuvable."),
+            ("Le disque est plein.", "Le disque est plein."),
+            ("Reconnecter ?", "Reconnecter ?"),
+        ] {
+            assert_eq!(sentence(message), shown);
+        }
+    }
+}

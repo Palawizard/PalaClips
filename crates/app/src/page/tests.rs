@@ -1,0 +1,316 @@
+use palaclips_app_core::settings::Theme;
+use palaclips_app_core::testing::TestApp;
+use palaclips_app_core::view::leave_guard::PendingChange;
+use palaclips_engine::events::{
+    EngineEvent, EngineState, Severity, SourceMode, TrackDescriptor, TrackKind,
+};
+use slint::language::ColorScheme;
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::private_unstable_api::re_exports::{AccessibleRole, ItemRc, WindowInner};
+use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, Rgb8Pixel, SharedString, VecModel};
+
+use super::*;
+use crate::testing::{
+    Screen, WIDTH, ask_focus, draw_without_a_screen, has_focus, label, read_below, read_in,
+    read_without_a_role,
+};
+use crate::ui::Motion;
+
+fn page(app: &TestApp) -> Rc<Page> {
+    page_on_screen(app).0
+}
+
+fn page_on_screen(app: &TestApp) -> (Rc<Page>, Screen) {
+    let screen = draw_without_a_screen();
+    let page = Page::new(&app.core).expect("page");
+    page.ui().show().expect("show");
+    (page, screen)
+}
+
+fn changed_size(before: &[Rgb8Pixel], after: &[Rgb8Pixel]) -> (usize, usize) {
+    let changed = before.iter().zip(after).enumerate();
+    let changed = changed.filter(|(_, (before, after))| before != after);
+    let (columns, rows): (Vec<_>, Vec<_>) = changed
+        .map(|(index, _)| (index % WIDTH as usize, index / WIDTH as usize))
+        .unzip();
+    let size = |values: &[usize]| match (values.iter().min(), values.iter().max()) {
+        (Some(first), Some(last)) => last - first + 1,
+        _ => 0,
+    };
+    (size(&columns), size(&rows))
+}
+
+#[test]
+fn the_status_page_is_drawn_again_when_it_is_reopened() {
+    let app = TestApp::new("page-reopened");
+    let page = page(&app);
+    let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
+    let receive = |state| {
+        let event = EngineEvent::StateChanged { state };
+        app.receive(event.clone());
+        page.receive(AppEvent::Engine(event));
+        status.get_replay().armed
+    };
+    assert!(receive(EngineState::ReplayArmed));
+    shell.invoke_open_view(Place::Gallery);
+    assert!(receive(EngineState::Idle));
+    shell.invoke_open_view(Place::Status);
+    assert!(!status.get_replay().armed);
+}
+
+#[test]
+fn every_link_of_the_status_page_opens_its_page() {
+    let app = TestApp::new("page-links");
+    let page = page(&app);
+    let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
+    let links: [(&dyn Fn(), Place); 5] = [
+        (&|| status.invoke_open_source(), Place::Capture),
+        (&|| status.invoke_open_audio(), Place::Audio),
+        (&|| status.invoke_open_replay_quality(), Place::Settings),
+        (&|| status.invoke_open_recording_quality(), Place::Settings),
+        (
+            &|| status.invoke_open_fix("monitor_missing".into()),
+            Place::Capture,
+        ),
+    ];
+    for (open, expected) in links {
+        shell.invoke_open_view(Place::Status);
+        assert_eq!(shell.get_view(), Place::Status);
+        open();
+        assert_eq!(shell.get_view(), expected);
+    }
+}
+
+#[test]
+fn the_rail_opens_every_page_under_its_name() {
+    let app = TestApp::new("page-rail");
+    let page = page(&app);
+    let shell = Shell::get(page.ui());
+    let rows: Vec<RailRow> = shell.get_views().iter().collect();
+    assert_eq!(rows.len(), View::ALL.len());
+    for (view, row) in View::ALL.into_iter().zip(rows) {
+        assert_eq!(
+            (row.place, row.name.as_str()),
+            (place_of(view), view.name_key())
+        );
+        shell.invoke_open_view(row.place);
+        assert_eq!(page.navigation.borrow().view(), view);
+        assert_eq!(shell.get_view(), place_of(view));
+        assert_eq!(shell.get_view_name(), view.name_key());
+    }
+}
+
+#[test]
+fn a_clip_opens_or_says_why_it_does_not() {
+    let app = TestApp::new("page-clip");
+    let page = page(&app);
+    let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
+    page.clip_found(Err(Localized::new("file_missing")));
+    assert_ne!(status.get_notice(), "");
+    assert_eq!(shell.get_view(), Place::Status);
+    status.invoke_open_clip("missing.mp4".into());
+    assert_eq!(status.get_notice(), "");
+    page.clip_found(Ok("clip.mp4".into()));
+    assert_eq!(shell.get_view(), Place::Gallery);
+}
+
+#[test]
+fn the_window_follows_windows_until_a_theme_is_chosen() {
+    let app = TestApp::new("page-theme");
+    let page = page(&app);
+    let ui = page.ui();
+    let palette = crate::ui::Palette::get(ui);
+    let windows = |scheme| {
+        WindowInner::from_pub(ui.window())
+            .context()
+            .set_color_scheme(scheme);
+    };
+    window::apply_theme(ui, Theme::System);
+    for scheme in [ColorScheme::Dark, ColorScheme::Light, ColorScheme::Dark] {
+        windows(scheme);
+        assert_eq!(palette.get_color_scheme(), scheme);
+    }
+    window::apply_theme(ui, Theme::Light);
+    assert_eq!(palette.get_color_scheme(), ColorScheme::Light);
+}
+
+#[test]
+fn a_pressed_button_shrinks_only_when_windows_allows_motion() {
+    let app = TestApp::new("page-press");
+    let (page, screen) = page_on_screen(&app);
+    let (position, button) = (LogicalPosition::new(42.0, 90.0), PointerEventButton::Left);
+    for allowed in [true, false] {
+        Motion::get(page.ui()).set_allowed(allowed);
+        screen.send(WindowEvent::PointerMoved { position });
+        let rest = screen.after(1000);
+        screen.send(WindowEvent::PointerPressed { position, button });
+        assert_eq!(screen.after(1000) != rest, allowed);
+        screen.send(WindowEvent::PointerReleased { position, button });
+        assert!(screen.after(1000) == rest);
+    }
+}
+
+#[test]
+fn a_hovered_button_fades_to_its_new_colors() {
+    let app = TestApp::new("page-hover");
+    let (_page, screen) = page_on_screen(&app);
+    let rest = screen.after(1000);
+    let position = LogicalPosition::new(42.0, 150.0);
+    screen.send(WindowEvent::PointerMoved { position });
+    screen.after(0);
+    let halfway = screen.after(40);
+    let settled = screen.after(1000);
+    assert!(halfway != rest && halfway != settled && settled != rest);
+    screen.send(WindowEvent::PointerExited);
+    screen.after(0);
+    assert!(screen.after(1000) == rest);
+}
+
+#[test]
+fn a_pressed_small_button_shrinks_on_its_four_sides() {
+    let app = TestApp::new("page-small-press");
+    let (_page, screen) = page_on_screen(&app);
+    let (position, button) = (LogicalPosition::new(790.0, 184.0), PointerEventButton::Left);
+    screen.send(WindowEvent::PointerMoved { position });
+    screen.after(0);
+    let hovered = screen.after(1000);
+    screen.send(WindowEvent::PointerPressed { position, button });
+    screen.after(0);
+    let pressed = screen.after(1000);
+    let (width, height) = changed_size(&hovered, &pressed);
+    assert!(width > 60 && height == 32, "{width} x {height}");
+    let row = position.y as usize * WIDTH as usize;
+    let middle = row..row + WIDTH as usize;
+    let sides = changed_size(&hovered[middle.clone()], &pressed[middle]);
+    assert_eq!(sides, (width, 1));
+}
+
+#[test]
+fn unsaved_changes_keep_the_page_until_a_choice() {
+    let app = TestApp::new("page-guard");
+    let page = page(&app);
+    let shell = Shell::get(page.ui());
+    shell.invoke_open_view(Place::Gallery);
+    let change = PendingChange {
+        page: "nav.audio",
+        restarts: true,
+        recording: false,
+    };
+    page.guard.borrow_mut().set("audio", change);
+    shell.invoke_open_view(Place::Status);
+    let asked = shell.get_leave();
+    let text = LeaveText::new(app.core.language(), &[change]);
+    assert!(asked.open && asked.restarts);
+    assert_eq!(
+        [asked.pages, asked.warning, asked.apply].map(String::from),
+        [text.pages, text.warning, text.apply]
+    );
+    assert_eq!(shell.get_view(), Place::Gallery);
+    assert!(!page.may_close());
+    shell.invoke_stay();
+    assert!(!shell.get_leave().open);
+    assert_eq!(shell.get_view(), Place::Gallery);
+    shell.invoke_open_view(Place::Status);
+    shell.invoke_discard();
+    assert_eq!(shell.get_view(), Place::Status);
+}
+
+#[test]
+fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
+    let app = TestApp::new("page-dialog-focus");
+    let (page, screen) = page_on_screen(&app);
+    let shell = Shell::get(page.ui());
+    let alert = EngineEvent::Alert {
+        severity: Severity::Warning,
+        text: Localized::new("disk_almost_full"),
+        message: String::new(),
+    };
+    app.receive(alert.clone());
+    page.receive(AppEvent::Engine(alert));
+    screen.after(1000);
+    let window = WindowInner::from_pub(page.ui().window());
+    let controls: Vec<ItemRc> = read_below(&ItemRc::new_root(window.component()))
+        .into_iter()
+        .filter(|item| {
+            [AccessibleRole::Button, AccessibleRole::ListItem].contains(&item.accessible_role())
+        })
+        .collect();
+    let lines = controls
+        .iter()
+        .filter(|item| item.accessible_role() == AccessibleRole::ListItem);
+    assert_eq!(lines.count(), View::ALL.len() + 1, "the rail and the alert");
+
+    let change = PendingChange {
+        page: "nav.audio",
+        restarts: true,
+        recording: false,
+    };
+    page.guard.borrow_mut().set("audio", change);
+    for control in &controls {
+        assert!(ask_focus(window, control), "before the dialog");
+        shell.invoke_open_view(Place::Gallery);
+        screen.after(0);
+        assert!(shell.get_leave().open);
+        assert_eq!(read_without_a_role(window), Vec::<String>::new());
+        ask_focus(window, control);
+        let below = read_below(&ItemRc::new_root(window.component()));
+        let mut in_dialog = below.iter().filter(|item| !controls.contains(item));
+        assert!(
+            in_dialog
+                .any(|item| has_focus(window, item)
+                    && item.accessible_role() == AccessibleRole::Button),
+            "no button of the dialog has the focus"
+        );
+        screen.send(WindowEvent::KeyPressed {
+            text: Key::Escape.into(),
+        });
+        assert!(!shell.get_leave().open, "Escape is lost");
+        screen.after(0);
+    }
+}
+
+#[test]
+fn a_track_says_its_last_peak_after_a_visit_to_the_gallery() {
+    let app = TestApp::new("page-peak-return");
+    let (page, screen) = page_on_screen(&app);
+    let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
+    let capture = EngineEvent::CaptureStarted {
+        source: Localized::new("source_primary_screen"),
+        width: 2560,
+        height: 1440,
+        fps: 60,
+        source_mode: SourceMode {
+            width: 2560,
+            height: 1440,
+            refresh_hz: Some(240),
+        },
+        tracks: vec![TrackDescriptor {
+            title: "Mix".into(),
+            kind: TrackKind::Mix,
+        }],
+    };
+    app.receive(capture.clone());
+    page.receive(AppEvent::Engine(capture));
+    let window = WindowInner::from_pub(page.ui().window());
+    let track = || {
+        screen.after(1000);
+        let mut read = read_in(window)
+            .iter()
+            .map(label)
+            .collect::<Vec<_>>()
+            .into_iter();
+        read.find(|name| name.starts_with("01 "))
+    };
+    let peak_is = |peak: &str| {
+        let peaks: Vec<SharedString> = vec![peak.into()];
+        status.set_spoken_peaks(ModelRc::new(VecModel::from(peaks)));
+    };
+    peak_is("-10 dB");
+    assert!(track().is_some_and(|name| name.contains("-10 dB")));
+    shell.invoke_open_view(Place::Gallery);
+    assert_eq!(track(), None);
+    peak_is("-20 dB");
+    shell.invoke_open_view(Place::Status);
+    let name = track().expect("track");
+    assert!(name.contains("-20 dB"), "{name}");
+}

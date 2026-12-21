@@ -110,6 +110,10 @@ impl Meters {
             .map_or(0.0, |last| now.duration_since(last).as_secs_f64())
             .min(LONGEST_STEP_SECS);
         self.last_frame = Some(now);
+        if !animated && self.targets_db.is_empty() {
+            self.meters.fill(Meter::default());
+            return false;
+        }
         for (index, meter) in self.meters.iter_mut().enumerate() {
             let target_db = self.targets_db.get(index).copied();
             let target_db = target_db.unwrap_or(f64::NEG_INFINITY);
@@ -214,5 +218,15 @@ mod tests {
         meters.draw(start, true);
         assert_eq!(meters.all()[1].fill(), 0.0);
         assert_eq!(meters.all()[1].shown_db(), f64::NEG_INFINITY);
+    }
+
+    #[test]
+    fn a_stopped_engine_leaves_nothing_on_a_still_meter() {
+        let start = Instant::now();
+        let mut meters = meters_at(1.0, start);
+        assert!(meters.draw(start, false));
+        meters.clear();
+        assert!(!meters.draw(after(start, 250), false));
+        assert_eq!(meters.all(), [Meter::default()]);
     }
 }

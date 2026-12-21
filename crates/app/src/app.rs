@@ -1,0 +1,172 @@
+use std::cell::{OnceCell, RefCell};
+use std::sync::Arc;
+
+use palaclips_app_core::i18n;
+use palaclips_app_core::tray::{TrayAction, WindowRequest};
+use palaclips_app_core::{AppCore, Shell};
+use palaclips_engine::events::{EngineState, Localized};
+use palaclips_engine::{EngineError, taskbar};
+use slint::BackendSelector;
+
+use crate::shell::NativeShell;
+use crate::tray::Tray;
+use crate::{autostart, shortcuts, window};
+
+thread_local! {
+    static CORE: OnceCell<Arc<AppCore>> = const { OnceCell::new() };
+    static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StartError {
+    #[error(transparent)]
+    Engine(#[from] EngineError),
+    #[error(transparent)]
+    Interface(#[from] slint::PlatformError),
+    #[error("{0}")]
+    Windows(String),
+}
+
+impl StartError {
+    pub fn localized(&self) -> Localized {
+        let reason = match self {
+            Self::Engine(error) => error.localized(),
+            Self::Interface(_) | Self::Windows(_) => {
+                Localized::new("interface_failed").with("detail", self.to_string())
+            }
+        };
+        Localized::new("app_not_started").with("reason", reason)
+    }
+}
+
+pub fn run(log_problem: Option<Localized>) -> Result<(), StartError> {
+    BackendSelector::new()
+        .backend_name("winit".into())
+        .renderer_name("software".into())
+        .with_winit_window_attributes_hook(window::attributes)
+        .select()?;
+    shortcuts::start(|id| {
+        on_main_thread(move || run_hotkey(id));
+    })
+    .map_err(|error| StartError::Windows(error.to_string()))?;
+    let core = AppCore::start(Box::new(NativeShell), log_problem)?;
+    CORE.with(|slot| slot.set(core.clone())).ok();
+    core.start_library();
+    let ran = present(&core);
+    window::close();
+    TRAY.set(None);
+    core.shutdown();
+    ran
+}
+
+fn present(core: &Arc<AppCore>) -> Result<(), StartError> {
+    let tray = Tray::new(core.language(), core.tray_state()).map_err(StartError::Windows)?;
+    TRAY.set(Some(tray));
+    if let Err(error) = taskbar::on_theme_change(|| {
+        on_main_thread(refresh_icons);
+    }) {
+        tracing::warn!(%error, "thème de la barre des tâches non suivi");
+    }
+    let hidden = std::env::args().any(|argument| argument == autostart::ARGUMENT);
+    if !hidden {
+        window::open(core)?;
+    }
+    Ok(slint::run_event_loop_until_quit()?)
+}
+
+// Windows may kill the process once it has its answer, an installer waits for the app to leave.
+pub fn end_session() {
+    tracing::info!("fin de la session Windows");
+    if let Some(core) = core() {
+        core.shutdown();
+    }
+    // Asked directly, it would be forgotten when the loop has not started yet.
+    on_main_thread(quit);
+}
+
+fn quit() {
+    if let Err(error) = slint::quit_event_loop() {
+        tracing::warn!(%error, "fermeture de PalaClips impossible");
+    }
+}
+
+pub fn on_main_thread(action: impl FnOnce() + Send + 'static) -> bool {
+    slint::invoke_from_event_loop(action)
+        .inspect_err(
+            |error| tracing::debug!(%error, "action reçue hors de la boucle de la fenêtre"),
+        )
+        .is_ok()
+}
+
+pub fn with_tray(action: impl FnOnce(&Tray)) {
+    TRAY.with_borrow(|tray| {
+        if let Some(tray) = tray {
+            action(tray);
+        }
+    });
+}
+
+pub fn core() -> Option<Arc<AppCore>> {
+    CORE.with(|slot| slot.get().cloned())
+}
+
+pub fn open_window() {
+    if let Some(core) = core()
+        && let Err(error) = window::open(&core)
+    {
+        tracing::warn!(%error, "ouverture de la fenêtre impossible");
+        let language = core.language();
+        NativeShell.toast(
+            &i18n::text(language, "app.name"),
+            &i18n::render(language, &StartError::from(error).localized()),
+        );
+    }
+}
+
+pub fn run_tray(action: TrayAction) {
+    match core().and_then(|core| core.run_tray(action)) {
+        Some(WindowRequest::Open) => open_window(),
+        Some(WindowRequest::Quit) => quit(),
+        None => {}
+    }
+}
+
+fn run_hotkey(id: u32) {
+    if let Some(core) = core()
+        && let Some(shortcut) = shortcuts::registered(id)
+    {
+        core.run_hotkey(&shortcut);
+    }
+}
+
+fn refresh_icons() {
+    let recording = core().is_some_and(|core| core.state() == EngineState::Recording);
+    with_tray(|tray| tray.refresh_icon(recording));
+    window::refresh_icon();
+}
+
+#[cfg(test)]
+mod tests {
+    use palaclips_app_core::actions::Action;
+    use palaclips_app_core::testing::TestApp;
+
+    use super::*;
+
+    #[test]
+    fn the_end_of_the_session_stops_the_engine() {
+        let app = TestApp::with_engine("session-end");
+        let kept = app.core.clone();
+        // In its own thread: the app would otherwise be kept until the end of the tests.
+        std::thread::spawn(move || {
+            CORE.with(|slot| slot.set(kept)).ok();
+            end_session();
+        })
+        .join()
+        .expect("end of the session");
+        assert!(matches!(
+            app.core.run(Action::Save),
+            Err(EngineError::Stopped)
+        ));
+        app.core.shutdown();
+    }
+}

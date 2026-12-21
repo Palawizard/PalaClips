@@ -1,50 +1,31 @@
-use palaclips_engine::events::{EngineState, Localized};
+use palaclips_engine::events::{Localized, Severity};
 
 use super::AppCore;
+use crate::actions;
 use crate::hotkeys::{self, HotkeyAction, Hotkeys, Shortcut};
-use crate::status::hotkey_unavailable;
+use crate::status::{alert, hotkey_unavailable};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Order {
-    SaveReplay,
-    StartRecording,
-    StopRecording,
-    Arm,
-    Disarm,
-}
-
-fn order(action: HotkeyAction, state: EngineState) -> Order {
-    match (action, state) {
-        (HotkeyAction::SaveReplay, _) => Order::SaveReplay,
-        (HotkeyAction::ToggleRecording, EngineState::Recording) => Order::StopRecording,
-        (HotkeyAction::ToggleRecording, _) => Order::StartRecording,
-        (HotkeyAction::ToggleReplay, EngineState::Idle) => Order::Arm,
-        (HotkeyAction::ToggleReplay, _) => Order::Disarm,
-    }
-}
+const HOTKEYS_INVALID: &str = "hotkeys_invalid";
 
 impl AppCore {
-    pub fn run(&self, action: HotkeyAction) -> palaclips_engine::Result<()> {
-        let engine = self.engine()?;
-        match order(action, self.state()) {
-            Order::SaveReplay => engine.save_replay(),
-            Order::StartRecording => engine.start_recording(),
-            Order::StopRecording => engine.stop_recording(),
-            Order::Arm => engine.arm(),
-            Order::Disarm => engine.disarm(),
-        }
-    }
-
     fn usable_hotkeys(&self) -> Vec<(HotkeyAction, Shortcut)> {
         hotkeys::validate(&self.hotkeys())
-            .inspect_err(|error| {
-                tracing::warn!(%error, "raccourcis enregistrés invalides, ceux par défaut les remplacent");
-            })
             .or_else(|_| hotkeys::validate(&Hotkeys::default()))
             .unwrap_or_default()
     }
 
+    pub fn hotkeys_in_use(&self) -> Hotkeys {
+        Hotkeys::from_bindings(&self.usable_hotkeys())
+    }
+
     pub(super) fn start_hotkeys(&self) {
+        if let Err(reason) = hotkeys::validate(&self.hotkeys()) {
+            tracing::warn!(%reason, "raccourcis enregistrés invalides, ceux par défaut les remplacent");
+            self.publish(alert(
+                Severity::Warning,
+                Localized::new(HOTKEYS_INVALID).with("reason", reason),
+            ));
+        }
         for (_, shortcut) in self.register_hotkeys(&self.usable_hotkeys()) {
             self.publish(hotkey_unavailable(&hotkeys::canonical(&shortcut)));
         }
@@ -55,6 +36,17 @@ impl AppCore {
             .lock()
             .map(|unavailable| unavailable.clone())
             .unwrap_or_default()
+    }
+
+    pub fn hotkeys_kept_from_games(&self) -> Vec<HotkeyAction> {
+        self.hotkeys()
+            .bindings()
+            .into_iter()
+            .filter(|(_, keys)| {
+                hotkeys::parse(keys).is_ok_and(|shortcut| hotkeys::kept_from_games(&shortcut))
+            })
+            .map(|(action, _)| action)
+            .collect()
     }
 
     fn action_of(&self, shortcut: &Shortcut) -> Option<HotkeyAction> {
@@ -70,9 +62,7 @@ impl AppCore {
         let Some(action) = self.action_of(shortcut) else {
             return;
         };
-        if let Err(error) = self.run(action) {
-            tracing::warn!(%error, "action du raccourci impossible");
-        }
+        self.run_from_outside(actions::of_hotkey(action, self.state()), action.text());
     }
 
     pub(super) fn register_hotkeys(
@@ -134,7 +124,9 @@ impl AppCore {
             .inspect_err(|_| {
                 self.suspend_hotkeys();
                 self.register_hotkeys(&previous);
-            })
+            })?;
+        self.clear_alert(HOTKEYS_INVALID);
+        Ok(())
     }
 }
 
@@ -168,6 +160,30 @@ mod tests {
             app.shell.events().last(),
             Some(AppEvent::HotkeysChanged)
         ));
+    }
+
+    #[test]
+    fn saved_shortcuts_that_became_invalid_are_announced_until_new_ones_are_chosen() {
+        let app = TestApp::new("hotkeys-became-invalid");
+        app.core
+            .update(|settings| settings.hotkeys = hotkeys("G"))
+            .expect("settings");
+        app.core.start_hotkeys();
+        assert_eq!(app.shell.registered().len(), 3);
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts[0].text.code, "hotkeys_invalid");
+        assert_eq!(
+            alerts[0].text.params["reason"]["code"],
+            "hotkey_needs_modifier"
+        );
+        assert_eq!(app.core.hotkeys_in_use(), Hotkeys::default());
+        app.core.set_hotkeys(&hotkeys("F8")).expect("set");
+        assert_eq!(app.core.hotkeys_in_use(), hotkeys("F8"));
+        assert!(app.core.status().expect("status").alerts.is_empty());
+        assert_eq!(
+            app.core.hotkeys_kept_from_games(),
+            [HotkeyAction::SaveReplay]
+        );
     }
 
     #[test]
@@ -225,30 +241,6 @@ mod tests {
         assert_eq!(app.core.action_of(&other[0].1), None);
         app.core.suspend_hotkeys();
         assert_eq!(app.core.action_of(&bindings[0].1), None);
-    }
-
-    #[test]
-    fn a_shortcut_starts_or_stops_depending_on_what_runs() {
-        use EngineState::{Idle, Recording, ReplayArmed};
-        for (action, state, expected) in [
-            (HotkeyAction::SaveReplay, Idle, Order::SaveReplay),
-            (HotkeyAction::SaveReplay, Recording, Order::SaveReplay),
-            (HotkeyAction::ToggleRecording, Idle, Order::StartRecording),
-            (
-                HotkeyAction::ToggleRecording,
-                ReplayArmed,
-                Order::StartRecording,
-            ),
-            (
-                HotkeyAction::ToggleRecording,
-                Recording,
-                Order::StopRecording,
-            ),
-            (HotkeyAction::ToggleReplay, Idle, Order::Arm),
-            (HotkeyAction::ToggleReplay, ReplayArmed, Order::Disarm),
-        ] {
-            assert_eq!(order(action, state), expected, "{action:?} {state:?}");
-        }
     }
 
     #[test]

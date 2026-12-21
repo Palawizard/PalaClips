@@ -98,11 +98,8 @@ impl Key {
             )
     }
 
-    pub(super) fn is_spare_function_key(self) -> bool {
-        self.0
-            .strip_prefix('F')
-            .and_then(|number| number.parse::<u8>().ok())
-            .is_some_and(|number| number >= 13)
+    pub(super) fn function_number(self) -> Option<u8> {
+        self.0.strip_prefix('F')?.parse().ok()
     }
 }
 

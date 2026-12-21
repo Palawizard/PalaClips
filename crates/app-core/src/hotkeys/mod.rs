@@ -99,13 +99,26 @@ pub fn parse(keys: &str) -> Result<Shortcut, Localized> {
     if SYSTEM_SHORTCUTS.contains(&(modifiers, key.code())) {
         return refused(Localized::new("hotkey_system"));
     }
-    if modifiers == Modifiers::NONE && !key.is_spare_function_key() {
-        return refused(Localized::new("hotkey_needs_modifier"));
+    if modifiers == Modifiers::NONE {
+        match key.function_number() {
+            // https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerhotkey#remarks
+            Some(12) => return refused(Localized::new("hotkey_debugger")),
+            None => return refused(Localized::new("hotkey_needs_modifier")),
+            Some(_) => {}
+        }
     }
     if modifiers == Modifiers::SHIFT && key.types_text() {
         return refused(Localized::new("hotkey_shift_types"));
     }
     Ok(shortcut)
+}
+
+pub fn kept_from_games(shortcut: &Shortcut) -> bool {
+    shortcut.modifiers == Modifiers::NONE
+        && shortcut
+            .key
+            .function_number()
+            .is_some_and(|number| number < 13)
 }
 
 pub fn canonical(shortcut: &Shortcut) -> String {
@@ -151,7 +164,7 @@ mod tests {
 
     #[test]
     fn canonical_names_parse_back_to_the_same_shortcut() {
-        for keys in ["ctrl+shift+s", "Alt+1", "Ctrl+Alt+F9", "F13"] {
+        for keys in ["ctrl+shift+s", "Alt+1", "Ctrl+Alt+F9", "F8", "F13"] {
             let shortcut = parse(keys).expect(keys);
             assert_eq!(parse(&canonical(&shortcut)).expect("canonical"), shortcut);
         }
@@ -169,13 +182,25 @@ mod tests {
             "Ctrl+Shift+Escape",
             "Super+G",
             "G",
-            "F10",
+            "Home",
             "Shift+R",
             "Alt+Enter",
         ] {
             assert!(parse(keys).is_err(), "{keys}");
         }
         assert!(parse("Ctrl+Shift+R").is_ok());
+    }
+
+    #[test]
+    fn function_keys_work_alone_except_the_one_of_debuggers() {
+        for number in (1..=24).filter(|number| *number != 12) {
+            let keys = format!("F{number}");
+            let shortcut = parse(&keys).expect(&keys);
+            assert_eq!(canonical(&shortcut), keys);
+            assert_eq!(kept_from_games(&shortcut), number < 12, "{keys}");
+        }
+        assert_eq!(parse("F12").expect_err("F12").code, "hotkey_debugger");
+        assert!(!kept_from_games(&parse("Ctrl+F12").expect("with Ctrl")));
     }
 
     #[test]

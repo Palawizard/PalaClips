@@ -1,0 +1,196 @@
+import { Theme, Icon, Title, Prose, Hint, TrackPalette } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Pressable } from "../controls.slint";
+import { Status, ClipCard } from "../model.slint";
+
+component Card inherits Pressable {
+    in property <ClipCard> clip-card;
+    property <length> picture-height: root.width * 9 / 16;
+    property <length> pill-width: min(20px, (root.width - 20px) / max(1, root.clip-card.tracks.length) - 4px);
+    property <float> arrival: root.clip-card.fresh ? 0 : 1;
+    property <float> shrunk: root.press * 0.0075 + (1 - root.arrival) * 0.01;
+    property <length> inset-x: root.width * root.shrunk;
+    property <length> inset-y: root.height * root.shrunk;
+
+    double-click: true;
+    label: root.clip-card.description;
+    accessible-role: list-item;
+    accessible-description: Texts.t("clips.openHint");
+    init => { self.arrival = 1; }
+    animate arrival { duration: 240ms; easing: Theme.ease-out; }
+
+    Rectangle {
+        x: root.inset-x;
+        y: root.inset-y - 12px * (1 - root.arrival);
+        width: root.width - 2 * root.inset-x;
+        height: root.height - 2 * root.inset-y;
+        opacity: root.arrival;
+        border-radius: root.radius;
+        border-width: 1px;
+        border-color: root.hovered ? Theme.line-strong : Theme.line;
+        background: root.hovered ? Theme.surface-hover : Theme.surface;
+        animate background, border-color { duration: Theme.quick; easing: Theme.ease-out; }
+
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: root.picture-height - 1px - root.inset-y;
+            border-top-left-radius: root.radius - 1px;
+            border-top-right-radius: root.radius - 1px;
+            background: Theme.meter-ground;
+            clip: true;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.clip-card.thumbnail;
+                image-fit: cover;
+                accessible-role: none;
+            }
+            if root.clip-card.thumbnail.width == 0: Icon {
+                size: 22px;
+                source: @image-url("../icons/film.svg");
+                colorize: Theme.ink-3;
+            }
+            Rectangle {
+                x: parent.width - self.width - 6px;
+                y: parent.height - self.height - 6px;
+                width: duration.preferred-width + 12px;
+                height: 21px;
+                border-radius: 3px;
+                background: Theme.ground.with-alpha(0.85);
+                duration := Text {
+                    text: root.clip-card.duration;
+                    color: Theme.ink;
+                    font-family: Theme.score-font;
+                    font-size: 14px;
+                    font-weight: 600;
+                    letter-spacing: 0.14px;
+                    accessible-role: none;
+                }
+            }
+        }
+        HorizontalLayout {
+            x: 12px;
+            y: root.picture-height + 10px - root.inset-y;
+            width: parent.width - 24px;
+            height: 20px;
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.clip-card.name;
+                color: Theme.ink;
+                font-weight: 600;
+                overflow: elide;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            Text {
+                text: root.clip-card.age;
+                color: root.hovered ? Theme.ink-2 : Theme.ink-3;
+                animate color { duration: Theme.quick; easing: Theme.ease-out; }
+                font-size: 12px;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+        for track[index] in root.clip-card.tracks: Rectangle {
+            x: 12px + index * (root.pill-width + 4px);
+            y: root.picture-height + 36px - root.inset-y;
+            width: root.pill-width;
+            height: 6px;
+            border-radius: 3px;
+            background: TrackPalette.colors[track];
+        }
+    }
+    Tooltip { Hint { text: Texts.t("clips.openHint"); } }
+}
+
+component DashedFrame inherits Path {
+    property <float> w: root.width / 1px - 0.5;
+    property <float> h: root.height / 1px - 0.5;
+    fit: ImageFit.preserve;
+    stroke: Theme.line-strong;
+    stroke-width: 1px;
+    stroke-dash-array: [4px, 3px];
+    MoveTo { x: 6.5; y: 0.5; }
+    LineTo { x: root.w - 6; y: 0.5; }
+    ArcTo { x: root.w; y: 6.5; radius-x: 6; radius-y: 6; sweep: true; }
+    LineTo { x: root.w; y: root.h - 6; }
+    ArcTo { x: root.w - 6; y: root.h; radius-x: 6; radius-y: 6; sweep: true; }
+    LineTo { x: 6.5; y: root.h; }
+    ArcTo { x: 0.5; y: root.h - 6; radius-x: 6; radius-y: 6; sweep: true; }
+    LineTo { x: 0.5; y: 6.5; }
+    ArcTo { x: 6.5; y: 0.5; radius-x: 6; radius-y: 6; sweep: true; }
+}
+
+export component RecentClips inherits Rectangle {
+    in property <length> before;
+    property <length> gap: 12px;
+    property <length> inner: root.width - 40px;
+    property <int> columns: max(1, floor((root.inner + root.gap) / (220px + root.gap)));
+    property <length> card-width: (root.inner - (root.columns - 1) * root.gap) / root.columns;
+    property <length> card-height: root.card-width * 9 / 16 + 54px;
+    property <int> lines: ceil(Status.clips.length / root.columns);
+
+    accessible-role: region;
+    accessible-label: Texts.t("clips.title");
+
+    VerticalLayout {
+        alignment: start;
+        padding: 20px;
+        padding-bottom: 24px;
+        spacing: 12px;
+        Title { text: Texts.t("clips.title"); }
+        if Status.clips-error != "": Prose {
+            text: Status.clips-error;
+            color: Theme.warn;
+        }
+        if Status.clips-error == "" && Status.clips-loaded && Status.clips.length == 0: Rectangle {
+            DashedFrame { }
+            VerticalLayout {
+                padding: 24px;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 4px;
+                Text {
+                    text: Texts.t("clips.emptyTitle");
+                    font-weight: 600;
+                    color: Theme.ink;
+                    wrap: word-wrap;
+                }
+                FlexboxLayout {
+                    alignment: start;
+                    spacing-horizontal: 3px;
+                    accessible-role: text;
+                    accessible-label: Status.empty-hint;
+                    for word in Status.empty-words: Text {
+                        text: word.text;
+                        height: 20px;
+                        vertical-alignment: center;
+                        color: word.key ? Theme.ink : Theme.ink-2;
+                        font-family: word.key ? Theme.score-font : Theme.text-font;
+                        font-weight: word.key ? 600 : 400;
+                        accessible-role: none;
+                    }
+                }
+            }
+        }
+        if Status.clips.length > 0: Rectangle {
+            height: root.lines * (root.card-height + root.gap) - root.gap;
+            accessible-role: list;
+            accessible-label: Texts.t("clips.title");
+            accessible-item-count: Status.clips.length;
+            for clip[index] in Status.clips: Card {
+                x: mod(index, root.columns) * (root.card-width + root.gap);
+                y: floor(index / root.columns) * (root.card-height + root.gap);
+                width: root.card-width;
+                height: root.card-height;
+                clip-card: clip;
+                heading: root.before > 0px && index < root.columns ? root.before + 56px : 0px;
+                accessible-item-index: index;
+                clicked => { Status.open-clip(clip.path); }
+            }
+        }
+    }
+}

@@ -23,7 +23,13 @@ use crate::replay::{PacketReader, ReplayPacket, packet_data, share_packet};
 const PREVIOUS_SEGMENT_GRACE: Hns = Hns::from_millis(3_000);
 const SPACE_CHECK_INTERVAL: Hns = Hns::from_millis(2_000);
 
-static JOURNAL_LOCK: Mutex<()> = Mutex::new(());
+struct Removal {
+    journal: PathBuf,
+    file: PathBuf,
+}
+
+// The files still listed only because their journal could not be written.
+static LATE_REMOVALS: Mutex<Vec<Removal>> = Mutex::new(Vec::new());
 
 #[derive(Debug, Clone)]
 pub struct Journal {
@@ -39,20 +45,52 @@ impl Journal {
         Self { path }
     }
 
-    pub fn entries(&self) -> Vec<(u32, PathBuf)> {
-        let _guard = JOURNAL_LOCK.lock();
-        self.read()
+    pub fn entries(&self) -> Result<Vec<(u32, PathBuf)>> {
+        let mut late = LATE_REMOVALS.lock();
+        let entries = self.read_without(&late)?;
+        if late.iter().any(|removal| removal.journal == self.path)
+            && let Err(error) = self.write_all(&entries, &mut late)
+        {
+            tracing::warn!(%error, "journal des enregistrements toujours bloqué");
+        }
+        Ok(entries)
     }
 
-    fn read(&self) -> Vec<(u32, PathBuf)> {
-        std::fs::read_to_string(&self.path)
-            .unwrap_or_default()
+    fn read_without(&self, late: &[Removal]) -> Result<Vec<(u32, PathBuf)>> {
+        let mut entries = self.read()?;
+        entries.retain(|(_, path)| {
+            !late
+                .iter()
+                .any(|removal| removal.journal == self.path && removal.file == *path)
+        });
+        Ok(entries)
+    }
+
+    fn write_all(&self, entries: &[(u32, PathBuf)], late: &mut Vec<Removal>) -> Result<()> {
+        self.write(entries)?;
+        late.retain(|removal| removal.journal != self.path);
+        Ok(())
+    }
+
+    fn read(&self) -> Result<Vec<(u32, PathBuf)>> {
+        let bytes = match std::fs::read(&self.path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            read => read?,
+        };
+        let parse = |line: &str| {
+            let (pid, path) = line.split_once('\t')?;
+            Some((pid.parse().ok()?, PathBuf::from(path)))
+        };
+        Ok(String::from_utf8_lossy(&bytes)
             .lines()
             .filter_map(|line| {
-                let (pid, path) = line.split_once('\t')?;
-                Some((pid.parse().ok()?, PathBuf::from(path)))
+                let entry = parse(line);
+                if entry.is_none() {
+                    tracing::warn!(line, "ligne illisible dans le journal des enregistrements");
+                }
+                entry
             })
-            .collect()
+            .collect())
     }
 
     fn write(&self, entries: &[(u32, PathBuf)]) -> Result<()> {
@@ -76,17 +114,20 @@ impl Journal {
     }
 
     pub fn add(&self, file: &Path) -> Result<()> {
-        let _guard = JOURNAL_LOCK.lock();
-        let mut entries = self.read();
+        let mut late = LATE_REMOVALS.lock();
+        let mut entries = self.read_without(&late)?;
         entries.push((std::process::id(), file.to_path_buf()));
-        self.write(&entries)
+        self.write_all(&entries, &mut late)
     }
 
     pub fn remove(&self, file: &Path) -> Result<()> {
-        let _guard = JOURNAL_LOCK.lock();
-        let mut entries = self.read();
-        entries.retain(|(_, path)| path != file);
-        self.write(&entries)
+        let mut late = LATE_REMOVALS.lock();
+        late.push(Removal {
+            journal: self.path.clone(),
+            file: file.to_path_buf(),
+        });
+        let entries = self.read_without(&late)?;
+        self.write_all(&entries, &mut late)
     }
 }
 
@@ -137,35 +178,84 @@ pub fn finalize(path: &Path) -> Result<()> {
         writer.finish()
     })();
     drop(input);
-    if let Err(error) = copied {
+    let replaced = copied.and_then(|()| Ok(std::fs::rename(&finished, path)?));
+    if replaced.is_err() {
         std::fs::remove_file(&finished).ok();
-        return Err(error);
     }
-    std::fs::rename(&finished, path)?;
-    Ok(())
+    replaced
+}
+
+fn is_gone(path: &Path, error: &std::io::Error) -> bool {
+    let drive_is_there = || path.ancestors().last().is_some_and(Path::is_dir);
+    error.kind() == std::io::ErrorKind::NotFound && drive_is_there()
+}
+
+fn recover(path: &Path) -> Result<bool> {
+    match std::fs::metadata(path) {
+        Err(error) if is_gone(path, &error) => {
+            tracing::warn!(path = %path.display(), "enregistrement interrompu introuvable, oublié");
+            Ok(false)
+        }
+        Err(error) => Err(error.into()),
+        Ok(meta) if meta.len() == 0 => {
+            tracing::warn!(path = %path.display(), "enregistrement interrompu vide, supprimé");
+            std::fs::remove_file(path)?;
+            Ok(false)
+        }
+        Ok(_) => finalize(path).map(|()| true),
+    }
+}
+
+// One alert for all: the app only keeps the last one of each code.
+fn announce_failures(failed: &[(String, EngineError)], events: &Sender<EngineEvent>) {
+    let names: Vec<&str> = failed.iter().map(|(name, _)| name.as_str()).collect();
+    let names = names.join(", ");
+    let message = format!("Enregistrement interrompu non récupéré : {names}.");
+    let text = match failed {
+        [] => return,
+        [(name, error)] => Localized::new("recording_not_recovered")
+            .with("name", name)
+            .with("reason", error.localized()),
+        _ => Localized::new("recordings_not_recovered").with("names", names),
+    };
+    events
+        .try_send(EngineEvent::Alert {
+            severity: Severity::Warning,
+            message,
+            text,
+        })
+        .ok();
 }
 
 pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
-    for (pid, path) in journal.entries() {
+    let entries = match journal.entries() {
+        Ok(entries) => entries,
+        Err(error) => {
+            tracing::warn!(%error, "journal des enregistrements illisible");
+            events
+                .try_send(EngineEvent::Alert {
+                    severity: Severity::Warning,
+                    message: format!("Journal des enregistrements illisible : {error}."),
+                    text: Localized::new("recordings_unreadable").with("reason", error.localized()),
+                })
+                .ok();
+            return;
+        }
+    };
+    let mut failed = Vec::new();
+    for (pid, path) in entries {
         if process_alive(pid) {
             continue;
         }
-        let result = match std::fs::metadata(&path) {
-            Err(_) => Ok(false),
-            Ok(meta) if meta.len() == 0 => std::fs::remove_file(&path)
-                .map(|()| false)
-                .map_err(Into::into),
-            Ok(_) => finalize(&path).map(|()| true),
-        };
-        match result {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        match recover(&path) {
             Ok(recovered) => {
                 journal.remove(&path).ok();
                 if recovered {
                     tracing::info!(path = %path.display(), "enregistrement interrompu récupéré");
-                    let name = path
-                        .file_name()
-                        .map(|name| name.to_string_lossy().into_owned())
-                        .unwrap_or_default();
                     events
                         .try_send(EngineEvent::Alert {
                             severity: Severity::Info,
@@ -177,9 +267,11 @@ pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
             }
             Err(error) => {
                 tracing::warn!(%error, path = %path.display(), "enregistrement interrompu non récupéré");
+                failed.push((name, error));
             }
         }
     }
+    announce_failures(&failed, events);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -354,7 +446,9 @@ impl Segment {
         kind: RecordKind,
     ) -> Result<EngineEvent> {
         self.writer.finish()?;
-        journal.remove(&self.path)?;
+        if let Err(error) = journal.remove(&self.path) {
+            tracing::warn!(%error, path = %self.path.display(), "enregistrement terminé encore dans le journal");
+        }
         let duration = self.newest_video + layout.frame - self.start;
         let thumbnail = self.last_keyframe.and_then(|keyframe| {
             let path = paths::thumbnail_path(&self.path).ok()?;
@@ -619,213 +713,4 @@ fn write_all(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::encode::AacEncoder;
-
-    const AAC: Hns = Hns(213_333);
-    const DEAD_PID: u32 = u32::MAX - 1;
-
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join("palaclips-record-tests")
-            .join(format!("{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir).expect("scratch");
-        dir
-    }
-
-    fn tone() -> Result<(MuxStream, Vec<AVPacket>)> {
-        let mut encoder = AacEncoder::open(48_000, 2)?;
-        let samples: Vec<f32> = (0..48_000 * 2 * 4)
-            .map(|index| ((index / 2) as f32 * 0.05).sin() * 0.3)
-            .collect();
-        let mut packets = Vec::new();
-        for chunk in samples.chunks(960) {
-            encoder.encode(chunk, &mut |packet| {
-                packets.push(packet);
-                Ok(())
-            })?;
-        }
-        let stream = MuxStream {
-            codec_parameters: encoder.codec_parameters(),
-            time_base: encoder.time_base(),
-            frame_rate: None,
-            title: Some("Mix".into()),
-        };
-        Ok((stream, packets))
-    }
-
-    fn packet_pts(packet: &AVPacket) -> Hns {
-        Hns(packet.pts * HNS_PER_SECOND / 48_000)
-    }
-
-    fn writer(root: &Path, journal: Journal, stream: MuxStream) -> Result<Writer> {
-        writer_with(root, journal, vec![stream])
-    }
-
-    fn writer_with(root: &Path, journal: Journal, specs: Vec<MuxStream>) -> Result<Writer> {
-        let (events, _) = unbounded();
-        let target = RecordTarget {
-            root: root.to_path_buf(),
-            game: "Test".into(),
-            split: RecordSplit::Never,
-            kind: RecordKind::Recording,
-        };
-        let layout = RecordLayout {
-            time_bases: specs.iter().map(|spec| spec.time_base).collect(),
-            specs,
-            frame: AAC,
-            audio_packet: AAC,
-        };
-        let current = Segment::open(&target, &layout, &journal, Hns::ZERO)?;
-        Ok(Writer {
-            splitter: Splitter::new(RecordSplit::Never, AAC, Hns::ZERO),
-            target,
-            layout,
-            journal,
-            current,
-            previous: None,
-            bytes: Arc::new(AtomicU64::new(0)),
-            events,
-            next_space_check: Hns::ZERO,
-            warned_space: false,
-        })
-    }
-
-    #[test]
-    fn audio_from_before_the_recording_start_is_not_written() -> Result<()> {
-        let dir = scratch("early-audio");
-        let journal = Journal::at(dir.join("recordings.txt"));
-        let (stream, packets) = tone()?;
-        let mut writer = writer_with(&dir, journal, vec![stream.clone(), stream])?;
-        writer.current.start = Hns(AAC.0 * 10);
-        let mut packets = packets.into_iter();
-        let early = packets.next().expect("packet");
-        writer.push(1, Hns(AAC.0 * 5), false, early)?;
-        assert_eq!(writer.bytes.load(Ordering::Relaxed), 0);
-        let on_time = packets.next().expect("packet");
-        writer.push(1, Hns(AAC.0 * 10), false, on_time)?;
-        assert!(writer.bytes.load(Ordering::Relaxed) > 0);
-        writer.finish()?;
-        std::fs::remove_dir_all(&dir).ok();
-        Ok(())
-    }
-
-    #[test]
-    fn the_journal_lists_recordings_until_they_finish() {
-        let dir = scratch("journal");
-        let journal = Journal::at(dir.join("recordings.txt"));
-        journal.add(&dir.join("a.mp4")).expect("add");
-        journal.add(&dir.join("b.mp4")).expect("add");
-        journal.remove(&dir.join("a.mp4")).expect("remove");
-        assert_eq!(journal.entries(), [(std::process::id(), dir.join("b.mp4"))]);
-        journal.remove(&dir.join("b.mp4")).expect("remove");
-        assert!(!dir.join("recordings.txt").exists());
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn a_full_disk_stops_the_recording_and_the_file_is_recovered_at_startup() -> Result<()> {
-        let dir = scratch("disk-full");
-        let journal = Journal::at(dir.join("recordings.txt"));
-        let (stream, packets) = tone()?;
-        let mut writer = writer(&dir, journal.clone(), stream)?;
-        writer.current.writer.fail_after(30_000);
-        let path = writer.current.path.clone();
-        let mut stopped = None;
-        for packet in packets {
-            let pts = packet_pts(&packet);
-            if let Err(error) = writer.push(0, pts, true, packet) {
-                stopped = Some(error);
-                break;
-            }
-        }
-        assert!(
-            matches!(stopped, Some(EngineError::DiskFull)),
-            "{stopped:?}"
-        );
-        assert!(matches!(writer.finish(), Err(EngineError::DiskFull)));
-        assert_eq!(journal.entries().len(), 1);
-        journal.write(&[(DEAD_PID, path.clone())])?;
-        let (events, received) = unbounded();
-        recover_interrupted(&journal, &events);
-        assert!(journal.entries().is_empty());
-        let info = crate::library::probe_clip(&path)?;
-        assert!(info.duration_secs > 0.5, "{}", info.duration_secs);
-        let event = received.try_recv();
-        assert!(
-            matches!(&event, Ok(EngineEvent::Alert { text, .. }) if text.code == "recording_recovered"),
-            "{event:?}"
-        );
-        std::fs::remove_dir_all(&dir).ok();
-        Ok(())
-    }
-
-    #[test]
-    fn a_recording_of_a_running_process_is_left_alone() {
-        let dir = scratch("alive");
-        let journal = Journal::at(dir.join("recordings.txt"));
-        let file = dir.join("live.mp4");
-        std::fs::write(&file, b"en cours").expect("write");
-        journal.add(&file).expect("add");
-        let (events, _) = unbounded();
-        recover_interrupted(&journal, &events);
-        assert_eq!(journal.entries().len(), 1);
-        assert_eq!(std::fs::read(&file).expect("read"), b"en cours");
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    fn seconds(value: i64) -> Hns {
-        Hns(value * HNS_PER_SECOND)
-    }
-
-    #[test]
-    fn a_recording_without_split_never_splits() {
-        let splitter = Splitter::new(RecordSplit::Never, AAC, Hns::ZERO);
-        assert!(!splitter.splits_at(0, seconds(36_000), true));
-    }
-
-    #[test]
-    fn a_duration_split_waits_for_the_next_video_keyframe() {
-        let splitter = Splitter::new(RecordSplit::Duration { minutes: 1 }, AAC, Hns::ZERO);
-        assert!(!splitter.splits_at(0, seconds(59), true));
-        assert!(!splitter.splits_at(0, seconds(61), false));
-        assert!(!splitter.splits_at(1, seconds(61), true));
-        assert!(splitter.splits_at(0, seconds(61), true));
-    }
-
-    #[test]
-    fn a_size_split_counts_the_bytes_of_the_current_file() {
-        let mut splitter = Splitter::new(RecordSplit::Size { megabytes: 100 }, AAC, Hns::ZERO);
-        splitter.written(99_000_000);
-        assert!(!splitter.splits_at(0, seconds(10), true));
-        splitter.written(1_000_000);
-        assert!(splitter.splits_at(0, seconds(10), true));
-        splitter.begin(seconds(10), 2);
-        assert!(!splitter.splits_at(0, seconds(11), true));
-    }
-
-    #[test]
-    fn late_audio_goes_to_the_file_it_belongs_to() {
-        let mut splitter = Splitter::new(RecordSplit::Duration { minutes: 1 }, AAC, Hns::ZERO);
-        splitter.begin(seconds(60), 2);
-        assert_eq!(splitter.route(0, seconds(60)), Route::Current);
-        assert_eq!(splitter.route(1, seconds(59)), Route::Previous);
-        assert_eq!(splitter.route(1, seconds(60) - Hns(100_000)), Route::Both);
-        assert_eq!(splitter.route(1, seconds(60)), Route::Current);
-        assert!(!splitter.previous_done(seconds(60)));
-        assert_eq!(splitter.route(2, seconds(60) + AAC), Route::Current);
-        assert!(splitter.previous_done(seconds(60)));
-        splitter.close_previous();
-        assert_eq!(splitter.route(1, seconds(59)), Route::Current);
-    }
-
-    #[test]
-    fn a_silent_track_cannot_keep_the_previous_file_open() {
-        let mut splitter = Splitter::new(RecordSplit::Duration { minutes: 1 }, AAC, Hns::ZERO);
-        splitter.begin(seconds(60), 1);
-        assert!(!splitter.previous_done(seconds(62)));
-        assert!(splitter.previous_done(seconds(64)));
-    }
-}
+mod tests;

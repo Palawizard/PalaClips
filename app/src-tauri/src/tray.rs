@@ -1,16 +1,16 @@
 use std::sync::Arc;
 
-use palaclips_app_core::hotkeys::HotkeyAction;
-use palaclips_app_core::i18n::{self, Language};
+use palaclips_app_core::i18n::Language;
+use palaclips_app_core::tray::{self, TrayAction, WindowRequest};
 use palaclips_app_core::{AppCore, TrayState};
 use tauri::Manager;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
+use crate::theme_icon;
 use crate::window::open_main_window;
 
 const TRAY: &str = "main";
-const TRAY_ITEMS: [&str; 7] = ["open", "save", "finish", "record", "arm", "disarm", "quit"];
 
 const RECORDING_DOT: [u8; 4] = [0xe5, 0x2b, 0x2b, 0xff];
 
@@ -19,17 +19,9 @@ fn menu(
     language: Language,
     state: TrayState,
 ) -> tauri::Result<Menu<tauri::Wry>> {
-    let items = TRAY_ITEMS
-        .iter()
-        .filter(|id| **id != "finish" || state.clip_in_progress)
-        .map(|id| {
-            let key = match *id {
-                "record" if state.recording => "tray.recordStop".to_owned(),
-                "record" => "tray.recordStart".to_owned(),
-                id => format!("tray.{id}"),
-            };
-            MenuItem::with_id(app, *id, i18n::text(language, &key), true, None::<&str>)
-        })
+    let items = tray::menu(language, state)
+        .into_iter()
+        .map(|(action, label)| MenuItem::with_id(app, action.id(), label, true, None::<&str>))
         .collect::<tauri::Result<Vec<_>>>()?;
     let items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = items
         .iter()
@@ -48,13 +40,13 @@ pub fn refresh_menu(app: &tauri::AppHandle, language: Language, state: TrayState
 }
 
 pub fn refresh_icon(app: &tauri::AppHandle, recording: bool) {
-    let (Some(tray), Some(icon)) = (app.tray_by_id(TRAY), app.default_window_icon()) else {
+    let Some(tray) = app.tray_by_id(TRAY) else {
         return;
     };
     let icon = if recording {
-        recording_icon(icon)
+        recording_icon(&theme_icon::tray())
     } else {
-        icon.clone()
+        theme_icon::tray()
     };
     if let Err(error) = tray.set_icon(Some(icon)) {
         tracing::warn!(%error, "icône de la zone de notification non changée");
@@ -87,23 +79,15 @@ fn show_window(app: &tauri::AppHandle) {
 
 pub fn build(app: &tauri::AppHandle, language: Language) -> tauri::Result<()> {
     let menu = menu(app, language, TrayState::default())?;
-    let mut tray = TrayIconBuilder::with_id(TRAY)
+    let tray = TrayIconBuilder::with_id(TRAY)
+        .icon(theme_icon::tray())
         .tooltip("PalaClips")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => {
-                show_window(app);
+        .on_menu_event(|app, event| {
+            if let Some(action) = TrayAction::from_id(event.id().as_ref()) {
+                run_action(app, action);
             }
-            "save" | "finish" | "record" | "arm" | "disarm" => {
-                if let Some(core) = app.try_state::<Arc<AppCore>>()
-                    && let Err(error) = run_action(&core, event.id().as_ref())
-                {
-                    tracing::warn!(%error, "action du menu impossible");
-                }
-            }
-            "quit" => app.exit(0),
-            _ => {}
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -115,20 +99,18 @@ pub fn build(app: &tauri::AppHandle, language: Language) -> tauri::Result<()> {
                 show_window(tray.app_handle());
             }
         });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
     tray.build(app)?;
     Ok(())
 }
 
-fn run_action(core: &AppCore, action: &str) -> palaclips_engine::Result<()> {
-    match action {
-        "save" => core.engine()?.save_replay(),
-        "finish" => core.engine()?.finish_clip(),
-        "record" => core.run(HotkeyAction::ToggleRecording),
-        "arm" => core.engine()?.arm(),
-        _ => core.engine()?.disarm(),
+fn run_action(app: &tauri::AppHandle, action: TrayAction) {
+    let Some(core) = app.try_state::<Arc<AppCore>>() else {
+        return;
+    };
+    match core.run_tray(action) {
+        Some(WindowRequest::Open) => show_window(app),
+        Some(WindowRequest::Quit) => app.exit(0),
+        None => {}
     }
 }
 

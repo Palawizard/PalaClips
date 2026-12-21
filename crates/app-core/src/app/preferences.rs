@@ -47,6 +47,10 @@ impl AppCore {
         self.read(|settings| settings.hotkeys.clone())
     }
 
+    pub fn performance_open(&self) -> bool {
+        self.read(|settings| settings.performance_open)
+    }
+
     pub fn onboarding_needed(&self) -> bool {
         self.read(|settings| !settings.onboarded)
     }
@@ -88,11 +92,7 @@ impl AppCore {
             try_video_output(&config, &self.encoders()?)?;
         }
         if config.records_separately() && current.record_video() != config.record_video() {
-            let recording = EngineConfig {
-                video: config.record_video(),
-                ..config.clone()
-            };
-            try_video_output(&recording, &self.encoders()?)?;
+            try_video_output(&config.for_recording(), &self.encoders()?)?;
         }
         self.apply(config)?;
         Ok(self.config())
@@ -106,7 +106,7 @@ impl AppCore {
         let storage = config.storage.clone();
         self.engine()?.configure(config)?;
         if previous.clips_dir != storage.clips_dir {
-            self.start_library();
+            self.reload_library_in_background();
         } else if previous.quota_gb != storage.quota_gb {
             self.library_changed(&[]);
         }
@@ -139,15 +139,34 @@ impl AppCore {
         })?;
         self.shell
             .refresh_tray_menu(self.language(), self.tray_state());
-        self.shell.disable_autostart()
+        self.set_autostart(false)
+    }
+
+    pub fn autostart(&self) -> Result<bool, Localized> {
+        if self.isolated {
+            return Ok(false);
+        }
+        self.shell
+            .autostart()
+            .map_err(|error| Localized::new("autostart_unreadable").with("detail", error))
+    }
+
+    pub fn set_autostart(&self, enabled: bool) -> Result<(), Localized> {
+        if self.isolated {
+            return Ok(());
+        }
+        self.shell
+            .set_autostart(enabled)
+            .map_err(|error| Localized::new("autostart_not_changed").with("detail", error))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::actions::Action;
     use crate::app::AppPaths;
-    use crate::hotkeys::HotkeyAction;
+    use crate::shell::Shell;
     use crate::testing::{FakeShell, Scratch, TestApp, wait_until, write_clip};
 
     #[test]
@@ -234,6 +253,23 @@ mod tests {
         assert_eq!(refused.code, "settings_read_only");
         assert_eq!(std::fs::read_to_string(&path).expect("read"), newer);
         assert!(shell.events().is_empty());
+    }
+
+    #[test]
+    fn unreadable_settings_and_an_old_windows_are_announced_at_the_start() {
+        let dir = Scratch::new("unreadable-settings");
+        std::fs::write(dir.join("settings.json"), "{ broken").expect("write");
+        let (core, problem) = AppCore::load(
+            Box::new(FakeShell::default()),
+            AppPaths::Inside(dir.to_path_buf()),
+        );
+        core.warn_at_start(problem, Some(19_045));
+        let alerts = core.status().expect("status").alerts;
+        let codes: Vec<_> = alerts.iter().map(|alert| alert.text.code).collect();
+        assert_eq!(
+            codes,
+            ["settings_unreadable_kept", "unsupported_windows_build"]
+        );
     }
 
     #[test]
@@ -338,6 +374,7 @@ mod tests {
                 settings.language = LanguageSetting::En;
             })
             .expect("settings");
+        app.core.set_autostart(true).expect("autostart");
         app.shell.clear();
         app.core.reset().expect("reset");
         app.shell.wait_for(library_event);
@@ -353,7 +390,30 @@ mod tests {
         assert_eq!(theme, Settings::default().theme);
         assert_eq!(language, Settings::default().language);
         assert_eq!(app.core.config().storage.clips_dir, None);
-        assert!(app.shell.autostart_disabled());
+        assert_eq!(app.core.autostart(), Ok(false));
+    }
+
+    #[test]
+    fn starting_with_windows_is_read_and_written_through_the_shell() {
+        let app = TestApp::new("autostart");
+        assert_eq!(app.core.autostart(), Ok(false));
+        app.core.set_autostart(true).expect("enable");
+        assert_eq!(app.core.autostart(), Ok(true));
+        app.shell.break_autostart();
+        let unread = app.core.autostart().expect_err("unreadable");
+        assert_eq!(unread.code, "autostart_unreadable");
+        let unchanged = app.core.set_autostart(false).expect_err("unchanged");
+        assert_eq!(unchanged.code, "autostart_not_changed");
+    }
+
+    #[test]
+    fn isolated_data_never_touches_the_start_with_windows() {
+        let mut app = TestApp::new("autostart-isolated");
+        app.core.set_autostart(true).expect("enable");
+        Arc::get_mut(&mut app.core).expect("only owner").isolated = true;
+        assert_eq!(app.core.autostart(), Ok(false));
+        app.core.set_autostart(false).expect("ignored");
+        assert_eq!(app.shell.autostart(), Ok(true));
     }
 
     #[test]
@@ -373,6 +433,6 @@ mod tests {
     fn a_stopped_engine_is_reported_instead_of_ignored() {
         let app = TestApp::new("stopped-engine");
         assert!(matches!(app.core.engine(), Err(EngineError::Stopped)));
-        assert!(app.core.run(HotkeyAction::ToggleRecording).is_err());
+        assert!(app.core.run(Action::StartRecording).is_err());
     }
 }

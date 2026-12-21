@@ -2,7 +2,6 @@ use palaclips_app_core::hotkeys::Shortcut;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::{AppEvent, Shell, TrayState};
 use palaclips_engine::chime::{self, Sound};
-use palaclips_engine::events::Localized;
 use serde::Serialize;
 use tauri::Emitter;
 use tauri_plugin_autostart::ManagerExt;
@@ -74,25 +73,74 @@ impl Shell for TauriShell {
         shortcuts::unregister(&self.0, shortcut);
     }
 
-    fn disable_autostart(&self) -> Result<(), Localized> {
-        if palaclips_engine::paths::isolated_dir().is_some() {
-            return Ok(());
+    fn autostart(&self) -> Result<bool, String> {
+        self.0
+            .autolaunch()
+            .is_enabled()
+            .map_err(|error| error.to_string())
+    }
+
+    fn set_autostart(&self, enabled: bool) -> Result<(), String> {
+        let autolaunch = self.0.autolaunch();
+        if enabled {
+            autolaunch.enable()
+        } else {
+            autolaunch.disable()
         }
-        self.0.autolaunch().disable().map_err(|error| {
-            Localized::new("autostart_not_disabled").with("detail", error.to_string())
-        })
+        .map_err(|error| error.to_string())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use palaclips_app_core::clips::LibraryChange;
     use palaclips_app_core::compress::{CompressJob, JobState};
     use palaclips_app_core::export::{ExportFinished, ExportProgress};
+    use palaclips_app_core::hotkeys::Hotkeys;
+    use palaclips_app_core::library::LibraryChange;
     use palaclips_engine::events::{EngineEvent, EngineState};
     use palaclips_engine::library::{CompressCodec, CompressPlan};
 
     use super::*;
+    use crate::commands::{HotkeysView, OnboardingChecks};
+
+    fn fields_in_the_interface(name: &str) -> Vec<&'static str> {
+        let contract = include_str!("../../src/lib/ipc.ts");
+        let (_, after) = contract
+            .split_once(&format!("export interface {name} {{"))
+            .expect("interface");
+        let (body, _) = after.split_once('}').expect("end");
+        let mut fields: Vec<&str> = body
+            .lines()
+            .filter_map(|line| line.trim().split_once(':'))
+            .map(|(field, _)| field)
+            .collect();
+        fields.sort_unstable();
+        fields
+    }
+
+    #[test]
+    fn the_interface_reads_the_fields_that_are_sent() {
+        let hotkeys = HotkeysView {
+            hotkeys: Hotkeys::default(),
+            unavailable: Vec::new(),
+            kept_from_games: Vec::new(),
+        };
+        let checks = OnboardingChecks {
+            windows_build: None,
+            windows_supported: true,
+            webview: None,
+            clips_dir_problem: None,
+        };
+        for (name, sent) in [
+            ("HotkeysView", serde_json::to_value(hotkeys)),
+            ("OnboardingChecks", serde_json::to_value(checks)),
+        ] {
+            let sent = sent.expect("json");
+            let mut fields: Vec<&String> = sent.as_object().expect("object").keys().collect();
+            fields.sort_unstable();
+            assert_eq!(fields, fields_in_the_interface(name));
+        }
+    }
 
     #[test]
     fn the_interface_listens_to_every_event_by_its_name() {

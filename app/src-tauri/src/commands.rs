@@ -1,12 +1,15 @@
 use std::sync::Arc;
 
+use palaclips_app_core::actions::Action;
 use palaclips_app_core::checks::{diagnostic_failed, diagnostic_file_name};
-use palaclips_app_core::clips::{ClipMix, QuotaPreview};
+use palaclips_app_core::clips::ClipMix;
 use palaclips_app_core::export::ExportInput;
 use palaclips_app_core::hotkeys::{HotkeyAction, Hotkeys};
 use palaclips_app_core::i18n::{self, Language, LanguageSetting};
+use palaclips_app_core::library::QuotaPreview;
 use palaclips_app_core::settings::{Feedback, Player, Theme};
 use palaclips_app_core::status::AppStatus;
+use palaclips_app_core::system::{self, MemoryStatus, PickedApp, StorageStatus};
 use palaclips_app_core::updates::UpdateInfo;
 use palaclips_app_core::{AppCore, compress, internal_error};
 use palaclips_engine::EngineConfig;
@@ -16,12 +19,11 @@ use palaclips_engine::config::CaptureTarget;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::engine::ReplayEstimate;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{Clip, ClipSummary, disk_space, recent_clips};
+use palaclips_engine::library::{Clip, ClipSummary};
 use palaclips_engine::sources::{AppSession, AudioDevice, app_sessions, audio_devices};
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody, Response};
 use tauri::{Manager, State};
-use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 
 use crate::window::MAIN_WINDOW;
@@ -40,8 +42,9 @@ pub fn get_config(core: Core<'_>) -> EngineConfig {
 
 #[derive(Debug, Serialize)]
 pub struct HotkeysView {
-    hotkeys: Hotkeys,
-    unavailable: Vec<HotkeyAction>,
+    pub(crate) hotkeys: Hotkeys,
+    pub(crate) unavailable: Vec<HotkeyAction>,
+    pub(crate) kept_from_games: Vec<HotkeyAction>,
 }
 
 #[tauri::command]
@@ -49,6 +52,7 @@ pub fn get_hotkeys(core: Core<'_>) -> HotkeysView {
     HotkeysView {
         hotkeys: core.hotkeys(),
         unavailable: core.unavailable_hotkeys(),
+        kept_from_games: core.hotkeys_kept_from_games(),
     }
 }
 
@@ -68,27 +72,13 @@ pub fn set_hotkeys(core: Core<'_>, hotkeys: Hotkeys) -> Result<(), Localized> {
 }
 
 #[tauri::command]
-pub fn get_autostart(app: tauri::AppHandle) -> Result<bool, Localized> {
-    if palaclips_engine::paths::isolated_dir().is_some() {
-        return Ok(false);
-    }
-    app.autolaunch()
-        .is_enabled()
-        .map_err(|error| Localized::new("autostart_unreadable").with("detail", error.to_string()))
+pub fn get_autostart(core: Core<'_>) -> Result<bool, Localized> {
+    core.autostart()
 }
 
 #[tauri::command]
-pub fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<(), Localized> {
-    if palaclips_engine::paths::isolated_dir().is_some() {
-        return Ok(());
-    }
-    let autolaunch = app.autolaunch();
-    if enabled {
-        autolaunch.enable()
-    } else {
-        autolaunch.disable()
-    }
-    .map_err(|error| Localized::new("autostart_not_changed").with("detail", error.to_string()))
+pub fn set_autostart(core: Core<'_>, enabled: bool) -> Result<(), Localized> {
+    core.set_autostart(enabled)
 }
 
 #[tauri::command]
@@ -156,22 +146,22 @@ pub fn set_language(core: Core<'_>, language: LanguageSetting) -> Result<Languag
 
 #[tauri::command]
 pub fn replay_arm(core: Core<'_>) -> Result<(), Localized> {
-    Ok(core.engine()?.arm()?)
+    Ok(core.run(Action::Arm)?)
 }
 
 #[tauri::command]
 pub fn replay_disarm(core: Core<'_>) -> Result<(), Localized> {
-    Ok(core.engine()?.disarm()?)
+    Ok(core.run(Action::Disarm)?)
 }
 
 #[tauri::command]
 pub fn replay_save(core: Core<'_>) -> Result<(), Localized> {
-    Ok(core.engine()?.save_replay()?)
+    Ok(core.run(Action::Save)?)
 }
 
 #[tauri::command]
 pub fn replay_finish_clip(core: Core<'_>) -> Result<(), Localized> {
-    Ok(core.engine()?.finish_clip()?)
+    Ok(core.run(Action::FinishClip)?)
 }
 
 #[tauri::command]
@@ -272,12 +262,12 @@ pub fn compress_reveal(core: Core<'_>, id: u32) -> Result<(), Localized> {
 
 #[tauri::command]
 pub fn record_start(core: Core<'_>) -> Result<(), Localized> {
-    Ok(core.engine()?.start_recording()?)
+    Ok(core.run(Action::StartRecording)?)
 }
 
 #[tauri::command]
 pub fn record_stop(core: Core<'_>) -> Result<(), Localized> {
-    Ok(core.engine()?.stop_recording()?)
+    Ok(core.run(Action::StopRecording)?)
 }
 
 #[tauri::command]
@@ -370,26 +360,12 @@ pub async fn list_recent_clips(
     core: Core<'_>,
     limit: usize,
 ) -> Result<Vec<ClipSummary>, Localized> {
-    let root = core.clips_root()?;
-    Ok(recent_clips(&root, limit))
-}
-
-#[derive(Debug, Serialize)]
-pub struct StorageStatus {
-    clips_dir: String,
-    free_bytes: u64,
-    total_bytes: u64,
+    core.recent_clips(limit)
 }
 
 #[tauri::command]
 pub async fn storage_status(core: Core<'_>) -> Result<StorageStatus, Localized> {
-    let root = core.clips_root()?;
-    let space = disk_space(&root)?;
-    Ok(StorageStatus {
-        clips_dir: root.to_string_lossy().into_owned(),
-        free_bytes: space.free_bytes,
-        total_bytes: space.total_bytes,
-    })
+    core.storage_status()
 }
 
 #[tauri::command]
@@ -443,10 +419,10 @@ pub fn onboarding_needed(core: Core<'_>) -> bool {
 
 #[derive(Debug, Serialize)]
 pub struct OnboardingChecks {
-    windows_build: Option<u32>,
-    windows_supported: bool,
-    webview: Option<String>,
-    clips_dir_writable: bool,
+    pub(crate) windows_build: Option<u32>,
+    pub(crate) windows_supported: bool,
+    pub(crate) webview: Option<String>,
+    pub(crate) clips_dir_problem: Option<String>,
 }
 
 #[tauri::command]
@@ -456,7 +432,7 @@ pub async fn onboarding_checks(core: Core<'_>) -> Result<OnboardingChecks, Local
         windows_build: checks.windows_build,
         windows_supported: checks.windows_supported,
         webview: tauri::webview_version().ok(),
-        clips_dir_writable: checks.clips_dir_writable,
+        clips_dir_problem: checks.clips_dir_problem,
     })
 }
 
@@ -520,12 +496,6 @@ pub async fn list_app_sessions() -> Result<Vec<AppSession>, Localized> {
     Ok(app_sessions()?)
 }
 
-#[derive(Debug, Serialize)]
-pub struct PickedApp {
-    exe_name: String,
-    app_name: String,
-}
-
 #[tauri::command]
 pub async fn pick_app_exe(
     app: tauri::AppHandle,
@@ -546,14 +516,7 @@ pub async fn pick_app_exe(
     let path = picked
         .into_path()
         .map_err(|error| Localized::new("file_unreadable").with("detail", error.to_string()))?;
-    let exe_name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .ok_or_else(|| Localized::new("not_an_application"))?;
-    Ok(Some(PickedApp {
-        app_name: palaclips_engine::games::app_name(&path, &exe_name),
-        exe_name,
-    }))
+    PickedApp::at(&path).map(Some)
 }
 
 #[tauri::command]
@@ -605,20 +568,9 @@ pub async fn list_encoders(core: Core<'_>) -> Result<Vec<EncoderInfo>, Localized
     core.encoders()
 }
 
-#[derive(Debug, Serialize)]
-pub struct MemoryStatus {
-    total_bytes: u64,
-    available_bytes: u64,
-}
-
 #[tauri::command]
 pub fn memory_status() -> Result<MemoryStatus, Localized> {
-    let (total_bytes, available_bytes) = palaclips_engine::paths::physical_memory()
-        .ok_or_else(|| Localized::new("memory_unreadable"))?;
-    Ok(MemoryStatus {
-        total_bytes,
-        available_bytes,
-    })
+    system::memory_status()
 }
 
 #[tauri::command]

@@ -133,7 +133,7 @@ impl Engine {
         let (event_tx, events) = bounded(EVENT_QUEUE);
         let own_commands = commands.clone();
         if let Some(journal) = journal
-            && !journal.entries().is_empty()
+            && !journal.entries().is_ok_and(|entries| entries.is_empty())
         {
             let recovered = event_tx.clone();
             std::thread::Builder::new()
@@ -579,11 +579,7 @@ impl Core {
             return Ok(());
         }
         let mut pipeline = if recording_only {
-            let config = EngineConfig {
-                video: self.config.record_video(),
-                ..self.config.clone()
-            };
-            Pipeline::start(&config, &self.events)?
+            Pipeline::start(&self.config.for_recording(), &self.events)?
         } else {
             Pipeline::start(&self.config, &self.events)?
         };
@@ -663,11 +659,11 @@ impl Core {
         let separate = replay_was_armed && self.config.records_separately();
         let exe_name = self.pipeline.as_ref().and_then(Pipeline::game_exe);
         let game = self.game_name(exe_name.as_deref());
-        let root = match &self.config.storage.clips_dir {
-            Some(dir) => Ok(dir.clone()),
-            None => paths::default_clips_dir(),
-        }
-        .and_then(|root| ensure_free_space(&root, 0).map(|_| root));
+        let root = self
+            .config
+            .storage
+            .clips_root()
+            .and_then(|root| ensure_free_space(&root, 0).map(|_| root));
         let include_replay = self.config.record.include_replay && replay_was_armed;
         let duration = (include_replay && !separate)
             .then(|| Hns(i64::from(self.config.replay.duration_secs) * HNS_PER_SECOND));
@@ -1291,10 +1287,7 @@ impl Pipeline {
         config: &EngineConfig,
         events: &Sender<EngineEvent>,
     ) -> Result<()> {
-        let root = match &config.storage.clips_dir {
-            Some(dir) => dir.clone(),
-            None => paths::default_clips_dir()?,
-        };
+        let root = config.storage.clips_root()?;
         let buffered: u64 = self.rings.iter().map(|ring| ring.bytes() as u64).sum();
         ensure_free_space(&root, buffered)?;
         let before = Hns(i64::from(config.replay.duration_secs) * HNS_PER_SECOND);
@@ -1693,10 +1686,7 @@ impl Pipeline {
         config: &EngineConfig,
         events: &Sender<EngineEvent>,
     ) -> Result<()> {
-        let root = match &config.storage.clips_dir {
-            Some(dir) => dir.clone(),
-            None => paths::default_clips_dir()?,
-        };
+        let root = config.storage.clips_root()?;
         let buffered: u64 = self.rings.iter().map(|ring| ring.bytes() as u64).sum();
         ensure_free_space(&root, buffered)?;
         let path = paths::replay_clip_path(&root, game, &paths::local_timestamp());

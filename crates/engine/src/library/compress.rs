@@ -71,6 +71,16 @@ pub struct SourceInfo {
     pub size_bytes: u64,
 }
 
+impl SourceInfo {
+    pub fn part(&self, start_secs: f64, end_secs: Option<f64>) -> (f64, f64) {
+        let end = end_secs
+            .unwrap_or(self.duration_secs)
+            .min(self.duration_secs)
+            .max(0.0);
+        (start_secs.clamp(0.0, end), end)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Quality {
@@ -360,11 +370,7 @@ pub fn compress(
 ) -> Result<CompressResult> {
     lower_thread_priority();
     let source = probe_source(&request.source)?;
-    let end = request
-        .end_secs
-        .unwrap_or(source.duration_secs)
-        .min(source.duration_secs);
-    let start = request.start_secs.clamp(0.0, end);
+    let (start, end) = source.part(request.start_secs, request.end_secs);
     let duration = end - start;
     if duration < 0.5 {
         return Err(EngineError::ExportTooShort);

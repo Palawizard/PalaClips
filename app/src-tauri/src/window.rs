@@ -4,6 +4,8 @@ use palaclips_app_core::AppCore;
 use palaclips_engine::engine::LevelRate;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
+use crate::theme_icon;
+
 pub const MAIN_WINDOW: &str = "main";
 const TEST_WINDOW_ENV: &str = "PALACLIPS_TEST_WINDOW";
 
@@ -23,6 +25,14 @@ fn test_window_position() -> Option<(i32, i32)> {
     Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
 }
 
+pub fn refresh_icon(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW)
+        && let Err(error) = window.set_icon(theme_icon::window())
+    {
+        tracing::warn!(%error, "icône de la fenêtre non changée");
+    }
+}
+
 pub fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         window.show()?;
@@ -33,6 +43,7 @@ pub fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let mut builder =
         WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::App("index.html".into()))
             .title("PalaClips")
+            .icon(theme_icon::window())?
             .inner_size(1180.0, 760.0)
             .min_inner_size(900.0, 600.0)
             .visible(placed.is_none())

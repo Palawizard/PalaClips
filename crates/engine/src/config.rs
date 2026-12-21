@@ -63,6 +63,13 @@ impl EngineConfig {
         }
     }
 
+    pub fn for_recording(&self) -> Self {
+        Self {
+            video: self.record_video(),
+            ..self.clone()
+        }
+    }
+
     pub fn records_separately(&self) -> bool {
         self.record_video() != self.video
     }
@@ -525,8 +532,18 @@ impl StorageSettings {
     }
 
     pub fn quota_bytes(&self) -> Option<u64> {
-        self.quota_gb.map(|gb| u64::from(gb) * 1_000_000_000)
+        self.quota_gb.map(quota_bytes)
     }
+
+    pub fn clips_root(&self) -> Result<std::path::PathBuf> {
+        self.clips_dir
+            .clone()
+            .map_or_else(crate::paths::default_clips_dir, Ok)
+    }
+}
+
+pub fn quota_bytes(quota_gb: u32) -> u64 {
+    u64::from(quota_gb) * 1_000_000_000
 }
 
 pub const QUOTA_GB: std::ops::RangeInclusive<u32> = 1..=100_000;
@@ -635,6 +652,20 @@ mod tests {
         for name in ["Console", "COM", "COM10", "Nullpomme", "LPT0"] {
             with_game_name(name).validate().expect(name);
         }
+    }
+
+    #[test]
+    fn clips_go_to_the_chosen_folder_or_to_the_default_one() {
+        let mut storage = StorageSettings::default();
+        assert_eq!(
+            storage.clips_root().expect("default"),
+            crate::paths::default_clips_dir().expect("videos")
+        );
+        storage.clips_dir = Some("D:\\Clips".into());
+        assert_eq!(
+            storage.clips_root().expect("chosen"),
+            std::path::Path::new("D:\\Clips")
+        );
     }
 
     #[test]

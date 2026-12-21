@@ -37,6 +37,8 @@ pub mod record;
 pub mod replay;
 #[cfg(windows)]
 pub mod sources;
+#[cfg(windows)]
+pub mod taskbar;
 
 pub use config::EngineConfig;
 pub use error::{EngineError, Result};

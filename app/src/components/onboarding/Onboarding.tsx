@@ -178,7 +178,7 @@ function Checks({
     <>
       <ul aria-live="polite" className="border-t border-line">
         <CheckRow
-          state={!checks ? "warn" : checks.windows_supported ? "ok" : "warn"}
+          state={checks?.windows_supported && checks.windows_build !== null ? "ok" : "warn"}
           label={t("onboarding.checks.windows")}
           detail={
             !checks
@@ -205,13 +205,14 @@ function Checks({
           detail={!checks ? unknown : t("onboarding.checks.webviewVersion", { version: checks.webview ?? "?" })}
         />
         <CheckRow
-          state={!checks ? "warn" : checks.clips_dir_writable ? "ok" : "warn"}
+          state={!checks || checks.clips_dir_problem ? "warn" : "ok"}
           label={t("onboarding.checks.folder")}
           detail={
             !checks
               ? unknown
-              : t(checks.clips_dir_writable ? "onboarding.checks.folderOk" : "onboarding.checks.folderReadOnly", {
+              : t(checks.clips_dir_problem ? "onboarding.checks.folderReadOnly" : "onboarding.checks.folderOk", {
                   path: clipsDir,
+                  detail: checks.clips_dir_problem ?? "",
                 })
           }
         />
@@ -353,7 +354,7 @@ export function Onboarding({ engine, onDone }: { engine: Engine; onDone: (view: 
   useEffect(() => {
     if (screen !== "loading" || encoders === null || (checks === null && checksError === null)) return;
     const blocked = !encoders.some((encoder) => !encoder.failure);
-    const trouble = blocked || !encodesOnGpu(encoders, "auto") || checksError !== null || !checks?.windows_supported || !checks?.clips_dir_writable;
+    const trouble = blocked || !encodesOnGpu(encoders, "auto") || checksError !== null || !checks?.windows_supported || checks.clips_dir_problem !== null;
     setScreen(trouble ? "checks" : "screen");
   }, [screen, encoders, checks, checksError]);
 

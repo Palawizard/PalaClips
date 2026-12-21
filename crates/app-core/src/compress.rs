@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use palaclips_engine::EngineError;
+use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{
     AudioSelection, CompressCodec, CompressPlan, CompressRequest, Quality, SourceInfo, compress,
@@ -95,11 +96,8 @@ pub struct CompressQueue {
 }
 
 fn duration_of(source: &SourceInfo, input: &PlanInput) -> f64 {
-    let end = input
-        .end_secs
-        .unwrap_or(source.duration_secs)
-        .min(source.duration_secs);
-    (end - input.start_secs.max(0.0)).max(0.0)
+    let (start, end) = source.part(input.start_secs, input.end_secs);
+    end - start
 }
 
 pub fn preview(plan: CompressPlan, codec: CompressCodec, duration_secs: f64) -> PlanView {
@@ -158,7 +156,13 @@ impl AppCore {
         inputs: Vec<CompressInput>,
     ) -> Result<Vec<CompressJob>, Localized> {
         for input in &inputs {
-            self.source_info(Path::new(&input.source.path))?;
+            let path = Path::new(&input.source.path);
+            self.source_info(path).map_err(|reason| {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                Localized::new("compress_file_refused")
+                    .with("name", name.to_string_lossy())
+                    .with("reason", reason)
+            })?;
         }
         let mut queue = self.compress.lock().map_err(|_| internal_error())?;
         if !inputs.is_empty() {
@@ -271,7 +275,7 @@ impl AppCore {
         let core = self.clone();
         std::thread::Builder::new()
             .name("palaclips-compress".into())
-            .spawn(move || run_queue(&core))
+            .spawn(move || run_queue(&core, AppCore::encoders))
             .map_err(|error| {
                 tracing::warn!(%error, "file de compression non démarrée");
                 internal_error()
@@ -332,7 +336,10 @@ impl AppCore {
     }
 }
 
-fn run_queue(core: &AppCore) {
+fn run_queue(
+    core: &AppCore,
+    read_encoders: impl Fn(&AppCore) -> Result<Vec<EncoderInfo>, Localized>,
+) {
     while let Some((id, request, cancel)) = core.next_request() {
         core.update_job(
             id,
@@ -341,10 +348,14 @@ fn run_queue(core: &AppCore) {
                 fraction: 0.0,
             },
         );
-        let encoders = core.encoders().unwrap_or_else(|error| {
-            tracing::warn!(%error, "encodeurs introuvables pour la compression");
-            Vec::new()
-        });
+        let encoders = match read_encoders(core) {
+            Ok(encoders) => encoders,
+            Err(error) => {
+                tracing::warn!(%error, "encodeurs introuvables pour la compression");
+                core.update_job(id, JobState::Failed { error });
+                continue;
+            }
+        };
         let mut reported = (0, -1.0);
         let result = compress(
             &request,
@@ -518,7 +529,10 @@ mod tests {
         app.core.compress.lock().expect("queue").worker = true;
         let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/blank.mp4");
         let batch = vec![input(&video), input(&app.dir.join("deleted.mp4"))];
-        assert!(app.core.compress_add(batch).is_err());
+        let refused = app.core.compress_add(batch).expect_err("refused");
+        assert_eq!(refused.code, "compress_file_refused");
+        assert_eq!(refused.params["name"], "deleted.mp4");
+        assert_eq!(refused.params["reason"]["code"], "file_missing");
         assert_eq!(states(&app), []);
         app.core.compress_add(vec![input(&video)]).expect("added");
         assert_eq!(states(&app), [(1, "queued")]);
@@ -617,6 +631,8 @@ mod tests {
             (2.0, Some(99.0), 8.0),
             (-4.0, Some(5.0), 5.0),
             (6.0, Some(5.0), 0.0),
+            (0.0, Some(-1.0), 0.0),
+            (0.0, Some(f64::NAN), 10.0),
         ] {
             wanted.start_secs = start_secs;
             wanted.end_secs = end_secs;
@@ -676,8 +692,22 @@ mod tests {
         let app = TestApp::new("compress-missing");
         *app.core.encoders_cache() = Some(Vec::new());
         fill(&app, vec![JobState::Queued]);
-        run_queue(&app.core);
+        run_queue(&app.core, AppCore::encoders);
         assert_eq!(states(&app), [(1, "failed")]);
+        assert!(!app.core.compress.lock().expect("queue").worker);
+    }
+
+    #[test]
+    fn every_waiting_file_fails_with_the_cause_when_the_encoders_cannot_be_read() {
+        let app = TestApp::new("compress-no-encoders");
+        fill(&app, vec![JobState::Queued, JobState::Queued]);
+        run_queue(&app.core, |_| Err(Localized::new("no_video_encoder")));
+        assert_eq!(states(&app), [(1, "failed"), (2, "failed")]);
+        for job in app.core.compress_jobs() {
+            assert!(
+                matches!(&job.state, JobState::Failed { error } if error.code == "no_video_encoder")
+            );
+        }
         assert!(!app.core.compress.lock().expect("queue").worker);
     }
 

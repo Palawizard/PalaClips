@@ -4,7 +4,7 @@ use palaclips_engine::events::TrackKind;
 use crate::i18n::Language;
 use crate::settings::default_names;
 
-const APP_COLORS: u32 = 11;
+pub const APP_COLORS: u32 = 11;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackColor {
@@ -50,6 +50,15 @@ fn named(title: &str, [mix, microphone, game]: [Option<&str>; 3]) -> Option<Trac
     .find_map(|(name, kind)| (name == Some(title)).then_some(kind))
 }
 
+pub fn app_order(audio: &AudioSettings) -> Vec<String> {
+    audio
+        .app_tracks
+        .iter()
+        .filter(|track| track.enabled)
+        .map(|track| track.label.clone())
+        .collect()
+}
+
 pub fn chosen_name(name: &str, default_name: &str) -> Option<String> {
     (name != default_name).then(|| name.to_owned())
 }
@@ -77,6 +86,8 @@ fn hash(text: &str) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_engine::config::AppTrack;
+
     use super::*;
 
     const SLOTS_OF_THE_WEB_INTERFACE: [(&str, u32); 4] = [
@@ -85,6 +96,25 @@ mod tests {
         ("Mozilla Firefox", 10),
         ("Écoute \u{1F3A7} zoé", 4),
     ];
+
+    #[test]
+    fn only_the_tracks_that_are_on_take_a_color() {
+        let track = |label: &str, enabled| AppTrack {
+            exe_name: format!("{label}.exe"),
+            label: label.into(),
+            enabled,
+            sync_offset_ms: 0,
+        };
+        let audio = AudioSettings {
+            app_tracks: vec![
+                track("Discord", true),
+                track("Spotify", false),
+                track("Firefox", true),
+            ],
+            ..AudioSettings::default()
+        };
+        assert_eq!(app_order(&audio), ["Discord", "Firefox"]);
+    }
 
     #[test]
     fn a_track_is_known_by_its_name_in_either_language() {

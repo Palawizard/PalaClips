@@ -1,3 +1,4 @@
+pub mod actions;
 mod app;
 pub mod checks;
 pub mod clips;
@@ -6,13 +7,17 @@ mod explorer;
 pub mod export;
 pub mod hotkeys;
 pub mod i18n;
+pub mod library;
+pub mod logging;
 pub mod media;
 mod react;
 pub mod settings;
 mod shell;
 pub mod status;
-#[cfg(test)]
-mod testing;
+pub mod system;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
+pub mod tray;
 pub mod updates;
 pub mod view;
 

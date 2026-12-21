@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::AacEncoder;
-use palaclips_engine::events::Localized;
+use palaclips_engine::events::EngineEvent;
 use palaclips_engine::mux::{Mp4Writer, MuxStream};
 
 use crate::app::AppPaths;
@@ -89,7 +89,8 @@ struct Seen {
     icons: Vec<bool>,
     taken: Vec<String>,
     registered: Vec<String>,
-    autostart_disabled: bool,
+    autostart: bool,
+    autostart_broken: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -132,8 +133,8 @@ impl FakeShell {
         self.with(|seen| seen.registered.clone())
     }
 
-    pub fn autostart_disabled(&self) -> bool {
-        self.with(|seen| seen.autostart_disabled)
+    pub fn break_autostart(&self) {
+        self.with(|seen| seen.autostart_broken = true);
     }
 
     pub fn wait_for(&self, wanted: impl Fn(&AppEvent) -> bool) {
@@ -200,9 +201,23 @@ impl Shell for FakeShell {
         self.with(|seen| seen.registered.retain(|registered| *registered != keys));
     }
 
-    fn disable_autostart(&self) -> Result<(), Localized> {
-        self.with(|seen| seen.autostart_disabled = true);
-        Ok(())
+    fn autostart(&self) -> Result<bool, String> {
+        self.with(|seen| {
+            if seen.autostart_broken {
+                return Err("denied".to_owned());
+            }
+            Ok(seen.autostart)
+        })
+    }
+
+    fn set_autostart(&self, enabled: bool) -> Result<(), String> {
+        self.with(|seen| {
+            if seen.autostart_broken {
+                return Err("denied".to_owned());
+            }
+            seen.autostart = enabled;
+            Ok(())
+        })
     }
 }
 
@@ -251,6 +266,26 @@ impl TestApp {
         app.core.open_library().expect("library");
         app.shell.clear();
         app
+    }
+
+    pub fn receive(&self, event: EngineEvent) {
+        self.core.receive(event);
+    }
+
+    #[cfg(test)]
+    pub fn break_library(&self) {
+        rusqlite::Connection::open(self.dir.join("library.db"))
+            .and_then(|library| library.execute_batch("DROP TABLE clips"))
+            .expect("break the library");
+    }
+
+    pub fn lose_clips_dir(&self) {
+        *self.core.library_watch.lock().expect("watch") = None;
+        std::fs::rename(self.clips_dir(), self.dir.join("away")).expect("move away");
+    }
+
+    pub fn find_clips_dir(&self) {
+        std::fs::rename(self.dir.join("away"), self.clips_dir()).expect("move back");
     }
 
     pub fn clips_dir(&self) -> PathBuf {

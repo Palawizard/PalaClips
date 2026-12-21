@@ -2,6 +2,7 @@ mod commands;
 mod media;
 mod shell;
 mod shortcuts;
+mod theme_icon;
 mod tray;
 mod updates;
 mod window;
@@ -9,6 +10,8 @@ mod window;
 use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
+use palaclips_engine::events::EngineState;
+use palaclips_engine::taskbar;
 use tauri::{Manager, RunEvent};
 use tauri_plugin_global_shortcut::ShortcutState;
 
@@ -16,40 +19,24 @@ use crate::shell::TauriShell;
 use crate::window::open_main_window;
 
 pub const AUTOSTART_ARG: &str = "--autostart";
-const LOG_FILES: usize = 7;
-const LOG_FILTER: &str =
-    "warn,palaclips_engine=info,palaclips_app_core=info,palaclips_app_lib=info";
 
-fn init_logging() {
-    let Ok(dir) = palaclips_engine::paths::log_dir() else {
-        return;
-    };
-    let Ok(appender) = tracing_appender::rolling::Builder::new()
-        .rotation(tracing_appender::rolling::Rotation::DAILY)
-        .filename_prefix("palaclips")
-        .filename_suffix("log")
-        .max_log_files(LOG_FILES)
-        .build(dir)
-    else {
-        return;
-    };
-    let filter =
-        tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| LOG_FILTER.into());
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_ansi(false)
-        .with_writer(appender)
-        .try_init();
-    let default_hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        tracing::error!(%info, "panique");
-        default_hook(info);
-    }));
+fn follow_taskbar_theme(app: &tauri::AppHandle) {
+    let handle = app.clone();
+    let followed = taskbar::on_theme_change(move || {
+        let recording = handle
+            .try_state::<Arc<AppCore>>()
+            .is_some_and(|core| core.state() == EngineState::Recording);
+        tray::refresh_icon(&handle, recording);
+        window::refresh_icon(&handle);
+    });
+    if let Err(error) = followed {
+        tracing::warn!(%error, "thème de la barre des tâches non suivi");
+    }
 }
 
 #[expect(clippy::too_many_lines)]
 pub fn run() {
-    init_logging();
+    let log_problem = palaclips_app_core::logging::init().err();
     tracing::info!(
         version = palaclips_engine::VERSION,
         "démarrage de PalaClips"
@@ -164,8 +151,8 @@ pub fn run() {
             commands::check_update,
             commands::install_update,
         ])
-        .setup(|app| {
-            let core = AppCore::start(Box::new(TauriShell(app.handle().clone())))?;
+        .setup(move |app| {
+            let core = AppCore::start(Box::new(TauriShell(app.handle().clone())), log_problem)?;
             let language = core.language();
             app.manage(core.clone());
             app.manage(updates::Updates::default());
@@ -176,6 +163,7 @@ pub fn run() {
             }
             core.start_library();
             tray::build(app.handle(), language)?;
+            follow_taskbar_theme(app.handle());
             if !std::env::args().any(|arg| arg == AUTOSTART_ARG) {
                 open_main_window(app.handle())?;
             }

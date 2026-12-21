@@ -115,6 +115,7 @@ export interface Hotkeys {
 export interface HotkeysView {
   hotkeys: Hotkeys;
   unavailable: HotkeyAction[];
+  kept_from_games: HotkeyAction[];
 }
 
 export function getHotkeys(): Promise<HotkeysView> {
@@ -227,7 +228,7 @@ export interface OnboardingChecks {
   windows_build: number | null;
   windows_supported: boolean;
   webview: string | null;
-  clips_dir_writable: boolean;
+  clips_dir_problem: string | null;
 }
 
 export function onboardingNeeded(): Promise<boolean> {

@@ -99,9 +99,11 @@ function QualityLink({
 function qualitySummary(estimate: ReplayEstimate | null, fps: number, codec: string): string | null {
   if (!estimate) return null;
   return t("status.qualitySummary", {
-    resolution: t("status.resolutionFps", { height: estimate.height, fps }),
-    codec,
-    size: bytes(estimate.file_bytes_per_minute).replace(" ", " "),
+    format: t("status.qualityFormat", {
+      resolution: t("status.resolutionFps", { height: estimate.height, fps }),
+      codec,
+    }),
+    size: t("status.qualitySize", { size: bytes(estimate.file_bytes_per_minute).replace(" ", " ") }),
   });
 }
 

@@ -138,6 +138,39 @@ test("every code sent by rust has a text in both languages", () => {
   assert.deepEqual(missing, []);
 });
 
+const SLINT_COMMENT = /("(?:[^"\\]|\\.)*")|\/\/.*$|\/\*[\s\S]*?\*\//gm;
+const SLINT_NOT_TEXT = /@image-url\("[^"]*"\)|"[a-z]\w*(?:\.\w+)+"|^\s*import .*$|(?:commands|font-family|out property <string> \w+-font):\s*"[^"]*"/gm;
+
+function slintStrings(source) {
+  return [...source.replace(SLINT_COMMENT, "$1").replace(SLINT_NOT_TEXT, "").matchAll(/"((?:[^"\\]|\\.)*)"/g)]
+    .map((match) => match[1].replace(/\\\{[^}]*\}/g, ""))
+    .filter((text) => LETTER.test(text));
+}
+
+test("every text of the native interface comes from the catalogue", () => {
+  const french = new Map(leaves(fr));
+  const ui = files(join(repo, "crates", "app", "ui"), [".slint"]).map((path) => [relative(repo, path), readFileSync(path, "utf8")]);
+  const keys = ui.flatMap(([path, source]) => [...source.replace(/^\s*import .*$/gm, "").matchAll(/"([a-z]\w*(?:\.\w+)+)"/g)].map((match) => [path, match[1]]));
+  assert.ok(keys.length > 30, `${keys.length} keys`);
+  assert.deepEqual(keys.filter(([, key]) => !french.has(key)), []);
+  assert.deepEqual(ui.flatMap(([path, source]) => slintStrings(source).map((text) => [path, text])), []);
+  assert.deepEqual(slintStrings('Text { text: Texts.t("nav.status") + "Pause"; }'), ["Pause"]);
+  assert.deepEqual(slintStrings('Text { text: "Voir https://palaclips"; } // "Non"'), ["Voir https://palaclips"]);
+  assert.deepEqual(slintStrings('Text { font-family: "Barlow"; text: "Pause"; }'), ["Pause"]);
+});
+
+test("every text asked by the native interface exists", () => {
+  const french = new Map(leaves(fr));
+  const keys = [join("crates", "app", "src"), join("crates", "app-core", "src")]
+    .flatMap((dir) => files(join(repo, dir), [".rs"]))
+    .filter((path) => !/(tests|testing)(\.rs$|[\\/])/.test(path))
+    .flatMap((path) => [...readFileSync(path, "utf8").split("\nmod tests {")[0].matchAll(/"([a-z]\w*(?:\.\w+)+)"/g)].map((match) => [relative(repo, path), match[1]]))
+    .filter(([, key]) => !/\.(json|tmp|bak|db)$/.test(key) && key !== "com.palawi.palaclips");
+  assert.ok(keys.length > 60, `${keys.length} keys`);
+  const known = (key) => french.has(key) || french.has(`${key}.one`);
+  assert.deepEqual(keys.filter(([, key]) => !known(key)), []);
+});
+
 test("the detector catches a hardcoded string", () => {
   const probe = join(app, "tests", "fixtures", "Hardcoded.tsx");
   assert.equal(hardcodedStrings(probe).length, 5);

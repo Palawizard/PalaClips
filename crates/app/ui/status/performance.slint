@@ -1,0 +1,180 @@
+import { Theme, Icon, Score, Hint, Rule, Separator } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Pressable } from "../controls.slint";
+import { Status } from "../model.slint";
+
+component Figure inherits HorizontalLayout {
+    in property <string> value;
+    in property <string> unit;
+    in property <bool> idle;
+    alignment: start;
+    spacing: 6px;
+    cross-axis-alignment: end;
+    Score {
+        text: root.value;
+        font-size: 20px;
+        font-weight: 500;
+        color: root.idle ? Theme.ink-3 : Theme.ink;
+    }
+    VerticalLayout {
+        padding-bottom: 2px;
+        Text {
+            text: root.unit;
+            font-size: 13px;
+            color: Theme.ink-2;
+        }
+    }
+}
+
+component Detail inherits Text {
+    font-size: 13px;
+    color: Theme.ink-2;
+    overflow: elide;
+}
+
+component Cell inherits Rectangle {
+    in property <string> title;
+    in property <bool> muted;
+    in property <bool> warns;
+    accessible-role: region;
+    accessible-label: root.title;
+    VerticalLayout {
+        alignment: start;
+        padding: 16px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 8px;
+        Text {
+            text: root.title;
+            font-size: 15px;
+            font-weight: 600;
+            wrap: root.warns ? word-wrap : no-wrap;
+            overflow: elide;
+            color: root.warns ? Theme.warn : root.muted ? Theme.ink-2 : Theme.ink;
+            Tooltip { Hint { text: root.title; } }
+        }
+        if root.muted: Score {
+            text: Status.performance.unknown;
+            font-size: 20px;
+            font-weight: 500;
+            color: Theme.ink-3;
+        }
+        @children
+    }
+}
+
+component EngineCell inherits Cell {
+    title: Texts.t("performance.engine");
+    Figure {
+        value: Status.performance.cpu;
+        unit: Texts.t("performance.cpu");
+        idle: !Status.performance.measured;
+    }
+    if Status.performance.cpu-max != "": Detail { text: Status.performance.cpu-max; }
+    Figure {
+        value: Status.performance.memory;
+        unit: Texts.t("performance.ramOutsideBuffer");
+        idle: !Status.performance.measured;
+    }
+}
+
+component BufferCell inherits Cell {
+    title: Texts.t("performance.buffer");
+    muted: !Status.performance.capturing;
+    if Status.performance.capturing: Figure {
+        value: Status.performance.buffer;
+        unit: Texts.t("units.mbUnit");
+    }
+    if Status.performance.capturing: Detail { text: Status.performance.buffered; }
+}
+
+component EncoderCell inherits Cell {
+    title: Status.performance.encoder;
+    muted: !Status.performance.capturing;
+    warns: !Status.performance.capturing && Status.performance.lacks-encoder;
+    if Status.performance.capturing: Score {
+        text: Status.performance.size;
+        font-size: 17px;
+        font-weight: 500;
+        color: Theme.ink-2;
+        overflow: elide;
+    }
+    if Status.performance.capturing: Detail { text: Status.performance.lag; }
+}
+
+component FramesCell inherits Cell {
+    title: Texts.t("performance.frames");
+    muted: !Status.performance.capturing;
+    if Status.performance.capturing: Figure {
+        value: Status.performance.repeated;
+        unit: Texts.t("performance.repeated");
+    }
+    if Status.performance.capturing: Figure {
+        value: Status.performance.late;
+        unit: Texts.t("performance.late");
+    }
+    if Status.performance.capturing: Detail { text: Status.performance.late-last-minute; }
+}
+
+export component Performance inherits Rectangle {
+    property <bool> wide: root.width >= 720px;
+    property <length> share: root.wide ? (root.width - 3px) / 4 : (root.width - 1px) / 2;
+    VerticalLayout {
+        alignment: start;
+        Rule { }
+        toggle := Pressable {
+            radius: 0px;
+            label: Texts.t("performance.title");
+            accessible-expandable: true;
+            accessible-expanded: Status.performance-open;
+            ring-inside: true;
+            fill: self.hovered ? Theme.surface-hover : transparent;
+            clicked => { Status.toggle-performance(); }
+            HorizontalLayout {
+                padding: 20px;
+                padding-top: 14px;
+                padding-bottom: 14px;
+                spacing: 8px;
+                alignment: start;
+                cross-axis-alignment: center;
+                Text {
+                    text: Texts.t("performance.title");
+                    min-height: 24px;
+                    vertical-alignment: center;
+                    color: Theme.ink;
+                    font-size: 17px;
+                    font-weight: 600;
+                    accessible-role: none;
+                }
+                Icon {
+                    size: 18px;
+                    source: Status.performance-open ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron-right.svg");
+                    colorize: Theme.ink-3;
+                }
+            }
+        }
+        if Status.performance-open: Rule { }
+        if Status.performance-open && root.wide: HorizontalLayout {
+            EngineCell { width: root.share; }
+            Separator { }
+            BufferCell { width: root.share; }
+            Separator { }
+            EncoderCell { width: root.share; }
+            Separator { }
+            FramesCell { width: root.share; }
+        }
+        if Status.performance-open && !root.wide: VerticalLayout {
+            HorizontalLayout {
+                EngineCell { width: root.share; }
+                Separator { }
+                BufferCell { width: root.share; }
+            }
+            Rule { }
+            HorizontalLayout {
+                EncoderCell { width: root.share; }
+                Separator { }
+                FramesCell { width: root.share; }
+            }
+        }
+    }
+}

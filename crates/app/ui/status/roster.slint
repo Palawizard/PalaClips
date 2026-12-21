@@ -1,0 +1,235 @@
+import { Theme, Icon, Title, ColumnLabel, Prose, Hint, Rule, TrackPalette } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { TitleButton, ReadingStop } from "../controls.slint";
+import { Status, TrackRow, TrackIcon, TrackTone, Level } from "../model.slint";
+
+component MeterBar inherits Rectangle {
+    in property <Level> level;
+    in property <color> tone;
+    height: 10px;
+    border-radius: 2px;
+    background: Theme.meter-ground;
+    clip: true;
+    Rectangle {
+        x: 0px;
+        width: parent.width * root.level.fill;
+        background: root.tone;
+    }
+    for tick in [0.2, 0.4, 0.6, 0.8, 0.9]: Rectangle {
+        x: root.width * tick;
+        width: 1px;
+        background: Theme.ground.with-alpha(0.7);
+    }
+    Rectangle {
+        x: parent.width * root.level.hold - 2px;
+        width: 2px;
+        background: root.tone;
+    }
+}
+
+component Columns inherits Rectangle {
+    property <length> flexible: max(0px, root.width - 40px - 52px - 76px - 64px);
+    property <length> rest: root.flexible - root.level-width;
+    out property <length> level-width: max(140px, root.flexible * 2 / 4.3);
+    out property <length> track-x: 88px;
+    out property <length> track-width: root.rest * 1.3 / 2.3;
+    out property <length> level-x: root.track-x + root.track-width + 16px;
+    out property <length> peak-x: root.level-x + root.level-width + 16px;
+    out property <length> state-x: root.peak-x + 92px;
+    out property <length> state-width: root.rest / 2.3;
+}
+
+component Heading inherits Columns {
+    height: 33px;
+    ColumnLabel { x: 20px; text: Texts.t("roster.number").to-uppercase(); }
+    ColumnLabel { x: root.track-x; text: Texts.t("roster.track").to-uppercase(); }
+    ColumnLabel { x: root.level-x; text: Texts.t("roster.level").to-uppercase(); }
+    ColumnLabel {
+        x: root.peak-x;
+        width: 76px;
+        horizontal-alignment: right;
+        text: Texts.t("roster.peak").to-uppercase();
+    }
+    ColumnLabel { x: root.state-x; text: Texts.t("roster.state").to-uppercase(); }
+    Rule { y: 0px; }
+    Rule { y: parent.height - 1px; }
+}
+
+component Row inherits Columns {
+    in property <TrackRow> track;
+    in property <Level> level;
+    in property <string> peak;
+    in property <string> spoken-peak;
+    in property <bool> flashing;
+    in property <bool> first;
+    property <string> read-peak;
+    property <color> tone: TrackPalette.colors[root.track.color];
+    height: 57px;
+    accessible-role: list-item;
+    accessible-label: root.track.number + " " + root.track.title + ", " + Texts.t("roster.peak") + " " + root.read-peak
+        + ", " + root.track.state + (root.track.source == "" ? "" : ", " + root.track.source);
+
+    function refresh-read-peak() {
+        root.read-peak = root.spoken-peak;
+    }
+
+    init => { root.refresh-read-peak(); }
+    changed track => { root.refresh-read-peak(); }
+    changed spoken-peak => {
+        // A screen reader says the line again at each change while it stands on it.
+        if !stop.has-focus { root.refresh-read-peak(); }
+    }
+
+    stop := ReadingStop {
+        line-height: root.height;
+        heading: root.first ? 48px : 0px;
+        focus-lost => { root.refresh-read-peak(); }
+    }
+
+    Rectangle {
+        background: root.tone.with-alpha(root.flashing ? 0.16 : 0);
+        animate background { duration: root.flashing ? 80ms : 600ms; easing: Theme.ease-out; }
+    }
+    Rectangle {
+        x: 20px;
+        width: 44px;
+        height: 32px;
+        border-radius: 4px;
+        background: root.tone;
+        Text {
+            text: root.track.number;
+            color: Theme.ground;
+            font-family: Theme.score-font;
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: 0.18px;
+            accessible-role: none;
+        }
+    }
+    Icon {
+        x: root.track-x;
+        size: 18px;
+        source: root.track.icon == TrackIcon.mix ? @image-url("../icons/layers.svg")
+            : root.track.icon == TrackIcon.microphone ? @image-url("../icons/mic.svg")
+            : root.track.icon == TrackIcon.game ? @image-url("../icons/gamepad-2.svg")
+            : @image-url("../icons/app-window.svg");
+        colorize: root.tone;
+    }
+    VerticalLayout {
+        x: root.track-x + 28px;
+        width: max(0px, root.track-width - 28px);
+        alignment: center;
+        Text {
+            text: root.track.title;
+            color: Theme.ink;
+            font-weight: 600;
+            overflow: elide;
+            accessible-role: none;
+            Tooltip { Hint { text: root.track.title; } }
+        }
+        if root.track.source != "": Text {
+            text: root.track.source;
+            color: Theme.ink-3;
+            font-size: 12px;
+            overflow: elide;
+            accessible-role: none;
+            Tooltip { Hint { text: root.track.source; } }
+        }
+    }
+    MeterBar {
+        x: root.level-x;
+        width: root.level-width;
+        level: root.level;
+        tone: root.tone;
+    }
+    Text {
+        x: root.peak-x;
+        width: 76px;
+        horizontal-alignment: right;
+        text: root.peak;
+        color: Theme.ink;
+        font-family: Theme.score-font;
+        font-size: 19px;
+        font-weight: 600;
+        letter-spacing: 0.19px;
+        accessible-role: none;
+    }
+    Text {
+        x: root.state-x;
+        width: max(0px, root.state-width);
+        height: root.height - 1px;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        text: root.track.state;
+        color: root.track.tone == TrackTone.warning ? Theme.warn
+            : root.track.tone == TrackTone.active ? Theme.ink-2
+            : Theme.ink-3;
+        font-size: 13px;
+        overflow: elide;
+        accessible-role: none;
+        Tooltip { Hint { text: root.track.state; } }
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+export component Roster inherits Rectangle {
+    property <int> saved: Status.saved-count;
+    property <bool> flashing;
+
+    public function take-focus() {
+        edit.take-focus();
+    }
+
+    changed saved => {
+        root.flashing = true;
+        flash.start();
+    }
+    flash := Timer {
+        interval: 80ms;
+        running: false;
+        triggered => {
+            root.flashing = false;
+            self.stop();
+        }
+    }
+
+    accessible-role: region;
+    accessible-label: Texts.t("roster.title");
+
+    VerticalLayout {
+        alignment: start;
+        padding-bottom: 20px;
+        HorizontalLayout {
+            padding: 20px;
+            padding-bottom: 12px;
+            alignment: space-between;
+            cross-axis-alignment: center;
+            Title { text: Texts.t("roster.title"); }
+            edit := TitleButton {
+                text: Texts.t("roster.edit");
+                clicked => { Status.open-audio(); }
+            }
+        }
+        Heading { }
+        if Status.tracks.length == 0: VerticalLayout {
+            padding: 20px;
+            Prose { text: Texts.t("roster.empty"); }
+        }
+        Rectangle {
+            accessible-role: list;
+            accessible-label: Texts.t("roster.table");
+            accessible-item-count: Status.tracks.length;
+            VerticalLayout {
+                for track[index] in Status.tracks: Row {
+                    track: track;
+                    level: Status.levels[index];
+                    peak: Status.peaks[index];
+                    spoken-peak: Status.spoken-peaks[index];
+                    flashing: root.flashing;
+                    first: index == 0;
+                    accessible-item-index: index;
+                }
+            }
+        }
+    }
+}

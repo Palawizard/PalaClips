@@ -1,12 +1,12 @@
 use palaclips_engine::EngineConfig;
 use palaclips_engine::chime::Sound;
-use palaclips_engine::events::{EngineEvent, Localized};
+use palaclips_engine::events::EngineEvent;
 
-use crate::clips::LibraryChange;
 use crate::compress::CompressJob;
 use crate::export::{ExportFinished, ExportProgress};
 use crate::hotkeys::Shortcut;
 use crate::i18n::Language;
+use crate::library::LibraryChange;
 
 #[derive(Debug, Clone)]
 pub enum AppEvent {
@@ -33,5 +33,6 @@ pub trait Shell: std::fmt::Debug + Send + Sync + 'static {
     fn refresh_tray_icon(&self, recording: bool);
     fn register_hotkey(&self, shortcut: &Shortcut) -> Result<(), String>;
     fn unregister_hotkey(&self, shortcut: &Shortcut);
-    fn disable_autostart(&self) -> Result<(), Localized>;
+    fn autostart(&self) -> Result<bool, String>;
+    fn set_autostart(&self, enabled: bool) -> Result<(), String>;
 }

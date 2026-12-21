@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::capture::PreviewCapture;
+use palaclips_engine::config::StorageSettings;
 use palaclips_engine::encode::{EncoderInfo, video_encoders};
 use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptors};
 use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
@@ -17,6 +18,7 @@ use palaclips_engine::{EngineError, diagnostic, migrate, paths};
 
 use crate::compress::CompressQueue;
 use crate::hotkeys::{HotkeyAction, Shortcut};
+use crate::library::LibraryState;
 use crate::settings::{self, Settings};
 use crate::shell::{AppEvent, Shell, TrayState};
 use crate::status::{AppStatus, TrackInfo, alert};
@@ -27,7 +29,7 @@ const MAX_PREVIEWS: usize = 12;
 #[derive(Debug)]
 pub(crate) enum AppPaths {
     Installed,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     Inside(PathBuf),
 }
 
@@ -35,7 +37,7 @@ impl AppPaths {
     fn settings(&self) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => paths::settings_path(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Ok(dir.join("settings.json")),
         }
     }
@@ -43,7 +45,7 @@ impl AppPaths {
     pub(crate) fn library_db(&self) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => paths::library_db(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Ok(dir.join("library.db")),
         }
     }
@@ -51,23 +53,26 @@ impl AppPaths {
     pub(crate) fn thumbnails(&self) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => paths::thumbnail_dir(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Ok(dir.join("thumbnails")),
         }
     }
 
-    fn default_clips(&self) -> palaclips_engine::Result<PathBuf> {
+    fn clips_root(&self, storage: &StorageSettings) -> palaclips_engine::Result<PathBuf> {
         match self {
-            Self::Installed => paths::default_clips_dir(),
-            #[cfg(test)]
-            Self::Inside(dir) => Ok(dir.join("default-clips")),
+            Self::Installed => storage.clips_root(),
+            #[cfg(any(test, feature = "testing"))]
+            Self::Inside(dir) => Ok(storage
+                .clips_dir
+                .clone()
+                .unwrap_or_else(|| dir.join("default-clips"))),
         }
     }
 
     pub(crate) fn recordings(&self) -> Option<Journal> {
         match self {
             Self::Installed => Journal::open_default().ok(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Some(Journal::at(dir.join("recordings.json"))),
         }
     }
@@ -75,7 +80,7 @@ impl AppPaths {
     pub(crate) fn track_cache(&self) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => paths::track_cache_dir(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Ok(dir.join("tracks")),
         }
     }
@@ -85,6 +90,7 @@ impl AppPaths {
 pub struct AppCore {
     pub(crate) shell: Box<dyn Shell>,
     pub(crate) paths: AppPaths,
+    pub(crate) isolated: bool,
     settings_path: Option<PathBuf>,
     settings_writable: bool,
     settings: Mutex<Settings>,
@@ -98,6 +104,8 @@ pub struct AppCore {
     handle: OnceLock<EngineHandle>,
     status: Mutex<AppStatus>,
     pub(crate) library: Mutex<Option<Library>>,
+    pub(crate) library_state: Mutex<LibraryState>,
+    pub(crate) library_opening: Mutex<()>,
     pub(crate) library_watch: Mutex<Option<LibraryWatch>>,
     pub(crate) track_cache: Mutex<Option<TrackCache>>,
     pub(crate) extracting: Mutex<()>,
@@ -108,21 +116,31 @@ pub struct AppCore {
 }
 
 impl AppCore {
-    pub fn start(shell: Box<dyn Shell>) -> palaclips_engine::Result<Arc<Self>> {
+    pub fn start(
+        shell: Box<dyn Shell>,
+        log_problem: Option<Localized>,
+    ) -> palaclips_engine::Result<Arc<Self>> {
         migrate_data();
         let (core, problem) = Self::load(shell, AppPaths::Installed);
         core.start_engine()?;
-        if let Some(problem) = problem {
-            core.publish(alert(Severity::Warning, problem));
-        }
-        if diagnostic::windows_too_old(diagnostic::windows_build()) {
-            core.publish(alert(
-                Severity::Warning,
-                EngineError::UnsupportedWindowsBuild.localized(),
-            ));
-        }
+        core.warn_at_start(
+            log_problem.into_iter().chain(problem),
+            diagnostic::windows_build(),
+        );
         core.start_hotkeys();
         Ok(core)
+    }
+
+    pub(crate) fn warn_at_start(
+        &self,
+        problems: impl IntoIterator<Item = Localized>,
+        windows_build: Option<u32>,
+    ) {
+        let too_old = diagnostic::windows_too_old(windows_build)
+            .then(|| EngineError::UnsupportedWindowsBuild.localized());
+        for problem in problems.into_iter().chain(too_old) {
+            self.publish(alert(Severity::Warning, problem));
+        }
     }
 
     pub(crate) fn load(shell: Box<dyn Shell>, paths: AppPaths) -> (Arc<Self>, Option<Localized>) {
@@ -138,6 +156,7 @@ impl AppCore {
         let core = Self {
             shell,
             paths,
+            isolated: paths::isolated_dir().is_some(),
             settings_path,
             settings_writable: loaded.writable,
             settings: Mutex::new(loaded.settings),
@@ -151,6 +170,8 @@ impl AppCore {
             handle: OnceLock::new(),
             status: Mutex::default(),
             library: Mutex::default(),
+            library_state: Mutex::default(),
+            library_opening: Mutex::default(),
             library_watch: Mutex::default(),
             track_cache: Mutex::default(),
             extracting: Mutex::default(),
@@ -239,7 +260,7 @@ impl AppCore {
             .unwrap_or_default()
     }
 
-    pub(crate) fn tray_state(&self) -> TrayState {
+    pub fn tray_state(&self) -> TrayState {
         self.status
             .lock()
             .map(|status| TrayState {
@@ -328,14 +349,12 @@ impl AppCore {
     }
 
     pub fn clips_root(&self) -> palaclips_engine::Result<PathBuf> {
-        match self.config().storage.clips_dir {
-            Some(dir) => Ok(dir),
-            None => self.paths.default_clips(),
-        }
+        self.paths.clips_root(&self.config().storage)
     }
 
     pub fn open_clips_dir(&self) -> Result<(), Localized> {
         let root = self.clips_root()?;
+        self.check_folder(&root)?;
         std::fs::create_dir_all(&root).map_err(|error| {
             Localized::new("clips_dir_not_created").with("detail", error.to_string())
         })?;
