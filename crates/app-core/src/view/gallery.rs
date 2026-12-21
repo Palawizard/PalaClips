@@ -282,23 +282,27 @@ pub fn grid_rows(
 }
 
 pub fn neighbour(rows: &[GridRow], index: usize, step: Step) -> usize {
-    let cards: Vec<&Range<usize>> = rows
+    let cards: Vec<Range<usize>> = rows
         .iter()
         .filter_map(|row| match row {
-            GridRow::Cards(cards) => Some(cards),
+            GridRow::Cards(cards) => Some(cards.clone()),
             GridRow::Day { .. } => None,
         })
         .collect();
-    let last = cards.last().map_or(0, |cards| cards.end - 1);
-    let row = cards.iter().position(|cards| cards.contains(&index));
+    neighbour_in_rows(&cards, index, step)
+}
+
+pub fn neighbour_in_rows(rows: &[Range<usize>], index: usize, step: Step) -> usize {
+    let last = rows.last().map_or(0, |cards| cards.end - 1);
+    let row = rows.iter().position(|cards| cards.contains(&index));
     let target = match step {
         Step::Left => return index.saturating_sub(1),
         Step::Right => return last.min(index + 1),
         Step::Up => row.and_then(|row| row.checked_sub(1)),
         Step::Down => row.map(|row| row + 1),
     };
-    match (row, target.and_then(|target| cards.get(target))) {
-        (Some(row), Some(target)) => (target.start + index - cards[row].start).min(target.end - 1),
+    match (row, target.and_then(|target| rows.get(target))) {
+        (Some(row), Some(target)) => (target.start + index - rows[row].start).min(target.end - 1),
         _ => index,
     }
 }

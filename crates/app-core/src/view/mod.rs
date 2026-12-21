@@ -1,4 +1,5 @@
 pub mod alerts;
+pub mod capture;
 pub mod config_draft;
 pub mod config_patch;
 pub mod cut;

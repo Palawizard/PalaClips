@@ -1,0 +1,204 @@
+use super::super::gallery::{Step, neighbour_in_rows};
+use super::*;
+
+fn monitor(device: &str, primary: bool) -> TargetInfo {
+    TargetInfo::Monitor {
+        device_name: device.into(),
+        monitor_path: Some(format!("path-{device}")),
+        name: format!("Écran {device}"),
+        width: 2560,
+        height: 1440,
+        refresh_rate: 240,
+        primary,
+    }
+}
+
+fn window(exe: &str, title: &str, process_id: u32, minimized: bool) -> TargetInfo {
+    TargetInfo::Window {
+        exe_name: exe.into(),
+        app_name: exe_stem(exe).to_owned(),
+        title: title.into(),
+        process_id,
+        width: 1280,
+        height: 720,
+        minimized,
+    }
+}
+
+fn targets() -> Vec<TargetInfo> {
+    vec![
+        monitor("one", true),
+        monitor("two", false),
+        window("game.exe", "Game - menu", 10, false),
+        window("game.exe", "Game - match", 11, false),
+        window("notes.exe", "Notes", 12, true),
+    ]
+}
+
+fn capturing(target: CaptureTarget) -> EngineConfig {
+    EngineConfig {
+        capture: target,
+        ..EngineConfig::default()
+    }
+}
+
+fn window_target(exe: &str, hint: Option<&str>) -> CaptureTarget {
+    CaptureTarget::Window {
+        exe_name: exe.into(),
+        title_hint: hint.map(str::to_owned),
+    }
+}
+
+fn shown(config: &EngineConfig) -> Board {
+    board(&targets(), config, config, false, Language::Fr)
+}
+
+#[test]
+fn a_screen_says_its_size_its_rate_and_whether_it_is_the_main_one() {
+    let board = shown(&EngineConfig::default());
+    assert_eq!(board.monitors[0].detail, "2560×1440 · 240 Hz · principal");
+    assert_eq!(board.monitors[1].detail, "2560×1440 · 240 Hz");
+    assert_eq!(board.selected.as_deref(), Some("monitor:path-one"));
+}
+
+#[test]
+fn a_saved_screen_is_found_by_its_path_then_by_its_name() {
+    let by_path = capturing(CaptureTarget::Monitor {
+        device_name: "gone".into(),
+        monitor_path: Some("PATH-TWO".into()),
+    });
+    assert_eq!(
+        shown(&by_path).selected.as_deref(),
+        Some("monitor:path-two")
+    );
+    let by_name = capturing(CaptureTarget::Monitor {
+        device_name: "TWO".into(),
+        monitor_path: None,
+    });
+    assert_eq!(
+        shown(&by_name).selected.as_deref(),
+        Some("monitor:path-two")
+    );
+}
+
+#[test]
+fn a_saved_window_is_found_by_its_title_then_by_its_application() {
+    let hinted = capturing(window_target("GAME.exe", Some("match")));
+    assert_eq!(
+        shown(&hinted).selected.as_deref(),
+        Some("window:11:Game - match")
+    );
+    let other_title = capturing(window_target("game.exe", Some("lobby")));
+    assert_eq!(
+        shown(&other_title).selected.as_deref(),
+        Some("window:10:Game - menu")
+    );
+}
+
+#[test]
+fn a_window_takes_the_name_given_to_its_game() {
+    let mut config = EngineConfig::default();
+    config
+        .storage
+        .game_names
+        .insert("game.exe".into(), "Mon jeu".into());
+    let board = shown(&config);
+    assert_eq!(board.windows[0].name, "Mon jeu");
+    assert_eq!(board.windows[2].name, "notes");
+    assert_eq!(board.windows[2].state, CardState::Minimized);
+}
+
+#[test]
+fn a_saved_window_that_is_closed_comes_first_and_stays_chosen() {
+    let config = capturing(window_target("Absent.exe", None));
+    let board = shown(&config);
+    let closed = &board.windows[0];
+    assert_eq!(closed.state, CardState::Closed);
+    assert_eq!(
+        (closed.name.as_str(), closed.detail.as_str()),
+        ("Absent", "Absent.exe")
+    );
+    assert_eq!(board.selected.as_deref(), Some("closed:Absent.exe"));
+    assert_eq!(card_label(Language::Fr, closed), "Absent, pas lancée");
+    assert_eq!(placeholder_key(closed), "settings.capture.notLaunched");
+    assert_eq!(board.focus_key(None).as_deref(), Some("closed:Absent.exe"));
+}
+
+#[test]
+fn the_badge_follows_the_saved_target_of_a_running_replay() {
+    let saved = EngineConfig::default();
+    let draft = capturing(window_target("game.exe", Some("menu")));
+    let armed = board(&targets(), &draft, &saved, true, Language::Fr);
+    assert_eq!(armed.selected.as_deref(), Some("window:10:Game - menu"));
+    assert_eq!(armed.capturing.as_deref(), Some("monitor:path-one"));
+    let idle = board(&targets(), &draft, &saved, false, Language::Fr);
+    assert_eq!(idle.capturing, None);
+}
+
+#[test]
+fn every_screen_and_six_windows_at_most_are_live() {
+    let mut list = vec![monitor("one", true)];
+    list.extend((0..8).map(|index| window("app.exe", &format!("w{index}"), index, index == 1)));
+    let config = EngineConfig::default();
+    let board = board(&list, &config, &config, false, Language::Fr);
+    let live = board.live(&[]);
+    assert_eq!(live.len(), 7);
+    assert_eq!(live[0], "monitor:path-one");
+    assert!(!live.contains(&"window:1:w1".to_owned()));
+    assert!(!live.contains(&"window:7:w7".to_owned()));
+    let kept = board.live(&["window:7:w7".into(), "window:99:gone".into()]);
+    assert_eq!(kept[1], "window:7:w7");
+    assert_eq!(kept.len(), 7);
+}
+
+#[test]
+fn a_seventh_preview_takes_the_place_of_the_oldest_window() {
+    let live: Vec<String> = ["monitor:a".to_owned()]
+        .into_iter()
+        .chain((0..6).map(|index| format!("window:{index}:w")))
+        .collect();
+    let next = with_preview(&live, "window:9:w");
+    assert_eq!(next.len(), 7);
+    assert_eq!(next[0], "monitor:a");
+    assert!(!next.contains(&"window:0:w".to_owned()));
+    assert_eq!(next.last().map(String::as_str), Some("window:9:w"));
+    let few = with_preview(&live[..3], "window:9:w");
+    assert_eq!(few.len(), 4);
+}
+
+#[test]
+fn only_a_live_window_that_is_not_shown_offers_its_preview() {
+    let board = shown(&EngineConfig::default());
+    let live = vec![board.windows[0].key.clone()];
+    assert!(!offers_preview(&board.windows[0], &live));
+    assert!(offers_preview(&board.windows[1], &live));
+    assert!(!offers_preview(&board.windows[2], &live));
+    assert!(!offers_preview(&board.monitors[0], &live));
+}
+
+#[test]
+fn the_focus_stays_on_its_card_else_goes_to_the_chosen_one() {
+    let board = shown(&EngineConfig::default());
+    assert_eq!(
+        board.focus_key(Some("window:12:Notes")).as_deref(),
+        Some("window:12:Notes")
+    );
+    assert_eq!(
+        board.focus_key(Some("window:0:gone")).as_deref(),
+        Some("monitor:path-one")
+    );
+    assert_eq!(Board::default().focus_key(None), None);
+}
+
+#[test]
+fn the_arrows_cross_from_the_screens_to_the_windows() {
+    let board = shown(&EngineConfig::default());
+    let rows = board.rows(2);
+    assert_eq!(rows, vec![0..2, 2..4, 4..5]);
+    assert_eq!(neighbour_in_rows(&rows, 1, Step::Down), 3);
+    assert_eq!(neighbour_in_rows(&rows, 3, Step::Down), 4);
+    assert_eq!(neighbour_in_rows(&rows, 4, Step::Up), 2);
+    assert_eq!(neighbour_in_rows(&rows, 1, Step::Right), 2);
+    assert_eq!(neighbour_in_rows(&rows, 0, Step::Up), 0);
+    assert_eq!(board.rows(3), vec![0..2, 2..5]);
+}
