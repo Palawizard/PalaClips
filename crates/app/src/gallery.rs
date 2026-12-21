@@ -9,7 +9,7 @@ use palaclips_app_core::i18n::Language;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::filters::{Filters, KINDS, PERIODS, SORTS};
-use palaclips_app_core::view::gallery::{Calendar, Listed, counted, listed};
+use palaclips_app_core::view::gallery::{Calendar, Listed, counted, error_shown, listed};
 use palaclips_app_core::view::grid::{DAY_HEIGHT, GAP, INSET, Viewport};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::Clip;
@@ -429,7 +429,7 @@ fn show_messages(shown: &Gallery<'_>, state: &State, language: Language) {
     let notice = notice.map(|notice| notice.text(language));
     let trash = state.trash_notice.as_ref();
     let trash = trash.map(|notice| notice.text(language));
-    let error = state.error.as_ref().or(state.list_error.as_ref());
+    let error = error_shown(state.error.as_ref(), state.list_error.as_ref());
     shown.set_error(error.map(message).unwrap_or_default());
     shown.set_notice(notice.unwrap_or_default().into());
     shown.set_trash_notice(trash.unwrap_or_default().into());
