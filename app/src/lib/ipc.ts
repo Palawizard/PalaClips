@@ -157,6 +157,9 @@ export function setFeedback(feedback: Feedback): Promise<void> {
 
 export interface PlayerSettings {
   mute_full_mix: boolean;
+  play_on_click?: boolean;
+  at_cut_end?: "continue" | "stop" | "repeat";
+  tracks_height?: number | null;
 }
 
 export function getPlayer(): Promise<PlayerSettings> {
