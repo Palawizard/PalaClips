@@ -2,7 +2,7 @@ import { Theme, Title, Prose, Hint } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { ClipTile, TrackPills } from "../clip-tile.slint";
 import { NoClips } from "../empty.slint";
-import { Status, ClipCard } from "../model.slint";
+import { Shell, Status, ClipCard } from "../model.slint";
 
 component Card inherits ClipTile {
     in property <ClipCard> clip-card;
@@ -11,7 +11,8 @@ component Card inherits ClipTile {
     thumbnail: root.clip-card.thumbnail;
     duration: root.clip-card.duration;
     label: root.clip-card.description;
-    accessible-description: Texts.t("clips.openHint");
+    property <string> hint: Texts.t(Shell.play-on-click ? "clips.playHint" : "clips.openHint");
+    accessible-description: root.hint;
     drawn-back: 1 - root.arrival;
     init => { self.arrival = 1; }
     animate arrival { duration: 240ms; easing: Theme.ease-out; }
@@ -46,7 +47,7 @@ component Card inherits ClipTile {
         width: root.plate-width - 24px;
         tracks: root.clip-card.tracks;
     }
-    Tooltip { Hint { text: Texts.t("clips.openHint"); } }
+    Tooltip { Hint { text: root.hint; } }
 }
 
 export component RecentClips inherits Rectangle {

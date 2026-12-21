@@ -119,6 +119,29 @@ fn a_clip_opens_or_says_why_it_does_not() {
 }
 
 #[test]
+fn a_second_click_does_not_open_the_played_clip_again() {
+    let app = TestApp::new("page-clip-twice");
+    let kept = app
+        .core
+        .update(|settings| settings.player.play_on_click = true);
+    kept.expect("settings");
+    let page = page(&app);
+    assert!(Shell::get(page.ui()).get_play_on_click());
+    let found = |plays| {
+        Ok(ClipToPlay {
+            clip: listed_clip("clip", 0),
+            mix: None,
+            plays,
+        })
+    };
+    page.clip_found(found(true));
+    let player = Player::get(page.ui());
+    player.set_options_open(true);
+    page.clip_found(found(true));
+    assert!(player.get_open() && player.get_options_open());
+}
+
+#[test]
 fn the_window_follows_windows_until_a_theme_is_chosen() {
     let app = TestApp::new("page-theme");
     let page = page(&app);

@@ -113,6 +113,7 @@ impl Page {
 
     fn refresh(&self) {
         Texts::get(&self.ui).set_language(language_index(self.core.language()));
+        Shell::get(&self.ui).set_play_on_click(self.core.player().play_on_click);
         self.status.refresh();
         self.gallery.refresh();
         self.player.refresh();
@@ -235,14 +236,17 @@ impl Page {
 
     fn open_clip(self: &Rc<Self>, path: String) {
         self.status.notify(None);
+        let plays = self.core.player().play_on_click;
         self.worker.run(
-            move |core| ClipToPlay::read(core, &path, false),
+            move |core| ClipToPlay::read(core, &path, plays),
             |found| window::with_page(|page| page.clip_found(found)),
         );
     }
 
     pub(crate) fn clip_found(&self, found: Result<ClipToPlay, Localized>) {
         match found {
+            // Asked twice, by a double click where one is enough.
+            Ok(found) if self.player.shows(std::slice::from_ref(&found.clip.path)) => {}
             Ok(found) => {
                 let destination = Destination::clip(&found.clip.path);
                 let leaves = self.navigation.borrow().leaves_page(&destination);

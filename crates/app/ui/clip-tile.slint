@@ -1,5 +1,6 @@
 import { Theme, Icon, TrackPalette } from "theme.slint";
 import { Pressable } from "controls.slint";
+import { Shell } from "model.slint";
 
 export component TrackPills inherits Rectangle {
     in property <[int]> tracks;
@@ -27,7 +28,7 @@ export component ClipTile inherits Pressable {
     property <length> inset-x: root.width * root.shrunk;
     property <length> inset-y: root.height * root.shrunk;
 
-    double-click: true;
+    double-click: !Shell.play-on-click;
     accessible-role: list-item;
 
     Rectangle {

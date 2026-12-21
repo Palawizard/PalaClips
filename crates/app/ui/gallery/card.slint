@@ -4,6 +4,7 @@ import { IconButton } from "../controls.slint";
 import { ClipTile, TrackPills } from "../clip-tile.slint";
 import { TextField } from "../fields.slint";
 import { Menus, MenuOwner, MenuPlace } from "../menu.slint";
+import { Shell } from "../model.slint";
 import { Gallery, GalleryCard, CardPress } from "model.slint";
 
 component Chip inherits Rectangle {
@@ -68,6 +69,7 @@ export component Card inherits ClipTile {
     property <bool> renaming: Gallery.renaming != "" && Gallery.renaming == root.card.path;
     property <bool> over: root.hovered || star.hovered || more.hovered;
     property <length> body: root.picture-height;
+    property <bool> picking;
 
     function answer-request() {
         if Gallery.wants-focus && Gallery.focused == root.card.index {
@@ -99,7 +101,11 @@ export component Card inherits ClipTile {
     changed keeps-focus => {
         if self.keeps-focus { Gallery.focus-card(self.card.index); } else { Gallery.leave-card(self.card.index); }
     }
-    clicked => { Gallery.open(self.card.path); }
+    clicked => {
+        // A click with Ctrl or Shift only selects, even when one click plays.
+        if !Shell.play-on-click || !root.picking { Gallery.open(self.card.path); }
+        root.picking = false;
+    }
     pointed(event) => {
         if event.kind != PointerEventKind.down { return; }
         if event.button == PointerEventButton.right {
@@ -107,10 +113,13 @@ export component Card inherits ClipTile {
             root.open-menu({ x: root.absolute-position.x + root.pointer-x, y: root.absolute-position.y + root.pointer-y }, false);
         } else if event.button == PointerEventButton.left {
             root.take-focus-by-mouse();
+            root.picking = event.modifiers.shift || event.modifiers.control;
             Gallery.press(root.card.index, event.modifiers.shift ? CardPress.range : event.modifiers.control ? CardPress.toggle : CardPress.alone);
         }
     }
     key(event) => {
+        // Ctrl repeats while it is held: only a key that opens ends the picking.
+        if event.text == Key.Return || event.text == " " { root.picking = false; }
         if Menus.asked-by(event) {
             root.open-menu({
                 x: more.absolute-position.x,

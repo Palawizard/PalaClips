@@ -3,9 +3,9 @@ use std::ops::Range;
 use palaclips_app_core::AppEvent;
 use palaclips_app_core::testing::{TestApp, listed_clip};
 use palaclips_engine::library::ClipKind;
-use slint::Model;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::private_unstable_api::re_exports::AccessibleRole;
+use slint::{LogicalPosition, Model, SharedString};
 
 use super::*;
 use crate::testing::{Opened, has_focus, inside, is_whole, label, read_without_a_role};
@@ -223,6 +223,51 @@ fn the_mouse_selects_one_clip_or_several() {
     opened.click(opened.middle("clip 1,"), left);
     assert_eq!(opened.shown().get_selected(), 0);
     opened.assert_focus("clip 1,");
+}
+
+#[test]
+fn one_click_plays_a_clip_only_when_asked_and_never_while_selecting() {
+    let app = TestApp::new("gallery-one-click");
+    let opened = Opened::with(&app, clips(0..6));
+    let asked = Rc::new(RefCell::new(Vec::<String>::new()));
+    let heard = asked.clone();
+    opened
+        .shown()
+        .on_open(move |path| heard.borrow_mut().push(path.into()));
+    let left = PointerEventButton::Left;
+    opened.click(opened.middle("clip 0,"), left);
+    assert_eq!(asked.take(), Vec::<String>::new());
+    let first = opened.cards()[0].path.to_string();
+
+    Shell::get(opened.page.ui()).set_play_on_click(true);
+    opened.settle();
+    opened.click(opened.middle("clip 0,"), left);
+    assert_eq!(asked.take(), [first.as_str()]);
+
+    let place = opened.middle("clip 2,");
+    let position = LogicalPosition::new(place.0, place.1);
+    let control = || SharedString::from(Key::Control);
+    for event in [
+        WindowEvent::KeyPressed { text: control() },
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed {
+            position,
+            button: left,
+        },
+        WindowEvent::KeyPressRepeated { text: control() },
+        WindowEvent::PointerReleased {
+            position,
+            button: left,
+        },
+        WindowEvent::KeyReleased { text: control() },
+    ] {
+        opened.screen.send(event);
+    }
+    opened.settle();
+    assert_eq!(asked.take(), Vec::<String>::new());
+    assert_eq!(opened.shown().get_selected(), 1);
+    opened.press(Key::Return);
+    assert_eq!(asked.take().len(), 1);
 }
 
 #[test]
