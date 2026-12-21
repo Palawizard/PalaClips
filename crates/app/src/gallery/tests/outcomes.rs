@@ -75,4 +75,8 @@ fn a_clip_kept_by_windows_when_the_app_closes_is_announced() {
     opened.press(Key::Delete);
     opened.gallery().close();
     assert_eq!(app.shell.toasts().len(), 1);
+    let alerts = app.core.status().expect("status").alerts;
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].text.code, "clip_failed");
+    assert_eq!(alerts[0].text.params["reason"]["code"], "clip_unknown");
 }

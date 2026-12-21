@@ -195,6 +195,21 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_the_recycle_bin_refuses_stays_in_the_library() {
+        let app = TestApp::new("recycle-refused");
+        let clip = app.clip("kept");
+        app.core.open_library().expect("library");
+        app.shell.refuse_recycle();
+        assert_eq!(code(app.core.trash_clip(&text(&clip))), "disk_error");
+        assert!(clip.exists());
+        assert_eq!(
+            app.core.get_clip(&text(&clip)).expect("clip").path,
+            text(&clip)
+        );
+        assert!(app.shell.removed_clips().is_empty());
+    }
+
+    #[test]
     fn only_clips_of_the_library_can_be_read_or_changed() {
         let app = TestApp::new("known-clips");
         let clip = app.clip("known");

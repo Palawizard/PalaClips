@@ -110,6 +110,7 @@ struct Seen {
     autostart: bool,
     autostart_broken: bool,
     recycled: Vec<PathBuf>,
+    recycle_refused: bool,
     copied: Vec<Vec<PathBuf>>,
 }
 
@@ -171,6 +172,10 @@ impl FakeShell {
 
     pub fn take_shortcut(&self, keys: &str) {
         self.with(|seen| seen.taken.push(keys.to_owned()));
+    }
+
+    pub fn refuse_recycle(&self) {
+        self.with(|seen| seen.recycle_refused = true);
     }
 
     pub fn recycled(&self) -> Vec<PathBuf> {
@@ -253,6 +258,9 @@ impl Shell for FakeShell {
     }
 
     fn recycle(&self, path: &Path) -> palaclips_engine::Result<()> {
+        if self.with(|seen| seen.recycle_refused) {
+            return Err(std::io::Error::other("refused by the test").into());
+        }
         std::fs::remove_file(path)?;
         self.with(|seen| seen.recycled.push(path.to_path_buf()));
         Ok(())
