@@ -4,7 +4,6 @@ use crate::clips::ClipMix;
 use crate::export::ExportInput;
 use crate::i18n::{Language, text};
 use crate::view::cut::Cut;
-use crate::view::drafts::{DraftMix, DraftRequest};
 use crate::view::mix::audible_tracks;
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -88,16 +87,6 @@ impl Extract {
     }
 }
 
-pub fn compress_request(path: &str, cut: Cut, duration: f64, mix: DraftMix) -> DraftRequest {
-    let part = (!cut.is_whole(duration)).then_some(cut);
-    DraftRequest {
-        path: path.to_owned(),
-        start_secs: part.map_or(0.0, |cut| cut.start),
-        end_secs: part.map(|cut| cut.end),
-        mix,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use TrackKind::{Application, Microphone, Mix};
@@ -169,15 +158,6 @@ mod tests {
         assert_eq!(extract.warning(&KINDS, &mix), Some("export.noTracks"));
         let silent = opening_mix(0, None);
         assert_eq!(self::extract().warning(&[], &silent), None);
-    }
-
-    #[test]
-    fn a_whole_clip_is_compressed_without_bounds() {
-        let ask = |cut| compress_request("a.mp4", cut, 30.0, DraftMix::Stored);
-        let whole = ask(Cut::whole(30.0));
-        assert_eq!((whole.start_secs, whole.end_secs), (0.0, None));
-        let part = ask(CUT);
-        assert_eq!((part.start_secs, part.end_secs), (2.0, Some(5.0)));
     }
 
     #[test]
