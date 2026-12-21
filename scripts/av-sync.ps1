@@ -6,7 +6,7 @@ function Measure-AvSync([string]$File, [int]$Audio = 0, [int]$Window = 60, [swit
         $output = python -I -X utf8 (Join-Path $PSScriptRoot "measure-av-sync.py") @options 2> $problems
         $code = $LASTEXITCODE
         $cause = (Get-Content $problems -Tail 3) -join " "
-        if ($code -ne 0 -or $cause) { throw "mesure impossible sur $File : $cause (code $code)" }
+        if ($code -ne 0) { throw "mesure impossible sur $File : $cause (code $code)" }
         if ($Text) { $output -join "`n" } else { $output | ConvertFrom-Json }
     } finally {
         Remove-Item $problems -ErrorAction SilentlyContinue
