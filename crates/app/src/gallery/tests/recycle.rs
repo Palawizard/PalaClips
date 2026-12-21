@@ -11,7 +11,7 @@ pub(super) fn on_disk(app: &TestApp, names: &[&str]) -> Vec<Clip> {
         app.clip(name);
     }
     app.open_library();
-    let listing = read_listing(&app.core, &ClipQuery::default());
+    let listing = app.core.clip_listing(&ClipQuery::default());
     listing.expect("listing").clips
 }
 

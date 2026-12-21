@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::time::Instant;
 
+use palaclips_app_core::clips::Listing;
 use palaclips_app_core::view::filters::Filters;
 use palaclips_app_core::view::gallery::{Calendar, Step};
 use palaclips_app_core::view::grid::{Grid, PlacedCard, Viewport};
@@ -13,11 +14,6 @@ use palaclips_engine::library::Clip;
 
 use super::keys::Move;
 use super::pictures::Pictures;
-
-pub struct Listing {
-    pub clips: Vec<Clip>,
-    pub games: Vec<String>,
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Notice {
@@ -280,19 +276,19 @@ impl State {
         }
     }
 
-    pub fn renamed(&mut self, old: &str, new: String) {
+    pub fn renamed(&mut self, old: &str, renamed: Clip) {
         let clips = self.clips.iter_mut().flatten();
         let Some(clip) = clips.into_iter().find(|clip| clip.path == old) else {
             return;
         };
-        let name = std::path::Path::new(&new).file_stem();
-        clip.name = name.unwrap_or_default().to_string_lossy().into_owned();
-        self.pictures.renamed(old, &new, clip.modified_ms);
-        self.selection.renamed(old, &new);
+        let new = &renamed.path;
+        self.pictures.renamed(old, new, clip.modified_ms);
+        self.selection.renamed(old, new);
         if self.focus.path.as_deref() == Some(old) {
             self.focus.path = Some(new.clone());
         }
-        clip.path = new;
+        clip.name = renamed.name;
+        clip.path = renamed.path;
     }
 
     // The card with the focus always exists, even out of view: the keyboard would be lost with it.

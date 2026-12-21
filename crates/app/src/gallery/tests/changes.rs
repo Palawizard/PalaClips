@@ -148,7 +148,7 @@ fn the_filter_of_a_game_with_no_clip_left_stays_in_the_list_of_games() {
             game: game.map(Into::into),
             ..ClipQuery::default()
         };
-        read_listing(&app.core, &query).expect("listing").games
+        app.core.clip_listing(&query).expect("listing").games
     };
     assert_eq!(games(None), ["Jeu"]);
     assert_eq!(games(Some("Jeu")), ["Jeu"]);

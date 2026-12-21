@@ -342,7 +342,7 @@ fn a_clip_is_renamed_in_its_card() {
         has_focus(opened.window(), &field),
         "the name can be corrected"
     );
-    gallery.name_changed(&path, Ok("C:\\Clips\\x.mp4".into()));
+    gallery.name_changed(&path, Ok(listed_clip("x", NEWEST_MS)));
     opened.settle();
     assert_eq!(opened.titles()[1], "x");
     opened.assert_focus("x,");

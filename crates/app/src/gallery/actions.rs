@@ -1,7 +1,6 @@
 use std::rc::Rc;
 use std::time::Instant;
 
-use palaclips_app_core::AppCore;
 use palaclips_app_core::view::alerts::NOTICE;
 use palaclips_app_core::view::menu::{CardAction, all_favorites};
 use palaclips_app_core::view::selection::Pick;
@@ -13,8 +12,6 @@ use super::GalleryPage;
 use super::state::{Notice, Renaming};
 use crate::ui::Gallery;
 use crate::worker::noted;
-
-type Done = (Vec<String>, Option<Localized>);
 
 impl GalleryPage {
     pub(super) fn act(self: &Rc<Self>, action: CardAction, targets: &[Clip]) {
@@ -64,10 +61,7 @@ impl GalleryPage {
     fn set_favorites(&self, paths: Vec<String>, favorite: bool) {
         self.change(
             paths.clone(),
-            move |core| {
-                let mark = |core: &AppCore, path: &str| core.set_clip_favorite(path, favorite);
-                for_each(core, paths, mark)
-            },
+            move |core| core.set_clips_favorite(paths, favorite),
             move |page, (done, error)| {
                 page.state.borrow_mut().starred(&done, favorite);
                 page.finish(error);
@@ -145,7 +139,7 @@ impl GalleryPage {
         let asked = paths.clone();
         self.change(
             paths.clone(),
-            move |core| for_each(core, asked, AppCore::trash_clip),
+            move |core| core.trash_clips(asked),
             move |page, (_, error)| page.thrown(&paths, error),
         );
     }
@@ -194,7 +188,7 @@ impl GalleryPage {
         );
     }
 
-    pub(super) fn name_changed(&self, path: &str, renamed: Result<String, Localized>) {
+    pub(super) fn name_changed(&self, path: &str, renamed: Result<Clip, Localized>) {
         let mut state = self.state.borrow_mut();
         // Another name may be being typed since.
         let named = state.renaming.as_mut().filter(|now| now.path == path);
@@ -239,23 +233,4 @@ impl GalleryPage {
         self.give_focus(focus);
         self.load_if_late();
     }
-}
-
-// One clip that fails does not stop the others.
-pub(super) fn for_each(
-    core: &AppCore,
-    paths: Vec<String>,
-    act: impl Fn(&AppCore, &str) -> Result<(), Localized>,
-) -> Done {
-    let mut failed = None;
-    let mut done = paths;
-    done.retain(|path| match act(core, path) {
-        Ok(()) => true,
-        Err(error) => {
-            tracing::warn!(code = error.code, params = ?error.params, path, "action refusée sur un clip");
-            failed.get_or_insert(error);
-            false
-        }
-    });
-    (done, failed)
 }

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use palaclips_app_core::AppCore;
+use palaclips_app_core::clips::Listing;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
@@ -11,7 +12,7 @@ use palaclips_app_core::view::filters::{Filters, KINDS, PERIODS, SORTS};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::grid::{DAY_HEIGHT, GAP, INSET, Viewport};
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{Clip, ClipQuery};
+use palaclips_engine::library::Clip;
 use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
 
 use crate::rows::Rows;
@@ -30,7 +31,7 @@ mod state;
 use pictures::Wanted;
 use scene::Scene;
 pub use state::Notice;
-use state::{FocusTo, Listing, State};
+use state::{FocusTo, State};
 
 const SEARCH_PAUSE: Duration = Duration::from_millis(150);
 
@@ -105,11 +106,11 @@ impl GalleryPage {
 
     // The app may stop right after the window, before the worker had time to do it.
     pub fn close(&self) {
-        let waiting = self.state.borrow_mut().trash.flush();
-        for path in waiting {
-            if let Err(error) = noted(self.core.trash_clip(&path), &path) {
-                self.core.tell_without_a_window(&[path], &error);
-            }
+        let mut waiting = self.state.borrow_mut().trash.flush();
+        let (done, failed) = self.core.trash_clips(waiting.clone());
+        if let Some(error) = failed {
+            waiting.retain(|path| !done.contains(path));
+            self.core.tell_without_a_window(&waiting, &error);
         }
     }
 
@@ -175,7 +176,7 @@ impl GalleryPage {
         let query = state.filters.query(&self.calendar());
         drop(state);
         self.ask(
-            move |core| noted(read_listing(core, &query), "galerie"),
+            move |core| noted(core.clip_listing(&query), "galerie"),
             move |page, answer| page.loaded(request, answer),
         );
     }
@@ -446,18 +447,6 @@ fn state_of(state: &State) -> GalleryState {
         Some(_) if state.filters.hide_clips() => GalleryState::NoMatch,
         Some(_) => GalleryState::NoClips,
     }
-}
-
-fn read_listing(core: &AppCore, query: &ClipQuery) -> Result<Listing, Localized> {
-    let clips = core.list_clips(query)?;
-    let mut games = core.clip_games()?;
-    // The last clip of the chosen game may be gone: the filter still has to show what it does.
-    if let Some(game) = &query.game
-        && !games.contains(game)
-    {
-        games.insert(0, game.clone());
-    }
-    Ok(Listing { clips, games })
 }
 
 fn read_pictures(batch: Vec<Wanted>) -> pictures::Batch {

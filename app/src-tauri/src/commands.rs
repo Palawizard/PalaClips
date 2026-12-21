@@ -309,7 +309,7 @@ pub async fn set_clip_favorite(
 
 #[tauri::command]
 pub async fn rename_clip(core: Core<'_>, path: String, name: String) -> Result<String, Localized> {
-    core.rename_clip(&path, &name)
+    core.rename_clip(&path, &name).map(|clip| clip.path)
 }
 
 #[tauri::command]

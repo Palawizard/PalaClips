@@ -1,5 +1,4 @@
 use super::*;
-use crate::gallery::actions::for_each;
 
 #[test]
 fn a_late_answer_about_a_name_leaves_the_name_being_typed() {
@@ -17,7 +16,7 @@ fn a_late_answer_about_a_name_leaves_the_name_being_typed() {
     gallery.name_changed(&other, Err(Localized::new("clip_name_taken")));
     assert!(typed());
     assert_ne!(opened.shown().get_error(), "", "said on the page instead");
-    gallery.name_changed(&other, Ok("C:\\Clips\\x.mp4".into()));
+    gallery.name_changed(&other, Ok(listed_clip("x", NEWEST_MS)));
     opened.settle();
     assert!(typed());
     assert_eq!(opened.titles()[2], "x");
@@ -31,7 +30,7 @@ fn a_renamed_clip_stays_selected() {
     opened.hold(&[Key::Control], " ");
     assert_eq!(opened.selected(), ["clip 0"]);
     let path = opened.cards()[0].path.to_string();
-    let renamed = Ok("C:\\Clips\\x.mp4".into());
+    let renamed = Ok(listed_clip("x", NEWEST_MS));
     opened.gallery().name_changed(&path, renamed);
     opened.settle();
     assert_eq!(opened.selected(), ["x"]);
@@ -60,8 +59,7 @@ fn a_clip_that_fails_does_not_stop_the_ones_after_it() {
     app.open_library();
     let [first, last] = known.clone();
     let paths = vec![first, "C:\\Clips\\unknown.mp4".into(), last];
-    let star = |core: &AppCore, path: &str| core.set_clip_favorite(path, true);
-    let (done, error) = for_each(&app.core, paths, star);
+    let (done, error) = app.core.set_clips_favorite(paths, true);
     assert_eq!(done, known);
     assert_eq!(error.map(|error| error.code), Some("clip_unknown"));
 }

@@ -10,6 +10,15 @@ use crate::{AppCore, explorer, internal_error};
 
 const TRACK_CACHE_BYTES: u64 = 2_000_000_000;
 
+#[derive(Debug)]
+pub struct Listing {
+    pub clips: Vec<Clip>,
+    pub games: Vec<String>,
+}
+
+// The clips the action was done for, and the first reason why another one was left aside.
+pub type Done = (Vec<String>, Option<Localized>);
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TrackMix {
     pub volume: f32,
@@ -71,6 +80,41 @@ impl AppCore {
         self.with_library(|library| library.games())
     }
 
+    pub fn clip_listing(&self, query: &ClipQuery) -> Result<Listing, Localized> {
+        let clips = self.list_clips(query)?;
+        let mut games = self.clip_games()?;
+        // The last clip of the chosen game may be gone: the filter still has to show what it does.
+        if let Some(game) = &query.game
+            && !games.contains(game)
+        {
+            games.insert(0, game.clone());
+        }
+        Ok(Listing { clips, games })
+    }
+
+    // One clip that fails does not stop the others.
+    fn for_each(&self, paths: Vec<String>, act: impl Fn(&str) -> Result<(), Localized>) -> Done {
+        let mut failed = None;
+        let mut done = paths;
+        done.retain(|path| match act(path) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(code = error.code, params = ?error.params, path, "action refusée sur un clip");
+                failed.get_or_insert(error);
+                false
+            }
+        });
+        (done, failed)
+    }
+
+    pub fn set_clips_favorite(&self, paths: Vec<String>, favorite: bool) -> Done {
+        self.for_each(paths, |path| self.set_clip_favorite(path, favorite))
+    }
+
+    pub fn trash_clips(&self, paths: Vec<String>) -> Done {
+        self.for_each(paths, |path| self.trash_clip(path))
+    }
+
     pub fn get_clip(&self, path: &str) -> Result<Clip, Localized> {
         let path = self.known_clip(path)?;
         self.with_library(|library| library.clip(&path))?
@@ -104,11 +148,14 @@ impl AppCore {
         self.with_library(|library| library.set_favorite(&path, favorite))
     }
 
-    pub fn rename_clip(&self, path: &str, name: &str) -> Result<String, Localized> {
+    pub fn rename_clip(&self, path: &str, name: &str) -> Result<Clip, Localized> {
         let path = self.known_clip(path)?;
-        let renamed = self.with_library(|library| library.rename(&path, name))?;
+        let renamed = self.with_library(|library| {
+            let renamed = library.rename(&path, name)?;
+            library.clip(&renamed)
+        })?;
         self.emit_library(&[]);
-        Ok(renamed.to_string_lossy().into_owned())
+        renamed.ok_or_else(|| Localized::new("clip_unknown"))
     }
 
     pub fn trash_clip(&self, path: &str) -> Result<(), Localized> {
@@ -369,6 +416,8 @@ mod tests {
             .core
             .rename_clip(&text(&clip), "app-core-after")
             .expect("rename");
+        assert_eq!(renamed.name, "app-core-after");
+        let renamed = renamed.path;
         assert!(app.core.get_clip(&renamed).expect("clip").favorite);
         let stored = app.core.clip_mix(&renamed).expect("read").expect("mix");
         assert!((stored.tracks[0].volume - 1.0).abs() < f32::EPSILON);
