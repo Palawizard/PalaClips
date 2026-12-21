@@ -73,13 +73,6 @@ impl Packets {
         }
         let shown = landed.filter(|(pts, _)| *pts != ffi::AV_NOPTS_VALUE);
         let first_image = shown.map(|(pts, _)| seconds(pts, self.video_base));
-        if let Some(late_secs) = late_by(first_image, secs) {
-            tracing::warn!(
-                asked_secs = secs,
-                late_secs,
-                "première image après la position demandée"
-            );
-        }
         Ok(first_image)
     }
 

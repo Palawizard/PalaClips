@@ -188,7 +188,14 @@ impl Reader {
     }
 
     pub fn seek(&mut self, to: f64) -> Result<()> {
-        self.packets.seek_before(to)?;
+        let first_image = self.packets.seek_before(to)?;
+        if let Some(late_secs) = crate::packets::late_by(first_image, to) {
+            tracing::debug!(
+                asked_secs = to,
+                late_secs,
+                "lecteur : première image après la position demandée"
+            );
+        }
         self.ready.clear();
         for (index, track) in self.tracks.iter_mut().enumerate() {
             if let Some(decoder) = &mut track.decoder {
