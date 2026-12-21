@@ -1,6 +1,6 @@
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::{TestApp, capture_started, listed_clip};
-use palaclips_app_core::view::leave_guard::PendingChange;
+use palaclips_app_core::view::leave_guard::{LeaveText, PendingChange};
 use palaclips_engine::events::{EngineEvent, EngineState, Severity, TrackKind};
 use slint::language::ColorScheme;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
@@ -221,7 +221,7 @@ fn unsaved_changes_keep_the_page_until_a_choice() {
         restarts: true,
         recording: false,
     };
-    page.guard.borrow_mut().set("audio", change);
+    page.leaving.expect_a_change(change);
     shell.invoke_open_view(Place::Status);
     let asked = shell.get_leave();
     let text = LeaveText::new(app.core.language(), &[change]);
@@ -271,7 +271,7 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
         restarts: true,
         recording: false,
     };
-    page.guard.borrow_mut().set("audio", change);
+    page.leaving.expect_a_change(change);
     for control in &controls {
         assert!(ask_focus(window, control), "before the dialog");
         shell.invoke_open_view(Place::Gallery);
@@ -325,4 +325,24 @@ fn a_track_says_its_last_peak_after_a_visit_to_the_gallery() {
     shell.invoke_open_view(Place::Status);
     let name = track().expect("track");
     assert!(name.contains("-20 dB"), "{name}");
+}
+
+#[test]
+fn the_meters_only_run_on_the_pages_that_show_them() {
+    let app = TestApp::new("page-meters");
+    let (page, screen) = page_on_screen(&app);
+    let shell = Shell::get(page.ui());
+    for (place, runs) in [
+        (Place::Status, true),
+        (Place::Capture, false),
+        (Place::Audio, true),
+        (Place::Gallery, false),
+    ] {
+        shell.invoke_open_view(place);
+        page.meters().resize(1);
+        let levels = vec![0.5];
+        page.receive(AppEvent::Engine(EngineEvent::AudioLevels { levels }));
+        screen.after(100);
+        assert_eq!(page.meters().is_running(), runs, "{place:?}");
+    }
 }

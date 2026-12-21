@@ -3,15 +3,16 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
-use palaclips_app_core::i18n::text;
+use palaclips_app_core::i18n::{render, text};
 use palaclips_app_core::view::config_draft::{ConfigDraft, Save, restart_key};
+use palaclips_app_core::view::destination::View;
 use palaclips_app_core::view::leave_guard::PendingChange;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::events::{EngineState, Localized};
 use slint::SharedString;
 
 use crate::window;
-use crate::worker::Worker;
+use crate::worker::{Worker, noted};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {
@@ -20,18 +21,15 @@ pub enum Owner {
 }
 
 impl Owner {
-    pub fn id(self) -> &'static str {
+    pub fn view(self) -> View {
         match self {
-            Self::Capture => "capture",
-            Self::Audio => "audio",
+            Self::Capture => View::Capture,
+            Self::Audio => View::Audio,
         }
     }
 
-    fn name_key(self) -> &'static str {
-        match self {
-            Self::Capture => "nav.capture",
-            Self::Audio => "nav.audio",
-        }
+    pub fn id(self) -> &'static str {
+        self.view().name_key()
     }
 
     pub fn of(id: &str) -> Option<Self> {
@@ -93,12 +91,7 @@ impl PageDraft {
     pub fn pending(&self) -> Option<PendingChange> {
         let recording = self.state() == EngineState::Recording;
         let draft = self.draft.borrow();
-        draft.pending(
-            self.owner.name_key(),
-            &self.saved(),
-            self.armed(),
-            recording,
-        )
+        draft.pending(self.owner.id(), &self.saved(), self.armed(), recording)
     }
 
     pub fn footer(&self) -> FooterText {
@@ -106,14 +99,10 @@ impl PageDraft {
         let recording = self.state() == EngineState::Recording;
         let draft = self.draft.borrow();
         let said = |key: Option<&str>| key.map(|key| text(language, key)).unwrap_or_default();
+        let error = self.error.borrow();
+        let error = error.as_ref().map(|error| render(language, error));
         FooterText {
-            error: self
-                .error
-                .borrow()
-                .as_ref()
-                .map(|error| palaclips_app_core::i18n::render(language, error))
-                .unwrap_or_default()
-                .into(),
+            error: error.unwrap_or_default().into(),
             warning: said(draft.warning_key(&self.saved(), self.armed(), recording)).into(),
             notice: said(draft.notice_key()).into(),
         }
@@ -140,12 +129,12 @@ impl PageDraft {
         self.armed().then_some(restart_key(recording))
     }
 
-    // False when nothing was left to save: nobody will answer.
-    pub fn apply(&self) -> bool {
+    // The number of the save to wait for, when something was left to save.
+    pub fn apply(&self) -> Option<u64> {
         let save = self.draft.borrow_mut().apply();
-        let sent = save.is_some();
+        let number = save.as_ref().map(|save| save.number);
         self.after_change(save);
-        sent
+        number
     }
 
     pub fn cancel(&self) {
@@ -155,23 +144,44 @@ impl PageDraft {
 
     pub fn engine_state(&self, state: EngineState) {
         let was_armed = self.armed.replace(state != EngineState::Idle);
-        let save = (was_armed && !self.armed())
-            .then(|| self.draft.borrow_mut().disarmed(&self.saved()))
-            .flatten();
+        let save = was_armed.then(|| self.left_by_the_replay()).flatten();
         self.after_change(save);
     }
 
-    pub fn answered(&self, save: &Save, answer: Result<EngineConfig, Localized>) -> bool {
-        let succeeded = answer.is_ok();
-        match answer {
-            Ok(config) => self.draft.borrow_mut().saved(save, &config),
-            Err(error) => {
-                self.draft.borrow_mut().failed();
-                *self.error.borrow_mut() = Some(error);
-            }
+    // What waited for the replay to stop, and no longer has to.
+    fn left_by_the_replay(&self) -> Option<Save> {
+        if self.armed() {
+            return None;
         }
+        self.draft.borrow_mut().disarmed(&self.saved())
+    }
+
+    // The error goes to the caller, who knows where it can be seen.
+    pub fn answered(
+        &self,
+        save: &Save,
+        answer: Result<EngineConfig, Localized>,
+    ) -> Result<(), Localized> {
+        let answer = answer.map(|config| {
+            self.draft.borrow_mut().saved(save, &config);
+            *self.error.borrow_mut() = None;
+        });
+        if answer.is_err() {
+            self.draft.borrow_mut().failed();
+        }
+        self.after_change(self.left_by_the_replay());
+        answer
+    }
+
+    pub fn fail(&self, error: Localized) {
+        *self.error.borrow_mut() = Some(error);
         self.changed();
-        succeeded
+    }
+
+    // The page opens again: what it said before it was left is over.
+    pub fn forget_the_messages(&self) {
+        *self.error.borrow_mut() = None;
+        self.draft.borrow_mut().forget_the_notice();
     }
 
     fn after_change(&self, save: Option<Save>) {
@@ -186,9 +196,10 @@ impl PageDraft {
         let core = self.core.clone();
         let owner = self.owner;
         let patch = save.patch.clone();
-        self.worker.run(
-            move |_| core.set_config(patch),
-            move |answer| window::with_page(|page| page.config_saved(owner, &save, answer)),
+        self.worker.act(
+            Vec::new(),
+            move |_| noted(core.set_config(patch), owner.id()),
+            move |page, answer| page.config_saved(owner, &save, answer),
         );
     }
 

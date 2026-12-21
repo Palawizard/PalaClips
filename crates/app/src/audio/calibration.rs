@@ -6,14 +6,13 @@ use palaclips_app_core::view::calibration::{
     Assistant, Phase, proposed_text, result_rows, with_proposals,
 };
 use palaclips_engine::EngineConfig;
-use palaclips_engine::calibrate;
+use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::events::Localized;
 use slint::Global;
 
 use super::AudioPage;
 use crate::rows::Rows;
-use crate::ui::{Calibration, CalibrationPhase, CalibrationRow};
-use crate::window;
+use crate::ui::{self, CalibrationPhase, CalibrationRow};
 use crate::worker::{Worker, noted};
 
 pub struct Panel {
@@ -39,7 +38,7 @@ impl Panel {
 
 impl AudioPage {
     pub(super) fn connect_calibration(self: &Rc<Self>) {
-        let shown = Calibration::get(&self.ui);
+        let shown = ui::Calibration::get(&self.ui);
         shown.set_rows(self.calibration.rows.model());
         let page = Rc::downgrade(self);
         macro_rules! on {
@@ -62,7 +61,7 @@ impl AudioPage {
 
     // Each step takes the focus, but not when the page opens on one that was already there.
     pub(super) fn move_the_focus(&self, moves: bool) {
-        Calibration::get(&self.ui).set_moves_focus(moves);
+        ui::Calibration::get(&self.ui).set_moves_focus(moves);
     }
 
     fn turn(&self, step: impl FnOnce(&mut Assistant)) {
@@ -74,15 +73,15 @@ impl AudioPage {
         if !self.calibration.assistant.borrow_mut().start() {
             return;
         }
-        self.calibration.worker.run(
-            |core| core.calibrate(),
-            |answer| window::with_page(|page| page.audio().calibrated(answer)),
+        self.calibration.worker.act(
+            Vec::new(),
+            |core| noted(core.calibrate(), "calibrage"),
+            |page, answer| page.calibrated(answer),
         );
         self.refresh();
     }
 
-    pub(super) fn calibrated(&self, answer: Result<calibrate::Calibration, Localized>) {
-        let answer = noted(answer, "calibrage");
+    pub fn calibrated(&self, answer: Result<Calibration, Localized>) {
         self.turn(|assistant| assistant.finished(answer));
     }
 
@@ -103,7 +102,7 @@ impl AudioPage {
     pub(super) fn draw_calibration(&self, config: &EngineConfig) {
         let assistant = self.calibration.assistant.borrow();
         let language = self.core.language();
-        let shown = Calibration::get(&self.ui);
+        let shown = ui::Calibration::get(&self.ui);
         let armed = self.draft.armed();
         let said = |key: &str| text(language, key);
         let mut warning = said("settings.calibration.warning");

@@ -9,13 +9,15 @@ use palaclips_app_core::view::destination::{Destination, Navigation, View, playe
 use palaclips_app_core::view::failures::{FailurePlace, Front, failure_place};
 use palaclips_app_core::view::gallery::Notice;
 use palaclips_app_core::view::labels::clip_hint_key;
-use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveGuard, LeaveStep, LeaveText};
+use palaclips_app_core::view::leave_guard::LeaveChoice;
 use palaclips_app_core::view::quality_tabs::QualityTab;
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::EngineConfig;
+use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::events::{EngineEvent, Localized};
 use slint::{Global, PlatformError};
 
+use self::leaving::{LeaveAction, Leaving};
 use crate::app_icons::AppIcons;
 use crate::audio::AudioPage;
 use crate::capture::CapturePage;
@@ -25,19 +27,14 @@ use crate::icons::Pixels;
 use crate::meters::LevelMeters;
 use crate::player::{ClipToPlay, PlayerPage};
 use crate::status::StatusPage;
-use crate::ui::{
-    Capture, Gallery, LeaveRequest, MainWindow, Place, Player, RailRow, Shell, Status,
-};
+use crate::ui::{Capture, Gallery, MainWindow, Place, Player, RailRow, Shell, Status};
 use crate::wiring::{handler, with};
 use crate::worker::{Worker, noted};
 use crate::{menus, texts, window};
 
-#[derive(Debug)]
-enum LeaveAction {
-    Open(Destination),
-    Play(Box<ClipToPlay>),
-    Close,
-}
+mod leaving;
+#[cfg(test)]
+mod tests;
 
 pub struct Page {
     ui: MainWindow,
@@ -46,14 +43,12 @@ pub struct Page {
     meters: Rc<LevelMeters>,
     icons: Rc<AppIcons>,
     navigation: RefCell<Navigation>,
-    guard: RefCell<LeaveGuard<LeaveAction>>,
+    leaving: Leaving,
     status: Rc<StatusPage>,
     gallery: Rc<GalleryPage>,
     player: Rc<PlayerPage>,
     capture: Rc<CapturePage>,
     audio: Rc<AudioPage>,
-    // How many pages still have to answer before the window leaves, and whether all did well so far.
-    applying: Cell<Option<(usize, bool)>>,
     exit: Cell<View>,
     // The last clip asked for: an answer to an older question is not played.
     asked: Cell<u64>,
@@ -75,14 +70,13 @@ impl Page {
             player: PlayerPage::new(&ui, core, &worker),
             capture: CapturePage::new(&ui, core, &worker, &icons),
             audio: AudioPage::new(&ui, core, &worker, start()?, &icons, &meters),
-            applying: Cell::default(),
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
             meters,
             icons,
             worker,
             navigation: RefCell::default(),
-            guard: RefCell::default(),
+            leaving: Leaving::default(),
             ui,
         });
         page.connect_links();
@@ -135,38 +129,29 @@ impl Page {
         }
     }
 
-    pub fn draft_changed(&self, owner: Owner) {
-        match self.draft_of(owner).pending() {
-            Some(change) => self.guard.borrow_mut().set(owner.id(), change),
-            None => self.guard.borrow_mut().clear(owner.id()),
-        }
-        match owner {
-            Owner::Capture => self.capture.refresh(),
-            Owner::Audio => self.audio.refresh(),
-        }
+    fn is_in_front(&self, owner: Owner) -> bool {
+        self.navigation.borrow().view() == owner.view()
     }
 
+    // A page that was left cannot say why its change was refused.
     pub fn config_saved(&self, owner: Owner, save: &Save, answer: Result<EngineConfig, Localized>) {
-        let succeeded = self.draft_of(owner).answered(save, answer);
-        let Some((left, well)) = self.applying.get() else {
-            return;
-        };
-        let well = well && succeeded;
-        if left > 1 {
-            return self.applying.set(Some((left - 1, well)));
+        let answer = self.draft_of(owner).answered(save, answer);
+        let well = answer.is_ok();
+        match answer {
+            Err(error) if self.is_in_front(owner) => self.draft_of(owner).fail(error),
+            Err(error) => self.fail(error),
+            Ok(()) => {}
         }
-        self.applying.set(None);
-        let action = self.guard.borrow_mut().applied(well);
-        self.show_leave_request();
-        if let Some(action) = action {
-            self.follow(action);
-        }
+        self.saved_before_leaving((owner, save.number), well);
     }
 
-    pub fn may_close(&self) -> bool {
-        let leave = self.guard.borrow_mut().leave(LeaveAction::Close);
-        self.show_leave_request();
-        leave.is_some()
+    pub fn calibrated(&self, answer: Result<Calibration, Localized>) {
+        if let Err(error) = &answer
+            && !self.is_in_front(Owner::Audio)
+        {
+            self.fail(error.clone());
+        }
+        self.audio.calibrated(answer);
     }
 
     pub fn receive(&self, event: AppEvent) {
@@ -219,33 +204,13 @@ impl Page {
         self.leave(leaves, LeaveAction::Open(destination));
     }
 
-    fn leave(&self, leaves: bool, action: LeaveAction) {
-        let allowed = if leaves {
-            self.guard.borrow_mut().leave(action)
-        } else {
-            Some(action)
-        };
-        self.show_leave_request();
-        if let Some(action) = allowed {
-            self.follow(action);
-        }
-    }
-
-    fn follow(&self, action: LeaveAction) {
-        match action {
-            LeaveAction::Close => {
-                crate::app::on_main_thread(window::close);
-            }
-            LeaveAction::Play(found) => self.play(*found),
-            LeaveAction::Open(destination) => {
-                self.next_asked();
-                self.player.close();
-                self.navigation.borrow_mut().open(&destination);
-                let view = self.navigation.borrow().view();
-                self.show_only(Some(view));
-                self.show_view(view);
-            }
-        }
+    fn go_to(&self, destination: &Destination) {
+        self.next_asked();
+        self.player.close();
+        self.navigation.borrow_mut().open(destination);
+        let view = self.navigation.borrow().view();
+        self.show_only(Some(view));
+        self.show_view(view);
     }
 
     fn play(&self, found: ClipToPlay) {
@@ -326,14 +291,14 @@ impl Page {
             view: self.navigation.borrow().view(),
             player_open: self.player.is_open(),
         };
-        match failure_place(Some(front)) {
+        match failure_place(front) {
             FailurePlace::Player => self.player.tell(error),
             FailurePlace::Page(View::Gallery) => self.gallery.tell(error),
             FailurePlace::StatusNotice => {
                 self.status.notify(Some(error.clone()));
                 self.core.keep_failure(error);
             }
-            FailurePlace::Page(_) | FailurePlace::Kept | FailurePlace::Announced => {
+            FailurePlace::Page(_) | FailurePlace::Kept => {
                 self.core.keep_failure(error);
             }
         }
@@ -343,42 +308,6 @@ impl Page {
         let shell = Shell::get(&self.ui);
         shell.set_view_name(view.name_key().into());
         shell.set_view(place_of(view));
-    }
-
-    fn choose(&self, choice: LeaveChoice) {
-        let step = self.guard.borrow_mut().choose(choice);
-        let action = match step {
-            LeaveStep::Wait => None,
-            LeaveStep::Apply(pages) => self.apply_before_leaving(&pages),
-            LeaveStep::Discard { pages, then } => {
-                let drafts = pages.iter().filter_map(|id| Owner::of(id));
-                drafts.for_each(|owner| self.draft_of(owner).cancel());
-                Some(then)
-            }
-        };
-        self.show_leave_request();
-        if let Some(action) = action {
-            self.follow(action);
-        }
-    }
-
-    // The answers come later: the dialog waits for them with its buttons off.
-    fn apply_before_leaving(&self, pages: &[&'static str]) -> Option<LeaveAction> {
-        let drafts = pages.iter().filter_map(|id| Owner::of(id));
-        let sent = drafts.filter(|owner| self.draft_of(*owner).apply()).count();
-        if sent == 0 {
-            return self.guard.borrow_mut().applied(true);
-        }
-        self.applying.set(Some((sent, true)));
-        None
-    }
-
-    fn show_leave_request(&self) {
-        let asked = self.guard.borrow().asking();
-        let request = asked.map(|changes| LeaveText::new(self.core.language(), &changes));
-        let mut request = request.map(LeaveRequest::from).unwrap_or_default();
-        request.applying = self.applying.get().is_some();
-        Shell::get(&self.ui).set_leave(request);
     }
 
     fn open_clip(self: &Rc<Self>, path: String) {
@@ -467,19 +396,6 @@ impl Page {
     }
 }
 
-impl From<LeaveText> for LeaveRequest {
-    fn from(text: LeaveText) -> Self {
-        Self {
-            open: true,
-            pages: text.pages.into(),
-            warning: text.warning.into(),
-            apply: text.apply.into(),
-            restarts: text.restarts,
-            applying: false,
-        }
-    }
-}
-
 fn place_of(view: View) -> Place {
     match view {
         View::Status => Place::Status,
@@ -501,6 +417,3 @@ fn view_of(place: Place) -> View {
         Place::Settings => View::Settings,
     }
 }
-
-#[cfg(test)]
-mod tests;

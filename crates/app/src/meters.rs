@@ -70,6 +70,11 @@ impl LevelMeters {
         self.follow();
     }
 
+    #[cfg(test)]
+    pub fn is_running(&self) -> bool {
+        self.timer.running()
+    }
+
     pub fn resize(&self, tracks: usize) {
         self.state.borrow_mut().meters.resize(tracks);
         self.draw();

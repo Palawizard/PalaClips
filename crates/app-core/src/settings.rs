@@ -218,7 +218,7 @@ fn untouched(reason: &str) -> Loaded {
     }
 }
 
-fn merge_patch(target: &mut Value, patch: Value) {
+pub(crate) fn merge_patch(target: &mut Value, patch: Value) {
     match (target, patch) {
         (Value::Object(target), Value::Object(patch))
             if !target.contains_key("kind") && !patch.contains_key("kind") =>
