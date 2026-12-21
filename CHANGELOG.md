@@ -5,7 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
-## [1.5.3] - 2026-12-20
+## [1.5.3] - 2026-12-22
 
 ### Corrigé
 - Dossier des clips inaccessible au lancement (disque débranché, dossier déplacé) : les favoris et
