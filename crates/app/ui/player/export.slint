@@ -73,10 +73,11 @@ component OptionsButton inherits Pressable {
 }
 
 component Progress inherits HorizontalLayout {
+    in property <length> bar: 160px;
     spacing: 12px;
     cross-axis-alignment: center;
     Rectangle {
-        width: 160px;
+        width: root.bar;
         height: 8px;
         border-radius: 2px;
         background: Theme.meter-ground;
@@ -190,6 +191,7 @@ component Exported inherits HorizontalLayout {
 component Actions inherits HorizontalLayout {
     property <bool> exporting: Player.exporting;
     property <bool> cancel-keeps-focus;
+    in property <length> bar: 160px;
     changed exporting => {
         if !self.exporting && self.cancel-keeps-focus {
             self.cancel-keeps-focus = false;
@@ -198,7 +200,7 @@ component Actions inherits HorizontalLayout {
     }
     spacing: 12px;
     cross-axis-alignment: center;
-    if Player.exporting: Progress { }
+    if Player.exporting: Progress { bar: root.bar; }
     if Player.exporting: Button {
         text: Texts.t("settings.cancel");
         changed keeps-focus => { root.cancel-keeps-focus = self.keeps-focus; }
@@ -291,6 +293,7 @@ export component Export inherits Rectangle {
                     options := OptionsButton { }
                 }
                 actions := Actions {
+                    bar: root.width < 1000px ? 64px : 160px;
                     x: parent.width - self.width;
                     y: choices.y;
                     width: self.preferred-width;
