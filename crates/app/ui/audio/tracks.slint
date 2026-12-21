@@ -8,10 +8,19 @@ import { NumberPlate, TrackGlyph } from "../track.slint";
 import { TrackIcon } from "../model.slint";
 import { Audio, AudioTrack } from "model.slint";
 
-component Small inherits Text {
-    font-size: 12px;
-    color: Theme.ink-2;
-    vertical-alignment: center;
+component Small inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> ink: Theme.ink-2;
+    in property <TextWrap> wrap: TextWrap.no-wrap;
+    Text {
+        text: root.text;
+        color: root.ink;
+        font-size: 12px;
+        vertical-alignment: center;
+        wrap: root.wrap;
+        overflow: elide;
+        accessible-role: none;
+    }
 }
 
 component Device inherits Select {
@@ -25,7 +34,7 @@ component MixDetail inherits FlexboxLayout {
     HorizontalLayout {
         spacing: 8px;
         cross-axis-alignment: center;
-        Small { text: Texts.t("settings.audio.desktop"); accessible-role: none; }
+        Small { text: Texts.t("settings.audio.desktop"); }
         Switch {
             label: Audio.desktop-label;
             checked: Audio.desktop;
@@ -38,9 +47,11 @@ component MixDetail inherits FlexboxLayout {
         current: Audio.output;
         picked(index) => { Audio.pick-output(index); }
     }
-    if Audio.own-sounds: Small {
+    if Audio.own-sounds: Text {
         text: Texts.t("settings.audio.palaclipsSoundsIncluded");
         color: Theme.ink-3;
+        font-size: 12px;
+        vertical-alignment: center;
     }
 }
 
@@ -55,7 +66,7 @@ component MicrophoneDetail inherits FlexboxLayout {
     }
     HorizontalLayout {
         spacing: 6px;
-        Small { text: Texts.t("settings.audio.gain"); accessible-role: none; }
+        Small { text: Texts.t("settings.audio.gain"); }
         NumberField {
             label: Texts.t("settings.audio.gainLabel");
             unit: Texts.t("units.dbUnit");
@@ -68,7 +79,7 @@ component MicrophoneDetail inherits FlexboxLayout {
     HorizontalLayout {
         spacing: 8px;
         cross-axis-alignment: center;
-        Small { text: Audio.in-mix; accessible-role: none; }
+        Small { text: Audio.in-mix; }
         Switch {
             label: Audio.in-mix-label;
             checked: Audio.microphone-in-mix;
@@ -166,7 +177,6 @@ component Track inherits Rectangle {
                         if root.track.waits: Small {
                             text: Texts.t("settings.audio.pendingApply");
                             wrap: word-wrap;
-                            accessible-role: none;
                         }
                         if !root.track.waits: MeterBar {
                             horizontal-stretch: 1;
@@ -192,9 +202,7 @@ component Track inherits Rectangle {
                     if root.track.icon == TrackIcon.microphone: MicrophoneDetail { }
                     if root.track.detail != "": Small {
                         text: root.track.detail;
-                        color: root.track.icon == TrackIcon.application ? Theme.ink-3 : Theme.ink-2;
-                        overflow: elide;
-                        accessible-role: none;
+                        ink: root.track.icon == TrackIcon.application ? Theme.ink-3 : Theme.ink-2;
                     }
                 }
             }
