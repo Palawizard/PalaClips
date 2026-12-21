@@ -6,6 +6,13 @@ use crate::i18n::{Language, text};
 use crate::view::cut::Cut;
 use crate::view::mix::audible_tracks;
 
+pub const MODE_KEYS: [&str; 2] = ["export.fast", "export.precise"];
+pub const SOUND_KEYS: [&str; 2] = ["export.separate", "export.mixed"];
+
+pub fn range_label(language: Language, range: &str, length: &str) -> String {
+    format!("{} {range}, {length}", text(language, "export.title"))
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Extract {
     pub name: String,
@@ -21,6 +28,22 @@ impl Extract {
             name: format!("{clip_name}_{}", text(language, "export.suffix")),
             ..Self::default()
         }
+    }
+
+    pub fn pick_mode(&mut self, index: usize) {
+        self.precise = MODE_KEYS.get(index) == Some(&"export.precise");
+    }
+
+    pub fn mode(&self) -> usize {
+        usize::from(self.precise)
+    }
+
+    pub fn pick_sound(&mut self, index: usize) {
+        self.mixed = SOUND_KEYS.get(index) == Some(&"export.mixed");
+    }
+
+    pub fn sound(&self) -> usize {
+        usize::from(self.mixed)
     }
 
     pub fn tracks(&self, mix: &ClipMix) -> Vec<usize> {
@@ -158,6 +181,31 @@ mod tests {
         assert_eq!(extract.warning(&KINDS, &mix), Some("export.noTracks"));
         let silent = opening_mix(0, None);
         assert_eq!(self::extract().warning(&[], &silent), None);
+    }
+
+    #[test]
+    fn the_mode_and_the_sound_are_picked_by_their_place_in_the_menu() {
+        let mut extract = extract();
+        for (index, precise) in [(1, true), (0, false), (7, false)] {
+            extract.pick_mode(index);
+            extract.pick_sound(index);
+            assert_eq!((extract.precise, extract.mixed), (precise, precise));
+            let chosen = (MODE_KEYS[extract.mode()], SOUND_KEYS[extract.sound()]);
+            let expected = if precise {
+                ("export.precise", "export.mixed")
+            } else {
+                ("export.fast", "export.separate")
+            };
+            assert_eq!(chosen, expected);
+        }
+        for key in MODE_KEYS.into_iter().chain(SOUND_KEYS) {
+            assert_ne!(text(Language::Fr, key), key);
+        }
+        let label = range_label(Language::Fr, "0:02 → 0:05", "3 s");
+        assert_eq!(
+            label,
+            format!("{} 0:02 → 0:05, 3 s", text(Language::Fr, "export.title"))
+        );
     }
 
     #[test]

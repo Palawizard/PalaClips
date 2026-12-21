@@ -2,7 +2,7 @@ use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::view::filters::{KINDS, PERIODS, SORTS, kind_key, period_key, sort_key};
 use palaclips_app_core::view::format::{bytes, clock, time_of_day};
 use palaclips_app_core::view::gallery::{
-    Calendar, auto_named, card_description, clip_title, game_name,
+    Calendar, card_description, clip_title, game_beside_the_title,
 };
 use palaclips_app_core::view::grid::{PlacedCard, PlacedDay};
 use palaclips_app_core::view::menu::{CardAction, CardMenuRow, gallery_shortcuts};
@@ -37,12 +37,7 @@ impl Scene<'_> {
             x: place.x,
             y: place.y,
             file_name: clip.name.as_str().into(),
-            game: if auto_named(clip) {
-                String::new()
-            } else {
-                game_name(language, &clip.game)
-            }
-            .into(),
+            game: game_beside_the_title(language, clip).into(),
             time: time_of_day(language, &self.calendar.zone, clip.modified_ms).into(),
             size: bytes(language, clip.size_bytes, 0).into(),
             duration: clock(clip.duration_secs).into(),

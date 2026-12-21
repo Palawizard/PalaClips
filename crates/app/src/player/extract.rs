@@ -15,10 +15,10 @@ impl PlayerPage {
     pub(super) fn connect_extract(self: &Rc<Self>) {
         let shown = Shown::get(&self.ui);
         shown.on_pick_mode(self.picker(|page, mode| {
-            page.change(|opened| opened.extract.precise = mode == 1);
+            page.change(|opened| opened.extract.pick_mode(mode));
         }));
         shown.on_pick_sound(self.picker(|page, sound| {
-            page.change(|opened| opened.extract.mixed = sound == 1);
+            page.change(|opened| opened.extract.pick_sound(sound));
         }));
         shown.on_toggle_exported(self.picker(|page, index| {
             page.change(|opened| opened.extract.toggle(index, &opened.mix));

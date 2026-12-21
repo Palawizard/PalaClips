@@ -76,7 +76,30 @@ pub enum Jump {
     PlayFrom(f64),
 }
 
+pub const CUT_ENDS: [AtCutEnd; 3] = [AtCutEnd::Continue, AtCutEnd::Stop, AtCutEnd::Repeat];
+
 impl AtCutEnd {
+    pub fn at(index: usize) -> Self {
+        CUT_ENDS.get(index).copied().unwrap_or_default()
+    }
+
+    pub fn index(self) -> usize {
+        let found = CUT_ENDS.iter().position(|choice| *choice == self);
+        found.unwrap_or_default()
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Continue => "player.cutContinue",
+            Self::Stop => "player.cutStop",
+            Self::Repeat => "player.cutRepeat",
+        }
+    }
+
+    pub fn changes_the_playback(self) -> bool {
+        self != Self::Continue
+    }
+
     // Someone who starts beyond the cut wants to see what is there.
     pub fn after(self, cut: Cut, before: f64, now: f64) -> Option<Jump> {
         if before >= cut.end || now < cut.end {
@@ -114,6 +137,22 @@ mod tests {
         start: 10.0,
         end: 20.0,
     };
+
+    #[test]
+    fn each_end_of_cut_choice_has_its_place_and_its_own_words() {
+        use crate::i18n::{Language, text};
+        for (index, choice) in CUT_ENDS.into_iter().enumerate() {
+            assert_eq!((AtCutEnd::at(index), choice.index()), (choice, index));
+            assert_eq!(choice.changes_the_playback(), choice != AtCutEnd::Continue);
+            for language in [Language::Fr, Language::En] {
+                let words = text(language, choice.key());
+                assert!(!words.is_empty() && words != choice.key(), "{choice:?}");
+            }
+        }
+        assert_eq!(AtCutEnd::at(9), AtCutEnd::Continue);
+        let words = CUT_ENDS.map(|choice| text(Language::Fr, choice.key()));
+        assert!(words[0] != words[1] && words[1] != words[2] && words[0] != words[2]);
+    }
 
     #[test]
     fn an_edge_stays_in_the_clip_and_half_a_second_from_the_other() {

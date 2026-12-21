@@ -129,7 +129,7 @@ component Timeline inherits Rectangle {
 }
 
 component AtCutEnd inherits Pressable {
-    property <bool> chosen: Player.at-cut-end > 0;
+    property <bool> chosen: Player.cut-end-chosen;
     property <string> choice: Player.cut-ends[Player.at-cut-end].text;
     width: 36px;
     height: 36px;

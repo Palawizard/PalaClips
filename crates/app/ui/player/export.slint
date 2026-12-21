@@ -222,7 +222,7 @@ component Range inherits HorizontalLayout {
     spacing: 10px;
     cross-axis-alignment: center;
     accessible-role: text;
-    accessible-label: Texts.t("export.title") + " " + Player.extract-range + ", " + Player.extract-length;
+    accessible-label: Player.extract-label;
     Text {
         text: Texts.t("export.title");
         color: Theme.ink;

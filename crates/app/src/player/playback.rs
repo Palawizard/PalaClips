@@ -9,7 +9,6 @@ use slint::language::KeyEvent;
 use slint::{Global, TimerMode};
 
 use super::keys::{Command, command, edge_step};
-use super::scene::CUT_ENDS;
 use super::state::Opened;
 use super::{PlayerPage, with};
 use crate::ui::{CutSide, Player as Shown};
@@ -47,8 +46,7 @@ impl PlayerPage {
             page.place();
         }));
         shown.on_pick_cut_end(self.picker(|page, index| {
-            let choice = CUT_ENDS.get(index).copied().unwrap_or_default();
-            page.keep(move |player| player.at_cut_end = choice);
+            page.keep(move |player| player.at_cut_end = AtCutEnd::at(index));
         }));
         self.connect_cut(&shown);
         self.connect_mix(&shown);

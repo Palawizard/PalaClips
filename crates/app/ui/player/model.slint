@@ -27,6 +27,7 @@ export global Player {
     in property <string> when;
     in property <string> size;
     in property <string> game;
+    in property <string> heading-label;
     in property <bool> favorite;
     in property <[MenuRow]> shortcuts;
     in property <string> error;
@@ -44,6 +45,7 @@ export global Player {
     in property <string> cut-end;
     in property <[MenuRow]> cut-ends;
     in property <int> at-cut-end;
+    in property <bool> cut-end-chosen;
     in-out property <bool> position-focused;
 
     in property <[string]> troubles;
@@ -52,6 +54,7 @@ export global Player {
     in property <int> tracks-height: -1;
 
     in property <string> extract-range;
+    in property <string> extract-label;
     in property <string> extract-length;
     in property <[MenuRow]> modes;
     in property <int> mode;

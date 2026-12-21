@@ -1,9 +1,12 @@
 use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::settings;
 use palaclips_app_core::view::alerts::message;
-use palaclips_app_core::view::cut::AtCutEnd;
+use palaclips_app_core::view::cut::CUT_ENDS;
+use palaclips_app_core::view::extract::{MODE_KEYS, SOUND_KEYS, range_label};
 use palaclips_app_core::view::format::{bytes, clock, number, precise_time};
-use palaclips_app_core::view::gallery::{Calendar, auto_named, clip_title, game_name};
+use palaclips_app_core::view::gallery::{
+    Calendar, clip_title, game_beside_the_title, read_together,
+};
 use palaclips_app_core::view::mix::audible_tracks;
 use palaclips_app_core::view::scrub::ScrubMedia;
 use palaclips_app_core::view::tracks::{app_order, track_color};
@@ -16,8 +19,6 @@ use crate::menus::choices;
 use crate::tiles::color_index;
 use crate::ui::{MenuRow, Player, PlayerTrack};
 
-pub const CUT_ENDS: [AtCutEnd; 3] = [AtCutEnd::Continue, AtCutEnd::Stop, AtCutEnd::Repeat];
-
 pub struct Scene<'a> {
     pub opened: &'a Opened,
     pub calendar: &'a Calendar,
@@ -26,22 +27,15 @@ pub struct Scene<'a> {
 }
 
 pub fn cut_end_choices(language: Language) -> Vec<MenuRow> {
-    choices(CUT_ENDS.map(|choice| {
-        let key = match choice {
-            AtCutEnd::Continue => "player.cutContinue",
-            AtCutEnd::Stop => "player.cutStop",
-            AtCutEnd::Repeat => "player.cutRepeat",
-        };
-        text(language, key)
-    }))
+    choices(CUT_ENDS.map(|choice| text(language, choice.key())))
 }
 
 pub fn mode_choices(language: Language) -> Vec<MenuRow> {
-    choices(["export.fast", "export.precise"].map(|key| text(language, key)))
+    choices(MODE_KEYS.map(|key| text(language, key)))
 }
 
 pub fn sound_choices(language: Language) -> Vec<MenuRow> {
-    choices(["export.separate", "export.mixed"].map(|key| text(language, key)))
+    choices(SOUND_KEYS.map(|key| text(language, key)))
 }
 
 impl Scene<'_> {
@@ -75,15 +69,15 @@ impl Scene<'_> {
     pub fn show_clip(&self, shown: &Player<'_>) {
         let (opened, language) = (self.opened, self.language());
         let clip = &opened.clip;
-        let game = if auto_named(clip) {
-            String::new()
-        } else {
-            game_name(language, &clip.game)
-        };
-        shown.set_title(clip_title(language, clip).into());
+        let game = game_beside_the_title(language, clip);
+        let title = clip_title(language, clip);
+        let when = self.calendar.day_and_time(clip.modified_ms);
+        let size = bytes(language, clip.size_bytes, 0);
+        shown.set_heading_label(read_together(&[&title, &when, &size, &game]).into());
+        shown.set_title(title.into());
         shown.set_file_name(clip.name.as_str().into());
-        shown.set_when(self.calendar.day_and_time(clip.modified_ms).into());
-        shown.set_size(bytes(language, clip.size_bytes, 0).into());
+        shown.set_when(when.into());
+        shown.set_size(size.into());
         shown.set_game(game.into());
         shown.set_favorite(clip.favorite);
         shown.set_error(self.message(opened.error.as_ref()));
@@ -104,10 +98,9 @@ impl Scene<'_> {
         shown.set_cut_to(share(cut.end));
         shown.set_cut_start(self.precise(cut.start));
         shown.set_cut_end(self.precise(cut.end));
-        let chosen = CUT_ENDS
-            .iter()
-            .position(|choice| *choice == self.player.at_cut_end);
-        shown.set_at_cut_end(chosen.unwrap_or_default() as i32);
+        let at_cut_end = self.player.at_cut_end;
+        shown.set_at_cut_end(at_cut_end.index() as i32);
+        shown.set_cut_end_chosen(at_cut_end.changes_the_playback());
     }
 
     // The clock is only read out when someone acts: it would never be quiet while the clip plays.
@@ -237,10 +230,12 @@ impl Scene<'_> {
             let name = name.to_string_lossy().into_owned();
             phrase(language, "export.done", &[("name", name.into())])
         });
+        let length = phrase(language, "export.duration", &length);
+        shown.set_extract_label(range_label(language, &range, &length).into());
         shown.set_extract_range(range.into());
-        shown.set_extract_length(phrase(language, "export.duration", &length).into());
-        shown.set_mode(extract.precise.into());
-        shown.set_sound(extract.mixed.into());
+        shown.set_extract_length(length.into());
+        shown.set_mode(extract.mode() as i32);
+        shown.set_sound(extract.sound() as i32);
         shown.set_mode_help(self.text(if extract.precise {
             "export.preciseHelp"
         } else {

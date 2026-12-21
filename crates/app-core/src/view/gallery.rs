@@ -103,6 +103,24 @@ pub fn clip_title(language: Language, clip: &Clip) -> String {
     }
 }
 
+// An automatic name already says the game.
+pub fn game_beside_the_title(language: Language, clip: &Clip) -> String {
+    if auto_named(clip) {
+        String::new()
+    } else {
+        game_name(language, &clip.game)
+    }
+}
+
+pub fn read_together(parts: &[&str]) -> String {
+    let said: Vec<&str> = parts
+        .iter()
+        .copied()
+        .filter(|part| !part.is_empty())
+        .collect();
+    said.join(", ")
+}
+
 pub fn game_name(language: Language, game: &str) -> String {
     if game.is_empty() {
         text(language, "clips.fallbackName")
@@ -290,6 +308,16 @@ mod tests {
             title("", "_2026-12-19_14-05-09"),
             text(Language::Fr, "clips.fallbackName")
         );
+    }
+
+    #[test]
+    fn the_game_is_not_said_twice_next_to_an_automatic_title() {
+        let automatic = clip("Fortnite", "Fortnite_2026-12-19_14-05-09", 0);
+        let named = clip("Fortnite", "Victoire", 0);
+        assert_eq!(game_beside_the_title(Language::Fr, &automatic), "");
+        assert_eq!(game_beside_the_title(Language::Fr, &named), "Fortnite");
+        let read = read_together(&["Fortnite", "hier 14:05", "12 Mo", ""]);
+        assert_eq!(read, "Fortnite, hier 14:05, 12 Mo");
     }
 
     #[test]

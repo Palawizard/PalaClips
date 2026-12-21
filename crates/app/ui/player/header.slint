@@ -66,7 +66,7 @@ component Heading inherits Rectangle {
     min-width: 0px;
     preferred-width: 0px;
     accessible-role: text;
-    accessible-label: Player.title + ", " + Player.when + ", " + Player.size + (Player.game == "" ? "" : ", " + Player.game);
+    accessible-label: Player.heading-label;
     stop := ReadingStop { line-height: root.height; }
     TouchArea {
         mouse-cursor: default;
