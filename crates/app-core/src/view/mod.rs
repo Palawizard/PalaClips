@@ -1,4 +1,5 @@
 pub mod alerts;
+pub mod config_draft;
 pub mod config_patch;
 pub mod cut;
 pub mod destination;
