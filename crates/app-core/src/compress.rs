@@ -13,7 +13,7 @@ use palaclips_engine::library::{
 use palaclips_engine::paths::thumbnail_in;
 use serde::{Deserialize, Serialize};
 
-use crate::export::sound_late;
+use crate::export::{sound_late, starts_late};
 use crate::shell::AppEvent;
 use crate::{AppCore, explorer, internal_error};
 
@@ -395,11 +395,12 @@ fn run_queue(
 
 fn done(result: CompressResult) -> JobState {
     let late = sound_late("compress_sound_late", &result.late_tracks);
+    let starts_late = starts_late("compress_starts_late", result.late_start_secs);
     JobState::Done {
         path: result.path,
         bytes: result.bytes,
         attempts: result.attempts,
-        warnings: late.into_iter().collect(),
+        warnings: starts_late.into_iter().chain(late).collect(),
     }
 }
 
@@ -492,6 +493,7 @@ mod tests {
                     copy_bytes: None,
                 },
                 late_tracks,
+                late_start_secs: None,
             };
             let JobState::Done { warnings, .. } = super::done(result) else {
                 panic!("done");

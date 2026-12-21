@@ -20,7 +20,7 @@ use crate::decode::{
 use crate::encode::{AacEncoder, EncoderInfo, Size, SystemFrameEncoder, pick_encoder};
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
-use crate::packets::Packets;
+use crate::packets::{Packets, late_by};
 
 const SIZE_MARGIN: f64 = 0.97;
 const CONTAINER_SHARE: f64 = 0.01;
@@ -153,6 +153,7 @@ pub struct CompressResult {
     pub attempts: u32,
     pub plan: CompressPlan,
     pub late_tracks: Vec<usize>,
+    pub late_start_secs: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -414,6 +415,7 @@ pub fn compress(
                     attempts: 0,
                     plan,
                     late_tracks: Vec::new(),
+                    late_start_secs: None,
                 });
             }
             result => {
@@ -433,8 +435,8 @@ pub fn compress(
                     cancel,
                 )
             });
-        let late_tracks = match encoded {
-            Ok(late_tracks) => late_tracks,
+        let (late_tracks, late_start_secs) = match encoded {
+            Ok(late) => late,
             Err(error) => {
                 std::fs::remove_file(&partial).ok();
                 return Err(error);
@@ -459,6 +461,7 @@ pub fn compress(
                 attempts: attempt,
                 plan,
                 late_tracks,
+                late_start_secs,
             });
         }
         std::fs::remove_file(&partial).ok();
@@ -678,6 +681,7 @@ struct Encode {
     end: f64,
     threads_lowered: bool,
     source: PathBuf,
+    late_start: Option<f64>,
 }
 
 impl Encode {
@@ -796,8 +800,9 @@ impl Encode {
             }
         }
         let mut packets = Packets::new(input, video, *video_base);
-        packets.seek_before(start)?;
+        let late_start = late_by(packets.seek_before(start)?, start);
         Ok(Self {
+            late_start,
             writer: Mp4Writer::create(partial, &specs)?,
             packets,
             video,
@@ -814,7 +819,11 @@ impl Encode {
         })
     }
 
-    fn run(mut self, progress: &mut dyn FnMut(f64), cancel: &AtomicBool) -> Result<Vec<usize>> {
+    fn run(
+        mut self,
+        progress: &mut dyn FnMut(f64),
+        cancel: &AtomicBool,
+    ) -> Result<(Vec<usize>, Option<f64>)> {
         let mut video_done = false;
         while let Some(packet) = self.packets.read()? {
             if cancel.load(Ordering::Relaxed) {
@@ -860,7 +869,7 @@ impl Encode {
         progress(1.0);
         let late_tracks = self.late_tracks();
         self.writer.finish()?;
-        Ok(late_tracks)
+        Ok((late_tracks, self.late_start))
     }
 
     fn late_tracks(&self) -> Vec<usize> {

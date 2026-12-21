@@ -103,6 +103,23 @@ fn a_cut_past_the_last_image_is_refused_and_leaves_no_file() {
 }
 
 #[test]
+fn a_clip_whose_images_start_after_the_asked_start_is_told_late() -> Result<()> {
+    let dir = scratch("late-start");
+    let source = Source {
+        image_pts: |pts| pts + 60,
+        ..Source::lasting(4)
+    };
+    source.write(&dir.join("source.mp4"));
+    let mut asked = request(&dir, vec![0], false);
+    (asked.start_secs, asked.end_secs) = (0.5, 4.0);
+    let exported = export_clip(&asked, &[], &mut |_| {}, &AtomicBool::new(false))?;
+    let late = exported.late_start_secs.expect("told late");
+    assert!((late - 1.5).abs() < 0.1, "{late}");
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
 fn a_clip_that_stops_before_the_asked_end_is_told_shorter() -> Result<()> {
     let dir = scratch("shorter");
     write_source(&dir.join("source.mp4"), 3);

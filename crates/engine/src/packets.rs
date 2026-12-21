@@ -9,6 +9,13 @@ use crate::decode::{ffmpeg_error, seconds, timestamp};
 use crate::error::Result;
 
 const MOST_JUMPS_BACK: usize = 4;
+const LATE_BY_SECS: f64 = 0.5;
+
+// How long after the asked time the first image comes, once it is more than a detail.
+pub(crate) fn late_by(first_image: Option<f64>, asked: f64) -> Option<f64> {
+    let late = first_image? - asked.max(0.0);
+    (late > LATE_BY_SECS).then_some(late)
+}
 
 pub(crate) struct Packets {
     input: AVFormatContextInput,
@@ -65,7 +72,15 @@ impl Packets {
             }
         }
         let shown = landed.filter(|(pts, _)| *pts != ffi::AV_NOPTS_VALUE);
-        Ok(shown.map(|(pts, _)| seconds(pts, self.video_base)))
+        let first_image = shown.map(|(pts, _)| seconds(pts, self.video_base));
+        if let Some(late_secs) = late_by(first_image, secs) {
+            tracing::warn!(
+                asked_secs = secs,
+                late_secs,
+                "première image après la position demandée"
+            );
+        }
+        Ok(first_image)
     }
 
     fn jump(&mut self, to: i64) -> Result<()> {
@@ -86,5 +101,77 @@ impl Packets {
             }
         }
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decode::open_input;
+    use crate::library::{Source, scratch};
+
+    fn packets(name: &str, source: &Source) -> (Packets, std::path::PathBuf) {
+        let dir = scratch("packets", name);
+        let path = dir.join("source.mp4");
+        source.write(&path);
+        let input = open_input(&path).expect("input");
+        let base = input.streams()[0].time_base;
+        (Packets::new(input, 0, base), dir)
+    }
+
+    #[test]
+    fn a_jump_between_reordered_images_lands_on_a_keyframe_at_or_before_the_target() {
+        let source = Source {
+            reordered: 2,
+            ..Source::lasting(4)
+        };
+        let (mut packets, dir) = packets("reordered", &source);
+        for tenth in 0..40 {
+            let target = f64::from(tenth) / 10.0;
+            let first = packets.seek_before(target).expect("jump").expect("image");
+            assert!(first <= target + 0.07, "{first} for {target}");
+            assert!(target - first < 1.1, "{first} for {target}");
+            let packet = loop {
+                let packet = packets.read().expect("read").expect("packet");
+                if packet.stream_index == 0 {
+                    break packet;
+                }
+            };
+            assert_ne!(packet.flags & ffi::AV_PKT_FLAG_KEY as i32, 0, "{target}");
+            assert!((seconds(packet.pts, packets.video_base) - first).abs() < 1e-9);
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_jump_outside_the_clip_lands_on_its_first_or_last_keyframe() {
+        let (mut packets, dir) = packets("outside", &Source::lasting(3));
+        let before = packets.seek_before(-2.0).expect("jump").expect("image");
+        assert!(before.abs() < 0.05, "{before}");
+        let after = packets.seek_before(30.0).expect("jump").expect("image");
+        assert!((after - 2.0).abs() < 0.05, "{after}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clip_whose_images_all_come_after_the_target_says_how_late_it_starts() {
+        let source = Source {
+            image_pts: |pts| pts + 60,
+            ..Source::lasting(3)
+        };
+        let (mut packets, dir) = packets("late", &source);
+        let first = packets.seek_before(0.5).expect("jump");
+        let late = late_by(first, 0.5).expect("late");
+        assert!((late - 1.5).abs() < 0.05, "{late}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_start_is_late_only_past_half_a_second() {
+        assert_eq!(late_by(None, 1.0), None);
+        assert_eq!(late_by(Some(1.4), 1.0), None);
+        assert_eq!(late_by(Some(0.9), 1.0), None);
+        assert_eq!(late_by(Some(2.0), 1.0), Some(1.0));
+        assert_eq!(late_by(Some(0.75), -3.0), Some(0.75));
     }
 }

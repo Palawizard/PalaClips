@@ -17,7 +17,7 @@ use crate::decode::{
 use crate::encode::{AacEncoder, EncoderInfo, Size, SystemFrameEncoder, codec_of_id, pick_encoder};
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
-use crate::packets::Packets;
+use crate::packets::{Packets, late_by};
 
 const AUDIO_LEAD_SECS: f64 = 0.03;
 const MIN_EXPORT_SECS: f64 = 0.5;
@@ -39,6 +39,7 @@ pub struct ExportRequest {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Exported {
+    pub late_start_secs: Option<f64>,
     pub missing_secs: Option<f64>,
     pub late_tracks: Vec<usize>,
 }
@@ -104,6 +105,7 @@ struct Export<'a> {
     audio: Vec<AudioIn>,
     mix: Option<(Mixer, AacEncoder)>,
     begin: Option<f64>,
+    late_start: Option<f64>,
     last_image: Option<f64>,
 }
 
@@ -247,6 +249,7 @@ impl<'a> Export<'a> {
             audio,
             mix,
             begin,
+            late_start: late_by(first_image, request.start_secs),
             last_image: None,
         })
     }
@@ -328,6 +331,7 @@ impl<'a> Export<'a> {
         };
         let missing = self.request.end_secs - last_image;
         let exported = Exported {
+            late_start_secs: self.late_start,
             missing_secs: (missing > SHORTER_BY_SECS).then_some(missing),
             late_tracks: self.mix.as_ref().map_or_else(Vec::new, |(mixer, _)| {
                 mixer.late_tracks(&self.request.source, begin, |slot| {

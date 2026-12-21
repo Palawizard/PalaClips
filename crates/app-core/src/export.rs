@@ -56,7 +56,12 @@ fn warnings(exported: &Exported) -> Vec<Localized> {
         Localized::new("export_shorter").with("seconds", (missing * 10.0).round() / 10.0)
     });
     let late = sound_late("export_sound_late", &exported.late_tracks);
-    shorter.into_iter().chain(late).collect()
+    let starts_late = starts_late("export_starts_late", exported.late_start_secs);
+    starts_late.into_iter().chain(shorter).chain(late).collect()
+}
+
+pub(crate) fn starts_late(code: &'static str, late_secs: Option<f64>) -> Option<Localized> {
+    late_secs.map(|late| Localized::new(code).with("seconds", (late * 10.0).round() / 10.0))
 }
 
 pub(crate) fn sound_late(code: &'static str, tracks: &[usize]) -> Option<Localized> {
@@ -406,6 +411,7 @@ mod tests {
     #[test]
     fn a_short_or_late_export_is_told_with_its_numbers() {
         let told = warnings(&Exported {
+            late_start_secs: Some(1.46),
             missing_secs: Some(2.04),
             late_tracks: vec![1, 3],
         });
@@ -416,6 +422,7 @@ mod tests {
         assert_eq!(
             texts,
             [
+                "L'extrait commence plus tard que demandé : la première image lisible du clip arrive 1.5 s après le début de la découpe.",
                 "L'extrait est plus court que demandé : le clip s'arrête 2 s avant la fin de la découpe.",
                 "Du son manque dans l'extrait : il arrive trop tard dans le fichier (pistes : 2, 4).",
             ]
