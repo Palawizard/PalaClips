@@ -164,3 +164,85 @@ fn an_export_is_cancelled_whether_its_number_is_known_or_not_yet() {
     assert!(!shown.get_exporting());
     assert_ne!(shown.get_export_error(), "");
 }
+
+#[test]
+fn a_player_starts_where_the_clip_was_with_its_mix_and_plays_only_when_asked() {
+    let app = TestApp::new("player-start");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    let page = opened.player();
+    for plays in [true, false] {
+        opened.page.clip_found(Ok(ClipToPlay {
+            clip: clip(),
+            mix: None,
+            plays,
+        }));
+        let player = FakePlayer::default();
+        page.change(|opened| page.started(opened, Ok((None, Box::new(player.clone())))));
+        assert_eq!(player.told().playing, plays);
+        page.change(|opened| assert!(!opened.plays, "asked once"));
+        page.close();
+    }
+
+    opened.page.clip_found(Ok(ClipToPlay {
+        clip: clip(),
+        mix: None,
+        plays: true,
+    }));
+    opened.player_shown().invoke_set_volume(1, 50.0);
+    opened.player_shown().invoke_mute(2);
+    page.change(|opened| {
+        opened.seek(12.0);
+        let (gains, from) = page.first_sound(opened);
+        assert_eq!(
+            gains,
+            [0.0, 0.5, 0.0, 1.0],
+            "the full mix is muted by default"
+        );
+        assert_eq!(from, 12.0);
+    });
+    let lost = EngineError::PlaybackScreenLost("screen".into());
+    page.change(|opened| page.started(opened, Err(lost)));
+    opened.settle();
+    assert_ne!(opened.player_shown().get_failure(), "");
+    assert_eq!(opened.player_shown().get_time(), "00:12.00");
+}
+
+struct Stuck(std::sync::mpsc::Receiver<()>);
+
+impl Playback for Stuck {
+    fn play(&self) {}
+    fn pause(&self) {}
+    fn seek(&self, _: f64) {}
+    fn set_gains(&self, _: &[f32]) {}
+    fn redraw(&self) {}
+    fn playing(&self) -> bool {
+        false
+    }
+    fn position(&self) -> f64 {
+        0.0
+    }
+}
+
+impl Drop for Stuck {
+    fn drop(&mut self) {
+        self.0.recv().ok();
+    }
+}
+
+#[test]
+fn a_player_that_does_not_end_does_not_hold_the_window_that_closes() {
+    let app = TestApp::new("player-stuck");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    let (release, held) = std::sync::mpsc::channel();
+    opened.player().change(|opened| drop(opened.media.stop()));
+    opened
+        .player()
+        .change(|opened| opened.media.start(Box::new(Stuck(held))));
+    let before = Instant::now();
+    opened.player().close_with_the_window();
+    let waited = before.elapsed().as_millis();
+    assert!((400..3000).contains(&waited), "{waited} ms");
+    assert!(opened.player().opened.borrow().is_none());
+    release.send(()).expect("the player still ends on its own");
+}

@@ -98,21 +98,34 @@ impl PlayerPage {
             .map_err(EngineError::PlaybackScreenLost)
             .and_then(|surface| {
                 let id = opened.id;
-                let gains = player_gains(&opened.heard(self.core.player()).tracks);
-                let from = opened.media.position();
+                let (gains, from) = self.first_sound(opened);
                 let path = Path::new(&opened.clip.path);
                 let player = Player::open(path, surface.window(), &gains, from, move |event| {
                     app::on_main_thread(move || on_player(id, |page| page.event(event)));
                 })?;
-                Ok((surface, player))
+                let player: Box<dyn Playback> = Box::new(player);
+                Ok((Some(surface), player))
             });
+        self.started(opened, started);
+    }
+
+    pub(super) fn first_sound(&self, opened: &Opened) -> (Vec<f32>, f64) {
+        let gains = player_gains(&opened.heard(self.core.player()).tracks);
+        (gains, opened.media.position())
+    }
+
+    pub(super) fn started(
+        &self,
+        opened: &mut Opened,
+        started: Result<(Option<Surface>, Box<dyn Playback>), EngineError>,
+    ) {
         match started {
             Ok((surface, player)) => {
                 if std::mem::take(&mut opened.plays) {
                     player.play();
                 }
-                opened.surface = Some(surface);
-                opened.media.start(Box::new(player));
+                opened.surface = surface;
+                opened.media.start(player);
                 self.watch_time(opened);
             }
             Err(error) => {
