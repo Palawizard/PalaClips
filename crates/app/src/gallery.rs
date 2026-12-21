@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::panic::catch_unwind;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -451,7 +452,12 @@ fn state_of(state: &State) -> GalleryState {
 
 fn read_pictures(batch: Vec<Wanted>) -> pictures::Batch {
     let read = batch.into_iter().map(|wanted| {
-        let pixels = thumbnail(wanted.thumbnail.as_deref());
+        // One picture that can not be read must not take the others of its batch with it.
+        let read = catch_unwind(|| thumbnail(wanted.thumbnail.as_deref()));
+        let pixels = read.unwrap_or_else(|_| {
+            tracing::error!(clip = wanted.key.0, "lecture de la vignette interrompue");
+            None
+        });
         (wanted.key, pixels)
     });
     read.collect()

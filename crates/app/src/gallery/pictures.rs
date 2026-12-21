@@ -57,9 +57,14 @@ impl Pictures {
     // An unreadable picture is kept empty, so that it is not read again at each move.
     // A read that failed as a whole answers nothing: what it was asked for is unreadable too.
     pub fn read(&mut self, batch: Batch) {
-        let unanswered = std::mem::take(&mut self.asked);
-        let unanswered = unanswered.into_iter().map(|key| (key, Image::default()));
-        self.images.extend(unanswered);
+        let asked = std::mem::take(&mut self.asked);
+        let unanswered = asked
+            .into_iter()
+            .filter(|key| batch.iter().all(|(read, _)| read != key));
+        for key in unanswered {
+            tracing::warn!(clip = key.0, "vignette restée sans réponse");
+            self.images.insert(key, Image::default());
+        }
         let images = batch
             .into_iter()
             .map(|(key, pixels)| (key, pixels.map(Image::from_rgba8).unwrap_or_default()));
