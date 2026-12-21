@@ -31,7 +31,7 @@ pub use media::{
     PEAK_BINS, TrackCache, TrackFile, copy_files_to_clipboard, thumbnail_from_file, track_peaks,
 };
 #[cfg(test)]
-pub(crate) use test_clips::{Container, Source, first_luma, write_source};
+pub(crate) use test_clips::{Container, Source, first_luma, scratch, write_source};
 pub use watch::{LibraryWatch, watch};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

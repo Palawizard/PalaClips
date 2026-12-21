@@ -320,12 +320,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join("palaclips-media-tests")
-            .join(format!("{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir).expect("scratch");
-        dir
+        crate::library::scratch("media", name)
     }
 
     fn two_track_clip(path: &Path, seconds: usize) {

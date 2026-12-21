@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rsmpeg::avcodec::{AVCodec, AVCodecContext, AVPacket};
 use rsmpeg::avutil::{AVDictionary, ra};
@@ -166,4 +166,13 @@ pub(crate) fn first_luma(path: &Path) -> Result<u8> {
         }
         assert!(packet.is_some(), "no image");
     }
+}
+
+pub(crate) fn scratch(group: &str, name: &str) -> PathBuf {
+    let dir = std::env::temp_dir()
+        .join(format!("palaclips-{group}-tests"))
+        .join(format!("{name}-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    std::fs::create_dir_all(&dir).expect("scratch");
+    dir
 }

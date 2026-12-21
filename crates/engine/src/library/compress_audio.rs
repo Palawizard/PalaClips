@@ -131,12 +131,7 @@ mod file_tests {
     }
 
     fn scratch(name: &str) -> Result<PathBuf> {
-        let dir = std::env::temp_dir().join(format!(
-            "palaclips-compress-audio-{name}-{}",
-            std::process::id()
-        ));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir)?;
+        let dir = crate::library::scratch("compress-audio", name);
         write_source(&dir.join("source.mp4"), 3);
         Ok(dir)
     }
