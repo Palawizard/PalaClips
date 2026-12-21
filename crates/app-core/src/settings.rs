@@ -7,9 +7,17 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::i18n::{self, Language, LanguageSetting};
-use crate::view::cut::AtCutEnd;
 
 pub const SETTINGS_VERSION: u32 = 3;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AtCutEnd {
+    #[default]
+    Continue,
+    Stop,
+    Repeat,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

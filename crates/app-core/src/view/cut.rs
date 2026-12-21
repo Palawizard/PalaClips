@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+pub use crate::settings::AtCutEnd;
 
 pub const MIN_CUT_SECS: f64 = 0.5;
 const WHOLE_CLIP_SLACK: f64 = 0.05;
@@ -68,15 +68,6 @@ impl Cut {
 
 pub fn frame_secs(fps: f64) -> f64 {
     1.0 / if fps > 0.0 { fps } else { DEFAULT_FPS }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AtCutEnd {
-    #[default]
-    Continue,
-    Stop,
-    Repeat,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
