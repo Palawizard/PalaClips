@@ -20,7 +20,7 @@ pub struct Wanted {
 #[derive(Default)]
 pub struct Pictures {
     images: HashMap<Key, Image>,
-    reading: bool,
+    asked: Vec<Key>,
 }
 
 fn key(clip: &Clip) -> Key {
@@ -39,7 +39,7 @@ impl Pictures {
 
     // One batch at a time: what left the window in the meantime is not read for nothing.
     pub fn next_batch(&mut self, clips: &[&Clip]) -> Vec<Wanted> {
-        if self.reading {
+        if !self.asked.is_empty() {
             return Vec::new();
         }
         let missing = clips.iter().filter(|clip| self.get(clip).is_none());
@@ -50,13 +50,16 @@ impl Pictures {
                 thumbnail: clip.thumbnail.clone(),
             })
             .collect();
-        self.reading = !batch.is_empty();
+        self.asked = batch.iter().map(|wanted| wanted.key.clone()).collect();
         batch
     }
 
     // An unreadable picture is kept empty, so that it is not read again at each move.
+    // A read that failed as a whole answers nothing: what it was asked for is unreadable too.
     pub fn read(&mut self, batch: Batch) {
-        self.reading = false;
+        let unanswered = std::mem::take(&mut self.asked);
+        let unanswered = unanswered.into_iter().map(|key| (key, Image::default()));
+        self.images.extend(unanswered);
         let images = batch
             .into_iter()
             .map(|(key, pixels)| (key, pixels.map(Image::from_rgba8).unwrap_or_default()));
@@ -109,6 +112,21 @@ mod tests {
         pictures.read(batch.into_iter().map(|wanted| (wanted.key, None)).collect());
         assert_eq!(pictures.get(&clip).map(|image| image.size().width), Some(0));
         assert_eq!(pictures.next_batch(&[&clip]), []);
+    }
+
+    #[test]
+    fn a_read_that_answers_nothing_is_not_asked_again() {
+        let (first, second) = (listed_clip("a", 1), listed_clip("b", 2));
+        let mut pictures = Pictures::default();
+        assert_eq!(pictures.next_batch(&[&first]).len(), 1);
+        pictures.read(Vec::new());
+        assert_eq!(
+            pictures.get(&first).map(|image| image.size().width),
+            Some(0)
+        );
+        let next = pictures.next_batch(&[&first, &second]);
+        assert_eq!(next.len(), 1);
+        assert_eq!(next[0].key, key(&second));
     }
 
     #[test]
