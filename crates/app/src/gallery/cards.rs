@@ -8,8 +8,9 @@ use slint::language::KeyEvent;
 
 use super::keys::{Command, command};
 use super::state::OpenMenu;
-use super::{GalleryPage, scene, with};
+use super::{GalleryPage, scene};
 use crate::ui::Gallery;
+use crate::wiring::{handler, indexed, with};
 
 impl GalleryPage {
     fn focus_card(&self, index: usize) {
@@ -106,19 +107,14 @@ impl GalleryPage {
         self.give_focus(Some(focus));
     }
 
-    fn on_card(self: &Rc<Self>, action: fn(&Rc<Self>, usize)) -> impl Fn(i32) + 'static {
-        let page = Rc::downgrade(self);
-        move |index| with(&page, |page| action(page, index as usize))
-    }
-
     pub(super) fn connect_cards(self: &Rc<Self>) {
         let shown = Gallery::get(&self.ui);
-        shown.on_focus_card(self.on_card(|page, index| page.focus_card(index)));
-        shown.on_leave_card(self.on_card(|page, index| page.leave_card(index)));
-        shown.on_open_menu(self.on_card(|page, index| page.open_menu(index)));
-        shown.on_choose(self.on_card(Self::choose));
-        shown.on_menu_closed(self.handler(|page| page.menu_closed()));
-        shown.on_toggle_favorite(self.on_card(|page, index| {
+        shown.on_focus_card(indexed(self, |page, index| page.focus_card(index)));
+        shown.on_leave_card(indexed(self, |page, index| page.leave_card(index)));
+        shown.on_open_menu(indexed(self, |page, index| page.open_menu(index)));
+        shown.on_choose(indexed(self, Self::choose));
+        shown.on_menu_closed(handler(self, |page| page.menu_closed()));
+        shown.on_toggle_favorite(indexed(self, |page, index| {
             let clip = page.state.borrow().listed().get(index).cloned();
             page.act(CardAction::Favorite, clip.as_slice());
         }));
@@ -137,12 +133,12 @@ impl GalleryPage {
         shown.on_rename(move |name| with(&page, |page| page.rename(&name, false)));
         let page = Rc::downgrade(self);
         shown.on_leave_name(move |name| with(&page, |page| page.rename(&name, true)));
-        shown.on_stop_renaming(self.handler(|page| page.stop_renaming()));
-        shown.on_undo(self.handler(|page| page.undo()));
-        shown.on_trash(self.handler(|page| {
+        shown.on_stop_renaming(handler(self, |page| page.stop_renaming()));
+        shown.on_undo(handler(self, |page| page.undo()));
+        shown.on_trash(handler(self, |page| {
             let selected = page.state.borrow().selected();
             page.act(CardAction::Trash, &selected);
         }));
-        shown.on_clear_selection(self.handler(|page| page.clear_selection()));
+        shown.on_clear_selection(handler(self, |page| page.clear_selection()));
     }
 }

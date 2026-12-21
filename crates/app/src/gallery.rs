@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::panic::catch_unwind;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -14,12 +14,13 @@ use palaclips_app_core::view::gallery::{Calendar, Listed, counted, error_shown, 
 use palaclips_app_core::view::grid::{DAY_HEIGHT, GAP, INSET, Viewport};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::Clip;
-use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
+use slint::{ComponentHandle, Global, SharedString, Timer};
 
 use crate::rows::Rows;
 use crate::tiles::thumbnail;
 use crate::ui::{Gallery, GalleryCard, GalleryDay, GalleryState, MainWindow, MenuRow};
 use crate::window;
+use crate::wiring::{after, handler, with};
 use crate::worker::{Outcome, Unanswered, Worker, noted};
 
 mod actions;
@@ -135,17 +136,12 @@ impl GalleryPage {
             return;
         }
         let wait = self.state.borrow_mut().library.push(change, Instant::now());
-        self.after(&self.timers.library, wait, |page| {
+        after(&Rc::downgrade(self), &self.timers.library, wait, |page| {
             let changed = page.state.borrow_mut().library.take(Instant::now());
             if changed.is_some() {
                 page.load();
             }
         });
-    }
-
-    fn after(self: &Rc<Self>, timer: &Timer, pause: Duration, action: fn(&Rc<Self>)) {
-        let page = Rc::downgrade(self);
-        timer.start(TimerMode::SingleShot, pause, move || with(&page, action));
     }
 
     fn ask<T: Unanswered + Send + 'static>(
@@ -399,23 +395,23 @@ impl GalleryPage {
             let game = index.checked_sub(1).and_then(|index| games.get(index));
             filters.game = game.cloned();
         }));
-        shown.on_toggle_favorites(self.handler(|page| {
+        shown.on_toggle_favorites(handler(self, |page| {
             page.change_filters(|filters, _| filters.favorites = !filters.favorites);
         }));
-        shown.on_clear_filters(self.handler(|page| page.clear_filters()));
-        shown.on_reload(self.handler(|page| page.reload()));
-        shown.on_searched(self.handler(|page| {
-            page.after(&page.timers.search, SEARCH_PAUSE, |page| page.search());
+        shown.on_clear_filters(handler(self, |page| page.clear_filters()));
+        shown.on_reload(handler(self, |page| page.reload()));
+        shown.on_searched(handler(self, |page| {
+            after(
+                &Rc::downgrade(page),
+                &page.timers.search,
+                SEARCH_PAUSE,
+                |page| page.search(),
+            );
         }));
         let page = Rc::downgrade(self);
         shown.on_look(move |width, top, height| {
             with(&page, |page| page.look(width, Viewport { top, height }));
         });
-    }
-
-    fn handler(self: &Rc<Self>, action: fn(&Rc<Self>)) -> impl Fn() + 'static {
-        let page = Rc::downgrade(self);
-        move || with(&page, action)
     }
 }
 
@@ -467,12 +463,6 @@ fn read_pictures(
         (wanted.key, pixels)
     });
     pictures.collect()
-}
-
-fn with(page: &Weak<GalleryPage>, action: impl FnOnce(&Rc<GalleryPage>)) {
-    if let Some(page) = page.upgrade() {
-        action(&page);
-    }
 }
 
 #[cfg(test)]

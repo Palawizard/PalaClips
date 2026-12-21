@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -21,6 +21,7 @@ use crate::rows::Rows;
 use crate::tiles::thumbnail;
 use crate::ui::{AlertRow, ClipCard, HintWord, Level, MainWindow, Motion, Status, TrackRow};
 use crate::window;
+use crate::wiring::with;
 use crate::worker::Worker;
 
 mod messages;
@@ -468,12 +469,6 @@ impl StatusPage {
         status.on_toggle_performance(move || with(&page, Self::toggle_performance));
         let page = Rc::downgrade(self);
         status.on_dismiss(move |code| with(&page, |page| page.dismiss(&code)));
-    }
-}
-
-fn with(page: &Weak<StatusPage>, action: impl FnOnce(&Rc<StatusPage>)) {
-    if let Some(page) = page.upgrade() {
-        action(&page);
     }
 }
 

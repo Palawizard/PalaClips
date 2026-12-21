@@ -8,10 +8,11 @@ use palaclips_engine::player::Event;
 use slint::language::KeyEvent;
 use slint::{Global, TimerMode};
 
+use super::PlayerPage;
 use super::keys::{Command, command, edge_step};
 use super::state::Opened;
-use super::{PlayerPage, with};
 use crate::ui::{CutSide, Player as Shown};
+use crate::wiring::{after, handler, indexed, with};
 
 const TICK: Duration = Duration::from_millis(33);
 const MIX_PAUSE: Duration = Duration::from_millis(400);
@@ -19,7 +20,7 @@ const MIX_PAUSE: Duration = Duration::from_millis(400);
 impl PlayerPage {
     pub(super) fn connect_playback(self: &Rc<Self>) {
         let shown = Shown::get(&self.ui);
-        shown.on_toggle(self.handler(|page| page.toggle()));
+        shown.on_toggle(handler(self, |page| page.toggle()));
         shown.on_scrub_start(self.pointer(|opened, seconds| {
             opened
                 .scrub
@@ -30,7 +31,7 @@ impl PlayerPage {
                 .scrub
                 .move_to(&mut opened.media, seconds, Instant::now());
         }));
-        shown.on_scrub_end(self.handler(|page| {
+        shown.on_scrub_end(handler(self, |page| {
             page.change(|opened| opened.scrub.end(&mut opened.media));
         }));
         let page = Rc::downgrade(self);
@@ -41,11 +42,11 @@ impl PlayerPage {
         });
         let page = Rc::downgrade(self);
         shown.on_key(move |event| page.upgrade().is_some_and(|page| page.key(&event)));
-        shown.on_retry(self.handler(|page| {
+        shown.on_retry(handler(self, |page| {
             page.change(Opened::forget_failure);
             page.place();
         }));
-        shown.on_pick_cut_end(self.picker(|page, index| {
+        shown.on_pick_cut_end(indexed(self, |page, index| {
             page.keep(move |player| player.at_cut_end = AtCutEnd::at(index));
         }));
         self.connect_cut(&shown);
@@ -62,7 +63,7 @@ impl PlayerPage {
                 });
             });
         });
-        shown.on_release_cut(self.handler(|page| page.change(Opened::drop_edge)));
+        shown.on_release_cut(handler(self, |page| page.change(Opened::drop_edge)));
         let page = Rc::downgrade(self);
         shown.on_cut_key(move |side, event| {
             page.upgrade()
@@ -71,12 +72,12 @@ impl PlayerPage {
     }
 
     fn connect_mix(self: &Rc<Self>, shown: &Shown<'_>) {
-        shown.on_mute(self.picker(|page, index| {
+        shown.on_mute(indexed(self, |page, index| {
             page.change_mix(|opened, player| {
                 opened.change_track(index, player, |track| track.mute = !track.mute);
             });
         }));
-        shown.on_solo(self.picker(|page, index| {
+        shown.on_solo(indexed(self, |page, index| {
             page.change_mix(|opened, player| {
                 opened.change_track(index, player, |track| track.solo = !track.solo);
             });
@@ -157,7 +158,9 @@ impl PlayerPage {
             let gains = player_gains(&opened.heard(player).tracks);
             opened.media.set_gains(&gains);
         });
-        self.after(&self.timers.mix, MIX_PAUSE, |page| page.save_mix());
+        after(&self.itself, &self.timers.mix, MIX_PAUSE, |page| {
+            page.save_mix()
+        });
     }
 
     pub(super) fn event(self: &Rc<Self>, event: Event) {

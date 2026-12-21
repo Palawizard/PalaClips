@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use palaclips_app_core::i18n::{self, Language};
@@ -23,6 +23,7 @@ use crate::status::StatusPage;
 use crate::ui::{
     Capture, Gallery, LeaveRequest, MainWindow, Place, Player, RailRow, Shell, Status, Texts,
 };
+use crate::wiring::{handler, with};
 use crate::worker::{Worker, noted};
 use crate::{menus, window};
 
@@ -390,15 +391,17 @@ impl Page {
 
     fn connect_player(self: &Rc<Self>) {
         let player = Player::get(&self.ui);
-        player.on_back(self.handler(|page| page.leave_player()));
-        player.on_trash(self.handler(|page| page.trash_played()));
-        player.on_compress(self.handler(|page| page.open(Destination::page(View::Compress))));
+        player.on_back(handler(self, |page| page.leave_player()));
+        player.on_trash(handler(self, |page| page.trash_played()));
+        player.on_compress(handler(self, |page| {
+            page.open(Destination::page(View::Compress))
+        }));
     }
 
     fn connect_links(self: &Rc<Self>) {
         let status = Status::get(&self.ui);
         let opens =
-            |destination: fn() -> Destination| self.handler(move |page| page.open(destination()));
+            |destination: fn() -> Destination| handler(self, move |page| page.open(destination()));
         status.on_open_replay_quality(opens(|| Destination::quality(QualityTab::Replay)));
         status.on_open_recording_quality(opens(|| Destination::quality(QualityTab::Recording)));
         status.on_open_source(opens(|| Destination::page(View::Capture)));
@@ -432,14 +435,9 @@ impl Page {
         shell.on_open_view(move |place| {
             with(&page, |page| page.open(Destination::page(view_of(place))));
         });
-        shell.on_stay(self.handler(|page| page.choose(LeaveChoice::Stay)));
-        shell.on_discard(self.handler(|page| page.choose(LeaveChoice::Discard)));
-        shell.on_apply(self.handler(|page| page.choose(LeaveChoice::Apply)));
-    }
-
-    fn handler(self: &Rc<Self>, action: impl Fn(&Rc<Self>) + 'static) -> impl Fn() + 'static {
-        let page = Rc::downgrade(self);
-        move || with(&page, &action)
+        shell.on_stay(handler(self, |page| page.choose(LeaveChoice::Stay)));
+        shell.on_discard(handler(self, |page| page.choose(LeaveChoice::Discard)));
+        shell.on_apply(handler(self, |page| page.choose(LeaveChoice::Apply)));
     }
 }
 
@@ -475,12 +473,6 @@ fn view_of(place: Place) -> View {
         Place::Audio => View::Audio,
         Place::Compress => View::Compress,
         Place::Settings => View::Settings,
-    }
-}
-
-fn with(page: &Weak<Page>, action: impl FnOnce(&Rc<Page>)) {
-    if let Some(page) = page.upgrade() {
-        action(&page);
     }
 }
 

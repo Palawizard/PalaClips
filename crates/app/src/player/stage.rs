@@ -10,9 +10,10 @@ use slint::{ComponentHandle, Global};
 use super::media::Playback;
 use super::state::Opened;
 use super::surface::{Area, Pixels, Surface, window_of};
-use super::{PlayerPage, on_page, on_player, with};
+use super::{PlayerPage, on_page, on_player};
 use crate::app;
 use crate::ui::{Cover, Player as Shown};
+use crate::wiring::{handler, with};
 
 impl PlayerPage {
     pub(super) fn connect_stage(self: &Rc<Self>) {
@@ -38,7 +39,7 @@ impl PlayerPage {
                 Shown::get(&page.ui).set_tracks_height(tracks_height(room, video) as i32);
             });
         });
-        shown.on_tracks_resized(self.handler(|page| {
+        shown.on_tracks_resized(handler(self, |page| {
             let height = Shown::get(&page.ui).get_tracks_height();
             page.keep(move |player| player.tracks_height = u32::try_from(height).ok());
         }));

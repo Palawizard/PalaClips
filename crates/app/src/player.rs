@@ -14,6 +14,7 @@ use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
 
 use crate::rows::Rows;
 use crate::ui::{MainWindow, MenuRow, Player as Shown, PlayerTrack};
+use crate::wiring::{after, handler, with};
 use crate::worker::{Worker, noted};
 use crate::{menus, window};
 
@@ -244,11 +245,6 @@ impl PlayerPage {
         self.draw();
     }
 
-    fn after(&self, timer: &Timer, pause: Duration, action: fn(&Rc<Self>)) {
-        let page = self.itself.clone();
-        timer.start(TimerMode::SingleShot, pause, move || with(&page, action));
-    }
-
     fn ask<T: Send + 'static>(
         &self,
         work: impl FnOnce(&AppCore) -> Result<T, Localized> + Send + 'static,
@@ -279,7 +275,7 @@ impl PlayerPage {
                 page.change(|opened| opened.export.copied = false);
             }),
         };
-        self.after(timer, NOTICE, hide);
+        after(&self.itself, timer, NOTICE, hide);
     }
 
     fn answered<T>(
@@ -459,7 +455,7 @@ impl PlayerPage {
                 },
             );
         }));
-        shown.on_retry_waves(self.handler(|page| {
+        shown.on_retry_waves(handler(self, |page| {
             page.change(|opened| opened.waves_error = None);
             page.read_waves();
         }));
@@ -480,22 +476,6 @@ impl PlayerPage {
                 }
             });
         }
-    }
-
-    fn picker(self: &Rc<Self>, pick: fn(&Rc<Self>, usize)) -> impl Fn(i32) + 'static {
-        let page = Rc::downgrade(self);
-        move |index| with(&page, |page| pick(page, index as usize))
-    }
-
-    fn handler(self: &Rc<Self>, action: fn(&Rc<Self>)) -> impl Fn() + 'static {
-        let page = Rc::downgrade(self);
-        move || with(&page, action)
-    }
-}
-
-fn with(page: &Weak<PlayerPage>, action: impl FnOnce(&Rc<PlayerPage>)) {
-    if let Some(page) = page.upgrade() {
-        action(&page);
     }
 }
 

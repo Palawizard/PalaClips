@@ -11,6 +11,7 @@ use slint::Global;
 use super::GalleryPage;
 use super::state::{Notice, Renaming};
 use crate::ui::Gallery;
+use crate::wiring::after;
 use crate::worker::noted;
 
 impl GalleryPage {
@@ -84,7 +85,7 @@ impl GalleryPage {
     pub fn notify(self: &Rc<Self>, notice: Notice) {
         self.state.borrow_mut().notice = Some(notice);
         self.draw();
-        self.after(&self.timers.notice, NOTICE, |page| {
+        after(&Rc::downgrade(self), &self.timers.notice, NOTICE, |page| {
             page.state.borrow_mut().notice = None;
             page.draw();
         });
@@ -105,7 +106,12 @@ impl GalleryPage {
         self.throw(before);
         self.draw();
         self.give_focus(Some(focus));
-        self.after(&self.timers.trash, due_at - now, Self::end_undo);
+        after(
+            &Rc::downgrade(self),
+            &self.timers.trash,
+            due_at - now,
+            Self::end_undo,
+        );
     }
 
     fn end_undo(self: &Rc<Self>) {

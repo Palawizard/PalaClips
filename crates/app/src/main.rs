@@ -22,6 +22,7 @@ mod tiles;
 mod tray;
 mod ui;
 mod window;
+mod wiring;
 mod worker;
 
 use std::process::ExitCode;

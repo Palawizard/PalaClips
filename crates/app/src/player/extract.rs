@@ -8,30 +8,31 @@ use slint::Global;
 use super::PlayerPage;
 use super::state::{CopyOf, Export, Opened, keep_error};
 use crate::ui::Player as Shown;
+use crate::wiring::{handler, indexed};
 use crate::{app, window};
 
 impl PlayerPage {
     pub(super) fn connect_extract(self: &Rc<Self>) {
         let shown = Shown::get(&self.ui);
-        shown.on_pick_mode(self.picker(|page, mode| {
+        shown.on_pick_mode(indexed(self, |page, mode| {
             page.change(|opened| opened.extract.pick_mode(mode));
         }));
-        shown.on_pick_sound(self.picker(|page, sound| {
+        shown.on_pick_sound(indexed(self, |page, sound| {
             page.change(|opened| opened.extract.pick_sound(sound));
         }));
-        shown.on_toggle_exported(self.picker(|page, index| {
+        shown.on_toggle_exported(indexed(self, |page, index| {
             page.change(|opened| opened.extract.toggle(index, &opened.mix));
         }));
-        shown.on_follow_mix(self.handler(|page| {
+        shown.on_follow_mix(handler(self, |page| {
             page.change(|opened| opened.extract.follow_mix());
         }));
-        shown.on_name_edited(self.handler(|page| {
+        shown.on_name_edited(handler(self, |page| {
             let name = Shown::get(&page.ui).get_extract_name();
             page.change(|opened| opened.extract.name = name.into());
         }));
-        shown.on_export(self.handler(|page| page.export()));
-        shown.on_cancel_export(self.handler(|page| page.cancel_export()));
-        shown.on_show_exported(self.handler(|page| {
+        shown.on_export(handler(self, |page| page.export()));
+        shown.on_cancel_export(handler(self, |page| page.cancel_export()));
+        shown.on_show_exported(handler(self, |page| {
             if let Some(path) = page.exported() {
                 page.ask(
                     move |core| core.reveal_clip(&path),
@@ -41,7 +42,7 @@ impl PlayerPage {
                 );
             }
         }));
-        shown.on_copy_exported(self.handler(|page| {
+        shown.on_copy_exported(handler(self, |page| {
             if let Some(path) = page.exported() {
                 page.ask(
                     move |core| core.copy_clip(&path),
