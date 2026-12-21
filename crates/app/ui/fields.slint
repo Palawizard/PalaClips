@@ -142,7 +142,11 @@ export component TextField inherits Rectangle {
                 edited => { root.edited(); }
                 accepted => { root.accepted(); }
                 changed has-focus => {
-                    if !self.has-focus && !menu.open { root.left(); }
+                    if self.has-focus {
+                        margin.ensure-visible(ScrollBehavior.instant);
+                    } else if !menu.open {
+                        root.left();
+                    }
                 }
                 key-pressed(event) => {
                     if Menus.asked-by(event) {
@@ -165,6 +169,13 @@ export component TextField inherits Rectangle {
             input.focus();
             root.edited();
         }
+    }
+
+    // Slint only scrolls to the cursor, and leaves the edge of the field out of view.
+    margin := Rectangle {
+        y: -12px;
+        width: 0px;
+        height: root.height + 24px;
     }
 
     menu := MenuOwner {
