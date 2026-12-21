@@ -351,6 +351,11 @@ impl GalleryPage {
         }
     }
 
+    fn reload(&self) {
+        self.state.borrow_mut().focus_after_load();
+        self.load();
+    }
+
     fn clear_filters(&self) {
         self.timers.search.stop();
         Gallery::get(&self.ui).set_search(SharedString::default());
@@ -401,7 +406,7 @@ impl GalleryPage {
             page.change_filters(|filters, _| filters.favorites = !filters.favorites);
         }));
         shown.on_clear_filters(self.handler(|page| page.clear_filters()));
-        shown.on_reload(self.handler(|page| page.load()));
+        shown.on_reload(self.handler(|page| page.reload()));
         shown.on_searched(self.handler(|page| {
             page.after(&page.timers.search, SEARCH_PAUSE, |page| page.search());
         }));
