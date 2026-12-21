@@ -48,8 +48,10 @@ impl Journal {
     pub fn entries(&self) -> Result<Vec<(u32, PathBuf)>> {
         let mut late = LATE_REMOVALS.lock();
         let entries = self.read_without(&late)?;
-        if late.iter().any(|removal| removal.journal == self.path) {
-            self.write_all(&entries, &mut late).ok();
+        if late.iter().any(|removal| removal.journal == self.path)
+            && let Err(error) = self.write_all(&entries, &mut late)
+        {
+            tracing::warn!(%error, "journal des enregistrements toujours bloqué");
         }
         Ok(entries)
     }
@@ -176,12 +178,11 @@ pub fn finalize(path: &Path) -> Result<()> {
         writer.finish()
     })();
     drop(input);
-    if let Err(error) = copied {
+    let replaced = copied.and_then(|()| Ok(std::fs::rename(&finished, path)?));
+    if replaced.is_err() {
         std::fs::remove_file(&finished).ok();
-        return Err(error);
     }
-    std::fs::rename(&finished, path)?;
-    Ok(())
+    replaced
 }
 
 fn is_gone(path: &Path, error: &std::io::Error) -> bool {
@@ -191,14 +192,39 @@ fn is_gone(path: &Path, error: &std::io::Error) -> bool {
 
 fn recover(path: &Path) -> Result<bool> {
     match std::fs::metadata(path) {
-        Err(error) if is_gone(path, &error) => Ok(false),
+        Err(error) if is_gone(path, &error) => {
+            tracing::warn!(path = %path.display(), "enregistrement interrompu introuvable, oublié");
+            Ok(false)
+        }
         Err(error) => Err(error.into()),
         Ok(meta) if meta.len() == 0 => {
+            tracing::warn!(path = %path.display(), "enregistrement interrompu vide, supprimé");
             std::fs::remove_file(path)?;
             Ok(false)
         }
         Ok(_) => finalize(path).map(|()| true),
     }
+}
+
+// One alert for all: the app only keeps the last one of each code.
+fn announce_failures(failed: &[(String, EngineError)], events: &Sender<EngineEvent>) {
+    let names: Vec<&str> = failed.iter().map(|(name, _)| name.as_str()).collect();
+    let names = names.join(", ");
+    let message = format!("Enregistrement interrompu non récupéré : {names}.");
+    let text = match failed {
+        [] => return,
+        [(name, error)] => Localized::new("recording_not_recovered")
+            .with("name", name)
+            .with("reason", error.localized()),
+        _ => Localized::new("recordings_not_recovered").with("names", names),
+    };
+    events
+        .try_send(EngineEvent::Alert {
+            severity: Severity::Warning,
+            message,
+            text,
+        })
+        .ok();
 }
 
 pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
@@ -216,6 +242,7 @@ pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
             return;
         }
     };
+    let mut failed = Vec::new();
     for (pid, path) in entries {
         if process_alive(pid) {
             continue;
@@ -240,20 +267,11 @@ pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
             }
             Err(error) => {
                 tracing::warn!(%error, path = %path.display(), "enregistrement interrompu non récupéré");
-                events
-                    .try_send(EngineEvent::Alert {
-                        severity: Severity::Warning,
-                        message: format!(
-                            "Enregistrement interrompu non récupéré : {name} ({error})."
-                        ),
-                        text: Localized::new("recording_not_recovered")
-                            .with("name", name)
-                            .with("reason", error.localized()),
-                    })
-                    .ok();
+                failed.push((name, error));
             }
         }
     }
+    announce_failures(&failed, events);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -22,10 +22,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   une autre app.
 - Compression : quand un fichier d'un lot est refusé, le message donne son nom.
 - Un journal des enregistrements illisible est signalé au démarrage au lieu de passer pour vide, et un
-  enregistrement interrompu impossible à récupérer est nommé, avec la cause. S'il est sur un disque
-  débranché, PalaClips réessaie au démarrage suivant au lieu de l'oublier.
-- Galerie : un changement du dossier des clips que PalaClips ne peut pas lire est annoncé, et la
-  bibliothèque se recharge seule.
+  enregistrement interrompu impossible à récupérer est nommé, avec la cause (s'il y en a plusieurs,
+  tous sont nommés et les causes sont dans le journal). S'il est sur un disque débranché, PalaClips
+  réessaie au démarrage suivant au lieu de l'oublier.
+- Galerie : quand la bibliothèque ne peut pas être mise à jour après un changement du dossier des
+  clips, une alerte le dit et elle se recharge seule.
 - Échecs qui n'allaient que dans le journal, maintenant affichés : raccourcis enregistrés devenus non
   valables, action demandée par un raccourci ou par le menu de la zone de notification, clip
   enregistré que la galerie ne peut pas lister, quota impossible à appliquer, journal impossible à

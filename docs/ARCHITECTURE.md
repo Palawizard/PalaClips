@@ -525,8 +525,9 @@ Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `cap
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
 enregistrement, une fois), `recording_recovered { name }` (enregistrement interrompu remuxé au
-démarrage, REC-06), `recording_not_recovered { name, reason }` (remuxage impossible, nouvel essai au
-prochain démarrage), `clip_too_short` (info :
+démarrage, REC-06), `recording_not_recovered { name, reason }` (remuxage impossible, nouvel essai à
+chaque démarrage tant que le fichier existe), `recordings_not_recovered { names }` (le même échec pour
+plusieurs fichiers, en une seule alerte), `clip_too_short` (info :
 moins de 3 s à sauvegarder, aucun clip ; pas de notification), `calibration_running` (info :
 sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_unreadable { detail }`
 (fichier de réglages impossible à lire : laissé intact, réglages par défaut en lecture seule),

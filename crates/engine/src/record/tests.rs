@@ -199,6 +199,58 @@ fn a_recording_that_cannot_be_recovered_is_announced_and_kept_for_later() {
 }
 
 #[test]
+fn every_recording_that_cannot_be_recovered_is_named_in_one_alert() {
+    let dir = scratch("several-not-recovered");
+    let journal = Journal::at(dir.join("recordings.txt"));
+    let entries = ["first.mp4", "second.mp4"].map(|name| (DEAD_PID, dir.join(name)));
+    for (_, path) in &entries {
+        std::fs::write(path, b"not a video").expect("write");
+    }
+    journal.write(&entries).expect("journal");
+    let (events, received) = unbounded();
+    recover_interrupted(&journal, &events);
+    let alerts: Vec<EngineEvent> = received.try_iter().collect();
+    assert!(
+        matches!(alerts.as_slice(), [EngineEvent::Alert { text, .. }]
+            if text.code == "recordings_not_recovered"
+                && text.params["names"] == "first.mp4, second.mp4"),
+        "{alerts:?}"
+    );
+    assert_eq!(journal.entries().expect("entries"), entries);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_recording_open_in_a_player_is_not_left_twice() -> Result<()> {
+    let dir = scratch("recovery-open");
+    let (stream, packets) = tone()?;
+    let mut writer = writer(&dir, Journal::at(dir.join("recordings.txt")), stream)?;
+    let video = writer.current.path.clone();
+    for packet in packets {
+        writer.push(0, packet_pts(&packet), true, packet)?;
+    }
+    writer.finish()?;
+    let folder = video.parent().expect("folder");
+    let files = || -> Vec<PathBuf> {
+        let files = std::fs::read_dir(folder).expect("folder").flatten();
+        files.map(|file| file.path()).collect()
+    };
+    let recorded = files();
+    assert!(recorded.contains(&video), "{recorded:?}");
+    let player = std::fs::File::options()
+        .read(true)
+        .share_mode(1)
+        .open(&video)?;
+    assert!(finalize(&video).is_err());
+    assert_eq!(files(), recorded);
+    drop(player);
+    finalize(&video)?;
+    assert_eq!(files(), recorded);
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
 fn a_recording_on_an_absent_drive_is_not_taken_for_a_deleted_one() {
     let error = std::io::Error::from(std::io::ErrorKind::NotFound);
     let absent = (b'D'..=b'Z')
