@@ -432,13 +432,6 @@ pub fn compress(
                 return Err(error);
             }
         };
-        if let Some(late_start_secs) = late_start_secs {
-            tracing::warn!(
-                source = %request.source.display(),
-                late_start_secs,
-                "compression commencée plus tard que demandé : aucune image lisible avant"
-            );
-        }
         let written = std::fs::metadata(&partial)?.len();
         tracing::info!(
             attempt,
@@ -452,6 +445,13 @@ pub fn compress(
         );
         if written <= request.target_bytes {
             super::export::publish(&partial, &request.output)?;
+            if let Some(late_start_secs) = late_start_secs {
+                tracing::warn!(
+                    source = %request.source.display(),
+                    late_start_secs,
+                    "compression commencée plus tard que demandé : aucune image lisible avant"
+                );
+            }
             return Ok(CompressResult {
                 path: request.output.to_string_lossy().into_owned(),
                 bytes: written,
