@@ -15,9 +15,11 @@ use palaclips_engine::EngineConfig;
 use palaclips_engine::events::{EngineEvent, Localized};
 use slint::{Global, PlatformError};
 
+use crate::app_icons::AppIcons;
 use crate::capture::CapturePage;
 use crate::draft::{Owner, PageDraft};
 use crate::gallery::{GalleryPage, Notice};
+use crate::icons::Pixels;
 use crate::meters::LevelMeters;
 use crate::player::{ClipToPlay, PlayerPage};
 use crate::status::StatusPage;
@@ -40,6 +42,7 @@ pub struct Page {
     core: Arc<AppCore>,
     worker: Rc<Worker>,
     meters: Rc<LevelMeters>,
+    icons: Rc<AppIcons>,
     navigation: RefCell<Navigation>,
     guard: RefCell<LeaveGuard<LeaveAction>>,
     status: Rc<StatusPage>,
@@ -62,16 +65,18 @@ impl Page {
         connect_texts(&ui);
         menus::connect(&ui);
         let meters = LevelMeters::new(&ui, core);
+        let icons = AppIcons::new(&worker);
         let page = Rc::new(Self {
             core: core.clone(),
             status: StatusPage::new(&ui, core, &worker, &meters),
             gallery: GalleryPage::new(&ui, core, &worker),
             player: PlayerPage::new(&ui, core, &worker),
-            capture: CapturePage::new(&ui, core, &worker),
+            capture: CapturePage::new(&ui, core, &worker, &icons),
             applying: Cell::default(),
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
             meters,
+            icons,
             worker,
             navigation: RefCell::default(),
             guard: RefCell::default(),
@@ -183,6 +188,11 @@ impl Page {
             }
             AppEvent::CompressChanged(_) => {}
         }
+    }
+
+    pub fn icon_read(&self, exe: String, icon: Option<Pixels>) {
+        self.icons.read(exe, icon);
+        self.capture.refresh();
     }
 
     fn refresh(&self) {

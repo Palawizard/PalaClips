@@ -16,13 +16,14 @@ use palaclips_engine::events::{EngineState, Localized};
 use slint::language::KeyEvent;
 use slint::{ComponentHandle, Global, Image};
 
+use crate::app_icons::AppIcons;
 use crate::draft::{Owner, PageDraft};
 use crate::icons::Pixels;
 use crate::keys::arrow;
 use crate::rows::Rows;
 use crate::ui::{Capture, CaptureCard, MainWindow};
-use crate::window;
 use crate::worker::Worker;
+use crate::{desktop, window};
 
 mod system;
 #[cfg(test)]
@@ -37,7 +38,6 @@ struct State {
     running: HashMap<String, Option<u32>>,
     frames: HashMap<String, Image>,
     failed: HashSet<String>,
-    icons: HashMap<String, Option<Image>>,
     focused: Option<String>,
     in_background: bool,
     request: u64,
@@ -60,6 +60,7 @@ pub struct CapturePage {
     ui: MainWindow,
     core: Arc<AppCore>,
     worker: Rc<Worker>,
+    icons: Rc<AppIcons>,
     shown: Cell<bool>,
     draft: PageDraft,
     state: RefCell<State>,
@@ -67,11 +68,17 @@ pub struct CapturePage {
 }
 
 impl CapturePage {
-    pub fn new(ui: &MainWindow, core: &Arc<AppCore>, worker: &Rc<Worker>) -> Rc<Self> {
+    pub fn new(
+        ui: &MainWindow,
+        core: &Arc<AppCore>,
+        worker: &Rc<Worker>,
+        icons: &Rc<AppIcons>,
+    ) -> Rc<Self> {
         let page = Rc::new(Self {
             ui: ui.clone_strong(),
             core: core.clone(),
             worker: worker.clone(),
+            icons: icons.clone(),
             shown: Cell::default(),
             draft: PageDraft::new(core, worker, Owner::Capture),
             state: RefCell::default(),
@@ -218,7 +225,7 @@ impl CapturePage {
     fn list(&self) {
         let request = self.state.borrow_mut().ask();
         self.worker.run(
-            |_| system::targets(),
+            |_| desktop::targets(),
             move |answer| window::with_page(|page| page.capture().listed(request, answer)),
         );
     }
@@ -244,27 +251,11 @@ impl CapturePage {
     }
 
     fn load_icons(&self) {
-        let board = self.board();
-        for card in &board.windows {
-            let (Some(exe), Some(process_id)) = (&card.exe, card.process_id) else {
-                continue;
-            };
-            let exe = exe.to_lowercase();
-            if self.state.borrow().icons.contains_key(&exe) {
-                continue;
+        for card in &self.board().windows {
+            if let (Some(exe), Some(process_id)) = (&card.exe, card.process_id) {
+                self.icons.ask(exe, process_id);
             }
-            self.state.borrow_mut().icons.insert(exe.clone(), None);
-            self.worker.run(
-                move |_| system::icon(process_id),
-                move |icon| window::with_page(|page| page.capture().icon_loaded(exe, icon)),
-            );
         }
-    }
-
-    fn icon_loaded(&self, exe: String, icon: Option<Pixels>) {
-        let icon = icon.map(Image::from_rgba8);
-        self.state.borrow_mut().icons.insert(exe, icon);
-        self.refresh();
     }
 
     // Previews only run for a page that is looked at.
@@ -406,10 +397,6 @@ impl CapturePage {
         let language = self.core.language();
         let frame = state.frames.get(&card.key).cloned();
         let live = card.state == CardState::Live && state.live.contains(&card.key);
-        let icon = card.exe.as_ref().and_then(|exe| {
-            let found = state.icons.get(&exe.to_lowercase());
-            found.cloned().flatten()
-        });
         let failed = state.failed.contains(&card.key);
         CaptureCard {
             key: card.key.as_str().into(),
@@ -423,7 +410,11 @@ impl CapturePage {
                 .into(),
             live: live && frame.is_some(),
             frame: frame.unwrap_or_default(),
-            icon: icon.unwrap_or_default(),
+            icon: card
+                .exe
+                .as_deref()
+                .map(|exe| self.icons.get(exe))
+                .unwrap_or_default(),
             monitor: card.kind == CardKind::Monitor,
             selected: board.selected.as_deref() == Some(card.key.as_str()),
             capturing: board.capturing.as_deref() == Some(card.key.as_str()),
