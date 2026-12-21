@@ -14,7 +14,27 @@ component Card inherits ClipTile {
     property <string> hint: Texts.t(Shell.play-on-click ? "clips.playHint" : "clips.openHint");
     accessible-description: root.hint;
     drawn-back: 1 - root.arrival;
-    init => { self.arrival = 1; }
+    property <bool> asked: Status.focus-asked == root.clip-card.path;
+
+    function answer() {
+        if root.asked {
+            Status.focus-asked = "";
+            root.take-focus();
+        }
+    }
+
+    init => {
+        self.arrival = 1;
+        root.answer();
+    }
+    changed asked => { root.answer(); }
+    changed keeps-focus => {
+        if root.keeps-focus {
+            Status.held-line = root.clip-card.path;
+        } else if Status.held-line == root.clip-card.path {
+            Status.held-line = "";
+        }
+    }
     animate arrival { duration: 240ms; easing: Theme.ease-out; }
 
     HorizontalLayout {

@@ -146,7 +146,7 @@ fn the_open_page_follows_every_event_of_the_engine() {
     assert_eq!(shown.get_tracks().row_count(), 2);
     assert_eq!(shown.get_saved_count(), 1);
     assert_eq!(shown.get_alerts().row_count(), 1);
-    assert_eq!(shown.invoke_dismiss("disk_almost_full".into()), -1);
+    shown.invoke_dismiss("disk_almost_full".into());
     assert_eq!(shown.get_alerts().row_count(), 0);
 
     let stopped = EngineEvent::StateChanged {

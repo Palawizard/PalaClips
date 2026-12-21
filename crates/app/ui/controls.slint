@@ -27,8 +27,14 @@ component FocusMargin inherits FocusScope {
 export component ReadingStop inherits FocusMargin {
     enabled: !Modal.open;
     focus-on-tab-navigation: false;
+    // Still true in the background, where the focus comes back with the window.
+    out property <bool> keeps-focus;
     focus-gained(reason) => {
+        self.keeps-focus = true;
         if reason != FocusReason.window-activation { self.ensure-visible(ScrollBehavior.instant); }
+    }
+    focus-lost(reason) => {
+        if reason != FocusReason.window-activation { self.keeps-focus = false; }
     }
 }
 

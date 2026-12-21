@@ -9,7 +9,7 @@ use palaclips_app_core::i18n::{self, Language};
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::status::unix_millis;
 use palaclips_app_core::system::StorageStatus;
-use palaclips_app_core::view::alerts::{focus_after_dismissal, sentence};
+use palaclips_app_core::view::alerts::{focus_after_removal, sentence};
 use palaclips_app_core::view::format::decibel_label;
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::status::{QualitySummary, recording_config};
@@ -17,7 +17,7 @@ use palaclips_app_core::view::time::Zone;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::{ReplayEstimate, estimate_replay};
 use palaclips_engine::events::{EngineEvent, Localized};
-use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
+use slint::{ComponentHandle, Global, Model, SharedString, Timer, TimerMode};
 
 use crate::rows::Rows;
 use crate::tiles::thumbnail;
@@ -101,6 +101,7 @@ impl StatusPage {
             return;
         }
         self.timers.countdown.stop();
+        Status::get(&self.ui).set_held_line(SharedString::new());
         let mut state = self.state.borrow_mut();
         state.meters.resize(0);
         state.fresh = None;
@@ -257,21 +258,66 @@ impl StatusPage {
         shown.set_saved_count(state.saved);
 
         let alerts = scene.alerts(&state.dismissed.visible(&status.alerts));
-        self.models
-            .alerts
-            .update(alerts, |row| row.code.clone(), AlertRow::eq);
+        self.keep_focus(
+            &self.models.alerts,
+            |row| &row.code,
+            || {
+                self.models
+                    .alerts
+                    .update(alerts, |row| row.code.clone(), AlertRow::eq);
+            },
+        );
         state.meters.resize(status.tracks.len());
         self.draw_levels(state, language);
         self.models.tracks.replace(scene.tracks());
         if let Some(clips) = &state.clips {
             let cards = scene.clips(clips, state.fresh.as_deref(), &calendar);
-            self.models
-                .clips
-                .update(cards, |card| card.path.clone(), scene::same_card);
+            self.keep_focus(
+                &self.models.clips,
+                |card| &card.path,
+                || {
+                    self.models
+                        .clips
+                        .update(cards, |card| card.path.clone(), scene::same_card);
+                },
+            );
         }
         shown.set_clips_loaded(state.clips.is_some());
         self.show_messages(&shown, state, language);
         self.follow_countdown(status.clip_ends_at_ms.is_some());
+    }
+
+    // The focus goes to a line next to the one it was on when that one leaves, else to the tracks.
+    fn keep_focus<T: Clone + 'static>(
+        &self,
+        rows: &Rows<T>,
+        key: impl Fn(&T) -> &SharedString,
+        update: impl FnOnce(),
+    ) {
+        let keys = || -> Vec<SharedString> {
+            let rows = rows.model();
+            rows.iter().map(|row| key(&row).clone()).collect()
+        };
+        let shown = Status::get(&self.ui);
+        let held = shown.get_held_line();
+        let before = keys().iter().position(|key| *key == held);
+        update();
+        let left = keys();
+        let Some(index) = before.filter(|_| !left.contains(&held)) else {
+            return;
+        };
+        shown.set_held_line(SharedString::new());
+        match focus_after_removal(index, left.len()) {
+            Some(next) => shown.set_focus_asked(left[next].clone()),
+            None => shown.set_tracks_asked(true),
+        }
+    }
+
+    pub fn focus_clip(&self, path: &str) {
+        let clips = self.models.clips.model();
+        if clips.iter().any(|clip| clip.path == path) {
+            Status::get(&self.ui).set_focus_asked(path.into());
+        }
     }
 
     fn follow_countdown(self: &Rc<Self>, counting: bool) {
@@ -360,22 +406,14 @@ impl StatusPage {
         self.refresh();
     }
 
-    fn dismiss(self: &Rc<Self>, code: &str) -> Option<usize> {
-        let alerts = match self.core.status() {
-            Ok(status) => status.alerts,
-            Err(_) => {
-                self.refresh();
-                return None;
+    fn dismiss(self: &Rc<Self>, code: &str) {
+        if let Ok(status) = self.core.status() {
+            let mut alerts = status.alerts.iter();
+            if let Some(alert) = alerts.find(|alert| alert.text.code == code) {
+                self.state.borrow_mut().dismissed.dismiss(alert);
             }
-        };
-        let mut state = self.state.borrow_mut();
-        let visible = state.dismissed.visible(&alerts);
-        let index = visible.iter().position(|alert| alert.text.code == code)?;
-        let (alert, left) = (visible[index], visible.len() - 1);
-        state.dismissed.dismiss(alert);
-        drop(state);
+        }
         self.refresh();
-        focus_after_dismissal(index, left)
     }
 
     pub fn notify(self: &Rc<Self>, notice: Option<Localized>) {
@@ -443,10 +481,7 @@ impl StatusPage {
         let page = Rc::downgrade(self);
         status.on_toggle_performance(move || with(&page, Self::toggle_performance));
         let page = Rc::downgrade(self);
-        status.on_dismiss(move |code| {
-            let next = page.upgrade().and_then(|page| page.dismiss(&code));
-            next.map_or(-1, |index| index as i32)
-        });
+        status.on_dismiss(move |code| with(&page, |page| page.dismiss(&code)));
     }
 }
 

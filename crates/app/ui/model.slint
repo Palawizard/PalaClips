@@ -136,6 +136,10 @@ export global Status {
     in property <[HintWord]> empty-words;
     in property <string> action-error;
     in property <string> notice;
+    // The code of an alert or the path of a clip: the line the focus is on, then the one that has to take it.
+    in-out property <string> held-line;
+    in-out property <string> focus-asked;
+    in-out property <bool> tracks-asked;
 
     callback save();
     callback toggle-replay();
@@ -146,7 +150,7 @@ export global Status {
     callback open-source();
     callback open-audio();
     callback open-fix(string);
-    callback dismiss(string) -> int;
+    callback dismiss(string);
     callback open-clip(string);
     callback toggle-performance();
 }

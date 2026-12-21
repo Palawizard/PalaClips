@@ -8,21 +8,15 @@ import { Roster } from "roster.slint";
 import { Performance } from "performance.slint";
 import { RecentClips } from "clips.slint";
 
-component Tracks inherits Roster {
-    in property <int> focus-requests;
-    changed focus-requests => { self.take-focus(); }
-}
-
 export component StatusPage inherits Rectangle {
     in property <bool> narrow;
-    property <int> roster-focus;
 
     Scroller {
         least-height: self.height;
         Banner { narrow: root.narrow; }
         Rule { }
         if Status.action-error != "": Notice { text: Status.action-error; tone: Theme.warn; }
-        Alerts { left-empty => { root.roster-focus += 1; } }
+        Alerts { }
         if Status.notice != "": Notice { text: Status.notice; }
         if !root.narrow: HorizontalLayout {
             vertical-stretch: 1;
@@ -31,7 +25,7 @@ export component StatusPage inherits Rectangle {
                 horizontal-stretch: 1;
                 min-height: 240px;
                 preferred-height: 240px;
-                Tracks { focus-requests: root.roster-focus; }
+                Roster { }
                 Performance { }
                 Rectangle { vertical-stretch: 1; }
             }
@@ -45,7 +39,7 @@ export component StatusPage inherits Rectangle {
         }
         if root.narrow: VerticalLayout {
             alignment: start;
-            Tracks { focus-requests: root.roster-focus; }
+            Roster { }
             performance := Performance { }
             Rule { }
             RecentClips { before: performance.height + 1px; }

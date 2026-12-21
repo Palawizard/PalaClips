@@ -180,7 +180,12 @@ impl Page {
     fn leave_player(&self) {
         let exit = self.exit.get();
         if exit != View::Gallery {
-            return self.open(Destination::page(exit));
+            let played = self.player.path();
+            self.open(Destination::page(exit));
+            if let Some(path) = played {
+                self.status.focus_clip(&path);
+            }
+            return;
         }
         if let Some(clip) = self.player.close() {
             self.gallery.show_on(clip.path);

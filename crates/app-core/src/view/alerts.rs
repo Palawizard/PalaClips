@@ -66,8 +66,8 @@ pub fn sentence(message: &str) -> String {
     format!("{}{}{stop}", first.to_uppercase(), letters.as_str())
 }
 
-pub fn focus_after_dismissal(dismissed: usize, left: usize) -> Option<usize> {
-    left.checked_sub(1).map(|last| dismissed.min(last))
+pub fn focus_after_removal(removed: usize, left: usize) -> Option<usize> {
+    left.checked_sub(1).map(|last| removed.min(last))
 }
 
 #[cfg(test)]
@@ -137,9 +137,9 @@ mod tests {
 
     #[test]
     fn the_focus_goes_to_the_next_alert_then_to_the_last_one() {
-        assert_eq!(focus_after_dismissal(0, 2), Some(0));
-        assert_eq!(focus_after_dismissal(2, 2), Some(1));
-        assert_eq!(focus_after_dismissal(0, 0), None);
+        assert_eq!(focus_after_removal(0, 2), Some(0));
+        assert_eq!(focus_after_removal(2, 2), Some(1));
+        assert_eq!(focus_after_removal(0, 0), None);
     }
 
     #[test]

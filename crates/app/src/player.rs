@@ -132,10 +132,13 @@ impl PlayerPage {
         drop(opened.media.stop());
     }
 
-    pub fn shows(&self, paths: &[String]) -> bool {
+    pub fn path(&self) -> Option<String> {
         let opened = self.opened.borrow();
-        let clip = opened.as_ref().map(|opened| &opened.clip);
-        clip.is_some_and(|clip| paths.contains(&clip.path))
+        opened.as_ref().map(|opened| opened.clip.path.clone())
+    }
+
+    pub fn shows(&self, paths: &[String]) -> bool {
+        self.path().is_some_and(|path| paths.contains(&path))
     }
 
     pub fn refresh(&self) {
