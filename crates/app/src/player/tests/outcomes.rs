@@ -226,3 +226,26 @@ fn a_mix_refused_while_the_window_closes_is_announced() {
     assert_eq!(alerts[0].text.code, "clip_failed");
     assert_eq!(alerts[0].text.params["reason"]["code"], "clip_unknown");
 }
+
+#[test]
+fn the_star_and_the_end_of_the_cut_chosen_in_the_player_are_kept() {
+    let app = TestApp::new("player-star-kept");
+    let path = app.clip("star");
+    let name = path.to_string_lossy().into_owned();
+    app.open_library();
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.page.clip_found(Ok(listed(&app, &path)));
+    opened.settle();
+    let shown = opened.player_shown();
+    let starred = || app.core.get_clip(&name).expect("clip").favorite;
+    shown.invoke_toggle_favorite();
+    opened.work_done();
+    assert!(starred());
+    shown.invoke_toggle_favorite();
+    opened.work_done();
+    assert!(!starred(), "the page knows the clip is a favorite now");
+    shown.invoke_pick_cut_end(2);
+    opened.work_done();
+    assert_eq!(app.core.player().at_cut_end, AtCutEnd::Repeat);
+    assert_eq!(shown.get_at_cut_end(), 2);
+}

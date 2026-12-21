@@ -154,3 +154,21 @@ fn the_filter_of_a_game_with_no_clip_left_stays_in_the_list_of_games() {
     assert_eq!(games(Some("Jeu")), ["Jeu"]);
     assert_eq!(games(Some("Parti")), ["Parti", "Jeu"]);
 }
+
+#[test]
+fn ctrl_c_copies_the_files_of_the_chosen_clips_and_says_so() {
+    let app = TestApp::new("gallery-copy");
+    let opened = Opened::with(&app, on_disk(&app, &["a", "b", "c"]));
+    let shown = opened.paths();
+    opened.focus_first();
+    opened.hold(&[Key::Shift], Key::RightArrow);
+    opened.hold(&[Key::Control], "c");
+    opened.work_done();
+    let mut copied = app.shell.copied();
+    assert_eq!(copied.len(), 1);
+    copied[0].sort();
+    let mut chosen = shown[..2].to_vec();
+    chosen.sort();
+    assert_eq!(copied[0], chosen);
+    assert!(!Gallery::get(opened.page.ui()).get_notice().is_empty());
+}

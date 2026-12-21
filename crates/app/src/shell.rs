@@ -21,13 +21,7 @@ impl Shell for NativeShell {
         }
         let event = event.clone();
         // The window may close between the event and its turn in the main thread.
-        app::on_main_thread(move || match (window::page(), event) {
-            (Some(page), event) => page.receive(event),
-            (None, AppEvent::ExportFinished(finished)) => {
-                finished.trouble().into_iter().for_each(window::tell);
-            }
-            (None, _) => {}
-        });
+        app::on_main_thread(move || window::receive(event));
     }
 
     fn toast(&self, title: &str, body: &str) {

@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use palaclips_app_core::AppCore;
 use palaclips_app_core::settings::Theme;
+use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::Localized;
 use slint::language::ColorScheme;
@@ -131,6 +131,17 @@ pub fn tell(error: Localized) {
                 core.tell_without_a_window(&[], &error);
             }
         }
+    }
+}
+
+// An export may end after the window: its trouble is the only news that still has to be told.
+pub fn receive(event: AppEvent) {
+    match (page(), event) {
+        (Some(page), event) => page.receive(event),
+        (None, AppEvent::ExportFinished(finished)) => {
+            finished.trouble().into_iter().for_each(tell);
+        }
+        (None, _) => {}
     }
 }
 
