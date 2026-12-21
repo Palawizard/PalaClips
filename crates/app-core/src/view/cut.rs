@@ -1,6 +1,6 @@
 pub use crate::settings::AtCutEnd;
 
-pub const MIN_CUT_SECS: f64 = 0.5;
+pub const MIN_CUT_SECS: f64 = palaclips_engine::library::MIN_EXPORT_SECS;
 const WHOLE_CLIP_SLACK: f64 = 0.05;
 const DEFAULT_FPS: f64 = 60.0;
 

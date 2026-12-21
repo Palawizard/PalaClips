@@ -28,7 +28,7 @@ pub fn clock(total_seconds: f64) -> String {
 }
 
 pub fn precise_time(seconds: f64, fps: f64) -> String {
-    let rate = if fps > 0.0 { fps } else { 60.0 };
+    let rate = 1.0 / super::cut::frame_secs(fps);
     let seconds = seconds.max(0.0);
     let frames = (seconds.fract() * rate + 1e-6) as u64;
     let whole = seconds as u64;

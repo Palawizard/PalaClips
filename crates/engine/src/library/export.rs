@@ -20,7 +20,7 @@ use crate::mux::{Mp4Writer, MuxStream};
 use crate::packets::{Packets, late_by};
 
 const AUDIO_LEAD_SECS: f64 = 0.03;
-const MIN_EXPORT_SECS: f64 = 0.5;
+pub const MIN_EXPORT_SECS: f64 = 0.5;
 const SHORTER_BY_SECS: f64 = 0.5;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

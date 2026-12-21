@@ -366,7 +366,7 @@ pub fn compress(
     let source = probe_source(&request.source)?;
     let (start, end) = source.part(request.start_secs, request.end_secs);
     let duration = end - start;
-    if duration < 0.5 {
+    if duration < super::MIN_EXPORT_SECS {
         return Err(EngineError::ExportTooShort);
     }
     let partial = super::partial_path(&request.output);

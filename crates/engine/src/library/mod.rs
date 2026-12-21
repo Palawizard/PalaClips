@@ -25,7 +25,7 @@ pub use compress::{
     SourceInfo, compress, compressed_name, plan as plan_compression, probe_source,
 };
 pub use compress_audio::AudioSelection;
-pub use export::{ExportRequest, Exported, export_clip, partial_path};
+pub use export::{ExportRequest, Exported, MIN_EXPORT_SECS, export_clip, partial_path};
 pub use index::{Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, SyncReport};
 pub use media::{
     PEAK_BINS, TrackCache, TrackFile, copy_files_to_clipboard, thumbnail_from_file, track_peaks,
