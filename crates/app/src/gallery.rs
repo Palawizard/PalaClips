@@ -401,6 +401,7 @@ impl GalleryPage {
             page.change_filters(|filters, _| filters.favorites = !filters.favorites);
         }));
         shown.on_clear_filters(self.handler(|page| page.clear_filters()));
+        shown.on_reload(self.handler(|page| page.load()));
         shown.on_searched(self.handler(|page| {
             page.after(&page.timers.search, SEARCH_PAUSE, |page| page.search());
         }));

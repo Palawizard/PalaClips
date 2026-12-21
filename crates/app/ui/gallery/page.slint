@@ -169,6 +169,21 @@ export component GalleryPage inherits Rectangle {
                 width: min(parent.width - 40px, 480px);
                 height: self.preferred-height;
             }
+            if Gallery.state == GalleryState.unreadable: DashedFrame {
+                x: 20px;
+                y: 24px;
+                width: min(parent.width - 40px, 480px);
+                height: self.preferred-height;
+                title: Texts.t("gallery.unreadable");
+                HorizontalLayout {
+                    padding-top: 8px;
+                    alignment: start;
+                    Button {
+                        text: Texts.t("player.retry");
+                        clicked => { Gallery.reload(); }
+                    }
+                }
+            }
             if Gallery.state == GalleryState.no-match: DashedFrame {
                 x: 20px;
                 y: 24px;

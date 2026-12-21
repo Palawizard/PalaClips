@@ -189,3 +189,15 @@ fn a_thumbnail_whose_read_breaks_does_not_take_the_others_with_it() {
         .collect();
     assert_eq!(kept, [("a", true), ("broken", false), ("c", true)]);
 }
+
+#[test]
+fn an_unreadable_gallery_asks_for_its_clips_again() {
+    let app = TestApp::new("gallery-reload");
+    let opened = Opened::empty(&app);
+    opened.answer(Err(Localized::new("library_loading")));
+    assert_eq!(opened.shown().get_state(), GalleryState::Unreadable);
+    let before = opened.gallery().state.borrow_mut().ask();
+    opened.shown().invoke_reload();
+    let after = opened.gallery().state.borrow_mut().ask();
+    assert_eq!(after, before + 2, "the button asked once in between");
+}

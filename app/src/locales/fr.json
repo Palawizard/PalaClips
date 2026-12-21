@@ -46,6 +46,7 @@
     },
     "loading": "Chargement de la galerie",
     "noMatch": "Aucun clip ne correspond aux filtres",
+    "unreadable": "La galerie n'a pas pu lire ses clips",
     "clearFilters": "Effacer les filtres",
     "recordingChip": "Enr.",
     "card": "{name}, {game}, {date}, {duration}, {tracks}",
