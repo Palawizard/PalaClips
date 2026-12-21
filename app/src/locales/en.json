@@ -45,7 +45,7 @@
       "name": "Name"
     },
     "loading": "Loading the gallery",
-    "noMatch": "No clip matches the filters",
+    "noMatch": "No clip matches the filters.",
     "unreadable": "The gallery could not read its clips",
     "clearFilters": "Clear filters",
     "recordingChip": "REC",
