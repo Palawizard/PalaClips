@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use crossbeam_channel::{Receiver, RecvTimeoutError, unbounded};
+use palaclips_engine::paths::private_working_set;
 use palaclips_engine::player::{Event, Player};
 use serde_json::{Value, json};
 use windows::Win32::Foundation::{HWND, RECT};
@@ -56,15 +57,32 @@ pub struct PlayArgs {
     fullscreen: bool,
 }
 
+#[derive(Clone, Copy)]
+struct Memory {
+    private_mb: f64,
+    working_set_mb: f64,
+}
+
+impl Memory {
+    fn now() -> Result<Self> {
+        let working_set = private_working_set().context("jeu de travail privé illisible")?;
+        Ok(Self {
+            private_mb: private_mb()?,
+            working_set_mb: working_set as f64 / 1e6,
+        })
+    }
+}
+
 struct Session {
     window: HWND,
     size: RECT,
     player: Player,
     events: Receiver<Event>,
     opened_at: Instant,
-    private_mb: Vec<f64>,
+    memory: Vec<Memory>,
     audible: bool,
     sound_losses: u32,
+    late_tracks: Vec<usize>,
 }
 
 impl Session {
@@ -82,15 +100,19 @@ impl Session {
             self.size = size;
             self.player.redraw();
         }
-        if self.opened_at.elapsed() >= MEMORY_PERIOD * self.private_mb.len() as u32 {
-            self.private_mb.push(private_mb()?);
+        if self.opened_at.elapsed() >= MEMORY_PERIOD * self.memory.len() as u32 {
+            self.memory.push(Memory::now()?);
         }
         match self.events.recv_timeout(at_most.min(TICK)) {
             Ok(Event::Failed(error)) => Err(error.into()),
             Ok(event) => {
-                if let Event::Audible(audible) = event {
-                    self.audible = audible;
-                    self.sound_losses += u32::from(!audible);
+                match event {
+                    Event::Audible(audible) => {
+                        self.audible = audible;
+                        self.sound_losses += u32::from(!audible);
+                    }
+                    Event::TrackTooLate { track } => self.late_tracks.push(track + 1),
+                    _ => {}
                 }
                 Ok(Some(event))
             }
@@ -158,10 +180,12 @@ impl Session {
         self.player.play();
         let from = self.player.position_secs();
         let started = Instant::now();
-        let mut ended = false;
+        let mut ended = None;
         let mut moved = (from, started);
-        while !ended && seconds.is_none_or(|most| started.elapsed().as_secs_f64() < most) {
-            ended = matches!(self.next_event(TICK)?, Some(Event::Ended));
+        while ended.is_none() && seconds.is_none_or(|most| started.elapsed().as_secs_f64() < most) {
+            if let Some(Event::Ended { incomplete }) = self.next_event(TICK)? {
+                ended = Some(incomplete);
+            }
             let position = self.player.position_secs();
             if position != moved.0 {
                 moved = (position, Instant::now());
@@ -173,7 +197,8 @@ impl Session {
         self.player.pause();
         check_pace(played, elapsed)?;
         Ok(json!({
-            "ended": ended,
+            "ended": ended.is_some(),
+            "file_incomplete": ended.unwrap_or(false),
             "played_s": rounded(played),
             "elapsed_s": rounded(elapsed),
         }))
@@ -206,7 +231,7 @@ pub fn play(args: &PlayArgs) -> Result<()> {
 }
 
 fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
-    let before_mb = private_mb()?;
+    let before = Memory::now()?;
     let (sender, events) = unbounded();
     let opened_at = Instant::now();
     let player = Player::open(&args.file, window, &args.gains, args.start, move |event| {
@@ -218,15 +243,16 @@ fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
         player,
         events,
         opened_at,
-        private_mb: Vec::new(),
+        memory: Vec::new(),
         audible: true,
         sound_losses: 0,
+        late_tracks: Vec::new(),
     };
     let ((duration, tracks), opened_ms) = session.expect(|event| match event {
         Event::Opened {
             duration_secs,
-            tracks,
-        } => Some((duration_secs, tracks)),
+            readable_tracks,
+        } => Some((duration_secs, readable_tracks)),
         _ => None,
     })?;
     let (_, image_ms) = session.shown()?;
@@ -238,13 +264,14 @@ fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
         session.landed()?;
     }
     let playback = session.play(args.seconds)?;
-    let memory = &session.private_mb;
-    let half = memory.len() / 2;
-    let highest = |part: &[f64]| part.iter().copied().max_by(f64::total_cmp).map(rounded);
+    let memory = |pick: fn(&Memory) -> f64| memory_report(&before, &session.memory, pick);
     let stats = session.player.stats();
     Ok(json!({
         "duration_s": rounded(duration),
-        "tracks": tracks,
+        "readable_tracks": tracks,
+        "late_tracks": session.late_tracks,
+        "unreadable_sounds": stats.unreadable_sounds,
+        "file_waits": stats.file_waits,
         "opened_ms": rounded(opened_ms),
         "first_image_ms": rounded(opened_ms + image_ms),
         "images": {
@@ -258,13 +285,20 @@ fn report(args: &PlayArgs, window: HWND) -> Result<Value> {
         "outputs_opened": stats.outputs_opened,
         "seeks": seeks,
         "playback": playback,
-        "private_mb": {
-            "before": rounded(before_mb),
-            "highest_first_half": highest(&memory[..half]),
-            "highest_second_half": highest(&memory[half..]),
-            "last": memory.last().copied().map(rounded),
-        },
+        "private_mb": memory(|memory| memory.private_mb),
+        "private_working_set_mb": memory(|memory| memory.working_set_mb),
     }))
+}
+
+fn memory_report(before: &Memory, during: &[Memory], pick: fn(&Memory) -> f64) -> Value {
+    let (first, second) = during.split_at(during.len() / 2);
+    let highest = |part: &[Memory]| part.iter().map(pick).max_by(f64::total_cmp).map(rounded);
+    json!({
+        "before": rounded(pick(before)),
+        "highest_first_half": highest(first),
+        "highest_second_half": highest(second),
+        "last": during.last().map(pick).map(rounded),
+    })
 }
 
 fn check_pace(played: f64, elapsed: f64) -> Result<()> {

@@ -5,14 +5,15 @@ use rsmpeg::avcodec::{AVCodecContext, AVCodecParameters, AVPacket};
 use rsmpeg::avformat::AVFormatContextInput;
 use rsmpeg::avutil::{AVFrame, AVRational};
 use rsmpeg::ffi;
-use rsmpeg::swresample::SwrContext;
 use rsmpeg::swscale::SwsContext;
 use serde::Deserialize;
 
 use super::stream_title;
 use crate::audio::{CHANNELS, SAMPLE_RATE};
 use crate::config::EncoderChoice;
-use crate::decode::{decoder, ffmpeg_error, frames, interleaved, open_input, seconds, timestamp};
+use crate::decode::{
+    Resampler, decoder, ffmpeg_error, frames, interleaved, open_input, seconds, timestamp,
+};
 use crate::encode::{AacEncoder, EncoderInfo, Size, SystemFrameEncoder, codec_of_id, pick_encoder};
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
@@ -117,7 +118,7 @@ impl Mixer {
 struct AudioIn {
     stream: usize,
     time_base: AVRational,
-    decoder: Option<(AVCodecContext, Option<SwrContext>)>,
+    decoder: Option<(AVCodecContext, Option<Resampler>)>,
     done: bool,
 }
 

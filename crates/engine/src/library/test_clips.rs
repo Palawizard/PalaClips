@@ -54,6 +54,7 @@ fn video_packets(seconds: i32, reordered: i32) -> (MuxStream, Vec<AVPacket>) {
 pub(crate) enum Container {
     Usual,
     Faststart,
+    Recorded,
     Unfinished,
 }
 
@@ -83,7 +84,9 @@ impl Source {
         let mut writer = match self.container {
             Container::Usual => Mp4Writer::create(path, &streams),
             Container::Faststart => Mp4Writer::create_faststart(path, &streams),
-            Container::Unfinished => Mp4Writer::create_fragmented(path, &streams),
+            Container::Recorded | Container::Unfinished => {
+                Mp4Writer::create_fragmented(path, &streams)
+            }
         }
         .expect("writer");
         for (stream, packet) in packets {

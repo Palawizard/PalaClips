@@ -5,13 +5,13 @@ use rsmpeg::avcodec::{AVCodecContext, AVCodecParameters, AVPacket};
 use rsmpeg::avformat::AVFormatContextInput;
 use rsmpeg::avutil::AVRational;
 use rsmpeg::ffi;
-use rsmpeg::swresample::SwrContext;
 
-use super::state::frame_at;
-use super::state::playback_error;
+use super::damage::Damage;
+use super::state::{frame_at, playback_error};
 use crate::decode::{
-    decoder, ffmpeg_error, interleaved, open_input, readable_frames, seconds, timestamp,
+    Resampler, decoder, ffmpeg_error, interleaved, open_input, readable_frames, seconds, timestamp,
 };
+use crate::encode::Size;
 use crate::error::{EngineError, Result};
 
 #[derive(Debug)]
@@ -33,12 +33,19 @@ pub struct VideoStream {
     pub time_base: AVRational,
 }
 
+impl VideoStream {
+    pub fn size(&self) -> Size {
+        let side = |pixels: i32| pixels.max(1) as u32;
+        Size::new(side(self.parameters.width), side(self.parameters.height))
+    }
+}
+
 struct Track {
     stream: usize,
     time_base: AVRational,
     decoder: Option<AVCodecContext>,
-    resampler: Option<SwrContext>,
-    unreadable: u64,
+    resampler: Option<Resampler>,
+    damage: Damage,
 }
 
 impl Track {
@@ -59,7 +66,7 @@ impl Track {
             time_base,
             decoder,
             resampler: None,
-            unreadable: 0,
+            damage: Damage::default(),
         }
     }
 
@@ -80,21 +87,21 @@ impl Track {
         (heard, error)
     }
 
-    fn note(&mut self, index: usize, at_secs: Option<f64>, error: Option<EngineError>) {
+    fn note(
+        &mut self,
+        index: usize,
+        at_secs: Option<f64>,
+        heard: usize,
+        error: Option<&EngineError>,
+    ) {
         let track = index + 1;
-        match error.map(playback_error) {
-            Some(error) => {
-                self.unreadable += 1;
-                if self.unreadable == 1 {
-                    tracing::warn!(%error, track, at_secs, "son illisible, remplacé par du silence");
-                }
-            }
-            None => {
-                let packets = std::mem::take(&mut self.unreadable);
-                if packets > 0 {
-                    tracing::warn!(track, at_secs, packets, "fin du son illisible");
-                }
-            }
+        if let Some(packets) = self.damage.readable(heard) {
+            tracing::warn!(track, at_secs, packets, "fin du son illisible");
+        }
+        if let Some(error) = error
+            && self.damage.unreadable(at_secs)
+        {
+            tracing::warn!(%error, track, at_secs, "son illisible, remplacé par du silence");
         }
     }
 }
@@ -106,6 +113,7 @@ pub struct Reader {
     video_index: usize,
     video: VideoStream,
     tracks: Vec<Track>,
+    unreadable_sounds: u64,
     reached_secs: f64,
     pending: VecDeque<AVPacket>,
     ready: VecDeque<Item>,
@@ -153,6 +161,7 @@ impl Reader {
             video_index,
             video,
             tracks,
+            unreadable_sounds: 0,
             reached_secs: 0.0,
             pending: VecDeque::new(),
             ready: VecDeque::new(),
@@ -163,8 +172,13 @@ impl Reader {
         &self.video
     }
 
-    pub fn track_count(&self) -> usize {
-        self.tracks.len()
+    pub fn readable_tracks(&self) -> Vec<bool> {
+        let tracks = self.tracks.iter();
+        tracks.map(|track| track.decoder.is_some()).collect()
+    }
+
+    pub fn unreadable_sounds(&self) -> u64 {
+        self.unreadable_sounds
     }
 
     pub fn duration_secs(&self) -> f64 {
@@ -179,8 +193,7 @@ impl Reader {
                 decoder.flush_buffers();
             }
             track.resampler = None;
-            let packets = std::mem::take(&mut track.unreadable);
-            if packets > 0 {
+            if let Some(packets) = track.damage.forget() {
                 tracing::info!(track = index + 1, packets, "son illisible quitté");
             }
         }
@@ -280,7 +293,8 @@ impl Reader {
         let track = &mut self.tracks[index];
         let at_secs = packet.map(|packet| seconds(packet.pts, track.time_base));
         let (heard, error) = track.decode(packet);
-        track.note(index, at_secs, error);
+        self.unreadable_sounds += u64::from(error.is_some());
+        track.note(index, at_secs, heard.len(), error.as_ref());
         self.ready
             .extend(heard.into_iter().map(|(first, samples)| Item::Sound {
                 track: index,
@@ -317,7 +331,7 @@ mod tests {
     fn one_reading_gives_every_image_and_the_sound_of_every_track() -> Result<()> {
         let file = clip("whole", 3);
         let mut reader = Reader::open(&file)?;
-        assert_eq!(reader.track_count(), 2);
+        assert_eq!(reader.readable_tracks(), [true, true]);
         assert!((reader.duration_secs() - 3.0).abs() < 0.1);
         let mut images = 0;
         let mut heard = [0usize; 2];
@@ -427,7 +441,7 @@ mod tests {
         }
         std::fs::write(&file, bytes)?;
         let mut reader = Reader::open(&file)?;
-        assert_eq!(reader.track_count(), 2);
+        assert_eq!(reader.readable_tracks(), [false, true]);
         let mut heard = [0usize; 2];
         loop {
             match reader.read()? {
@@ -464,22 +478,14 @@ mod tests {
         std::fs::write(&file, bytes)?;
         let mut reader = Reader::open(&file)?;
         let mut heard = [0usize; 2];
-        let mut unreadable = [0u64; 2];
         loop {
             match reader.read()? {
                 Item::Sound { track, samples, .. } => heard[track] += samples.len() / 2,
                 Item::Image(_) => {}
                 Item::End { .. } => break,
             }
-            for (most, track) in unreadable.iter_mut().zip(&reader.tracks) {
-                *most = track.unreadable.max(*most);
-            }
         }
-        assert_eq!(unreadable, [1, 0]);
-        assert_eq!(reader.tracks[0].unreadable, 0);
-        reader.tracks[0].unreadable = 3;
-        reader.seek(0.0)?;
-        assert_eq!(reader.tracks[0].unreadable, 0);
+        assert_eq!(reader.unreadable_sounds(), 1);
         drop(reader);
         remove(&file);
         assert!(

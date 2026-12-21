@@ -14,7 +14,7 @@ use super::sound::Outputs;
 use super::state::{Event, Shared, State, Stats};
 use super::{feed, picture, sound};
 use crate::clock::Hns;
-use crate::encode::create_playback_device;
+use crate::encode::{Size, create_playback_device};
 use crate::error::{EngineError, Result};
 
 pub struct Player {
@@ -37,10 +37,10 @@ impl Player {
         on_event: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Self> {
         let window = window.0 as isize;
-        let stage = move || {
+        let stage = move |clip| {
             let device = create_playback_device()?;
             Ok(Stage {
-                hardware: has_video_processor(&device),
+                hardware: has_video_processor(&device, clip),
                 screen: Box::new(WindowScreen::new(&device, HWND(window as *mut _))?),
                 device,
             })
@@ -51,7 +51,7 @@ impl Player {
 
     fn start<O: Outputs + 'static>(
         shared: Shared,
-        stage: impl FnOnce() -> Result<Stage> + Send + 'static,
+        stage: impl FnOnce(Size) -> Result<Stage> + Send + 'static,
         outputs: impl FnOnce() -> O + Send + 'static,
     ) -> Result<Self> {
         let mut player = Self {

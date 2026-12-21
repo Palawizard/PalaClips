@@ -1,25 +1,31 @@
-const MOST_IN_A_ROW: u32 = 120;
-const CALM_IMAGES: u32 = 60;
+const LONGEST_SECS: f64 = 4.0;
+const CALM: u32 = 60;
 
 #[derive(Debug, Default)]
 pub struct Damage {
     total: u32,
-    in_a_row: u32,
+    from_secs: Option<f64>,
+    lasted_secs: f64,
     readable: u32,
 }
 
 impl Damage {
-    pub fn unreadable(&mut self) -> bool {
+    pub fn unreadable(&mut self, at_secs: Option<f64>) -> bool {
         self.total += 1;
-        self.in_a_row += 1;
         self.readable = 0;
+        if let Some(at) = at_secs {
+            self.lasted_secs = at - *self.from_secs.get_or_insert(at);
+        }
         self.total == 1
     }
 
-    pub fn readable(&mut self, images: usize) -> Option<u32> {
-        self.in_a_row = 0;
-        self.readable = self.readable.saturating_add(images as u32);
-        if self.readable < CALM_IMAGES {
+    pub fn readable(&mut self, count: usize) -> Option<u32> {
+        if count > 0 {
+            self.from_secs = None;
+            self.lasted_secs = 0.0;
+        }
+        self.readable = self.readable.saturating_add(count as u32);
+        if self.readable < CALM {
             return None;
         }
         self.forget()
@@ -31,7 +37,7 @@ impl Damage {
     }
 
     pub fn too_long(&self) -> bool {
-        self.in_a_row >= MOST_IN_A_ROW
+        self.lasted_secs >= LONGEST_SECS
     }
 }
 
@@ -40,31 +46,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn images_lost_one_at_a_time_make_a_single_damaged_part() {
+    fn what_is_lost_piece_by_piece_makes_a_single_damaged_part() {
         let mut damage = Damage::default();
-        assert!(damage.unreadable());
-        for _ in 1..MOST_IN_A_ROW * 2 {
+        assert!(damage.unreadable(Some(0.0)));
+        for second in 1..240 {
             assert_eq!(damage.readable(1), None);
-            assert!(!damage.unreadable());
+            assert!(!damage.unreadable(Some(f64::from(second))));
             assert!(!damage.too_long());
         }
-        assert_eq!(damage.readable(CALM_IMAGES as usize - 1), None);
-        assert_eq!(damage.readable(1), Some(MOST_IN_A_ROW * 2));
-        assert_eq!(damage.readable(CALM_IMAGES as usize), None);
-        assert!(damage.unreadable());
+        assert_eq!(damage.readable(CALM as usize - 1), None);
+        assert_eq!(damage.readable(1), Some(240));
+        assert_eq!(damage.readable(CALM as usize), None);
+        assert!(damage.unreadable(None));
     }
 
     #[test]
-    fn only_images_lost_in_a_row_are_too_many() {
+    fn a_damaged_part_is_too_long_after_the_same_time_at_every_frame_rate() {
+        for rate in [30, 60, 240] {
+            let mut damage = Damage::default();
+            let lost = (0..)
+                .take_while(|image| {
+                    damage.unreadable(Some(f64::from(*image) / f64::from(rate)));
+                    !damage.too_long()
+                })
+                .count();
+            assert_eq!(lost, 4 * rate as usize, "{rate}");
+            assert!(damage.forget().is_some());
+            assert!(!damage.too_long());
+        }
+    }
+
+    #[test]
+    fn a_damaged_part_without_any_date_is_never_too_long() {
         let mut damage = Damage::default();
-        for _ in 1..MOST_IN_A_ROW {
-            damage.unreadable();
+        for _ in 0..10_000 {
+            damage.unreadable(None);
         }
         assert!(!damage.too_long());
-        damage.unreadable();
-        assert!(damage.too_long());
-        assert_eq!(damage.forget(), Some(MOST_IN_A_ROW));
-        assert!(!damage.too_long());
-        assert_eq!(damage.forget(), None);
     }
 }

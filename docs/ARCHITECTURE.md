@@ -358,25 +358,30 @@ l'ouverture, les déplacements et la mémoire.
   la position demandée. Le son ne part qu'une fois l'image affichée (`Event::Shown`).
 - Écran plus lent que le clip : une image n'est affichée que si la suivante n'est pas encore due, sinon elle
   est sautée (`Stats::skipped`). Si le décodage ne suit pas, une image est affichée au moins toutes les
-  100 ms environ, et l'image prend du retard sur le son.
+  100 ms environ, et l'image prend du retard sur le son. Au-delà d'une seconde de retard, le lecteur saute à la
+  dernière image clé déjà due. En pause, il va droit à l'image de la position.
 - Un gain par piste, avec une rampe courte. Coupure et solo sont des règles d'affichage (`view::mix`
   d'`app-core`) ; le moteur ne reçoit que les gains.
 - Une piste en retard, plus courte ou absente ne bloque pas la lecture : elle est jouée en silence, après 2 s
   de retard sur les autres, ou dès que les 96 Mo de paquets vidéo en attente sont pleins. Elle se fait
-  entendre de nouveau quand son contenu rattrape la lecture.
+  entendre de nouveau quand son contenu rattrape la lecture. Après une seconde de son arrivé trop tard,
+  `Event::TrackTooLate` le dit une fois.
+- `Event::Opened` donne une case par piste : une piste sans décodeur y vaut `false`.
+- Disque lent : la lecture attend, l'horloge avec elle, et `Stats::file_waits` compte ces attentes.
 - Aucun fichier temporaire : les pistes sont décodées en mémoire au fil de la lecture.
 - Une seule image attend sur la carte graphique à la fois (`Backlog`). Sans cette limite, le pilote
   Intel gardait plus de 100 Mo de travail en attente pendant les déplacements.
 - Fichier abîmé : un paquet audio illisible devient du silence, une image illisible est passée. Un
   déplacement dans une partie abîmée montre la dernière image lisible depuis l'image clé, sinon la première
   qui suit, sinon garde l'image affichée (`Event::Unreadable` au lieu de `Event::Shown`). La lecture s'arrête après
-  120 paquets vidéo illisibles de suite, ou si la première position demandée n'a aucune image lisible.
-  Une image datée plus de 5 s après son paquet compte comme illisible. `Stats::unreadable` les compte.
+  4 s d'images illisibles de suite, ou si la première position demandée n'a aucune image lisible.
+  Une image datée plus de 5 s après son paquet compte comme illisible. `Stats::unreadable` les compte,
+  `Stats::unreadable_sounds` compte les paquets audio.
   Seules les erreurs rendues par le décodeur sont vues : en AV1, un paquet vide de sens est sauté sans
   être compté, et une image au contenu abîmé que la carte
   graphique décode quand même est affichée telle quelle.
-- Un fichier coupé s'arrête à la fin de son contenu, pas à la durée annoncée, s'il manque plus d'une seconde. Un son
-  daté plus de 13 s après la position attendue, ou plus de 60 s avant, est ignoré : en lecture continue, le
+- Un fichier coupé s'arrête à la fin de son contenu, pas à la durée annoncée, s'il manque plus d'une seconde
+  (`Event::Ended { incomplete: true }`). Un son daté plus de 13 s après la position attendue, ou plus de 60 s avant, est ignoré : en lecture continue, le
   lecteur ne prend pas autant d'avance. Une piste qui reprend longtemps après la dernière image peut donc
   rester muette. Si des dates fausses
   remplissent quand même les 96 Mo sans rien laisser à jouer, la lecture s'arrête sur `Event::Failed`.
@@ -390,8 +395,8 @@ l'ouverture, les déplacements et la mémoire.
   défaut change. `Event::Audible(true)` n'arrive qu'une fois le son vraiment sorti.
   Changer de sortie perd le son écrit et pas encore entendu : le tampon (40 ms demandés) et la latence
   de la sortie.
-- `Event::Failed` (fichier illisible, écran perdu, fil arrêté) est définitif et n'arrive qu'une fois :
-  le son et l'horloge s'arrêtent, l'appelant ouvre un nouveau lecteur.
+- `Event::Failed` (`Read`, `ClipDamaged`, `PlaybackScreenLost`, `PlaybackStopped`) est définitif et n'arrive
+  qu'une fois : le son et l'horloge s'arrêtent, l'appelant ouvre un nouveau lecteur.
 
 ## 6. IPC (contrat)
 

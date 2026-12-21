@@ -9,7 +9,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
 use super::*;
 use crate::encode::{Size, render_texture, warp_device};
-use crate::library::{Source, write_source};
+use crate::library::{Container, Source, write_source};
 use crate::player::output::{Heard, Silence};
 use crate::player::painter::tests::pixel;
 use crate::player::screen::Screen;
@@ -141,7 +141,7 @@ impl Bench {
         let (sender, events) = unbounded();
         let centre: Arc<AtomicU8> = Arc::default();
         let drawn = centre.clone();
-        let stage = move || {
+        let stage = move |_| {
             let device = warp_device();
             let size = Size::new(64, 36);
             let target = render_texture(&device, size, DXGI_FORMAT_B8G8R8A8_UNORM)?;
@@ -190,13 +190,17 @@ impl Bench {
     }
 
     fn opened(&self) {
+        self.opened_with(&[true, true]);
+    }
+
+    fn opened_with(&self, readable: &[bool]) {
         match self.event() {
             Event::Opened {
                 duration_secs,
-                tracks,
+                readable_tracks,
             } => {
                 assert!((duration_secs - 2.0).abs() < 0.1, "{duration_secs}");
-                assert_eq!(tracks, 2);
+                assert_eq!(readable_tracks, readable);
             }
             other => panic!("{other:?}"),
         }
@@ -218,7 +222,7 @@ fn a_clip_opens_paused_on_its_image_then_plays_to_its_end_at_normal_speed() {
     assert_eq!(bench.player().position_secs(), 1.0);
     let started = Instant::now();
     bench.player().play();
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
     let took = started.elapsed().as_secs_f64();
     assert!((0.9..3.0).contains(&took), "{took}");
     assert!(
@@ -233,6 +237,26 @@ fn a_clip_opens_paused_on_its_image_then_plays_to_its_end_at_normal_speed() {
 }
 
 #[test]
+fn a_finished_recording_plays_and_can_be_searched_like_a_replay() {
+    let folder = Bench::folder("player-recording");
+    let source = Source {
+        container: Container::Recorded,
+        ..Source::lasting(2)
+    };
+    source.write(&folder.join("clip.mp4"));
+    let bench = Bench::play_from(folder, 1.0, false, usize::MAX);
+    bench.opened();
+    // Without an edit list, the lead-in of the AAC encoder moves every track by the same 21 ms.
+    let of_the_moment = |asked: f64, shown: f64| (0.0..0.034).contains(&(asked - shown));
+    assert!(of_the_moment(1.0, bench.shown()));
+    bench.player().seek(0.5);
+    assert!(of_the_moment(0.5, bench.shown()));
+    bench.player().play();
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
+    assert!((bench.player().position_secs() - 2.0).abs() < 0.1);
+}
+
+#[test]
 fn seeking_shows_the_image_of_the_position_and_keeps_playing() {
     let bench = Bench::new("player-seek", 0.0);
     bench.opened();
@@ -241,11 +265,11 @@ fn seeking_shows_the_image_of_the_position_and_keeps_playing() {
     bench.player().seek(1.5);
     assert!((bench.shown() - 1.5).abs() < 0.005);
     assert!(bench.player().playing());
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
     bench.player().seek(1.02);
     assert!((bench.shown() - 1.0).abs() < 0.005);
     bench.player().play();
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
 }
 
 #[test]
@@ -280,7 +304,7 @@ fn a_pause_holds_the_position_until_playback_resumes() {
     assert_eq!(bench.player().position_secs(), paused);
     assert!(bench.events.try_recv().is_err());
     bench.player().play();
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
 }
 
 #[test]
@@ -296,7 +320,7 @@ fn a_seek_during_playback_goes_on_to_the_end_with_the_same_output() {
     }
     bench.player().seek(1.5);
     assert!((bench.shown() - 1.5).abs() < 0.005);
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
     assert!((bench.player().position_secs() - 2.0).abs() < 0.1);
     assert_eq!(bench.player().stats().outputs_opened, 1);
 }
@@ -310,7 +334,7 @@ fn a_screen_slower_than_the_clip_skips_images_instead_of_falling_behind() {
     bench.opened();
     bench.shown();
     bench.player().play();
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
     let stats = bench.player().stats();
     assert!(stats.skipped > 10, "{stats:?}");
     assert!(
@@ -328,11 +352,11 @@ fn a_clip_without_sound_plays_at_normal_speed() {
     };
     source.write(&folder.join("clip.mp4"));
     let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
-    assert!(matches!(bench.event(), Event::Opened { tracks: 0, .. }));
+    bench.opened_with(&[]);
     bench.shown();
     let started = Instant::now();
     bench.player().play();
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
     assert!(started.elapsed() > Duration::from_millis(1_800));
     assert!((bench.player().position_secs() - 2.0).abs() < 0.1);
     bench.player().seek(1.5);
@@ -435,7 +459,7 @@ fn orders_given_before_the_clip_is_open_are_followed() {
     bench.player().seek(1.5);
     bench.opened();
     assert!((bench.shown() - 1.5).abs() < 0.005);
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
     assert!((bench.player().position_secs() - 2.0).abs() < 0.1);
 }
 
@@ -453,11 +477,11 @@ fn the_player_may_be_used_inside_its_own_events() {
         assert!(player.position_secs() >= 0.0 && player.stats().skipped < 60);
         match event {
             Event::Shown { .. } => player.play(),
-            Event::Ended => sender.send(player.playing()).expect("send"),
+            Event::Ended { .. } => sender.send(player.playing()).expect("send"),
             _ => {}
         }
     };
-    let stage = || {
+    let stage = |_| {
         let device = warp_device();
         let size = Size::new(64, 36);
         Ok(Stage {
@@ -498,7 +522,7 @@ fn a_lost_audio_device_does_not_stop_playback() {
     bench.shown();
     bench.player().play();
     assert!(matches!(bench.event(), Event::Audible(false)));
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
     assert!((bench.player().position_secs() - 2.0).abs() < 0.1);
 }
 
@@ -522,7 +546,7 @@ fn only_the_last_of_many_seeks_counts() {
         let position = bench.player().position_secs();
         assert!((0.7..1.2).contains(&position), "{position}");
     }
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
 }
 
 #[test]
@@ -593,7 +617,7 @@ fn an_event_may_close_the_player_that_sent_it() {
         State::new(&[], 0.0),
         Box::new(on_event),
     );
-    let stage = || Err(EngineError::Audio("jamais ouverte".into()));
+    let stage = |_| Err(EngineError::Audio("jamais ouverte".into()));
     let mut held = slot.lock().expect("slot");
     *held = Player::start(shared, stage, || TestOutputs { unplugged: false }).ok();
     assert!(held.is_some());
@@ -611,7 +635,7 @@ fn a_missing_file_is_reported() {
             let _ = sender.send(event);
         }),
     );
-    let stage = || Err(EngineError::Audio("jamais ouverte".into()));
+    let stage = |_| Err(EngineError::Audio("jamais ouverte".into()));
     let _player = Player::start(shared, stage, || TestOutputs { unplugged: false });
     assert!(matches!(
         events.recv_timeout(PATIENCE),

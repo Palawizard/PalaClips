@@ -99,9 +99,15 @@ pub(crate) fn readable_frames(context: &mut AVCodecContext, packet: Option<&AVPa
     readable
 }
 
-pub(crate) fn interleaved(frame: &AVFrame, resampler: &mut Option<SwrContext>) -> Result<Vec<f32>> {
+pub(crate) struct Resampler {
+    context: SwrContext,
+    from: (ffi::AVSampleFormat, i32, i32),
+}
+
+pub(crate) fn interleaved(frame: &AVFrame, resampler: &mut Option<Resampler>) -> Result<Vec<f32>> {
     let stereo = AVChannelLayout::from_nb_channels(CHANNELS as i32);
-    if resampler.is_none() {
+    let from = (frame.format, frame.sample_rate, frame.ch_layout.nb_channels);
+    if resampler.as_ref().is_none_or(|known| known.from != from) {
         let mut context = SwrContext::new(
             &stereo,
             ffi::AV_SAMPLE_FMT_FLT,
@@ -112,7 +118,7 @@ pub(crate) fn interleaved(frame: &AVFrame, resampler: &mut Option<SwrContext>) -
         )
         .map_err(ffmpeg_error)?;
         context.init().map_err(ffmpeg_error)?;
-        *resampler = Some(context);
+        *resampler = Some(Resampler { context, from });
     }
     let resampler = resampler
         .as_mut()
@@ -122,6 +128,7 @@ pub(crate) fn interleaved(frame: &AVFrame, resampler: &mut Option<SwrContext>) -
     output.set_format(ffi::AV_SAMPLE_FMT_FLT);
     output.set_sample_rate(SAMPLE_RATE as i32);
     resampler
+        .context
         .convert_frame(Some(frame), &mut output)
         .map_err(ffmpeg_error)?;
     let count = output.nb_samples.max(0) as usize * CHANNELS;
@@ -136,20 +143,37 @@ pub(crate) fn interleaved(frame: &AVFrame, resampler: &mut Option<SwrContext>) -
 mod tests {
     use super::*;
 
+    fn mono(rate: i32) -> AVFrame {
+        let mut frame = AVFrame::new();
+        frame.set_ch_layout(AVChannelLayout::from_nb_channels(1).into_inner());
+        frame.set_format(ffi::AV_SAMPLE_FMT_FLTP);
+        frame.set_sample_rate(rate);
+        frame.set_nb_samples(1_024);
+        frame.alloc_buffer().expect("buffer");
+        // SAFETY: the buffer was just allocated for 1024 mono samples.
+        unsafe { std::slice::from_raw_parts_mut(frame.data[0].cast::<f32>(), 1_024) }.fill(0.5);
+        frame
+    }
+
+    #[test]
+    fn sound_that_changes_shape_on_the_way_keeps_its_length() {
+        let mut resampler = None;
+        for rate in [44_100, 24_000, 48_000] {
+            let frames: usize = (0..20)
+                .map(|_| interleaved(&mono(rate), &mut resampler).expect("convert"))
+                .map(|samples| samples.len() / CHANNELS)
+                .sum();
+            let expected = 20 * 1_024 * SAMPLE_RATE as usize / rate as usize;
+            assert!(frames.abs_diff(expected) < 100, "{rate}: {frames}");
+        }
+    }
+
     #[test]
     fn sound_of_another_shape_becomes_stereo_at_the_rate_of_the_app() {
         let mut resampler = None;
         let mut heard = Vec::new();
         for _ in 0..44 {
-            let mut frame = AVFrame::new();
-            frame.set_ch_layout(AVChannelLayout::from_nb_channels(1).into_inner());
-            frame.set_format(ffi::AV_SAMPLE_FMT_FLTP);
-            frame.set_sample_rate(44_100);
-            frame.set_nb_samples(1_024);
-            frame.alloc_buffer().expect("buffer");
-            // SAFETY: the buffer was just allocated for 1024 mono samples.
-            unsafe { std::slice::from_raw_parts_mut(frame.data[0].cast::<f32>(), 1_024) }.fill(0.5);
-            heard.extend(interleaved(&frame, &mut resampler).expect("convert"));
+            heard.extend(interleaved(&mono(44_100), &mut resampler).expect("convert"));
         }
         let expected = 44 * 1_024 * SAMPLE_RATE as usize / 44_100;
         assert!((heard.len() / CHANNELS).abs_diff(expected) < 100);

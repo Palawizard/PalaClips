@@ -93,8 +93,8 @@ impl VideoDecoder {
         self.unanswered.clear();
     }
 
-    pub fn sent_at(&self, packet: &AVPacket) -> f64 {
-        seconds(packet.pts, self.stream.time_base)
+    pub fn sent_at(&self, packet: &AVPacket) -> Option<f64> {
+        (packet.pts != ffi::AV_NOPTS_VALUE).then(|| seconds(packet.pts, self.stream.time_base))
     }
 
     pub fn decoded_at(&self, packet: &AVPacket) -> Option<f64> {

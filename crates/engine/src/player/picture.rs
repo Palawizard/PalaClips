@@ -16,11 +16,12 @@ use super::screen::Screen;
 use super::state::{Event, Shared, State, playback_error};
 use crate::clock::Hns;
 use crate::decode::Readable;
-use crate::encode::frame_texture;
+use crate::encode::{Size, frame_texture};
 use crate::error::{EngineError, Result};
 
 const LONGEST_NAP: Duration = Duration::from_millis(5);
 const MOST_AWAY_SECS: f64 = 5.0;
+const MOST_LATE_SECS: f64 = 1.0;
 
 pub(super) struct Stage {
     pub(super) device: ID3D11Device,
@@ -31,6 +32,7 @@ pub(super) struct Stage {
 enum Step {
     Close,
     Restart(u64),
+    CatchUp,
     Show,
     Decode(AVPacket),
     Drain,
@@ -47,8 +49,8 @@ fn next<T>(state: &mut State, generation: u64, images: &mut Images<T>) -> Step {
     if state.generation != generation {
         return Step::Restart(state.generation);
     }
-    if std::mem::take(&mut state.redraw) {
-        images.show_again();
+    if std::mem::take(&mut state.redraw) && images.show_again() {
+        return Step::Show;
     }
     let now = state.clock.position(Hns::now());
     let skipped = images.advance(now);
@@ -56,16 +58,23 @@ fn next<T>(state: &mut State, generation: u64, images: &mut Images<T>) -> Step {
         state.stats.skipped += skipped;
     }
     // Showing an image can last longer than the image: a later one may already be due.
-    let last_chance = state.primed && (!state.clock.running || images.overdue());
-    if images.unseen().is_some() && (images.settled() || last_chance) {
+    let frozen = state.primed && state.clock.running && images.overdue();
+    if images.unseen().is_some() && (images.settled() || frozen) {
         return Step::Show;
     }
     if images.wants_more() {
+        if state.primed && images.late_by(now) > MOST_LATE_SECS && state.skip_to_keyframe(now) {
+            return Step::CatchUp;
+        }
         if let Some(packet) = state.pop_packet() {
             return Step::Decode(packet);
         }
         if state.read_all {
             return Step::Drain;
+        }
+        let nothing_more = !state.clock.running && !state.wants_reading();
+        if state.primed && nothing_more && images.unseen().is_some() {
+            return Step::Show;
         }
     }
     if state.starved() && now >= state.clock.limit {
@@ -96,7 +105,7 @@ struct Projector<'a> {
     decoded_secs: Option<f64>,
 }
 
-pub(super) fn run(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) {
+pub(super) fn run(shared: &Shared, stage: impl FnOnce(Size) -> Result<Stage>) {
     if let Err(error) = project(shared, stage) {
         shared.fail(error);
     }
@@ -115,11 +124,11 @@ fn opened_video(shared: &Shared) -> Option<VideoStream> {
     }
 }
 
-fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()> {
+fn project(shared: &Shared, stage: impl FnOnce(Size) -> Result<Stage>) -> Result<()> {
     let Some(video) = opened_video(shared) else {
         return Ok(());
     };
-    let stage = stage()?;
+    let stage = stage(video.size())?;
     let mut projector = Projector {
         shared,
         decoder: VideoDecoder::open(&video, stage.hardware.then_some(&stage.device))?,
@@ -144,6 +153,12 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
                 projector.generation = generation;
                 projector.leave_damage();
                 projector.decoded_secs = None;
+            }
+            Step::CatchUp => {
+                tracing::debug!("décodage trop lent, reprise à l'image clé suivante");
+                shared.notify();
+                projector.decoder.flush();
+                projector.images = Images::default();
             }
             Step::Show => projector.show()?,
             Step::Decode(packet) => {
@@ -175,7 +190,7 @@ impl Projector<'_> {
     fn decode(&mut self, packet: &AVPacket) -> Result<()> {
         let readable = self.decoder.decode(Some(packet))?;
         self.decoded_secs = self.decoder.decoded_at(packet).or(self.decoded_secs);
-        self.receive(readable, Some(self.decoder.sent_at(packet)))
+        self.receive(readable, self.decoder.sent_at(packet))
     }
 
     fn receive(&mut self, readable: Readable, at_secs: Option<f64>) -> Result<()> {
@@ -213,7 +228,7 @@ impl Projector<'_> {
 
     fn note(&mut self, error: &EngineError, at_secs: Option<f64>) {
         self.shared.lock().stats.unreadable += 1;
-        if self.damage.unreadable() {
+        if self.damage.unreadable(self.decoded_secs.or(at_secs)) {
             tracing::warn!(%error, at_secs, "images illisibles, passées");
         }
         if self.damage.too_long() {
@@ -362,6 +377,57 @@ mod tests {
             Step::Nap(time) => assert_eq!(time, LONGEST_NAP),
             _ => panic!("the thread should rest"),
         }
+    }
+
+    #[test]
+    fn after_a_pause_only_the_image_of_the_position_is_shown() {
+        let mut state = paused_at(1.0);
+        state.primed = true;
+        let mut images = Images::default();
+        images.push(0.0, ());
+        images.mark_shown();
+        images.push(0.4, ());
+        state.push_packet(AVPacket::new());
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Decode(_)));
+        images.push(0.8, ());
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Idle));
+        images.push(1.2, ());
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Show));
+        assert_eq!(images.unseen().map(|(at, ())| *at), Some(0.8));
+    }
+
+    #[test]
+    fn a_paused_image_is_shown_even_if_no_other_can_be_read() {
+        let mut state = paused_at(1.0);
+        state.primed = true;
+        let mut images = Images::default();
+        images.push(0.8, ());
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Idle));
+        state.waiting_bytes = usize::MAX;
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Show));
+    }
+
+    #[test]
+    fn images_that_fall_far_behind_start_again_from_the_last_keyframe_due() {
+        let mut state = playing_at(5.0);
+        state.video = Some(VideoStream {
+            parameters: rsmpeg::avcodec::AVCodecParameters::new(),
+            time_base: rsmpeg::avutil::ra(1, 10),
+        });
+        let mut images = Images::default();
+        images.push(3.9, ());
+        images.mark_shown();
+        for (pts, key) in [(40, false), (42, true), (48, true), (49, false), (52, true)] {
+            let mut packet = AVPacket::new();
+            packet.set_pts(pts);
+            packet.set_flags(if key { ffi::AV_PKT_FLAG_KEY as i32 } else { 0 });
+            state.push_packet(packet);
+        }
+        assert!(matches!(next(&mut state, 1, &mut images), Step::CatchUp));
+        assert_eq!(state.packets.front().map(|packet| packet.pts), Some(48));
+        assert_eq!(state.stats.skipped, 2);
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Decode(_)));
+        assert!(matches!(next(&mut state, 1, &mut images), Step::Decode(_)));
     }
 
     fn playing_at(secs: f64) -> State {

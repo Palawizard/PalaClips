@@ -68,8 +68,13 @@ impl<T> Images<T> {
             .is_none_or(|at| at.elapsed() >= LONGEST_FREEZE)
     }
 
-    pub fn show_again(&mut self) {
-        self.shown = false;
+    pub fn show_again(&mut self) -> bool {
+        std::mem::take(&mut self.shown) && !self.queue.is_empty()
+    }
+
+    pub fn late_by(&self, now: f64) -> f64 {
+        let last = self.queue.iter().map(|(at, _)| *at).max_by(f64::total_cmp);
+        last.map_or(0.0, |at| now - at)
     }
 
     pub fn next_at(&self) -> Option<f64> {
