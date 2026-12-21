@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 use palaclips_app_core::clips::Listing;
-use palaclips_app_core::view::filters::{Filters, games_to_pick};
+use palaclips_app_core::view::filters::Filters;
 pub use palaclips_app_core::view::gallery::Notice;
 use palaclips_app_core::view::gallery::{Calendar, TrashNotice};
 use palaclips_app_core::view::grid::{Grid, PlacedCard, Viewport};
@@ -119,7 +119,7 @@ impl State {
         let mut clips = listing.clips;
         clips.retain(|clip| !self.trash.hides(&clip.path) && !self.leaving.contains(&clip.path));
         self.selection.keep_listed(&clips);
-        self.games = games_to_pick(listing.games, self.filters.game.as_ref());
+        self.games = listing.games;
         self.clips = Some(clips);
         self.arrange(calendar);
         if let AfterLoad::FocusOn(path) = &after {

@@ -48,14 +48,6 @@ pub fn game_choices(language: Language, games: &[String]) -> Vec<String> {
         .collect()
 }
 
-// The game of the filter keeps its name in the list when its last clip leaves.
-pub fn games_to_pick(mut games: Vec<String>, chosen: Option<&String>) -> Vec<String> {
-    if let Some(chosen) = chosen.filter(|chosen| !games.contains(chosen)) {
-        games.push(chosen.clone());
-    }
-    games
-}
-
 pub fn game_index(games: &[String], chosen: Option<&str>) -> usize {
     let found = chosen.and_then(|chosen| games.iter().position(|game| game == chosen));
     found.map_or(0, |index| index + 1)
@@ -122,17 +114,6 @@ mod tests {
             assert_eq!(game_at(&games, index).as_deref(), chosen);
         }
         assert_eq!(game_at(&games, 3), None);
-    }
-
-    #[test]
-    fn the_chosen_game_stays_in_the_list_without_any_clip() {
-        let games = || vec!["Fortnite".to_owned()];
-        let gone = "Minecraft".to_owned();
-        let left = games_to_pick(games(), Some(&gone));
-        assert_eq!(left, ["Fortnite", "Minecraft"]);
-        assert_eq!(game_index(&left, Some(&gone)), 2);
-        assert_eq!(games_to_pick(left.clone(), Some(&gone)), left);
-        assert_eq!(games_to_pick(games(), None), games());
     }
 
     #[test]
