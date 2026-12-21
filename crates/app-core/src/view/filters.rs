@@ -125,17 +125,34 @@ mod tests {
                 ..none()
             },
         ];
-        for filter in &filters {
+        let asked = ClipQuery::default;
+        let expected = [
+            ClipQuery {
+                search: Some("but".into()),
+                ..asked()
+            },
+            ClipQuery {
+                game: Some(String::new()),
+                ..asked()
+            },
+            ClipQuery {
+                kind: Some(ClipKind::Replay),
+                ..asked()
+            },
+            ClipQuery {
+                favorites: true,
+                ..asked()
+            },
+            ClipQuery {
+                since_ms: calendar().since_ms(Period::Today),
+                ..asked()
+            },
+        ];
+        assert!(expected[4].since_ms.is_some());
+        for (filter, expected) in filters.iter().zip(expected) {
             assert!(filter.hide_clips(), "{filter:?}");
-            assert_ne!(
-                filter.query(&calendar()),
-                ClipQuery::default(),
-                "{filter:?}"
-            );
+            assert_eq!(filter.query(&calendar()), expected, "{filter:?}");
         }
-        assert_eq!(filters[0].query(&calendar()).search.as_deref(), Some("but"));
-        let since = filters[4].query(&calendar()).since_ms;
-        assert_eq!(since, calendar().since_ms(Period::Today));
     }
 
     #[test]

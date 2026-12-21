@@ -144,3 +144,19 @@ fn a_new_name_is_given_to_the_file() {
     assert_eq!(named.count(), 1, "sent once, Enter then the lost focus");
     assert!(Path::new(&clips[0].path).exists());
 }
+
+#[test]
+fn the_filter_of_a_game_with_no_clip_left_stays_in_the_list_of_games() {
+    let app = TestApp::new("gallery-game-gone");
+    on_disk(&app, &["a"]);
+    let games = |game: Option<&str>| {
+        let query = ClipQuery {
+            game: game.map(Into::into),
+            ..ClipQuery::default()
+        };
+        read_listing(&app.core, &query).expect("listing").games
+    };
+    assert_eq!(games(None), ["Jeu"]);
+    assert_eq!(games(Some("Jeu")), ["Jeu"]);
+    assert_eq!(games(Some("Parti")), ["Parti", "Jeu"]);
+}
