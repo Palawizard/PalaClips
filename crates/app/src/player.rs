@@ -30,7 +30,7 @@ mod waves;
 use scene::Scene;
 use stage::end;
 pub use state::ClipToPlay;
-use state::{Opened, Wave};
+use state::{CopyOf, Opened, Wave, keep_error};
 use surface::{Area, Surface};
 
 const LAST_WAIT: Duration = Duration::from_millis(500);
@@ -260,10 +260,24 @@ impl PlayerPage {
         else {
             return;
         };
-        self.worker.run(
+        self.worker.act(
             move |core| noted(work(core), &path),
-            move |answer| window::with_page(|page| page.player().answered(id, answer, done)),
+            move |page, answer| page.player().answered(id, answer, done),
         );
+    }
+
+    fn show_copied(&self, opened: &mut Opened, what: CopyOf, copied: Result<(), Localized>) {
+        let (shown, error) = opened.copy_of(what);
+        *shown = keep_error(error, copied).is_some();
+        let (timer, hide): (_, fn(&Rc<Self>)) = match what {
+            CopyOf::Clip => (&self.timers.notice, |page| {
+                page.change(|opened| opened.copied = false);
+            }),
+            CopyOf::Export => (&self.timers.export, |page| {
+                page.change(|opened| opened.export.copied = false);
+            }),
+        };
+        self.after(timer, NOTICE, hide);
     }
 
     fn answered<T>(
@@ -287,7 +301,9 @@ impl PlayerPage {
     fn keep(&self, change: impl FnOnce(&mut settings::Player) + Send + 'static) {
         self.ask(
             move |core| core.update(|settings| change(&mut settings.player)),
-            |_, opened, kept| opened.error = kept.err(),
+            |_, opened, kept| {
+                keep_error(&mut opened.error, kept);
+            },
         );
     }
 
@@ -420,28 +436,25 @@ impl PlayerPage {
             let favorite = !clip.favorite;
             page.ask(
                 move |core| core.set_clip_favorite(&clip.path, favorite),
-                move |_, opened, marked| match marked {
-                    Ok(()) => opened.clip.favorite = favorite,
-                    Err(error) => opened.error = Some(error),
+                move |_, opened, marked| {
+                    if keep_error(&mut opened.error, marked).is_some() {
+                        opened.clip.favorite = favorite;
+                    }
                 },
             );
         }));
         shown.on_copy(self.on_clip(|page, clip| {
             page.ask(
                 move |core| core.copy_clip(&clip.path),
-                |page, opened, copied| {
-                    opened.copied = copied.is_ok();
-                    opened.error = copied.err();
-                    page.after(&page.timers.notice, NOTICE, |page| {
-                        page.change(|opened| opened.copied = false);
-                    });
-                },
+                |page, opened, copied| page.show_copied(opened, CopyOf::Clip, copied),
             );
         }));
         shown.on_reveal(self.on_clip(|page, clip| {
             page.ask(
                 move |core| core.reveal_clip(&clip.path),
-                |_, opened, revealed| opened.error = revealed.err(),
+                |_, opened, revealed| {
+                    keep_error(&mut opened.error, revealed);
+                },
             );
         }));
         shown.on_retry_waves(self.handler(|page| {

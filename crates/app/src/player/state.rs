@@ -57,6 +57,17 @@ pub enum Wave {
     },
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum CopyOf {
+    Clip,
+    Export,
+}
+
+// An action that succeeds leaves the failure of another one on the page.
+pub fn keep_error<T>(slot: &mut Option<Localized>, answer: Result<T, Localized>) -> Option<T> {
+    answer.map_err(|error| *slot = Some(error)).ok()
+}
+
 #[derive(Default)]
 pub struct Export {
     pub running: bool,
@@ -223,6 +234,13 @@ impl Opened {
         self.cut = self.cut.fitted(self.duration, duration);
         self.duration = duration;
         self.readable = readable;
+    }
+
+    pub fn copy_of(&mut self, what: CopyOf) -> (&mut bool, &mut Option<Localized>) {
+        match what {
+            CopyOf::Clip => (&mut self.copied, &mut self.error),
+            CopyOf::Export => (&mut self.export.copied, &mut self.export.error),
+        }
     }
 
     pub fn toggle(&mut self, at_cut_end: AtCutEnd) {

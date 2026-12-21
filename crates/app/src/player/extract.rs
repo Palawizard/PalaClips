@@ -2,12 +2,11 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 
 use palaclips_app_core::export::{ExportFinished, ExportProgress};
-use palaclips_app_core::view::alerts::NOTICE;
 use palaclips_engine::events::Localized;
 use slint::Global;
 
 use super::PlayerPage;
-use super::state::Export;
+use super::state::{CopyOf, Export, keep_error};
 use crate::ui::Player as Shown;
 use crate::{app, window};
 
@@ -36,7 +35,9 @@ impl PlayerPage {
             if let Some(path) = page.exported() {
                 page.ask(
                     move |core| core.reveal_clip(&path),
-                    |_, opened, shown| opened.export.error = shown.err(),
+                    |_, opened, shown| {
+                        keep_error(&mut opened.export.error, shown);
+                    },
                 );
             }
         }));
@@ -44,13 +45,7 @@ impl PlayerPage {
             if let Some(path) = page.exported() {
                 page.ask(
                     move |core| core.copy_clip(&path),
-                    |page, opened, copied| {
-                        opened.export.copied = copied.is_ok();
-                        opened.export.error = copied.err();
-                        page.after(&page.timers.export, NOTICE, |page| {
-                            page.change(|opened| opened.export.copied = false);
-                        });
-                    },
+                    |page, opened, copied| page.show_copied(opened, CopyOf::Export, copied),
                 );
             }
         }));
