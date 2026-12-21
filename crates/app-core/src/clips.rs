@@ -2,10 +2,7 @@ use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{
-    Clip, ClipQuery, TrackCache, TrackFile, copy_files_to_clipboard, move_to_recycle_bin,
-    track_peaks,
-};
+use palaclips_engine::library::{Clip, ClipQuery, TrackCache, TrackFile, track_peaks};
 use serde::{Deserialize, Serialize};
 
 use crate::library::folder_unreachable;
@@ -116,7 +113,7 @@ impl AppCore {
 
     pub fn trash_clip(&self, path: &str) -> Result<(), Localized> {
         let path = self.known_clip(path)?;
-        move_to_recycle_bin(&path)?;
+        self.shell.recycle(&path)?;
         self.with_library(|library| library.forget_deleted(&path))?;
         self.emit_library(std::slice::from_ref(&path));
         Ok(())
@@ -148,7 +145,7 @@ impl AppCore {
 
     pub fn copy_clips(&self, paths: &[String]) -> Result<(), Localized> {
         let paths: Result<Vec<_>, _> = paths.iter().map(|path| self.known_clip(path)).collect();
-        Ok(copy_files_to_clipboard(&paths?)?)
+        Ok(self.shell.copy_files(&paths?)?)
     }
 
     fn track_cache(&self) -> Result<TrackCache, Localized> {
@@ -229,6 +226,34 @@ mod tests {
             "clip_unknown"
         );
         assert!(stranger.exists());
+    }
+
+    #[test]
+    fn a_trashed_clip_goes_to_the_recycle_bin_and_leaves_the_library() {
+        let app = TestApp::new("trashed");
+        let (clip, kept) = (app.clip("trashed"), app.clip("kept"));
+        app.core.open_library().expect("library");
+        app.shell.clear();
+        app.core.trash_clip(&text(&clip)).expect("trash");
+        assert_eq!(app.shell.recycled(), std::slice::from_ref(&clip));
+        assert_eq!(app.shell.removed_clips(), [text(&clip)]);
+        assert_eq!(code(app.core.get_clip(&text(&clip))), "clip_unknown");
+        assert!(app.core.get_clip(&text(&kept)).is_ok());
+    }
+
+    #[test]
+    fn clips_are_copied_together_or_not_at_all() {
+        let app = TestApp::new("copied");
+        let (first, second) = (app.clip("first"), app.clip("second"));
+        let stranger = app.dir.join("stranger.mp4");
+        write_clip(&stranger);
+        app.core.open_library().expect("library");
+        let mixed = [text(&first), text(&stranger)];
+        assert_eq!(code(app.core.copy_clips(&mixed)), "clip_unknown");
+        assert!(app.shell.copied().is_empty());
+        let known = [text(&first), text(&second)];
+        app.core.copy_clips(&known).expect("copy");
+        assert_eq!(app.shell.copied(), [vec![first, second]]);
     }
 
     #[test]

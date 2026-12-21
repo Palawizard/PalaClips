@@ -108,6 +108,8 @@ struct Seen {
     registered: Vec<String>,
     autostart: bool,
     autostart_broken: bool,
+    recycled: Vec<PathBuf>,
+    copied: Vec<Vec<PathBuf>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -164,6 +166,14 @@ impl FakeShell {
 
     pub fn take_shortcut(&self, keys: &str) {
         self.with(|seen| seen.taken.push(keys.to_owned()));
+    }
+
+    pub fn recycled(&self) -> Vec<PathBuf> {
+        self.with(|seen| seen.recycled.clone())
+    }
+
+    pub fn copied(&self) -> Vec<Vec<PathBuf>> {
+        self.with(|seen| seen.copied.clone())
     }
 
     pub fn removed_clips(&self) -> Vec<String> {
@@ -235,6 +245,17 @@ impl Shell for FakeShell {
             seen.autostart = enabled;
             Ok(())
         })
+    }
+
+    fn recycle(&self, path: &Path) -> palaclips_engine::Result<()> {
+        std::fs::remove_file(path)?;
+        self.with(|seen| seen.recycled.push(path.to_path_buf()));
+        Ok(())
+    }
+
+    fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
+        self.with(|seen| seen.copied.push(paths.to_vec()));
+        Ok(())
     }
 }
 
