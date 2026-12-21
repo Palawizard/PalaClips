@@ -2,14 +2,14 @@ import { Theme, Icon, Score, Hint, Rule, Separator } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable } from "../controls.slint";
 import { Status } from "../model.slint";
+import { Reading } from "../reading.slint";
 
-component Figure inherits HorizontalLayout {
+component Figure inherits Reading {
     in property <string> value;
     in property <string> unit;
     in property <bool> idle;
-    alignment: start;
+    said: root.value + " " + root.unit;
     spacing: 6px;
-    cross-axis-alignment: end;
     Score {
         text: root.value;
         font-size: 20px;
@@ -26,13 +26,21 @@ component Figure inherits HorizontalLayout {
     }
 }
 
-component Detail inherits Text {
-    font-size: 13px;
-    color: Theme.ink-2;
-    overflow: elide;
+component Detail inherits Reading {
+    said: root.text;
+    in property <string> text;
+    alignment: stretch;
+    Text {
+        text: root.text;
+        font-size: 13px;
+        color: Theme.ink-2;
+        overflow: elide;
+    }
 }
 
 component Cell inherits Rectangle {
+    // From the first line of a cell up to the last one of the cell before.
+    out property <length> above: 96px;
     in property <string> title;
     in property <bool> muted;
     in property <bool> warns;
@@ -67,6 +75,7 @@ component EngineCell inherits Cell {
     title: Texts.t("performance.engine");
     Figure {
         value: Status.performance.cpu;
+        heading: root.above;
         unit: Texts.t("performance.cpu");
         idle: !Status.performance.measured;
     }
@@ -83,6 +92,7 @@ component BufferCell inherits Cell {
     muted: !Status.performance.capturing;
     if Status.performance.capturing: Figure {
         value: Status.performance.buffer;
+        heading: root.above;
         unit: Texts.t("units.mbUnit");
     }
     if Status.performance.capturing: Detail { text: Status.performance.buffered; }
@@ -99,7 +109,10 @@ component EncoderCell inherits Cell {
         color: Theme.ink-2;
         overflow: elide;
     }
-    if Status.performance.capturing: Detail { text: Status.performance.lag; }
+    if Status.performance.capturing: Detail {
+        text: Status.performance.lag;
+        heading: root.above;
+    }
 }
 
 component FramesCell inherits Cell {
@@ -107,6 +120,7 @@ component FramesCell inherits Cell {
     muted: !Status.performance.capturing;
     if Status.performance.capturing: Figure {
         value: Status.performance.repeated;
+        heading: root.above;
         unit: Texts.t("performance.repeated");
     }
     if Status.performance.capturing: Figure {

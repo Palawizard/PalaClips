@@ -1,0 +1,38 @@
+import { ReadingStop } from "controls.slint";
+
+// A value that runs by itself. A screen reader says a line again at each change while it stands on it,
+// and only gives the focus to a list item: this one keeps what it says until it is left.
+export component Reading inherits Rectangle {
+    in property <string> said;
+    in property <length> spacing;
+    in property <length> heading;
+    in property <LayoutAlignment> alignment: LayoutAlignment.start;
+    property <string> kept;
+
+    function refresh() {
+        root.kept = root.said;
+    }
+
+    vertical-stretch: 0;
+    accessible-role: list-item;
+    accessible-label: root.kept;
+
+    init => { root.refresh(); }
+    changed said => {
+        if !stop.has-focus { root.refresh(); }
+    }
+
+    stop := ReadingStop {
+        line-height: root.height;
+        heading: root.heading;
+        changed has-focus => {
+            if !self.has-focus { root.refresh(); }
+        }
+    }
+    HorizontalLayout {
+        alignment: root.alignment;
+        cross-axis-alignment: end;
+        spacing: root.spacing;
+        @children
+    }
+}

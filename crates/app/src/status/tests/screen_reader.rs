@@ -7,7 +7,9 @@ use slint::private_unstable_api::re_exports::{
 use slint::{LogicalPosition, ModelRc, VecModel};
 
 use super::*;
-use crate::testing::{ask_focus, has_focus, is_whole, label, read_in, read_without_a_role};
+use crate::testing::{
+    ask_focus, has_focus, is_whole, label, read_in, read_without_a_role,
+};
 use crate::ui::Texts;
 
 const ALERTS: [&str; 4] = [
@@ -66,7 +68,8 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
 
     let window = WindowInner::from_pub(page.ui.window());
     let items = with_role(window, AccessibleRole::ListItem);
-    assert_eq!(items.len(), 4, "two tracks, one alert and one clip");
+    let said = "two tracks, one alert, one clip, the buffer, the countdown and the recording";
+    assert_eq!(items.len(), 7, "{said}");
     for control in items
         .iter()
         .chain(&with_role(window, AccessibleRole::Button))
@@ -437,4 +440,26 @@ fn a_track_out_of_view_does_not_pull_the_page_back() {
     assert!(top == screen.after(1000), "the page lost its keys");
     assert!(ask_focus(window, &track));
     assert!(scroll() == come_back(), "the page moved back to the track");
+}
+
+#[test]
+fn a_running_value_under_the_screen_reader_waits_until_it_is_left() {
+    let app = TestApp::new("page-running-value");
+    let (page, screen) = page_with(&app, 2, 0);
+    let window = WindowInner::from_pub(page.ui.window());
+    let status = Status::get(&page.ui);
+    let runs = |buffered: &str| {
+        let mut replay = status.get_replay();
+        replay.buffered = buffered.into();
+        status.set_replay(replay);
+        screen.after(1);
+    };
+    runs("00:10");
+    let buffer = row(window, "00:10 /");
+    assert!(ask_focus(window, &buffer));
+    runs("00:11");
+    assert!(label(&buffer).starts_with("00:10"), "{}", label(&buffer));
+    assert!(ask_focus(window, &row(window, "01 ")));
+    runs("00:12");
+    assert!(label(&buffer).starts_with("00:12"), "{}", label(&buffer));
 }

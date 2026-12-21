@@ -265,7 +265,8 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
     let lines = controls
         .iter()
         .filter(|item| item.accessible_role() == AccessibleRole::ListItem);
-    assert_eq!(lines.count(), View::ALL.len() + 1, "the rail and the alert");
+    let read = "the rail, the alert, the buffer and the recording";
+    assert_eq!(lines.count(), View::ALL.len() + 3, "{read}");
 
     let change = PendingChange {
         page: "nav.audio",
