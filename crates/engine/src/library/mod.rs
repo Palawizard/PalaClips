@@ -129,7 +129,14 @@ pub fn recent_clips(root: &Path, limit: usize) -> Result<Vec<ClipSummary>> {
             .map(|entry| entry.path()),
     );
     for dir in dirs {
-        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) => {
+                tracing::warn!(%error, dir = %dir.display(), "dossier de clips illisible");
+                continue;
+            }
+        };
+        for entry in entries.flatten() {
             let path = entry.path();
             if !path
                 .extension()
@@ -228,6 +235,16 @@ mod tests {
             "Fortnite"
         );
         assert_eq!(game_of(root, &root.join("clip.mp4")), "");
+    }
+
+    #[test]
+    fn a_clips_folder_not_created_yet_is_empty_but_an_unreadable_one_is_an_error() {
+        let root = std::env::temp_dir().join(format!("palaclips-recent-{}", std::process::id()));
+        std::fs::remove_file(&root).ok();
+        assert!(recent_clips(&root, 12).expect("missing").is_empty());
+        std::fs::write(&root, b"").expect("write");
+        assert!(recent_clips(&root, 12).is_err());
+        std::fs::remove_file(&root).ok();
     }
 
     #[test]
