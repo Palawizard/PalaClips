@@ -11,7 +11,7 @@ default-members = ["crates/engine", "crates/app-core", "crates/cli"]
 exclude = ["third_party"]
 
 [workspace.package]
-version = "1.5.2"
+version = "1.5.3"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT"
