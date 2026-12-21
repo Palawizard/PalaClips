@@ -1,10 +1,12 @@
+use std::collections::VecDeque;
+
 use crate::audio::{CHANNELS, JITTER_FRAMES, SAMPLE_RATE};
 
 const LONGEST_WAIT_FRAMES: i64 = 10 * SAMPLE_RATE as i64;
 
 #[derive(Debug, Default)]
 pub(super) struct Mixer {
-    mixed: Vec<f32>,
+    mixed: VecDeque<f32>,
     origin: i64,
     tracks: Vec<Track>,
 }
@@ -18,7 +20,7 @@ struct Track {
 impl Mixer {
     pub(super) fn new(tracks: usize) -> Self {
         Self {
-            mixed: Vec::new(),
+            mixed: VecDeque::new(),
             origin: 0,
             tracks: vec![Track::default(); tracks],
         }
@@ -52,7 +54,7 @@ impl Mixer {
         if self.mixed.len() < offset + samples.len() {
             self.mixed.resize(offset + samples.len(), 0.0);
         }
-        for (slot, sample) in self.mixed[offset..].iter_mut().zip(samples) {
+        for (slot, sample) in self.mixed.range_mut(offset..).zip(samples) {
             *slot += sample * gain;
         }
     }
