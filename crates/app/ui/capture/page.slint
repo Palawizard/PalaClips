@@ -31,7 +31,7 @@ component Card inherits Pressable {
     in property <CaptureCard> card;
     in property <int> columns;
     property <int> requests: Capture.focus-requests;
-    property <length> picture: self.width * 9 / 16;
+    property <length> picture: (self.width - 2px) * 9 / 16;
     property <image> glyph: root.card.icon.width > 0 ? root.card.icon
         : root.card.monitor ? @image-url("../icons/monitor.svg")
         : @image-url("../icons/app-window.svg");
@@ -41,7 +41,7 @@ component Card inherits Pressable {
         if Capture.wanted == root.card.index { root.take-focus(); }
     }
 
-    height: self.picture + 52px;
+    height: self.picture + 53px;
     label: root.card.label;
     fill: root.hovered && !root.card.selected ? Theme.surface-hover : Theme.surface;
     outline: root.card.selected ? Theme.ink : root.hovered ? Theme.ink-3 : Theme.line-strong;
@@ -57,12 +57,6 @@ component Card inherits Pressable {
     clicked => { Capture.choose(self.card.key); }
     key(event) => {
         return Capture.step(root.card.index, event, root.columns) ? accept : reject;
-    }
-
-    if root.card.selected: Rectangle {
-        border-radius: 6px;
-        border-width: 2px;
-        border-color: Theme.ink;
     }
 
     Rectangle {
@@ -107,7 +101,7 @@ component Card inherits Pressable {
     }
 
     HorizontalLayout {
-        y: root.picture;
+        y: root.picture + 1px;
         height: 52px;
         padding-left: 12px;
         padding-right: 12px;
@@ -140,6 +134,12 @@ component Card inherits Pressable {
         }
     }
 
+    if root.card.selected: Rectangle {
+        border-radius: 6px;
+        border-width: 2px;
+        border-color: Theme.ink;
+    }
+
     if root.card.offers-preview: Button {
         x: root.width - self.width - 8px;
         y: 8px;
@@ -159,7 +159,7 @@ component Cards inherits VerticalLayout {
     in property <int> columns;
     property <length> gap: 12px;
     property <length> card-width: (self.width - 40px - (root.columns - 1) * root.gap) / root.columns;
-    property <length> card-height: root.card-width * 9 / 16 + 52px;
+    property <length> card-height: (root.card-width - 2px) * 9 / 16 + 53px;
     property <int> rows: Math.ceil(root.cards.length / root.columns);
 
     padding: 20px;
