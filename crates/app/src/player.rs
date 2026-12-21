@@ -4,10 +4,9 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use palaclips_app_core::status::unix_millis;
+use palaclips_app_core::view::alerts::NOTICE;
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::menu::player_shortcuts;
-use palaclips_app_core::view::time::Zone;
 use palaclips_app_core::{AppCore, settings};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{Clip, TrackFile};
@@ -34,7 +33,6 @@ pub use state::ClipToPlay;
 use state::{Opened, Wave};
 use surface::{Area, Surface};
 
-const NOTICE: Duration = Duration::from_secs(6);
 const LAST_WAIT: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
@@ -235,11 +233,7 @@ impl PlayerPage {
     }
 
     fn calendar(&self) -> Calendar {
-        Calendar {
-            language: self.core.language(),
-            zone: Zone::system(),
-            now_ms: unix_millis(),
-        }
+        Calendar::now(self.core.language())
     }
 
     fn change(&self, change: impl FnOnce(&mut Opened)) {

@@ -1,10 +1,10 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use palaclips_app_core::AppEvent;
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::{Scratch, TestApp, wait_until};
 use palaclips_app_core::view::tracks::APP_COLORS;
+use palaclips_app_core::{AppEvent, i18n};
 use palaclips_engine::events::{
     EngineState, SaveOrigin, Severity, SourceMode, TrackDescriptor, TrackKind, TrackState,
 };

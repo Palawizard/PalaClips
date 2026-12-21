@@ -1,6 +1,6 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-const UNDO: Duration = Duration::from_secs(6);
+use crate::view::alerts::NOTICE as UNDO;
 
 #[derive(Debug)]
 struct Waiting {
@@ -47,6 +47,8 @@ impl TrashQueue {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     fn paths(names: &[&str]) -> Vec<String> {

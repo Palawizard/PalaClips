@@ -1,7 +1,7 @@
-use palaclips_app_core::i18n::{Language, phrase, render, text};
+use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::status::{ActiveAlert, AppStatus};
 use palaclips_app_core::system::StorageStatus;
-use palaclips_app_core::view::alerts::{fixed_in, sentence};
+use palaclips_app_core::view::alerts::{fixed_in, message};
 use palaclips_app_core::view::format::{UNKNOWN, bytes, clock, relative_time};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::performance::{
@@ -112,7 +112,7 @@ impl Scene<'_> {
                     Severity::Warning => Gravity::Warning,
                     Severity::Error => Gravity::Error,
                 },
-                text: sentence(&render(self.language, &alert.text)).into(),
+                text: message(self.language, &alert.text).into(),
                 fix: fixed_in(alert.text.code)
                     .map(|destination| {
                         let page = text(self.language, destination.name_key());

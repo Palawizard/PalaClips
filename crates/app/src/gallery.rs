@@ -4,14 +4,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use palaclips_app_core::AppCore;
-use palaclips_app_core::i18n::{self, Language};
+use palaclips_app_core::i18n::Language;
 use palaclips_app_core::library::LibraryChange;
-use palaclips_app_core::status::unix_millis;
-use palaclips_app_core::view::alerts::sentence;
+use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::filters::{Filters, KINDS, PERIODS, SORTS};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::grid::Viewport;
-use palaclips_app_core::view::time::Zone;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{Clip, ClipQuery};
 use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
@@ -129,23 +127,15 @@ impl GalleryPage {
     }
 
     fn calendar(&self) -> Calendar {
-        Calendar {
-            language: self.core.language(),
-            zone: Zone::system(),
-            now_ms: unix_millis(),
-        }
+        Calendar::now(self.core.language())
     }
 
     pub fn library_changed(self: &Rc<Self>, change: LibraryChange) {
         if !self.shown.get() {
             return;
         }
-        let now = Instant::now();
-        let mut state = self.state.borrow_mut();
-        state.library.push(change, now);
-        let due_at = state.library.due_at().unwrap_or(now);
-        drop(state);
-        self.after(&self.timers.library, due_at - now, |page| {
+        let wait = self.state.borrow_mut().library.push(change, Instant::now());
+        self.after(&self.timers.library, wait, |page| {
             let changed = page.state.borrow_mut().library.take(Instant::now());
             if changed.is_some() {
                 page.load();
@@ -409,7 +399,7 @@ fn place<T: PartialEq>(choices: &[T], chosen: &T) -> i32 {
 }
 
 fn show_messages(shown: &Gallery<'_>, state: &State, language: Language) {
-    let message = |error: &Localized| sentence(&i18n::render(language, error)).into();
+    let message = |error: &Localized| message(language, error).into();
     let renaming = state.renaming.as_ref();
     let refused = renaming.and_then(|renaming| renaming.error.as_ref());
     let renamed = renaming.map(|renaming| renaming.path.as_str().into());

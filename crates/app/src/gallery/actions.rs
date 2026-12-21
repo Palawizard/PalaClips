@@ -1,7 +1,8 @@
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use palaclips_app_core::AppCore;
+use palaclips_app_core::view::alerts::NOTICE;
 use palaclips_app_core::view::menu::{CardAction, all_favorites};
 use palaclips_app_core::view::selection::Pick;
 use palaclips_engine::events::Localized;
@@ -12,8 +13,6 @@ use super::GalleryPage;
 use super::state::{Notice, Renaming};
 use crate::ui::Gallery;
 use crate::worker::noted;
-
-const NOTICE: Duration = Duration::from_secs(6);
 
 type Done = (Vec<String>, Option<Localized>);
 

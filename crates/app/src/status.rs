@@ -5,15 +5,13 @@ use std::time::{Duration, Instant};
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::actions::{Action, recording_toggle, replay_toggle};
-use palaclips_app_core::i18n::{self, Language};
+use palaclips_app_core::i18n::Language;
 use palaclips_app_core::library::LibraryChange;
-use palaclips_app_core::status::unix_millis;
 use palaclips_app_core::system::StorageStatus;
-use palaclips_app_core::view::alerts::{focus_after_removal, sentence};
+use palaclips_app_core::view::alerts::{NOTICE, focus_after_removal, message};
 use palaclips_app_core::view::format::decibel_label;
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::status::{QualitySummary, recording_config};
-use palaclips_app_core::view::time::Zone;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::{ReplayEstimate, estimate_replay};
 use palaclips_engine::events::{EngineEvent, Localized};
@@ -35,7 +33,6 @@ use state::{ReadClips, State, Thumbnail};
 const RECENT_CLIPS: usize = 12;
 const METER_FRAME: Duration = Duration::from_millis(33);
 const COUNTDOWN_TICK: Duration = Duration::from_millis(250);
-const NOTICE: Duration = Duration::from_secs(6);
 const SPOKEN_PEAKS: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
@@ -123,17 +120,10 @@ impl StatusPage {
     }
 
     pub fn library_changed(self: &Rc<Self>, change: LibraryChange) {
-        let now = Instant::now();
-        let mut state = self.state.borrow_mut();
-        state.library.push(change, now);
-        let due_at = state.library.due_at().unwrap_or(now);
-        drop(state);
+        let wait = self.state.borrow_mut().library.push(change, Instant::now());
         let page = Rc::downgrade(self);
-        self.timers.library.start(
-            TimerMode::SingleShot,
-            due_at.saturating_duration_since(now),
-            move || with(&page, Self::load_changed_library),
-        );
+        let load = move || with(&page, Self::load_changed_library);
+        self.timers.library.start(TimerMode::SingleShot, wait, load);
     }
 
     fn load_library(&self) {
@@ -216,7 +206,7 @@ impl StatusPage {
             Ok(status) => status,
             Err(error) => {
                 tracing::warn!(code = error.code, "état du moteur illisible");
-                let message = sentence(&i18n::render(language, &error));
+                let message = message(language, &error);
                 Status::get(&self.ui).set_action_error(message.into());
                 return;
             }
@@ -233,11 +223,7 @@ impl StatusPage {
             status: &status,
             config: &config,
         };
-        let calendar = Calendar {
-            language,
-            zone: Zone::system(),
-            now_ms: unix_millis(),
-        };
+        let calendar = Calendar::now(language);
         let quality = |estimate: &Option<ReplayEstimate>, video| {
             estimate
                 .as_ref()

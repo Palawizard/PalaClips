@@ -1,5 +1,9 @@
 use std::collections::HashMap;
+use std::time::Duration;
 
+use palaclips_engine::events::Localized;
+
+use crate::i18n::{Language, render};
 use crate::status::ActiveAlert;
 use crate::view::destination::{Destination, Section, View};
 
@@ -50,6 +54,12 @@ impl Dismissed {
             .filter(|alert| !self.0.contains_key(alert.text.code))
             .collect()
     }
+}
+
+pub const NOTICE: Duration = Duration::from_secs(6);
+
+pub fn message(language: Language, message: &Localized) -> String {
+    sentence(&render(language, message))
 }
 
 // Some messages are written to follow a colon in another one.

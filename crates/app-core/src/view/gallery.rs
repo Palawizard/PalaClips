@@ -3,6 +3,7 @@ use std::ops::Range;
 use palaclips_engine::library::{Clip, ClipSort};
 
 use crate::i18n::{Language, phrase, text};
+use crate::status::unix_millis;
 use crate::view::format::{clock, day_and_month, time_of_day};
 use crate::view::time::Zone;
 
@@ -23,6 +24,14 @@ pub struct Calendar {
 }
 
 impl Calendar {
+    pub fn now(language: Language) -> Self {
+        Self {
+            language,
+            zone: Zone::system(),
+            now_ms: unix_millis(),
+        }
+    }
+
     pub fn since_ms(&self, period: Period) -> Option<u64> {
         let days = match period {
             Period::All => return None,

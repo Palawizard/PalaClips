@@ -2,11 +2,12 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 
 use palaclips_app_core::export::{ExportFinished, ExportProgress};
+use palaclips_app_core::view::alerts::NOTICE;
 use palaclips_engine::events::Localized;
 use slint::Global;
 
+use super::PlayerPage;
 use super::state::Export;
-use super::{NOTICE, PlayerPage};
 use crate::ui::Player as Shown;
 use crate::{app, window};
 

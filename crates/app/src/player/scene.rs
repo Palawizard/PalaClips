@@ -1,6 +1,6 @@
-use palaclips_app_core::i18n::{self, Language, phrase, text};
+use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::settings;
-use palaclips_app_core::view::alerts::sentence;
+use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::cut::AtCutEnd;
 use palaclips_app_core::view::format::{bytes, clock, number, precise_time};
 use palaclips_app_core::view::gallery::{Calendar, auto_named, clip_title, game_name};
@@ -54,7 +54,7 @@ impl Scene<'_> {
     }
 
     fn message(&self, error: Option<&Localized>) -> SharedString {
-        let message = error.map(|error| sentence(&i18n::render(self.language(), error)));
+        let message = error.map(|error| message(self.language(), error));
         message.unwrap_or_default().into()
     }
 
