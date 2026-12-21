@@ -514,7 +514,8 @@ la réponse est `clips_folder_unreachable { dir }` et le clip reste dans la bibl
 refuse l'accès au fichier, c'est `clip_inaccessible { detail }`, et il reste aussi. Le dossier des
 clips est vérifié toutes les 5 s : sa disparition publie `clips_folder_unreachable`, et une
 bibliothèque en échec est rechargée tant que le dossier est là. Tant que l'index n'a pas pu s'ouvrir, les commandes de la bibliothèque
-répondent la cause de l'échec, et `library_loading` seulement pendant le chargement.
+répondent la cause de l'échec, et `library_loading` seulement pendant le chargement. Le quota ne
+compte que les clips dont le fichier est présent.
 
 `performance_stats { cpu_percent, cpu_max_percent, engine_bytes, buffer_bytes, buffered_secs,
 capture: { encoder, width, height, fps, repeated_percent, late_total, late_last_minute,

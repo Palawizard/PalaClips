@@ -51,9 +51,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   75:00), et toujours avec deux chiffres pour les minutes (01:15 au lieu de 1:15).
 - Compression de plusieurs fichiers : si l'un d'eux est illisible, aucun n'entre dans la file. Avant,
   ceux placés avant lui y restaient sans démarrer, et un nouvel essai les ajoutait une deuxième fois.
-- Dossier des clips inaccessible (disque débranché, dossier déplacé) : la galerie garde ses clips,
-  leurs favoris et leurs mixages, et un message dit quoi faire. Avant, la bibliothèque se vidait.
-- Clip introuvable puis revenu à la même place : il retrouve son favori et son mixage.
+- Dossier des clips inaccessible au lancement : un message dit quoi faire.
 - Bibliothèque des clips qui ne se charge pas : une alerte donne la cause, et PalaClips réessaie
   toutes les 5 secondes. Avant, rien ne s'affichait.
 - Réglages illisibles au lancement parce qu'un autre programme tient le fichier : PalaClips n'écrit
@@ -75,6 +73,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Export et compression avec plusieurs pistes mélangées : une piste plus courte que les autres
   n'oblige plus à garder tout le son en mémoire, et l'arrondi des dates ne laisse plus de petits trous
   dans le son.
+
+## [1.5.3] - 2026-12-22
+
+### Corrigé
+- Dossier des clips inaccessible au lancement (disque débranché, dossier déplacé) : les favoris et
+  les mixages ne sont plus perdus. Les clips les retrouvent quand le dossier revient au même endroit,
+  au plus tard au lancement suivant.
+- Clip introuvable puis revenu à la même place : il retrouve son favori et son mixage.
 
 ## [1.5.2] - 2026-12-18
 

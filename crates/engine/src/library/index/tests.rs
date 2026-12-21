@@ -558,6 +558,31 @@ fn a_change_outside_the_clips_folder_is_ignored_and_a_folder_change_rescans() {
 }
 
 #[test]
+fn the_quota_spares_new_clips_while_the_old_ones_are_away() {
+    let dir = scratch("quota-away");
+    let clips = dir.join("clips");
+    for name in ["a", "b", "c"] {
+        write_clip(&clips.join("Jeu").join(format!("Jeu_{name}.mp4")), 1, 5);
+    }
+    let mut library = library(&dir);
+    library.sync().expect("sync");
+    let size = library.query(&ClipQuery::default()).expect("query")[0].size_bytes;
+
+    std::fs::rename(&clips, dir.join("away")).expect("move away");
+    assert!(library.sync().is_err());
+    assert_eq!(library.total_bytes().expect("total"), 0);
+    let saved = clips.join("Jeu").join("Jeu_new.mp4");
+    write_clip(&saved, 1, 9);
+    library
+        .apply_changes(std::slice::from_ref(&saved))
+        .expect("changes");
+    let outcome = library.apply_quota(size * 3).expect("apply");
+    assert!(outcome.deleted.is_empty());
+    assert!(saved.exists());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn the_quota_tells_the_clips_windows_refuses_to_delete() {
     let dir = scratch("quota-locked");
     let clips = dir.join("clips").join("Jeu");
