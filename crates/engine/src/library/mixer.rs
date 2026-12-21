@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::path::Path;
 
 use crate::audio::{CHANNELS, JITTER_FRAMES, SAMPLE_RATE};
 
@@ -14,7 +15,7 @@ pub(super) struct Mixer {
 #[derive(Debug, Clone, Default)]
 struct Track {
     reached: Option<i64>,
-    late: bool,
+    lost_at: Option<i64>,
 }
 
 impl Mixer {
@@ -36,14 +37,9 @@ impl Mixer {
             .unwrap_or(first);
         let end = first + (samples.len() / CHANNELS) as i64;
         let from = known.reached.unwrap_or(self.origin).max(self.origin);
-        let late = self.origin > 0 && first < self.origin;
-        if late && !known.late {
-            tracing::warn!(
-                track = track + 1,
-                "son trop en retard sur les autres pistes, passé"
-            );
+        if self.origin > first.max(known.reached.unwrap_or(first)) && self.origin > 0 {
+            known.lost_at.get_or_insert(first);
         }
-        known.late = late;
         known.reached = Some(known.reached.map_or(end, |reached| reached.max(end)));
         let skip = ((from - first).max(0) as usize * CHANNELS).min(samples.len());
         let samples = &samples[skip..];
@@ -73,6 +69,27 @@ impl Mixer {
             .drain(..ready as usize * CHANNELS)
             .map(|sample| sample.clamp(-1.0, 1.0))
             .collect()
+    }
+
+    pub(super) fn late_tracks(
+        &self,
+        source: &Path,
+        begin: f64,
+        track_of: impl Fn(usize) -> usize,
+    ) -> Vec<usize> {
+        let lost = self.tracks.iter().enumerate();
+        lost.filter_map(|(slot, track)| {
+            let at_secs = begin + track.lost_at? as f64 / f64::from(SAMPLE_RATE);
+            let track = track_of(slot);
+            tracing::warn!(
+                source = %source.display(),
+                track = track + 1,
+                at_secs,
+                "son arrivé plus de 10 s après les autres pistes, absent du mixage"
+            );
+            Some(track)
+        })
+        .collect()
     }
 }
 
@@ -146,5 +163,23 @@ mod tests {
         mixer.add(1, second as i64, &vec![0.25; 2 * second * CHANNELS], 1.0);
         let heard = mixer.take(false);
         assert_eq!(heard, vec![0.75; second * CHANNELS]);
+    }
+
+    #[test]
+    fn only_a_track_that_lost_sound_is_named_late() {
+        let second = SAMPLE_RATE as usize;
+        let source = Path::new("clip.mp4");
+        let mut mixer = Mixer::new(3);
+        mixer.add(0, -4, &[0.5; 16], 1.0);
+        mixer.add(1, 0, &[0.5; 8], 1.0);
+        mixer.add(2, 0, &[0.5; 8], 1.0);
+        mixer.take(false);
+        mixer.add(1, 0, &[0.5; 8], 1.0);
+        assert!(mixer.late_tracks(source, 0.0, |slot| slot).is_empty());
+        mixer.add(0, 4, &vec![0.5; 12 * second * CHANNELS], 1.0);
+        mixer.add(1, 4, &vec![0.5; 12 * second * CHANNELS], 1.0);
+        mixer.take(false);
+        mixer.add(2, 4, &vec![0.25; second * CHANNELS], 1.0);
+        assert_eq!(mixer.late_tracks(source, 0.0, |slot| slot + 5), [7]);
     }
 }

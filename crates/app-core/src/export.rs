@@ -98,7 +98,7 @@ impl AppCore {
                     path: result
                         .as_ref()
                         .ok()
-                        .map(|()| request.output.to_string_lossy().into_owned()),
+                        .map(|_| request.output.to_string_lossy().into_owned()),
                     error: result.err().map(|error| error.localized()),
                 }));
             })

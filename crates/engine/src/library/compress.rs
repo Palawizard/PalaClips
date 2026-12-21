@@ -152,6 +152,7 @@ pub struct CompressResult {
     pub bytes: u64,
     pub attempts: u32,
     pub plan: CompressPlan,
+    pub late_tracks: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -405,13 +406,14 @@ pub fn compress(
             }
             Ok(()) if std::fs::metadata(&partial)?.len() <= request.target_bytes => {
                 let written = std::fs::metadata(&partial)?.len();
-                std::fs::rename(&partial, &request.output)?;
+                super::export::publish(&partial, &request.output)?;
                 tracing::info!(written, "compression : copie sans réencodage");
                 return Ok(CompressResult {
                     path: request.output.to_string_lossy().into_owned(),
                     bytes: written,
                     attempts: 0,
                     plan,
+                    late_tracks: Vec::new(),
                 });
             }
             result => {
@@ -431,10 +433,13 @@ pub fn compress(
                     cancel,
                 )
             });
-        if let Err(error) = encoded {
-            std::fs::remove_file(&partial).ok();
-            return Err(error);
-        }
+        let late_tracks = match encoded {
+            Ok(late_tracks) => late_tracks,
+            Err(error) => {
+                std::fs::remove_file(&partial).ok();
+                return Err(error);
+            }
+        };
         let written = std::fs::metadata(&partial)?.len();
         tracing::info!(
             attempt,
@@ -447,12 +452,13 @@ pub fn compress(
             "compression : essai terminé"
         );
         if written <= request.target_bytes {
-            std::fs::rename(&partial, &request.output)?;
+            super::export::publish(&partial, &request.output)?;
             return Ok(CompressResult {
                 path: request.output.to_string_lossy().into_owned(),
                 bytes: written,
                 attempts: attempt,
                 plan,
+                late_tracks,
             });
         }
         std::fs::remove_file(&partial).ok();
@@ -646,6 +652,7 @@ struct AudioIn {
     time_base: AVRational,
     decoder: AVCodecContext,
     resampler: Option<Resampler>,
+    track: usize,
     output: usize,
     slot: usize,
     gain: f32,
@@ -670,6 +677,7 @@ struct Encode {
     start: f64,
     end: f64,
     threads_lowered: bool,
+    source: PathBuf,
 }
 
 impl Encode {
@@ -779,6 +787,7 @@ impl Encode {
                     time_base: *base,
                     decoder: crate::decode::decoder(parameters, *base)?,
                     resampler: None,
+                    track: *track,
                     output,
                     slot,
                     gain: *gain,
@@ -801,10 +810,11 @@ impl Encode {
             start,
             end,
             threads_lowered: false,
+            source: request.source.clone(),
         })
     }
 
-    fn run(mut self, progress: &mut dyn FnMut(f64), cancel: &AtomicBool) -> Result<()> {
+    fn run(mut self, progress: &mut dyn FnMut(f64), cancel: &AtomicBool) -> Result<Vec<usize>> {
         let mut video_done = false;
         while let Some(packet) = self.packets.read()? {
             if cancel.load(Ordering::Relaxed) {
@@ -848,7 +858,25 @@ impl Encode {
                 .finish(&mut |packet| writer.write(index, packet))?;
         }
         progress(1.0);
-        self.writer.finish()
+        let late_tracks = self.late_tracks();
+        self.writer.finish()?;
+        Ok(late_tracks)
+    }
+
+    fn late_tracks(&self) -> Vec<usize> {
+        let mut late = Vec::new();
+        for (output, audio) in self.outputs.iter().enumerate() {
+            let mixed = self.inputs.iter().filter(|input| input.output == output);
+            let tracks: Vec<(usize, usize)> =
+                mixed.map(|input| (input.slot, input.track)).collect();
+            late.extend(audio.mixer.late_tracks(&self.source, self.start, |slot| {
+                let found = tracks.iter().find(|(known, _)| *known == slot);
+                found.map_or(slot, |(_, track)| *track)
+            }));
+        }
+        late.sort_unstable();
+        late.dedup();
+        late
     }
 
     fn video_packet(

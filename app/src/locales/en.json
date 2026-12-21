@@ -641,6 +641,7 @@
     "clip_unknown": "This clip is no longer in the library.",
     "quota_deleted": "Quota reached: the oldest clips were permanently deleted ({count}, {size_mb} MB freed).",
     "export_too_short": "the trimmed clip must be at least half a second long",
+    "export_empty": "no image to export in this part of the clip",
     "export_cancelled": "export cancelled",
     "update_available": "PalaClips {version} is available: install it in Settings → General → Updates.",
     "update_failed": "couldn't update: {detail}",

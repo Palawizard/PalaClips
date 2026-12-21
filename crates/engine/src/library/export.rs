@@ -21,6 +21,7 @@ use crate::packets::Packets;
 
 const AUDIO_LEAD_SECS: f64 = 0.03;
 const MIN_EXPORT_SECS: f64 = 0.5;
+const SHORTER_BY_SECS: f64 = 0.5;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ExportRequest {
@@ -36,8 +37,24 @@ pub struct ExportRequest {
     pub mix_title: String,
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Exported {
+    pub missing_secs: Option<f64>,
+    pub late_tracks: Vec<usize>,
+}
+
 pub fn partial_path(output: &Path) -> PathBuf {
     output.with_extension("part.mp4")
+}
+
+pub(super) fn publish(partial: &Path, output: &Path) -> Result<()> {
+    let renamed = std::fs::rename(partial, output);
+    if renamed.is_err()
+        && let Err(error) = std::fs::remove_file(partial)
+    {
+        tracing::warn!(%error, partial = %partial.display(), "fichier partiel non retiré");
+    }
+    Ok(renamed?)
 }
 
 pub fn export_clip(
@@ -45,16 +62,16 @@ pub fn export_clip(
     encoders: &[EncoderInfo],
     progress: &mut dyn FnMut(f64),
     cancel: &AtomicBool,
-) -> Result<()> {
+) -> Result<Exported> {
     let partial = partial_path(&request.output);
     if let Some(dir) = partial.parent() {
         std::fs::create_dir_all(dir)?;
     }
     match Export::open(request, encoders, &partial).and_then(|export| export.run(progress, cancel))
     {
-        Ok(()) => {
-            std::fs::rename(&partial, &request.output)?;
-            Ok(())
+        Ok(exported) => {
+            publish(&partial, &request.output)?;
+            Ok(exported)
         }
         Err(error) => {
             std::fs::remove_file(&partial).ok();
@@ -87,6 +104,7 @@ struct Export<'a> {
     audio: Vec<AudioIn>,
     mix: Option<(Mixer, AacEncoder)>,
     begin: Option<f64>,
+    last_image: Option<f64>,
 }
 
 impl<'a> Export<'a> {
@@ -229,10 +247,11 @@ impl<'a> Export<'a> {
             audio,
             mix,
             begin,
+            last_image: None,
         })
     }
 
-    fn run(mut self, progress: &mut dyn FnMut(f64), cancel: &AtomicBool) -> Result<()> {
+    fn run(mut self, progress: &mut dyn FnMut(f64), cancel: &AtomicBool) -> Result<Exported> {
         let start = self.request.start_secs.max(0.0);
         let end = self.request.end_secs;
         let mut cut = self.begin;
@@ -283,7 +302,15 @@ impl<'a> Export<'a> {
                 break;
             }
         }
-        let begin = cut.unwrap_or(start);
+        if self.precise.is_some() && !video_done {
+            self.encode_images(None, start, end)?;
+        }
+        let exported = self.finish(cut.unwrap_or(start))?;
+        progress(1.0);
+        Ok(exported)
+    }
+
+    fn finish(mut self, begin: f64) -> Result<Exported> {
         if let Some(video) = self.precise.as_mut() {
             let writer = &mut self.writer;
             video
@@ -296,8 +323,27 @@ impl<'a> Export<'a> {
             }
             self.flush_mix(true)?;
         }
-        progress(1.0);
-        self.writer.finish()
+        let Some(last_image) = self.last_image else {
+            return Err(EngineError::ExportEmpty);
+        };
+        let missing = self.request.end_secs - last_image;
+        let exported = Exported {
+            missing_secs: (missing > SHORTER_BY_SECS).then_some(missing),
+            late_tracks: self.mix.as_ref().map_or_else(Vec::new, |(mixer, _)| {
+                mixer.late_tracks(&self.request.source, begin, |slot| {
+                    self.request.tracks[slot]
+                })
+            }),
+        };
+        if let Some(missing_secs) = exported.missing_secs {
+            tracing::warn!(
+                source = %self.request.source.display(),
+                missing_secs,
+                "export plus court que demandé : le clip s'arrête avant la fin de la découpe"
+            );
+        }
+        self.writer.finish()?;
+        Ok(exported)
     }
 
     fn video_packet(
@@ -307,19 +353,31 @@ impl<'a> Export<'a> {
         start: f64,
         end: f64,
     ) -> Result<bool> {
+        if self.precise.is_some() {
+            return self.encode_images(Some(&packet), start, end);
+        }
+        let base = self.video_base;
+        if seconds(packet.dts, base) >= end {
+            return Ok(true);
+        }
+        let shown = seconds(packet.pts, base);
+        if shown >= start {
+            self.last_image = Some(self.last_image.map_or(shown, |last| last.max(shown)));
+        }
+        let shift = timestamp(begin, base);
+        packet.set_pts(packet.pts - shift);
+        packet.set_dts(packet.dts - shift);
+        self.writer.write(0, packet)?;
+        Ok(false)
+    }
+
+    fn encode_images(&mut self, packet: Option<&AVPacket>, start: f64, end: f64) -> Result<bool> {
         let base = self.video_base;
         let Some(video) = self.precise.as_mut() else {
-            if seconds(packet.dts, base) >= end {
-                return Ok(true);
-            }
-            let shift = timestamp(begin, base);
-            packet.set_pts(packet.pts - shift);
-            packet.set_dts(packet.dts - shift);
-            self.writer.write(0, packet)?;
             return Ok(false);
         };
         let mut finished = false;
-        for frame in frames(&mut video.decoder, Some(&packet))? {
+        for frame in frames(&mut video.decoder, packet)? {
             let at = seconds(frame.best_effort_timestamp, base);
             if at < start {
                 continue;
@@ -334,6 +392,7 @@ impl<'a> Export<'a> {
             video
                 .encoder
                 .encode(Some(&converted), &mut |packet| writer.write(0, packet))?;
+            self.last_image = Some(at);
         }
         Ok(finished)
     }
@@ -434,12 +493,13 @@ mod file_tests {
 
     fn run(request: &ExportRequest) -> Result<Vec<f64>> {
         let mut seen = Vec::new();
-        export_clip(
+        let exported = export_clip(
             request,
             &[],
             &mut |value| seen.push(value),
             &AtomicBool::new(false),
         )?;
+        assert_eq!(exported, Exported::default());
         Ok(seen)
     }
 
@@ -490,10 +550,52 @@ mod file_tests {
             let stream = packet.stream_index as usize;
             first[stream].get_or_insert(seconds(packet.pts, bases[stream]));
         }
-        let [image, sounds @ ..] = first;
-        assert!(sounds.iter().all(|sound| *sound <= image), "{first:?}");
+        drop(input);
+        std::fs::remove_dir_all(&dir).ok();
+        let [Some(image), Some(mix), Some(voice)] = first else {
+            panic!("a stream has no packet: {first:?}");
+        };
+        assert!(mix <= image && voice <= image, "{first:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_cut_past_the_last_image_is_refused_and_leaves_no_file() {
+        let dir = scratch("empty");
+        write_source(&dir.join("source.mp4"), 3);
+        let mut asked = request(&dir, vec![0], false);
+        (asked.start_secs, asked.end_secs) = (8.0, 9.0);
+        let refused = export_clip(&asked, &[], &mut |_| {}, &AtomicBool::new(false));
+        assert!(
+            matches!(refused, Err(EngineError::ExportEmpty)),
+            "{refused:?}"
+        );
+        assert!(!asked.output.exists() && !partial_path(&asked.output).exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clip_that_stops_before_the_asked_end_is_told_shorter() -> Result<()> {
+        let dir = scratch("shorter");
+        write_source(&dir.join("source.mp4"), 3);
+        let mut asked = request(&dir, vec![0], false);
+        asked.end_secs = 5.0;
+        let exported = export_clip(&asked, &[], &mut |_| {}, &AtomicBool::new(false))?;
+        let missing = exported.missing_secs.expect("told shorter");
+        assert!((missing - 2.0).abs() < 0.1, "{missing}");
         std::fs::remove_dir_all(&dir).ok();
         Ok(())
+    }
+
+    #[test]
+    fn a_file_that_can_not_take_its_name_leaves_no_partial_file() {
+        let dir = scratch("publish");
+        let (partial, taken) = (dir.join("cut.part.mp4"), dir.join("cut.mp4"));
+        std::fs::write(&partial, b"cut").expect("partial");
+        std::fs::create_dir(&taken).expect("taken");
+        assert!(publish(&partial, &taken).is_err());
+        assert!(!partial.exists());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     fn loudest(path: &Path) -> Result<f32> {
@@ -580,11 +682,28 @@ mod encoder_tests {
 
     const FIRST_KEPT: i64 = 45;
 
-    fn precise_cut_duration(
+    struct Cut {
+        duration: f64,
+        first_luma: u8,
+        exported: Exported,
+    }
+
+    fn svt() -> [EncoderInfo; 1] {
+        [EncoderInfo {
+            name: "libsvtav1".into(),
+            description: String::new(),
+            codec: VideoCodec::Av1,
+            hardware: false,
+            failure: None,
+        }]
+    }
+
+    fn precise_cut(
         encoders: &[EncoderInfo],
         codec: VideoCodec,
         name: &str,
-    ) -> Result<f64> {
+        (start_secs, end_secs): (f64, f64),
+    ) -> Result<Cut> {
         let dir = std::env::temp_dir()
             .join("palaclips-export-tests")
             .join(format!("precise-{name}-{}", std::process::id()));
@@ -620,41 +739,61 @@ mod encoder_tests {
         let request = ExportRequest {
             source,
             output: dir.join("cut.mp4"),
-            start_secs: 1.5,
-            end_secs: 3.0,
+            start_secs,
+            end_secs,
             precise: true,
             tracks: Vec::new(),
             gains: Vec::new(),
             mix: false,
             mix_title: String::new(),
         };
-        export_clip(&request, encoders, &mut |_| {}, &AtomicBool::new(false))?;
-        let duration = probe_clip(&request.output)?.duration_secs;
-        let luma = first_luma(&request.output)?;
-        assert!(luma > 150, "the asked image is not the first: {luma}");
+        let exported = export_clip(&request, encoders, &mut |_| {}, &AtomicBool::new(false));
+        let cut = exported.and_then(|exported| {
+            Ok(Cut {
+                duration: probe_clip(&request.output)?.duration_secs,
+                first_luma: first_luma(&request.output)?,
+                exported,
+            })
+        });
+        let left = request.output.exists() || partial_path(&request.output).exists();
         std::fs::remove_dir_all(&dir).ok();
-        Ok(duration)
+        assert!(cut.is_ok() || !left, "a refused cut left a file");
+        cut
+    }
+
+    fn starts_on_the_exact_frame(cut: &Cut) {
+        assert!((cut.duration - 1.5).abs() < 0.07, "{}", cut.duration);
+        assert!(cut.first_luma > 150, "{}", cut.first_luma);
+        assert_eq!(cut.exported, Exported::default());
     }
 
     #[test]
     #[ignore = "needs a hardware video encoder"]
     fn a_precise_cut_starts_on_the_exact_frame() -> Result<()> {
-        let duration = precise_cut_duration(&video_encoders()?, VideoCodec::H264, "h264")?;
-        assert!((duration - 1.5).abs() < 0.07, "{duration}");
+        let cut = precise_cut(&video_encoders()?, VideoCodec::H264, "h264", (1.5, 3.0))?;
+        starts_on_the_exact_frame(&cut);
         Ok(())
     }
 
     #[test]
     fn a_precise_cut_on_the_processor_starts_on_the_exact_frame() -> Result<()> {
-        let svt = [EncoderInfo {
-            name: "libsvtav1".into(),
-            description: String::new(),
-            codec: VideoCodec::Av1,
-            hardware: false,
-            failure: None,
-        }];
-        let duration = precise_cut_duration(&svt, VideoCodec::Av1, "av1")?;
-        assert!((duration - 1.5).abs() < 0.07, "{duration}");
+        let cut = precise_cut(&svt(), VideoCodec::Av1, "av1", (1.5, 3.0))?;
+        starts_on_the_exact_frame(&cut);
         Ok(())
+    }
+
+    #[test]
+    fn a_precise_cut_keeps_the_last_images_of_the_clip_and_tells_it_is_shorter() -> Result<()> {
+        let cut = precise_cut(&svt(), VideoCodec::Av1, "last", (1.5, 6.0))?;
+        assert!((cut.duration - 3.5).abs() < 0.05, "{}", cut.duration);
+        let missing = cut.exported.missing_secs.expect("told shorter");
+        assert!((missing - 1.0).abs() < 0.1, "{missing}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_precise_cut_past_the_last_image_is_refused() {
+        let refused = precise_cut(&svt(), VideoCodec::Av1, "past", (8.0, 9.0));
+        assert!(matches!(refused, Err(EngineError::ExportEmpty)));
     }
 }

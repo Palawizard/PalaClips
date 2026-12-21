@@ -641,6 +641,7 @@
     "clip_unknown": "Ce clip n'est plus dans la bibliothèque.",
     "quota_deleted": "Quota atteint : clips les plus anciens supprimés définitivement : {count} ({size_mb} Mo libérés).",
     "export_too_short": "la découpe doit durer au moins une demi-seconde",
+    "export_empty": "aucune image à exporter dans cette partie du clip",
     "export_cancelled": "export annulé",
     "update_available": "PalaClips {version} est disponible : installe-la dans Réglages → Général → Mises à jour.",
     "update_failed": "mise à jour impossible : {detail}",

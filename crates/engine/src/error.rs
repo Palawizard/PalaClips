@@ -123,6 +123,9 @@ pub enum EngineError {
     #[error("la découpe doit durer au moins une demi-seconde")]
     ExportTooShort,
 
+    #[error("aucune image à exporter dans cette partie du clip")]
+    ExportEmpty,
+
     #[error("export annulé")]
     ExportCancelled,
 
@@ -238,6 +241,7 @@ impl EngineError {
             Self::RecordingRunning => Localized::new("recording_running"),
             Self::DiskFull => Localized::new("disk_full"),
             Self::ExportTooShort => Localized::new("export_too_short"),
+            Self::ExportEmpty => Localized::new("export_empty"),
             Self::ExportCancelled => Localized::new("export_cancelled"),
             Self::CompressCancelled => Localized::new("compress_cancelled"),
             Self::NotAVideo => Localized::new("not_a_video"),
