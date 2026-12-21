@@ -45,13 +45,17 @@ pub(crate) fn folder_unreachable(root: &Path) -> Localized {
 
 impl AppCore {
     pub fn start_library(self: &Arc<Self>) {
+        self.watch_library(FOLDER_CHECK_EVERY);
+    }
+
+    fn watch_library(self: &Arc<Self>, every: Duration) {
         let core = self.clone();
         self.in_library_thread(move || {
             core.reload_library();
             let app = Arc::downgrade(&core);
             drop(core);
             loop {
-                std::thread::sleep(FOLDER_CHECK_EVERY);
+                std::thread::sleep(every);
                 let Some(core) = app.upgrade() else { return };
                 core.check_clips_folder();
             }
@@ -221,8 +225,18 @@ impl AppCore {
     }
 
     pub(crate) fn library_changed(&self, paths: &[PathBuf]) {
-        if let Err(error) = self.index_changes(paths) {
-            tracing::warn!(%error, "bibliothèque des clips non mise à jour");
+        let Err(error) = self.index_changes(paths) else {
+            return;
+        };
+        tracing::warn!(%error, "bibliothèque des clips non mise à jour");
+        // Marked as failed, it is loaded again by the next check of the folder.
+        if let LibraryState::Ready(root) = self.library_state() {
+            let error = if root.is_dir() {
+                error
+            } else {
+                folder_unreachable(&root)
+            };
+            self.library_unavailable(Some(&root), error);
         }
     }
 
@@ -297,7 +311,7 @@ mod tests {
     use palaclips_engine::events::EngineEvent;
 
     use super::*;
-    use crate::testing::TestApp;
+    use crate::testing::{TestApp, wait_until};
 
     fn code<T: std::fmt::Debug>(result: Result<T, Localized>) -> String {
         result.expect_err("refused").code.to_string()
@@ -369,6 +383,46 @@ mod tests {
         assert!(app.core.status().expect("status").alerts.is_empty());
         app.core.get_clip(&text(&clip)).expect("clip");
         assert!(app.core.library_watch.lock().expect("watch").is_some());
+    }
+
+    #[test]
+    fn the_folder_is_checked_again_and_again_until_the_app_leaves() {
+        let app = TestApp::new("folder-checked");
+        app.clip("checked");
+        app.core.watch_library(Duration::from_millis(10));
+        let alerts = || app.core.status().expect("status").alerts;
+        wait_until(|| app.core.library_is_ready());
+        app.lose_clips_dir();
+        wait_until(|| alerts().len() == 1);
+        assert_eq!(alerts()[0].text.code, "clips_folder_unreachable");
+        app.find_clips_dir();
+        wait_until(|| alerts().is_empty());
+        let core = Arc::downgrade(&app.core);
+        drop(app);
+        wait_until(|| core.strong_count() == 0);
+    }
+
+    #[test]
+    fn a_change_that_cannot_be_read_is_announced_and_has_the_library_loaded_again() {
+        let app = TestApp::new("change-unread");
+        let clip = app.clip("changed");
+        app.core.open_library().expect("library");
+        *app.core.library_watch.lock().expect("watch") = None;
+        let codes = || -> Vec<&str> {
+            let status = app.core.status().expect("status");
+            status.alerts.iter().map(|alert| alert.text.code).collect()
+        };
+        app.break_library();
+        app.core.library_changed(std::slice::from_ref(&clip));
+        assert_eq!(codes(), ["library_failed"]);
+        assert!(!app.core.library_is_ready());
+        app.core.check_clips_folder();
+        assert_eq!(codes(), ["library_failed"]);
+        *app.core.library.lock().expect("library") = None;
+        std::fs::remove_file(app.dir.join("library.db")).expect("remove the index");
+        app.core.check_clips_folder();
+        assert!(codes().is_empty());
+        app.core.get_clip(&text(&clip)).expect("clip");
     }
 
     #[test]
