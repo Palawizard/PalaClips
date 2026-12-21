@@ -85,12 +85,13 @@ component TitleLine inherits HorizontalLayout {
 
 component FilterLine inherits FlexboxLayout {
     property <int> search-requests: Gallery.search-requests;
+    property <length> one-line: 224px + game.preferred-width + kind.preferred-width + favorites.preferred-width + period.preferred-width + 32px;
     changed search-requests => { search.take-focus(); }
     alignment: start;
     spacing-horizontal: 8px;
     spacing-vertical: 8px;
     search := TextField {
-        width: 224px;
+        width: root.one-line <= root.width ? 224px : root.width;
         text <=> Gallery.search;
         label: Texts.t("gallery.searchLabel");
         placeholder: Texts.t("gallery.search");
@@ -106,21 +107,21 @@ component FilterLine inherits FlexboxLayout {
             return reject;
         }
     }
-    Select {
+    game := Select {
         min-width: 160px;
         name: Texts.t("gallery.game");
         choices: Gallery.games;
         current: Gallery.game;
         picked(index) => { Gallery.pick-game(index); }
     }
-    Segments {
+    kind := Segments {
         label: Texts.t("gallery.kind");
         choices: Gallery.kinds;
         current: Gallery.kind;
         picked(index) => { Gallery.pick-kind(index); }
     }
-    FavoritesFilter { }
-    Select {
+    favorites := FavoritesFilter { }
+    period := Select {
         name: Texts.t("gallery.period");
         choices: Gallery.periods;
         current: Gallery.period;
