@@ -1,4 +1,4 @@
-use super::super::gallery::{Step, neighbour_in_rows};
+use super::super::steps::{Step, neighbour_in_rows};
 use super::*;
 
 fn monitor(device: &str, primary: bool) -> TargetInfo {

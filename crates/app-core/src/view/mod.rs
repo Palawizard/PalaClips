@@ -25,6 +25,7 @@ pub mod scrub;
 pub mod selection;
 pub mod stage;
 pub mod status;
+pub mod steps;
 pub mod time;
 pub mod tracks;
 pub mod trash;

@@ -1,13 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
-mod arrows;
 mod autostart;
 mod capture;
 mod draft;
 mod gallery;
 mod icons;
 mod instance;
+mod keys;
 mod menus;
 mod motion;
 mod page;

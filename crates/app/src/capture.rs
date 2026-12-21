@@ -9,16 +9,16 @@ use palaclips_app_core::view::capture::{
     Board, Card, CardKind, CardState, board, card_label, offers_preview, placeholder_key,
     preview_label, with_preview, with_target,
 };
-use palaclips_app_core::view::gallery::neighbour_in_rows;
+use palaclips_app_core::view::steps::neighbour_in_rows;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::events::{EngineState, Localized};
 use slint::language::KeyEvent;
 use slint::{ComponentHandle, Global, Image};
 
-use crate::arrows::arrow;
 use crate::draft::{Owner, PageDraft};
 use crate::icons::Pixels;
+use crate::keys::arrow;
 use crate::rows::Rows;
 use crate::ui::{Capture, CaptureCard, MainWindow};
 use crate::window;

@@ -1,6 +1,11 @@
-use palaclips_app_core::view::gallery::Step;
+use palaclips_app_core::view::steps::Step;
+use slint::SharedString;
 use slint::language::KeyEvent;
 use slint::platform::Key;
+
+pub fn is(event: &KeyEvent, key: Key) -> bool {
+    event.text == SharedString::from(key)
+}
 
 pub fn arrow(event: &KeyEvent) -> Option<Step> {
     let steps = [
@@ -9,7 +14,6 @@ pub fn arrow(event: &KeyEvent) -> Option<Step> {
         (Key::UpArrow, Step::Up),
         (Key::DownArrow, Step::Down),
     ];
-    let pressed = |key: Key| event.text == slint::SharedString::from(key);
-    let found = steps.into_iter().find(|(key, _)| pressed(*key));
+    let found = steps.into_iter().find(|(key, _)| is(event, *key));
     found.map(|(_, step)| step)
 }

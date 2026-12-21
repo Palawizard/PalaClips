@@ -6,6 +6,7 @@ use palaclips_engine::library::{Clip, ClipSort};
 use crate::i18n::{Language, phrase, text};
 use crate::status::unix_millis;
 use crate::view::format::{clock, day_and_month, time_of_day};
+use crate::view::steps::{Step, neighbour_in_rows};
 use crate::view::time::Zone;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -233,14 +234,6 @@ pub enum GridRow {
     Cards(Range<usize>),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Step {
-    Left,
-    Right,
-    Up,
-    Down,
-}
-
 fn days_have_a_title(sort: ClipSort) -> bool {
     matches!(sort, ClipSort::Newest | ClipSort::Oldest)
 }
@@ -290,21 +283,6 @@ pub fn neighbour(rows: &[GridRow], index: usize, step: Step) -> usize {
         })
         .collect();
     neighbour_in_rows(&cards, index, step)
-}
-
-pub fn neighbour_in_rows(rows: &[Range<usize>], index: usize, step: Step) -> usize {
-    let last = rows.last().map_or(0, |cards| cards.end - 1);
-    let row = rows.iter().position(|cards| cards.contains(&index));
-    let target = match step {
-        Step::Left => return index.saturating_sub(1),
-        Step::Right => return last.min(index + 1),
-        Step::Up => row.and_then(|row| row.checked_sub(1)),
-        Step::Down => row.map(|row| row + 1),
-    };
-    match (row, target.and_then(|target| rows.get(target))) {
-        (Some(row), Some(target)) => (target.start + index - rows[row].start).min(target.end - 1),
-        _ => index,
-    }
 }
 
 #[cfg(test)]
