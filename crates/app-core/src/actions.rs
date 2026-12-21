@@ -73,6 +73,7 @@ impl AppCore {
     // For what ends after the window is closed, with no page left to say it.
     pub fn tell_without_a_window(&self, error: &Localized) {
         self.toast("toast.actionFailed", &i18n::render(self.language(), error));
+        self.publish(alert(Severity::Warning, error.clone()));
     }
 }
 
@@ -161,6 +162,19 @@ mod tests {
         let alerts = app.core.status().expect("status").alerts;
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].text.code, "action_failed");
+    }
+
+    #[test]
+    fn what_fails_with_no_window_is_kept_for_the_status_page() {
+        let app = TestApp::new("no-window");
+        app.core
+            .update(|settings| settings.feedback.toast = false)
+            .expect("settings");
+        app.core.tell_without_a_window(&Localized::new("disk_full"));
+        assert!(app.shell.toasts().is_empty());
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].text.code, "disk_full");
     }
 
     #[test]
