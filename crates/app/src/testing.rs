@@ -213,10 +213,8 @@ pub fn ask_focus(window: &WindowInner, control: &ItemRc) -> bool {
     has_focus(window, control)
 }
 
-fn armed() -> EngineEvent {
-    EngineEvent::StateChanged {
-        state: EngineState::ReplayArmed,
-    }
+pub fn state_changed(state: EngineState) -> EngineEvent {
+    EngineEvent::StateChanged { state }
 }
 
 // Where the mouse has to be: a share of the width and of the height of an item.
@@ -349,13 +347,13 @@ impl Opened {
     }
 
     pub fn arm(&self, app: &TestApp) {
-        app.receive(armed());
+        app.receive(state_changed(EngineState::ReplayArmed));
         self.believe_armed();
     }
 
     // The engine stays off: what the page saves is not refused by a restart.
     pub fn believe_armed(&self) {
-        self.receive(armed());
+        self.receive(state_changed(EngineState::ReplayArmed));
     }
 
     pub fn items(&self, role: AccessibleRole) -> Vec<ItemRc> {
@@ -373,6 +371,15 @@ impl Opened {
             assert!(is_whole(self.window(), control), "{}", label(control));
         }
         controls.len()
+    }
+
+    #[track_caller]
+    pub fn click_on(&self, role: AccessibleRole, start: &str) {
+        let item = self.item(role, start);
+        assert!(ask_focus(self.window(), &item), "{start}");
+        self.settle();
+        let place = inside(&self.item(role, start), 0.5, 0.5);
+        self.click(place, PointerEventButton::Left);
     }
 
     #[track_caller]

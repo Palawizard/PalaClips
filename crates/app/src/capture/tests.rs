@@ -1,11 +1,12 @@
 use palaclips_app_core::testing::TestApp;
+use palaclips_app_core::view::config_draft::Save;
 use palaclips_engine::config::CaptureTarget;
 use slint::platform::Key;
 use slint::private_unstable_api::re_exports::{AccessibleRole, AccessibleStringProperty};
 use slint::{Model, SharedPixelBuffer};
 
 use super::*;
-use crate::testing::{Opened, ask_focus, has_focus, label};
+use crate::testing::{Opened, ask_focus, has_focus, label, state_changed};
 use crate::ui::{Place, Shell};
 
 fn monitor(device: &str, primary: bool) -> TargetInfo {
@@ -61,6 +62,11 @@ impl Opened {
         self.capture_shown().get_windows().iter().collect()
     }
 
+    fn ids(&self) -> Vec<u32> {
+        let state = self.page.capture().state.borrow();
+        state.running.values().copied().flatten().collect()
+    }
+
     fn running(&self) -> Vec<String> {
         let state = self.page.capture().state.borrow();
         let mut keys: Vec<String> = state.running.keys().cloned().collect();
@@ -87,17 +93,36 @@ fn the_screens_and_the_windows_are_cards_and_the_saved_one_is_chosen() {
 }
 
 #[test]
-fn a_list_that_cannot_be_read_says_why_and_shows_no_card() {
+fn a_list_that_cannot_be_read_says_why_and_keeps_the_last_cards() {
     let app = TestApp::new("capture-list-error");
-    let opened = Opened::at(&app, Place::Capture);
-    opened.work_done();
+    let opened = Opened::on_capture(&app, desktop(2));
+    let shown = opened.capture_shown();
+    assert_eq!(shown.get_list_error(), "");
     opened.list(Err(Localized::new("internal_error")));
+    assert_ne!(shown.get_list_error(), "");
+    assert_eq!(opened.windows().len(), 2);
+    assert_eq!(opened.running().len(), 4);
+    opened.reach_every_control();
+    opened.list(Ok(desktop(1)));
+    assert_eq!(shown.get_list_error(), "");
+    assert_eq!(opened.running().len(), 3);
+}
+
+#[test]
+fn nothing_is_said_to_be_missing_before_the_first_list() {
+    let app = TestApp::new("capture-first-list");
+    let opened = Opened::at(&app, Place::Capture);
+    assert!(!opened.capture_shown().get_ready());
+    let request = opened.page.capture().state.borrow_mut().ask();
+    let refused = Err(Localized::new("internal_error"));
+    opened.page.capture().listed(request, refused);
+    assert!(!opened.capture_shown().get_ready());
     assert_ne!(opened.capture_shown().get_list_error(), "");
 }
 
 #[test]
 fn a_window_that_is_gone_is_not_chosen_and_the_page_says_why() {
-    let app = TestApp::new("capture-choose");
+    let app = TestApp::with_engine("capture-choose");
     let opened = Opened::on_capture(&app, desktop(2));
     opened.capture_shown().invoke_choose("window:2:app1".into());
     opened.work_done();
@@ -107,30 +132,118 @@ fn a_window_that_is_gone_is_not_chosen_and_the_page_says_why() {
 }
 
 #[test]
-fn a_change_waits_for_apply_while_the_replay_runs() {
-    let app = TestApp::new("capture-armed");
-    let opened = Opened::on_capture(&app, desktop(1));
+fn a_card_is_chosen_by_a_click_or_by_the_keyboard() {
+    let app = TestApp::new("capture-click");
+    let opened = Opened::on_capture(&app, desktop(2));
     opened.arm(&app);
+    let chosen = || {
+        let monitors = opened.capture_shown().get_monitors();
+        let cards = monitors.iter().chain(opened.windows());
+        let chosen = cards.filter(|card| card.selected);
+        chosen.map(|card| card.name.to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(chosen(), ["Écran un"]);
+    opened.click_on(AccessibleRole::Button, "app1");
+    assert_eq!(chosen(), ["app1"]);
+    opened.press(Key::LeftArrow);
+    opened.assert_focus(AccessibleRole::Button, "app0");
+    assert_eq!(chosen(), ["app1"], "an arrow chooses nothing");
+    opened.press(Key::Return);
+    assert_eq!(chosen(), ["app0"]);
+    opened.press(Key::UpArrow);
+    opened.press(Key::Space);
+    assert_eq!(chosen(), ["Écran un"]);
+    assert_eq!(app.core.config().capture, CaptureTarget::PrimaryMonitor);
+}
+
+#[test]
+fn a_change_waits_for_apply_while_the_replay_runs() {
+    let app = TestApp::with_engine("capture-armed");
+    let opened = Opened::on_capture(&app, desktop(1));
+    opened.believe_armed();
     let shown = opened.capture_shown();
+    let before = app.core.config().video.capture_cursor;
+    let cursors = || (shown.get_cursor(), app.core.config().video.capture_cursor);
     assert!(
         shown
             .get_monitors()
             .row_data(0)
             .is_some_and(|card| card.capturing)
     );
-    shown.invoke_set_cursor(!shown.get_cursor());
+    opened.click_on(AccessibleRole::Switch, "Afficher le curseur");
     opened.work_done();
     assert_ne!(shown.get_warning(), "");
-    assert_eq!(app.core.config().video.capture_cursor, !shown.get_cursor());
-    shown.invoke_discard();
+    assert_eq!(cursors(), (!before, before));
+    opened.click_on(AccessibleRole::Button, "Ne pas appliquer");
     opened.work_done();
     assert_eq!(shown.get_warning(), "");
-    assert_eq!(app.core.config().video.capture_cursor, shown.get_cursor());
-    shown.invoke_set_cursor(!shown.get_cursor());
-    shown.invoke_apply();
+    assert_eq!(cursors(), (before, before));
+    opened.assert_focus(AccessibleRole::Button, "Écran un");
+    opened.click_on(AccessibleRole::Switch, "Afficher le curseur");
+    opened.click_on(AccessibleRole::Button, "Appliquer");
     opened.work_done();
+    assert_eq!(cursors(), (!before, !before));
+    assert_eq!([shown.get_warning(), shown.get_error()], ["", ""]);
+    opened.assert_focus(AccessibleRole::Button, "Écran un");
+}
+
+#[test]
+fn a_page_opened_during_the_replay_holds_its_first_change() {
+    let app = TestApp::new("capture-already-armed");
+    app.receive(state_changed(EngineState::ReplayArmed));
+    let opened = Opened::on_capture(&app, desktop(1));
+    let shown = opened.capture_shown();
+    let before = app.core.config().video.draw_border;
+    opened.click_on(AccessibleRole::Switch, "Bordure jaune de Windows");
+    opened.work_done();
+    assert_eq!(shown.get_border(), !before);
+    assert_eq!(app.core.config().video.draw_border, before);
+    assert_ne!(shown.get_warning(), "");
+}
+
+#[test]
+fn what_waits_is_applied_once_the_replay_stops() {
+    let app = TestApp::with_engine("capture-stopped");
+    let opened = Opened::on_capture(&app, desktop(1));
+    opened.believe_armed();
+    let (shown, shell) = (opened.capture_shown(), Shell::get(opened.page.ui()));
+    let wanted = !shown.get_border();
+    shown.invoke_set_border(wanted);
+    opened.receive(state_changed(EngineState::Idle));
+    opened.work_done();
+    assert_eq!(app.core.config().video.draw_border, wanted);
     assert_eq!(shown.get_warning(), "");
-    assert_eq!(app.core.config().video.capture_cursor, shown.get_cursor());
+    assert_eq!(shown.get_notice(), "Réglages appliqués");
+    shell.invoke_open_view(Place::Status);
+    assert!(!shell.get_leave().open);
+    shell.invoke_open_view(Place::Capture);
+    opened.settle();
+    assert_eq!(shown.get_notice(), "", "it was read before leaving");
+}
+
+#[test]
+fn an_older_answer_does_not_end_the_wait_for_the_last_save() {
+    let app = TestApp::with_engine("capture-leave-late");
+    let opened = Opened::on_capture(&app, desktop(1));
+    opened.believe_armed();
+    let (shown, shell) = (opened.capture_shown(), Shell::get(opened.page.ui()));
+    let wanted = !shown.get_border();
+    shown.invoke_set_border(wanted);
+    shell.invoke_open_view(Place::Status);
+    shell.invoke_apply();
+    let older = Save {
+        number: 0,
+        patch: Default::default(),
+        after_disarming: false,
+    };
+    let answer = Ok(app.core.config());
+    opened.page.config_saved(Owner::Capture, &older, answer);
+    assert!(shell.get_leave().applying);
+    assert_eq!(shell.get_view(), Place::Capture);
+    opened.work_done();
+    assert!(!shell.get_leave().open);
+    assert_eq!(shell.get_view(), Place::Status);
+    assert_eq!(app.core.config().video.draw_border, wanted);
 }
 
 #[test]
@@ -196,6 +309,8 @@ fn six_windows_are_live_and_a_seventh_takes_the_place_of_the_oldest() {
     assert_eq!(opened.running().len(), 8);
     let windows = opened.windows();
     assert!(!windows[5].offers_preview && windows[6].offers_preview);
+    let before = opened.ids();
+    assert_eq!(before.len(), 8);
     opened
         .capture_shown()
         .invoke_preview("window:7:app6".into());
@@ -203,6 +318,9 @@ fn six_windows_are_live_and_a_seventh_takes_the_place_of_the_oldest() {
     let running = opened.running();
     assert!(running.contains(&"window:7:app6".to_owned()));
     assert!(!running.contains(&"window:1:app0".to_owned()));
+    let still = before.iter().filter(|id| system::is_running(**id));
+    assert_eq!(still.count(), 7);
+    assert!(opened.ids().into_iter().all(system::is_running));
     assert!(opened.windows()[0].offers_preview);
 }
 
@@ -230,16 +348,56 @@ fn the_previews_stop_in_the_background_and_on_another_page() {
     let app = TestApp::new("capture-background");
     let opened = Opened::on_capture(&app, desktop(2));
     let capture = opened.page.capture();
-    assert_eq!(opened.running().len(), 4);
+    let seen = opened.ids();
+    assert_eq!(seen.len(), 4);
     capture.set_focused(false);
     assert!(opened.running().is_empty());
+    opened.work_done();
+    assert!(!seen.into_iter().any(system::is_running));
     capture.set_focused(true);
     opened.work_done();
     opened.list(Ok(desktop(2)));
-    assert_eq!(opened.running().len(), 4);
+    let seen = opened.ids();
+    assert_eq!(seen.len(), 4);
     Shell::get(opened.page.ui()).invoke_open_view(Place::Status);
     opened.work_done();
     assert!(opened.running().is_empty());
+    assert!(!seen.into_iter().any(system::is_running));
+}
+
+#[test]
+fn a_preview_that_starts_once_nobody_waits_for_it_is_stopped() {
+    let app = TestApp::new("capture-late-start");
+    let opened = Opened::on_capture(&app, desktop(1));
+    let screen = CaptureTarget::PrimaryMonitor;
+    let start = || system::start_for_the_window(&app.core, &screen, Box::new(|_| {}));
+    let late = start().expect("preview");
+    assert!(system::is_running(late));
+    opened.page.capture().started("window:9:gone", Ok(late));
+    opened.work_done();
+    assert!(!system::is_running(late));
+
+    system::close_the_window_during_the_next_start();
+    let left = start().expect("preview");
+    assert!(!system::is_running(left));
+    assert!(start().is_err(), "the window is closed");
+}
+
+#[test]
+fn a_preview_without_any_picture_says_so_until_one_comes() {
+    let app = TestApp::new("capture-no-frame");
+    let opened = Opened::on_capture(&app, desktop(2));
+    let capture = opened.page.capture();
+    capture.frame("window:1:app0", SharedPixelBuffer::new(16, 9));
+    opened.screen.after(2900);
+    assert_eq!(opened.windows()[1].placeholder, "");
+    opened.screen.after(200);
+    opened.settle();
+    assert!(opened.windows()[0].live);
+    assert_eq!(opened.windows()[1].placeholder, "Aperçu indisponible");
+    capture.frame("window:2:app1", SharedPixelBuffer::new(16, 9));
+    assert!(opened.windows()[1].live);
+    assert_eq!(opened.windows()[1].placeholder, "");
 }
 
 #[test]
