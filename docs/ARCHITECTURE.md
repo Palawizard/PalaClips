@@ -369,7 +369,7 @@ l'ouverture, les déplacements et la mémoire.
   d'`app-core`) ; le moteur ne reçoit que les gains.
 - Une piste en retard, plus courte ou absente ne bloque pas la lecture : elle est jouée en silence, après 2 s
   de retard sur les autres, ou dès que les 96 Mo de paquets vidéo en attente sont pleins. Elle se fait
-  entendre de nouveau quand son contenu rattrape la lecture. Après une seconde de son arrivé trop tard,
+  entendre de nouveau quand son contenu rattrape la lecture. Après une seconde de son arrivant trop tard,
   `Event::TrackTooLate` le dit une fois.
 - `Event::Opened` donne une case par piste : une piste sans décodeur y vaut `false`.
 - Disque lent : la lecture attend, l'horloge avec elle, et `Stats::file_waits` compte ces attentes.
