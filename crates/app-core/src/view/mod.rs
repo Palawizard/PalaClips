@@ -14,6 +14,8 @@ pub mod mix;
 pub mod performance;
 pub mod quality_tabs;
 pub mod scrub;
+pub mod selection;
 pub mod status;
 pub mod time;
 pub mod tracks;
+pub mod trash;

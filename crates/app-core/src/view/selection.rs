@@ -1,0 +1,154 @@
+use std::collections::HashSet;
+
+use palaclips_engine::library::Clip;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    Alone,
+    Toggle,
+    Range,
+}
+
+#[derive(Debug, Default)]
+pub struct Selection {
+    paths: HashSet<String>,
+    anchor: Option<String>,
+}
+
+impl Selection {
+    pub fn len(&self) -> usize {
+        self.paths.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.paths.is_empty()
+    }
+
+    pub fn has(&self, path: &str) -> bool {
+        self.paths.contains(path)
+    }
+
+    pub fn clear(&mut self) {
+        self.paths.clear();
+    }
+
+    pub fn pick(&mut self, clips: &[Clip], index: usize, pick: Pick) {
+        let Some(clip) = clips.get(index) else { return };
+        match pick {
+            Pick::Alone => self.paths.clear(),
+            Pick::Toggle => {
+                if !self.paths.remove(&clip.path) {
+                    self.paths.insert(clip.path.clone());
+                }
+            }
+            Pick::Range => {
+                let start = self.anchor_in(clips).unwrap_or(index);
+                let range = &clips[start.min(index)..=start.max(index)];
+                self.paths = range.iter().map(|clip| clip.path.clone()).collect();
+                return;
+            }
+        }
+        self.anchor = Some(clip.path.clone());
+    }
+
+    fn anchor_in(&self, clips: &[Clip]) -> Option<usize> {
+        let anchor = self.anchor.as_ref()?;
+        clips.iter().position(|clip| clip.path == *anchor)
+    }
+
+    pub fn all(&mut self, clips: &[Clip]) {
+        self.paths = clips.iter().map(|clip| clip.path.clone()).collect();
+    }
+
+    // A clip that is no longer listed must not be deleted by a later action.
+    pub fn keep_listed(&mut self, clips: &[Clip]) {
+        let listed: HashSet<&str> = clips.iter().map(|clip| clip.path.as_str()).collect();
+        self.paths.retain(|path| listed.contains(path.as_str()));
+    }
+
+    // An action on a selected card is for the whole selection, in the order shown.
+    pub fn targets(&self, clips: &[Clip], index: usize) -> Vec<Clip> {
+        match clips.get(index) {
+            Some(clip) if self.has(&clip.path) => clips
+                .iter()
+                .filter(|clip| self.has(&clip.path))
+                .cloned()
+                .collect(),
+            Some(clip) => vec![clip.clone()],
+            None => Vec::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::listed_clip;
+
+    fn clips(names: &[&str]) -> Vec<Clip> {
+        names.iter().map(|name| listed_clip(name, 0)).collect()
+    }
+
+    fn picked(selection: &Selection, clips: &[Clip]) -> String {
+        let picked = clips.iter().filter(|clip| selection.has(&clip.path));
+        picked.map(|clip| clip.name.as_str()).collect()
+    }
+
+    #[test]
+    fn clips_are_added_one_by_one_or_from_the_last_one_picked() {
+        let clips = clips(&["a", "b", "c", "d", "e"]);
+        let mut selection = Selection::default();
+        for (index, pick, expected) in [
+            (1, Pick::Toggle, "b"),
+            (3, Pick::Toggle, "bd"),
+            (1, Pick::Toggle, "d"),
+            (3, Pick::Range, "bcd"),
+            (0, Pick::Range, "ab"),
+            (2, Pick::Alone, ""),
+            (4, Pick::Range, "cde"),
+            (9, Pick::Range, "cde"),
+        ] {
+            selection.pick(&clips, index, pick);
+            assert_eq!(picked(&selection, &clips), expected, "{index} {pick:?}");
+        }
+        selection.all(&clips);
+        assert_eq!(selection.len(), 5);
+        selection.clear();
+        assert!(selection.is_empty());
+    }
+
+    #[test]
+    fn a_range_without_a_start_is_the_clip_itself() {
+        let clips = clips(&["a", "b", "c"]);
+        let mut selection = Selection::default();
+        selection.pick(&clips, 2, Pick::Range);
+        assert_eq!(picked(&selection, &clips), "c");
+    }
+
+    #[test]
+    fn an_action_is_for_the_selection_only_from_a_selected_card() {
+        let clips = clips(&["a", "b", "c"]);
+        let mut selection = Selection::default();
+        selection.pick(&clips, 2, Pick::Toggle);
+        selection.pick(&clips, 0, Pick::Toggle);
+        let names = |index| -> String {
+            let targets = selection.targets(&clips, index);
+            targets.into_iter().map(|clip| clip.name).collect()
+        };
+        assert_eq!(
+            (names(0), names(2), names(1)),
+            ("ac".into(), "ac".into(), "b".into())
+        );
+        assert_eq!(names(3), "");
+    }
+
+    #[test]
+    fn a_clip_that_left_the_list_is_no_longer_selected() {
+        let all = clips(&["a", "b", "c"]);
+        let mut selection = Selection::default();
+        selection.all(&all);
+        let left = clips(&["b"]);
+        selection.keep_listed(&left);
+        assert_eq!((selection.len(), picked(&selection, &all)), (1, "b".into()));
+    }
+}
