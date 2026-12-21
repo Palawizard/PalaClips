@@ -2,6 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::i18n::{render, text};
@@ -9,12 +10,13 @@ use palaclips_app_core::view::capture::{
     Board, Card, CardKind, CardState, board, card_label, offers_preview, placeholder_key,
     preview_label, with_preview, with_target,
 };
+use palaclips_app_core::view::listed::Listed;
 use palaclips_app_core::view::steps::neighbour_in_rows;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::events::{EngineState, Localized};
 use slint::language::KeyEvent;
-use slint::{ComponentHandle, Global, Image};
+use slint::{ComponentHandle, Global, Image, Timer};
 
 use crate::app_icons::AppIcons;
 use crate::draft::{Owner, PageDraft};
@@ -22,17 +24,19 @@ use crate::icons::Pixels;
 use crate::keys::arrow;
 use crate::rows::Rows;
 use crate::ui::{Capture, CaptureCard, MainWindow};
-use crate::worker::Worker;
+use crate::worker::{Worker, noted};
 use crate::{desktop, window};
 
 mod system;
 #[cfg(test)]
 mod tests;
 
+// Windows sends the first picture of a preview at once.
+const FIRST_FRAME: Duration = Duration::from_secs(3);
+
 #[derive(Default)]
 struct State {
-    targets: Option<Vec<TargetInfo>>,
-    list_error: Option<Localized>,
+    targets: Listed<TargetInfo>,
     live: Vec<String>,
     // No number yet while the preview starts.
     running: HashMap<String, Option<u32>>,
@@ -93,7 +97,9 @@ impl CapturePage {
     }
 
     pub fn show(&self) {
-        self.shown.set(true);
+        if !self.shown.replace(true) {
+            self.draft.forget_the_messages();
+        }
         self.list();
         self.refresh();
     }
@@ -157,9 +163,8 @@ impl CapturePage {
 
     fn board(&self) -> Board {
         let state = self.state.borrow();
-        let targets = state.targets.as_deref().unwrap_or_default();
         board(
-            targets,
+            state.targets.items(),
             &self.draft.config(),
             &self.draft.saved(),
             self.draft.armed(),
@@ -225,7 +230,7 @@ impl CapturePage {
     fn list(&self) {
         let request = self.state.borrow_mut().ask();
         self.worker.run(
-            |_| desktop::targets(),
+            |_| noted(desktop::targets(), "écrans et fenêtres"),
             move |answer| window::with_page(|page| page.capture().listed(request, answer)),
         );
     }
@@ -234,17 +239,9 @@ impl CapturePage {
         if self.state.borrow().request != request {
             return;
         }
-        match answer {
-            Ok(targets) => {
-                let mut state = self.state.borrow_mut();
-                state.targets = Some(targets);
-                state.list_error = None;
-                drop(state);
-                let live = self.board().live(&self.state.borrow().live);
-                self.state.borrow_mut().live = live;
-            }
-            Err(error) => self.state.borrow_mut().list_error = Some(error),
-        }
+        self.state.borrow_mut().targets.answered(answer);
+        let live = self.board().live(&self.state.borrow().live);
+        self.state.borrow_mut().live = live;
         self.load_icons();
         self.watch();
         self.refresh();
@@ -303,7 +300,7 @@ impl CapturePage {
             });
         });
         self.worker.run(
-            move |core| system::start_preview(core, &target, frames),
+            move |core| system::start_for_the_window(core, &target, frames),
             move |answer| window::with_page(|page| page.capture().started(&key, answer)),
         );
     }
@@ -311,7 +308,7 @@ impl CapturePage {
     fn stop(&self, id: u32) {
         self.worker.run(
             move |core| {
-                core.stop_preview(id);
+                system::stop_preview(core, id);
                 Some(())
             },
             |_| {},
@@ -319,22 +316,46 @@ impl CapturePage {
     }
 
     fn started(&self, key: &str, answer: Result<u32, Localized>) {
-        let mut state = self.state.borrow_mut();
-        let waited = matches!(state.running.get(key), Some(None));
+        let waited = matches!(self.state.borrow().running.get(key), Some(None));
         match answer {
             Ok(id) if waited => {
-                state.running.insert(key.to_owned(), Some(id));
-                state.failed.remove(key);
+                let running = Some(id);
+                let mut state = self.state.borrow_mut();
+                state.running.insert(key.to_owned(), running);
+                drop(state);
+                let key = key.to_owned();
+                Timer::single_shot(FIRST_FRAME, move || {
+                    window::with_page(|page| page.capture().give_up_on(&key, running));
+                });
             }
             Ok(id) => self.stop(id),
             Err(error) => {
-                tracing::debug!(%error, key, "aperçu non démarré");
-                state.running.remove(key);
-                state.failed.insert(key.to_owned());
+                self.state.borrow_mut().running.remove(key);
+                self.without_a_picture(key, &error.to_string());
             }
         }
-        drop(state);
         self.refresh();
+    }
+
+    fn give_up_on(&self, key: &str, running: Option<u32>) {
+        let state = self.state.borrow();
+        let runs = state.running.get(key) == Some(&running);
+        let waits = runs && !state.frames.contains_key(key);
+        drop(state);
+        if waits {
+            self.without_a_picture(key, "aucune image reçue");
+            self.refresh();
+        }
+    }
+
+    // One line per card: a preview is asked again each time the window comes back to the front.
+    fn without_a_picture(&self, key: &str, reason: &str) {
+        let board = self.board();
+        let card = board.card(key);
+        let source = card.map(|card| card.exe.as_deref().unwrap_or(&card.name));
+        if self.state.borrow_mut().failed.insert(key.to_owned()) {
+            tracing::warn!(source, reason, "aperçu indisponible");
+        }
     }
 
     fn frame(&self, key: &str, pixels: Pixels) {
@@ -342,9 +363,9 @@ impl CapturePage {
         if !state.running.contains_key(key) {
             return;
         }
-        state
-            .frames
-            .insert(key.to_owned(), Image::from_rgba8(pixels));
+        state.failed.remove(key);
+        let picture = Image::from_rgba8(pixels);
+        state.frames.insert(key.to_owned(), picture);
         drop(state);
         self.refresh();
     }
@@ -356,15 +377,9 @@ impl CapturePage {
         let language = self.core.language();
         let config = self.draft.config();
         let footer = self.draft.footer();
-        shown.set_ready(state.targets.is_some());
-        shown.set_list_error(
-            state
-                .list_error
-                .as_ref()
-                .map(|error| render(language, error))
-                .unwrap_or_default()
-                .into(),
-        );
+        shown.set_ready(state.targets.is_known());
+        let list_error = state.targets.error().map(|error| render(language, error));
+        shown.set_list_error(list_error.unwrap_or_default().into());
         shown.set_cursor(config.video.capture_cursor);
         shown.set_border(config.video.draw_border);
         shown.set_error(footer.error);

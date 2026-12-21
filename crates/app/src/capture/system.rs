@@ -1,13 +1,30 @@
-use palaclips_app_core::AppCore;
+use palaclips_app_core::{AppCore, internal_error};
 use palaclips_engine::config::CaptureTarget;
 use palaclips_engine::events::Localized;
 
 use crate::icons::Pixels;
+use crate::window;
 
 pub type Frames = Box<dyn FnMut(Pixels) + Send>;
 
+// The window may close before its preview starts, or while it does: nobody would stop it any more.
+pub fn start_for_the_window(
+    core: &AppCore,
+    target: &CaptureTarget,
+    frames: Frames,
+) -> Result<u32, Localized> {
+    if !window::is_open() {
+        return Err(internal_error());
+    }
+    let id = start_preview(core, target, frames)?;
+    if !window::is_open() {
+        stop_preview(core, id);
+    }
+    Ok(id)
+}
+
 #[cfg(not(test))]
-pub fn start_preview(
+fn start_preview(
     core: &AppCore,
     target: &CaptureTarget,
     mut frames: Frames,
@@ -22,11 +39,49 @@ pub fn start_preview(
     core.add_preview(PreviewCapture::start(target, sink)?)
 }
 
+#[cfg(not(test))]
+pub fn stop_preview(core: &AppCore, id: u32) {
+    core.stop_preview(id);
+}
+
 // A test must not capture the desktop it runs on.
 #[cfg(test)]
-pub fn start_preview(_: &AppCore, _: &CaptureTarget, _: Frames) -> Result<u32, Localized> {
+pub use fake::{close_the_window_during_the_next_start, is_running, start_preview, stop_preview};
+
+#[cfg(test)]
+mod fake {
+    use std::cell::Cell;
+    use std::collections::BTreeSet;
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicU32, Ordering};
 
+    use super::{AppCore, CaptureTarget, Frames, Localized};
+
+    thread_local! {
+        static CLOSES: Cell<bool> = const { Cell::new(false) };
+    }
+
     static NEXT: AtomicU32 = AtomicU32::new(1);
-    Ok(NEXT.fetch_add(1, Ordering::Relaxed))
+    static RUNNING: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
+
+    pub fn start_preview(_: &AppCore, _: &CaptureTarget, _: Frames) -> Result<u32, Localized> {
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        RUNNING.lock().expect("previews").insert(id);
+        if CLOSES.take() {
+            crate::testing::main_thread::join(None);
+        }
+        Ok(id)
+    }
+
+    pub fn stop_preview(_: &AppCore, id: u32) {
+        RUNNING.lock().expect("previews").remove(&id);
+    }
+
+    pub fn close_the_window_during_the_next_start() {
+        CLOSES.set(true);
+    }
+
+    pub fn is_running(id: u32) -> bool {
+        RUNNING.lock().expect("previews").contains(&id)
+    }
 }
