@@ -158,7 +158,7 @@ fn an_interrupted_recording_plays_to_the_end_of_its_content() {
     assert!(matches!(bench.event(), Event::Opened { .. }));
     bench.shown();
     bench.player().play();
-    assert!(matches!(bench.event(), Event::Ended { .. }));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
     let last = bench.player().position_secs();
     assert!((last - end).abs() < 0.1, "{last} {end}");
 }
