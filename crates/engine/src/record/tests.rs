@@ -1,5 +1,9 @@
+use std::os::windows::fs::OpenOptionsExt;
+
 use super::*;
+use crate::config::EngineConfig;
 use crate::encode::AacEncoder;
+use crate::engine::Engine;
 
 const AAC: Hns = Hns(213_333);
 const DEAD_PID: u32 = u32::MAX - 1;
@@ -145,6 +149,82 @@ fn a_finished_recording_is_kept_when_the_journal_cannot_be_updated() -> Result<(
     );
     std::fs::remove_dir_all(&dir).ok();
     Ok(())
+}
+
+#[test]
+fn a_finished_recording_leaves_a_journal_that_another_program_holds() {
+    let dir = scratch("journal-held");
+    let file = dir.join("recordings.txt");
+    let journal = Journal::at(file.clone());
+    let (finished, running) = (dir.join("finished.mp4"), dir.join("running.mp4"));
+    journal.add(&finished).expect("add");
+    journal.add(&running).expect("add");
+    let held = std::fs::File::options()
+        .read(true)
+        .share_mode(1)
+        .open(&file)
+        .expect("hold");
+    assert!(journal.remove(&finished).is_err());
+    let left = [(std::process::id(), running)];
+    assert_eq!(journal.entries().expect("entries"), left);
+    let written = || std::fs::read_to_string(&file).expect("journal");
+    assert!(written().contains("finished.mp4"));
+
+    drop(held);
+    assert_eq!(journal.entries().expect("entries"), left);
+    assert!(!written().contains("finished.mp4"));
+    journal.add(&finished).expect("add again");
+    assert_eq!(journal.entries().expect("entries").len(), 2);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_recording_that_cannot_be_recovered_is_announced_and_kept_for_later() {
+    let dir = scratch("not-recovered");
+    let journal = Journal::at(dir.join("recordings.txt"));
+    let broken = dir.join("broken.mp4");
+    std::fs::write(&broken, b"not a video").expect("write");
+    let entries = [(DEAD_PID, broken), (DEAD_PID, dir.join("deleted.mp4"))];
+    journal.write(&entries).expect("journal");
+    let (events, received) = unbounded();
+    recover_interrupted(&journal, &events);
+    let alerts: Vec<EngineEvent> = received.try_iter().collect();
+    assert!(
+        matches!(alerts.as_slice(), [EngineEvent::Alert { text, .. }]
+            if text.code == "recording_not_recovered" && text.params["name"] == "broken.mp4"),
+        "{alerts:?}"
+    );
+    assert_eq!(journal.entries().expect("entries"), entries[..1]);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_recording_on_an_absent_drive_is_not_taken_for_a_deleted_one() {
+    let error = std::io::Error::from(std::io::ErrorKind::NotFound);
+    let absent = (b'D'..=b'Z')
+        .map(|letter| PathBuf::from(format!("{}:\\", letter as char)))
+        .find(|drive| !drive.exists())
+        .expect("free letter");
+    assert!(!is_gone(&absent.join("Game").join("a.mp4"), &error));
+    assert!(is_gone(&scratch("gone").join("a.mp4"), &error));
+}
+
+#[test]
+fn the_engine_says_when_it_starts_with_a_journal_it_cannot_read() {
+    let dir = scratch("journal-engine");
+    let file = dir.join("recordings.txt");
+    std::fs::create_dir(&file).expect("block the journal");
+    let engine = Engine::start_with_journal(EngineConfig::default(), Some(Journal::at(file)))
+        .expect("engine");
+    let event = engine
+        .events()
+        .recv_timeout(std::time::Duration::from_secs(20));
+    assert!(
+        matches!(&event, Ok(EngineEvent::Alert { text, .. }) if text.code == "recordings_unreadable"),
+        "{event:?}"
+    );
+    drop(engine);
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]

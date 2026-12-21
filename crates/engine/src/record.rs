@@ -23,7 +23,13 @@ use crate::replay::{PacketReader, ReplayPacket, packet_data, share_packet};
 const PREVIOUS_SEGMENT_GRACE: Hns = Hns::from_millis(3_000);
 const SPACE_CHECK_INTERVAL: Hns = Hns::from_millis(2_000);
 
-static JOURNAL_LOCK: Mutex<()> = Mutex::new(());
+struct Removal {
+    journal: PathBuf,
+    file: PathBuf,
+}
+
+// The files still listed only because their journal could not be written.
+static LATE_REMOVALS: Mutex<Vec<Removal>> = Mutex::new(Vec::new());
 
 #[derive(Debug, Clone)]
 pub struct Journal {
@@ -40,8 +46,28 @@ impl Journal {
     }
 
     pub fn entries(&self) -> Result<Vec<(u32, PathBuf)>> {
-        let _guard = JOURNAL_LOCK.lock();
-        self.read()
+        let mut late = LATE_REMOVALS.lock();
+        let entries = self.read_without(&late)?;
+        if late.iter().any(|removal| removal.journal == self.path) {
+            self.write_all(&entries, &mut late).ok();
+        }
+        Ok(entries)
+    }
+
+    fn read_without(&self, late: &[Removal]) -> Result<Vec<(u32, PathBuf)>> {
+        let mut entries = self.read()?;
+        entries.retain(|(_, path)| {
+            !late
+                .iter()
+                .any(|removal| removal.journal == self.path && removal.file == *path)
+        });
+        Ok(entries)
+    }
+
+    fn write_all(&self, entries: &[(u32, PathBuf)], late: &mut Vec<Removal>) -> Result<()> {
+        self.write(entries)?;
+        late.retain(|removal| removal.journal != self.path);
+        Ok(())
     }
 
     fn read(&self) -> Result<Vec<(u32, PathBuf)>> {
@@ -86,17 +112,20 @@ impl Journal {
     }
 
     pub fn add(&self, file: &Path) -> Result<()> {
-        let _guard = JOURNAL_LOCK.lock();
-        let mut entries = self.read()?;
+        let mut late = LATE_REMOVALS.lock();
+        let mut entries = self.read_without(&late)?;
         entries.push((std::process::id(), file.to_path_buf()));
-        self.write(&entries)
+        self.write_all(&entries, &mut late)
     }
 
     pub fn remove(&self, file: &Path) -> Result<()> {
-        let _guard = JOURNAL_LOCK.lock();
-        let mut entries = self.read()?;
-        entries.retain(|(_, path)| path != file);
-        self.write(&entries)
+        let mut late = LATE_REMOVALS.lock();
+        late.push(Removal {
+            journal: self.path.clone(),
+            file: file.to_path_buf(),
+        });
+        let entries = self.read_without(&late)?;
+        self.write_all(&entries, &mut late)
     }
 }
 
@@ -155,6 +184,23 @@ pub fn finalize(path: &Path) -> Result<()> {
     Ok(())
 }
 
+fn is_gone(path: &Path, error: &std::io::Error) -> bool {
+    let drive_is_there = || path.ancestors().last().is_some_and(Path::is_dir);
+    error.kind() == std::io::ErrorKind::NotFound && drive_is_there()
+}
+
+fn recover(path: &Path) -> Result<bool> {
+    match std::fs::metadata(path) {
+        Err(error) if is_gone(path, &error) => Ok(false),
+        Err(error) => Err(error.into()),
+        Ok(meta) if meta.len() == 0 => {
+            std::fs::remove_file(path)?;
+            Ok(false)
+        }
+        Ok(_) => finalize(path).map(|()| true),
+    }
+}
+
 pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
     let entries = match journal.entries() {
         Ok(entries) => entries,
@@ -174,22 +220,15 @@ pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
         if process_alive(pid) {
             continue;
         }
-        let result = match std::fs::metadata(&path) {
-            Err(_) => Ok(false),
-            Ok(meta) if meta.len() == 0 => std::fs::remove_file(&path)
-                .map(|()| false)
-                .map_err(Into::into),
-            Ok(_) => finalize(&path).map(|()| true),
-        };
-        match result {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        match recover(&path) {
             Ok(recovered) => {
                 journal.remove(&path).ok();
                 if recovered {
                     tracing::info!(path = %path.display(), "enregistrement interrompu récupéré");
-                    let name = path
-                        .file_name()
-                        .map(|name| name.to_string_lossy().into_owned())
-                        .unwrap_or_default();
                     events
                         .try_send(EngineEvent::Alert {
                             severity: Severity::Info,
@@ -201,6 +240,17 @@ pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
             }
             Err(error) => {
                 tracing::warn!(%error, path = %path.display(), "enregistrement interrompu non récupéré");
+                events
+                    .try_send(EngineEvent::Alert {
+                        severity: Severity::Warning,
+                        message: format!(
+                            "Enregistrement interrompu non récupéré : {name} ({error})."
+                        ),
+                        text: Localized::new("recording_not_recovered")
+                            .with("name", name)
+                            .with("reason", error.localized()),
+                    })
+                    .ok();
             }
         }
     }
@@ -378,7 +428,6 @@ impl Segment {
         kind: RecordKind,
     ) -> Result<EngineEvent> {
         self.writer.finish()?;
-        // The file is complete: an entry left behind only has it checked again at the next start.
         if let Err(error) = journal.remove(&self.path) {
             tracing::warn!(%error, path = %self.path.display(), "enregistrement terminé encore dans le journal");
         }

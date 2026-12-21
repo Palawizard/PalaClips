@@ -588,6 +588,7 @@
     "disk_full": "le disque des clips est plein",
     "disk_almost_full": "Disque des clips presque plein : {free_mb} Mo libres. L'enregistrement s'arrête sous 300 Mo.",
     "recording_recovered": "Enregistrement interrompu récupéré : {name}.",
+    "recording_not_recovered": "Enregistrement interrompu impossible à récupérer : {name} ({reason}). PalaClips réessaie au prochain démarrage.",
     "log_unavailable": "Journal de PalaClips impossible à écrire ({detail}) : un diagnostic exporté sera incomplet.",
     "clip_not_listed": "« {name} » est enregistré dans le dossier des clips, mais la galerie ne peut pas l'afficher : {reason}.",
     "clip_not_indexed": "la vidéo est illisible ou hors du dossier des clips",
