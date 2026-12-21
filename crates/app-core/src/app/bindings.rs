@@ -10,15 +10,17 @@ const HOTKEYS_INVALID: &str = "hotkeys_invalid";
 impl AppCore {
     fn usable_hotkeys(&self) -> Vec<(HotkeyAction, Shortcut)> {
         hotkeys::validate(&self.hotkeys())
-            .inspect_err(|error| {
-                tracing::warn!(%error, "raccourcis enregistrés invalides, ceux par défaut les remplacent");
-            })
             .or_else(|_| hotkeys::validate(&Hotkeys::default()))
             .unwrap_or_default()
     }
 
+    pub fn hotkeys_in_use(&self) -> Hotkeys {
+        Hotkeys::from_bindings(&self.usable_hotkeys())
+    }
+
     pub(super) fn start_hotkeys(&self) {
         if let Err(reason) = hotkeys::validate(&self.hotkeys()) {
+            tracing::warn!(%reason, "raccourcis enregistrés invalides, ceux par défaut les remplacent");
             self.publish(alert(
                 Severity::Warning,
                 Localized::new(HOTKEYS_INVALID).with("reason", reason),
@@ -174,7 +176,9 @@ mod tests {
             alerts[0].text.params["reason"]["code"],
             "hotkey_needs_modifier"
         );
+        assert_eq!(app.core.hotkeys_in_use(), Hotkeys::default());
         app.core.set_hotkeys(&hotkeys("F8")).expect("set");
+        assert_eq!(app.core.hotkeys_in_use(), hotkeys("F8"));
         assert!(app.core.status().expect("status").alerts.is_empty());
         assert_eq!(
             app.core.hotkeys_kept_from_games(),

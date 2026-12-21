@@ -9,7 +9,7 @@ use crate::ui::Status;
 
 impl StatusPage {
     pub(super) fn show_messages(&self, shown: &Status<'_>, state: &State, language: Language) {
-        let hotkeys = self.core.hotkeys();
+        let hotkeys = self.core.hotkeys_in_use();
         let keys = hotkeys.save_replay.as_deref();
         let words = empty_hint_words(language, keys).into_iter().map(Into::into);
         self.models.empty_words.replace(words.collect());

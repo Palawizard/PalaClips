@@ -18,7 +18,9 @@ pub fn fixed_in(code: &str) -> Option<Destination> {
         | "capture_gpu_saturated"
         | "no_hardware_encoder"
         | "codec_unavailable" => Destination::settings(Section::Replay),
-        "hotkey_unavailable" | "hotkeys_taken" => Destination::settings(Section::Hotkeys),
+        "hotkey_unavailable" | "hotkeys_taken" | "hotkeys_invalid" => {
+            Destination::settings(Section::Hotkeys)
+        }
         "update_available" => Destination::settings(Section::General),
         _ => return None,
     };
@@ -93,10 +95,10 @@ mod tests {
             fixed_in("window_missing"),
             Some(Destination::page(View::Capture))
         );
-        assert_eq!(
-            fixed_in("hotkeys_taken"),
-            Some(Destination::settings(Section::Hotkeys))
-        );
+        for code in ["hotkeys_taken", "hotkeys_invalid"] {
+            let hotkeys = Destination::settings(Section::Hotkeys);
+            assert_eq!(fixed_in(code), Some(hotkeys), "{code}");
+        }
         assert_eq!(fixed_in("recording_failed"), None);
     }
 
