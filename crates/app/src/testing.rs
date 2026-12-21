@@ -173,6 +173,16 @@ pub fn inside(item: &ItemRc, across: f32, down: f32) -> (f32, f32) {
     )
 }
 
+const CONTROLS: [AccessibleRole; 7] = [
+    AccessibleRole::Button,
+    AccessibleRole::Checkbox,
+    AccessibleRole::Combobox,
+    AccessibleRole::ListItem,
+    AccessibleRole::RadioButton,
+    AccessibleRole::Slider,
+    AccessibleRole::TextInput,
+];
+
 // The tests of a page add what is theirs to it.
 pub struct Opened {
     pub page: Rc<Page>,
@@ -240,9 +250,41 @@ impl Opened {
         self.settle();
     }
 
+    pub fn drag(&self, from: (f32, f32), to: (f32, f32)) {
+        let button = PointerEventButton::Left;
+        let at = |(x, y)| LogicalPosition::new(x, y);
+        for event in [
+            WindowEvent::PointerMoved { position: at(from) },
+            WindowEvent::PointerPressed {
+                position: at(from),
+                button,
+            },
+            WindowEvent::PointerMoved { position: at(to) },
+            WindowEvent::PointerReleased {
+                position: at(to),
+                button,
+            },
+        ] {
+            self.screen.send(event);
+        }
+        self.settle();
+    }
+
     pub fn items(&self, role: AccessibleRole) -> Vec<ItemRc> {
         let read = read_in(self.window()).into_iter();
         read.filter(|item| item.accessible_role() == role).collect()
+    }
+
+    // Down the page then up again, the way a screen reader goes from one to the next.
+    pub fn reach_every_control(&self) -> usize {
+        let mut controls = read_in(self.window());
+        controls.retain(|item| CONTROLS.contains(&item.accessible_role()));
+        for control in controls.iter().chain(controls.iter().rev()) {
+            assert!(ask_focus(self.window(), control), "{}", label(control));
+            self.settle();
+            assert!(is_whole(self.window(), control), "{}", label(control));
+        }
+        controls.len()
     }
 
     pub fn item(&self, role: AccessibleRole, start: &str) -> ItemRc {

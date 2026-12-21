@@ -1,4 +1,5 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 use palaclips_app_core::AppEvent;
 use palaclips_app_core::export::{ExportFinished, ExportProgress};
@@ -14,7 +15,9 @@ use slint::private_unstable_api::re_exports::AccessibleRole;
 use super::media::Playback;
 use super::state::Export;
 use super::*;
-use crate::testing::{Opened as OnScreen, ask_focus, has_focus, label, read_without_a_role};
+use crate::testing::{
+    Opened as OnScreen, ask_focus, has_focus, inside, label, read_without_a_role,
+};
 use crate::ui::{CutSide, Gallery, Place, Shell};
 
 const LENGTH: f64 = 60.0;
@@ -133,6 +136,16 @@ fn the_page_reads_the_clip_and_leaves_nothing_unnamed() {
     let names: Vec<String> = tracks.iter().map(|track| track.name.into()).collect();
     assert_eq!(names, ["Mix complet", "Micro", "Jeu", "Discord"]);
     assert_eq!(read_without_a_role(opened.window()), Vec::<String>::new());
+}
+
+#[test]
+fn a_screen_reader_can_give_the_focus_to_every_control() {
+    let app = TestApp::new("player-screen-reader");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    opened.player_shown().set_options_open(true);
+    opened.settle();
+    assert_eq!(opened.reach_every_control(), 42);
 }
 
 #[test]
@@ -373,4 +386,44 @@ fn a_clip_thrown_or_gone_closes_the_player_and_says_so() {
     opened.page.receive(AppEvent::LibraryChanged(change));
     assert!(!opened.player_shown().get_open());
     assert!(gallery.get_notice().contains("clip"));
+}
+
+#[test]
+fn the_height_given_to_the_tracks_is_kept_for_the_next_clip() {
+    let app = TestApp::new("player-tracks-height");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    let bar = |opened: &OnScreen| {
+        let name = i18n::text(app.core.language(), "player.tracksHeight");
+        opened.item(AccessibleRole::Slider, &name)
+    };
+    let top = |opened: &OnScreen| inside(&bar(opened), 0.5, 0.5);
+    let kept = |wanted: u32| {
+        let saved = || app.core.player().tracks_height;
+        let until = Instant::now() + Duration::from_secs(5);
+        while saved() != Some(wanted) && Instant::now() < until {
+            std::thread::yield_now();
+        }
+        assert_eq!(saved(), Some(wanted));
+    };
+    let height = || opened.player_shown().get_tracks_height() as u32;
+
+    let (x, start) = top(&opened);
+    opened.drag((x, start), (x, start - 60.0));
+    assert_eq!(top(&opened).1, start - 60.0);
+    kept(height());
+
+    let dragged = height();
+    assert!(ask_focus(opened.window(), &bar(&opened)));
+    opened.press(Key::DownArrow);
+    assert_eq!(height(), dragged - 16);
+    assert_eq!(top(&opened).1, start - 44.0);
+    kept(dragged - 16);
+    opened.press(Key::UpArrow);
+    kept(dragged);
+
+    opened.press(Key::Escape);
+    opened.player_shown().set_tracks_height(-1);
+    opened.play(clip());
+    assert_eq!(top(&opened).1, start - 60.0);
 }

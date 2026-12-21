@@ -191,7 +191,6 @@ export component Splitter inherits Rectangle {
     scope := FocusScope {
         width: 0px;
         enabled: !Modal.open;
-        focus-on-click: false;
         key-pressed(event) => {
             if event.text == Key.UpArrow { root.by(16px); return accept; }
             if event.text == Key.DownArrow { root.by(-16px); return accept; }

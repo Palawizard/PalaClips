@@ -14,7 +14,7 @@ export component FocusRing inherits Rectangle {
 }
 
 // Slint scrolls to the whole scope when it gets the focus, and refuses it out of view: the margin has to reach the next stop.
-component FocusMargin inherits FocusScope {
+export component FocusMargin inherits FocusScope {
     in property <length> line-height;
     in property <length> heading;
     // No width keeps the mouse out; focus-on-click: false would refuse the screen reader too: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/items/input_items.rs#L755

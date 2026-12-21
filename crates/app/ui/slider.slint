@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Modal, FocusRing } from "controls.slint";
+import { Modal, FocusRing, FocusMargin } from "controls.slint";
 
 export component Slider inherits Rectangle {
     in property <string> label;
@@ -34,11 +34,14 @@ export component Slider inherits Rectangle {
         if value.is-float() { root.go(value.to-float()); }
     }
 
-    scope := FocusScope {
-        width: 0px;
+    scope := FocusMargin {
+        line-height: root.height;
         enabled: !Modal.open;
         focus-gained(reason) => {
-            if reason != FocusReason.window-activation { root.ring = true; }
+            if reason != FocusReason.window-activation {
+                root.ring = true;
+                self.ensure-visible(ScrollBehavior.instant);
+            }
         }
         key-pressed(event) => {
             if event.modifiers.control || event.modifiers.alt || event.modifiers.meta { return reject; }

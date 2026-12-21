@@ -525,3 +525,11 @@ fn the_keys_change_nothing_while_a_key_of_windows_is_held() {
     assert_eq!(opened.titles().len(), 3);
     opened.assert_focus("clip 0,");
 }
+
+#[test]
+fn a_screen_reader_can_give_the_focus_to_every_control() {
+    let app = TestApp::new("gallery-screen-reader");
+    let opened = Opened::with(&app, clips(0..8));
+    assert_eq!(opened.cards().len(), 8);
+    assert_eq!(opened.reach_every_control(), 39);
+}
