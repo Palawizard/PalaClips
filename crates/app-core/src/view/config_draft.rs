@@ -97,6 +97,23 @@ impl ConfigDraft {
         self.applied_alone
     }
 
+    pub fn warning_key(
+        &self,
+        saved: &EngineConfig,
+        armed: bool,
+        recording: bool,
+    ) -> Option<&'static str> {
+        self.waits(saved, armed).then_some(if recording {
+            "settings.restartAfterRecording"
+        } else {
+            "settings.restartWarning"
+        })
+    }
+
+    pub fn notice_key(&self) -> Option<&'static str> {
+        self.applied_alone.then_some("settings.applied")
+    }
+
     fn save(&mut self, after_disarming: bool) -> Option<Save> {
         let patch = self.patch.clone()?;
         self.saving += 1;
@@ -151,6 +168,14 @@ mod tests {
         assert!(draft.change(&saved, &next, true).is_none());
         assert_eq!(draft.draft(&saved), next);
         assert_eq!(
+            draft.warning_key(&saved, true, false),
+            Some("settings.restartWarning")
+        );
+        assert_eq!(
+            draft.warning_key(&saved, true, true),
+            Some("settings.restartAfterRecording")
+        );
+        assert_eq!(
             draft.pending("nav.capture", &saved, true, true),
             Some(PendingChange {
                 page: "nav.capture",
@@ -162,6 +187,8 @@ mod tests {
         draft.saved(&save, &next);
         assert!(draft.pending("nav.capture", &next, true, false).is_none());
         assert!(!draft.applied_alone());
+        assert_eq!(draft.warning_key(&next, true, false), None);
+        assert_eq!(draft.notice_key(), None);
     }
 
     #[test]
@@ -182,7 +209,7 @@ mod tests {
         assert!(save.after_disarming);
         assert!(draft.disarmed(&saved).is_none());
         draft.saved(&save, &next);
-        assert!(draft.applied_alone());
+        assert_eq!(draft.notice_key(), Some("settings.applied"));
         assert!(draft.disarmed(&next).is_none());
     }
 

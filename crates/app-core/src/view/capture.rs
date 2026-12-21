@@ -303,11 +303,26 @@ pub fn card_label(language: Language, card: &Card) -> String {
     )
 }
 
-pub fn placeholder_key(card: &Card) -> &'static str {
+pub fn placeholder_key(card: &Card, failed: bool) -> Option<&'static str> {
     match card.state {
-        CardState::Closed => "settings.capture.notLaunched",
-        CardState::Minimized => "settings.capture.minimized",
-        CardState::Live => "settings.capture.previewUnavailable",
+        CardState::Closed => Some("settings.capture.notLaunched"),
+        CardState::Minimized => Some("settings.capture.minimized"),
+        CardState::Live => failed.then_some("settings.capture.previewUnavailable"),
+    }
+}
+
+pub fn preview_label(language: Language, card: &Card) -> String {
+    phrase(
+        language,
+        "settings.capture.previewOf",
+        &[("name", card.name.clone().into())],
+    )
+}
+
+pub fn with_target(config: &EngineConfig, card: &Card) -> EngineConfig {
+    EngineConfig {
+        capture: card.target.clone(),
+        ..config.clone()
     }
 }
 

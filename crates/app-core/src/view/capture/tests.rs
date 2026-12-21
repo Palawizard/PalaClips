@@ -120,7 +120,10 @@ fn a_saved_window_that_is_closed_comes_first_and_stays_chosen() {
     );
     assert_eq!(board.selected.as_deref(), Some("closed:Absent.exe"));
     assert_eq!(card_label(Language::Fr, closed), "Absent, pas lancée");
-    assert_eq!(placeholder_key(closed), "settings.capture.notLaunched");
+    assert_eq!(
+        placeholder_key(closed, false),
+        Some("settings.capture.notLaunched")
+    );
     assert_eq!(board.focus_key(None).as_deref(), Some("closed:Absent.exe"));
 }
 
@@ -174,6 +177,26 @@ fn only_a_live_window_that_is_not_shown_offers_its_preview() {
     assert!(offers_preview(&board.windows[1], &live));
     assert!(!offers_preview(&board.windows[2], &live));
     assert!(!offers_preview(&board.monitors[0], &live));
+}
+
+#[test]
+fn a_live_card_only_says_something_when_its_preview_failed() {
+    let board = shown(&EngineConfig::default());
+    let window = &board.windows[0];
+    assert_eq!(placeholder_key(window, false), None);
+    assert_eq!(
+        placeholder_key(window, true),
+        Some("settings.capture.previewUnavailable")
+    );
+    assert_eq!(
+        placeholder_key(&board.windows[2], true),
+        Some("settings.capture.minimized")
+    );
+    assert_eq!(preview_label(Language::Fr, window), "Aperçu de game");
+    assert_eq!(
+        with_target(&EngineConfig::default(), window).capture,
+        window.target
+    );
 }
 
 #[test]
