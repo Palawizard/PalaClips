@@ -5,7 +5,7 @@ use palaclips_app_core::AppEvent;
 use palaclips_app_core::export::{ExportFinished, ExportProgress};
 use palaclips_app_core::i18n;
 use palaclips_app_core::library::LibraryChange;
-use palaclips_app_core::testing::{TestApp, listed_clip};
+use palaclips_app_core::testing::{TestApp, listed_clip, wait_until};
 use palaclips_app_core::view::cut::{AtCutEnd, CutEdge};
 use palaclips_engine::EngineError;
 use palaclips_engine::player::Event;
@@ -429,12 +429,7 @@ fn the_height_given_to_the_tracks_is_kept_for_the_next_clip() {
     };
     let top = |opened: &OnScreen| inside(&bar(opened), 0.5, 0.5);
     let kept = |wanted: u32| {
-        let saved = || app.core.player().tracks_height;
-        let until = Instant::now() + Duration::from_secs(5);
-        while saved() != Some(wanted) && Instant::now() < until {
-            std::thread::yield_now();
-        }
-        assert_eq!(saved(), Some(wanted));
+        wait_until(|| app.core.player().tracks_height == Some(wanted));
     };
     let height = || opened.player_shown().get_tracks_height() as u32;
 

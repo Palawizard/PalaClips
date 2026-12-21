@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use palaclips_app_core::i18n::Language;
-use palaclips_app_core::testing::wait_until;
 
 use super::*;
 
