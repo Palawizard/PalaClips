@@ -371,6 +371,8 @@ l'ouverture, les déplacements et la mémoire.
   de retard sur les autres, ou dès que les 96 Mo de paquets vidéo en attente sont pleins. Elle se fait
   entendre de nouveau quand son contenu rattrape la lecture. Après une seconde de son arrivant trop tard,
   `Event::TrackTooLate` le dit une fois.
+- Du son illisible au milieu d'une piste est remplacé par du silence. `Event::SoundUnreadable` le dit une
+  fois par passage abîmé, avec la piste, et `Stats::unreadable_sounds` compte les paquets perdus.
 - `Event::Opened` donne une case par piste : une piste sans décodeur y vaut `false`.
 - Disque lent : la lecture attend, l'horloge avec elle, et `Stats::file_waits` compte ces attentes.
 - Aucun fichier temporaire : les pistes sont décodées en mémoire au fil de la lecture.

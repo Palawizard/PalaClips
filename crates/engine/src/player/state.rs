@@ -32,6 +32,9 @@ pub enum Event {
     TrackTooLate {
         track: usize,
     },
+    SoundUnreadable {
+        track: usize,
+    },
     Audible(bool),
     Ended {
         incomplete: bool,

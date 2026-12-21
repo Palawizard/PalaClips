@@ -176,6 +176,11 @@ impl PlayerPage {
                 opened.scrub.loaded(&mut opened.media);
             }
             Event::TrackTooLate { track } => opened.late.push(track),
+            Event::SoundUnreadable { track } => {
+                if !opened.damaged.contains(&track) {
+                    opened.damaged.push(track);
+                }
+            }
             Event::Audible(audible) => opened.troubles.no_output = !audible,
             Event::Ended { incomplete } => {
                 opened.troubles.incomplete = incomplete;

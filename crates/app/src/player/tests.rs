@@ -303,6 +303,14 @@ fn what_goes_wrong_is_said_next_to_what_it_touches() {
     let tracks = opened.player_shown().get_tracks();
     let warns: Vec<bool> = tracks.iter().map(|track| track.warns).collect();
     assert_eq!(warns, [false, true, false, false]);
+    for _ in 0..2 {
+        opened.player().event(Event::SoundUnreadable { track: 3 });
+    }
+    let tracks = opened.player_shown().get_tracks();
+    let warns: Vec<bool> = tracks.iter().map(|track| track.warns).collect();
+    assert_eq!(warns, [false, true, false, true]);
+    let told = tracks.row_data(3).expect("track").message;
+    assert_eq!(told, "Son abîmé par endroits : remplacé par du silence");
 }
 
 #[test]

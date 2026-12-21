@@ -689,7 +689,8 @@
     "unreadableImage": "The picture can't be read at this point of the clip.",
     "incomplete": "Incomplete file: playback stopped before the end.",
     "trackUnreadable": "Audio format not supported",
-    "trackTooLate": "Track too far off in the file: played without sound"
+    "trackTooLate": "Track too far off in the file: played without sound",
+    "trackDamaged": "Sound damaged in places: replaced with silence"
   },
   "export": {
     "title": "Trim",

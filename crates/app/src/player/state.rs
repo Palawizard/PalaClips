@@ -129,6 +129,7 @@ pub struct Opened {
     before: f64,
     pub readable: Vec<bool>,
     pub late: Vec<usize>,
+    pub damaged: Vec<usize>,
     pub troubles: Troubles,
     pub waves: Vec<Wave>,
     pub waves_error: Option<Localized>,
@@ -160,6 +161,7 @@ impl Opened {
             before: 0.0,
             readable: Vec::new(),
             late: Vec::new(),
+            damaged: Vec::new(),
             troubles: Troubles::default(),
             waves: kinds.iter().map(|_| Wave::Waiting).collect(),
             waves_error: None,
@@ -195,6 +197,7 @@ impl Opened {
         self.failure = None;
         self.troubles = Troubles::default();
         self.late.clear();
+        self.damaged.clear();
     }
 
     pub fn change_track(

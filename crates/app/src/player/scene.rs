@@ -203,6 +203,9 @@ impl Scene<'_> {
         if opened.late.contains(&index) {
             return (self.text("player.trackTooLate"), true);
         }
+        if opened.damaged.contains(&index) {
+            return (self.text("player.trackDamaged"), true);
+        }
         let waits = matches!(opened.waves.get(index), Some(Wave::Waiting));
         if waits && opened.waves_error.is_none() {
             return (self.text("player.preparing"), false);

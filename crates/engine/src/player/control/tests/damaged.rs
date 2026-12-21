@@ -101,9 +101,17 @@ fn unreadable_sound_is_counted_and_does_not_stop_playback() {
     damage(&path, ffi::AVMEDIA_TYPE_AUDIO, &[0.5..1.0]);
     let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
     bench.opened();
-    bench.shown();
+    let mut damaged = Vec::new();
+    let mut next = || loop {
+        match bench.event() {
+            Event::SoundUnreadable { track } => damaged.push(track),
+            other => break other,
+        }
+    };
+    assert!(matches!(next(), Event::Shown { .. }));
     bench.player().play();
-    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
+    assert!(matches!(next(), Event::Ended { incomplete: false }));
+    assert_eq!(damaged, [0, 1], "one damaged part by track, told once");
     let stats = bench.player().stats();
     assert!(stats.unreadable_sounds > 20, "{stats:?}");
     assert_eq!(stats.unreadable, 0);

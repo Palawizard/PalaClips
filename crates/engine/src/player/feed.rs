@@ -42,10 +42,14 @@ fn feed(shared: &Shared, mut reader: Reader) {
         let sought = target.map_or(Ok(()), |target| reader.seek(target));
         let read = sought.and_then(|()| reader.read());
         let unreadable_sounds = reader.unreadable_sounds();
+        let damaged = reader.take_damaged_tracks();
         deliver(shared, generation, read, |state, item| {
             state.stats.unreadable_sounds = unreadable_sounds;
             store(state, item, end, |ts| frame_at(seconds(ts, base)));
         });
+        for track in damaged {
+            shared.emit(Event::SoundUnreadable { track });
+        }
     }
 }
 

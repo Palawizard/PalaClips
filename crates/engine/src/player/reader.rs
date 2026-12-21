@@ -85,22 +85,23 @@ impl Track {
         (heard, error)
     }
 
+    // Tells when a part that can not be read starts.
     fn note(
         &mut self,
         index: usize,
         at_secs: Option<f64>,
         heard: usize,
         error: Option<&EngineError>,
-    ) {
+    ) -> bool {
         let track = index + 1;
         if let Some(packets) = self.damage.readable(heard) {
             tracing::warn!(track, at_secs, packets, "fin du son illisible");
         }
-        if let Some(error) = error
-            && self.damage.unreadable(at_secs)
-        {
+        let starts = error.is_some() && self.damage.unreadable(at_secs);
+        if let Some(error) = error.filter(|_| starts) {
             tracing::warn!(%error, track, at_secs, "son illisible, remplacé par du silence");
         }
+        starts
     }
 }
 
@@ -110,6 +111,7 @@ pub struct Reader {
     video: VideoStream,
     tracks: Vec<Track>,
     unreadable_sounds: u64,
+    damaged_tracks: Vec<usize>,
     reached_secs: f64,
     ready: VecDeque<Item>,
 }
@@ -157,6 +159,7 @@ impl Reader {
             video,
             tracks,
             unreadable_sounds: 0,
+            damaged_tracks: Vec::new(),
             reached_secs: 0.0,
             ready: VecDeque::new(),
         })
@@ -173,6 +176,11 @@ impl Reader {
 
     pub fn unreadable_sounds(&self) -> u64 {
         self.unreadable_sounds
+    }
+
+    // One entry for each part of a track that could not be read since the last call.
+    pub fn take_damaged_tracks(&mut self) -> Vec<usize> {
+        std::mem::take(&mut self.damaged_tracks)
     }
 
     pub fn duration_secs(&self) -> f64 {
@@ -239,7 +247,9 @@ impl Reader {
         let at_secs = packet.map(|packet| seconds(packet.pts, track.time_base));
         let (heard, error) = track.decode(packet);
         self.unreadable_sounds += u64::from(error.is_some());
-        track.note(index, at_secs, heard.len(), error.as_ref());
+        if track.note(index, at_secs, heard.len(), error.as_ref()) {
+            self.damaged_tracks.push(index);
+        }
         self.ready
             .extend(heard.into_iter().map(|(first, samples)| Item::Sound {
                 track: index,
@@ -430,6 +440,8 @@ mod tests {
             }
         }
         assert_eq!(reader.unreadable_sounds(), 1);
+        assert_eq!(reader.take_damaged_tracks(), [0]);
+        assert!(reader.take_damaged_tracks().is_empty(), "told once");
         drop(reader);
         remove(&file);
         assert!(
