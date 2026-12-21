@@ -1,0 +1,86 @@
+import { Theme, Icon, TrackPalette } from "theme.slint";
+import { Pressable } from "controls.slint";
+
+export component TrackPills inherits Rectangle {
+    in property <[int]> tracks;
+    property <length> pill-width: min(20px, (root.width + 4px) / max(1, root.tracks.length) - 4px);
+    height: 6px;
+    for track[index] in root.tracks: Rectangle {
+        x: index * (root.pill-width + 4px);
+        width: root.pill-width;
+        height: 6px;
+        border-radius: 3px;
+        background: TrackPalette.colors[track];
+    }
+}
+
+export component ClipTile inherits Pressable {
+    in property <image> thumbnail;
+    in property <bool> waiting;
+    in property <string> duration;
+    in property <bool> lit: root.hovered;
+    in property <color> edge: root.lit ? Theme.line-strong : Theme.line;
+    in property <float> drawn-back;
+    out property <length> picture-height: root.width * 9 / 16 - root.inset-y;
+    out property <length> plate-width: root.width - 2 * root.inset-x;
+    property <float> shrunk: root.press * 0.0075 + root.drawn-back * 0.01;
+    property <length> inset-x: root.width * root.shrunk;
+    property <length> inset-y: root.height * root.shrunk;
+
+    double-click: true;
+    accessible-role: list-item;
+
+    Rectangle {
+        x: root.inset-x;
+        y: root.inset-y - 12px * root.drawn-back;
+        width: root.plate-width;
+        height: root.height - 2 * root.inset-y;
+        opacity: 1 - root.drawn-back;
+        border-radius: root.radius;
+        border-width: 1px;
+        border-color: root.edge;
+        background: root.lit ? Theme.surface-hover : Theme.surface;
+        animate background, border-color { duration: Theme.quick; easing: Theme.ease-out; }
+
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: root.picture-height - 1px;
+            border-top-left-radius: root.radius - 1px;
+            border-top-right-radius: root.radius - 1px;
+            background: Theme.meter-ground;
+            clip: true;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.thumbnail;
+                image-fit: cover;
+                accessible-role: none;
+            }
+            if root.thumbnail.width == 0 && !root.waiting: Icon {
+                size: 22px;
+                source: @image-url("icons/film.svg");
+                colorize: Theme.ink-3;
+            }
+            Rectangle {
+                x: parent.width - self.width - 6px;
+                y: parent.height - self.height - 6px;
+                width: time.preferred-width + 12px;
+                height: 21px;
+                border-radius: 3px;
+                background: Theme.ground.with-alpha(0.85);
+                time := Text {
+                    text: root.duration;
+                    color: Theme.ink;
+                    font-family: Theme.score-font;
+                    font-size: 14px;
+                    font-weight: 600;
+                    letter-spacing: 0.14px;
+                    accessible-role: none;
+                }
+            }
+        }
+        @children
+    }
+}

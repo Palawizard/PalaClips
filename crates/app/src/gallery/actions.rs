@@ -1,0 +1,232 @@
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use palaclips_app_core::AppCore;
+use palaclips_app_core::view::menu::{CardAction, all_favorites};
+use palaclips_app_core::view::selection::Pick;
+use palaclips_engine::events::Localized;
+use palaclips_engine::library::Clip;
+use slint::Global;
+
+use super::GalleryPage;
+use super::state::{Notice, Renaming};
+use crate::ui::Gallery;
+
+const NOTICE: Duration = Duration::from_secs(6);
+
+type Done = (Vec<String>, Option<Localized>);
+
+impl GalleryPage {
+    pub(super) fn act(self: &Rc<Self>, action: CardAction, targets: &[Clip]) {
+        let Some(first) = targets.first().map(|clip| clip.path.clone()) else {
+            return;
+        };
+        {
+            let mut state = self.state.borrow_mut();
+            (state.notice, state.error) = (None, None);
+        }
+        let paths: Vec<String> = targets.iter().map(|clip| clip.path.clone()).collect();
+        match action {
+            CardAction::Open => Gallery::get(&self.ui).invoke_open(first.into()),
+            CardAction::Compress => Gallery::get(&self.ui).invoke_compress(),
+            CardAction::Favorite => self.set_favorites(paths, !all_favorites(targets)),
+            CardAction::Copy => self.copy(paths),
+            CardAction::Reveal => self.ask(
+                move |core| core.reveal_clip(&first),
+                |page, done| page.finish(done.err()),
+            ),
+            CardAction::Rename => {
+                self.state.borrow_mut().renaming = Some(Renaming {
+                    path: first,
+                    sent: false,
+                    left: false,
+                    error: None,
+                });
+            }
+            CardAction::Select => {
+                let mut state = self.state.borrow_mut();
+                let index = state.focus.index;
+                state.pick(index, Pick::Toggle);
+            }
+            CardAction::Trash => return self.trash(targets),
+        }
+        self.draw();
+    }
+
+    fn finish(&self, error: Option<Localized>) {
+        match error {
+            Some(error) => self.fail(error),
+            None => self.draw(),
+        }
+    }
+
+    fn set_favorites(&self, paths: Vec<String>, favorite: bool) {
+        self.ask(
+            move |core| {
+                let mark = |core: &AppCore, path: &str| core.set_clip_favorite(path, favorite);
+                for_each(core, paths, mark)
+            },
+            move |page, (done, error)| {
+                page.state.borrow_mut().starred(&done, favorite);
+                page.finish(error);
+            },
+        );
+    }
+
+    fn copy(&self, paths: Vec<String>) {
+        let count = paths.len();
+        self.ask(
+            move |core| core.copy_clips(&paths),
+            move |page, copied| match copied {
+                Ok(()) => page.notify(Notice::Copied(count)),
+                Err(error) => page.fail(error),
+            },
+        );
+    }
+
+    pub(super) fn notify(self: &Rc<Self>, notice: Notice) {
+        self.state.borrow_mut().notice = Some(notice);
+        self.draw();
+        self.after(&self.timers.notice, NOTICE, |page| {
+            page.state.borrow_mut().notice = None;
+            page.draw();
+        });
+    }
+
+    fn trash(self: &Rc<Self>, targets: &[Clip]) {
+        let now = Instant::now();
+        let mut state = self.state.borrow_mut();
+        let before = state.hide(targets, &self.calendar(), now);
+        let due_at = state.trash.due_at().unwrap_or(now);
+        let focus = state.focus_here();
+        drop(state);
+        self.throw(before);
+        self.draw();
+        self.give_focus(Some(focus));
+        self.after(&self.timers.trash, due_at - now, Self::end_undo);
+    }
+
+    fn end_undo(self: &Rc<Self>) {
+        let shown = Gallery::get(&self.ui);
+        let had_focus = shown.get_undo_keeps_focus();
+        shown.set_undo_keeps_focus(false);
+        let mut state = self.state.borrow_mut();
+        state.trash_notice = None;
+        let waited = state.trash.flush();
+        let focus = had_focus.then(|| state.focus_here());
+        drop(state);
+        self.throw(waited);
+        self.draw();
+        self.give_focus(focus);
+    }
+
+    pub(super) fn throw_waiting(&self) {
+        self.timers.trash.stop();
+        let mut state = self.state.borrow_mut();
+        state.trash_notice = None;
+        let waiting = state.trash.flush();
+        drop(state);
+        self.throw(waiting);
+    }
+
+    fn throw(&self, paths: Vec<String>) {
+        if paths.is_empty() {
+            return;
+        }
+        self.state.borrow_mut().throwing(&paths);
+        let asked = paths.clone();
+        self.ask(
+            move |core| for_each(core, asked, AppCore::trash_clip),
+            move |page, (_, error)| page.thrown(&paths, error),
+        );
+    }
+
+    pub(super) fn thrown(&self, paths: &[String], error: Option<Localized>) {
+        self.state.borrow_mut().thrown(paths);
+        if let Some(error) = error {
+            self.fail(error);
+            self.load();
+        }
+    }
+
+    pub(super) fn undo(&self) {
+        self.timers.trash.stop();
+        Gallery::get(&self.ui).set_undo_keeps_focus(false);
+        self.state.borrow_mut().undo_trash();
+        self.draw();
+        self.load();
+    }
+
+    pub(super) fn rename(&self, name: &str, left: bool) {
+        let mut state = self.state.borrow_mut();
+        let Some(renaming) = &mut state.renaming else {
+            return;
+        };
+        renaming.left = left;
+        if renaming.sent {
+            return;
+        }
+        let path = renaming.path.clone();
+        let name = name.trim().to_owned();
+        let before = state.listed().iter().find(|clip| clip.path == path);
+        if name.is_empty() || before.is_none_or(|clip| clip.name == name) {
+            drop(state);
+            return self.stop_renaming();
+        }
+        if let Some(renaming) = &mut state.renaming {
+            renaming.sent = true;
+        }
+        drop(state);
+        let asked = path.clone();
+        self.ask(
+            move |core| core.rename_clip(&asked, &name),
+            move |page, renamed| page.name_changed(&path, renamed),
+        );
+    }
+
+    pub(super) fn name_changed(&self, path: &str, renamed: Result<String, Localized>) {
+        match renamed {
+            Ok(new) => {
+                self.state.borrow_mut().renamed(path, new);
+                self.stop_renaming();
+            }
+            Err(error) => {
+                if let Some(renaming) = &mut self.state.borrow_mut().renaming {
+                    (renaming.sent, renaming.error) = (false, Some(error));
+                }
+                self.draw();
+            }
+        }
+    }
+
+    pub(super) fn stop_renaming(&self) {
+        let mut state = self.state.borrow_mut();
+        let Some(renaming) = state.renaming.take() else {
+            return;
+        };
+        let focus = (!renaming.left).then(|| state.focus_here());
+        drop(state);
+        self.draw();
+        self.give_focus(focus);
+        self.load_if_late();
+    }
+}
+
+// One clip that fails does not stop the others.
+fn for_each(
+    core: &AppCore,
+    paths: Vec<String>,
+    act: impl Fn(&AppCore, &str) -> Result<(), Localized>,
+) -> Done {
+    let mut failed = None;
+    let mut done = paths;
+    done.retain(|path| match act(core, path) {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::warn!(code = error.code, path, "action refusée sur un clip");
+            failed.get_or_insert(error);
+            false
+        }
+    });
+    (done, failed)
+}

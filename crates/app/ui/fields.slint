@@ -1,0 +1,292 @@
+import { Theme, Icon } from "theme.slint";
+import { Texts } from "texts.slint";
+import { Modal, FocusRing, Pressable, IconButton } from "controls.slint";
+import { Menus, MenuOwner, MenuRow, MenuPlace } from "menu.slint";
+
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> label;
+    in property <string> placeholder;
+    in property <image> icon;
+    in property <bool> clearable;
+    in property <bool> invalid;
+    in property <int> font-weight: 400;
+    out property <bool> has-focus: input.has-focus;
+    property <length> before: root.icon.width > 0 ? 32px : 10px;
+    property <length> after: root.clearable ? 32px : 10px;
+    property <int> anchor;
+    property <int> cursor;
+    callback edited();
+    callback accepted();
+    callback left();
+    callback key(KeyEvent) -> EventResult;
+
+    public function take-focus() {
+        input.focus();
+    }
+
+    public function select-all() {
+        input.select-all();
+    }
+
+    function open-menu(place: MenuPlace, by-keys: bool) {
+        root.anchor = input.anchor-position-byte-offset;
+        root.cursor = input.cursor-position-byte-offset;
+        menu.show([
+            { text: Texts.t("edit.undo"), keys: Texts.t("edit.undoKeys") },
+            { text: Texts.t("edit.redo"), keys: Texts.t("edit.redoKeys") },
+            { text: Texts.t("edit.cut"), keys: Texts.t("edit.cutKeys"), disabled: !input.has-selection },
+            { text: Texts.t("edit.copy"), keys: Texts.t("edit.copyKeys"), disabled: !input.has-selection },
+            { text: Texts.t("edit.paste"), keys: Texts.t("edit.pasteKeys") },
+            { text: Texts.t("edit.selectAll"), keys: Texts.t("edit.selectAllKeys"), disabled: input.text == "" },
+        ], root.label, place, -1, by-keys);
+    }
+
+    function edit(command: int) {
+        if command == 0 { input.undo(); }
+        if command == 1 { input.redo(); }
+        if command == 2 { input.cut(); }
+        if command == 3 { input.copy(); }
+        if command == 4 { input.paste(); }
+        if command == 5 { input.select-all(); }
+    }
+
+    height: 36px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.invalid ? Theme.warn : touch.has-hover ? Theme.ink-2 : Theme.ink-3;
+    background: Theme.surface;
+    accessible-role: text-input;
+    accessible-label: root.label;
+    accessible-value: input.text;
+    accessible-placeholder-text: root.placeholder;
+    accessible-enabled: !Modal.open;
+    accessible-action-set-value(value) => {
+        input.text = value;
+        root.edited();
+    }
+    forward-focus: input;
+
+    if root.icon.width > 0: Icon {
+        x: 10px;
+        source: root.icon;
+        colorize: Theme.ink-3;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.text;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                input.focus();
+                if event.button == PointerEventButton.right {
+                    root.open-menu({ x: self.absolute-position.x + self.mouse-x, y: self.absolute-position.y + self.mouse-y }, false);
+                }
+            }
+        }
+        Rectangle {
+            x: root.before;
+            width: root.width - root.before - root.after;
+            clip: true;
+            if input.text == "" && input.preedit-text == "": Text {
+                x: 0px;
+                text: root.placeholder;
+                color: Theme.ink-3;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            input := TextInput {
+                property <length> shift;
+                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.shift));
+                width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                height: 100%;
+                single-line: true;
+                vertical-alignment: center;
+                color: Theme.ink;
+                font-weight: root.font-weight;
+                selection-background-color: Theme.focus;
+                selection-foreground-color: Theme.surface;
+                accessible-role: none;
+                cursor-position-changed(position) => {
+                    if position.x + self.shift < 0px {
+                        self.shift = -position.x;
+                    } else if position.x + self.shift > parent.width - self.text-cursor-width {
+                        self.shift = parent.width - position.x - self.text-cursor-width;
+                    }
+                }
+                edited => { root.edited(); }
+                accepted => { root.accepted(); }
+                changed has-focus => {
+                    if !self.has-focus && !menu.open { root.left(); }
+                }
+                key-pressed(event) => {
+                    if Menus.asked-by(event) {
+                        root.open-menu({ x: root.absolute-position.x + root.before, y: root.absolute-position.y, height: root.height }, true);
+                        return accept;
+                    }
+                    return root.key(event);
+                }
+            }
+        }
+    }
+
+    if root.clearable && input.text != "": IconButton {
+        x: root.width - 30px;
+        tab-stop: false;
+        icon: @image-url("icons/x.svg");
+        label: Texts.t("edit.clear");
+        clicked => {
+            input.text = "";
+            input.focus();
+            root.edited();
+        }
+    }
+
+    menu := MenuOwner {
+        closed => {
+            input.focus();
+            input.set-selection-offsets(root.anchor, root.cursor);
+        }
+        chosen(command) => { root.edit(command); }
+    }
+
+    if input.has-focus: FocusRing {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        radius: 9px;
+    }
+}
+
+export component Select inherits Pressable {
+    in property <string> name;
+    in property <[MenuRow]> choices;
+    in property <int> current;
+    callback picked(int);
+
+    function step(by: int) {
+        if root.current + by >= 0 && root.current + by < root.choices.length { root.picked(root.current + by); }
+    }
+
+    label: root.name;
+    height: 36px;
+    min-width: 140px;
+    max-width: 208px;
+    horizontal-stretch: 0;
+    fill: root.hovered ? Theme.surface-hover : Theme.surface;
+    outline: root.hovered ? Theme.ink-2 : Theme.ink-3;
+    accessible-role: combobox;
+    accessible-value: root.choices[root.current].text;
+    accessible-expandable: true;
+    accessible-expanded: menu.open;
+    accessible-action-expand => { root.clicked(); }
+    clicked => {
+        menu.show(root.choices, root.name, {
+            x: root.absolute-position.x,
+            y: root.absolute-position.y,
+            width: root.width,
+            height: root.height,
+        }, root.current, root.ringed);
+    }
+    key(event) => {
+        if event.text == Key.UpArrow { root.step(-1); return accept; }
+        if event.text == Key.DownArrow { root.step(1); return accept; }
+        return reject;
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Text {
+            horizontal-stretch: 1;
+            text: root.choices[root.current].text;
+            color: Theme.ink;
+            overflow: elide;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Icon {
+            source: @image-url("icons/chevron-down.svg");
+            colorize: Theme.ink-3;
+        }
+    }
+    menu := MenuOwner {
+        closed => { root.take-focus(); }
+        chosen(index) => { root.picked(index); }
+    }
+}
+
+component Segment inherits Pressable {
+    in property <string> text;
+    in property <bool> chosen;
+    in property <int> chosen-by-keys;
+    changed chosen-by-keys => {
+        if root.chosen { root.take-focus(); }
+    }
+    label: root.text;
+    radius: 4px;
+    tab-stop: root.chosen;
+    fill: root.chosen ? Theme.surface-2 : transparent;
+    outline: root.chosen ? Theme.line-strong : transparent;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.text;
+            color: root.chosen || root.hovered ? Theme.ink : Theme.ink-2;
+            font-size: 13px;
+            font-weight: root.chosen ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+    if root.chosen: Rectangle {
+        x: 8px;
+        y: root.height - 4px;
+        width: root.width - 16px;
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.ink;
+    }
+}
+
+export component Segments inherits Rectangle {
+    in property <string> label;
+    in property <[MenuRow]> choices;
+    in property <int> current;
+    property <int> picks-by-keys;
+    callback picked(int);
+    height: 36px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.line-strong;
+    horizontal-stretch: 0;
+    accessible-role: radio-group;
+    accessible-label: root.label;
+    HorizontalLayout {
+        padding: 3px;
+        for choice[index] in root.choices: Segment {
+            text: choice.text;
+            chosen: index == root.current;
+            chosen-by-keys: root.picks-by-keys;
+            clicked => { root.picked(index); }
+            key(event) => {
+                if event.text == Key.LeftArrow || event.text == Key.UpArrow {
+                    root.picked(mod(index - 1, root.choices.length));
+                } else if event.text == Key.RightArrow || event.text == Key.DownArrow {
+                    root.picked(mod(index + 1, root.choices.length));
+                } else {
+                    return reject;
+                }
+                root.picks-by-keys += 1;
+                return accept;
+            }
+        }
+    }
+}

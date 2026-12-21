@@ -1,28 +1,12 @@
-import { Theme, Prose, Rule, Separator } from "../theme.slint";
+import { Theme, Rule, Separator } from "../theme.slint";
 import { Scroller } from "../controls.slint";
 import { Status } from "../model.slint";
+import { Notice } from "../notice.slint";
 import { Alerts } from "alerts.slint";
 import { Banner } from "banner.slint";
 import { Roster } from "roster.slint";
 import { Performance } from "performance.slint";
 import { RecentClips } from "clips.slint";
-
-component Notice inherits Rectangle {
-    in property <string> text;
-    in property <color> tone: Theme.ink;
-    background: Theme.surface-2;
-    VerticalLayout {
-        padding: 12px;
-        padding-left: 20px;
-        padding-right: 20px;
-        Prose {
-            text: root.text;
-            color: root.tone;
-            accessible-live-region: AccessibleLiveness.polite;
-        }
-    }
-    Rule { y: parent.height - 1px; }
-}
 
 component Tracks inherits Roster {
     in property <int> focus-requests;

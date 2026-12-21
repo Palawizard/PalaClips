@@ -20,6 +20,7 @@ use palaclips_engine::events::{EngineEvent, Localized};
 use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
 
 use crate::rows::Rows;
+use crate::tiles::thumbnail;
 use crate::ui::{AlertRow, ClipCard, HintWord, Level, MainWindow, Motion, Status, TrackRow};
 use crate::window;
 use crate::worker::Worker;
@@ -198,6 +199,7 @@ impl StatusPage {
     }
 
     pub fn refresh(self: &Rc<Self>) {
+        self.show_keys(self.core.language());
         if self.shown.get() {
             self.draw();
         } else if let Ok(status) = self.core.status() {
@@ -465,7 +467,7 @@ fn read_clips(core: &AppCore, shown: &[(String, u64)]) -> ReadClips {
         let thumbnail = if already {
             Thumbnail::Shown
         } else {
-            Thumbnail::Read(scene::thumbnail(&clip))
+            Thumbnail::Read(thumbnail(clip.thumbnail.as_deref()))
         };
         (clip, thumbnail)
     });

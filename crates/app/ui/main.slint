@@ -4,10 +4,13 @@ import { Modal } from "controls.slint";
 import { Status, Shell, Place } from "model.slint";
 import { Rail } from "rail.slint";
 import { LeaveDialog } from "leave-dialog.slint";
+import { Menus, MenuLayer } from "menu.slint";
 import { StatusPage } from "status/page.slint";
+import { Gallery } from "gallery/model.slint";
+import { GalleryPage } from "gallery/page.slint";
 import { Palette } from "std-widgets.slint";
 
-export { Status, Shell, Texts, Motion, TrackPalette, Palette }
+export { Status, Shell, Gallery, Menus, Texts, Motion, TrackPalette, Palette }
 
 component EmptyPage inherits Rectangle {
     in property <string> title;
@@ -41,7 +44,7 @@ export component MainWindow inherits Window {
     default-font-size: 14px;
 
     changed leaving => {
-        if !root.leaving { Modal.open = false; }
+        if root.leaving { Menus.close(-1); } else { Modal.dialog = false; }
     }
 
     HorizontalLayout {
@@ -51,9 +54,11 @@ export component MainWindow inherits Window {
             accessible-role: main;
             accessible-label: Texts.t(Shell.view-name);
             if Shell.view == Place.status: StatusPage { x: 0px; width: 100%; height: 100%; narrow: root.width < 1000px; }
-            if Shell.view != Place.status: EmptyPage { title: Texts.t(Shell.view-name); }
+            if Shell.view == Place.gallery: GalleryPage { x: 0px; width: 100%; height: 100%; }
+            if Shell.view != Place.status && Shell.view != Place.gallery: EmptyPage { title: Texts.t(Shell.view-name); }
         }
     }
 
+    if Menus.open: MenuLayer { }
     if root.leaving: LeaveDialog { }
 }

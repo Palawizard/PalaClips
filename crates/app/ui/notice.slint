@@ -1,0 +1,30 @@
+import { Theme, Prose, Rule } from "theme.slint";
+import { TitleButton } from "controls.slint";
+
+export component Notice inherits Rectangle {
+    in property <string> text;
+    in property <color> tone: Theme.ink;
+    in property <string> action;
+    out property <bool> action-keeps-focus;
+    callback acted();
+    background: Theme.surface-2;
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Prose {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: root.tone;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+        if root.action != "": TitleButton {
+            text: root.action;
+            changed keeps-focus => { root.action-keeps-focus = self.keeps-focus; }
+            clicked => { root.acted(); }
+        }
+    }
+    Rule { y: parent.height - 1px; }
+}

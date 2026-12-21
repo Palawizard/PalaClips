@@ -11,10 +11,11 @@ use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::events::Localized;
 use slint::{Global, PlatformError};
 
+use crate::gallery::GalleryPage;
 use crate::status::StatusPage;
-use crate::ui::{LeaveRequest, MainWindow, Place, RailRow, Shell, Status, Texts};
-use crate::window;
+use crate::ui::{Gallery, LeaveRequest, MainWindow, Place, RailRow, Shell, Status, Texts};
 use crate::worker::Worker;
+use crate::{menus, window};
 
 #[derive(Debug)]
 enum LeaveAction {
@@ -29,6 +30,7 @@ pub struct Page {
     navigation: RefCell<Navigation>,
     guard: RefCell<LeaveGuard<LeaveAction>>,
     status: Rc<StatusPage>,
+    gallery: Rc<GalleryPage>,
 }
 
 impl Page {
@@ -38,9 +40,11 @@ impl Page {
         let worker = Rc::new(worker);
         let ui = MainWindow::new()?;
         connect_texts(&ui);
+        menus::connect(&ui);
         let page = Rc::new(Self {
             core: core.clone(),
             status: StatusPage::new(&ui, core, &worker),
+            gallery: GalleryPage::new(&ui, core, &worker),
             worker,
             navigation: RefCell::default(),
             guard: RefCell::default(),
@@ -64,6 +68,10 @@ impl Page {
         &self.status
     }
 
+    pub fn gallery(&self) -> &Rc<GalleryPage> {
+        &self.gallery
+    }
+
     pub fn may_close(&self) -> bool {
         let leave = self.guard.borrow_mut().leave(LeaveAction::Close);
         self.show_leave_request();
@@ -74,7 +82,10 @@ impl Page {
         match event {
             AppEvent::Engine(event) => self.status.receive(&event),
             AppEvent::ConfigChanged(_) | AppEvent::HotkeysChanged => self.refresh(),
-            AppEvent::LibraryChanged(change) => self.status.library_changed(change),
+            AppEvent::LibraryChanged(change) => {
+                self.gallery.library_changed(change.clone());
+                self.status.library_changed(change);
+            }
             AppEvent::CompressChanged(_)
             | AppEvent::ExportProgress { .. }
             | AppEvent::ExportFinished { .. } => {}
@@ -84,6 +95,7 @@ impl Page {
     fn refresh(&self) {
         Texts::get(&self.ui).set_language(language_index(self.core.language()));
         self.status.refresh();
+        self.gallery.refresh();
     }
 
     fn open(&self, destination: Destination) {
@@ -114,6 +126,11 @@ impl Page {
                     self.status.hide();
                 }
                 self.show_view(view);
+                if view == View::Gallery {
+                    self.gallery.show();
+                } else {
+                    self.gallery.hide();
+                }
             }
         }
     }
@@ -156,6 +173,9 @@ impl Page {
     fn clip_found(&self, found: Result<String, Localized>) {
         match found {
             Ok(path) => self.open(Destination::clip(&path)),
+            Err(error) if self.navigation.borrow().view() == View::Gallery => {
+                self.gallery.fail(error);
+            }
             Err(error) => self.status.notify(Some(error)),
         }
     }
@@ -178,6 +198,10 @@ impl Page {
         });
         let page = Rc::downgrade(self);
         status.on_open_clip(move |path| with(&page, |page| page.open_clip(path.into())));
+        let gallery = Gallery::get(&self.ui);
+        let page = Rc::downgrade(self);
+        gallery.on_open(move |path| with(&page, |page| page.open_clip(path.into())));
+        gallery.on_compress(opens(|| Destination::page(View::Compress)));
     }
 
     fn connect_shell(self: &Rc<Self>) {

@@ -1,0 +1,258 @@
+import { Theme, Icon, Hint } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { IconButton } from "../controls.slint";
+import { ClipTile, TrackPills } from "../clip-tile.slint";
+import { TextField } from "../fields.slint";
+import { Menus, MenuOwner, MenuPlace } from "../menu.slint";
+import { Gallery, GalleryCard, CardPress } from "model.slint";
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    width: words.preferred-width + 12px;
+    height: 20px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.7);
+    background: Theme.ground.with-alpha(0.85);
+    words := Text {
+        text: root.text;
+        color: Theme.ink;
+        font-family: Theme.score-font;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.13px;
+        accessible-role: none;
+    }
+}
+
+// A text that inherits from Text keeps its label for screen readers even with the role "none".
+component Detail inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> tone: Theme.ink-2;
+    in property <bool> score;
+    in property <bool> cuts;
+    Text {
+        min-width: root.cuts ? 0px : self.preferred-width;
+        text: root.text;
+        color: root.tone;
+        font-family: root.score ? Theme.score-font : Theme.text-font;
+        font-size: root.score ? 13px : 12px;
+        overflow: elide;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
+component NameEditor inherits TextField {
+    in property <GalleryCard> card;
+    height: 32px;
+    font-weight: 600;
+    label: root.card.rename-label;
+    invalid: Gallery.rename-error != "";
+    init => {
+        self.text = self.card.file-name;
+        self.take-focus();
+        self.select-all();
+    }
+    accepted => { Gallery.rename(self.text); }
+    left => { Gallery.leave-name(self.text); }
+    key(event) => {
+        if event.text == Key.Escape { Gallery.stop-renaming(); return accept; }
+        return reject;
+    }
+}
+
+export component Card inherits ClipTile {
+    in property <GalleryCard> card;
+    property <int> requests: Gallery.focus-requests;
+    property <bool> renaming: Gallery.renaming != "" && Gallery.renaming == root.card.path;
+    property <bool> over: root.hovered || star.hovered || more.hovered;
+    property <length> body: root.picture-height;
+
+    function answer-request() {
+        if Gallery.wants-focus && Gallery.focused == root.card.index {
+            Gallery.wants-focus = false;
+            root.take-focus();
+        }
+    }
+
+    function open-menu(place: MenuPlace, by-keys: bool) {
+        Gallery.open-menu(root.card.index);
+        menu.show(Gallery.menu, root.card.actions, place, -1, by-keys);
+    }
+
+    x: root.card.x;
+    y: root.card.y;
+    thumbnail: root.card.thumbnail;
+    waiting: root.card.waiting;
+    duration: root.card.duration;
+    label: root.card.description;
+    lit: root.over || root.focused || menu.open;
+    tab-stop: Gallery.tab-stop == root.card.index;
+    accessible-description: root.card.favorite ? Texts.t("gallery.favorites") : "";
+    accessible-item-index: root.card.index;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.card.selected;
+
+    init => { root.answer-request(); }
+    changed requests => { root.answer-request(); }
+    changed keeps-focus => {
+        if self.keeps-focus { Gallery.focus-card(self.card.index); } else { Gallery.leave-card(self.card.index); }
+    }
+    clicked => { Gallery.open(self.card.path); }
+    pointed(event) => {
+        if event.kind != PointerEventKind.down { return; }
+        if event.button == PointerEventButton.right {
+            root.take-focus-by-mouse();
+            root.open-menu({ x: root.absolute-position.x + root.pointer-x, y: root.absolute-position.y + root.pointer-y }, false);
+        } else if event.button == PointerEventButton.left {
+            root.take-focus-by-mouse();
+            Gallery.press(root.card.index, event.modifiers.shift ? CardPress.range : event.modifiers.control ? CardPress.toggle : CardPress.alone);
+        }
+    }
+    key(event) => {
+        if Menus.asked-by(event) {
+            root.open-menu({
+                x: more.absolute-position.x,
+                y: more.absolute-position.y,
+                width: more.width,
+                height: more.height,
+                from-end: true,
+            }, true);
+            return accept;
+        }
+        return Gallery.key(root.card.index, event) ? accept : reject;
+    }
+
+    if root.over && !root.renaming: Rectangle {
+        y: (root.picture-height - self.height) / 2;
+        width: 44px;
+        height: 44px;
+        border-radius: 22px;
+        background: Theme.ground.with-alpha(0.8);
+        Icon {
+            size: 20px;
+            source: @image-url("../icons/play-current.svg");
+            colorize: Theme.ink;
+        }
+    }
+    HorizontalLayout {
+        x: 6px;
+        y: 6px;
+        width: self.preferred-width;
+        height: 20px;
+        spacing: 6px;
+        if root.card.selected: Rectangle {
+            width: 20px;
+            border-radius: 3px;
+            background: Theme.ink;
+            Icon {
+                size: 14px;
+                source: @image-url("../icons/check.svg");
+                colorize: Theme.ground;
+            }
+        }
+        if root.card.recording: Chip { text: Texts.t("gallery.recordingChip"); }
+    }
+
+    if !root.renaming: Text {
+        x: 12px;
+        y: root.body + 10px;
+        width: root.plate-width - 12px - 74px;
+        height: 20px;
+        text: root.card.title;
+        color: Theme.ink;
+        font-weight: 600;
+        overflow: elide;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    if !root.renaming || Gallery.rename-error == "": HorizontalLayout {
+        x: 12px;
+        y: root.body + 38px;
+        width: root.plate-width - 24px;
+        height: 16px;
+        spacing: 6px;
+        alignment: start;
+        if root.card.game != "": Detail { text: root.card.game; cuts: true; }
+        if root.card.game != "": Detail { text: "·"; tone: Theme.ink-3; }
+        Detail { text: root.card.time; score: true; }
+        Detail { text: "·"; tone: Theme.ink-3; }
+        Detail { text: root.card.size; score: true; }
+    }
+    if !root.renaming || Gallery.rename-error == "": TrackPills {
+        x: 12px;
+        y: root.body + 64px;
+        width: root.plate-width - 24px;
+        tracks: root.card.tracks;
+    }
+
+    if root.card.selected: Rectangle {
+        border-radius: root.radius;
+        border-width: 2px;
+        border-color: Theme.ink;
+    }
+
+    star := IconButton {
+        x: more.x - self.width;
+        y: root.body + 4px;
+        side: 32px;
+        tab-stop: false;
+        opacity: !root.renaming && (root.lit || root.card.favorite) ? 1 : 0;
+        enabled: !root.renaming;
+        icon: root.card.favorite ? @image-url("../icons/star-current.svg") : @image-url("../icons/star.svg");
+        tone: self.hovered || root.card.favorite ? Theme.ink : Theme.ink-3;
+        label: root.card.favorite ? Texts.t("gallery.unfavorite") : Texts.t("gallery.favorite");
+        clicked => { Gallery.toggle-favorite(root.card.index); }
+        Tooltip { Hint { text: star.label + " (" + Texts.t("keys.favorite") + ")"; } }
+    }
+    more := IconButton {
+        x: root.plate-width - self.width - 6px;
+        y: root.body + 4px;
+        side: 32px;
+        tab-stop: false;
+        opacity: !root.renaming && root.lit ? 1 : 0;
+        enabled: !root.renaming;
+        icon: @image-url("../icons/ellipsis.svg");
+        label: root.card.actions;
+        clicked => {
+            root.take-focus-by-mouse();
+            root.open-menu({
+                x: self.absolute-position.x,
+                y: self.absolute-position.y,
+                width: self.width,
+                height: self.height,
+                from-end: true,
+            }, false);
+        }
+        Tooltip { Hint { text: more.label + " (" + Texts.t("keys.menu") + ")"; } }
+    }
+
+    if root.renaming: Rectangle {
+        x: 8px;
+        y: root.body + 4px;
+        width: root.plate-width - 16px;
+        height: 76px;
+        NameEditor { y: 0px; width: 100%; card: root.card; }
+        if Gallery.rename-error != "": Text {
+            x: 4px;
+            y: 36px;
+            width: parent.width - 8px;
+            height: 38px;
+            text: Gallery.rename-error;
+            color: Theme.warn;
+            font-size: 12px;
+            wrap: word-wrap;
+            overflow: elide;
+            accessible-live-region: AccessibleLiveness.assertive;
+        }
+    }
+
+    menu := MenuOwner {
+        closed => { root.take-focus(); }
+        chosen(item) => { Gallery.choose(item); }
+        changed open => {
+            if !self.open { Gallery.menu-closed(); }
+        }
+    }
+}

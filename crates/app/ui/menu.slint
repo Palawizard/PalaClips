@@ -1,0 +1,274 @@
+import { Theme, Icon } from "theme.slint";
+import { Modal, FocusRing } from "controls.slint";
+
+export enum MenuIcon { none, open, star, pencil, copy, shrink, folder, trash, select }
+
+export struct MenuRow {
+    text: string,
+    keys: string,
+    icon: MenuIcon,
+    disabled: bool,
+}
+
+export struct MenuPlace {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    from-end: bool,
+}
+
+export global Menus {
+    out property <bool> open;
+    out property <[MenuRow]> rows;
+    out property <string> label;
+    out property <MenuPlace> place;
+    out property <int> checked: -1;
+    out property <bool> read-only;
+    out property <int> chosen: -1;
+    out property <int> closings;
+    in-out property <int> current;
+    in-out property <bool> by-keys;
+
+    pure callback next(int, int) -> int;
+    pure callback find(int, string) -> int;
+
+    public pure function asked-by(event: KeyEvent) -> bool {
+        return event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift);
+    }
+
+    public function show(rows: [MenuRow], label: string, place: MenuPlace, checked: int, by-keys: bool) {
+        self.rows = rows;
+        self.label = label;
+        self.place = place;
+        self.checked = checked;
+        self.by-keys = by-keys;
+        self.read-only = false;
+        self.current = checked >= 0 ? checked : self.next(-1, 1);
+        Modal.menu = true;
+        self.open = true;
+    }
+
+    public function show-help(rows: [MenuRow], label: string, place: MenuPlace) {
+        self.show(rows, label, place, -1, false);
+        self.read-only = true;
+    }
+
+    public function close(chosen: int) {
+        if self.open {
+            self.open = false;
+            Modal.menu = false;
+            self.chosen = self.read-only ? -1 : chosen;
+            self.closings += 1;
+        }
+    }
+}
+
+// The menu is drawn once for the whole window: its owner learns here that it is closed, and takes the focus back.
+export component MenuOwner inherits Rectangle {
+    property <int> closings: Menus.closings;
+    out property <bool> open;
+    callback closed();
+    callback chosen(int);
+
+    public function show(rows: [MenuRow], label: string, place: MenuPlace, checked: int, by-keys: bool) {
+        root.open = true;
+        Menus.show(rows, label, place, checked, by-keys);
+    }
+
+    public function show-help(rows: [MenuRow], label: string, place: MenuPlace) {
+        root.open = true;
+        Menus.show-help(rows, label, place);
+    }
+
+    width: 0px;
+    height: 0px;
+    changed closings => {
+        if root.open {
+            root.open = false;
+            if !Modal.dialog { root.closed(); }
+            if Menus.chosen >= 0 { root.chosen(Menus.chosen); }
+        }
+    }
+}
+
+component MenuLine inherits Rectangle {
+    in property <MenuRow> entry;
+    in property <bool> current;
+    in property <bool> checked;
+    property <bool> lit: root.current && (!Menus.read-only || Menus.by-keys);
+    property <color> tone: root.entry.disabled ? Theme.ink-3 : Theme.ink;
+    callback pointed();
+    callback chosen();
+
+    pure function icon-of(icon: MenuIcon) -> image {
+        if icon == MenuIcon.open { return @image-url("icons/play-current.svg"); }
+        if icon == MenuIcon.star { return @image-url("icons/star.svg"); }
+        if icon == MenuIcon.pencil { return @image-url("icons/pencil.svg"); }
+        if icon == MenuIcon.copy { return @image-url("icons/copy.svg"); }
+        if icon == MenuIcon.shrink { return @image-url("icons/shrink.svg"); }
+        if icon == MenuIcon.folder { return @image-url("icons/folder-open.svg"); }
+        if icon == MenuIcon.trash { return @image-url("icons/trash-2.svg"); }
+        return @image-url("icons/square-check.svg");
+    }
+
+    height: 36px;
+    border-radius: 4px;
+    background: root.lit ? Theme.line : transparent;
+    accessible-role: list-item;
+    accessible-label: root.entry.keys == "" ? root.entry.text : root.entry.text + " (" + root.entry.keys + ")";
+    accessible-enabled: !root.entry.disabled;
+    accessible-item-selectable: Menus.checked >= 0;
+    accessible-item-selected: root.checked;
+    accessible-action-default => { root.chosen(); }
+
+    changed current => {
+        if root.current { scope.focus(); }
+    }
+    init => {
+        if root.current { scope.focus(); }
+    }
+
+    scope := FocusScope {
+        width: 0px;
+        focus-on-tab-navigation: false;
+        focus-gained => {
+            if !root.current { root.pointed(); }
+        }
+    }
+    touch := TouchArea {
+        changed has-hover => {
+            if self.has-hover && !root.entry.disabled && !Menus.read-only { root.pointed(); }
+        }
+        clicked => { root.chosen(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        cross-axis-alignment: center;
+        if root.entry.icon != MenuIcon.none: Icon {
+            source: root.icon-of(root.entry.icon);
+            colorize: root.tone;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.entry.text;
+            color: root.tone;
+            overflow: elide;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if root.entry.keys != "": Text {
+            text: root.entry.keys;
+            color: root.entry.disabled ? Theme.ink-3 : Theme.ink-2;
+            font-family: Theme.score-font;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if Menus.checked >= 0: Icon {
+            source: @image-url("icons/check.svg");
+            colorize: root.checked ? Theme.ink : transparent;
+        }
+    }
+    if root.lit && Menus.by-keys: FocusRing {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        radius: 4px;
+    }
+}
+
+export component MenuLayer inherits Rectangle {
+    property <length> margin: 8px;
+    property <length> wanted: lines.preferred-height + 10px;
+    property <length> below: root.height - root.margin - Menus.place.y - Menus.place.height - 4px;
+    property <length> above: Menus.place.y - 4px - root.margin;
+    property <bool> upward: root.wanted > root.below && root.above > root.below;
+
+    function go(index: int) {
+        if index >= 0 {
+            Menus.by-keys = true;
+            root.reveal(index);
+            Menus.current = index;
+        }
+    }
+
+    function reveal(index: int) {
+        flick.content-y = clamp(flick.content-y, flick.height - (index + 1) * 36px, -index * 36px);
+    }
+
+    function choose(index: int) {
+        if Menus.read-only || !Menus.rows[index].disabled { Menus.close(index); }
+    }
+
+    opacity: 0;
+    animate opacity { duration: 120ms; easing: Theme.ease-out; }
+    init => {
+        self.opacity = 1;
+        root.reveal(max(0, Menus.current));
+    }
+
+    TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { Menus.close(-1); }
+        }
+        scroll-event => { return accept; }
+    }
+
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab { Menus.close(-1); return accept; }
+            if event.text == Key.UpArrow { root.go(Menus.next(Menus.current, -1)); return accept; }
+            if event.text == Key.DownArrow { root.go(Menus.next(Menus.current, 1)); return accept; }
+            if event.text == Key.Home { root.go(Menus.next(-1, 1)); return accept; }
+            if event.text == Key.End { root.go(Menus.next(Menus.rows.length, -1)); return accept; }
+            if event.text == Key.Return || event.text == " " {
+                if !event.repeat { root.choose(Menus.current); }
+                return accept;
+            }
+            root.go(Menus.find(Menus.current, event.text));
+            return accept;
+        }
+
+        Rectangle {
+            x: clamp(Menus.place.from-end ? Menus.place.x + Menus.place.width - self.width : Menus.place.x, root.margin, root.width - self.width - root.margin);
+            y: root.upward ? Menus.place.y - 4px - self.height : Menus.place.y + Menus.place.height + 4px;
+            width: clamp(lines.preferred-width + 10px, Menus.place.width, 420px);
+            height: min(root.wanted, max(46px, root.upward ? root.above : root.below));
+            background: Theme.surface-2;
+            border-width: 1px;
+            border-color: Theme.line-strong;
+            border-radius: 6px;
+            accessible-role: list;
+            accessible-label: Menus.label;
+            accessible-item-count: Menus.rows.length;
+
+            TouchArea { }
+            flick := Flickable {
+                x: 5px;
+                y: 5px;
+                width: parent.width - 10px;
+                height: parent.height - 10px;
+                mouse-drag-pan-enabled: false;
+                content-width: self.width;
+                content-height: lines.preferred-height;
+                lines := VerticalLayout {
+                    for row[index] in Menus.rows: MenuLine {
+                        entry: row;
+                        current: index == Menus.current;
+                        checked: index == Menus.checked;
+                        accessible-item-index: index;
+                        pointed => { Menus.current = index; }
+                        chosen => { root.choose(index); }
+                    }
+                }
+            }
+        }
+    }
+}

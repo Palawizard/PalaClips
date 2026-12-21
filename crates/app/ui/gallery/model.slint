@@ -1,0 +1,99 @@
+import { MenuRow } from "../menu.slint";
+
+export struct GalleryCard {
+    path: string,
+    index: int,
+    x: length,
+    y: length,
+    title: string,
+    file-name: string,
+    game: string,
+    time: string,
+    size: string,
+    duration: string,
+    description: string,
+    actions: string,
+    rename-label: string,
+    thumbnail: image,
+    waiting: bool,
+    recording: bool,
+    favorite: bool,
+    selected: bool,
+    tracks: [int],
+}
+
+export struct GalleryDay {
+    label: string,
+    count: string,
+    description: string,
+    y: length,
+}
+
+export enum GalleryState { loading, unreadable, no-clips, no-match, clips }
+export enum CardPress { alone, toggle, range }
+
+export global Gallery {
+    in property <GalleryState> state;
+    in property <string> count;
+    in property <int> total;
+    in property <[GalleryCard]> cards;
+    in property <[GalleryDay]> days;
+    in property <length> grid-height;
+    in property <length> card-width;
+    in property <length> card-height;
+    in-out property <length> content-y;
+    in property <int> tab-stop;
+    in property <int> selected;
+    in property <string> selected-text;
+    in property <string> error;
+    in property <string> notice;
+    in property <string> trash-notice;
+    in-out property <bool> undo-keeps-focus;
+
+    in-out property <string> search;
+    in property <[MenuRow]> sorts;
+    in property <int> sort;
+    in property <[MenuRow]> games;
+    in property <int> game;
+    in property <[MenuRow]> kinds;
+    in property <int> kind;
+    in property <[MenuRow]> periods;
+    in property <int> period;
+    in property <bool> favorites;
+    in property <[MenuRow]> shortcuts;
+
+    in property <[MenuRow]> menu;
+    in property <string> renaming;
+    in property <string> rename-error;
+
+    in property <int> focused;
+    in property <int> focus-requests;
+    in-out property <bool> wants-focus;
+    in property <int> search-requests;
+
+    callback look(length, length, length);
+    callback searched();
+    callback pick-sort(int);
+    callback pick-game(int);
+    callback pick-kind(int);
+    callback pick-period(int);
+    callback toggle-favorites();
+    callback clear-filters();
+
+    callback focus-card(int);
+    callback leave-card(int);
+    callback press(int, CardPress);
+    callback key(int, KeyEvent) -> bool;
+    callback open-menu(int);
+    callback choose(int);
+    callback menu-closed();
+    callback open(string);
+    callback toggle-favorite(int);
+    callback rename(string);
+    callback leave-name(string);
+    callback stop-renaming();
+    callback undo();
+    callback compress();
+    callback trash();
+    callback clear-selection();
+}

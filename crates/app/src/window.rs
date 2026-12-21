@@ -96,6 +96,7 @@ pub fn close() {
         if let Err(error) = page.ui().hide() {
             tracing::warn!(%error, "fenêtre non masquée avant sa fermeture");
         }
+        page.gallery().close();
         set_rate(page.core(), LevelRate::Off);
         page.core().window_closed();
     }

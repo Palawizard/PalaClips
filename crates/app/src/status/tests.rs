@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::path::Path;
 
 use palaclips_app_core::AppEvent;
 use palaclips_app_core::settings::Theme;
@@ -12,6 +13,7 @@ use slint::Model;
 
 use super::*;
 use crate::testing::{Screen, draw_without_a_screen};
+use crate::tiles::FIRST_APPLICATION_COLOR;
 use crate::ui::TrackPalette;
 
 mod screen_reader;
@@ -373,7 +375,7 @@ fn a_clip_saved_while_the_page_is_hidden_stays_new_until_it_is_shown() {
 fn every_track_has_a_color_of_its_own_in_both_themes() {
     let app = TestApp::new("page-colors");
     let page = page(&app);
-    let known = scene::FIRST_APPLICATION_COLOR as usize + APP_COLORS as usize;
+    let known = FIRST_APPLICATION_COLOR as usize + APP_COLORS as usize;
     for theme in [Theme::Dark, Theme::Light] {
         window::apply_theme(&page.ui, theme);
         let colors = TrackPalette::get(&page.ui).get_colors();
@@ -493,12 +495,12 @@ fn a_thumbnail_is_read_or_left_empty() {
     let dir = Scratch::new("page-thumbnail-file");
     let file = dir.join("thumbnail.jpg");
     thumbnail_from_file(&app.video_clip("clip"), &file).expect("thumbnail");
-    let clip = |thumbnail| clip("clip.mp4", thumbnail);
-    let pixels = scene::thumbnail(&clip(Some(&file))).expect("pixels");
+    let read = |file: &Path| thumbnail(file.to_str());
+    let pixels = read(&file).expect("pixels");
     assert!(pixels.width() > 0 && pixels.height() > 0);
-    assert!(scene::thumbnail(&clip(None)).is_none());
+    assert!(thumbnail(None).is_none());
     let missing = dir.join("missing.jpg");
-    assert!(scene::thumbnail(&clip(Some(&missing))).is_none());
+    assert!(read(&missing).is_none());
     std::fs::write(&file, b"not a picture").expect("write");
-    assert!(scene::thumbnail(&clip(Some(&file))).is_none());
+    assert!(read(&file).is_none());
 }

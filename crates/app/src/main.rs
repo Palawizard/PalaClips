@@ -2,8 +2,10 @@
 
 mod app;
 mod autostart;
+mod gallery;
 mod icons;
 mod instance;
+mod menus;
 mod motion;
 mod page;
 mod rows;
@@ -12,6 +14,7 @@ mod shortcuts;
 mod status;
 #[cfg(test)]
 mod testing;
+mod tiles;
 mod tray;
 mod ui;
 mod window;
