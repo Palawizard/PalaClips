@@ -72,7 +72,10 @@ export function ExportBar({
     const finished = onExportFinished((done) =>
       setPhase((current) => {
         if (current.kind !== "running" || current.id !== done.id) return current;
-        if (done.path) return { kind: "done", path: done.path };
+        if (done.path) {
+          if (done.warnings.length > 0) setError(done.warnings.map(errorText).join(" "));
+          return { kind: "done", path: done.path };
+        }
         if (done.error && done.error.code !== "export_cancelled") setError(errorText(done.error));
         return { kind: "idle" };
       }),

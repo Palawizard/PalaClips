@@ -164,6 +164,10 @@ impl FakeShell {
         }
     }
 
+    pub fn wait_for_all(&self, count: usize, wanted: impl Fn(&AppEvent) -> bool) {
+        wait_until(|| self.events().iter().filter(|event| wanted(event)).count() >= count);
+    }
+
     pub fn take_shortcut(&self, keys: &str) {
         self.with(|seen| seen.taken.push(keys.to_owned()));
     }

@@ -109,7 +109,7 @@ pub struct AppCore {
     pub(crate) library_watch: Mutex<Option<LibraryWatch>>,
     pub(crate) track_cache: Mutex<Option<TrackCache>>,
     pub(crate) extracting: Mutex<()>,
-    pub(crate) exports: Mutex<HashMap<u32, Arc<AtomicBool>>>,
+    pub(crate) exports: Mutex<HashMap<u32, crate::export::Running>>,
     pub(crate) next_export: AtomicU32,
     pub(crate) compress: Mutex<CompressQueue>,
     pub(crate) last_diagnostic: Mutex<Option<PathBuf>>,

@@ -127,7 +127,7 @@ impl PlayerPage {
         let export =
             export.filter(|export| export.running && export.id.is_none_or(|id| id == finished.id));
         let Some(export) = export else {
-            return finished.failure();
+            return finished.trouble();
         };
         if export.id.is_some() {
             export.finish(finished);

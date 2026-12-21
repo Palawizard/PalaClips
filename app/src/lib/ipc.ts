@@ -381,6 +381,7 @@ export interface ExportFinished {
   id: number;
   path: string | null;
   error: Localized | null;
+  warnings: Localized[];
 }
 
 export function startExport(exportInput: ExportInput): Promise<number> {

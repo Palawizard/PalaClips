@@ -125,6 +125,7 @@ fn finished(id: u32, path: Option<&str>, error: Option<&'static str>) -> ExportF
         id,
         path: path.map(Into::into),
         error: error.map(Localized::new),
+        warnings: Vec::new(),
     }
 }
 
@@ -345,6 +346,31 @@ fn an_export_left_behind_tells_its_failure_but_not_that_it_was_cancelled() {
     assert_eq!(refused.map(|error| error.code), Some("disk_full"));
     let cancelled = finished(3, None, Some("export_cancelled"));
     assert!(page.export_finished(cancelled).is_none());
+}
+
+#[test]
+fn an_export_shorter_than_asked_says_so_next_to_its_file_or_to_whoever_is_left() {
+    let app = TestApp::new("player-export-shorter");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    let page = opened.player();
+    let shorter = |id| ExportFinished {
+        warnings: vec![Localized::new("export_shorter").with("seconds", 2)],
+        ..finished(id, Some("C:/a/x.mp4"), None)
+    };
+    let left = page.export_finished(shorter(3));
+    assert_eq!(left.map(|told| told.code), Some("export_shorter"));
+
+    opened.play(clip());
+    let shown = opened.player_shown();
+    page.change(|opened| opened.export = Export::started());
+    page.change(|opened| assert!(opened.export.numbered(4).is_empty()));
+    assert!(page.export_finished(shorter(4)).is_none());
+    assert!(shown.get_exported().contains("x.mp4"));
+    assert!(
+        shown.get_export_error().contains("2 s"),
+        "{}",
+        shown.get_export_error()
+    );
 }
 
 #[test]

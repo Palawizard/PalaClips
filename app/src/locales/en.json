@@ -643,6 +643,8 @@
     "export_too_short": "the trimmed clip must be at least half a second long",
     "export_empty": "no image to export in this part of the clip",
     "export_cancelled": "export cancelled",
+    "export_shorter": "The export is shorter than asked: the clip stops {seconds} s before the end of the cut.",
+    "export_sound_late": "Some sound is missing from the export: it comes too late in the file (tracks: {tracks}).",
     "update_available": "PalaClips {version} is available: install it in Settings → General → Updates.",
     "update_failed": "couldn't update: {detail}",
     "update_while_recording": "a recording is in progress: stop it before installing the update",

@@ -22,6 +22,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   une autre app.
 - Export d'un extrait : le son enregistré juste avant la première image est gardé, au lieu de laisser
   un court silence au début.
+- Export d'un extrait : un export sans aucune image échoue au lieu de laisser un fichier vide. Si le
+  clip s'arrête avant la fin de la découpe, ou si le son d'une piste mixée arrive trop tard dans le
+  fichier et manque, un message le dit à côté du fichier exporté. L'export précis garde les dernières
+  images du clip.
+- Export d'un extrait : deux exports lancés avec le même nom écrivent deux fichiers (`_2`). Avant, le
+  second remplaçait le premier.
 - Compression : quand un fichier d'un lot est refusé, le message donne son nom.
 - Un journal des enregistrements illisible est signalé au démarrage au lieu de passer pour vide, et un
   enregistrement interrompu impossible à récupérer est nommé, avec la cause (s'il y en a plusieurs,

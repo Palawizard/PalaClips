@@ -20,7 +20,7 @@ impl Shell for NativeShell {
             let event = event.clone();
             app::on_main_thread(move || window::receive(event));
         } else if let AppEvent::ExportFinished(finished) = event
-            && let Some(error) = finished.clone().failure()
+            && let Some(error) = finished.clone().trouble()
         {
             app::on_main_thread(move || {
                 if let Some(core) = app::core() {

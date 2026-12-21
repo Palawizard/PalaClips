@@ -68,6 +68,7 @@ pub struct Export {
     pub progress: f64,
     pub path: Option<String>,
     pub error: Option<Localized>,
+    pub warnings: Vec<Localized>,
     pub copied: bool,
 }
 
@@ -88,13 +89,16 @@ impl Export {
             self.finish(finished);
         }
         let others = others.into_iter();
-        others.filter_map(ExportFinished::failure).collect()
+        others.filter_map(ExportFinished::trouble).collect()
     }
 
     pub fn finish(&mut self, finished: ExportFinished) {
         *self = Self {
-            path: finished.path.clone(),
-            error: finished.failure(),
+            path: finished.path,
+            error: finished
+                .error
+                .filter(|error| error.code != "export_cancelled"),
+            warnings: finished.warnings,
             ..Self::default()
         };
     }

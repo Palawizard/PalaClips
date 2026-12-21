@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use palaclips_engine::config::check_file_name;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{ExportRequest, export_clip};
+use palaclips_engine::library::{ExportRequest, Exported, export_clip, partial_path};
 use serde::{Deserialize, Serialize};
 
 use crate::shell::AppEvent;
@@ -37,11 +37,34 @@ pub struct ExportFinished {
     pub id: u32,
     pub path: Option<String>,
     pub error: Option<Localized>,
+    pub warnings: Vec<Localized>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Running {
+    pub(crate) cancel: Arc<AtomicBool>,
+    pub(crate) output: PathBuf,
+}
+
+fn warnings(exported: &Exported) -> Vec<Localized> {
+    let shorter = exported.missing_secs.map(|missing| {
+        Localized::new("export_shorter").with("seconds", (missing * 10.0).round() / 10.0)
+    });
+    let late: Vec<String> = exported
+        .late_tracks
+        .iter()
+        .map(|track| (track + 1).to_string())
+        .collect();
+    let late = (!late.is_empty())
+        .then(|| Localized::new("export_sound_late").with("tracks", late.join(", ")));
+    shorter.into_iter().chain(late).collect()
 }
 
 impl ExportFinished {
-    pub fn failure(self) -> Option<Localized> {
-        self.error.filter(|error| error.code != "export_cancelled")
+    // What someone has to read when the export bar is not there to show it.
+    pub fn trouble(self) -> Option<Localized> {
+        let failure = self.error.filter(|error| error.code != "export_cancelled");
+        failure.or_else(|| self.warnings.into_iter().next())
     }
 }
 
@@ -50,11 +73,28 @@ impl AppCore {
         let source = self.known_clip(&input.path)?;
         let name = input.name.trim();
         check_file_name(name)?;
-        let output = unique_path(&source.with_file_name(format!("{name}.mp4")));
+        let wanted = source.with_file_name(format!("{name}.mp4"));
         let encoders = if input.precise {
             self.encoders()?
         } else {
             Vec::new()
+        };
+        let id = self.next_export.fetch_add(1, Ordering::Relaxed);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let output = {
+            let mut exports = self.exports.lock().map_err(|_| internal_error())?;
+            let output = unique_path(&wanted, |path| {
+                exports.values().any(|running| running.output == path)
+            });
+            let (cancel, reserved) = (cancel.clone(), output.clone());
+            exports.insert(
+                id,
+                Running {
+                    cancel,
+                    output: reserved,
+                },
+            );
+            output
         };
         let request = ExportRequest {
             source,
@@ -67,12 +107,6 @@ impl AppCore {
             mix: input.mix,
             mix_title: input.mix_title,
         };
-        let id = self.next_export.fetch_add(1, Ordering::Relaxed);
-        let cancel = Arc::new(AtomicBool::new(false));
-        self.exports
-            .lock()
-            .map_err(|_| internal_error())?
-            .insert(id, cancel.clone());
         let core = self.clone();
         std::thread::Builder::new()
             .name("palaclips-export".into())
@@ -93,12 +127,13 @@ impl AppCore {
                 if result.is_ok() {
                     core.library_changed(std::slice::from_ref(&request.output));
                 }
+                let path = result
+                    .is_ok()
+                    .then(|| request.output.to_string_lossy().into_owned());
                 core.shell.emit(&AppEvent::ExportFinished(ExportFinished {
                     id,
-                    path: result
-                        .as_ref()
-                        .ok()
-                        .map(|_| request.output.to_string_lossy().into_owned()),
+                    path,
+                    warnings: result.as_ref().map(warnings).unwrap_or_default(),
                     error: result.err().map(|error| error.localized()),
                 }));
             })
@@ -118,21 +153,21 @@ impl AppCore {
 
     pub fn cancel_export(&self, id: u32) {
         if let Ok(exports) = self.exports.lock()
-            && let Some(cancel) = exports.get(&id)
+            && let Some(running) = exports.get(&id)
         {
-            cancel.store(true, Ordering::Relaxed);
+            running.cancel.store(true, Ordering::Relaxed);
         }
     }
 }
 
-fn unique_path(wanted: &Path) -> PathBuf {
+fn unique_path(wanted: &Path, reserved: impl Fn(&Path) -> bool) -> PathBuf {
     let stem = wanted
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
         .unwrap_or_default();
     let mut path = wanted.to_path_buf();
     let mut index = 2;
-    while path.exists() {
+    while path.exists() || partial_path(&path).exists() || reserved(&path) {
         path = wanted.with_file_name(format!("{stem}_{index}.mp4"));
         index += 1;
     }
@@ -230,11 +265,15 @@ mod tests {
         let app = TestApp::new("export-cancel");
         let flags = [1, 2].map(|id| {
             let flag = Arc::new(AtomicBool::new(false));
+            let running = Running {
+                cancel: flag.clone(),
+                output: PathBuf::new(),
+            };
             app.core
                 .exports
                 .lock()
                 .expect("exports")
-                .insert(id, flag.clone());
+                .insert(id, running);
             flag
         });
         app.core.cancel_export(2);
@@ -248,9 +287,59 @@ mod tests {
     fn an_export_never_takes_the_name_of_an_existing_file() {
         let dir = Scratch::new("export-name");
         let wanted = dir.join("a.mp4");
-        assert_eq!(unique_path(&wanted), wanted);
+        let free = |_: &Path| false;
+        assert_eq!(unique_path(&wanted, free), wanted);
         std::fs::write(&wanted, b"").expect("first");
-        std::fs::write(dir.join("a_2.mp4"), b"").expect("second");
-        assert_eq!(unique_path(&wanted), dir.join("a_3.mp4"));
+        std::fs::write(dir.join("a_2.part.mp4"), b"").expect("second, being written");
+        assert_eq!(unique_path(&wanted, free), dir.join("a_3.mp4"));
+        let third_taken = |path: &Path| path == dir.join("a_3.mp4");
+        assert_eq!(unique_path(&wanted, third_taken), dir.join("a_4.mp4"));
+    }
+
+    #[test]
+    fn two_exports_of_the_same_name_write_two_files() {
+        let app = TestApp::new("export-twice");
+        let clip = app.video_clip("source");
+        app.core.open_library().expect("library");
+        let asked = || ExportInput {
+            tracks: Vec::new(),
+            ..input(&clip, "copy")
+        };
+        app.core.start_export(asked()).expect("first");
+        app.core.start_export(asked()).expect("second");
+        app.shell
+            .wait_for_all(2, |event| matches!(event, AppEvent::ExportFinished(_)));
+        let mut written: Vec<String> = app
+            .shell
+            .events()
+            .into_iter()
+            .filter_map(|event| match event {
+                AppEvent::ExportFinished(finished) => finished.path,
+                _ => None,
+            })
+            .collect();
+        written.sort();
+        let named = |name: &str| clip.with_file_name(name).to_string_lossy().into_owned();
+        assert_eq!(written, [named("copy.mp4"), named("copy_2.mp4")]);
+    }
+
+    #[test]
+    fn a_short_or_late_export_is_told_with_its_numbers() {
+        let told = warnings(&Exported {
+            missing_secs: Some(2.04),
+            late_tracks: vec![1, 3],
+        });
+        let texts: Vec<String> = told
+            .iter()
+            .map(|warning| crate::i18n::render(crate::i18n::Language::Fr, warning))
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                "L'extrait est plus court que demandé : le clip s'arrête 2 s avant la fin de la découpe.",
+                "Du son manque dans l'extrait : il arrive trop tard dans le fichier (pistes : 2, 4).",
+            ]
+        );
+        assert!(warnings(&Exported::default()).is_empty());
     }
 }

@@ -202,6 +202,7 @@ mod tests {
                     id: 1,
                     path: None,
                     error: None,
+                    warnings: Vec::new(),
                 }),
                 "export-finished",
             ),

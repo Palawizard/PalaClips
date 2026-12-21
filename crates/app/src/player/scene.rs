@@ -254,7 +254,9 @@ impl Scene<'_> {
         shown.set_progress(export.progress as f32);
         shown.set_percent(self.percent(export.progress));
         shown.set_exported(done.unwrap_or_default().into());
-        shown.set_export_error(self.message(export.error.as_ref()));
+        let told = export.error.iter().chain(&export.warnings);
+        let told: Vec<String> = told.map(|text| self.message(Some(text)).into()).collect();
+        shown.set_export_error(told.join(" ").into());
         shown.set_copied(export.copied);
     }
 }
