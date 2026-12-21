@@ -453,7 +453,7 @@ export interface CompressPlanInput {
 type CompressJobState =
   | { state: "queued" }
   | { state: "running"; attempt: number; fraction: number }
-  | { state: "done"; path: string; bytes: number; attempts: number }
+  | { state: "done"; path: string; bytes: number; attempts: number; warnings: Localized[] }
   | { state: "failed"; error: Localized }
   | { state: "cancelled" };
 

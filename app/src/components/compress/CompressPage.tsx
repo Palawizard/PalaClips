@@ -260,6 +260,12 @@ const JobRow = memo(function JobRow({
             </button>
           </span>
         )}
+        {job.state === "done" &&
+          job.warnings.map((warning) => (
+            <p key={warning.code} className="max-w-[60ch] text-[13px] text-warn">
+              {message(warning)}
+            </p>
+          ))}
         {job.state === "failed" && <p className="max-w-[60ch] text-[13px] text-warn">{message(job.error)}</p>}
         {job.state === "cancelled" && <span className="text-[13px] text-ink-3">{t("compress.cancelled")}</span>}
         {(job.state === "failed" || job.state === "cancelled") && (

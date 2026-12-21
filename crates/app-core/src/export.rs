@@ -52,14 +52,13 @@ fn warnings(exported: &Exported) -> Vec<Localized> {
     let shorter = exported.missing_secs.map(|missing| {
         Localized::new("export_shorter").with("seconds", (missing * 10.0).round() / 10.0)
     });
-    let late: Vec<String> = exported
-        .late_tracks
-        .iter()
-        .map(|track| (track + 1).to_string())
-        .collect();
-    let late = (!late.is_empty())
-        .then(|| Localized::new("export_sound_late").with("tracks", late.join(", ")));
+    let late = sound_late("export_sound_late", &exported.late_tracks);
     shorter.into_iter().chain(late).collect()
+}
+
+pub(crate) fn sound_late(code: &'static str, tracks: &[usize]) -> Option<Localized> {
+    let late: Vec<String> = tracks.iter().map(|track| (track + 1).to_string()).collect();
+    (!late.is_empty()).then(|| Localized::new(code).with("tracks", late.join(", ")))
 }
 
 impl ExportFinished {

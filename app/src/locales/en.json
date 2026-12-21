@@ -647,6 +647,7 @@
     "export_cancelled": "export cancelled",
     "export_shorter": "The export is shorter than asked: the clip stops {seconds} s before the end of the cut.",
     "export_sound_late": "Some sound is missing from the export: it comes too late in the file (tracks: {tracks}).",
+    "compress_sound_late": "Some sound is missing from the compressed file: it comes too late in the clip (tracks: {tracks}).",
     "update_available": "PalaClips {version} is available: install it in Settings → General → Updates.",
     "update_failed": "couldn't update: {detail}",
     "update_while_recording": "a recording is in progress: stop it before installing the update",

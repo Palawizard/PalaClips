@@ -26,6 +26,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   clip s'arrête avant la fin de la découpe, ou si le son d'une piste mixée arrive trop tard dans le
   fichier et manque, un message le dit à côté du fichier exporté. L'export précis garde les dernières
   images du clip.
+- Compresser : si le son d'une piste mixée arrive trop tard dans le clip pour être gardé, la ligne du
+  fichier terminé le dit, avec les pistes concernées. Avant, rien ne le signalait.
 - Export d'un extrait : deux exports lancés avec le même nom écrivent deux fichiers (`_2`). Avant, le
   second remplaçait le premier.
 - Compression : quand un fichier d'un lot est refusé, le message donne son nom.
