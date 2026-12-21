@@ -156,7 +156,7 @@ fn project(shared: &Shared, stage: impl FnOnce() -> Result<Stage>) -> Result<()>
             Step::Unblock => shared.notify(),
             Step::Stuck => {
                 let error = "images et son trop éloignés dans le fichier";
-                shared.fail_during(projector.generation, EngineError::Playback(error.into()));
+                shared.fail_during(projector.generation, EngineError::ClipDamaged(error));
             }
         }
     }
@@ -185,7 +185,7 @@ impl Projector<'_> {
             .partition(|frame| self.misdated(frame));
         let lost = misdated.first().map(|frame| {
             let dated_secs = self.decoder.at(frame);
-            EngineError::Playback(format!(
+            EngineError::Read(format!(
                 "image datée de {dated_secs:.3} s, après son paquet"
             ))
         });
@@ -219,7 +219,7 @@ impl Projector<'_> {
         if self.damage.too_long() {
             let on_graphics_card = self.shared.lock().stats.on_graphics_card;
             tracing::warn!(%error, at_secs, on_graphics_card, "dernière image illisible");
-            let error = EngineError::Playback("trop d'images illisibles de suite".into());
+            let error = EngineError::ClipDamaged("trop d'images illisibles de suite");
             self.shared.fail_during(self.generation, error);
         }
     }
@@ -244,7 +244,7 @@ impl Projector<'_> {
             (state.stats.shown == 0, kept.then_some(state.clock.secs))
         });
         if never_shown {
-            let error = EngineError::Mux("aucune image lisible à cet endroit de la vidéo".into());
+            let error = EngineError::ClipDamaged("aucune image lisible à cet endroit");
             self.shared.fail_during(self.generation, error);
         } else if let Some(at_secs) = kept {
             tracing::warn!(

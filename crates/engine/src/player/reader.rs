@@ -507,7 +507,7 @@ mod tests {
         std::fs::write(&file, wav).expect("write");
         assert!(matches!(Reader::open(&file), Err(EngineError::NotAVideo)));
         std::fs::write(&file, "not a clip").expect("write");
-        assert!(matches!(Reader::open(&file), Err(EngineError::Mux(_))));
+        assert!(matches!(Reader::open(&file), Err(EngineError::Read(_))));
         remove(&file);
     }
 }

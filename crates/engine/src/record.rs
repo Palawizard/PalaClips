@@ -1,4 +1,3 @@
-use std::ffi::CString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -7,12 +6,12 @@ use std::thread::JoinHandle;
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use parking_lot::Mutex;
 use rsmpeg::avcodec::AVPacket;
-use rsmpeg::avformat::AVFormatContextInput;
 use rsmpeg::avutil::AVRational;
 
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::config::RecordSplit;
-use crate::encode::{route_ffmpeg_logs, write_thumbnail};
+use crate::decode::{ffmpeg_error, open_input};
+use crate::encode::write_thumbnail;
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, Localized, SaveOrigin, Severity};
 use crate::library::{STOP_FREE_BYTES, WARN_FREE_BYTES, disk_space};
@@ -149,11 +148,7 @@ fn process_alive(pid: u32) -> bool {
 }
 
 pub fn finalize(path: &Path) -> Result<()> {
-    route_ffmpeg_logs();
-    let url = CString::new(path.to_string_lossy().as_bytes())
-        .map_err(|_| EngineError::Mux("chemin de fichier invalide".into()))?;
-    let mut input =
-        AVFormatContextInput::open(&url).map_err(|error| EngineError::Mux(error.to_string()))?;
+    let mut input = open_input(path)?;
     let specs: Vec<MuxStream> = input
         .streams()
         .iter()
@@ -168,10 +163,7 @@ pub fn finalize(path: &Path) -> Result<()> {
     let finished = path.with_extension("recovering.mp4");
     let mut writer = Mp4Writer::create(&finished, &specs)?;
     let copied = (|| {
-        while let Some(packet) = input
-            .read_packet()
-            .map_err(|error| EngineError::Mux(error.to_string()))?
-        {
+        while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
             let stream = packet.stream_index as usize;
             writer.write(stream, packet)?;
         }

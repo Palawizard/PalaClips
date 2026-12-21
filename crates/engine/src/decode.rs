@@ -17,12 +17,12 @@ const MOST_ERRORS_AT_ONCE: usize = 64;
 pub(crate) fn open_input(path: &Path) -> Result<AVFormatContextInput> {
     route_ffmpeg_logs();
     let url = CString::new(path.to_string_lossy().as_bytes())
-        .map_err(|_| EngineError::Mux("chemin de fichier invalide".into()))?;
-    AVFormatContextInput::open(&url).map_err(|error| EngineError::Mux(error.to_string()))
+        .map_err(|_| EngineError::Read("chemin de fichier invalide".into()))?;
+    AVFormatContextInput::open(&url).map_err(|error| EngineError::Read(error.to_string()))
 }
 
 pub(crate) fn ffmpeg_error(error: RsmpegError) -> EngineError {
-    EngineError::Mux(error.to_string())
+    EngineError::Read(error.to_string())
 }
 
 pub(crate) fn seconds(ts: i64, base: AVRational) -> f64 {
@@ -50,7 +50,7 @@ pub(crate) fn unopened_decoder(
     let codec = preferred
         .and_then(AVCodec::find_decoder_by_name)
         .or_else(|| AVCodec::find_decoder(parameters.codec_id))
-        .ok_or_else(|| EngineError::Mux("décodeur absent".into()))?;
+        .ok_or_else(|| EngineError::Read("décodeur absent".into()))?;
     let mut context = AVCodecContext::new(&codec);
     context.apply_codecpar(parameters).map_err(ffmpeg_error)?;
     context.set_pkt_timebase(time_base);
@@ -116,7 +116,7 @@ pub(crate) fn interleaved(frame: &AVFrame, resampler: &mut Option<SwrContext>) -
     }
     let resampler = resampler
         .as_mut()
-        .ok_or_else(|| EngineError::Mux("rééchantillonnage impossible".into()))?;
+        .ok_or_else(|| EngineError::Read("rééchantillonnage impossible".into()))?;
     let mut output = AVFrame::new();
     output.set_ch_layout(stereo.into_inner());
     output.set_format(ffi::AV_SAMPLE_FMT_FLT);

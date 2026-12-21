@@ -1,15 +1,12 @@
-use std::ffi::CString;
 use std::path::Path;
 
-use rsmpeg::avcodec::{AVCodec, AVCodecContext};
-use rsmpeg::avformat::AVFormatContextInput;
+use rsmpeg::avcodec::AVCodecContext;
 use rsmpeg::avutil::AVFrame;
-use rsmpeg::error::RsmpegError;
 use rsmpeg::ffi;
 use rsmpeg::swscale::SwsContext;
 
 use super::{AudioSignal, ClipSignals};
-use crate::encode::route_ffmpeg_logs;
+use crate::decode::{decoder, ffmpeg_error, frames, open_input, seconds};
 use crate::error::{EngineError, Result};
 
 const LUMA_WIDTH: i32 = 64;
@@ -30,25 +27,18 @@ enum Decoder {
 }
 
 pub fn read_signals(path: &Path) -> Result<ClipSignals> {
-    route_ffmpeg_logs();
-    let url = CString::new(path.to_string_lossy().as_bytes())
-        .map_err(|_| EngineError::Mux("chemin de fichier invalide".into()))?;
-    let mut input = AVFormatContextInput::open(&url).map_err(decode_error)?;
+    let mut input = open_input(path)?;
     let mut signals = ClipSignals::default();
     let mut decoders = Vec::new();
     for stream in input.streams() {
         let parameters = stream.codecpar();
-        let time_base = f64::from(stream.time_base.num) / f64::from(stream.time_base.den.max(1));
+        let time_base = seconds(1, stream.time_base);
         let kind = parameters.codec_type;
         if kind != ffi::AVMEDIA_TYPE_VIDEO && kind != ffi::AVMEDIA_TYPE_AUDIO {
             decoders.push(Decoder::Skip);
             continue;
         }
-        let codec = AVCodec::find_decoder(parameters.codec_id)
-            .ok_or_else(|| EngineError::Mux("décodeur absent pour la mesure".into()))?;
-        let mut context = AVCodecContext::new(&codec);
-        context.apply_codecpar(&parameters).map_err(decode_error)?;
-        context.open(None).map_err(decode_error)?;
+        let context = decoder(&parameters, stream.time_base)?;
         decoders.push(if kind == ffi::AVMEDIA_TYPE_VIDEO {
             Decoder::Video {
                 context,
@@ -64,7 +54,7 @@ pub fn read_signals(path: &Path) -> Result<ClipSignals> {
             }
         });
     }
-    while let Some(packet) = input.read_packet().map_err(decode_error)? {
+    while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
         if let Some(decoder) = decoders.get_mut(packet.stream_index as usize) {
             feed(decoder, Some(&packet), &mut signals)?;
         }
@@ -87,8 +77,7 @@ fn feed(
             time_base,
             scaler,
         } => {
-            context.send_packet(packet).map_err(decode_error)?;
-            while let Some(frame) = next_frame(context)? {
+            for frame in frames(context, packet)? {
                 let at = frame.best_effort_timestamp as f64 * *time_base;
                 signals.brightness.push((at, mean_luma(&frame, scaler)?));
             }
@@ -98,21 +87,12 @@ fn feed(
             time_base,
             track,
         } => {
-            context.send_packet(packet).map_err(decode_error)?;
-            while let Some(frame) = next_frame(context)? {
+            for frame in frames(context, packet)? {
                 append_mono(&frame, *time_base, &mut signals.tracks[*track]);
             }
         }
     }
     Ok(())
-}
-
-fn next_frame(context: &mut AVCodecContext) -> Result<Option<AVFrame>> {
-    match context.receive_frame() {
-        Ok(frame) => Ok(Some(frame)),
-        Err(RsmpegError::DecoderDrainError | RsmpegError::DecoderFlushedError) => Ok(None),
-        Err(error) => Err(decode_error(error)),
-    }
 }
 
 fn mean_luma(frame: &AVFrame, scaler: &mut Option<SwsContext>) -> Result<f32> {
@@ -132,15 +112,15 @@ fn mean_luma(frame: &AVFrame, scaler: &mut Option<SwsContext>) -> Result<f32> {
     }
     let scaler = scaler
         .as_mut()
-        .ok_or_else(|| EngineError::Mux("mise à l'échelle de la mesure impossible".into()))?;
+        .ok_or_else(|| EngineError::Read("mise à l'échelle de la mesure impossible".into()))?;
     let mut gray = AVFrame::new();
     gray.set_width(LUMA_WIDTH);
     gray.set_height(LUMA_HEIGHT);
     gray.set_format(ffi::AV_PIX_FMT_GRAY8);
-    gray.alloc_buffer().map_err(decode_error)?;
+    gray.alloc_buffer().map_err(ffmpeg_error)?;
     scaler
         .scale_frame(frame, 0, frame.height, &mut gray)
-        .map_err(decode_error)?;
+        .map_err(ffmpeg_error)?;
     let stride = gray.linesize[0] as usize;
     let mut total = 0u64;
     for row in 0..LUMA_HEIGHT as usize {
@@ -171,8 +151,4 @@ fn append_mono(frame: &AVFrame, time_base: f64, signal: &mut AudioSignal) {
         }
         signal.samples.push(sum / channels as f32);
     }
-}
-
-fn decode_error(error: RsmpegError) -> EngineError {
-    EngineError::Mux(format!("lecture du clip de mesure impossible : {error}"))
 }

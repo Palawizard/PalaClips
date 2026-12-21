@@ -371,7 +371,7 @@ fn a_late_track_does_not_hold_the_others_once_the_memory_is_full() {
 fn nothing_to_play_with_a_full_memory_stops_the_player_once() {
     let bench = playing_with_full_memory("player-stuck", 0);
     match bench.event() {
-        Event::Failed(EngineError::Playback(detail)) => {
+        Event::Failed(EngineError::ClipDamaged(detail)) => {
             assert_eq!(detail, "images et son trop éloignés dans le fichier");
         }
         other => panic!("{other:?}"),
@@ -543,7 +543,9 @@ fn a_lost_screen_stops_everything_once() {
     bench.shown();
     bench.player().play();
     match bench.event() {
-        Event::Failed(EngineError::Playback(detail)) => assert_eq!(detail, "écran perdu"),
+        Event::Failed(EngineError::PlaybackScreenLost(detail)) => {
+            assert_eq!(detail, "écran perdu");
+        }
         other => panic!("{other:?}"),
     }
     bench.player().play();
@@ -572,7 +574,7 @@ fn a_crash_inside_the_player_is_reported() {
         .expect("thread");
     assert!(matches!(
         events.recv_timeout(PATIENCE),
-        Ok(Event::Failed(EngineError::Playback(_)))
+        Ok(Event::Failed(EngineError::PlaybackStopped("player-test")))
     ));
 }
 

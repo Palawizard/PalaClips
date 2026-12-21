@@ -2,10 +2,11 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use rsmpeg::avformat::AVFormatContextInput;
+use rsmpeg::avutil::AVFrame;
 use rsmpeg::ffi;
 use serde::Serialize;
 
-use crate::decode::open_input;
+use crate::decode::{decoder, ffmpeg_error, frames, open_input, seconds};
 use crate::encode::write_thumbnail;
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
@@ -19,18 +20,15 @@ pub fn thumbnail_from_file(clip: &Path, thumbnail: &Path) -> Result<()> {
         .streams()
         .iter()
         .position(|stream| stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_VIDEO)
-        .ok_or_else(|| EngineError::Mux("aucune piste vidéo".into()))?;
+        .ok_or_else(|| EngineError::Read("aucune piste vidéo".into()))?;
     let parameters = input.streams()[video].codecpar().clone();
-    while let Some(packet) = input
-        .read_packet()
-        .map_err(|error| EngineError::Mux(error.to_string()))?
-    {
+    while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
         if packet.stream_index as usize == video && packet.flags & ffi::AV_PKT_FLAG_KEY as i32 != 0
         {
             return write_thumbnail(&parameters, &packet, thumbnail);
         }
     }
-    Err(EngineError::Mux("aucune image clé".into()))
+    Err(EngineError::Read("aucune image clé".into()))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -133,10 +131,7 @@ impl TrackCache {
                     Mp4Writer::create(partial, std::slice::from_ref(stream))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            while let Some(packet) = input
-                .read_packet()
-                .map_err(|error| EngineError::Mux(error.to_string()))?
-            {
+            while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
                 let stream = packet.stream_index as usize;
                 if let Some(position) = audio.iter().position(|(index, _)| *index == stream) {
                     writers[position].write(0, packet)?;
@@ -205,10 +200,6 @@ pub fn track_peaks(track: &Path) -> Result<Vec<u8>> {
 }
 
 fn compute_peaks(track: &Path) -> Result<Vec<u8>> {
-    use rsmpeg::avcodec::{AVCodec, AVCodecContext};
-    use rsmpeg::error::RsmpegError;
-
-    let decode_error = |error: RsmpegError| EngineError::Mux(error.to_string());
     let mut input = open_input(track)?;
     let (index, parameters, time_base) = input
         .streams()
@@ -216,30 +207,17 @@ fn compute_peaks(track: &Path) -> Result<Vec<u8>> {
         .enumerate()
         .find(|(_, stream)| stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_AUDIO)
         .map(|(index, stream)| (index, stream.codecpar().clone(), stream.time_base))
-        .ok_or_else(|| EngineError::Mux("aucune piste audio".into()))?;
+        .ok_or_else(|| EngineError::Read("aucune piste audio".into()))?;
     let duration = input.duration.max(1) as f64 / f64::from(ffi::AV_TIME_BASE);
-    let codec = AVCodec::find_decoder(parameters.codec_id)
-        .ok_or_else(|| EngineError::Mux("décodeur absent".into()))?;
-    let mut decoder = AVCodecContext::new(&codec);
-    decoder.apply_codecpar(&parameters).map_err(decode_error)?;
-    decoder.set_pkt_timebase(time_base);
-    decoder.open(None).map_err(decode_error)?;
+    let mut decoder = decoder(&parameters, time_base)?;
     let mut peaks = vec![0f32; PEAK_BINS];
-    let drain = |decoder: &mut AVCodecContext, peaks: &mut [f32]| -> Result<()> {
-        loop {
-            let frame = match decoder.receive_frame() {
-                Ok(frame) => frame,
-                Err(RsmpegError::DecoderDrainError | RsmpegError::DecoderFlushedError) => {
-                    return Ok(());
-                }
-                Err(error) => return Err(decode_error(error)),
-            };
+    let raise = |frames: Vec<AVFrame>, peaks: &mut [f32]| {
+        for frame in frames {
             if frame.format != ffi::AV_SAMPLE_FMT_FLTP {
                 continue;
             }
             let rate = f64::from(frame.sample_rate.max(1));
-            let start = frame.best_effort_timestamp as f64 * f64::from(time_base.num)
-                / f64::from(time_base.den.max(1));
+            let start = seconds(frame.best_effort_timestamp, time_base);
             let samples = frame.nb_samples.max(0) as usize;
             for channel in 0..frame.ch_layout.nb_channels.max(0) as usize {
                 // SAFETY: an FLTP frame holds `nb_samples` f32 values in each channel plane.
@@ -259,14 +237,12 @@ fn compute_peaks(track: &Path) -> Result<Vec<u8>> {
             }
         }
     };
-    while let Some(packet) = input.read_packet().map_err(decode_error)? {
+    while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
         if packet.stream_index as usize == index {
-            decoder.send_packet(Some(&packet)).map_err(decode_error)?;
-            drain(&mut decoder, &mut peaks)?;
+            raise(frames(&mut decoder, Some(&packet))?, &mut peaks);
         }
     }
-    decoder.send_packet(None).map_err(decode_error)?;
-    drain(&mut decoder, &mut peaks)?;
+    raise(frames(&mut decoder, None)?, &mut peaks);
     Ok(peaks
         .into_iter()
         .map(|peak| (peak.clamp(0.0, 1.0) * 255.0).round() as u8)

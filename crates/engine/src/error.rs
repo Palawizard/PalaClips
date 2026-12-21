@@ -87,8 +87,17 @@ pub enum EngineError {
     #[error("la capture audio a échoué : {0}")]
     Audio(String),
 
-    #[error("lecture du clip impossible : {0}")]
-    Playback(String),
+    #[error("lecture du fichier vidéo impossible : {0}")]
+    Read(String),
+
+    #[error("fichier vidéo abîmé : {0}")]
+    ClipDamaged(&'static str),
+
+    #[error("affichage du clip arrêté : {0}")]
+    PlaybackScreenLost(String),
+
+    #[error("arrêt du fil {0} du lecteur")]
+    PlaybackStopped(&'static str),
 
     #[error("la capture audio a échoué : la piste « {0} » s'est arrêtée")]
     TrackStopped(String),
@@ -215,7 +224,12 @@ impl EngineError {
             Self::Encoder(detail) => Localized::new("encoder_failed").with("detail", detail),
             Self::Mux(detail) => Localized::new("mux_failed").with("detail", detail),
             Self::Audio(detail) => Localized::new("audio_failed").with("detail", detail),
-            Self::Playback(detail) => Localized::new("playback_failed").with("detail", detail),
+            Self::Read(detail) => Localized::new("read_failed").with("detail", detail),
+            Self::ClipDamaged(_) => Localized::new("clip_damaged"),
+            Self::PlaybackScreenLost(detail) => {
+                Localized::new("playback_screen_lost").with("detail", detail)
+            }
+            Self::PlaybackStopped(_) => Localized::new("playback_stopped"),
             Self::TrackStopped(track) => Localized::new("track_stopped").with("track", track),
             Self::CapturedWindowClosed => Localized::new("captured_window_closed"),
             Self::VideoCaptureStopped => Localized::new("video_capture_stopped"),

@@ -28,7 +28,7 @@ fn damage_images(path: &Path, times: &[Range<f64>]) {
 
 fn failed_with(bench: &Bench, cause: &str) {
     match bench.event() {
-        Event::Failed(EngineError::Playback(detail)) => assert_eq!(detail, cause),
+        Event::Failed(EngineError::ClipDamaged(detail)) => assert_eq!(detail, cause),
         other => panic!("{other:?}"),
     }
 }
@@ -107,7 +107,7 @@ fn a_clip_without_any_readable_image_is_reported() {
     damage_images(&path, &[0.0..2.0]);
     let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
     bench.opened();
-    failed_with(&bench, "aucune image lisible à cet endroit de la vidéo");
+    failed_with(&bench, "aucune image lisible à cet endroit");
 }
 
 fn content_end(path: &Path) -> f64 {
@@ -194,7 +194,7 @@ fn opening_a_clip_in_its_missing_part_is_reported() {
     let folder = cut_folder("player-cut-open", |pts| pts);
     let bench = Bench::play_from(folder, 5.5, false, usize::MAX);
     assert!(matches!(bench.event(), Event::Opened { .. }));
-    failed_with(&bench, "aucune image lisible à cet endroit de la vidéo");
+    failed_with(&bench, "aucune image lisible à cet endroit");
 }
 
 #[test]

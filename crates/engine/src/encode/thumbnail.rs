@@ -6,6 +6,7 @@ use rsmpeg::ffi;
 use rsmpeg::swscale::SwsContext;
 
 use super::d3d11::ffmpeg_error;
+use crate::decode::{decoder, frames};
 use crate::error::{EngineError, Result};
 use crate::replay::packet_data;
 
@@ -64,16 +65,13 @@ pub fn encode_jpeg(picture: &AVFrame, width: i32) -> Result<Vec<u8>> {
 }
 
 fn decode(codec_parameters: &AVCodecParameters, keyframe: &AVPacket) -> Result<AVFrame> {
-    let codec = AVCodec::find_decoder(codec_parameters.codec_id)
-        .ok_or_else(|| EngineError::Encoder("décodeur absent pour la miniature".into()))?;
-    let mut decoder = AVCodecContext::new(&codec);
-    decoder
-        .apply_codecpar(codec_parameters)
-        .map_err(ffmpeg_error)?;
-    decoder.open(None).map_err(ffmpeg_error)?;
-    decoder.send_packet(Some(keyframe)).map_err(ffmpeg_error)?;
-    decoder.send_packet(None).map_err(ffmpeg_error)?;
-    decoder.receive_frame().map_err(ffmpeg_error)
+    let mut decoder = decoder(codec_parameters, ra(1, 1))?;
+    let mut images = frames(&mut decoder, Some(keyframe))?;
+    images.append(&mut frames(&mut decoder, None)?);
+    images
+        .into_iter()
+        .next()
+        .ok_or(EngineError::ClipDamaged("image clé illisible"))
 }
 
 pub fn encode_png_rgba(pixels: &[u8], width: u32, height: u32) -> Result<Vec<u8>> {

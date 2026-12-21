@@ -548,6 +548,10 @@ impossible à écrire),
 retirées par `alert_cleared` dès qu'un chargement réussit).
 Erreurs de compression (v1.2) : `not_a_video`, `target_too_small { min_mb }`, `over_target`,
 `compress_cancelled`.
+Erreurs de lecture d'une vidéo (lecteur, export, compression, calibrage, ondes) : `read_failed { detail }`,
+`file_missing`, `not_a_video`. Lecteur natif, en plus : `clip_damaged` (images illisibles, son et images trop
+éloignés), `playback_screen_lost { detail }` (carte graphique ou fenêtre perdue), `playback_stopped` (erreur
+interne).
 Paramètres : `replay_stopped`, `replay_arm_failed`, `clip_save_failed { reason }`,
 `clip_cut_short { reason }` (v1.2 : écriture d'un clip en cours interrompue, disque plein par
 exemple ; le début déjà écrit reste lisible) ;

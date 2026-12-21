@@ -110,7 +110,7 @@ mod tests {
         );
         let old = shared.lock().generation;
         shared.update(|state| state.seek(1.0));
-        let unreadable = || Err(EngineError::Mux("illisible".into()));
+        let unreadable = || Err(EngineError::Read("illisible".into()));
         let store = |state: &mut State, _| state.read_all = true;
         deliver(&shared, old, unreadable(), store);
         deliver(&shared, old, Ok(Item::End { reached_secs: 0.0 }), store);

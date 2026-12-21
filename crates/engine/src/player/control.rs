@@ -78,7 +78,7 @@ impl Player {
                 let _clip =
                     tracing::info_span!("lecteur", clip = %shared.clip().display()).entered();
                 if catch_unwind(AssertUnwindSafe(|| work(&shared))).is_err() {
-                    shared.fail(EngineError::Playback(format!("arrêt du fil {name}")));
+                    shared.fail(EngineError::PlaybackStopped(name));
                 }
             })
             .map_err(EngineError::Io)?;

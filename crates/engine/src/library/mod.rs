@@ -1,14 +1,12 @@
-use std::ffi::CString;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use rsmpeg::avformat::AVFormatContextInput;
 use rsmpeg::ffi;
 use serde::Serialize;
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::core::HSTRING;
 
-use crate::encode::route_ffmpeg_logs;
+use crate::decode::open_input;
 use crate::error::{EngineError, Result};
 use crate::paths;
 
@@ -68,11 +66,7 @@ pub(crate) fn stream_title(stream: &rsmpeg::avformat::AVStreamRef) -> Option<Str
 }
 
 pub fn probe_clip(path: &Path) -> Result<ClipInfo> {
-    route_ffmpeg_logs();
-    let url = CString::new(path.to_string_lossy().as_bytes())
-        .map_err(|_| EngineError::Mux("chemin de fichier invalide".into()))?;
-    let input =
-        AVFormatContextInput::open(&url).map_err(|error| EngineError::Mux(error.to_string()))?;
+    let input = open_input(path)?;
     let tracks = input
         .streams()
         .iter()

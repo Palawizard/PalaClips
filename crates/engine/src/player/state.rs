@@ -270,10 +270,9 @@ impl Shared {
 
 pub(super) fn playback_error(error: EngineError) -> EngineError {
     match error {
-        EngineError::Mux(detail)
-        | EngineError::Encoder(detail)
+        EngineError::Encoder(detail)
         | EngineError::Capture(detail)
-        | EngineError::Audio(detail) => EngineError::Playback(detail),
+        | EngineError::Audio(detail) => EngineError::PlaybackScreenLost(detail),
         other => other,
     }
 }
@@ -400,7 +399,7 @@ mod tests {
         let shared = Shared::new(Path::new("clip.mp4"), State::new(&[], 0.0), silent);
         let generation = shared.lock().generation;
         shared.update(|state| state.seek(1.0));
-        shared.fail_during(generation, EngineError::Mux("ancienne".into()));
+        shared.fail_during(generation, EngineError::Read("ancienne".into()));
         assert!(!shared.lock().over());
     }
 }

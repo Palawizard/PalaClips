@@ -161,7 +161,7 @@ impl<'a> Export<'a> {
         let video = streams
             .iter()
             .position(|(parameters, ..)| parameters.codec_type == ffi::AVMEDIA_TYPE_VIDEO)
-            .ok_or_else(|| EngineError::Mux("aucune piste vidéo".into()))?;
+            .ok_or(EngineError::NotAVideo)?;
         let audio_streams: Vec<usize> = streams
             .iter()
             .enumerate()

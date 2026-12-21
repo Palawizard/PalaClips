@@ -111,7 +111,7 @@ fn shared_copy(packet: &AVPacket) -> Result<AVPacket> {
     // SAFETY: both packets are valid, and the copy only adds a reference to the same content.
     let referenced = unsafe { ffi::av_packet_ref(copy.as_mut_ptr(), packet.as_ptr()) };
     if referenced < 0 {
-        return Err(EngineError::Mux("mémoire insuffisante".into()));
+        return Err(EngineError::Read("mémoire insuffisante".into()));
     }
     Ok(copy)
 }
