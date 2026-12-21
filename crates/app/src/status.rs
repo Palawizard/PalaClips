@@ -334,9 +334,10 @@ impl StatusPage {
             .collect();
         // A screen reader reads a value again at each change: it gets a slower copy.
         let now = Instant::now();
-        let due = state
-            .spoken_at
-            .is_none_or(|spoken_at| now.duration_since(spoken_at) >= SPOKEN_PEAKS);
+        let due = self.models.spoken_peaks.len() != peaks.len()
+            || state
+                .spoken_at
+                .is_none_or(|spoken_at| now.duration_since(spoken_at) >= SPOKEN_PEAKS);
         if due {
             state.spoken_at = Some(now);
             self.models.spoken_peaks.replace(peaks.clone());

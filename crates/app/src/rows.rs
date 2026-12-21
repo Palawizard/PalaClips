@@ -15,6 +15,10 @@ impl<T: Clone + 'static> Rows<T> {
         self.0.clone().into()
     }
 
+    pub fn len(&self) -> usize {
+        self.0.row_count()
+    }
+
     // A row left alone is not drawn again and keeps its focus and its animations.
     pub fn update<K: PartialEq>(
         &self,
