@@ -1,0 +1,219 @@
+import { Theme, Icon, Hint, Score } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Modal, Pressable, FocusRing } from "../controls.slint";
+import { MenuOwner } from "../menu.slint";
+import { Player, CutSide } from "model.slint";
+
+component Handle inherits Rectangle {
+    in property <CutSide> side;
+    in property <length> edge;
+    property <length> grab;
+    property <bool> first: root.side == CutSide.start;
+    property <bool> ring;
+    callback dragged(length);
+
+    x: root.first ? root.edge - self.width : root.edge;
+    width: 12px;
+    accessible-role: slider;
+    accessible-label: root.first ? Texts.t("player.cutStart") : Texts.t("player.cutEnd");
+    accessible-value: root.first ? Player.cut-start : Player.cut-end;
+
+    scope := FocusScope {
+        width: 0px;
+        enabled: !Modal.open;
+        focus-gained(reason) => {
+            if reason != FocusReason.window-activation { root.ring = true; }
+        }
+        key-pressed(event) => {
+            return Player.cut-key(root.side, event) ? accept : reject;
+        }
+    }
+    TouchArea {
+        mouse-cursor: ew-resize;
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left { return; }
+            if event.kind == PointerEventKind.down {
+                scope.focus();
+                root.ring = false;
+                root.grab = root.x + self.mouse-x - root.edge;
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                Player.release-cut();
+            }
+        }
+        moved => { root.dragged(root.x + self.mouse-x - root.grab); }
+    }
+    Rectangle {
+        width: 6px;
+        height: 28px;
+        background: Theme.ink;
+        border-top-left-radius: root.first ? 3px : 0px;
+        border-bottom-left-radius: self.border-top-left-radius;
+        border-top-right-radius: root.first ? 0px : 3px;
+        border-bottom-right-radius: self.border-top-right-radius;
+    }
+    if scope.has-focus && root.ring: FocusRing { }
+}
+
+component Timeline inherits Rectangle {
+    property <length> from: root.width * Player.cut-from;
+    property <length> to: root.width * Player.cut-to;
+    property <length> head: root.width * Player.played;
+    height: 40px;
+    min-width: 80px;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left { return; }
+            if event.kind == PointerEventKind.down {
+                Player.scrub-start(self.mouse-x, self.width);
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                Player.scrub-end();
+            }
+        }
+        moved => { Player.scrub-move(self.mouse-x, self.width); }
+    }
+    Rectangle {
+        height: 8px;
+        border-radius: 2px;
+        background: Theme.meter-ground;
+        accessible-role: slider;
+        accessible-label: Texts.t("player.position");
+        accessible-value: Player.spoken-time;
+        accessible-action-increment => { Player.step(1); }
+        accessible-action-decrement => { Player.step(-1); }
+        position := FocusScope {
+            width: 0px;
+            enabled: !Modal.open;
+            focus-gained => { Player.position-focused = true; }
+            focus-lost => { Player.position-focused = false; }
+        }
+    }
+    Rectangle {
+        x: root.from;
+        width: root.to - root.from;
+        height: 16px;
+        border-radius: 2px;
+        background: Theme.ink.with-alpha(0.2);
+    }
+    Rectangle {
+        x: 0px;
+        width: root.head;
+        height: 8px;
+        border-radius: 2px;
+        background: Theme.ink;
+    }
+    Rectangle {
+        x: root.head - 1px;
+        y: 4px;
+        width: 2px;
+        height: root.height - 8px;
+        border-radius: 1px;
+        background: Theme.ink;
+    }
+    if position.has-focus: FocusRing {
+        x: -4px;
+        width: root.width + 8px;
+        height: 24px;
+    }
+    Handle {
+        side: CutSide.start;
+        edge: root.from;
+        dragged(x) => { Player.move-cut(self.side, x, root.width); }
+    }
+    Handle {
+        side: CutSide.end;
+        edge: root.to;
+        dragged(x) => { Player.move-cut(self.side, x, root.width); }
+    }
+}
+
+component AtCutEnd inherits Pressable {
+    property <bool> chosen: Player.cut-end-chosen;
+    property <string> choice: Player.cut-ends[Player.at-cut-end].text;
+    width: 36px;
+    height: 36px;
+    label: Texts.t("player.atCutEnd");
+    outline: root.chosen ? Theme.ink : Theme.line-strong;
+    fill: root.hovered || menu.open ? Theme.surface-hover : root.chosen ? Theme.surface-2 : transparent;
+    accessible-role: combobox;
+    accessible-value: root.choice;
+    accessible-expandable: true;
+    accessible-expanded: menu.open;
+    accessible-action-expand => { root.clicked(); }
+    clicked => {
+        menu.show(Player.cut-ends, root.label, {
+            x: root.absolute-position.x,
+            y: root.absolute-position.y,
+            width: root.width,
+            height: root.height,
+            from-end: true,
+        }, Player.at-cut-end, root.ringed);
+    }
+    Icon {
+        source: @image-url("../icons/repeat.svg");
+        colorize: root.hovered || menu.open || root.chosen ? Theme.ink : Theme.ink-2;
+    }
+    menu := MenuOwner {
+        closed => { root.take-focus(); }
+        chosen(index) => { Player.pick-cut-end(index); }
+    }
+    Tooltip { Hint { text: root.choice; } }
+}
+
+component PlayButton inherits Pressable {
+    width: 40px;
+    height: 40px;
+    label: Player.play-label;
+    fill: root.hovered ? Theme.ink.mix(Theme.surface, 90%) : Theme.ink;
+    clicked => { Player.toggle(); }
+    Icon {
+        size: 18px;
+        source: Player.playing ? @image-url("../icons/pause.svg") : @image-url("../icons/play-current.svg");
+        colorize: Theme.ground;
+    }
+    Tooltip { Hint { text: root.label; } }
+}
+
+export component Transport inherits HorizontalLayout {
+    public function take-focus() {
+        play.take-focus();
+    }
+    padding: 8px;
+    padding-left: 20px;
+    padding-right: 20px;
+    spacing: 16px;
+    cross-axis-alignment: center;
+    play := PlayButton { }
+    Rectangle {
+        width: 112px;
+        height: 40px;
+        // The slider reads it out.
+        Text {
+            x: 0px;
+            text: Player.time;
+            color: Theme.ink;
+            font-family: Theme.score-font;
+            font-size: 20px;
+            font-weight: 600;
+            letter-spacing: self.font-size * 0.01;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    Timeline { horizontal-stretch: 1; }
+    Rectangle {
+        width: 64px;
+        height: 40px;
+        Score {
+            width: 100%;
+            text: Player.duration;
+            font-size: 17px;
+            font-weight: 500;
+            color: Theme.ink-2;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+    AtCutEnd { }
+}

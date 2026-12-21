@@ -1,0 +1,208 @@
+import { Theme, Icon, Hint, Rule } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Pressable, ReadingStop } from "../controls.slint";
+import { Shortcuts } from "../shortcuts.slint";
+import { Player, Tips } from "model.slint";
+import { Cover } from "../cover.slint";
+
+component Tool inherits Pressable {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> icon-only;
+    in property <bool> bare;
+    in property <bool> on;
+    property <color> tone: root.hovered || root.on ? Theme.ink : root.bare ? Theme.ink-3 : Theme.ink-2;
+    height: 36px;
+    horizontal-stretch: 0;
+    label: root.text;
+    outline: root.bare ? transparent : root.on ? Theme.ink : Theme.line-strong;
+    fill: root.hovered ? Theme.surface-hover : root.on ? Theme.surface-2 : transparent;
+    changed hovered => {
+        if self.hovered && self.icon-only {
+            Tips.ask(self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
+        } else {
+            Tips.leave(self.label);
+        }
+    }
+    HorizontalLayout {
+        cross-axis-alignment: center;
+        spacing: 8px;
+        padding-left: root.icon-only ? 10px : 12px;
+        padding-right: self.padding-left;
+        Icon {
+            source: root.icon;
+            colorize: root.tone;
+        }
+        if !root.icon-only: Text {
+            text: root.text;
+            color: root.tone;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+component Fact inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> score;
+    in property <bool> cuts;
+    Text {
+        min-width: root.cuts ? 0px : self.preferred-width;
+        text: root.text;
+        color: Theme.ink-2;
+        font-family: root.score ? Theme.score-font : Theme.text-font;
+        font-size: root.score ? 14px : 13px;
+        overflow: elide;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
+component Heading inherits Rectangle {
+    public function take-focus() {
+        stop.focus();
+    }
+    min-width: 0px;
+    preferred-width: 0px;
+    accessible-role: text;
+    accessible-label: Player.heading-label;
+    stop := ReadingStop { line-height: root.height; }
+    TouchArea {
+        mouse-cursor: default;
+        changed has-hover => {
+            if self.has-hover {
+                Tips.ask(Player.file-name, self.absolute-position.x + min(self.width, name.preferred-width) / 2, self.absolute-position.y + self.height);
+            } else {
+                Tips.leave(Player.file-name);
+            }
+        }
+    }
+    name := Text {
+        x: 0px;
+        y: -2px;
+        width: 100%;
+        height: 22px;
+        text: Player.title;
+        color: Theme.ink;
+        font-size: 17px;
+        font-weight: 600;
+        overflow: elide;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    HorizontalLayout {
+        x: 0px;
+        y: 20px;
+        width: 100%;
+        height: 18px;
+        spacing: 6px;
+        alignment: start;
+        Fact { text: Player.when; score: true; }
+        Fact { text: "·"; }
+        Fact { text: Player.size; score: true; }
+        if Player.game != "": Fact { text: "·"; }
+        if Player.game != "": Fact { text: Player.game; cuts: true; }
+    }
+}
+
+export component Header inherits Rectangle {
+    in property <bool> narrow;
+    public function take-focus() {
+        heading.take-focus();
+    }
+    height: 61px;
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-bottom: 13px;
+        spacing: 16px;
+        cross-axis-alignment: center;
+        Tool {
+            text: Texts.t("nav.gallery");
+            label: Texts.t("player.back");
+            icon: @image-url("../icons/arrow-left.svg");
+            clicked => { Player.back(); }
+        }
+        heading := Heading {
+            horizontal-stretch: 1;
+            height: 36px;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Tool {
+                text: Texts.t("gallery.favorites");
+                icon: Player.favorite ? @image-url("../icons/star-current.svg") : @image-url("../icons/star.svg");
+                icon-only: root.narrow;
+                on: Player.favorite;
+                accessible-checkable: true;
+                accessible-checked: Player.favorite;
+                clicked => { Player.toggle-favorite(); }
+            }
+            Tool {
+                text: Texts.t("gallery.copy");
+                icon: @image-url("../icons/copy.svg");
+                icon-only: root.narrow;
+                clicked => { Player.copy(); }
+            }
+            Tool {
+                text: Texts.t("gallery.reveal");
+                icon: @image-url("../icons/folder-open.svg");
+                icon-only: root.narrow;
+                clicked => { Player.reveal(); }
+            }
+            Shortcuts {
+                rows: Player.shortcuts;
+                own-tip: false;
+                changed hovered => {
+                    if self.hovered {
+                        Tips.ask(self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
+                    } else {
+                        Tips.leave(self.label);
+                    }
+                }
+            }
+        }
+        Rectangle {
+            width: 1px;
+            height: 24px;
+            background: Theme.line-strong;
+        }
+        Tool {
+            text: Texts.t("gallery.trash");
+            icon: @image-url("../icons/trash-2.svg");
+            icon-only: true;
+            bare: true;
+            clicked => { Player.trash(); }
+        }
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+// A tooltip of Slint does not tell where it is drawn, and the video would hide it.
+export component Tip inherits Rectangle {
+    property <string> text: Tips.text;
+    property <bool> shown;
+    property <length> left: root.absolute-position.x;
+    property <length> top: root.absolute-position.y;
+    width: box.preferred-width;
+    height: box.preferred-height;
+    opacity: root.shown ? 1 : 0;
+
+    function cover() {
+        if root.shown { Cover.tip(root.left, root.top, root.width, root.height); }
+    }
+
+    changed shown => { root.cover(); }
+    changed left => { root.cover(); }
+    changed top => { root.cover(); }
+    changed width => { root.cover(); }
+
+    Timer {
+        interval: 500ms;
+        running: !root.shown;
+        triggered => { root.shown = true; }
+    }
+    box := Hint { text: root.text; }
+}

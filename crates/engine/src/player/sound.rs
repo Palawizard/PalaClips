@@ -26,6 +26,7 @@ struct Deck {
     heard_secs: f64,
     moved_at: Instant,
     stuck: bool,
+    starving: bool,
     samples: Vec<f32>,
 }
 
@@ -40,6 +41,7 @@ impl Deck {
             heard_secs: 0.0,
             moved_at: Instant::now(),
             stuck: false,
+            starving: false,
             samples: Vec::new(),
         }
     }
@@ -92,10 +94,12 @@ impl Deck {
         self.samples.resize(space * CHANNELS, 0.0);
         let read = shared.update(|state| {
             state.concerns(self.generation).then(|| {
-                (
-                    state.voices.read(&mut self.samples),
-                    state.voices.finished(),
-                )
+                let frames = state.voices.read(&mut self.samples);
+                let finished = state.voices.finished();
+                let starving = space > 0 && frames == 0 && !finished && !state.read_all;
+                let was_starving = std::mem::replace(&mut self.starving, starving);
+                state.stats.file_waits += u64::from(starving && !was_starving);
+                (frames, finished)
             })
         });
         let Some((frames, finished)) = read else {
@@ -139,16 +143,15 @@ impl Deck {
         self.running = false;
         let last = secs_at(self.origin + self.written);
         let ended = shared.update(|state| {
-            let current = state.concerns(self.generation);
-            if current {
+            state.concerns(self.generation).then(|| {
                 state.clock = Clock::stopped(last);
                 state.playing = false;
                 state.ended = true;
-            }
-            current
+                state.incomplete
+            })
         });
-        if ended {
-            shared.emit(Event::Ended);
+        if let Some(incomplete) = ended {
+            shared.emit(Event::Ended { incomplete });
         }
         self.output.stop()
     }

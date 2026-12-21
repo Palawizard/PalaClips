@@ -2,6 +2,7 @@ import { Theme, Icon, Score, Prose, Hint, Rule, Separator } from "../theme.slint
 import { Texts } from "../texts.slint";
 import { Button, ButtonKind, Pressable } from "../controls.slint";
 import { Status, Witness, Quality } from "../model.slint";
+import { Reading } from "../reading.slint";
 
 component Cell inherits Rectangle {
     out property <length> above-button: max(0px, root.height - 52px);
@@ -96,8 +97,10 @@ component Replay inherits Cell {
             accessible-live-region: AccessibleLiveness.polite;
         }
     }
-    Start {
-        cross-axis-alignment: end;
+    Reading {
+        spacing: 8px;
+        said: Status.replay.buffered + " / " + Status.replay.total + " " + Texts.t("status.inMemory") + ", "
+            + Status.replay.memory + " " + Texts.t("status.inRam");
         Score {
             text: Status.replay.buffered;
             font-size: 40px;
@@ -146,7 +149,10 @@ component Replay inherits Cell {
             color: Theme.ink;
             accessible-live-region: AccessibleLiveness.polite;
         }
-        Score { text: Status.replay.countdown; font-size: 20px; }
+        Reading {
+            said: Status.replay.countdown;
+            Score { text: Status.replay.countdown; font-size: 20px; }
+        }
     }
     Rectangle { vertical-stretch: 1; }
     FlexboxLayout {
@@ -189,8 +195,9 @@ component Recording inherits Cell {
             accessible-live-region: AccessibleLiveness.polite;
         }
     }
-    Start {
-        cross-axis-alignment: end;
+    Reading {
+        spacing: 8px;
+        said: Status.recording.elapsed + (Status.recording.running ? ", " + Status.recording.size : "");
         Score {
             text: Status.recording.elapsed;
             font-size: 28px;

@@ -1,0 +1,204 @@
+import { Theme, Icon, Rule } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Pressable, Button, Scroller } from "../controls.slint";
+import { TextField, Select, Segments } from "../fields.slint";
+import { Shortcuts } from "../shortcuts.slint";
+import { Notice } from "../notice.slint";
+import { DashedFrame, NoClips } from "../empty.slint";
+import { Gallery, GalleryState } from "model.slint";
+import { Grid, Skeleton } from "grid.slint";
+
+component FavoritesFilter inherits Pressable {
+    height: 36px;
+    horizontal-stretch: 0;
+    label: Texts.t("gallery.favorites");
+    fill: Gallery.favorites ? Theme.surface-2 : root.hovered ? Theme.surface-hover : transparent;
+    outline: Gallery.favorites ? Theme.ink : Theme.line-strong;
+    accessible-checkable: true;
+    accessible-checked: Gallery.favorites;
+    clicked => { Gallery.toggle-favorites(); }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Icon {
+            source: Gallery.favorites ? @image-url("../icons/star-current.svg") : @image-url("../icons/star.svg");
+            colorize: Gallery.favorites || root.hovered ? Theme.ink : Theme.ink-2;
+        }
+        Text {
+            text: root.label;
+            color: Gallery.favorites || root.hovered ? Theme.ink : Theme.ink-2;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+component TitleLine inherits HorizontalLayout {
+    spacing: 8px;
+    cross-axis-alignment: center;
+    height: 36px;
+    Text {
+        text: Texts.t("nav.gallery");
+        color: Theme.ink;
+        font-size: 22px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+    Rectangle { width: 4px; }
+    Text {
+        horizontal-stretch: 1;
+        text: Gallery.selected > 0 ? Gallery.selected-text : Gallery.count;
+        color: Gallery.selected > 0 ? Theme.ink : Theme.ink-2;
+        font-family: Theme.score-font;
+        font-size: 17px;
+        font-weight: 500;
+        overflow: elide;
+        vertical-alignment: center;
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+    if Gallery.selected > 0: Button {
+        text: Texts.t("gallery.compress");
+        icon: @image-url("../icons/shrink.svg");
+        clicked => { Gallery.compress(); }
+    }
+    if Gallery.selected > 0: Button {
+        text: Texts.t("gallery.trash");
+        icon: @image-url("../icons/trash-2.svg");
+        clicked => { Gallery.trash(); }
+    }
+    if Gallery.selected > 0: Button {
+        kind: quiet;
+        text: Texts.t("gallery.clearSelection");
+        clicked => { Gallery.clear-selection(); }
+    }
+    if Gallery.selected == 0: Select {
+        name: Texts.t("gallery.sort");
+        choices: Gallery.sorts;
+        current: Gallery.sort;
+        picked(index) => { Gallery.pick-sort(index); }
+    }
+    if Gallery.selected == 0: Shortcuts { rows: Gallery.shortcuts; }
+}
+
+component FilterLine inherits FlexboxLayout {
+    property <int> search-requests: Gallery.search-requests;
+    property <length> one-line: 224px + game.preferred-width + kind.preferred-width + favorites.preferred-width + period.preferred-width + 32px;
+    changed search-requests => { search.take-focus(); }
+    alignment: start;
+    spacing-horizontal: 8px;
+    spacing-vertical: 8px;
+    search := TextField {
+        width: root.one-line <= root.width ? 224px : root.width;
+        text <=> Gallery.search;
+        label: Texts.t("gallery.searchLabel");
+        placeholder: Texts.t("gallery.search");
+        icon: @image-url("../icons/search.svg");
+        clearable: true;
+        edited => { Gallery.searched(); }
+        key(event) => {
+            if event.text == Key.Escape && self.text != "" {
+                self.text = "";
+                Gallery.searched();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    game := Select {
+        min-width: 160px;
+        name: Texts.t("gallery.game");
+        choices: Gallery.games;
+        current: Gallery.game;
+        picked(index) => { Gallery.pick-game(index); }
+    }
+    kind := Segments {
+        label: Texts.t("gallery.kind");
+        choices: Gallery.kinds;
+        current: Gallery.kind;
+        picked(index) => { Gallery.pick-kind(index); }
+    }
+    favorites := FavoritesFilter { }
+    period := Select {
+        name: Texts.t("gallery.period");
+        choices: Gallery.periods;
+        current: Gallery.period;
+        picked(index) => { Gallery.pick-period(index); }
+    }
+}
+
+export component GalleryPage inherits Rectangle {
+    VerticalLayout {
+        VerticalLayout {
+            padding: 20px;
+            padding-bottom: 12px;
+            spacing: 12px;
+            TitleLine { }
+            FilterLine { }
+        }
+        Rule { }
+        if Gallery.error != "": Notice { text: Gallery.error; tone: Theme.warn; }
+        if Gallery.trash-notice != "": Notice {
+            text: Gallery.trash-notice;
+            action: Texts.t("gallery.undo");
+            changed action-keeps-focus => { Gallery.undo-keeps-focus = self.action-keeps-focus; }
+            acted => { Gallery.undo(); }
+        }
+        if Gallery.notice != "": Notice { text: Gallery.notice; }
+        view := Rectangle {
+            property <length> top: -Gallery.content-y;
+            vertical-stretch: 1;
+            min-height: 0px;
+            preferred-height: 0px;
+            function look() { Gallery.look(self.width, self.top, self.height); }
+            init => { self.look(); }
+            changed top => { self.look(); }
+            changed width => { self.look(); }
+            changed height => { self.look(); }
+
+            if Gallery.state == GalleryState.clips: Scroller {
+                content-y <=> Gallery.content-y;
+                Grid { }
+            }
+            if Gallery.state == GalleryState.loading: Skeleton { y: 0px; }
+            if Gallery.state == GalleryState.no-clips: NoClips {
+                x: 20px;
+                y: 24px;
+                width: min(parent.width - 40px, 480px);
+                height: self.preferred-height;
+            }
+            if Gallery.state == GalleryState.unreadable: DashedFrame {
+                x: 20px;
+                y: 24px;
+                width: min(parent.width - 40px, 480px);
+                height: self.preferred-height;
+                title: Texts.t("gallery.unreadable");
+                HorizontalLayout {
+                    padding-top: 8px;
+                    alignment: start;
+                    Button {
+                        text: Texts.t("player.retry");
+                        clicked => { Gallery.reload(); }
+                    }
+                }
+            }
+            if Gallery.state == GalleryState.no-match: DashedFrame {
+                x: 20px;
+                y: 24px;
+                width: min(parent.width - 40px, 480px);
+                height: self.preferred-height;
+                title: Texts.t("gallery.noMatch");
+                HorizontalLayout {
+                    padding-top: 8px;
+                    alignment: start;
+                    Button {
+                        text: Texts.t("gallery.clearFilters");
+                        clicked => { Gallery.clear-filters(); }
+                    }
+                }
+            }
+        }
+    }
+}

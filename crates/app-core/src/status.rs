@@ -4,6 +4,7 @@ use palaclips_engine::events::{
 };
 use serde::Serialize;
 
+use crate::actions::{CLIP_FAILED, CLIPS_FAILED};
 use crate::i18n::{self, Language};
 
 pub const REPLAY_FAILURES: [&str; 2] = ["replay_arm_failed", "replay_stopped"];
@@ -148,7 +149,10 @@ impl AppStatus {
                 text,
                 message,
             } => {
-                self.alerts.retain(|alert| alert.text.code != text.code);
+                let about_a_clip = [CLIP_FAILED, CLIPS_FAILED].contains(&text.code);
+                self.alerts.retain(|alert| {
+                    alert.text.code != text.code || (about_a_clip && alert.text != *text)
+                });
                 self.alerts.push(ActiveAlert {
                     severity: *severity,
                     text: text.clone(),

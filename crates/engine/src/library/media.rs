@@ -2,10 +2,11 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use rsmpeg::avformat::AVFormatContextInput;
+use rsmpeg::avutil::AVFrame;
 use rsmpeg::ffi;
 use serde::Serialize;
 
-use crate::decode::open_input;
+use crate::decode::{decoder, ffmpeg_error, frames, open_input, seconds};
 use crate::encode::write_thumbnail;
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
@@ -19,18 +20,15 @@ pub fn thumbnail_from_file(clip: &Path, thumbnail: &Path) -> Result<()> {
         .streams()
         .iter()
         .position(|stream| stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_VIDEO)
-        .ok_or_else(|| EngineError::Mux("aucune piste vidéo".into()))?;
+        .ok_or_else(|| EngineError::Read("aucune piste vidéo".into()))?;
     let parameters = input.streams()[video].codecpar().clone();
-    while let Some(packet) = input
-        .read_packet()
-        .map_err(|error| EngineError::Mux(error.to_string()))?
-    {
+    while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
         if packet.stream_index as usize == video && packet.flags & ffi::AV_PKT_FLAG_KEY as i32 != 0
         {
             return write_thumbnail(&parameters, &packet, thumbnail);
         }
     }
-    Err(EngineError::Mux("aucune image clé".into()))
+    Err(EngineError::Read("aucune image clé".into()))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -133,10 +131,7 @@ impl TrackCache {
                     Mp4Writer::create(partial, std::slice::from_ref(stream))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            while let Some(packet) = input
-                .read_packet()
-                .map_err(|error| EngineError::Mux(error.to_string()))?
-            {
+            while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
                 let stream = packet.stream_index as usize;
                 if let Some(position) = audio.iter().position(|(index, _)| *index == stream) {
                     writers[position].write(0, packet)?;
@@ -205,10 +200,6 @@ pub fn track_peaks(track: &Path) -> Result<Vec<u8>> {
 }
 
 fn compute_peaks(track: &Path) -> Result<Vec<u8>> {
-    use rsmpeg::avcodec::{AVCodec, AVCodecContext};
-    use rsmpeg::error::RsmpegError;
-
-    let decode_error = |error: RsmpegError| EngineError::Mux(error.to_string());
     let mut input = open_input(track)?;
     let (index, parameters, time_base) = input
         .streams()
@@ -216,30 +207,17 @@ fn compute_peaks(track: &Path) -> Result<Vec<u8>> {
         .enumerate()
         .find(|(_, stream)| stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_AUDIO)
         .map(|(index, stream)| (index, stream.codecpar().clone(), stream.time_base))
-        .ok_or_else(|| EngineError::Mux("aucune piste audio".into()))?;
+        .ok_or_else(|| EngineError::Read("aucune piste audio".into()))?;
     let duration = input.duration.max(1) as f64 / f64::from(ffi::AV_TIME_BASE);
-    let codec = AVCodec::find_decoder(parameters.codec_id)
-        .ok_or_else(|| EngineError::Mux("décodeur absent".into()))?;
-    let mut decoder = AVCodecContext::new(&codec);
-    decoder.apply_codecpar(&parameters).map_err(decode_error)?;
-    decoder.set_pkt_timebase(time_base);
-    decoder.open(None).map_err(decode_error)?;
+    let mut decoder = decoder(&parameters, time_base)?;
     let mut peaks = vec![0f32; PEAK_BINS];
-    let drain = |decoder: &mut AVCodecContext, peaks: &mut [f32]| -> Result<()> {
-        loop {
-            let frame = match decoder.receive_frame() {
-                Ok(frame) => frame,
-                Err(RsmpegError::DecoderDrainError | RsmpegError::DecoderFlushedError) => {
-                    return Ok(());
-                }
-                Err(error) => return Err(decode_error(error)),
-            };
+    let raise = |frames: Vec<AVFrame>, peaks: &mut [f32]| {
+        for frame in frames {
             if frame.format != ffi::AV_SAMPLE_FMT_FLTP {
                 continue;
             }
             let rate = f64::from(frame.sample_rate.max(1));
-            let start = frame.best_effort_timestamp as f64 * f64::from(time_base.num)
-                / f64::from(time_base.den.max(1));
+            let start = seconds(frame.best_effort_timestamp, time_base);
             let samples = frame.nb_samples.max(0) as usize;
             for channel in 0..frame.ch_layout.nb_channels.max(0) as usize {
                 // SAFETY: an FLTP frame holds `nb_samples` f32 values in each channel plane.
@@ -259,22 +237,29 @@ fn compute_peaks(track: &Path) -> Result<Vec<u8>> {
             }
         }
     };
-    while let Some(packet) = input.read_packet().map_err(decode_error)? {
+    while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
         if packet.stream_index as usize == index {
-            decoder.send_packet(Some(&packet)).map_err(decode_error)?;
-            drain(&mut decoder, &mut peaks)?;
+            raise(frames(&mut decoder, Some(&packet))?, &mut peaks);
         }
     }
-    decoder.send_packet(None).map_err(decode_error)?;
-    drain(&mut decoder, &mut peaks)?;
+    raise(frames(&mut decoder, None)?, &mut peaks);
     Ok(peaks
         .into_iter()
         .map(|peak| (peak.clamp(0.0, 1.0) * 255.0).round() as u8)
         .collect())
 }
 
-pub fn copy_file_to_clipboard(path: &Path) -> Result<()> {
+// Each path ends with a zero, and the list with one more.
+fn dropped_files<P: AsRef<Path>>(paths: &[P]) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
+    let names = paths.iter().flat_map(|path| {
+        let name = path.as_ref().as_os_str().encode_wide();
+        name.chain([0])
+    });
+    names.chain([0]).collect()
+}
+
+pub fn copy_files_to_clipboard<P: AsRef<Path>>(paths: &[P]) -> Result<()> {
     use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
     use windows::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
@@ -283,7 +268,7 @@ pub fn copy_file_to_clipboard(path: &Path) -> Result<()> {
     use windows::Win32::System::Ole::CF_HDROP;
     use windows::Win32::UI::Shell::DROPFILES;
 
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0, 0]).collect();
+    let wide = dropped_files(paths);
     let header = size_of::<DROPFILES>();
     let clipboard_error = |error: windows::core::Error| {
         EngineError::Io(std::io::Error::other(format!(
@@ -295,7 +280,7 @@ pub fn copy_file_to_clipboard(path: &Path) -> Result<()> {
     let memory: HGLOBAL =
         unsafe { GlobalAlloc(GMEM_MOVEABLE, header + wide.len() * 2) }.map_err(clipboard_error)?;
     // SAFETY: `memory` is a fresh block of `header + wide.len() * 2` bytes; the DROPFILES header and
-    // the double-null-terminated wide path are written inside it before unlocking.
+    // the double-null-terminated wide paths are written inside it before unlocking.
     unsafe {
         let base = GlobalLock(memory).cast::<u8>();
         base.cast::<DROPFILES>().write(DROPFILES {
@@ -328,13 +313,14 @@ mod tests {
     use super::*;
     use crate::encode::AacEncoder;
 
+    #[test]
+    fn every_copied_file_is_listed_for_the_clipboard() {
+        let listed = String::from_utf16(&dropped_files(&["C:\\a.mp4", "C:\\é.mp4"]));
+        assert_eq!(listed.expect("utf-16"), "C:\\a.mp4\0C:\\é.mp4\0\0");
+    }
+
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join("palaclips-media-tests")
-            .join(format!("{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir).expect("scratch");
-        dir
+        crate::library::scratch("media", name)
     }
 
     fn two_track_clip(path: &Path, seconds: usize) {

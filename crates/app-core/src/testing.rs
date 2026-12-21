@@ -1,10 +1,12 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::AacEncoder;
 use palaclips_engine::events::EngineEvent;
+use palaclips_engine::library::{Clip, ClipKind};
 use palaclips_engine::mux::{Mp4Writer, MuxStream};
 
 use crate::app::AppPaths;
@@ -54,6 +56,22 @@ pub fn wait_until(done: impl Fn() -> bool) {
     }
 }
 
+pub fn listed_clip(name: &str, modified_ms: u64) -> Clip {
+    Clip {
+        path: format!("C:\\Clips\\{name}.mp4"),
+        name: name.into(),
+        game: String::new(),
+        kind: ClipKind::Replay,
+        modified_ms,
+        size_bytes: 1,
+        duration_secs: 30.0,
+        fps: 60.0,
+        tracks: Vec::new(),
+        thumbnail: None,
+        favorite: false,
+    }
+}
+
 pub fn write_clip(path: &Path) {
     std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
     let mut encoder = AacEncoder::open(48_000, 2).expect("aac");
@@ -91,6 +109,9 @@ struct Seen {
     registered: Vec<String>,
     autostart: bool,
     autostart_broken: bool,
+    recycled: Vec<PathBuf>,
+    recycle_refused: bool,
+    copied: Vec<Vec<PathBuf>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -145,8 +166,24 @@ impl FakeShell {
         }
     }
 
+    pub fn wait_for_all(&self, count: usize, wanted: impl Fn(&AppEvent) -> bool) {
+        wait_until(|| self.events().iter().filter(|event| wanted(event)).count() >= count);
+    }
+
     pub fn take_shortcut(&self, keys: &str) {
         self.with(|seen| seen.taken.push(keys.to_owned()));
+    }
+
+    pub fn refuse_recycle(&self) {
+        self.with(|seen| seen.recycle_refused = true);
+    }
+
+    pub fn recycled(&self) -> Vec<PathBuf> {
+        self.with(|seen| seen.recycled.clone())
+    }
+
+    pub fn copied(&self) -> Vec<Vec<PathBuf>> {
+        self.with(|seen| seen.copied.clone())
     }
 
     pub fn removed_clips(&self) -> Vec<String> {
@@ -219,6 +256,20 @@ impl Shell for FakeShell {
             Ok(())
         })
     }
+
+    fn recycle(&self, path: &Path) -> palaclips_engine::Result<()> {
+        if self.with(|seen| seen.recycle_refused) {
+            return Err(std::io::Error::other("refused by the test").into());
+        }
+        std::fs::remove_file(path)?;
+        self.with(|seen| seen.recycled.push(path.to_path_buf()));
+        Ok(())
+    }
+
+    fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
+        self.with(|seen| seen.copied.push(paths.to_vec()));
+        Ok(())
+    }
 }
 
 #[derive(Debug)]
@@ -290,6 +341,21 @@ impl TestApp {
 
     pub fn clips_dir(&self) -> PathBuf {
         self.dir.join("clips")
+    }
+
+    pub fn open_library(&self) {
+        self.core.open_library().expect("library");
+    }
+
+    pub fn running_export(&self, id: u32) -> Arc<AtomicBool> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let running = crate::export::Running {
+            cancel: cancel.clone(),
+            output: PathBuf::new(),
+        };
+        let mut exports = self.core.exports.lock().expect("exports");
+        exports.insert(id, running);
+        cancel
     }
 
     pub fn video_clip(&self, name: &str) -> PathBuf {

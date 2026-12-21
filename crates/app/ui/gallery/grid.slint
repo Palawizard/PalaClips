@@ -1,0 +1,69 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Gallery, GalleryDay } from "model.slint";
+import { Card } from "card.slint";
+
+component Day inherits Rectangle {
+    in property <GalleryDay> day;
+    height: Gallery.day-height;
+    accessible-role: text;
+    accessible-label: root.day.description;
+    HorizontalLayout {
+        padding-left: Gallery.inset;
+        padding-right: Gallery.inset;
+        padding-top: 16px;
+        padding-bottom: 10px;
+        spacing: 8px;
+        alignment: start;
+        Text {
+            text: root.day.label;
+            color: Theme.ink;
+            font-size: 15px;
+            font-weight: 600;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Text {
+            text: root.day.count;
+            color: Theme.ink-3;
+            font-family: Theme.score-font;
+            font-size: 15px;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+export component Grid inherits Rectangle {
+    height: Gallery.grid-height;
+    accessible-role: list;
+    accessible-label: Texts.t("nav.gallery");
+    accessible-item-count: Gallery.total;
+    for day in Gallery.days: Day {
+        x: 0px;
+        y: day.y;
+        width: root.width;
+        day: day;
+    }
+    for card in Gallery.cards: Card {
+        width: Gallery.card-width;
+        height: Gallery.card-height;
+        card: card;
+    }
+}
+
+export component Skeleton inherits Rectangle {
+    property <int> columns: max(1, Gallery.columns);
+    height: Gallery.day-height + ceil(8 / root.columns) * (Gallery.card-height + Gallery.gap);
+    accessible-role: text;
+    accessible-label: Texts.t("gallery.loading");
+    for index in 8: Rectangle {
+        x: Gallery.inset + mod(index, root.columns) * (Gallery.card-width + Gallery.gap);
+        y: Gallery.day-height + floor(index / root.columns) * (Gallery.card-height + Gallery.gap);
+        width: Gallery.card-width;
+        height: Gallery.card-height;
+        border-radius: 6px;
+        background: Theme.surface;
+    }
+}

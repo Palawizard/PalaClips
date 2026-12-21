@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use palaclips_engine::EngineConfig;
 use palaclips_engine::chime::Sound;
 use palaclips_engine::events::EngineEvent;
@@ -35,4 +37,6 @@ pub trait Shell: std::fmt::Debug + Send + Sync + 'static {
     fn unregister_hotkey(&self, shortcut: &Shortcut);
     fn autostart(&self) -> Result<bool, String>;
     fn set_autostart(&self, enabled: bool) -> Result<(), String>;
+    fn recycle(&self, path: &Path) -> palaclips_engine::Result<()>;
+    fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()>;
 }

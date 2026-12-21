@@ -98,7 +98,7 @@ pub fn get_player(core: Core<'_>) -> Player {
 
 #[tauri::command]
 pub fn set_player(core: Core<'_>, player: Player) -> Result<(), Localized> {
-    core.update(|settings| settings.player = player)
+    core.set_full_mix_muted(player.mute_full_mix)
 }
 
 #[tauri::command]
@@ -309,7 +309,7 @@ pub async fn set_clip_favorite(
 
 #[tauri::command]
 pub async fn rename_clip(core: Core<'_>, path: String, name: String) -> Result<String, Localized> {
-    core.rename_clip(&path, &name)
+    core.rename_clip(&path, &name).map(|clip| clip.path)
 }
 
 #[tauri::command]

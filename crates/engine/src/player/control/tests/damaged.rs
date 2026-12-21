@@ -4,16 +4,19 @@ use rsmpeg::ffi;
 
 use super::*;
 use crate::decode::{open_input, seconds};
-use crate::library::Container;
 
 fn damage_images(path: &Path, times: &[Range<f64>]) {
+    damage(path, ffi::AVMEDIA_TYPE_VIDEO, times);
+}
+
+fn damage(path: &Path, kind: ffi::AVMediaType, times: &[Range<f64>]) {
     let mut input = open_input(path).expect("input");
     let mut damaged = Vec::new();
     while let Some(packet) = input.read_packet().expect("packet") {
         let stream = &input.streams()[packet.stream_index as usize];
-        let is_image = stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_VIDEO;
+        let concerned = stream.codecpar().codec_type == kind;
         let at = seconds(packet.pts, stream.time_base);
-        if is_image && times.iter().any(|range| range.contains(&at)) {
+        if concerned && times.iter().any(|range| range.contains(&at)) {
             damaged.push(packet.pos as usize..(packet.pos + i64::from(packet.size)) as usize);
         }
     }
@@ -21,14 +24,18 @@ fn damage_images(path: &Path, times: &[Range<f64>]) {
     let mut bytes = std::fs::read(path).expect("read");
     assert!(!damaged.is_empty());
     for range in damaged {
-        bytes[range].fill(0);
+        bytes[range].fill(if kind == ffi::AVMEDIA_TYPE_VIDEO {
+            0
+        } else {
+            0xff
+        });
     }
     std::fs::write(path, bytes).expect("write");
 }
 
 fn failed_with(bench: &Bench, cause: &str) {
     match bench.event() {
-        Event::Failed(EngineError::Playback(detail)) => assert_eq!(detail, cause),
+        Event::Failed(EngineError::ClipDamaged(detail)) => assert_eq!(detail, cause),
         other => panic!("{other:?}"),
     }
 }
@@ -66,7 +73,7 @@ fn playback_goes_on_after_a_seek_into_an_unreadable_end() {
     bench.player().play();
     bench.player().seek(1.5);
     assert!(matches!(bench.event(), Event::Unreadable { at_secs: 1.5 }));
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
     assert!((bench.player().position_secs() - 2.0).abs() < 0.1);
 }
 
@@ -81,9 +88,33 @@ fn playback_goes_through_separate_unreadable_parts() {
     let shown = bench.shown();
     assert!((shown - 1.0).abs() < 0.005, "{shown}");
     bench.player().play();
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
     assert!((bench.player().position_secs() - 6.0).abs() < 0.1);
     assert!(bench.player().stats().unreadable > 100);
+}
+
+#[test]
+fn unreadable_sound_is_counted_and_does_not_stop_playback() {
+    let folder = Bench::folder("player-damaged-sound");
+    let path = folder.join("clip.mp4");
+    write_source(&path, 2);
+    damage(&path, ffi::AVMEDIA_TYPE_AUDIO, &[0.5..1.0]);
+    let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
+    bench.opened();
+    let mut damaged = Vec::new();
+    let mut next = || loop {
+        match bench.event() {
+            Event::SoundUnreadable { track } => damaged.push(track),
+            other => break other,
+        }
+    };
+    assert!(matches!(next(), Event::Shown { .. }));
+    bench.player().play();
+    assert!(matches!(next(), Event::Ended { incomplete: false }));
+    assert_eq!(damaged, [0, 1], "one damaged part by track, told once");
+    let stats = bench.player().stats();
+    assert!(stats.unreadable_sounds > 20, "{stats:?}");
+    assert_eq!(stats.unreadable, 0);
 }
 
 #[test]
@@ -107,7 +138,7 @@ fn a_clip_without_any_readable_image_is_reported() {
     damage_images(&path, &[0.0..2.0]);
     let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
     bench.opened();
-    failed_with(&bench, "aucune image lisible à cet endroit de la vidéo");
+    failed_with(&bench, "aucune image lisible à cet endroit");
 }
 
 fn content_end(path: &Path) -> f64 {
@@ -135,7 +166,7 @@ fn an_interrupted_recording_plays_to_the_end_of_its_content() {
     assert!(matches!(bench.event(), Event::Opened { .. }));
     bench.shown();
     bench.player().play();
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: false }));
     let last = bench.player().position_secs();
     assert!((last - end).abs() < 0.1, "{last} {end}");
 }
@@ -162,7 +193,7 @@ fn cut_clip(name: &str, image_pts: fn(i64) -> i64) -> Bench {
     assert!(matches!(bench.event(), Event::Opened { .. }));
     bench.shown();
     bench.player().play();
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: true }));
     let last = bench.player().position_secs();
     assert!((last - end).abs() < 0.1, "{last} {end}");
     bench
@@ -184,7 +215,7 @@ fn a_seek_into_the_missing_part_of_a_file_keeps_the_player_usable() {
     bench.player().seek(5.5);
     assert!(matches!(bench.event(), Event::Unreadable { at_secs: 5.5 }));
     bench.player().play();
-    assert!(matches!(bench.event(), Event::Ended));
+    assert!(matches!(bench.event(), Event::Ended { incomplete: true }));
     bench.player().seek(1.0);
     assert!((bench.shown() - 1.0).abs() < 0.005);
 }
@@ -194,7 +225,7 @@ fn opening_a_clip_in_its_missing_part_is_reported() {
     let folder = cut_folder("player-cut-open", |pts| pts);
     let bench = Bench::play_from(folder, 5.5, false, usize::MAX);
     assert!(matches!(bench.event(), Event::Opened { .. }));
-    failed_with(&bench, "aucune image lisible à cet endroit de la vidéo");
+    failed_with(&bench, "aucune image lisible à cet endroit");
 }
 
 #[test]

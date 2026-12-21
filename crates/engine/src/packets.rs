@@ -1,0 +1,170 @@
+use std::collections::VecDeque;
+
+use rsmpeg::avcodec::AVPacket;
+use rsmpeg::avformat::AVFormatContextInput;
+use rsmpeg::avutil::AVRational;
+use rsmpeg::ffi;
+
+use crate::decode::{ffmpeg_error, seconds, timestamp};
+use crate::error::Result;
+
+const MOST_JUMPS_BACK: usize = 4;
+const LATE_BY_SECS: f64 = 0.5;
+
+// How long after the asked time the first image comes, once it is more than a detail.
+pub(crate) fn late_by(first_image: Option<f64>, asked: f64) -> Option<f64> {
+    let late = first_image? - asked.max(0.0);
+    (late > LATE_BY_SECS).then_some(late)
+}
+
+pub(crate) struct Packets {
+    input: AVFormatContextInput,
+    video: usize,
+    video_base: AVRational,
+    pending: VecDeque<AVPacket>,
+}
+
+impl Packets {
+    pub(crate) fn new(input: AVFormatContextInput, video: usize, video_base: AVRational) -> Self {
+        Self {
+            input,
+            video,
+            video_base,
+            pending: VecDeque::new(),
+        }
+    }
+
+    pub(crate) fn input(&self) -> &AVFormatContextInput {
+        &self.input
+    }
+
+    pub(crate) fn read(&mut self) -> Result<Option<AVPacket>> {
+        match self.pending.pop_front() {
+            Some(packet) => Ok(Some(packet)),
+            None => self.input.read_packet().map_err(ffmpeg_error),
+        }
+    }
+
+    // Gives back when the first image to be read is shown.
+    pub(crate) fn seek_before(&mut self, secs: f64) -> Result<Option<f64>> {
+        let target = timestamp(secs.max(0.0), self.video_base);
+        self.jump(target)?;
+        let mut landed = self.next_image()?;
+        for _ in 0..MOST_JUMPS_BACK {
+            // A jump follows the dts: with reordered images, this keyframe may come after the target.
+            let Some((pts, dts)) = landed else {
+                break;
+            };
+            if pts <= target || dts == ffi::AV_NOPTS_VALUE {
+                break;
+            }
+            if let Err(error) = self.jump(dts - 1) {
+                let target_secs = seconds(target, self.video_base);
+                let found_secs = seconds(pts, self.video_base);
+                tracing::warn!(%error, target_secs, found_secs, "image clé précédente introuvable");
+                self.jump(target)?;
+                landed = self.next_image()?;
+                break;
+            }
+            landed = self.next_image()?;
+            if landed.is_none_or(|(_, earlier)| earlier >= dts) {
+                break;
+            }
+        }
+        let shown = landed.filter(|(pts, _)| *pts != ffi::AV_NOPTS_VALUE);
+        let first_image = shown.map(|(pts, _)| seconds(pts, self.video_base));
+        Ok(first_image)
+    }
+
+    fn jump(&mut self, to: i64) -> Result<()> {
+        self.pending.clear();
+        let flags = ffi::AVSEEK_FLAG_BACKWARD as i32;
+        self.input
+            .seek(self.video as i32, to, flags)
+            .map_err(ffmpeg_error)
+    }
+
+    fn next_image(&mut self) -> Result<Option<(i64, i64)>> {
+        while let Some(packet) = self.input.read_packet().map_err(ffmpeg_error)? {
+            let image =
+                (packet.stream_index as usize == self.video).then_some((packet.pts, packet.dts));
+            self.pending.push_back(packet);
+            if image.is_some() {
+                return Ok(image);
+            }
+        }
+        Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decode::open_input;
+    use crate::library::{Source, scratch};
+
+    fn packets(name: &str, source: &Source) -> (Packets, std::path::PathBuf) {
+        let dir = scratch("packets", name);
+        let path = dir.join("source.mp4");
+        source.write(&path);
+        let input = open_input(&path).expect("input");
+        let base = input.streams()[0].time_base;
+        (Packets::new(input, 0, base), dir)
+    }
+
+    #[test]
+    fn a_jump_between_reordered_images_lands_on_a_keyframe_at_or_before_the_target() {
+        let source = Source {
+            reordered: 2,
+            ..Source::lasting(4)
+        };
+        let (mut packets, dir) = packets("reordered", &source);
+        for tenth in 0..40 {
+            let target = f64::from(tenth) / 10.0;
+            let first = packets.seek_before(target).expect("jump").expect("image");
+            assert!(first <= target + 0.07, "{first} for {target}");
+            assert!(target - first < 1.1, "{first} for {target}");
+            let packet = loop {
+                let packet = packets.read().expect("read").expect("packet");
+                if packet.stream_index == 0 {
+                    break packet;
+                }
+            };
+            assert_ne!(packet.flags & ffi::AV_PKT_FLAG_KEY as i32, 0, "{target}");
+            assert!((seconds(packet.pts, packets.video_base) - first).abs() < 1e-9);
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_jump_outside_the_clip_lands_on_its_first_or_last_keyframe() {
+        let (mut packets, dir) = packets("outside", &Source::lasting(3));
+        let before = packets.seek_before(-2.0).expect("jump").expect("image");
+        assert!(before.abs() < 0.05, "{before}");
+        let after = packets.seek_before(30.0).expect("jump").expect("image");
+        assert!((after - 2.0).abs() < 0.05, "{after}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clip_whose_images_all_come_after_the_target_says_how_late_it_starts() {
+        let source = Source {
+            image_pts: |pts| pts + 60,
+            ..Source::lasting(3)
+        };
+        let (mut packets, dir) = packets("late", &source);
+        let first = packets.seek_before(0.5).expect("jump");
+        let late = late_by(first, 0.5).expect("late");
+        assert!((late - 1.5).abs() < 0.05, "{late}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_start_is_late_only_past_half_a_second() {
+        assert_eq!(late_by(None, 1.0), None);
+        assert_eq!(late_by(Some(1.4), 1.0), None);
+        assert_eq!(late_by(Some(0.9), 1.0), None);
+        assert_eq!(late_by(Some(2.0), 1.0), Some(1.0));
+        assert_eq!(late_by(Some(0.75), -3.0), Some(0.75));
+    }
+}

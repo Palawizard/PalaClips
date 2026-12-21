@@ -2,16 +2,22 @@ use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{
-    Clip, ClipQuery, TrackCache, TrackFile, copy_file_to_clipboard, move_to_recycle_bin,
-    track_peaks,
-};
+use palaclips_engine::library::{Clip, ClipQuery, TrackCache, TrackFile, track_peaks};
 use serde::{Deserialize, Serialize};
 
 use crate::library::folder_unreachable;
 use crate::{AppCore, explorer, internal_error};
 
 const TRACK_CACHE_BYTES: u64 = 2_000_000_000;
+
+#[derive(Debug)]
+pub struct Listing {
+    pub clips: Vec<Clip>,
+    pub games: Vec<String>,
+}
+
+// The clips the action was done for, and the first reason why another one was left aside.
+pub type Done = (Vec<String>, Option<Localized>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TrackMix {
@@ -74,6 +80,41 @@ impl AppCore {
         self.with_library(|library| library.games())
     }
 
+    pub fn clip_listing(&self, query: &ClipQuery) -> Result<Listing, Localized> {
+        let clips = self.list_clips(query)?;
+        let mut games = self.clip_games()?;
+        // The last clip of the chosen game may be gone: the filter still has to show what it does.
+        if let Some(game) = &query.game
+            && !games.contains(game)
+        {
+            games.insert(0, game.clone());
+        }
+        Ok(Listing { clips, games })
+    }
+
+    // One clip that fails does not stop the others.
+    fn for_each(&self, paths: Vec<String>, act: impl Fn(&str) -> Result<(), Localized>) -> Done {
+        let mut failed = None;
+        let mut done = paths;
+        done.retain(|path| match act(path) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(code = error.code, params = ?error.params, path, "action refusée sur un clip");
+                failed.get_or_insert(error);
+                false
+            }
+        });
+        (done, failed)
+    }
+
+    pub fn set_clips_favorite(&self, paths: Vec<String>, favorite: bool) -> Done {
+        self.for_each(paths, |path| self.set_clip_favorite(path, favorite))
+    }
+
+    pub fn trash_clips(&self, paths: Vec<String>) -> Done {
+        self.for_each(paths, |path| self.trash_clip(path))
+    }
+
     pub fn get_clip(&self, path: &str) -> Result<Clip, Localized> {
         let path = self.known_clip(path)?;
         self.with_library(|library| library.clip(&path))?
@@ -107,16 +148,19 @@ impl AppCore {
         self.with_library(|library| library.set_favorite(&path, favorite))
     }
 
-    pub fn rename_clip(&self, path: &str, name: &str) -> Result<String, Localized> {
+    pub fn rename_clip(&self, path: &str, name: &str) -> Result<Clip, Localized> {
         let path = self.known_clip(path)?;
-        let renamed = self.with_library(|library| library.rename(&path, name))?;
+        let renamed = self.with_library(|library| {
+            let renamed = library.rename(&path, name)?;
+            library.clip(&renamed)
+        })?;
         self.emit_library(&[]);
-        Ok(renamed.to_string_lossy().into_owned())
+        renamed.ok_or_else(|| Localized::new("clip_unknown"))
     }
 
     pub fn trash_clip(&self, path: &str) -> Result<(), Localized> {
         let path = self.known_clip(path)?;
-        move_to_recycle_bin(&path)?;
+        self.shell.recycle(&path)?;
         self.with_library(|library| library.forget_deleted(&path))?;
         self.emit_library(std::slice::from_ref(&path));
         Ok(())
@@ -143,8 +187,12 @@ impl AppCore {
     }
 
     pub fn copy_clip(&self, path: &str) -> Result<(), Localized> {
-        let path = self.known_clip(path)?;
-        Ok(copy_file_to_clipboard(&path)?)
+        self.copy_clips(&[path.to_owned()])
+    }
+
+    pub fn copy_clips(&self, paths: &[String]) -> Result<(), Localized> {
+        let paths: Result<Vec<_>, _> = paths.iter().map(|path| self.known_clip(path)).collect();
+        Ok(self.shell.copy_files(&paths?)?)
     }
 
     fn track_cache(&self) -> Result<TrackCache, Localized> {
@@ -194,6 +242,21 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_the_recycle_bin_refuses_stays_in_the_library() {
+        let app = TestApp::new("recycle-refused");
+        let clip = app.clip("kept");
+        app.core.open_library().expect("library");
+        app.shell.refuse_recycle();
+        assert_eq!(code(app.core.trash_clip(&text(&clip))), "disk_error");
+        assert!(clip.exists());
+        assert_eq!(
+            app.core.get_clip(&text(&clip)).expect("clip").path,
+            text(&clip)
+        );
+        assert!(app.shell.removed_clips().is_empty());
+    }
+
+    #[test]
     fn only_clips_of_the_library_can_be_read_or_changed() {
         let app = TestApp::new("known-clips");
         let clip = app.clip("known");
@@ -225,6 +288,34 @@ mod tests {
             "clip_unknown"
         );
         assert!(stranger.exists());
+    }
+
+    #[test]
+    fn a_trashed_clip_goes_to_the_recycle_bin_and_leaves_the_library() {
+        let app = TestApp::new("trashed");
+        let (clip, kept) = (app.clip("trashed"), app.clip("kept"));
+        app.core.open_library().expect("library");
+        app.shell.clear();
+        app.core.trash_clip(&text(&clip)).expect("trash");
+        assert_eq!(app.shell.recycled(), std::slice::from_ref(&clip));
+        assert_eq!(app.shell.removed_clips(), [text(&clip)]);
+        assert_eq!(code(app.core.get_clip(&text(&clip))), "clip_unknown");
+        assert!(app.core.get_clip(&text(&kept)).is_ok());
+    }
+
+    #[test]
+    fn clips_are_copied_together_or_not_at_all() {
+        let app = TestApp::new("copied");
+        let (first, second) = (app.clip("first"), app.clip("second"));
+        let stranger = app.dir.join("stranger.mp4");
+        write_clip(&stranger);
+        app.core.open_library().expect("library");
+        let mixed = [text(&first), text(&stranger)];
+        assert_eq!(code(app.core.copy_clips(&mixed)), "clip_unknown");
+        assert!(app.shell.copied().is_empty());
+        let known = [text(&first), text(&second)];
+        app.core.copy_clips(&known).expect("copy");
+        assert_eq!(app.shell.copied(), [vec![first, second]]);
     }
 
     #[test]
@@ -325,6 +416,8 @@ mod tests {
             .core
             .rename_clip(&text(&clip), "app-core-after")
             .expect("rename");
+        assert_eq!(renamed.name, "app-core-after");
+        let renamed = renamed.path;
         assert!(app.core.get_clip(&renamed).expect("clip").favorite);
         let stored = app.core.clip_mix(&renamed).expect("read").expect("mix");
         assert!((stored.tracks[0].volume - 1.0).abs() < f32::EPSILON);

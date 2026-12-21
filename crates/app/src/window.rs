@@ -2,10 +2,12 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::engine::LevelRate;
+use palaclips_engine::events::Localized;
 use slint::language::ColorScheme;
 use slint::winit_030::winit::dpi::PhysicalPosition;
 use slint::winit_030::winit::event::WindowEvent;
@@ -15,18 +17,33 @@ use slint::{CloseRequestResponse, ComponentHandle, Global, PlatformError};
 
 use crate::page::Page;
 use crate::ui::{MainWindow, Motion, Palette, Shell};
+use crate::worker::Worker;
 use crate::{app, icons, motion};
 
 const TEST_WINDOW_ENV: &str = "PALACLIPS_TEST_WINDOW";
+const LAST_WORK: Duration = Duration::from_secs(2);
 
 static OPEN: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static WINDOW: RefCell<Option<Rc<Page>>> = const { RefCell::new(None) };
+    static LAST_WORKER: RefCell<Option<Rc<Worker>>> = const { RefCell::new(None) };
 }
 
+#[cfg(not(test))]
 pub fn is_open() -> bool {
     OPEN.load(Ordering::Relaxed)
+}
+
+// Tests run side by side: each has its own window, known to the threads it started.
+#[cfg(test)]
+pub fn is_open() -> bool {
+    crate::testing::main_thread::is_known()
+}
+
+#[cfg(test)]
+pub fn show_in_a_test(page: Option<&Rc<Page>>) {
+    WINDOW.set(page.cloned());
 }
 
 fn current() -> Option<Rc<Page>> {
@@ -96,14 +113,51 @@ pub fn close() {
         if let Err(error) = page.ui().hide() {
             tracing::warn!(%error, "fenêtre non masquée avant sa fermeture");
         }
+        // The file of a clip on its way to the recycle bin must not be open any more.
+        page.player().close_with_the_window();
+        page.gallery().close();
         set_rate(page.core(), LevelRate::Off);
         page.core().window_closed();
+        LAST_WORKER.set(Some(page.worker()));
     }
 }
 
+// For failures whose own place on screen is gone: the page says them, or notifications do.
+pub fn tell(errors: Vec<Localized>) {
+    match (page(), app::core()) {
+        (Some(page), _) => page.fail_all(errors),
+        (None, Some(core)) => {
+            for error in errors {
+                core.tell_without_a_window(&[], &error);
+            }
+        }
+        (None, None) => {
+            for error in errors {
+                tracing::warn!(%error, "erreur sans personne pour la dire");
+            }
+        }
+    }
+}
+
+// An export may end after the window: its trouble is the only news that still has to be told.
 pub fn receive(event: AppEvent) {
-    if let Some(page) = current() {
-        page.receive(event);
+    match (page(), event) {
+        (Some(page), event) => page.receive(event),
+        (None, AppEvent::ExportFinished(finished)) => tell(finished.trouble()),
+        (None, _) => {}
+    }
+}
+
+pub fn page() -> Option<Rc<Page>> {
+    current()
+}
+
+// The app may stop right after the window, before the worker had time to end what it was given.
+pub fn wait_for_last_work() {
+    if let Some(worker) = LAST_WORKER.take()
+        && !worker.wait(LAST_WORK)
+    {
+        tracing::warn!("travail de la fenêtre encore en cours à la sortie");
     }
 }
 
@@ -159,6 +213,9 @@ fn watch(page: &Rc<Page>) {
                 .flatten()
                 .unwrap_or(false)
         };
+        if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
+            app::on_main_thread(|| with_page(|page| page.player().rescale()));
+        }
         let Some(rate) = rate_after(event, minimized) else {
             return EventResult::Propagate;
         };

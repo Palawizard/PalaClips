@@ -1,10 +1,11 @@
 use std::collections::VecDeque;
 
+use crate::audio::JITTER_FRAMES;
 pub use crate::audio::{CHANNELS, SAMPLE_RATE as RATE};
 
 const RAMP_SECS: f32 = 0.015;
 const SILENCE: f32 = 1e-4;
-const JITTER_FRAMES: u64 = 240;
+const MISSED_FRAMES: usize = RATE as usize;
 const LATE_TRACK_FRAMES: usize = 2 * RATE as usize;
 const MOST_AWAY_FRAMES: i64 = 60 * RATE as i64;
 pub const MOST_SOUND_AHEAD: usize = 10 * RATE as usize;
@@ -16,6 +17,9 @@ struct Voice {
     started: bool,
     misplaced: bool,
     late: bool,
+    overlapping: bool,
+    missed: usize,
+    missed_known: bool,
     left_behind: bool,
     gain: f32,
     target: f32,
@@ -45,6 +49,9 @@ impl Voices {
                 started: false,
                 misplaced: false,
                 late: false,
+                overlapping: false,
+                missed: 0,
+                missed_known: false,
                 left_behind: false,
                 gain: *gain,
                 target: *gain,
@@ -77,6 +84,7 @@ impl Voices {
         for voice in &mut self.voices {
             voice.samples.clear();
             voice.started = false;
+            voice.missed = 0;
             voice.left_behind = false;
             voice.gain = voice.target;
         }
@@ -118,11 +126,21 @@ impl Voices {
             return;
         }
         let known = ((next - first).max(0) as usize * CHANNELS).min(samples.len());
-        let late = known > 0 && self.position > self.origin;
+        let repeated = known > 0 && self.position > self.origin;
+        let late = repeated && first < self.position;
         if late && !voice.late {
             tracing::warn!(track = track + 1, "son arrivé trop tard, passé");
         }
         voice.late = late;
+        let overlapping = repeated && !late;
+        if overlapping && !voice.overlapping {
+            tracing::warn!(track = track + 1, "son qui en chevauche un autre, passé");
+        }
+        voice.overlapping = overlapping;
+        if late {
+            let passed = (self.position - first) as usize;
+            voice.missed += passed.min(samples.len() / CHANNELS);
+        }
         let gap = (first - next).max(0) as usize * CHANNELS;
         voice.samples.extend(std::iter::repeat_n(0.0, gap));
         voice.samples.extend(&samples[known..]);
@@ -130,6 +148,13 @@ impl Voices {
             voice.started = true;
             voice.left_behind = false;
         }
+    }
+
+    pub fn newly_missed(&mut self) -> Option<usize> {
+        let missed = |voice: &Voice| voice.missed >= MISSED_FRAMES && !voice.missed_known;
+        let track = self.voices.iter().position(missed)?;
+        self.voices[track].missed_known = true;
+        Some(track)
     }
 
     pub fn leave_behind(&mut self, least: usize) -> bool {
@@ -255,6 +280,33 @@ mod tests {
         voices.seek(0);
         voices.push(0, 0, &sound(0.5, 1_000));
         assert_eq!(voices.buffered(), 0);
+    }
+
+    #[test]
+    fn a_track_that_always_comes_too_late_is_told_once() {
+        let half = RATE as usize / 2;
+        let mut voices = Voices::new(&[1.0, 1.0]);
+        voices.push(0, 0, &vec![0.5; 6 * RATE as usize * CHANNELS]);
+        played(&mut voices, 4 * RATE as usize);
+        assert_eq!(voices.newly_missed(), None);
+        voices.push(1, 0, &vec![0.5; half * CHANNELS]);
+        assert_eq!(voices.newly_missed(), None);
+        voices.push(1, half as i64, &vec![0.5; half * CHANNELS]);
+        assert_eq!(voices.newly_missed(), Some(1));
+        voices.push(1, 2 * half as i64, &vec![0.5; half * CHANNELS]);
+        assert_eq!(voices.newly_missed(), None);
+    }
+
+    #[test]
+    fn a_sound_that_overlaps_the_one_before_is_not_too_late() {
+        let second = RATE as usize;
+        let mut voices = Voices::new(&[1.0]);
+        for _ in 0..4 {
+            voices.push(0, 0, &vec![0.5; second * CHANNELS]);
+            voices.push(0, 10, &vec![0.5; second * CHANNELS]);
+            played(&mut voices, 5);
+        }
+        assert_eq!(voices.newly_missed(), None);
     }
 
     #[test]

@@ -27,6 +27,8 @@ pub mod migrate;
 #[cfg(windows)]
 pub mod mux;
 #[cfg(windows)]
+mod packets;
+#[cfg(windows)]
 pub mod paths;
 #[cfg(windows)]
 pub mod perf;

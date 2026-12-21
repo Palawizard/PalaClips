@@ -1,0 +1,228 @@
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use palaclips_app_core::view::cut::{AtCutEnd, CutEdge};
+use palaclips_app_core::view::mix::player_gains;
+use palaclips_app_core::view::scrub::scrub_time;
+use palaclips_engine::player::Event;
+use slint::language::KeyEvent;
+use slint::{Global, TimerMode};
+
+use super::keys::{Command, command, edge_step};
+use super::state::Opened;
+use super::{PlayerPage, with};
+use crate::ui::{CutSide, Player as Shown};
+
+const TICK: Duration = Duration::from_millis(33);
+const MIX_PAUSE: Duration = Duration::from_millis(400);
+
+impl PlayerPage {
+    pub(super) fn connect_playback(self: &Rc<Self>) {
+        let shown = Shown::get(&self.ui);
+        shown.on_toggle(self.handler(|page| page.toggle()));
+        shown.on_scrub_start(self.pointer(|opened, seconds| {
+            opened
+                .scrub
+                .start(&mut opened.media, seconds, Instant::now());
+        }));
+        shown.on_scrub_move(self.pointer(|opened, seconds| {
+            opened
+                .scrub
+                .move_to(&mut opened.media, seconds, Instant::now());
+        }));
+        shown.on_scrub_end(self.handler(|page| {
+            page.change(|opened| opened.scrub.end(&mut opened.media));
+        }));
+        let page = Rc::downgrade(self);
+        shown.on_step(move |seconds| {
+            with(&page, |page| {
+                page.change(|opened| opened.seek(opened.position() + f64::from(seconds)));
+            });
+        });
+        let page = Rc::downgrade(self);
+        shown.on_key(move |event| page.upgrade().is_some_and(|page| page.key(&event)));
+        shown.on_retry(self.handler(|page| {
+            page.change(Opened::forget_failure);
+            page.place();
+        }));
+        shown.on_pick_cut_end(self.picker(|page, index| {
+            page.keep(move |player| player.at_cut_end = AtCutEnd::at(index));
+        }));
+        self.connect_cut(&shown);
+        self.connect_mix(&shown);
+    }
+
+    fn connect_cut(self: &Rc<Self>, shown: &Shown<'_>) {
+        let page = Rc::downgrade(self);
+        shown.on_move_cut(move |side, x, width| {
+            with(&page, |page| {
+                page.change(|opened| {
+                    let seconds = scrub_time(x.into(), width.into(), opened.duration, &[]);
+                    opened.drag_edge(edge_of(side), seconds, Instant::now());
+                });
+            });
+        });
+        shown.on_release_cut(self.handler(|page| page.change(Opened::drop_edge)));
+        let page = Rc::downgrade(self);
+        shown.on_cut_key(move |side, event| {
+            page.upgrade()
+                .is_some_and(|page| page.nudge(edge_of(side), &event))
+        });
+    }
+
+    fn connect_mix(self: &Rc<Self>, shown: &Shown<'_>) {
+        shown.on_mute(self.picker(|page, index| {
+            page.change_mix(|opened, player| {
+                opened.change_track(index, player, |track| track.mute = !track.mute);
+            });
+        }));
+        shown.on_solo(self.picker(|page, index| {
+            page.change_mix(|opened, player| {
+                opened.change_track(index, player, |track| track.solo = !track.solo);
+            });
+        }));
+        let page = Rc::downgrade(self);
+        shown.on_set_volume(move |index, volume| {
+            with(&page, |page| {
+                page.change_mix(|opened, player| {
+                    let volume = (volume / 100.0).clamp(0.0, 1.0);
+                    opened.change_track(index as usize, player, |track| track.volume = volume);
+                });
+            });
+        });
+    }
+
+    fn pointer(self: &Rc<Self>, act: fn(&mut Opened, f64)) -> impl Fn(f32, f32) + 'static {
+        let page = Rc::downgrade(self);
+        move |x, width| {
+            with(&page, |page| {
+                page.change(|opened| {
+                    let edges = [opened.cut.start, opened.cut.end];
+                    let seconds = scrub_time(x.into(), width.into(), opened.duration, &edges);
+                    act(opened, seconds);
+                });
+            });
+        }
+    }
+
+    fn at_cut_end(&self) -> AtCutEnd {
+        self.core.player().at_cut_end
+    }
+
+    fn toggle(self: &Rc<Self>) {
+        let at_cut_end = self.at_cut_end();
+        self.change(|opened| opened.toggle(at_cut_end));
+    }
+
+    fn key(self: &Rc<Self>, event: &KeyEvent) -> bool {
+        let Some(command) = command(event) else {
+            return false;
+        };
+        match command {
+            Command::Toggle => self.toggle(),
+            Command::Seconds(by) => self.change(|opened| opened.seek(opened.position() + by)),
+            Command::Frames(by) => {
+                self.change(|opened| opened.seek(opened.position() + by * opened.frame()));
+            }
+            Command::GoTo(edge) => self.change(|opened| opened.seek(opened.cut.edge(edge))),
+            Command::Cut(edge) => {
+                self.change(|opened| opened.move_edge(edge, opened.position()));
+            }
+            Command::Back => Shown::get(&self.ui).invoke_back(),
+        }
+        true
+    }
+
+    fn nudge(self: &Rc<Self>, edge: CutEdge, event: &KeyEvent) -> bool {
+        let frame = self.opened.borrow().as_ref().map(Opened::frame);
+        let Some(step) = frame.and_then(|frame| edge_step(event, frame)) else {
+            return false;
+        };
+        self.change(|opened| {
+            opened.move_edge(edge, opened.cut.edge(edge) + step);
+            if edge == CutEdge::Start {
+                opened.seek(opened.cut.start);
+            }
+        });
+        true
+    }
+
+    fn change_mix(
+        self: &Rc<Self>,
+        change: impl FnOnce(&mut Opened, palaclips_app_core::settings::Player),
+    ) {
+        let player = self.core.player();
+        self.change(|opened| {
+            change(opened, player);
+            let gains = player_gains(&opened.heard(player).tracks);
+            opened.media.set_gains(&gains);
+        });
+        self.after(&self.timers.mix, MIX_PAUSE, |page| page.save_mix());
+    }
+
+    pub(super) fn event(self: &Rc<Self>, event: Event) {
+        let at_cut_end = self.at_cut_end();
+        self.change(|opened| match event {
+            Event::Opened {
+                duration_secs,
+                readable_tracks,
+            } => opened.measured(duration_secs, readable_tracks),
+            Event::Shown { .. } => {
+                opened.troubles.unreadable_image = false;
+                opened.scrub.loaded(&mut opened.media);
+            }
+            Event::Unreadable { .. } => {
+                opened.troubles.unreadable_image = true;
+                opened.scrub.loaded(&mut opened.media);
+            }
+            Event::TrackTooLate { track } => opened.late.push(track),
+            Event::SoundUnreadable { track } => {
+                if !opened.damaged.contains(&track) {
+                    opened.damaged.push(track);
+                }
+            }
+            Event::Audible(audible) => opened.troubles.no_output = !audible,
+            Event::Ended { incomplete } => {
+                opened.troubles.incomplete = incomplete;
+                opened.ended(at_cut_end);
+            }
+            Event::Failed(error) => {
+                tracing::warn!(%error, path = opened.clip.path, "lecture arrêtée");
+                opened.failure = Some(error.localized());
+                let player = opened.media.stop();
+                self.let_go(player, opened.surface.take());
+                opened.scrub.loaded(&mut opened.media);
+            }
+        });
+    }
+
+    pub(super) fn watch_time(&self, opened: &Opened) {
+        let timer = &self.timers.time;
+        if !opened.moves() {
+            timer.stop();
+        } else if !timer.running() {
+            let page = self.itself.clone();
+            timer.start(TimerMode::Repeated, TICK, move || {
+                with(&page, |page| page.tick())
+            });
+        }
+    }
+
+    pub(super) fn tick(&self) {
+        let at_cut_end = self.at_cut_end();
+        let mut opened = self.opened.borrow_mut();
+        let Some(opened) = &mut *opened else {
+            return self.timers.time.stop();
+        };
+        opened.tick(at_cut_end, Instant::now());
+        self.show_time(opened);
+        self.watch_time(opened);
+    }
+}
+
+fn edge_of(side: CutSide) -> CutEdge {
+    match side {
+        CutSide::Start => CutEdge::Start,
+        CutSide::End => CutEdge::End,
+    }
+}

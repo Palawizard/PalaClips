@@ -10,6 +10,15 @@ use crate::i18n::{self, Language, LanguageSetting};
 
 pub const SETTINGS_VERSION: u32 = 3;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AtCutEnd {
+    #[default]
+    Continue,
+    Stop,
+    Repeat,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -77,12 +86,18 @@ fn forget_default_names(audio: &mut AudioSettings) {
 #[serde(default)]
 pub struct Player {
     pub mute_full_mix: bool,
+    pub play_on_click: bool,
+    pub at_cut_end: AtCutEnd,
+    pub tracks_height: Option<u32>,
 }
 
 impl Default for Player {
     fn default() -> Self {
         Self {
             mute_full_mix: true,
+            play_on_click: false,
+            at_cut_end: AtCutEnd::default(),
+            tracks_height: None,
         }
     }
 }
@@ -527,6 +542,44 @@ mod tests {
             load(&path).settings.engine.audio.game_label.as_deref(),
             Some("Jeu")
         );
+    }
+
+    #[test]
+    fn player_choices_missing_from_an_older_file_take_their_defaults() {
+        let path = scratch("player-partial");
+        let text = r#"{ "schema_version": 3, "player": { "mute_full_mix": false } }"#;
+        std::fs::write(&path, text).expect("write");
+        let loaded = load(&path);
+        assert!(loaded.problem.is_none());
+        let expected = Player {
+            mute_full_mix: false,
+            play_on_click: false,
+            at_cut_end: AtCutEnd::Continue,
+            tracks_height: None,
+        };
+        assert_eq!(loaded.settings.player, expected);
+    }
+
+    #[test]
+    fn player_choices_are_read_back_as_they_were_written() {
+        let path = scratch("player-written");
+        let text = r#"{ "schema_version": 3, "player": { "play_on_click": true, "at_cut_end": "repeat", "tracks_height": 310 } }"#;
+        std::fs::write(&path, text).expect("write");
+        let player = load(&path).settings.player;
+        assert!(player.mute_full_mix && player.play_on_click);
+        assert_eq!(player.at_cut_end, AtCutEnd::Repeat);
+        assert_eq!(player.tracks_height, Some(310));
+    }
+
+    #[test]
+    fn an_unknown_choice_for_the_end_of_the_cut_is_refused_like_a_damaged_file() {
+        let path = scratch("player-unknown");
+        let text = r#"{ "schema_version": 3, "player": { "at_cut_end": "rewind" } }"#;
+        std::fs::write(&path, text).expect("write");
+        let loaded = load(&path);
+        assert_eq!(loaded.settings.player, Player::default());
+        assert!(loaded.problem.is_some() && loaded.writable);
+        assert!(path.with_extension("json.bak").exists());
     }
 
     #[test]

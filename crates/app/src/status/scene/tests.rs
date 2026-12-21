@@ -3,7 +3,7 @@ use palaclips_engine::config::AppTrack;
 use palaclips_engine::events::{
     CapturePerformance, EngineEvent, Localized, SourceMode, TrackDescriptor, TrackState,
 };
-use slint::Model;
+use slint::{Model, ModelRc};
 
 use super::*;
 use crate::ui::TrackTone;

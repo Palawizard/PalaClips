@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use crate::audio::bounded_gain;
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct AudioSelection {
     pub tracks: Vec<usize>,
@@ -23,7 +25,12 @@ pub(super) fn audio_layout(
         .iter()
         .enumerate()
         .filter(|(_, track)| **track < count)
-        .map(|(place, track)| (*track, gain(selection.gains.get(place).copied())))
+        .map(|(place, track)| {
+            (
+                *track,
+                bounded_gain(selection.gains.get(place).copied(), 1.0),
+            )
+        })
         .collect();
     chosen.sort_by_key(|(track, _)| *track);
     chosen.dedup_by_key(|(track, _)| *track);
@@ -34,12 +41,6 @@ pub(super) fn audio_layout(
     } else {
         vec![chosen]
     }
-}
-
-fn gain(value: Option<f32>) -> f32 {
-    value
-        .filter(|gain| gain.is_finite())
-        .map_or(1.0, |gain| gain.clamp(0.0, 1.0))
 }
 
 #[cfg(test)]
@@ -117,7 +118,7 @@ mod file_tests {
     use crate::library::compress::{
         CompressCodec, CompressRequest, SourceInfo, compress, plan, probe_source,
     };
-    use crate::library::export::file_tests::write_source;
+    use crate::library::write_source;
 
     fn svt() -> [EncoderInfo; 1] {
         [EncoderInfo {
@@ -130,12 +131,7 @@ mod file_tests {
     }
 
     fn scratch(name: &str) -> Result<PathBuf> {
-        let dir = std::env::temp_dir().join(format!(
-            "palaclips-compress-audio-{name}-{}",
-            std::process::id()
-        ));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir)?;
+        let dir = crate::library::scratch("compress-audio", name);
         write_source(&dir.join("source.mp4"), 3);
         Ok(dir)
     }

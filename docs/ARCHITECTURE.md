@@ -33,7 +33,7 @@ ouverte (APP-02, PERF-01).
 | `crates/engine` | Capture, audio, encodage, replay, mux, sources, bibliothèque de clips | **Non, jamais** |
 | `crates/cli` | Banc de test du moteur, une sous-commande par phase | Non |
 | `crates/app-core` | Logique de l'app : réglages, état, réactions aux événements du moteur, bibliothèque, export, compression, raccourcis, textes, règles d'affichage (`view`) | **Non, jamais** |
-| `crates/app` | App native (Slint) : fenêtre, page État, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
+| `crates/app` | App native (Slint) : fenêtre, pages État et Galerie, lecteur, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
 | `app/src-tauri` | Shell : commandes, événements, fenêtre, zone de notification, toasts, plugins | Oui |
 | `app/src` | UI React 19 + TypeScript + Tailwind 4 | - |
 
@@ -55,7 +55,11 @@ est créée à l'ouverture et détruite à la fermeture : sans fenêtre, aucun `
 la navigation, la garde de sortie et la distribution des événements. `status.rs` est la page État : elle
 garde son état, ses listes et ses minuteurs, relit `AppCore` à chaque événement et ne se redessine que
 si elle est affichée. `status/scene.rs` en tire les valeurs pour les fichiers `ui/*.slint`, et
-`worker.rs` fait hors du fil principal les lectures de la bibliothèque, des vignettes et du disque. Les
+`worker.rs` fait hors du fil principal les lectures de la bibliothèque, des vignettes et du disque.
+`gallery.rs` suit le même modèle pour la Galerie : `view::grid` calcule les cartes visibles, et seules
+celles-là existent dans la fenêtre, avec leurs vignettes. `player.rs` tient le lecteur, ouvert depuis
+la Galerie ou la page État : la vidéo est dessinée par `engine::player` dans une fenêtre Win32 enfant
+(`player/surface.rs`), posée sur la place que la page lui laisse et transparente à la souris. Les
 textes viennent du même catalogue que l'UI React (`app/src/locales/`), et `npm test` refuse un texte
 écrit dans un fichier `.slint`.
 
@@ -64,7 +68,8 @@ Tauri : les deux ne tournent pas ensemble. `pwsh scripts/app-isolated.ps1 -Nativ
 réglages de test.
 
 `crates/app-core/src/view/` contient les règles d'affichage sans interface : formats, dates, grille de
-la galerie, vumètres, mixage du lecteur, glisser, brouillons de compression, garde de sortie. L'UI
+la galerie, filtres, sélection, corbeille différée, vumètres, mixage du lecteur, découpe, glisser, export,
+brouillons de compression, garde de sortie. L'UI
 React a encore ses propres versions dans `app/src/lib/`. Les tests de logique existent des deux côtés ;
 pour les formats et la galerie, le crate compare ses résultats à `crates/app-core/fixtures/formats.json`,
 relevé sur le code TypeScript : un changement de `format.ts` ou `gallery.ts` est à reporter à la main.
@@ -343,7 +348,7 @@ est enregistré, micro compris (comme la piste 1 d'OBS envoyée au stream).
 
 ### Lecteur natif (`engine::player`)
 
-L'app ne s'en sert pas encore. `palaclips-cli play <fichier>` le lance dans une fenêtre et mesure
+L'app native s'en sert ; l'app Tauri garde son lecteur WebView. `palaclips-cli play <fichier>` le lance dans une fenêtre et mesure
 l'ouverture, les déplacements et la mémoire.
 
 - Trois fils partagent un état (`Mutex` et `Condvar`) : un déplacement
@@ -358,25 +363,32 @@ l'ouverture, les déplacements et la mémoire.
   la position demandée. Le son ne part qu'une fois l'image affichée (`Event::Shown`).
 - Écran plus lent que le clip : une image n'est affichée que si la suivante n'est pas encore due, sinon elle
   est sautée (`Stats::skipped`). Si le décodage ne suit pas, une image est affichée au moins toutes les
-  100 ms environ, et l'image prend du retard sur le son.
+  100 ms environ, et l'image prend du retard sur le son. Au-delà d'une seconde de retard, le lecteur saute à la
+  dernière image clé déjà due. En pause, il va droit à l'image de la position.
 - Un gain par piste, avec une rampe courte. Coupure et solo sont des règles d'affichage (`view::mix`
   d'`app-core`) ; le moteur ne reçoit que les gains.
 - Une piste en retard, plus courte ou absente ne bloque pas la lecture : elle est jouée en silence, après 2 s
   de retard sur les autres, ou dès que les 96 Mo de paquets vidéo en attente sont pleins. Elle se fait
-  entendre de nouveau quand son contenu rattrape la lecture.
+  entendre de nouveau quand son contenu rattrape la lecture. Après une seconde de son arrivant trop tard,
+  `Event::TrackTooLate` le dit une fois.
+- Du son illisible au milieu d'une piste est remplacé par du silence. `Event::SoundUnreadable` le dit une
+  fois par passage abîmé, avec la piste, et `Stats::unreadable_sounds` compte les paquets perdus.
+- `Event::Opened` donne une case par piste : une piste sans décodeur y vaut `false`.
+- Disque lent : la lecture attend, l'horloge avec elle, et `Stats::file_waits` compte ces attentes.
 - Aucun fichier temporaire : les pistes sont décodées en mémoire au fil de la lecture.
 - Une seule image attend sur la carte graphique à la fois (`Backlog`). Sans cette limite, le pilote
   Intel gardait plus de 100 Mo de travail en attente pendant les déplacements.
 - Fichier abîmé : un paquet audio illisible devient du silence, une image illisible est passée. Un
   déplacement dans une partie abîmée montre la dernière image lisible depuis l'image clé, sinon la première
   qui suit, sinon garde l'image affichée (`Event::Unreadable` au lieu de `Event::Shown`). La lecture s'arrête après
-  120 paquets vidéo illisibles de suite, ou si la première position demandée n'a aucune image lisible.
-  Une image datée plus de 5 s après son paquet compte comme illisible. `Stats::unreadable` les compte.
+  4 s d'images illisibles de suite, ou si la première position demandée n'a aucune image lisible.
+  Une image datée plus de 5 s après son paquet compte comme illisible. `Stats::unreadable` les compte,
+  `Stats::unreadable_sounds` compte les paquets audio.
   Seules les erreurs rendues par le décodeur sont vues : en AV1, un paquet vide de sens est sauté sans
   être compté, et une image au contenu abîmé que la carte
   graphique décode quand même est affichée telle quelle.
-- Un fichier coupé s'arrête à la fin de son contenu, pas à la durée annoncée, s'il manque plus d'une seconde. Un son
-  daté plus de 13 s après la position attendue, ou plus de 60 s avant, est ignoré : en lecture continue, le
+- Un fichier coupé s'arrête à la fin de son contenu, pas à la durée annoncée, s'il manque plus d'une seconde
+  (`Event::Ended { incomplete: true }`). Un son daté plus de 13 s après la position attendue, ou plus de 60 s avant, est ignoré : en lecture continue, le
   lecteur ne prend pas autant d'avance. Une piste qui reprend longtemps après la dernière image peut donc
   rester muette. Si des dates fausses
   remplissent quand même les 96 Mo sans rien laisser à jouer, la lecture s'arrête sur `Event::Failed`.
@@ -390,8 +402,12 @@ l'ouverture, les déplacements et la mémoire.
   défaut change. `Event::Audible(true)` n'arrive qu'une fois le son vraiment sorti.
   Changer de sortie perd le son écrit et pas encore entendu : le tampon (40 ms demandés) et la latence
   de la sortie.
-- `Event::Failed` (fichier illisible, écran perdu, fil arrêté) est définitif et n'arrive qu'une fois :
-  le son et l'horloge s'arrêtent, l'appelant ouvre un nouveau lecteur.
+- Lecteur, export et compression partent d'une position par le même code (`packets.rs`) : l'image clé trouvée
+  n'est jamais après la position demandée, même quand les images sont réordonnées. Le mélange de l'export et
+  de la compression (`library/mixer.rs`) attend une piste en retard 10 s au plus.
+- Un volume absent coupe la piste dans le lecteur, et la laisse à plein volume à l'export et à la compression.
+- `Event::Failed` (`Read`, `ClipDamaged`, `PlaybackScreenLost`, `PlaybackStopped`) est définitif et n'arrive
+  qu'une fois : le son et l'horloge s'arrêtent, l'appelant ouvre un nouveau lecteur.
 
 ## 6. IPC (contrat)
 
@@ -413,7 +429,7 @@ d'une erreur système.
 | `set_config { patch }` → `EngineConfig` | 5 (fait) | `patch` = seulement les champs changés, fusionné dans la config en cours (objet sans `kind` : champ par champ ; objet à `kind` et liste : remplacés entiers) ; si la vidéo ou la capture change : limite du codec puis essai réel d'ouverture de l'encodeur à la taille de sortie (refus = `output_too_large` / `output_unsupported` avec codec et taille, rien n'est appliqué) ; valider, enregistrer `settings.json` (écriture atomique), appliquer au moteur (redémarre le replay si la capture, les sources ou le classement des applis changent) ; refusé si le fichier vient d'une version plus récente |
 | `get_autostart` / `set_autostart { enabled }` | 5 (fait) | démarrage avec Windows (APP-04, `tauri-plugin-autostart` 2.7, clé `Run` de l'utilisateur) ; lancé avec `--autostart` : zone de notification seulement, aucune fenêtre ni WebView2, puis "armer au démarrage" comme d'habitude |
 | `get_feedback` / `set_feedback { feedback }` | 5 (fait) | confirmation de sauvegarde : `{ sound, toast }` (RPL-06), enregistrée dans `settings.json` |
-| `get_player` / `set_player { player }` | v1.4 | lecteur : `{ mute_full_mix }` (vrai par défaut), enregistré dans `settings.json` |
+| `get_player` / `set_player { player }` | v1.4 | lecteur : `get_player` renvoie `{ mute_full_mix, play_on_click, at_cut_end, tracks_height }`, enregistrés dans `settings.json` ; `set_player` n'enregistre que `mute_full_mix` (vrai par défaut), les trois autres appartiennent à l'app native |
 | `reset_settings` | 5 (fait) | tous les réglages par défaut (APP-07) : moteur, confirmation, raccourcis, thème, démarrage avec Windows désactivé |
 | `get_theme` / `set_theme { theme }` | 5 (fait) | `system` / `dark` / `light` ; le front pose `data-theme` sur `<html>` (système suivi par `matchMedia`) |
 | `get_language` / `set_language { language }` | 5 (fait) | APP-08 : `system` / `fr` / `en` ; `get_language` renvoie `{ setting, resolved }` (`system` = langue d'affichage de Windows, français si elle est française, anglais sinon), `set_language` renvoie la langue retenue et retraduit le menu de la zone de notification |
@@ -425,7 +441,7 @@ d'une erreur système.
 | `pick_app_exe` | 5 (fait) | sélecteur de fichier .exe pour une appli non lancée ; renvoie le nom d'exe et le nom d'appli lu dans ses métadonnées |
 | `compress_probe { path }` / `compress_pick_files` | v1.2 (fait) | CMP-01 : source (taille, cadence, durée, HDR, pistes, octets) et miniature ; sélecteur de fichiers vidéo |
 | `compress_plan { input }` / `compress_preview { plan, codec, durationSecs }` | v1.2 (fait) | plan de compression ou plan modifié → `{ plan, quality, estimated_bytes, duration_secs }` ; `input.audio` facultatif `{ tracks, gains }` : pistes gardées et volumes d'après le lecteur (mixées en une piste sans `all_tracks`), et plus de copie sans réencodage |
-| `compress_add { inputs }` / `compress_jobs` / `compress_cancel { id }` / `compress_clear` | v1.2 (fait) | file de compression dans le shell, un fil en priorité basse, continue fenêtre fermée ; événement `compress-changed` (tâche : `queued`, `running { attempt, fraction }`, `done { path, bytes, attempts }`, `failed { error }`, `cancelled`) |
+| `compress_add { inputs }` / `compress_jobs` / `compress_cancel { id }` / `compress_clear` | v1.2 (fait) | file de compression dans le shell, un fil en priorité basse, continue fenêtre fermée ; événement `compress-changed` (tâche : `queued`, `running { attempt, fraction }`, `done { path, bytes, attempts, warnings }`, `failed { error }`, `cancelled`) |
 | `compress_copy { id }` / `compress_reveal { id }` | v1.2 (fait) | copie du fichier compressé dans le presse-papiers, Explorateur ; seulement pour une tâche terminée |
 | `replay_arm` / `replay_disarm` / `replay_save` | 5 (fait) | contrôle du replay (erreur = `Localized`) ; avec `replay.after_secs` > 0 (RPL-10, v1.2), `replay_save` écrit le tampon dans un MP4 hybride et y ajoute le direct jusqu'à la fin de la durée après l'appui ; pendant ce temps, un nouvel appui prolonge le même clip |
 | `replay_finish_clip` | v1.2 (fait) | termine tout de suite le clip en cours (aussi dans le menu de la zone de notification, entrée visible seulement pendant le "après") |
@@ -454,7 +470,7 @@ d'une erreur système.
 | `prepare_player { path }` | 6 (fait) | pistes audio du clip copiées (sans réencodage) en `.m4a`, une par piste, en une seule lecture du fichier ; cache `%LOCALAPPDATA%\com.palawi.palaclips\cache\tracks\` limité à 2 Go (les moins récemment utilisées sont supprimées, les `.part` nettoyés au démarrage) ; renvoie `[{ title, path }]` |
 | `track_peaks { path }` | 6 (fait) | forme d'onde d'une piste du cache : 1 600 pics (0-255, octets bruts), calculés en décodant le `.m4a` une fois puis gardés à côté (`.peaks`) ; chemin hors du cache refusé |
 | `copy_clip { path }` | 6 (fait) | GAL-05 : copie le fichier dans le presse-papiers (`CF_HDROP`) pour le coller dans Discord ou l'Explorateur |
-| `start_export { export }` / `cancel_export { id }` | 6 (fait) | GAL-06/07 : `{ path, name, start_secs, end_secs, precise, tracks, gains, mix, mix_title }` → id. `gains` : un volume (0-1) par piste choisie, appliqué au mixage (le lecteur envoie ses volumes ; absent = 1). Rapide : copie depuis l'image clé au début ou juste avant ; précis : décodage puis réencodage matériel, ou sur le processeur sans encodeur matériel du codec (même codec, débit de la source) à partir de l'image exacte. Pistes audio choisies (positions parmi les pistes audio), copiées, ou mixées en une piste AAC titrée `mix_title`. Fichier `<name>.mp4` dans le dossier du clip (suffixe `_2`... si pris), écrit en `.part.mp4` puis renommé (la bibliothèque ignore les `.part`). Événements Tauri `export-progress { id, progress }` (pas de 1 %) et `export-finished { id, path, error }` |
+| `start_export { export }` / `cancel_export { id }` | 6 (fait) | GAL-06/07 : `{ path, name, start_secs, end_secs, precise, tracks, gains, mix, mix_title }` → id. `gains` : un volume (0-1) par piste choisie, appliqué au mixage (le lecteur envoie ses volumes ; absent = 1). Rapide : copie depuis l'image clé au début ou juste avant ; précis : décodage puis réencodage matériel, ou sur le processeur sans encodeur matériel du codec (même codec, débit de la source) à partir de l'image exacte. Pistes audio choisies (positions parmi les pistes audio), copiées, ou mixées en une piste AAC titrée `mix_title`. Fichier `<name>.mp4` dans le dossier du clip (suffixe `_2`... si pris par un fichier ou par un export en cours), écrit en `.part.mp4` puis renommé (la bibliothèque ignore les `.part`). Erreur `export_empty` si la partie demandée ne contient aucune image. Événements Tauri `export-progress { id, progress }` (pas de 1 %) et `export-finished { id, path, error, warnings }` ; `warnings` accompagne un export réussi : `export_starts_late { seconds }` quand la première image lisible arrive plus de 0,5 s après le début de la découpe, `export_shorter { seconds }` quand le clip s'arrête avant la fin de la découpe, `export_sound_late { tracks }` quand le son d'une piste mixée arrive plus de 10 s après les autres et manque |
 | `get_hotkeys` / `set_hotkeys { hotkeys }` | 5 (fait) | raccourcis globaux (APP-05) : `save_replay`, `toggle_replay`, `toggle_recording` (défaut `Ctrl+Alt+F9`) ; refus des touches sans modificateur (sauf F1 à F11 et F13 à F24), des raccourcis système (Alt+F4, Alt+Tab...), de la touche Windows, de Maj + lettre et des doublons ; conflit = `RegisterHotKey` refusé → retour aux raccourcis précédents. `get_hotkeys` renvoie aussi les actions dont le raccourci est indisponible (`unavailable`) et celles dont la touche seule n'arrive plus au jeu (`kept_from_games`). Limite : les applis qui lisent le clavier sans `RegisterHotKey` (Discord, overlay NVIDIA) ne sont pas détectées |
 | `performance_snapshot` | 7 | panneau de performances |
 | `export_diagnostics` | 8 | archive zip |
@@ -548,6 +564,10 @@ impossible à écrire),
 retirées par `alert_cleared` dès qu'un chargement réussit).
 Erreurs de compression (v1.2) : `not_a_video`, `target_too_small { min_mb }`, `over_target`,
 `compress_cancelled`.
+Erreurs de lecture d'une vidéo (lecteur, export, compression, calibrage, ondes) : `read_failed { detail }`,
+`file_missing`, `not_a_video`. Lecteur natif, en plus : `clip_damaged` (images illisibles, son et images trop
+éloignés), `playback_screen_lost { detail }` (carte graphique ou fenêtre perdue), `playback_stopped` (erreur
+interne).
 Paramètres : `replay_stopped`, `replay_arm_failed`, `clip_save_failed { reason }`,
 `clip_cut_short { reason }` (v1.2 : écriture d'un clip en cours interrompue, disque plein par
 exemple ; le début déjà écrit reste lisible) ;

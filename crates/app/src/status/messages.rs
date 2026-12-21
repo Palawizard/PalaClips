@@ -1,14 +1,16 @@
-use palaclips_app_core::i18n::{self, Language};
-use palaclips_app_core::view::alerts::sentence;
+use palaclips_app_core::i18n::Language;
+use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::status::{empty_hint, empty_hint_words};
 use palaclips_engine::events::Localized;
-use slint::SharedString;
+use slint::{Global, SharedString};
 
 use super::{State, StatusPage};
 use crate::ui::Status;
 
 impl StatusPage {
-    pub(super) fn show_messages(&self, shown: &Status<'_>, state: &State, language: Language) {
+    // The empty gallery shows the same hint.
+    pub(super) fn show_keys(&self, language: Language) {
+        let shown = Status::get(&self.ui);
         let hotkeys = self.core.hotkeys_in_use();
         let keys = hotkeys.save_replay.as_deref();
         let words = empty_hint_words(language, keys).into_iter().map(Into::into);
@@ -16,10 +18,12 @@ impl StatusPage {
         shown.set_empty_hint(empty_hint(language, keys).into());
         shown.set_save_keys(hotkeys.save_replay.unwrap_or_default().into());
         shown.set_record_keys(hotkeys.toggle_recording.unwrap_or_default().into());
-        let render = |message: &Option<Localized>| -> SharedString {
-            message
-                .as_ref()
-                .map(|message| sentence(&i18n::render(language, message)))
+    }
+
+    pub(super) fn show_messages(&self, shown: &Status<'_>, state: &State, language: Language) {
+        let render = |told: &Option<Localized>| -> SharedString {
+            told.as_ref()
+                .map(|told| message(language, told))
                 .unwrap_or_default()
                 .into()
         };

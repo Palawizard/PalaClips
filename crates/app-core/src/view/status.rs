@@ -7,8 +7,8 @@ use palaclips_engine::library::ClipSummary;
 use crate::actions::Action;
 use crate::i18n::{Language, phrase, render, text};
 use crate::status::{AppStatus, REPLAY_FAILURES};
-use crate::view::format::{bytes, clock, time_of_day};
-use crate::view::gallery::Calendar;
+use crate::view::format::{bytes, clock};
+use crate::view::gallery::{Calendar, game_name, track_names};
 
 const NO_BREAK_SPACE: &str = "\u{a0}";
 const PATH_PARTS_SHOWN: usize = 3;
@@ -267,36 +267,19 @@ pub fn track_state_key(state: TrackState) -> &'static str {
 }
 
 pub fn clip_name(language: Language, clip: &ClipSummary) -> String {
-    if clip.game.is_empty() {
-        text(language, "clips.fallbackName")
-    } else {
-        clip.game.clone()
-    }
+    game_name(language, &clip.game)
 }
 
 pub fn clip_description(calendar: &Calendar, clip: &ClipSummary) -> String {
     let language = calendar.language;
-    let date = format!(
-        "{} {}",
-        calendar.day_label(clip.modified_ms),
-        time_of_day(language, &calendar.zone, clip.modified_ms)
-    );
-    let tracks = phrase(
-        language,
-        "clips.tracks",
-        &[
-            ("count", clip.tracks.len().into()),
-            ("names", clip.tracks.join(", ").into()),
-        ],
-    );
     phrase(
         language,
         "clips.card",
         &[
             ("game", clip_name(language, clip).into()),
-            ("date", date.into()),
+            ("date", calendar.day_and_time(clip.modified_ms).into()),
             ("duration", clock(clip.duration_secs).into()),
-            ("tracks", tracks.into()),
+            ("tracks", track_names(language, &clip.tracks).into()),
         ],
     )
 }

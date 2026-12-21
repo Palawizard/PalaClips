@@ -1,0 +1,134 @@
+import { MenuRow } from "../menu.slint";
+
+export enum CutSide { start, end }
+
+export struct PlayerTrack {
+    number: string,
+    name: string,
+    color: int,
+    audible: bool,
+    mute: bool,
+    solo: bool,
+    volume: float,
+    percent: string,
+    wave: image,
+    message: string,
+    warns: bool,
+    mute-label: string,
+    solo-label: string,
+    volume-label: string,
+    exported: bool,
+}
+
+export global Player {
+    in property <bool> open;
+    in property <string> title;
+    in property <string> file-name;
+    in property <string> when;
+    in property <string> size;
+    in property <string> game;
+    in property <string> heading-label;
+    in property <bool> favorite;
+    in property <[MenuRow]> shortcuts;
+    in property <string> error;
+    in property <string> notice;
+
+    in property <string> failure;
+    in property <bool> playing;
+    in property <string> play-label;
+    in property <string> time;
+    in property <string> spoken-time;
+    in property <string> duration;
+    in property <float> played;
+    in property <float> cut-from;
+    in property <float> cut-to: 1;
+    in property <string> cut-start;
+    in property <string> cut-end;
+    in property <[MenuRow]> cut-ends;
+    in property <int> at-cut-end;
+    in property <bool> cut-end-chosen;
+    in-out property <bool> position-focused;
+
+    in property <[string]> troubles;
+    in property <string> waves-error;
+    in property <[PlayerTrack]> tracks;
+    in property <int> tracks-height: -1;
+    in property <length> wave-height;
+
+    in property <string> extract-range;
+    in property <string> extract-label;
+    in property <string> extract-length;
+    in property <[MenuRow]> modes;
+    in property <int> mode;
+    in property <[MenuRow]> sounds;
+    in property <int> sound;
+    in property <string> options;
+    in-out property <bool> options-open;
+    in property <string> mode-help;
+    in property <bool> follows-mix: true;
+    in property <string> extract-warning;
+    in-out property <string> extract-name;
+    in property <bool> ready;
+    in property <bool> exporting;
+    in property <float> progress;
+    in property <string> percent;
+    in property <string> exported;
+    in property <string> export-error;
+    in property <bool> copied;
+
+    callback back();
+    callback toggle-favorite();
+    callback copy();
+    callback reveal();
+    callback trash();
+    callback compress();
+    callback key(KeyEvent) -> bool;
+
+    pure callback video-height(length, length, int) -> length;
+    callback video-placed(length, length, length, length);
+    callback resize-tracks(length, length);
+    callback tracks-resized();
+    callback waves-sized(length);
+
+    callback toggle();
+    callback retry();
+    callback scrub-start(length, length);
+    callback scrub-move(length, length);
+    callback scrub-end();
+    callback step(float);
+    callback move-cut(CutSide, length, length);
+    callback release-cut();
+    callback cut-key(CutSide, KeyEvent) -> bool;
+    callback pick-cut-end(int);
+
+    callback mute(int);
+    callback solo(int);
+    callback set-volume(int, float);
+    callback retry-waves();
+
+    callback pick-mode(int);
+    callback pick-sound(int);
+    callback toggle-exported(int);
+    callback follow-mix();
+    callback name-edited();
+    callback export();
+    callback cancel-export();
+    callback show-exported();
+    callback copy-exported();
+}
+
+export global Tips {
+    out property <string> text;
+    out property <length> x;
+    out property <length> y;
+
+    public function ask(text: string, x: length, y: length) {
+        self.x = x;
+        self.y = y;
+        self.text = text;
+    }
+
+    public function leave(text: string) {
+        if self.text == text { self.text = ""; }
+    }
+}

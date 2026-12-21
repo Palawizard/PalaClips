@@ -17,9 +17,10 @@ impl PendingRefresh {
         self.due_at
     }
 
-    pub fn push(&mut self, change: LibraryChange, now: Instant) {
+    pub fn push(&mut self, change: LibraryChange, now: Instant) -> Duration {
         self.removed.extend(change.removed);
         self.due_at = Some(now + REFRESH_DELAY);
+        REFRESH_DELAY
     }
 
     pub fn take(&mut self, now: Instant) -> Option<LibraryChange> {

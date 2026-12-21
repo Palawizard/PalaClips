@@ -1,14 +1,12 @@
-use std::ffi::CString;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use rsmpeg::avformat::AVFormatContextInput;
 use rsmpeg::ffi;
 use serde::Serialize;
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::core::HSTRING;
 
-use crate::encode::route_ffmpeg_logs;
+use crate::decode::open_input;
 use crate::error::{EngineError, Result};
 use crate::paths;
 
@@ -17,6 +15,9 @@ mod compress_audio;
 mod export;
 mod index;
 mod media;
+mod mixer;
+#[cfg(test)]
+mod test_clips;
 mod watch;
 
 pub use compress::{
@@ -24,13 +25,13 @@ pub use compress::{
     SourceInfo, compress, compressed_name, plan as plan_compression, probe_source,
 };
 pub use compress_audio::AudioSelection;
-#[cfg(test)]
-pub(crate) use export::file_tests::{Container, Source, write_source};
-pub use export::{ExportRequest, export_clip, partial_path};
+pub use export::{ExportRequest, Exported, MIN_EXPORT_SECS, export_clip, partial_path};
 pub use index::{Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, SyncReport};
 pub use media::{
-    PEAK_BINS, TrackCache, TrackFile, copy_file_to_clipboard, thumbnail_from_file, track_peaks,
+    PEAK_BINS, TrackCache, TrackFile, copy_files_to_clipboard, thumbnail_from_file, track_peaks,
 };
+#[cfg(test)]
+pub(crate) use test_clips::{Container, Source, first_luma, scratch, write_source};
 pub use watch::{LibraryWatch, watch};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -66,11 +67,7 @@ pub(crate) fn stream_title(stream: &rsmpeg::avformat::AVStreamRef) -> Option<Str
 }
 
 pub fn probe_clip(path: &Path) -> Result<ClipInfo> {
-    route_ffmpeg_logs();
-    let url = CString::new(path.to_string_lossy().as_bytes())
-        .map_err(|_| EngineError::Mux("chemin de fichier invalide".into()))?;
-    let input =
-        AVFormatContextInput::open(&url).map_err(|error| EngineError::Mux(error.to_string()))?;
+    let input = open_input(path)?;
     let tracks = input
         .streams()
         .iter()

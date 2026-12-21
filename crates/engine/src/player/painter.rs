@@ -11,7 +11,6 @@ use crate::encode::{
 use crate::error::{EngineError, Result};
 
 const RATE_HINT: u32 = 60;
-const PROBE: Size = Size::new(640, 360);
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 struct Scaler {
@@ -37,8 +36,8 @@ impl std::fmt::Debug for Painter {
     }
 }
 
-pub fn has_video_processor(device: &ID3D11Device) -> bool {
-    GpuConverter::to_screen(device, PROBE, PROBE, RATE_HINT, false)
+pub fn has_video_processor(device: &ID3D11Device, clip: Size) -> bool {
+    GpuConverter::to_screen(device, clip, clip, RATE_HINT, false)
         .inspect_err(|error| {
             tracing::warn!(%error, "pas de Video Processor, images décodées par le processeur");
         })
@@ -298,7 +297,7 @@ pub(super) mod tests {
     #[ignore = "needs a graphics card with a video processor"]
     fn the_graphics_card_draws_the_requested_image_of_a_texture_array() {
         let device = create_playback_device().expect("device");
-        assert!(has_video_processor(&device));
+        assert!(has_video_processor(&device, Size::new(2_560, 1_440)));
         let size = Size::new(64, 64);
         let planes = |[luma, blue, red]: [u8; 3]| -> Vec<u8> {
             let mut bytes = vec![luma; 64 * 64];

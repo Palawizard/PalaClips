@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use palaclips_engine::Result;
 use palaclips_engine::events::{EngineState, Localized, Severity};
 use serde::Serialize;
@@ -7,6 +9,29 @@ use crate::status::alert;
 use crate::{AppCore, i18n};
 
 const ACTION_FAILED: &str = "action_failed";
+pub(crate) const CLIP_FAILED: &str = "clip_failed";
+pub(crate) const CLIPS_FAILED: &str = "clips_failed";
+
+// The alert outlives the page that knew which clip it was about.
+pub(crate) fn about_clips(clips: &[String], error: &Localized) -> Localized {
+    let Some((first, others)) = clips.split_first() else {
+        return error.clone();
+    };
+    let name = Path::new(first).file_name();
+    let name = name.map_or_else(|| first.clone(), |name| name.to_string_lossy().into_owned());
+    let code = if others.is_empty() {
+        CLIP_FAILED
+    } else {
+        CLIPS_FAILED
+    };
+    let told = Localized::new(code).with("clip", name);
+    let told = if others.is_empty() {
+        told
+    } else {
+        told.with("others", others.len())
+    };
+    told.with("reason", error)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -68,6 +93,18 @@ impl AppCore {
             .with("reason", error.localized());
         self.toast("toast.actionFailed", &i18n::render(self.language(), &text));
         self.publish(alert(Severity::Warning, text));
+    }
+
+    // For what fails on a page that has no place to say it.
+    pub fn keep_failure(&self, error: Localized) {
+        self.publish(alert(Severity::Warning, error));
+    }
+
+    // For what ends after the window is closed, with no page left to say it.
+    pub fn tell_without_a_window(&self, clips: &[String], error: &Localized) {
+        let told = about_clips(clips, error);
+        self.toast("toast.actionFailed", &i18n::render(self.language(), &told));
+        self.publish(alert(Severity::Warning, told));
     }
 }
 
@@ -156,6 +193,52 @@ mod tests {
         let alerts = app.core.status().expect("status").alerts;
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].text.code, "action_failed");
+    }
+
+    #[test]
+    fn what_fails_with_no_window_is_kept_for_the_status_page() {
+        let app = TestApp::new("no-window");
+        app.core
+            .update(|settings| settings.feedback.toast = false)
+            .expect("settings");
+        app.core
+            .tell_without_a_window(&[], &Localized::new("disk_full"));
+        assert!(app.shell.toasts().is_empty());
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].text.code, "disk_full");
+    }
+
+    #[test]
+    fn what_fails_on_a_clip_with_no_window_names_it_and_stays_beside_the_others() {
+        let app = TestApp::with_engine("no-window-clip");
+        let gone = Localized::new("clip_unknown");
+        let clips = ["C:/clips/a.mp4", "C:/clips/b.mp4", "C:/clips/c.mp4"].map(String::from);
+        app.core.tell_without_a_window(&clips[..1], &gone);
+        app.core.tell_without_a_window(&clips[1..], &gone);
+        app.core.tell_without_a_window(&clips[..1], &gone);
+        let toasts = app.shell.toasts();
+        assert_eq!(
+            [toasts[0].1.as_str(), toasts[1].1.as_str()],
+            [
+                "a.mp4 : Ce clip n'est plus dans la bibliothèque.",
+                "b.mp4 et 1 de plus : Ce clip n'est plus dans la bibliothèque."
+            ]
+        );
+        let alerts = app.core.status().expect("status").alerts;
+        let codes: Vec<_> = alerts.iter().map(|alert| alert.text.code).collect();
+        assert_eq!(codes, [CLIPS_FAILED, CLIP_FAILED], "told twice, kept once");
+        assert_eq!(alerts[1].message, toasts[0].1);
+    }
+
+    #[test]
+    fn a_failure_kept_for_the_status_page_makes_no_toast() {
+        let app = TestApp::with_engine("failure-kept");
+        app.core.keep_failure(Localized::new("disk_full"));
+        assert!(app.shell.toasts().is_empty());
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].text.code, "disk_full");
     }
 
     #[test]

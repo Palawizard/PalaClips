@@ -2,17 +2,15 @@ use std::collections::VecDeque;
 use std::path::Path;
 
 use rsmpeg::avcodec::{AVCodecContext, AVCodecParameters, AVPacket};
-use rsmpeg::avformat::AVFormatContextInput;
 use rsmpeg::avutil::AVRational;
 use rsmpeg::ffi;
-use rsmpeg::swresample::SwrContext;
 
-use super::state::frame_at;
-use super::state::playback_error;
-use crate::decode::{
-    decoder, ffmpeg_error, interleaved, open_input, readable_frames, seconds, timestamp,
-};
+use super::damage::Damage;
+use super::state::{frame_at, playback_error};
+use crate::decode::{Resampler, decoder, interleaved, open_input, readable_frames, seconds};
+use crate::encode::Size;
 use crate::error::{EngineError, Result};
+use crate::packets::Packets;
 
 #[derive(Debug)]
 pub enum Item {
@@ -33,12 +31,19 @@ pub struct VideoStream {
     pub time_base: AVRational,
 }
 
+impl VideoStream {
+    pub fn size(&self) -> Size {
+        let side = |pixels: i32| pixels.max(1) as u32;
+        Size::new(side(self.parameters.width), side(self.parameters.height))
+    }
+}
+
 struct Track {
     stream: usize,
     time_base: AVRational,
     decoder: Option<AVCodecContext>,
-    resampler: Option<SwrContext>,
-    unreadable: u64,
+    resampler: Option<Resampler>,
+    damage: Damage,
 }
 
 impl Track {
@@ -59,7 +64,7 @@ impl Track {
             time_base,
             decoder,
             resampler: None,
-            unreadable: 0,
+            damage: Damage::default(),
         }
     }
 
@@ -80,34 +85,34 @@ impl Track {
         (heard, error)
     }
 
-    fn note(&mut self, index: usize, at_secs: Option<f64>, error: Option<EngineError>) {
+    // Tells when a part that can not be read starts.
+    fn note(
+        &mut self,
+        index: usize,
+        at_secs: Option<f64>,
+        heard: usize,
+        error: Option<&EngineError>,
+    ) -> bool {
         let track = index + 1;
-        match error.map(playback_error) {
-            Some(error) => {
-                self.unreadable += 1;
-                if self.unreadable == 1 {
-                    tracing::warn!(%error, track, at_secs, "son illisible, remplacé par du silence");
-                }
-            }
-            None => {
-                let packets = std::mem::take(&mut self.unreadable);
-                if packets > 0 {
-                    tracing::warn!(track, at_secs, packets, "fin du son illisible");
-                }
-            }
+        if let Some(packets) = self.damage.readable(heard) {
+            tracing::warn!(track, at_secs, packets, "fin du son illisible");
         }
+        let starts = error.is_some() && self.damage.unreadable(at_secs);
+        if let Some(error) = error.filter(|_| starts) {
+            tracing::warn!(%error, track, at_secs, "son illisible, remplacé par du silence");
+        }
+        starts
     }
 }
 
-const MOST_JUMPS_BACK: usize = 4;
-
 pub struct Reader {
-    input: AVFormatContextInput,
+    packets: Packets,
     video_index: usize,
     video: VideoStream,
     tracks: Vec<Track>,
+    unreadable_sounds: u64,
+    damaged_tracks: Vec<usize>,
     reached_secs: f64,
-    pending: VecDeque<AVPacket>,
     ready: VecDeque<Item>,
 }
 
@@ -149,12 +154,13 @@ impl Reader {
         }
         let (video_index, video) = video.ok_or(EngineError::NotAVideo)?;
         Ok(Self {
-            input,
+            packets: Packets::new(input, video_index, video.time_base),
             video_index,
             video,
             tracks,
+            unreadable_sounds: 0,
+            damaged_tracks: Vec::new(),
             reached_secs: 0.0,
-            pending: VecDeque::new(),
             ready: VecDeque::new(),
         })
     }
@@ -163,77 +169,44 @@ impl Reader {
         &self.video
     }
 
-    pub fn track_count(&self) -> usize {
-        self.tracks.len()
+    pub fn readable_tracks(&self) -> Vec<bool> {
+        let tracks = self.tracks.iter();
+        tracks.map(|track| track.decoder.is_some()).collect()
+    }
+
+    pub fn unreadable_sounds(&self) -> u64 {
+        self.unreadable_sounds
+    }
+
+    // One entry for each part of a track that could not be read since the last call.
+    pub fn take_damaged_tracks(&mut self) -> Vec<usize> {
+        std::mem::take(&mut self.damaged_tracks)
     }
 
     pub fn duration_secs(&self) -> f64 {
-        self.input.duration.max(0) as f64 / f64::from(ffi::AV_TIME_BASE)
+        self.packets.input().duration.max(0) as f64 / f64::from(ffi::AV_TIME_BASE)
     }
 
     pub fn seek(&mut self, to: f64) -> Result<()> {
-        self.jump_before(timestamp(to.max(0.0), self.video.time_base))?;
+        let first_image = self.packets.seek_before(to)?;
+        if let Some(late_secs) = crate::packets::late_by(first_image, to) {
+            tracing::debug!(
+                asked_secs = to,
+                late_secs,
+                "lecteur : première image après la position demandée"
+            );
+        }
         self.ready.clear();
         for (index, track) in self.tracks.iter_mut().enumerate() {
             if let Some(decoder) = &mut track.decoder {
                 decoder.flush_buffers();
             }
             track.resampler = None;
-            let packets = std::mem::take(&mut track.unreadable);
-            if packets > 0 {
+            if let Some(packets) = track.damage.forget() {
                 tracing::info!(track = index + 1, packets, "son illisible quitté");
             }
         }
         Ok(())
-    }
-
-    fn jump_before(&mut self, target: i64) -> Result<()> {
-        self.jump(target)?;
-        let mut landed = self.next_image()?;
-        for _ in 0..MOST_JUMPS_BACK {
-            // A jump follows the dts: with reordered images, this keyframe may come after the target.
-            let Some((pts, dts)) = landed else {
-                break;
-            };
-            if pts <= target || dts == ffi::AV_NOPTS_VALUE {
-                break;
-            }
-            if let Err(error) = self.jump(dts - 1) {
-                let target_secs = seconds(target, self.video.time_base);
-                let found_secs = seconds(pts, self.video.time_base);
-                tracing::warn!(%error, target_secs, found_secs, "image clé précédente introuvable");
-                return self.jump(target);
-            }
-            landed = self.next_image()?.filter(|(_, earlier)| *earlier < dts);
-        }
-        Ok(())
-    }
-
-    fn jump(&mut self, to: i64) -> Result<()> {
-        self.pending.clear();
-        let flags = ffi::AVSEEK_FLAG_BACKWARD as i32;
-        self.input
-            .seek(self.video_index as i32, to, flags)
-            .map_err(ffmpeg_error)
-    }
-
-    fn next_image(&mut self) -> Result<Option<(i64, i64)>> {
-        while let Some(packet) = self.input.read_packet().map_err(ffmpeg_error)? {
-            let image = (packet.stream_index as usize == self.video_index)
-                .then_some((packet.pts, packet.dts));
-            self.pending.push_back(packet);
-            if image.is_some() {
-                return Ok(image);
-            }
-        }
-        Ok(None)
-    }
-
-    fn next_packet(&mut self) -> Result<Option<AVPacket>> {
-        match self.pending.pop_front() {
-            Some(packet) => Ok(Some(packet)),
-            None => self.input.read_packet().map_err(ffmpeg_error),
-        }
     }
 
     pub fn read(&mut self) -> Result<Item> {
@@ -241,7 +214,7 @@ impl Reader {
             if let Some(item) = self.ready.pop_front() {
                 return Ok(item);
             }
-            let Some(packet) = self.next_packet()? else {
+            let Some(packet) = self.packets.read()? else {
                 for track in 0..self.tracks.len() {
                     self.decode(track, None);
                 }
@@ -269,7 +242,7 @@ impl Reader {
             packet.dts
         };
         if start != ffi::AV_NOPTS_VALUE
-            && let Some(stream) = self.input.streams().get(stream)
+            && let Some(stream) = self.packets.input().streams().get(stream)
         {
             let end = start.saturating_add(packet.duration.max(0));
             self.reached_secs = self.reached_secs.max(seconds(end, stream.time_base));
@@ -280,7 +253,10 @@ impl Reader {
         let track = &mut self.tracks[index];
         let at_secs = packet.map(|packet| seconds(packet.pts, track.time_base));
         let (heard, error) = track.decode(packet);
-        track.note(index, at_secs, error);
+        self.unreadable_sounds += u64::from(error.is_some());
+        if track.note(index, at_secs, heard.len(), error.as_ref()) {
+            self.damaged_tracks.push(index);
+        }
         self.ready
             .extend(heard.into_iter().map(|(first, samples)| Item::Sound {
                 track: index,
@@ -317,7 +293,7 @@ mod tests {
     fn one_reading_gives_every_image_and_the_sound_of_every_track() -> Result<()> {
         let file = clip("whole", 3);
         let mut reader = Reader::open(&file)?;
-        assert_eq!(reader.track_count(), 2);
+        assert_eq!(reader.readable_tracks(), [true, true]);
         assert!((reader.duration_secs() - 3.0).abs() < 0.1);
         let mut images = 0;
         let mut heard = [0usize; 2];
@@ -379,7 +355,7 @@ mod tests {
     fn the_sound_after_a_seek_is_at_its_place_in_time() -> Result<()> {
         let file = clip("sound-place", 1);
         Source {
-            level: |secs| if secs < 2.6 { 0.0 } else { 0.2 },
+            level: |_, secs| if secs < 2.6 { 0.0 } else { 0.2 },
             ..Source::lasting(5)
         }
         .write(&file);
@@ -427,7 +403,7 @@ mod tests {
         }
         std::fs::write(&file, bytes)?;
         let mut reader = Reader::open(&file)?;
-        assert_eq!(reader.track_count(), 2);
+        assert_eq!(reader.readable_tracks(), [false, true]);
         let mut heard = [0usize; 2];
         loop {
             match reader.read()? {
@@ -449,8 +425,7 @@ mod tests {
         let mut reader = Reader::open(&file)?;
         let mut sounds = 0;
         let (position, size) = loop {
-            let packet = reader.input.read_packet().map_err(ffmpeg_error)?;
-            let packet = packet.expect("packet");
+            let packet = reader.packets.read()?.expect("packet");
             if packet.stream_index as usize == reader.tracks[0].stream {
                 sounds += 1;
                 if sounds == 40 {
@@ -464,22 +439,16 @@ mod tests {
         std::fs::write(&file, bytes)?;
         let mut reader = Reader::open(&file)?;
         let mut heard = [0usize; 2];
-        let mut unreadable = [0u64; 2];
         loop {
             match reader.read()? {
                 Item::Sound { track, samples, .. } => heard[track] += samples.len() / 2,
                 Item::Image(_) => {}
                 Item::End { .. } => break,
             }
-            for (most, track) in unreadable.iter_mut().zip(&reader.tracks) {
-                *most = track.unreadable.max(*most);
-            }
         }
-        assert_eq!(unreadable, [1, 0]);
-        assert_eq!(reader.tracks[0].unreadable, 0);
-        reader.tracks[0].unreadable = 3;
-        reader.seek(0.0)?;
-        assert_eq!(reader.tracks[0].unreadable, 0);
+        assert_eq!(reader.unreadable_sounds(), 1);
+        assert_eq!(reader.take_damaged_tracks(), [0]);
+        assert!(reader.take_damaged_tracks().is_empty(), "told once");
         drop(reader);
         remove(&file);
         assert!(
@@ -507,7 +476,7 @@ mod tests {
         std::fs::write(&file, wav).expect("write");
         assert!(matches!(Reader::open(&file), Err(EngineError::NotAVideo)));
         std::fs::write(&file, "not a clip").expect("write");
-        assert!(matches!(Reader::open(&file), Err(EngineError::Mux(_))));
+        assert!(matches!(Reader::open(&file), Err(EngineError::Read(_))));
         remove(&file);
     }
 }

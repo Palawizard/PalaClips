@@ -93,8 +93,8 @@ impl VideoDecoder {
         self.unanswered.clear();
     }
 
-    pub fn sent_at(&self, packet: &AVPacket) -> f64 {
-        seconds(packet.pts, self.stream.time_base)
+    pub fn sent_at(&self, packet: &AVPacket) -> Option<f64> {
+        (packet.pts != ffi::AV_NOPTS_VALUE).then(|| seconds(packet.pts, self.stream.time_base))
     }
 
     pub fn decoded_at(&self, packet: &AVPacket) -> Option<f64> {
@@ -111,7 +111,7 @@ fn shared_copy(packet: &AVPacket) -> Result<AVPacket> {
     // SAFETY: both packets are valid, and the copy only adds a reference to the same content.
     let referenced = unsafe { ffi::av_packet_ref(copy.as_mut_ptr(), packet.as_ptr()) };
     if referenced < 0 {
-        return Err(EngineError::Mux("mémoire insuffisante".into()));
+        return Err(EngineError::Read("mémoire insuffisante".into()));
     }
     Ok(copy)
 }

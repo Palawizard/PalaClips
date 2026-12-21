@@ -7,7 +7,9 @@ use slint::private_unstable_api::re_exports::{
 use slint::{LogicalPosition, ModelRc, VecModel};
 
 use super::*;
-use crate::testing::{ask_focus, has_focus, is_whole, label, read_in, read_without_a_role};
+use crate::testing::{
+    ask_focus, has_focus, is_whole, label, read_below, read_in, read_without_a_role,
+};
 use crate::ui::Texts;
 
 const ALERTS: [&str; 4] = [
@@ -66,7 +68,8 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
 
     let window = WindowInner::from_pub(page.ui.window());
     let items = with_role(window, AccessibleRole::ListItem);
-    assert_eq!(items.len(), 4, "two tracks, one alert and one clip");
+    let said = "two tracks, one alert, one clip, the buffer, the countdown and the recording";
+    assert_eq!(items.len(), 7, "{said}");
     for control in items
         .iter()
         .chain(&with_role(window, AccessibleRole::Button))
@@ -437,4 +440,98 @@ fn a_track_out_of_view_does_not_pull_the_page_back() {
     assert!(top == screen.after(1000), "the page lost its keys");
     assert!(ask_focus(window, &track));
     assert!(scroll() == come_back(), "the page moved back to the track");
+}
+
+#[test]
+fn an_alert_that_goes_away_alone_gives_its_focus_to_the_next_one() {
+    let app = TestApp::new("page-alert-gone");
+    let (page, screen) = page_with(&app, 2, 0);
+    for code in ["disk_almost_full", "clip_too_short"] {
+        receive(&app, &page, alert(code));
+    }
+    screen.after(1000);
+    let window = WindowInner::from_pub(page.ui.window());
+    Texts::get(&page.ui).on_find(|key, _| key);
+    screen.after(0);
+    let lines = || {
+        let codes = Status::get(&page.ui).get_alerts();
+        let texts: Vec<SharedString> = codes.iter().map(|row| row.text).collect();
+        let items = with_role(window, AccessibleRole::ListItem).into_iter();
+        items
+            .filter(|item| texts.contains(&label(item).into()))
+            .collect::<Vec<_>>()
+    };
+    let clear = |code| {
+        receive(&app, &page, EngineEvent::AlertCleared { code });
+        screen.after(1000);
+    };
+    let close = |at: usize| {
+        let buttons = read_below(&lines()[at]).into_iter();
+        let mut buttons = buttons.filter(|item| item.accessible_role() == AccessibleRole::Button);
+        buttons.next_back().expect("close button")
+    };
+    assert!(ask_focus(window, &lines()[0]));
+    screen.after(1);
+    screen.send(WindowEvent::WindowActiveChanged(false));
+    screen.after(1);
+    clear("disk_almost_full");
+    screen.send(WindowEvent::WindowActiveChanged(true));
+    screen.after(1);
+    assert_eq!(lines().len(), 1);
+    assert!(has_focus(window, &close(0)), "the alert left");
+    clear("clip_too_short");
+    assert!(has_focus(window, &row(window, "roster.edit")), "the tracks");
+
+    receive(&app, &page, alert("disk_almost_full"));
+    screen.after(1000);
+    clear("disk_almost_full");
+    assert!(
+        has_focus(window, &row(window, "roster.edit")),
+        "the focus was not on it"
+    );
+}
+
+#[test]
+fn a_clip_that_goes_away_gives_its_focus_to_the_next_one() {
+    let app = TestApp::new("page-clip-gone");
+    let (page, screen) = page_with(&app, 2, 3);
+    let window = WindowInner::from_pub(page.ui.window());
+    let cards = || {
+        let items = with_role(window, AccessibleRole::ListItem).into_iter();
+        items
+            .filter(|item| label(item).contains("00:01"))
+            .collect::<Vec<_>>()
+    };
+    assert!(ask_focus(window, &cards()[2]));
+    screen.after(1);
+    let left = ["clip-0.mp4", "clip-1.mp4"].map(|path| (clip(path, None), Thumbnail::Read(None)));
+    page.library_loaded(Ok(left.into()), None);
+    screen.after(1000);
+    assert_eq!(cards().len(), 2);
+    assert!(has_focus(window, &cards()[1]));
+    page.focus_clip("clip-0.mp4");
+    screen.after(1);
+    assert!(has_focus(window, &cards()[0]));
+}
+
+#[test]
+fn a_running_value_under_the_screen_reader_waits_until_it_is_left() {
+    let app = TestApp::new("page-running-value");
+    let (page, screen) = page_with(&app, 2, 0);
+    let window = WindowInner::from_pub(page.ui.window());
+    let status = Status::get(&page.ui);
+    let runs = |buffered: &str| {
+        let mut replay = status.get_replay();
+        replay.buffered = buffered.into();
+        status.set_replay(replay);
+        screen.after(1);
+    };
+    runs("00:10");
+    let buffer = row(window, "00:10 /");
+    assert!(ask_focus(window, &buffer));
+    runs("00:11");
+    assert!(label(&buffer).starts_with("00:10"), "{}", label(&buffer));
+    assert!(ask_focus(window, &row(window, "01 ")));
+    runs("00:12");
+    assert!(label(&buffer).starts_with("00:12"), "{}", label(&buffer));
 }

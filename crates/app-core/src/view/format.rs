@@ -28,7 +28,7 @@ pub fn clock(total_seconds: f64) -> String {
 }
 
 pub fn precise_time(seconds: f64, fps: f64) -> String {
-    let rate = if fps > 0.0 { fps } else { 60.0 };
+    let rate = 1.0 / super::cut::frame_secs(fps);
     let seconds = seconds.max(0.0);
     let frames = (seconds.fract() * rate + 1e-6) as u64;
     let whole = seconds as u64;
@@ -86,6 +86,11 @@ fn rounded_digits(value: f64, max_decimals: usize) -> (String, String) {
         if whole.is_empty() { "0" } else { whole }.to_owned(),
         decimals.trim_end_matches('0').to_owned(),
     )
+}
+
+pub fn percent(language: Language, value: f64, decimals: usize) -> String {
+    let value = number(language, value, decimals);
+    phrase(language, "units.percent", &[("value", value.into())])
 }
 
 pub fn bytes(language: Language, value: u64, megabyte_decimals: usize) -> String {
@@ -233,6 +238,13 @@ mod tests {
                 decibel_label(language, decibels(float(&input[0])))
             });
         }
+    }
+
+    #[test]
+    fn a_percentage_is_written_as_the_language_does() {
+        assert_eq!(percent(Language::Fr, 42.0, 0), "42 %");
+        assert_eq!(percent(Language::En, 42.0, 0), "42%");
+        assert_eq!(percent(Language::Fr, 12.34, 1), "12,3 %");
     }
 
     #[test]

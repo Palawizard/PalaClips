@@ -2,12 +2,18 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use palaclips_app_core::testing::TestApp;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-use slint::platform::{Platform, WindowAdapter, WindowEvent};
+use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::private_unstable_api::re_exports::{
     AccessibleRole, AccessibleStringProperty, FocusReason, ItemRc, WindowInner,
 };
-use slint::{PhysicalSize, PlatformError, Rgb8Pixel};
+use slint::{
+    ComponentHandle, Global, LogicalPosition, PhysicalSize, PlatformError, Rgb8Pixel, SharedString,
+};
+
+use crate::page::Page;
+use crate::ui::{Place, Shell};
 
 pub const WIDTH: u32 = 1180;
 const ROUNDING: f32 = 0.01;
@@ -15,6 +21,48 @@ const TALL: PhysicalSize = PhysicalSize {
     width: WIDTH,
     height: 1600,
 };
+
+// Stands for the event loop: what a thread sends back to the window waits here for the test to run it.
+pub mod main_thread {
+    use std::cell::RefCell;
+    use std::sync::mpsc::{Receiver, Sender, channel};
+
+    type Job = Box<dyn FnOnce() + Send>;
+
+    thread_local! {
+        static HOME: RefCell<Option<Sender<Job>>> = const { RefCell::new(None) };
+        static INBOX: RefCell<Option<Receiver<Job>>> = const { RefCell::new(None) };
+    }
+
+    pub fn open() {
+        let (home, inbox) = channel();
+        HOME.set(Some(home));
+        INBOX.set(Some(inbox));
+    }
+
+    pub fn home() -> Option<Sender<Job>> {
+        HOME.with_borrow(Clone::clone)
+    }
+
+    pub fn join(home: Option<Sender<Job>>) {
+        HOME.set(home);
+    }
+
+    pub fn is_known() -> bool {
+        HOME.with_borrow(Option::is_some)
+    }
+
+    pub fn post(job: Job) -> bool {
+        HOME.with_borrow(|home| home.as_ref().is_some_and(|home| home.send(job).is_ok()))
+    }
+
+    pub fn run() {
+        let next = || INBOX.with_borrow(|inbox| inbox.as_ref()?.try_recv().ok());
+        while let Some(job) = next() {
+            job();
+        }
+    }
+}
 
 struct Headless {
     window: Rc<MinimalSoftwareWindow>,
@@ -76,6 +124,7 @@ pub fn draw_without_a_screen() -> Screen {
         clock: clock.clone(),
     };
     slint::platform::set_platform(Box::new(platform)).expect("platform");
+    main_thread::open();
     Screen {
         window,
         clock,
@@ -155,4 +204,151 @@ pub fn is_whole(window: &WindowInner, item: &ItemRc) -> bool {
 pub fn ask_focus(window: &WindowInner, control: &ItemRc) -> bool {
     window.set_focus_item(control, true, FocusReason::PointerClick);
     has_focus(window, control)
+}
+
+// Where the mouse has to be: a share of the width and of the height of an item.
+pub fn inside(item: &ItemRc, across: f32, down: f32) -> (f32, f32) {
+    let place = item.geometry();
+    let origin = item.map_to_window(place.origin);
+    (
+        origin.x + place.size.width * across,
+        origin.y + place.size.height * down,
+    )
+}
+
+const CONTROLS: [AccessibleRole; 7] = [
+    AccessibleRole::Button,
+    AccessibleRole::Checkbox,
+    AccessibleRole::Combobox,
+    AccessibleRole::ListItem,
+    AccessibleRole::RadioButton,
+    AccessibleRole::Slider,
+    AccessibleRole::TextInput,
+];
+
+// The tests of a page add what is theirs to it.
+pub struct Opened {
+    pub page: Rc<Page>,
+    pub screen: Screen,
+}
+
+impl Drop for Opened {
+    fn drop(&mut self) {
+        crate::window::show_in_a_test(None);
+    }
+}
+
+impl Opened {
+    pub fn at(app: &TestApp, place: Place) -> Self {
+        let screen = draw_without_a_screen();
+        let page = Page::new(&app.core).expect("page");
+        crate::window::show_in_a_test(Some(&page));
+        page.ui().show().expect("show");
+        Shell::get(page.ui()).invoke_open_view(place);
+        let opened = Self { page, screen };
+        opened.resize(WIDTH, 760);
+        opened
+    }
+
+    pub fn resize(&self, width: u32, height: u32) {
+        self.screen.resize(width, height);
+        self.settle();
+    }
+
+    // What changed after a drawing is only drawn by the next one.
+    pub fn settle(&self) {
+        for _ in 0..3 {
+            self.screen.after(1);
+        }
+    }
+
+    // Waits for what the worker was given, then lets its answers reach the page.
+    pub fn work_done(&self) {
+        self.settle();
+        assert!(self.page.worker().wait(Duration::from_secs(20)));
+        main_thread::run();
+        self.settle();
+    }
+
+    pub fn window(&self) -> &WindowInner {
+        WindowInner::from_pub(self.page.ui().window())
+    }
+
+    pub fn hold(&self, held: &[Key], text: impl Into<SharedString>) {
+        let text = text.into();
+        let send = |event| self.screen.send(event);
+        for key in held {
+            send(WindowEvent::KeyPressed {
+                text: (*key).into(),
+            });
+        }
+        send(WindowEvent::KeyPressed { text: text.clone() });
+        send(WindowEvent::KeyReleased { text });
+        for key in held {
+            send(WindowEvent::KeyReleased {
+                text: (*key).into(),
+            });
+        }
+        self.settle();
+    }
+
+    pub fn press(&self, text: impl Into<SharedString>) {
+        self.hold(&[], text);
+    }
+
+    pub fn click(&self, (x, y): (f32, f32), button: PointerEventButton) {
+        let position = LogicalPosition::new(x, y);
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            self.screen.send(event);
+        }
+        self.settle();
+    }
+
+    pub fn drag(&self, from: (f32, f32), to: (f32, f32)) {
+        let button = PointerEventButton::Left;
+        let at = |(x, y)| LogicalPosition::new(x, y);
+        for event in [
+            WindowEvent::PointerMoved { position: at(from) },
+            WindowEvent::PointerPressed {
+                position: at(from),
+                button,
+            },
+            WindowEvent::PointerMoved { position: at(to) },
+            WindowEvent::PointerReleased {
+                position: at(to),
+                button,
+            },
+        ] {
+            self.screen.send(event);
+        }
+        self.settle();
+    }
+
+    pub fn items(&self, role: AccessibleRole) -> Vec<ItemRc> {
+        let read = read_in(self.window()).into_iter();
+        read.filter(|item| item.accessible_role() == role).collect()
+    }
+
+    // Down the page then up again, the way a screen reader goes from one to the next.
+    pub fn reach_every_control(&self) -> usize {
+        let mut controls = read_in(self.window());
+        controls.retain(|item| CONTROLS.contains(&item.accessible_role()));
+        for control in controls.iter().chain(controls.iter().rev()) {
+            assert!(ask_focus(self.window(), control), "{}", label(control));
+            self.settle();
+            assert!(is_whole(self.window(), control), "{}", label(control));
+        }
+        controls.len()
+    }
+
+    pub fn item(&self, role: AccessibleRole, start: &str) -> ItemRc {
+        let mut found = self.items(role).into_iter();
+        found
+            .find(|item| label(item).starts_with(start))
+            .unwrap_or_else(|| panic!("no {role:?} named {start}"))
+    }
 }

@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::i18n::{Language, phrase, text};
 use crate::status::ActiveAlert;
-use crate::view::format::{UNKNOWN, number};
+use crate::view::format::{UNKNOWN, number, percent};
 use crate::view::status::ReplayPhase;
 
 const MIB: f64 = 1024.0 * 1024.0;
@@ -158,11 +158,6 @@ fn names_encoder(value: &Value) -> bool {
 
 fn megabytes(bytes: u64) -> f64 {
     bytes as f64 / MIB
-}
-
-fn percent(language: Language, value: f64, decimals: usize) -> String {
-    let value = number(language, value, decimals);
-    phrase(language, "units.percent", &[("value", value.into())])
 }
 
 #[cfg(test)]

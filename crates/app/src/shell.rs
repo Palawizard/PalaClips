@@ -1,7 +1,10 @@
+use std::path::{Path, PathBuf};
+
 use palaclips_app_core::hotkeys::Shortcut;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::{AppEvent, Shell, TrayState};
 use palaclips_engine::chime::{self, Sound};
+use palaclips_engine::library::{copy_files_to_clipboard, move_to_recycle_bin};
 use tauri_winrt_notification::Toast;
 
 use crate::{app, autostart, shortcuts, window};
@@ -13,10 +16,12 @@ pub struct NativeShell;
 
 impl Shell for NativeShell {
     fn emit(&self, event: &AppEvent) {
-        if window::is_open() {
-            let event = event.clone();
-            app::on_main_thread(move || window::receive(event));
+        if !window::is_open() && !matches!(event, AppEvent::ExportFinished(_)) {
+            return;
         }
+        let event = event.clone();
+        // The window may close between the event and its turn in the main thread.
+        app::on_main_thread(move || window::receive(event));
     }
 
     fn toast(&self, title: &str, body: &str) {
@@ -52,6 +57,14 @@ impl Shell for NativeShell {
 
     fn set_autostart(&self, enabled: bool) -> Result<(), String> {
         autostart::set(enabled).map_err(|error| error.message())
+    }
+
+    fn recycle(&self, path: &Path) -> palaclips_engine::Result<()> {
+        move_to_recycle_bin(path)
+    }
+
+    fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
+        copy_files_to_clipboard(paths)
     }
 }
 

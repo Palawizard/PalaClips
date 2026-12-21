@@ -142,9 +142,8 @@ fn mux_error(error: rsmpeg::error::RsmpegError) -> EngineError {
 
 #[cfg(test)]
 mod tests {
-    use rsmpeg::avformat::AVFormatContextInput;
-
     use super::*;
+    use crate::decode::{ffmpeg_error, open_input};
     use crate::encode::AacEncoder;
 
     fn tone_packets(seconds: usize) -> Result<(MuxStream, Vec<AVPacket>)> {
@@ -169,11 +168,9 @@ mod tests {
     }
 
     fn readable_packets(path: &Path) -> Result<usize> {
-        let url = CString::new(path.to_string_lossy().as_bytes())
-            .map_err(|_| EngineError::Mux("chemin".into()))?;
-        let mut input = AVFormatContextInput::open(&url).map_err(mux_error)?;
+        let mut input = open_input(path)?;
         let mut count = 0;
-        while input.read_packet().map_err(mux_error)?.is_some() {
+        while input.read_packet().map_err(ffmpeg_error)?.is_some() {
             count += 1;
         }
         Ok(count)

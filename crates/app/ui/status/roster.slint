@@ -83,7 +83,9 @@ component Row inherits Columns {
     stop := ReadingStop {
         line-height: root.height;
         heading: root.first ? 48px : 0px;
-        focus-lost => { root.refresh-read-peak(); }
+        changed has-focus => {
+            if !self.has-focus { root.refresh-read-peak(); }
+        }
     }
 
     Rectangle {
@@ -176,8 +178,12 @@ export component Roster inherits Rectangle {
     property <int> saved: Status.saved-count;
     property <bool> flashing;
 
-    public function take-focus() {
-        edit.take-focus();
+    property <bool> asked: Status.tracks-asked;
+    changed asked => {
+        if root.asked {
+            Status.tracks-asked = false;
+            edit.take-focus();
+        }
     }
 
     changed saved => {

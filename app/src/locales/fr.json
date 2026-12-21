@@ -46,6 +46,7 @@
     },
     "loading": "Chargement de la galerie",
     "noMatch": "Aucun clip ne correspond aux filtres.",
+    "unreadable": "La galerie n'a pas pu lire ses clips",
     "clearFilters": "Effacer les filtres",
     "recordingChip": "Enr.",
     "card": "{name}, {game}, {date}, {duration}, {tracks}",
@@ -62,7 +63,26 @@
     "clipGone": "« {name} » n'existe plus : il a été supprimé ou déplacé.",
     "trashPending": "« {name} » part à la Corbeille.",
     "undo": "Annuler",
-    "compress": "Compresser"
+    "compress": "Compresser",
+    "selected": {
+      "one": "{count} clip sélectionné",
+      "other": "{count} clips sélectionnés"
+    },
+    "select": "Sélectionner",
+    "unselect": "Retirer de la sélection",
+    "clearSelection": "Désélectionner",
+    "trashPendingMany": {
+      "one": "{count} clip part à la Corbeille.",
+      "other": "{count} clips partent à la Corbeille."
+    },
+    "copiedMany": {
+      "one": "{count} fichier copié : colle-le dans Discord ou dans l'Explorateur.",
+      "other": "{count} fichiers copiés : colle-les dans Discord ou dans l'Explorateur."
+    },
+    "day": {
+      "one": "{day}, {count} clip",
+      "other": "{day}, {count} clips"
+    }
   },
   "units": {
     "kb": "{value} Ko",
@@ -109,7 +129,17 @@
     "home": "Début",
     "end": "Fin",
     "menu": "Maj+F10",
-    "arrows": "Flèches"
+    "arrows": "Flèches",
+    "favorite": "F",
+    "rename": "F2",
+    "copy": "Ctrl+C",
+    "select": "Ctrl+Espace",
+    "selectRange": "Maj+Flèches",
+    "selectAll": "Ctrl+A",
+    "seek": "Flèches gauche et droite",
+    "frame": "Virgule et point",
+    "cutPoints": "I et O",
+    "jumpCut": "Début et Fin"
   },
   "alerts": {
     "label": "Alertes",
@@ -191,6 +221,7 @@
     "title": "Derniers clips",
     "card": "{game}, {date}, {duration}, {tracks}",
     "openHint": "Double-clic ou Entrée : ouvrir dans le lecteur",
+    "playHint": "Clic ou Entrée : lire le clip",
     "fallbackName": "Clip",
     "desktop": "Bureau",
     "emptyTitle": "Aucun clip pour l'instant",
@@ -520,7 +551,10 @@
     "encoder_failed": "l'encodeur vidéo a échoué : {detail}",
     "mux_failed": "écriture du fichier vidéo impossible : {detail}",
     "audio_failed": "la capture audio a échoué : {detail}",
-    "playback_failed": "lecture du clip impossible : {detail}",
+    "read_failed": "lecture du fichier vidéo impossible : {detail}",
+    "clip_damaged": "Ce clip est abîmé : impossible de le lire à cet endroit.",
+    "playback_screen_lost": "La carte graphique n'affiche plus le clip : {detail}.",
+    "playback_stopped": "Le lecteur s'est arrêté sur une erreur interne.",
     "track_stopped": "la capture audio a échoué : la piste « {track} » s'est arrêtée",
     "captured_window_closed": "la source de capture n'est plus disponible : la fenêtre capturée a été fermée",
     "video_capture_stopped": "la source de capture n'est plus disponible : la capture vidéo s'est arrêtée",
@@ -579,6 +613,8 @@
     "hotkeys_taken": "{keys} déjà pris par une autre application : tes raccourcis précédents sont gardés.",
     "hotkeys_invalid": "Raccourcis enregistrés non valables, ceux par défaut les remplacent. {reason} Choisis les tiens dans Réglages → Raccourcis.",
     "action_failed": "« {action} » n'a pas marché : {reason}.",
+    "clip_failed": "{clip} : {reason}",
+    "clips_failed": "{clip} et {others} de plus : {reason}",
     "hotkey_unavailable": "{keys} est déjà pris par une autre application, souvent l'overlay NVIDIA (Alt+F10 et Alt+Shift+F10 y servent au replay). Désactive ce raccourci dans l'overlay (Alt+Z → Paramètres → Raccourcis clavier) ou choisis-en un autre dans Réglages → Raccourcis.",
     "action_save_replay": "Sauvegarder le replay",
     "action_toggle_replay": "Armer ou désarmer le replay",
@@ -608,7 +644,13 @@
     "clip_unknown": "Ce clip n'est plus dans la bibliothèque.",
     "quota_deleted": "Quota atteint : clips les plus anciens supprimés définitivement : {count} ({size_mb} Mo libérés).",
     "export_too_short": "la découpe doit durer au moins une demi-seconde",
+    "export_empty": "aucune image à exporter dans cette partie du clip",
     "export_cancelled": "export annulé",
+    "export_starts_late": "L'extrait commence plus tard que demandé : la première image lisible du clip arrive {seconds} s après le début de la découpe.",
+    "export_shorter": "L'extrait est plus court que demandé : le clip s'arrête {seconds} s avant la fin de la découpe.",
+    "export_sound_late": "Du son manque dans l'extrait : il arrive trop tard dans le fichier (pistes : {tracks}).",
+    "compress_starts_late": "Le fichier compressé commence plus tard que demandé : la première image lisible du clip arrive {seconds} s après le début choisi.",
+    "compress_sound_late": "Du son manque dans le fichier compressé : il arrive trop tard dans le clip (pistes : {tracks}).",
     "update_available": "PalaClips {version} est disponible : installe-la dans Réglages → Général → Mises à jour.",
     "update_failed": "mise à jour impossible : {detail}",
     "update_while_recording": "un enregistrement est en cours : arrête-le avant d'installer la mise à jour",
@@ -640,7 +682,18 @@
     "soloShort": "S",
     "volume": "Volume de {name}",
     "position": "Position de lecture",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "atCutEnd": "À la fin de la découpe",
+    "cutContinue": "Continuer la lecture",
+    "cutStop": "S'arrêter à la fin de la découpe",
+    "cutRepeat": "Relire la découpe en boucle",
+    "tracksHeight": "Hauteur du panneau des pistes",
+    "noOutput": "Aucune sortie audio sur ce PC : le clip est lu sans son.",
+    "unreadableImage": "Image illisible à cet endroit du clip.",
+    "incomplete": "Fichier incomplet : la lecture s'est arrêtée avant la fin.",
+    "trackUnreadable": "Format audio non pris en charge",
+    "trackTooLate": "Piste trop décalée dans le fichier : lue sans son",
+    "trackDamaged": "Son abîmé par endroits : remplacé par du silence"
   },
   "export": {
     "title": "Découpe",
@@ -682,7 +735,11 @@
     "frame": "Image précédente ou suivante",
     "cutPoints": "Début ou fin de la découpe à la position actuelle",
     "jumpCut": "Aller au début ou à la fin de la découpe",
-    "back": "Retour à la galerie"
+    "back": "Retour à la galerie",
+    "select": "Sélectionner ou non le clip",
+    "selectRange": "Étendre la sélection",
+    "selectAll": "Tout sélectionner",
+    "clearSelection": "Tout désélectionner"
   },
   "onboarding": {
     "title": "Premier lancement",
@@ -867,5 +924,20 @@
     },
     "add": "Ajouter ({count})",
     "cancel": "Annuler"
+  },
+  "edit": {
+    "undo": "Annuler",
+    "undoKeys": "Ctrl+Z",
+    "redo": "Rétablir",
+    "redoKeys": "Ctrl+Y",
+    "cut": "Couper",
+    "cutKeys": "Ctrl+X",
+    "copy": "Copier",
+    "copyKeys": "Ctrl+C",
+    "paste": "Coller",
+    "pasteKeys": "Ctrl+V",
+    "selectAll": "Tout sélectionner",
+    "selectAllKeys": "Ctrl+A",
+    "clear": "Effacer le texte"
   }
 }

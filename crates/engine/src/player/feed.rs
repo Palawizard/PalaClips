@@ -14,11 +14,12 @@ pub(super) fn run(shared: &Shared) {
 
 fn open(shared: &Shared) -> Result<Reader> {
     let reader = Reader::open(shared.clip())?;
-    let (duration_secs, tracks) = (reader.duration_secs(), reader.track_count());
-    shared.update(|state| state.opened(reader.video().clone(), tracks, duration_secs));
+    let (duration_secs, readable_tracks) = (reader.duration_secs(), reader.readable_tracks());
+    let (video, tracks) = (reader.video().clone(), readable_tracks.len());
+    shared.update(|state| state.opened(video, tracks, duration_secs));
     shared.emit(Event::Opened {
         duration_secs,
-        tracks,
+        readable_tracks,
     });
     Ok(reader)
 }
@@ -40,9 +41,15 @@ fn feed(shared: &Shared, mut reader: Reader) {
         drop(state);
         let sought = target.map_or(Ok(()), |target| reader.seek(target));
         let read = sought.and_then(|()| reader.read());
+        let unreadable_sounds = reader.unreadable_sounds();
+        let damaged = reader.take_damaged_tracks();
         deliver(shared, generation, read, |state, item| {
+            state.stats.unreadable_sounds = unreadable_sounds;
             store(state, item, end, |ts| frame_at(seconds(ts, base)));
         });
+        for track in damaged {
+            shared.emit(Event::SoundUnreadable { track });
+        }
     }
 }
 
@@ -53,11 +60,15 @@ fn deliver(
     store: impl FnOnce(&mut State, Item),
 ) {
     match read {
-        Ok(item) => shared.update(|state| {
-            if state.concerns(generation) {
-                store(state, item);
+        Ok(item) => {
+            let too_late = shared.update(|state| {
+                state.concerns(generation).then(|| store(state, item))?;
+                state.voices.newly_missed()
+            });
+            if let Some(track) = too_late {
+                shared.emit(Event::TrackTooLate { track });
             }
-        }),
+        }
         Err(error) => shared.fail_during(generation, error),
     }
 }
@@ -88,6 +99,7 @@ fn store(state: &mut State, item: Item, end: i64, frame: impl Fn(i64) -> i64) {
             } else {
                 end
             });
+            state.incomplete = incomplete;
             state.read_all = true;
         }
     }
@@ -110,7 +122,7 @@ mod tests {
         );
         let old = shared.lock().generation;
         shared.update(|state| state.seek(1.0));
-        let unreadable = || Err(EngineError::Mux("illisible".into()));
+        let unreadable = || Err(EngineError::Read("illisible".into()));
         let store = |state: &mut State, _| state.read_all = true;
         deliver(&shared, old, unreadable(), store);
         deliver(&shared, old, Ok(Item::End { reached_secs: 0.0 }), store);
@@ -156,6 +168,7 @@ mod tests {
             let end = Item::End { reached_secs };
             store(&mut state, end, frame_at(10.0), |ts| ts);
             assert!(state.read_all);
+            assert_eq!(state.incomplete, reached_secs < 9.0);
             assert_eq!(state.voices.buffered() as i64, frame_at(last));
         }
     }

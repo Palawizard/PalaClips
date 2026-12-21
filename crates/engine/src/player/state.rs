@@ -3,10 +3,13 @@ use std::path::{Path, PathBuf};
 
 use parking_lot::{Condvar, Mutex, MutexGuard};
 use rsmpeg::avcodec::AVPacket;
+use rsmpeg::ffi;
 
 use super::reader::VideoStream;
 use super::voices::{MOST_SOUND_AHEAD, RATE, Voices};
+use crate::audio::bounded_gain;
 use crate::clock::Hns;
+use crate::decode::seconds;
 use crate::error::EngineError;
 
 const START_FRAMES: usize = RATE as usize / 10;
@@ -16,11 +19,26 @@ const MAX_WAITING_BYTES: usize = 96 * 1024 * 1024;
 
 #[derive(Debug)]
 pub enum Event {
-    Opened { duration_secs: f64, tracks: usize },
-    Shown { at_secs: f64 },
-    Unreadable { at_secs: f64 },
+    Opened {
+        duration_secs: f64,
+        readable_tracks: Vec<bool>,
+    },
+    Shown {
+        at_secs: f64,
+    },
+    Unreadable {
+        at_secs: f64,
+    },
+    TrackTooLate {
+        track: usize,
+    },
+    SoundUnreadable {
+        track: usize,
+    },
     Audible(bool),
-    Ended,
+    Ended {
+        incomplete: bool,
+    },
     Failed(EngineError),
 }
 
@@ -29,6 +47,8 @@ pub struct Stats {
     pub shown: u64,
     pub skipped: u64,
     pub unreadable: u64,
+    pub unreadable_sounds: u64,
+    pub file_waits: u64,
     pub on_graphics_card: bool,
     pub outputs_opened: u32,
 }
@@ -76,6 +96,7 @@ pub(super) struct State {
     pub(super) packets: VecDeque<AVPacket>,
     pub(super) waiting_bytes: usize,
     pub(super) read_all: bool,
+    pub(super) incomplete: bool,
     pub(super) clock: Clock,
 }
 
@@ -97,6 +118,7 @@ impl State {
             packets: VecDeque::new(),
             waiting_bytes: 0,
             read_all: false,
+            incomplete: false,
             clock: Clock::default(),
         };
         state.seek(start);
@@ -131,6 +153,7 @@ impl State {
         self.primed = false;
         self.ended = false;
         self.read_all = false;
+        self.incomplete = false;
         self.packets.clear();
         self.waiting_bytes = 0;
         self.voices.seek(frame_at(secs));
@@ -174,6 +197,21 @@ impl State {
         self.packets.push_back(packet);
     }
 
+    pub(super) fn skip_to_keyframe(&mut self, now: f64) -> bool {
+        let Some(base) = self.video.as_ref().map(|video| video.time_base) else {
+            return false;
+        };
+        let due = |packet: &AVPacket| {
+            packet.flags & ffi::AV_PKT_FLAG_KEY as i32 != 0 && seconds(packet.pts, base) <= now
+        };
+        let late = self.packets.iter().rposition(due).unwrap_or(0);
+        for _ in 0..late {
+            self.pop_packet();
+        }
+        self.stats.skipped += late as u64;
+        late > 0
+    }
+
     pub(super) fn pop_packet(&mut self) -> Option<AVPacket> {
         let packet = self.packets.pop_front()?;
         self.waiting_bytes -= packet.size.max(0) as usize;
@@ -182,14 +220,8 @@ impl State {
 }
 
 fn bounded(gains: &[f32]) -> Vec<f32> {
-    let safe = |gain: &f32| {
-        if gain.is_nan() {
-            0.0
-        } else {
-            gain.clamp(0.0, 1.0)
-        }
-    };
-    gains.iter().map(safe).collect()
+    let gains = gains.iter();
+    gains.map(|gain| bounded_gain(Some(*gain), 0.0)).collect()
 }
 
 pub(super) struct Shared {
@@ -270,10 +302,9 @@ impl Shared {
 
 pub(super) fn playback_error(error: EngineError) -> EngineError {
     match error {
-        EngineError::Mux(detail)
-        | EngineError::Encoder(detail)
+        EngineError::Encoder(detail)
         | EngineError::Capture(detail)
-        | EngineError::Audio(detail) => EngineError::Playback(detail),
+        | EngineError::Audio(detail) => EngineError::PlaybackScreenLost(detail),
         other => other,
     }
 }
@@ -290,7 +321,6 @@ pub(super) fn secs_at(frame: i64) -> f64 {
 mod tests {
     use rsmpeg::avcodec::AVCodecParameters;
     use rsmpeg::avutil::ra;
-    use rsmpeg::ffi;
 
     use super::*;
 
@@ -400,7 +430,7 @@ mod tests {
         let shared = Shared::new(Path::new("clip.mp4"), State::new(&[], 0.0), silent);
         let generation = shared.lock().generation;
         shared.update(|state| state.seek(1.0));
-        shared.fail_during(generation, EngineError::Mux("ancienne".into()));
+        shared.fail_during(generation, EngineError::Read("ancienne".into()));
         assert!(!shared.lock().over());
     }
 }

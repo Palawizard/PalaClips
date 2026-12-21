@@ -1,5 +1,9 @@
 use std::collections::HashMap;
+use std::time::Duration;
 
+use palaclips_engine::events::Localized;
+
+use crate::i18n::{Language, render};
 use crate::status::ActiveAlert;
 use crate::view::destination::{Destination, Section, View};
 
@@ -52,6 +56,12 @@ impl Dismissed {
     }
 }
 
+pub const NOTICE: Duration = Duration::from_secs(6);
+
+pub fn message(language: Language, message: &Localized) -> String {
+    sentence(&render(language, message))
+}
+
 // Some messages are written to follow a colon in another one.
 pub fn sentence(message: &str) -> String {
     let mut letters = message.chars();
@@ -66,8 +76,8 @@ pub fn sentence(message: &str) -> String {
     format!("{}{}{stop}", first.to_uppercase(), letters.as_str())
 }
 
-pub fn focus_after_dismissal(dismissed: usize, left: usize) -> Option<usize> {
-    left.checked_sub(1).map(|last| dismissed.min(last))
+pub fn focus_after_removal(removed: usize, left: usize) -> Option<usize> {
+    left.checked_sub(1).map(|last| removed.min(last))
 }
 
 #[cfg(test)]
@@ -137,9 +147,9 @@ mod tests {
 
     #[test]
     fn the_focus_goes_to_the_next_alert_then_to_the_last_one() {
-        assert_eq!(focus_after_dismissal(0, 2), Some(0));
-        assert_eq!(focus_after_dismissal(2, 2), Some(1));
-        assert_eq!(focus_after_dismissal(0, 0), None);
+        assert_eq!(focus_after_removal(0, 2), Some(0));
+        assert_eq!(focus_after_removal(2, 2), Some(1));
+        assert_eq!(focus_after_removal(0, 0), None);
     }
 
     #[test]

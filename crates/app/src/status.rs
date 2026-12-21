@@ -5,21 +5,20 @@ use std::time::{Duration, Instant};
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::actions::{Action, recording_toggle, replay_toggle};
-use palaclips_app_core::i18n::{self, Language};
+use palaclips_app_core::i18n::Language;
 use palaclips_app_core::library::LibraryChange;
-use palaclips_app_core::status::unix_millis;
 use palaclips_app_core::system::StorageStatus;
-use palaclips_app_core::view::alerts::{focus_after_dismissal, sentence};
+use palaclips_app_core::view::alerts::{NOTICE, focus_after_removal, message};
 use palaclips_app_core::view::format::decibel_label;
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::status::{QualitySummary, recording_config};
-use palaclips_app_core::view::time::Zone;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::{ReplayEstimate, estimate_replay};
 use palaclips_engine::events::{EngineEvent, Localized};
-use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
+use slint::{ComponentHandle, Global, Model, SharedString, Timer, TimerMode};
 
 use crate::rows::Rows;
+use crate::tiles::thumbnail;
 use crate::ui::{AlertRow, ClipCard, HintWord, Level, MainWindow, Motion, Status, TrackRow};
 use crate::window;
 use crate::worker::Worker;
@@ -34,7 +33,6 @@ use state::{ReadClips, State, Thumbnail};
 const RECENT_CLIPS: usize = 12;
 const METER_FRAME: Duration = Duration::from_millis(33);
 const COUNTDOWN_TICK: Duration = Duration::from_millis(250);
-const NOTICE: Duration = Duration::from_secs(6);
 const SPOKEN_PEAKS: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
@@ -100,6 +98,7 @@ impl StatusPage {
             return;
         }
         self.timers.countdown.stop();
+        Status::get(&self.ui).set_held_line(SharedString::new());
         let mut state = self.state.borrow_mut();
         state.meters.resize(0);
         state.fresh = None;
@@ -121,17 +120,10 @@ impl StatusPage {
     }
 
     pub fn library_changed(self: &Rc<Self>, change: LibraryChange) {
-        let now = Instant::now();
-        let mut state = self.state.borrow_mut();
-        state.library.push(change, now);
-        let due_at = state.library.due_at().unwrap_or(now);
-        drop(state);
+        let wait = self.state.borrow_mut().library.push(change, Instant::now());
         let page = Rc::downgrade(self);
-        self.timers.library.start(
-            TimerMode::SingleShot,
-            due_at.saturating_duration_since(now),
-            move || with(&page, Self::load_changed_library),
-        );
+        let load = move || with(&page, Self::load_changed_library);
+        self.timers.library.start(TimerMode::SingleShot, wait, load);
     }
 
     fn load_library(&self) {
@@ -198,6 +190,7 @@ impl StatusPage {
     }
 
     pub fn refresh(self: &Rc<Self>) {
+        self.show_keys(self.core.language());
         if self.shown.get() {
             self.draw();
         } else if let Ok(status) = self.core.status() {
@@ -213,7 +206,7 @@ impl StatusPage {
             Ok(status) => status,
             Err(error) => {
                 tracing::warn!(code = error.code, "état du moteur illisible");
-                let message = sentence(&i18n::render(language, &error));
+                let message = message(language, &error);
                 Status::get(&self.ui).set_action_error(message.into());
                 return;
             }
@@ -230,11 +223,7 @@ impl StatusPage {
             status: &status,
             config: &config,
         };
-        let calendar = Calendar {
-            language,
-            zone: Zone::system(),
-            now_ms: unix_millis(),
-        };
+        let calendar = Calendar::now(language);
         let quality = |estimate: &Option<ReplayEstimate>, video| {
             estimate
                 .as_ref()
@@ -255,21 +244,66 @@ impl StatusPage {
         shown.set_saved_count(state.saved);
 
         let alerts = scene.alerts(&state.dismissed.visible(&status.alerts));
-        self.models
-            .alerts
-            .update(alerts, |row| row.code.clone(), AlertRow::eq);
+        self.keep_focus(
+            &self.models.alerts,
+            |row| &row.code,
+            || {
+                self.models
+                    .alerts
+                    .update(alerts, |row| row.code.clone(), AlertRow::eq);
+            },
+        );
         state.meters.resize(status.tracks.len());
         self.draw_levels(state, language);
         self.models.tracks.replace(scene.tracks());
         if let Some(clips) = &state.clips {
             let cards = scene.clips(clips, state.fresh.as_deref(), &calendar);
-            self.models
-                .clips
-                .update(cards, |card| card.path.clone(), scene::same_card);
+            self.keep_focus(
+                &self.models.clips,
+                |card| &card.path,
+                || {
+                    self.models
+                        .clips
+                        .update(cards, |card| card.path.clone(), scene::same_card);
+                },
+            );
         }
         shown.set_clips_loaded(state.clips.is_some());
         self.show_messages(&shown, state, language);
         self.follow_countdown(status.clip_ends_at_ms.is_some());
+    }
+
+    // The focus goes to a line next to the one it was on when that one leaves, else to the tracks.
+    fn keep_focus<T: Clone + 'static>(
+        &self,
+        rows: &Rows<T>,
+        key: impl Fn(&T) -> &SharedString,
+        update: impl FnOnce(),
+    ) {
+        let keys = || -> Vec<SharedString> {
+            let rows = rows.model();
+            rows.iter().map(|row| key(&row).clone()).collect()
+        };
+        let shown = Status::get(&self.ui);
+        let held = shown.get_held_line();
+        let before = keys().iter().position(|key| *key == held);
+        update();
+        let left = keys();
+        let Some(index) = before.filter(|_| !left.contains(&held)) else {
+            return;
+        };
+        shown.set_held_line(SharedString::new());
+        match focus_after_removal(index, left.len()) {
+            Some(next) => shown.set_focus_asked(left[next].clone()),
+            None => shown.set_tracks_asked(true),
+        }
+    }
+
+    pub fn focus_clip(&self, path: &str) {
+        let clips = self.models.clips.model();
+        if clips.iter().any(|clip| clip.path == path) {
+            Status::get(&self.ui).set_focus_asked(path.into());
+        }
     }
 
     fn follow_countdown(self: &Rc<Self>, counting: bool) {
@@ -358,22 +392,14 @@ impl StatusPage {
         self.refresh();
     }
 
-    fn dismiss(self: &Rc<Self>, code: &str) -> Option<usize> {
-        let alerts = match self.core.status() {
-            Ok(status) => status.alerts,
-            Err(_) => {
-                self.refresh();
-                return None;
+    fn dismiss(self: &Rc<Self>, code: &str) {
+        if let Ok(status) = self.core.status() {
+            let mut alerts = status.alerts.iter();
+            if let Some(alert) = alerts.find(|alert| alert.text.code == code) {
+                self.state.borrow_mut().dismissed.dismiss(alert);
             }
-        };
-        let mut state = self.state.borrow_mut();
-        let visible = state.dismissed.visible(&alerts);
-        let index = visible.iter().position(|alert| alert.text.code == code)?;
-        let (alert, left) = (visible[index], visible.len() - 1);
-        state.dismissed.dismiss(alert);
-        drop(state);
+        }
         self.refresh();
-        focus_after_dismissal(index, left)
     }
 
     pub fn notify(self: &Rc<Self>, notice: Option<Localized>) {
@@ -441,10 +467,7 @@ impl StatusPage {
         let page = Rc::downgrade(self);
         status.on_toggle_performance(move || with(&page, Self::toggle_performance));
         let page = Rc::downgrade(self);
-        status.on_dismiss(move |code| {
-            let next = page.upgrade().and_then(|page| page.dismiss(&code));
-            next.map_or(-1, |index| index as i32)
-        });
+        status.on_dismiss(move |code| with(&page, |page| page.dismiss(&code)));
     }
 }
 
@@ -465,7 +488,7 @@ fn read_clips(core: &AppCore, shown: &[(String, u64)]) -> ReadClips {
         let thumbnail = if already {
             Thumbnail::Shown
         } else {
-            Thumbnail::Read(scene::thumbnail(&clip))
+            Thumbnail::Read(thumbnail(clip.thumbnail.as_deref()))
         };
         (clip, thumbnail)
     });

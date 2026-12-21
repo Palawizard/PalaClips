@@ -1,44 +1,22 @@
-import { Theme, Prose, Rule, Separator } from "../theme.slint";
+import { Theme, Rule, Separator } from "../theme.slint";
 import { Scroller } from "../controls.slint";
 import { Status } from "../model.slint";
+import { Notice } from "../notice.slint";
 import { Alerts } from "alerts.slint";
 import { Banner } from "banner.slint";
 import { Roster } from "roster.slint";
 import { Performance } from "performance.slint";
 import { RecentClips } from "clips.slint";
 
-component Notice inherits Rectangle {
-    in property <string> text;
-    in property <color> tone: Theme.ink;
-    background: Theme.surface-2;
-    VerticalLayout {
-        padding: 12px;
-        padding-left: 20px;
-        padding-right: 20px;
-        Prose {
-            text: root.text;
-            color: root.tone;
-            accessible-live-region: AccessibleLiveness.polite;
-        }
-    }
-    Rule { y: parent.height - 1px; }
-}
-
-component Tracks inherits Roster {
-    in property <int> focus-requests;
-    changed focus-requests => { self.take-focus(); }
-}
-
 export component StatusPage inherits Rectangle {
     in property <bool> narrow;
-    property <int> roster-focus;
 
     Scroller {
         least-height: self.height;
         Banner { narrow: root.narrow; }
         Rule { }
         if Status.action-error != "": Notice { text: Status.action-error; tone: Theme.warn; }
-        Alerts { left-empty => { root.roster-focus += 1; } }
+        Alerts { }
         if Status.notice != "": Notice { text: Status.notice; }
         if !root.narrow: HorizontalLayout {
             vertical-stretch: 1;
@@ -47,7 +25,7 @@ export component StatusPage inherits Rectangle {
                 horizontal-stretch: 1;
                 min-height: 240px;
                 preferred-height: 240px;
-                Tracks { focus-requests: root.roster-focus; }
+                Roster { }
                 Performance { }
                 Rectangle { vertical-stretch: 1; }
             }
@@ -61,7 +39,7 @@ export component StatusPage inherits Rectangle {
         }
         if root.narrow: VerticalLayout {
             alignment: start;
-            Tracks { focus-requests: root.roster-focus; }
+            Roster { }
             performance := Performance { }
             Rule { }
             RecentClips { before: performance.height + 1px; }

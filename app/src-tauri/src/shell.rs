@@ -1,7 +1,10 @@
+use std::path::{Path, PathBuf};
+
 use palaclips_app_core::hotkeys::Shortcut;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::{AppEvent, Shell, TrayState};
 use palaclips_engine::chime::{self, Sound};
+use palaclips_engine::library::{copy_files_to_clipboard, move_to_recycle_bin};
 use serde::Serialize;
 use tauri::Emitter;
 use tauri_plugin_autostart::ManagerExt;
@@ -88,6 +91,14 @@ impl Shell for TauriShell {
             autolaunch.disable()
         }
         .map_err(|error| error.to_string())
+    }
+
+    fn recycle(&self, path: &Path) -> palaclips_engine::Result<()> {
+        move_to_recycle_bin(path)
+    }
+
+    fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
+        copy_files_to_clipboard(paths)
     }
 }
 
@@ -189,8 +200,10 @@ mod tests {
             (
                 AppEvent::ExportFinished(ExportFinished {
                     id: 1,
+                    source: String::new(),
                     path: None,
                     error: None,
+                    warnings: Vec::new(),
                 }),
                 "export-finished",
             ),

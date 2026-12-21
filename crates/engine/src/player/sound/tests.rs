@@ -402,7 +402,10 @@ fn an_output_stuck_on_the_last_sounds_is_replaced() {
     stall(&mut booth);
     assert_eq!(log.borrow().opened, 2);
     steps(&mut booth, 1);
-    assert!(matches!(events.try_recv(), Ok(Event::Ended)));
+    assert!(matches!(
+        events.try_recv(),
+        Ok(Event::Ended { incomplete: false })
+    ));
 }
 
 #[test]
@@ -560,4 +563,26 @@ fn an_output_stuck_once_then_lost_is_tried_again_later() {
     steps(&mut booth, 1);
     assert!(booth.silent);
     assert!(next_try(&booth) <= RETRY_PERIOD);
+}
+
+#[test]
+fn a_wait_for_the_file_is_counted_once_however_long_it_lasts() -> Result<()> {
+    let mut state = State::new(&[1.0], 0.0);
+    state.voices = crate::player::voices::Voices::new(&[1.0]);
+    let shared = Shared::new(Path::new("clip.mp4"), state, Box::new(|_| {}));
+    let generation = shared.lock().generation;
+    let mut deck = Deck::new(Box::new(Silence::default()), generation, 0);
+    let mut first = 0;
+    for waits in 1..=2 {
+        shared.update(|state| state.voices.push(0, first, &[0.5; 200 * CHANNELS]));
+        for _ in 0..4 {
+            deck.play(&shared)?;
+        }
+        assert_eq!(shared.lock().stats.file_waits, waits);
+        first += 200;
+    }
+    shared.update(|state| state.read_all = true);
+    deck.play(&shared)?;
+    assert_eq!(shared.lock().stats.file_waits, 2);
+    Ok(())
 }

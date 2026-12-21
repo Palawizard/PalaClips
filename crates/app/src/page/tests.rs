@@ -1,5 +1,5 @@
 use palaclips_app_core::settings::Theme;
-use palaclips_app_core::testing::TestApp;
+use palaclips_app_core::testing::{TestApp, listed_clip};
 use palaclips_app_core::view::leave_guard::PendingChange;
 use palaclips_engine::events::{
     EngineEvent, EngineState, Severity, SourceMode, TrackDescriptor, TrackKind,
@@ -110,8 +110,35 @@ fn a_clip_opens_or_says_why_it_does_not() {
     assert_eq!(shell.get_view(), Place::Status);
     status.invoke_open_clip("missing.mp4".into());
     assert_eq!(status.get_notice(), "");
-    page.clip_found(Ok("clip.mp4".into()));
+    page.clip_found(Ok(ClipToPlay {
+        clip: listed_clip("clip", 0),
+        mix: None,
+        plays: false,
+    }));
     assert_eq!(shell.get_view(), Place::Gallery);
+}
+
+#[test]
+fn a_second_click_does_not_open_the_played_clip_again() {
+    let app = TestApp::new("page-clip-twice");
+    let kept = app
+        .core
+        .update(|settings| settings.player.play_on_click = true);
+    kept.expect("settings");
+    let page = page(&app);
+    assert!(Shell::get(page.ui()).get_play_on_click());
+    let found = |plays| {
+        Ok(ClipToPlay {
+            clip: listed_clip("clip", 0),
+            mix: None,
+            plays,
+        })
+    };
+    page.clip_found(found(true));
+    let player = Player::get(page.ui());
+    player.set_options_open(true);
+    page.clip_found(found(true));
+    assert!(player.get_open() && player.get_options_open());
 }
 
 #[test]
@@ -238,7 +265,8 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
     let lines = controls
         .iter()
         .filter(|item| item.accessible_role() == AccessibleRole::ListItem);
-    assert_eq!(lines.count(), View::ALL.len() + 1, "the rail and the alert");
+    let read = "the rail, the alert, the buffer and the recording";
+    assert_eq!(lines.count(), View::ALL.len() + 3, "{read}");
 
     let change = PendingChange {
         page: "nav.audio",

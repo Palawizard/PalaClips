@@ -2,25 +2,26 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rsmpeg::avcodec::{AVCodecContext, AVCodecParameters, AVPacket};
-use rsmpeg::avformat::AVFormatContextInput;
 use rsmpeg::avutil::{AVFrame, AVRational};
 use rsmpeg::ffi;
-use rsmpeg::swresample::SwrContext;
 use rsmpeg::swscale::SwsContext;
 use serde::Deserialize;
 
+use super::mixer::Mixer;
 use super::stream_title;
-use crate::audio::{CHANNELS, SAMPLE_RATE};
+use crate::audio::{CHANNELS, SAMPLE_RATE, bounded_gain};
 use crate::config::EncoderChoice;
-use crate::decode::{decoder, ffmpeg_error, frames, interleaved, open_input, seconds, timestamp};
+use crate::decode::{
+    Resampler, decoder, ffmpeg_error, frames, interleaved, open_input, seconds, timestamp,
+};
 use crate::encode::{AacEncoder, EncoderInfo, Size, SystemFrameEncoder, codec_of_id, pick_encoder};
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
+use crate::packets::{Packets, late_by};
 
-pub(super) const MIX_RATE: u32 = SAMPLE_RATE;
-pub(super) const MIX_CHANNELS: usize = CHANNELS;
 const AUDIO_LEAD_SECS: f64 = 0.03;
-const MIN_EXPORT_SECS: f64 = 0.5;
+pub const MIN_EXPORT_SECS: f64 = 0.5;
+const SHORTER_BY_SECS: f64 = 0.5;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ExportRequest {
@@ -36,8 +37,25 @@ pub struct ExportRequest {
     pub mix_title: String,
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Exported {
+    pub late_start_secs: Option<f64>,
+    pub missing_secs: Option<f64>,
+    pub late_tracks: Vec<usize>,
+}
+
 pub fn partial_path(output: &Path) -> PathBuf {
     output.with_extension("part.mp4")
+}
+
+pub(super) fn publish(partial: &Path, output: &Path) -> Result<()> {
+    let renamed = std::fs::rename(partial, output);
+    if renamed.is_err()
+        && let Err(error) = std::fs::remove_file(partial)
+    {
+        tracing::warn!(%error, partial = %partial.display(), "fichier partiel non retiré");
+    }
+    Ok(renamed?)
 }
 
 pub fn export_clip(
@@ -45,16 +63,16 @@ pub fn export_clip(
     encoders: &[EncoderInfo],
     progress: &mut dyn FnMut(f64),
     cancel: &AtomicBool,
-) -> Result<()> {
+) -> Result<Exported> {
     let partial = partial_path(&request.output);
     if let Some(dir) = partial.parent() {
         std::fs::create_dir_all(dir)?;
     }
     match Export::open(request, encoders, &partial).and_then(|export| export.run(progress, cancel))
     {
-        Ok(()) => {
-            std::fs::rename(&partial, &request.output)?;
-            Ok(())
+        Ok(exported) => {
+            publish(&partial, &request.output)?;
+            Ok(exported)
         }
         Err(error) => {
             std::fs::remove_file(&partial).ok();
@@ -63,61 +81,10 @@ pub fn export_clip(
     }
 }
 
-#[derive(Debug, Default)]
-pub(super) struct Mixer {
-    mixed: Vec<f32>,
-    origin: i64,
-    reached: Vec<i64>,
-}
-
-impl Mixer {
-    pub(super) fn new(tracks: usize) -> Self {
-        Self {
-            mixed: Vec::new(),
-            origin: 0,
-            reached: vec![0; tracks],
-        }
-    }
-
-    pub(super) fn add(&mut self, track: usize, first: i64, samples: &[f32], gain: f32) {
-        let (first, samples) = if first < self.origin {
-            let skip = ((self.origin - first) as usize * MIX_CHANNELS).min(samples.len());
-            (self.origin, &samples[skip..])
-        } else {
-            (first, samples)
-        };
-        let offset = (first - self.origin) as usize * MIX_CHANNELS;
-        if self.mixed.len() < offset + samples.len() {
-            self.mixed.resize(offset + samples.len(), 0.0);
-        }
-        for (slot, sample) in self.mixed[offset..].iter_mut().zip(samples) {
-            *slot += sample * gain;
-        }
-        let end = first + (samples.len() / MIX_CHANNELS) as i64;
-        if let Some(reached) = self.reached.get_mut(track) {
-            *reached = (*reached).max(end);
-        }
-    }
-
-    pub(super) fn take(&mut self, all: bool) -> Vec<f32> {
-        let ready = if all {
-            self.mixed.len() / MIX_CHANNELS
-        } else {
-            let slowest = self.reached.iter().copied().min().unwrap_or(self.origin);
-            ((slowest - self.origin).max(0) as usize).min(self.mixed.len() / MIX_CHANNELS)
-        };
-        self.origin += ready as i64;
-        self.mixed
-            .drain(..ready * MIX_CHANNELS)
-            .map(|sample| sample.clamp(-1.0, 1.0))
-            .collect()
-    }
-}
-
 struct AudioIn {
     stream: usize,
     time_base: AVRational,
-    decoder: Option<(AVCodecContext, Option<SwrContext>)>,
+    decoder: Option<(AVCodecContext, Option<Resampler>)>,
     done: bool,
 }
 
@@ -130,13 +97,16 @@ struct PreciseVideo {
 
 struct Export<'a> {
     request: &'a ExportRequest,
-    input: AVFormatContextInput,
+    packets: Packets,
     writer: Mp4Writer,
     video: usize,
     video_base: AVRational,
     precise: Option<PreciseVideo>,
     audio: Vec<AudioIn>,
     mix: Option<(Mixer, AacEncoder)>,
+    begin: Option<f64>,
+    late_start: Option<f64>,
+    last_image: Option<f64>,
 }
 
 impl<'a> Export<'a> {
@@ -145,7 +115,7 @@ impl<'a> Export<'a> {
         if request.end_secs - request.start_secs.max(0.0) < MIN_EXPORT_SECS {
             return Err(EngineError::ExportTooShort);
         }
-        let mut input = open_input(&request.source)?;
+        let input = open_input(&request.source)?;
         let streams: Vec<(AVCodecParameters, AVRational, AVRational, Option<String>)> = input
             .streams()
             .iter()
@@ -161,7 +131,7 @@ impl<'a> Export<'a> {
         let video = streams
             .iter()
             .position(|(parameters, ..)| parameters.codec_type == ffi::AVMEDIA_TYPE_VIDEO)
-            .ok_or_else(|| EngineError::Mux("aucune piste vidéo".into()))?;
+            .ok_or(EngineError::NotAVideo)?;
         let audio_streams: Vec<usize> = streams
             .iter()
             .enumerate()
@@ -226,7 +196,7 @@ impl<'a> Export<'a> {
             title: None,
         }];
         let mix = if request.mix && !selected.is_empty() {
-            let encoder = AacEncoder::open(MIX_RATE, MIX_CHANNELS)?;
+            let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS)?;
             specs.push(MuxStream {
                 codec_parameters: encoder.codec_parameters(),
                 time_base: encoder.time_base(),
@@ -262,28 +232,34 @@ impl<'a> Export<'a> {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        let start = timestamp(request.start_secs.max(0.0), *video_base);
-        input
-            .seek(video as i32, start, ffi::AVSEEK_FLAG_BACKWARD as i32)
-            .map_err(ffmpeg_error)?;
+        let mut packets = Packets::new(input, video, *video_base);
+        let first_image = packets.seek_before(request.start_secs)?;
+        let begin = if precise.is_some() {
+            Some(request.start_secs.max(0.0))
+        } else {
+            first_image
+        };
         Ok(Self {
             writer: Mp4Writer::create(partial, &specs)?,
             video_base: *video_base,
             request,
-            input,
+            packets,
             video,
             precise,
             audio,
             mix,
+            begin,
+            late_start: late_by(first_image, request.start_secs),
+            last_image: None,
         })
     }
 
-    fn run(mut self, progress: &mut dyn FnMut(f64), cancel: &AtomicBool) -> Result<()> {
+    fn run(mut self, progress: &mut dyn FnMut(f64), cancel: &AtomicBool) -> Result<Exported> {
         let start = self.request.start_secs.max(0.0);
         let end = self.request.end_secs;
-        let mut cut = self.precise.as_ref().map(|_| start);
+        let mut cut = self.begin;
         let mut video_done = false;
-        while let Some(mut packet) = self.input.read_packet().map_err(ffmpeg_error)? {
+        while let Some(mut packet) = self.packets.read()? {
             if cancel.load(Ordering::Relaxed) {
                 return Err(EngineError::ExportCancelled);
             }
@@ -329,7 +305,15 @@ impl<'a> Export<'a> {
                 break;
             }
         }
-        let begin = cut.unwrap_or(start);
+        if self.precise.is_some() && !video_done {
+            self.encode_images(None, start, end)?;
+        }
+        let exported = self.finish(cut.unwrap_or(start))?;
+        progress(1.0);
+        Ok(exported)
+    }
+
+    fn finish(mut self, begin: f64) -> Result<Exported> {
         if let Some(video) = self.precise.as_mut() {
             let writer = &mut self.writer;
             video
@@ -342,8 +326,31 @@ impl<'a> Export<'a> {
             }
             self.flush_mix(true)?;
         }
-        progress(1.0);
-        self.writer.finish()
+        let Some(last_image) = self.last_image else {
+            return Err(EngineError::ExportEmpty);
+        };
+        let missing = self.request.end_secs - last_image;
+        let exported = Exported {
+            late_start_secs: self.late_start,
+            missing_secs: (missing > SHORTER_BY_SECS).then_some(missing),
+            late_tracks: self.late_tracks(begin),
+        };
+        if let Some(missing_secs) = exported.missing_secs {
+            tracing::warn!(
+                source = %self.request.source.display(),
+                missing_secs,
+                "export plus court que demandé : le clip s'arrête avant la fin de la découpe"
+            );
+        }
+        if let Some(late_start_secs) = exported.late_start_secs {
+            tracing::warn!(
+                source = %self.request.source.display(),
+                late_start_secs,
+                "export commencé plus tard que demandé : aucune image lisible avant"
+            );
+        }
+        self.writer.finish()?;
+        Ok(exported)
     }
 
     fn video_packet(
@@ -353,19 +360,31 @@ impl<'a> Export<'a> {
         start: f64,
         end: f64,
     ) -> Result<bool> {
+        if self.precise.is_some() {
+            return self.encode_images(Some(&packet), start, end);
+        }
+        let base = self.video_base;
+        if seconds(packet.dts, base) >= end {
+            return Ok(true);
+        }
+        let shown = seconds(packet.pts, base);
+        if shown >= start {
+            self.last_image = Some(self.last_image.map_or(shown, |last| last.max(shown)));
+        }
+        let shift = timestamp(begin, base);
+        packet.set_pts(packet.pts - shift);
+        packet.set_dts(packet.dts - shift);
+        self.writer.write(0, packet)?;
+        Ok(false)
+    }
+
+    fn encode_images(&mut self, packet: Option<&AVPacket>, start: f64, end: f64) -> Result<bool> {
         let base = self.video_base;
         let Some(video) = self.precise.as_mut() else {
-            if seconds(packet.dts, base) >= end {
-                return Ok(true);
-            }
-            let shift = timestamp(begin, base);
-            packet.set_pts(packet.pts - shift);
-            packet.set_dts(packet.dts - shift);
-            self.writer.write(0, packet)?;
             return Ok(false);
         };
         let mut finished = false;
-        for frame in frames(&mut video.decoder, Some(&packet))? {
+        for frame in frames(&mut video.decoder, packet)? {
             let at = seconds(frame.best_effort_timestamp, base);
             if at < start {
                 continue;
@@ -380,8 +399,18 @@ impl<'a> Export<'a> {
             video
                 .encoder
                 .encode(Some(&converted), &mut |packet| writer.write(0, packet))?;
+            self.last_image = Some(at);
         }
         Ok(finished)
+    }
+
+    fn late_tracks(&self, begin: f64) -> Vec<usize> {
+        let Some((mixer, _)) = self.mix.as_ref() else {
+            return Vec::new();
+        };
+        mixer.late_tracks(&self.request.source, begin, |slot| {
+            self.request.tracks[slot]
+        })
     }
 
     fn mix_packet(&mut self, position: usize, packet: Option<&AVPacket>, begin: f64) -> Result<()> {
@@ -393,10 +422,11 @@ impl<'a> Export<'a> {
             return Ok(());
         };
         for frame in frames(decoder, packet)? {
-            let first = ((seconds(frame.best_effort_timestamp, base) - begin) * f64::from(MIX_RATE))
-                .round() as i64;
+            let first = ((seconds(frame.best_effort_timestamp, base) - begin)
+                * f64::from(SAMPLE_RATE))
+            .round() as i64;
             let samples = interleaved(&frame, resampler)?;
-            let gain = self.request.gains.get(position).copied().unwrap_or(1.0);
+            let gain = bounded_gain(self.request.gains.get(position).copied(), 1.0);
             mixer.add(position, first, &samples, gain);
         }
         self.flush_mix(false)
@@ -450,336 +480,6 @@ fn to_encoder_format(frame: &AVFrame, video: &mut PreciseVideo) -> Result<AVFram
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mixed_tracks_add_up_and_wait_for_the_slowest_track() {
-        let mut mixer = Mixer::new(2);
-        mixer.add(0, 0, &[0.25; 8], 1.0);
-        assert!(mixer.take(false).is_empty());
-        mixer.add(1, 0, &[1.0; 4], 0.5);
-        assert_eq!(mixer.take(false), [0.75; 4]);
-        mixer.add(1, 2, &[0.5; 4], 1.0);
-        assert_eq!(mixer.take(false), [0.75; 4]);
-        assert!(mixer.take(true).is_empty());
-    }
-
-    #[test]
-    fn a_loud_mix_is_clamped_and_samples_before_the_cut_are_dropped() {
-        let mut mixer = Mixer::new(1);
-        mixer.add(0, -2, &[0.9; 8], 1.0);
-        mixer.add(0, 0, &[0.9; 4], 1.0);
-        assert_eq!(mixer.take(true), [1.0; 4]);
-    }
-}
-
+mod encoder_tests;
 #[cfg(test)]
-pub(crate) mod file_tests {
-    use super::*;
-    use crate::library::probe_clip;
-    use rsmpeg::avcodec::AVCodec;
-
-    const FPS: i32 = 30;
-
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join("palaclips-export-tests")
-            .join(format!("{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir).expect("scratch");
-        dir
-    }
-
-    fn video_packets(seconds: i32, reordered: i32) -> (MuxStream, Vec<AVPacket>) {
-        let codec = AVCodec::find_encoder(ffi::AV_CODEC_ID_MPEG4).expect("mpeg4");
-        let mut context = AVCodecContext::new(&codec);
-        context.set_width(320);
-        context.set_height(180);
-        context.set_pix_fmt(ffi::AV_PIX_FMT_YUV420P);
-        context.set_time_base(rsmpeg::avutil::ra(1, FPS));
-        context.set_framerate(rsmpeg::avutil::ra(FPS, 1));
-        context.set_gop_size(FPS);
-        context.set_max_b_frames(reordered);
-        context.set_flags(context.flags | ffi::AV_CODEC_FLAG_GLOBAL_HEADER as i32);
-        context
-            .open(Some(rsmpeg::avutil::AVDictionary::new_int(
-                c"sc_threshold",
-                1_000_000_000,
-                0,
-            )))
-            .expect("open");
-        let mut packets = Vec::new();
-        for index in 0..seconds * FPS {
-            let luma = (index % FPS) as u8 * 8;
-            let mut frame = crate::encode::plain_image([luma, 128, 128], 320, 180);
-            frame.set_pts(i64::from(index));
-            context.send_frame(Some(&frame)).expect("send");
-            while let Ok(packet) = context.receive_packet() {
-                packets.push(packet);
-            }
-        }
-        context.send_frame(None).expect("flush");
-        while let Ok(packet) = context.receive_packet() {
-            packets.push(packet);
-        }
-        let stream = MuxStream {
-            codec_parameters: context.extract_codecpar(),
-            time_base: context.time_base,
-            frame_rate: Some(FPS as u32),
-            title: None,
-        };
-        (stream, packets)
-    }
-
-    pub(crate) enum Container {
-        Usual,
-        Faststart,
-        Unfinished,
-    }
-
-    pub(crate) struct Source {
-        pub(crate) seconds: i32,
-        pub(crate) level: fn(f64) -> f32,
-        pub(crate) image_pts: fn(i64) -> i64,
-        pub(crate) container: Container,
-        pub(crate) tracks: usize,
-        pub(crate) reordered: i32,
-    }
-
-    impl Source {
-        pub(crate) fn lasting(seconds: i32) -> Self {
-            Self {
-                seconds,
-                level: |_| 0.2,
-                image_pts: |pts| pts,
-                container: Container::Usual,
-                tracks: 2,
-                reordered: 0,
-            }
-        }
-
-        pub(crate) fn write(&self, path: &Path) {
-            let (streams, packets) = self.content();
-            let mut writer = match self.container {
-                Container::Usual => Mp4Writer::create(path, &streams),
-                Container::Faststart => Mp4Writer::create_faststart(path, &streams),
-                Container::Unfinished => Mp4Writer::create_fragmented(path, &streams),
-            }
-            .expect("writer");
-            for (stream, packet) in packets {
-                writer.write(stream, packet).expect("write");
-            }
-            if !matches!(self.container, Container::Unfinished) {
-                writer.finish().expect("finish");
-            }
-        }
-
-        fn content(&self) -> (Vec<MuxStream>, Vec<(usize, AVPacket)>) {
-            let (video, video_packets) = video_packets(self.seconds, self.reordered);
-            let mut streams = vec![video];
-            let mut packets: Vec<(f64, usize, AVPacket)> = video_packets
-                .into_iter()
-                .map(|mut packet| {
-                    let at = packet.dts as f64 / f64::from(FPS);
-                    packet.set_pts((self.image_pts)(packet.pts));
-                    (at, 0, packet)
-                })
-                .collect();
-            let samples: Vec<f32> = (0..MIX_RATE as usize * self.seconds as usize)
-                .map(|frame| (self.level)(frame as f64 / f64::from(MIX_RATE)))
-                .flat_map(|level| [level; MIX_CHANNELS])
-                .collect();
-            let titles = ["Mix", "Discord"].into_iter().take(self.tracks);
-            for (track, title) in titles.enumerate() {
-                let mut encoder = AacEncoder::open(MIX_RATE, MIX_CHANNELS).expect("aac");
-                for chunk in samples.chunks(960) {
-                    encoder
-                        .encode(chunk, &mut |packet| {
-                            let at = packet.pts as f64 / f64::from(MIX_RATE);
-                            packets.push((at, track + 1, packet));
-                            Ok(())
-                        })
-                        .expect("encode");
-                }
-                streams.push(MuxStream {
-                    codec_parameters: encoder.codec_parameters(),
-                    time_base: encoder.time_base(),
-                    frame_rate: None,
-                    title: Some(title.into()),
-                });
-            }
-            packets.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-            let packets = packets.into_iter();
-            (
-                streams,
-                packets
-                    .map(|(_, stream, packet)| (stream, packet))
-                    .collect(),
-            )
-        }
-    }
-
-    pub(crate) fn write_source(path: &Path, seconds: i32) {
-        Source::lasting(seconds).write(path);
-    }
-
-    fn request(dir: &Path, tracks: Vec<usize>, mix: bool) -> ExportRequest {
-        ExportRequest {
-            source: dir.join("source.mp4"),
-            output: dir.join("cut.mp4"),
-            start_secs: 1.2,
-            end_secs: 3.0,
-            precise: false,
-            tracks,
-            gains: Vec::new(),
-            mix,
-            mix_title: "Mix".into(),
-        }
-    }
-
-    fn run(request: &ExportRequest) -> Result<Vec<f64>> {
-        let mut seen = Vec::new();
-        export_clip(
-            request,
-            &[],
-            &mut |value| seen.push(value),
-            &AtomicBool::new(false),
-        )?;
-        Ok(seen)
-    }
-
-    #[test]
-    fn a_fast_cut_starts_on_the_keyframe_and_keeps_the_chosen_tracks() -> Result<()> {
-        let dir = scratch("fast");
-        write_source(&dir.join("source.mp4"), 5);
-        let progress = run(&request(&dir, vec![1], false))?;
-        let info = probe_clip(&dir.join("cut.mp4"))?;
-        assert!(
-            (info.duration_secs - 2.0).abs() < 0.15,
-            "{}",
-            info.duration_secs
-        );
-        assert_eq!(info.tracks, ["Discord"]);
-        assert_eq!(progress.last(), Some(&1.0));
-        assert!(!partial_path(&dir.join("cut.mp4")).exists());
-        std::fs::remove_dir_all(&dir).ok();
-        Ok(())
-    }
-
-    #[test]
-    fn mixed_tracks_become_one_titled_track() -> Result<()> {
-        let dir = scratch("mix");
-        write_source(&dir.join("source.mp4"), 5);
-        run(&request(&dir, vec![0, 1], true))?;
-        let info = probe_clip(&dir.join("cut.mp4"))?;
-        assert_eq!(info.tracks, ["Mix"]);
-        assert!(
-            (info.duration_secs - 2.0).abs() < 0.15,
-            "{}",
-            info.duration_secs
-        );
-        std::fs::remove_dir_all(&dir).ok();
-        Ok(())
-    }
-
-    #[test]
-    fn a_cancelled_or_too_short_export_leaves_no_file() {
-        let dir = scratch("cancel");
-        write_source(&dir.join("source.mp4"), 3);
-        let cancelled = export_clip(
-            &request(&dir, vec![0], false),
-            &[],
-            &mut |_| {},
-            &AtomicBool::new(true),
-        );
-        assert!(matches!(cancelled, Err(EngineError::ExportCancelled)));
-        let mut short = request(&dir, vec![0], false);
-        short.end_secs = 1.3;
-        assert!(matches!(run(&short), Err(EngineError::ExportTooShort)));
-        assert!(!dir.join("cut.mp4").exists());
-        assert!(!partial_path(&dir.join("cut.mp4")).exists());
-        std::fs::remove_dir_all(&dir).ok();
-    }
-}
-
-#[cfg(test)]
-mod encoder_tests {
-    use super::*;
-    use crate::config::VideoCodec;
-    use crate::encode::video_encoders;
-    use crate::library::probe_clip;
-
-    fn precise_cut_duration(
-        encoders: &[EncoderInfo],
-        codec: VideoCodec,
-        name: &str,
-    ) -> Result<f64> {
-        let dir = std::env::temp_dir()
-            .join("palaclips-export-tests")
-            .join(format!("precise-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir)?;
-        let encoder = pick_encoder(encoders, codec, EncoderChoice::Auto)?;
-        let base = rsmpeg::avutil::ra(1, 30);
-        let size = Size::new(320, 180);
-        let mut source_encoder =
-            SystemFrameEncoder::open(&encoder.name, size, base, rsmpeg::avutil::ra(30, 1), 2_000)?;
-        let stream = MuxStream {
-            codec_parameters: source_encoder.codec_parameters(),
-            time_base: base,
-            frame_rate: Some(30),
-            title: None,
-        };
-        let source = dir.join("source.mp4");
-        let mut writer = Mp4Writer::create(&source, std::slice::from_ref(&stream))?;
-        for index in 0..150 {
-            let mut frame = AVFrame::new();
-            frame.set_width(320);
-            frame.set_height(180);
-            frame.set_format(source_encoder.pixel_format());
-            frame.alloc_buffer().map_err(ffmpeg_error)?;
-            frame.set_pts(index);
-            source_encoder.encode(Some(&frame), &mut |packet| writer.write(0, packet))?;
-        }
-        source_encoder.encode(None, &mut |packet| writer.write(0, packet))?;
-        writer.finish()?;
-        let request = ExportRequest {
-            source,
-            output: dir.join("cut.mp4"),
-            start_secs: 1.5,
-            end_secs: 3.0,
-            precise: true,
-            tracks: Vec::new(),
-            gains: Vec::new(),
-            mix: false,
-            mix_title: String::new(),
-        };
-        export_clip(&request, encoders, &mut |_| {}, &AtomicBool::new(false))?;
-        let duration = probe_clip(&request.output)?.duration_secs;
-        std::fs::remove_dir_all(&dir).ok();
-        Ok(duration)
-    }
-
-    #[test]
-    #[ignore = "needs a hardware video encoder"]
-    fn a_precise_cut_starts_on_the_exact_frame() -> Result<()> {
-        let duration = precise_cut_duration(&video_encoders()?, VideoCodec::H264, "h264")?;
-        assert!((duration - 1.5).abs() < 0.07, "{duration}");
-        Ok(())
-    }
-
-    #[test]
-    fn a_precise_cut_on_the_processor_starts_on_the_exact_frame() -> Result<()> {
-        let svt = [EncoderInfo {
-            name: "libsvtav1".into(),
-            description: String::new(),
-            codec: VideoCodec::Av1,
-            hardware: false,
-            failure: None,
-        }];
-        let duration = precise_cut_duration(&svt, VideoCodec::Av1, "av1")?;
-        assert!((duration - 1.5).abs() < 0.07, "{duration}");
-        Ok(())
-    }
-}
+mod file_tests;

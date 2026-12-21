@@ -157,6 +157,9 @@ export function setFeedback(feedback: Feedback): Promise<void> {
 
 export interface PlayerSettings {
   mute_full_mix: boolean;
+  play_on_click?: boolean;
+  at_cut_end?: "continue" | "stop" | "repeat";
+  tracks_height?: number | null;
 }
 
 export function getPlayer(): Promise<PlayerSettings> {
@@ -381,6 +384,7 @@ export interface ExportFinished {
   id: number;
   path: string | null;
   error: Localized | null;
+  warnings: Localized[];
 }
 
 export function startExport(exportInput: ExportInput): Promise<number> {
@@ -449,7 +453,7 @@ export interface CompressPlanInput {
 type CompressJobState =
   | { state: "queued" }
   | { state: "running"; attempt: number; fraction: number }
-  | { state: "done"; path: string; bytes: number; attempts: number }
+  | { state: "done"; path: string; bytes: number; attempts: number; warnings: Localized[] }
   | { state: "failed"; error: Localized }
   | { state: "cancelled" };
 

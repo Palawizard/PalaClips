@@ -10,7 +10,7 @@ export component LeaveDialog inherits Rectangle {
 
     init => {
         self.opacity = 1;
-        Modal.open = true;
+        Modal.dialog = true;
         if Shell.leave.restarts { stay.take-focus(); } else { apply.take-focus(); }
     }
 

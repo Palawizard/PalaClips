@@ -20,6 +20,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   auquel Windows refuse l'accès n'est plus annoncé comme supprimé.
 - Quota : une alerte prévient quand Windows refuse de supprimer des clips, par exemple ouverts dans
   une autre app.
+- Export d'un extrait : le son enregistré juste avant la première image est gardé, au lieu de laisser
+  un court silence au début.
+- Export d'un extrait : un export sans aucune image échoue au lieu de laisser un fichier vide. Si le
+  clip s'arrête avant la fin de la découpe, ou si le son d'une piste mixée arrive trop tard dans le
+  fichier et manque, un message le dit à côté du fichier exporté. L'export précis garde les dernières
+  images du clip.
+- Compresser : si le son d'une piste mixée arrive trop tard dans le clip pour être gardé, la ligne du
+  fichier terminé le dit, avec les pistes concernées. Avant, rien ne le signalait.
+- Export d'un extrait : deux exports lancés avec le même nom écrivent deux fichiers (`_2`). Avant, le
+  second remplaçait le premier.
 - Compression : quand un fichier d'un lot est refusé, le message donne son nom.
 - Un journal des enregistrements illisible est signalé au démarrage au lieu de passer pour vide, et un
   enregistrement interrompu impossible à récupérer est nommé, avec la cause (s'il y en a plusieurs,
@@ -54,6 +64,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Lecteur : mettre en solo le mix complet coupé par le réglage le fait entendre. Avant, le lecteur
   restait muet.
 - Page État : le mix complet n'affiche plus un nom interne en français ("tout sauf PalaClips").
+- Export et compression d'une partie de vidéo : sur certaines vidéos venues d'une autre app (images
+  réordonnées), le début pouvait manquer, jusqu'à une image clé entière. La partie commence
+  maintenant au bon endroit.
+- Export et compression d'une partie de vidéo : quand la première image lisible arrive plus d'une
+  demi-seconde après le début choisi, le résultat le dit au lieu de commencer plus tard sans rien
+  signaler.
+- Export : un export interrompu par une erreur interne ne laisse plus de fichier partiel, qui
+  bloquait son nom pour les exports suivants.
+- Export et compression avec plusieurs pistes mélangées : une piste plus courte que les autres
+  n'oblige plus à garder tout le son en mémoire, et l'arrondi des dates ne laisse plus de petits trous
+  dans le son.
 
 ## [1.5.2] - 2026-12-18
 

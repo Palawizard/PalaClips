@@ -7,12 +7,13 @@ use palaclips_engine::EngineError;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{
-    AudioSelection, CompressCodec, CompressPlan, CompressRequest, Quality, SourceInfo, compress,
-    compressed_name, copy_file_to_clipboard, plan_compression, probe_source, thumbnail_from_file,
+    AudioSelection, CompressCodec, CompressPlan, CompressRequest, CompressResult, Quality,
+    SourceInfo, compress, compressed_name, plan_compression, probe_source, thumbnail_from_file,
 };
 use palaclips_engine::paths::thumbnail_in;
 use serde::{Deserialize, Serialize};
 
+use crate::export::{sound_late, starts_late};
 use crate::shell::AppEvent;
 use crate::{AppCore, explorer, internal_error};
 
@@ -33,6 +34,7 @@ pub enum JobState {
         path: String,
         bytes: u64,
         attempts: u32,
+        warnings: Vec<Localized>,
     },
     Failed {
         error: Localized,
@@ -297,7 +299,7 @@ impl AppCore {
     }
 
     pub fn compress_copy(&self, id: u32) -> Result<(), Localized> {
-        Ok(copy_file_to_clipboard(&self.finished_output(id)?)?)
+        Ok(self.shell.copy_files(&[self.finished_output(id)?])?)
     }
 
     pub fn compress_reveal(&self, id: u32) -> Result<(), Localized> {
@@ -377,11 +379,7 @@ fn run_queue(
         let state = match result {
             Ok(result) => {
                 core.library_changed(std::slice::from_ref(&request.output));
-                JobState::Done {
-                    path: result.path,
-                    bytes: result.bytes,
-                    attempts: result.attempts,
-                }
+                done(result)
             }
             Err(EngineError::CompressCancelled) => JobState::Cancelled,
             Err(error) => {
@@ -392,6 +390,17 @@ fn run_queue(
             }
         };
         core.update_job(id, state);
+    }
+}
+
+fn done(result: CompressResult) -> JobState {
+    let late = sound_late("compress_sound_late", &result.late_tracks);
+    let starts_late = starts_late("compress_starts_late", result.late_start_secs);
+    JobState::Done {
+        path: result.path,
+        bytes: result.bytes,
+        attempts: result.attempts,
+        warnings: starts_late.into_iter().chain(late).collect(),
     }
 }
 
@@ -463,7 +472,45 @@ mod tests {
             path: app.dir.join("done.mp4").to_string_lossy().into_owned(),
             bytes: 9_000_000,
             attempts: 1,
+            warnings: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_compressed_file_that_starts_late_or_misses_sound_says_so() {
+        let warnings = |late_tracks, late_start_secs| {
+            let result = CompressResult {
+                path: "C:\\Clips\\small.mp4".into(),
+                bytes: 9_000_000,
+                attempts: 1,
+                plan: CompressPlan {
+                    width: 1280,
+                    height: 720,
+                    fps: 60,
+                    video_kbps: 1_000,
+                    audio_kbps: 128,
+                    audio_tracks: 4,
+                    copy_bytes: None,
+                },
+                late_tracks,
+                late_start_secs,
+            };
+            let JobState::Done { warnings, .. } = super::done(result) else {
+                panic!("done");
+            };
+            let texts = warnings.iter();
+            texts
+                .map(|warning| crate::i18n::render(crate::i18n::Language::Fr, warning))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            warnings(vec![1, 3], Some(1.46)),
+            [
+                "Le fichier compressé commence plus tard que demandé : la première image lisible du clip arrive 1.5 s après le début choisi.",
+                "Du son manque dans le fichier compressé : il arrive trop tard dans le clip (pistes : 2, 4)."
+            ]
+        );
+        assert!(warnings(Vec::new(), None).is_empty());
     }
 
     fn failed() -> JobState {

@@ -54,6 +54,7 @@ pub fn run(log_problem: Option<Localized>) -> Result<(), StartError> {
     core.start_library();
     let ran = present(&core);
     window::close();
+    window::wait_for_last_work();
     TRAY.set(None);
     core.shutdown();
     ran
@@ -90,6 +91,12 @@ fn quit() {
     }
 }
 
+#[cfg(test)]
+pub fn on_main_thread(action: impl FnOnce() + Send + 'static) -> bool {
+    crate::testing::main_thread::post(Box::new(action))
+}
+
+#[cfg(not(test))]
 pub fn on_main_thread(action: impl FnOnce() + Send + 'static) -> bool {
     slint::invoke_from_event_loop(action)
         .inspect_err(
@@ -147,10 +154,41 @@ fn refresh_icons() {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_app_core::AppEvent;
     use palaclips_app_core::actions::Action;
+    use palaclips_app_core::export::ExportFinished;
     use palaclips_app_core::testing::TestApp;
 
     use super::*;
+
+    #[test]
+    fn an_export_that_fails_after_the_window_is_told_with_its_clip() {
+        let app = TestApp::new("export-after-window");
+        let kept = app.core.clone();
+        std::thread::spawn(move || {
+            CORE.with(|slot| slot.set(kept)).ok();
+            let ended = |id, error| {
+                AppEvent::ExportFinished(ExportFinished {
+                    id,
+                    source: r"C:\Clips\Victoire.mp4".into(),
+                    path: None,
+                    error: Some(Localized::new(error)),
+                    warnings: Vec::new(),
+                })
+            };
+            window::receive(ended(1, "disk_full"));
+            window::receive(ended(2, "export_cancelled"));
+            window::receive(AppEvent::HotkeysChanged);
+        })
+        .join()
+        .expect("events");
+        assert_eq!(app.shell.toasts().len(), 1);
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].text.code, "clip_failed");
+        assert_eq!(alerts[0].text.params["clip"], "Victoire.mp4");
+        assert_eq!(alerts[0].text.params["reason"]["code"], "disk_full");
+    }
 
     #[test]
     fn the_end_of_the_session_stops_the_engine() {

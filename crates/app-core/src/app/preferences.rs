@@ -31,6 +31,11 @@ impl AppCore {
         self.read(|settings| settings.player)
     }
 
+    // The older interface only knows this choice: the others stay as the native app left them.
+    pub fn set_full_mix_muted(&self, muted: bool) -> Result<(), Localized> {
+        self.update(|settings| settings.player.mute_full_mix = muted)
+    }
+
     pub fn theme(&self) -> Theme {
         self.read(|settings| settings.theme)
     }
@@ -166,8 +171,31 @@ mod tests {
     use super::*;
     use crate::actions::Action;
     use crate::app::AppPaths;
+    use crate::settings::AtCutEnd;
     use crate::shell::Shell;
     use crate::testing::{FakeShell, Scratch, TestApp, wait_until, write_clip};
+
+    #[test]
+    fn muting_the_full_mix_keeps_the_other_choices_of_the_player() {
+        let app = TestApp::new("preferences-player");
+        let chosen = Player {
+            mute_full_mix: true,
+            play_on_click: true,
+            at_cut_end: AtCutEnd::Repeat,
+            tracks_height: Some(310),
+        };
+        app.core
+            .update(|settings| settings.player = chosen)
+            .expect("player");
+        app.core.set_full_mix_muted(false).expect("muted");
+        let kept = Player {
+            mute_full_mix: false,
+            ..chosen
+        };
+        assert_eq!(app.core.player(), kept);
+        let saved = settings::load(&app.dir.join("settings.json")).settings;
+        assert_eq!(saved.player, kept);
+    }
 
     #[test]
     fn a_change_is_saved_and_only_announced_when_the_engine_settings_moved() {
