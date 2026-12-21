@@ -33,7 +33,7 @@ ouverte (APP-02, PERF-01).
 | `crates/engine` | Capture, audio, encodage, replay, mux, sources, bibliothèque de clips | **Non, jamais** |
 | `crates/cli` | Banc de test du moteur, une sous-commande par phase | Non |
 | `crates/app-core` | Logique de l'app : réglages, état, réactions aux événements du moteur, bibliothèque, export, compression, raccourcis, textes, règles d'affichage (`view`) | **Non, jamais** |
-| `crates/app` | App native (Slint) : fenêtre, page État, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
+| `crates/app` | App native (Slint) : fenêtre, pages État et Galerie, lecteur, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
 | `app/src-tauri` | Shell : commandes, événements, fenêtre, zone de notification, toasts, plugins | Oui |
 | `app/src` | UI React 19 + TypeScript + Tailwind 4 | - |
 
@@ -55,7 +55,11 @@ est créée à l'ouverture et détruite à la fermeture : sans fenêtre, aucun `
 la navigation, la garde de sortie et la distribution des événements. `status.rs` est la page État : elle
 garde son état, ses listes et ses minuteurs, relit `AppCore` à chaque événement et ne se redessine que
 si elle est affichée. `status/scene.rs` en tire les valeurs pour les fichiers `ui/*.slint`, et
-`worker.rs` fait hors du fil principal les lectures de la bibliothèque, des vignettes et du disque. Les
+`worker.rs` fait hors du fil principal les lectures de la bibliothèque, des vignettes et du disque.
+`gallery.rs` suit le même modèle pour la Galerie : `view::grid` calcule les cartes visibles, et seules
+celles-là existent dans la fenêtre, avec leurs vignettes. `player.rs` tient le lecteur, ouvert depuis
+la Galerie ou la page État : la vidéo est dessinée par `engine::player` dans une fenêtre Win32 enfant
+(`player/surface.rs`), posée sur la place que la page lui laisse et transparente à la souris. Les
 textes viennent du même catalogue que l'UI React (`app/src/locales/`), et `npm test` refuse un texte
 écrit dans un fichier `.slint`.
 
@@ -64,7 +68,8 @@ Tauri : les deux ne tournent pas ensemble. `pwsh scripts/app-isolated.ps1 -Nativ
 réglages de test.
 
 `crates/app-core/src/view/` contient les règles d'affichage sans interface : formats, dates, grille de
-la galerie, vumètres, mixage du lecteur, glisser, brouillons de compression, garde de sortie. L'UI
+la galerie, filtres, sélection, corbeille différée, vumètres, mixage du lecteur, découpe, glisser, export,
+brouillons de compression, garde de sortie. L'UI
 React a encore ses propres versions dans `app/src/lib/`. Les tests de logique existent des deux côtés ;
 pour les formats et la galerie, le crate compare ses résultats à `crates/app-core/fixtures/formats.json`,
 relevé sur le code TypeScript : un changement de `format.ts` ou `gallery.ts` est à reporter à la main.
@@ -343,7 +348,7 @@ est enregistré, micro compris (comme la piste 1 d'OBS envoyée au stream).
 
 ### Lecteur natif (`engine::player`)
 
-L'app ne s'en sert pas encore. `palaclips-cli play <fichier>` le lance dans une fenêtre et mesure
+L'app native s'en sert ; l'app Tauri garde son lecteur WebView. `palaclips-cli play <fichier>` le lance dans une fenêtre et mesure
 l'ouverture, les déplacements et la mémoire.
 
 - Trois fils partagent un état (`Mutex` et `Condvar`) : un déplacement
