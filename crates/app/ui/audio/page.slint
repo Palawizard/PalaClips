@@ -2,7 +2,7 @@ import { Theme, Title, Prose, Rule, Motion } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Button, Scroller, ReadingStop } from "../controls.slint";
 import { TextField } from "../fields.slint";
-import { PageHead, ConfigFooter } from "../settings.slint";
+import { PageHead, ConfigFooter, LoadError } from "../settings.slint";
 import { TrackGlyph } from "../track.slint";
 import { TrackIcon } from "../model.slint";
 import { Audio, AudioCandidate } from "model.slint";
@@ -23,7 +23,7 @@ component Candidate inherits Rectangle {
     stop := ReadingStop {
         line-height: root.height;
         // Up to the switch of the last track, above the title and the search field.
-        heading: root.first ? 184px : 0px;
+        heading: !root.first ? 0px : Audio.browse-error == "" ? 184px : 228px;
     }
     HorizontalLayout {
         padding-left: 20px;
@@ -110,8 +110,14 @@ component OtherApps inherits VerticalLayout {
                 return reject;
             }
         }
+        Button {
+            icon: @image-url("../icons/folder-open.svg");
+            text: Texts.t("settings.audio.browse");
+            clicked => { Audio.browse(); }
+        }
     }
     Rule { }
+    if Audio.browse-error != "": LoadError { text: Audio.browse-error; }
     if Audio.no-candidate != "": VerticalLayout {
         padding: 20px;
         padding-top: 12px;

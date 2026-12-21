@@ -49,6 +49,7 @@ export global Audio {
     in property <[AudioCandidate]> candidates;
     in property <[float]> candidate-levels;
     in property <string> no-candidate;
+    in property <string> browse-error;
 
     in property <string> error;
     in property <string> warning;
@@ -67,6 +68,7 @@ export global Audio {
     callback set-microphone-in-mix(bool);
     callback searched();
     callback add(string);
+    callback browse();
     callback hold(string, bool);
     callback apply();
     callback discard();

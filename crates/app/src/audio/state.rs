@@ -10,6 +10,8 @@ use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::sources::{AppSession, AudioDevice};
 
+use super::apps::Refusal;
+
 // What makes the list of the other applications different, beside their levels.
 type Signature = (Vec<(String, u32, bool)>, bool);
 
@@ -25,6 +27,7 @@ pub struct State {
     pub candidates: Vec<String>,
     pub held: Option<String>,
     pub refused_names: HashMap<String, String>,
+    pub refusal: Option<Refusal>,
 }
 
 impl State {

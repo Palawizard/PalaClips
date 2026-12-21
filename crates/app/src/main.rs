@@ -6,6 +6,7 @@ mod audio;
 mod autostart;
 mod capture;
 mod desktop;
+mod dialogs;
 mod draft;
 mod gallery;
 mod icons;

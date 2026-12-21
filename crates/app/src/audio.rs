@@ -4,14 +4,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use palaclips_app_core::AppCore;
-use palaclips_app_core::i18n::{Language, text};
-use palaclips_app_core::view::audio::candidates::{
-    Candidate, available, in_shown_order, running_processes,
-};
+use palaclips_app_core::view::audio::candidates::{Candidate, running_processes};
 use palaclips_app_core::view::audio::{
     DeviceChoice, EXCEPT_PALACLIPS, NameChoice, Row, desktop_choice, device_id, many_tracks_text,
-    name_choice, recorded, renamed, rows, with_desktop_choice, with_new_app, with_offset,
-    without_app,
+    name_choice, recorded, renamed, rows, with_desktop_choice, with_offset, without_app,
 };
 use palaclips_app_core::view::levels::share_of_a_meter;
 use palaclips_engine::EngineConfig;
@@ -35,6 +31,7 @@ use crate::wiring::after;
 use crate::worker::Worker;
 use crate::{desktop, menus, window};
 
+mod apps;
 mod calibration;
 mod scene;
 mod state;
@@ -68,6 +65,7 @@ pub struct AudioPage {
     draft: PageDraft,
     state: RefCell<State>,
     calibration: Panel,
+    browsing: Cell<bool>,
     models: Models,
     timer: Timer,
 }
@@ -94,6 +92,7 @@ impl AudioPage {
             draft: PageDraft::new(core, worker, Owner::Audio),
             state: RefCell::default(),
             calibration: Panel::new(long_worker),
+            browsing: Cell::default(),
             models: Models::default(),
             timer: Timer::default(),
         });
@@ -188,6 +187,7 @@ impl AudioPage {
             .set(|audio| audio.microphone_in_full_mix = on));
         on!(on_searched, |page| page.refresh());
         on!(on_add, |page, exe| page.add(&exe));
+        on!(on_browse, |page| page.browse());
         on!(on_hold, |page, exe, holds| page.hold(&exe, holds));
         on!(on_apply, |page| page.end_draft(true));
         on!(on_discard, |page| page.end_draft(false));
@@ -343,27 +343,6 @@ impl AudioPage {
         }
     }
 
-    fn add(&self, exe: &str) {
-        let found = self
-            .candidates()
-            .into_iter()
-            .find(|candidate| candidate.exe == exe);
-        if let Some(Candidate { exe, name, .. }) = found {
-            self.change(|audio| with_new_app(audio, &exe, &name));
-            self.focus_the_tracks();
-        }
-    }
-
-    // The list may move again at the next levels only: right now, the focus may just go to another of its lines.
-    fn hold(&self, exe: &str, holds: bool) {
-        let mut state = self.state.borrow_mut();
-        if holds {
-            state.held = Some(exe.to_owned());
-        } else if state.held.as_deref() == Some(exe) {
-            state.held = None;
-        }
-    }
-
     // The buttons leave with the bar: the focus goes back to the tracks.
     fn end_draft(&self, applies: bool) {
         if applies {
@@ -377,15 +356,6 @@ impl AudioPage {
     fn focus_the_tracks(&self) {
         let shown = Audio::get(&self.ui);
         shown.set_list_requests(shown.get_list_requests().wrapping_add(1));
-    }
-
-    fn candidates(&self) -> Vec<Candidate> {
-        let state = self.state.borrow();
-        let config = self.draft.config();
-        let search = Audio::get(&self.ui).get_search();
-        let open = state.open(&config);
-        let fresh = available(&open, &config.audio, &search, &state.heard, self.now_ms());
-        in_shown_order(fresh, &state.candidates, state.has_the_focus_in_the_list())
     }
 
     fn draw(&self) {
@@ -474,24 +444,11 @@ impl AudioPage {
         let shown = Audio::get(&self.ui);
         let many = many_tracks_text(language, audio).unwrap_or_default();
         shown.set_many_tracks(many.into());
-        shown.set_no_candidate(self.no_candidate(language, &shown.get_search()).into());
+        self.draw_messages_of_the_apps(language);
         let footer = self.draft.footer();
         shown.set_error(footer.error);
         shown.set_warning(footer.warning);
         shown.set_notice(footer.notice);
-    }
-
-    fn no_candidate(&self, language: Language, search: &str) -> String {
-        let state = self.state.borrow();
-        let listed = state.sessions.is_some() && state.windows.is_some();
-        if !listed || !state.candidates.is_empty() {
-            return String::new();
-        }
-        if search.trim().is_empty() {
-            text(language, "settings.audio.noOther")
-        } else {
-            text(language, "settings.audio.noMatch")
-        }
     }
 }
 

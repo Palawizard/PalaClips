@@ -9,6 +9,7 @@ use slint::private_unstable_api::re_exports::{
 };
 
 use super::*;
+use crate::dialogs;
 use crate::testing::{
     Opened, ask_focus, has_focus, inside, is_enabled, main_thread, read_without_a_role,
 };
@@ -443,4 +444,37 @@ fn a_calibration_goes_on_while_another_page_is_shown() {
     assert!(!has_focus(opened.window(), &progress));
     let button = opened.item(AccessibleRole::Button, "Calibrer");
     assert!(!is_enabled(&button));
+}
+
+fn browse(opened: &Opened, picked: Option<&str>) {
+    dialogs::PICKED.set(picked.map(Into::into));
+    opened.click_on(AccessibleRole::Button, "Parcourir");
+    opened.work_done();
+}
+
+#[test]
+fn an_application_picked_from_its_file_gets_its_track() {
+    let app = recording("audio-browse", &["Discord"]);
+    let opened = Opened::on_audio(&app, &[session("Firefox", 0.0)]);
+    browse(&opened, None);
+    assert_eq!(app.core.config().audio.app_tracks.len(), 1);
+    browse(&opened, Some("C:/Apps/Mumble.exe"));
+    opened.work_done();
+    let tracks = app.core.config().audio.app_tracks;
+    assert_eq!(tracks[1].exe_name, "Mumble.exe");
+    opened.assert_on_the_tracks();
+    assert_eq!(opened.audio_shown().get_browse_error(), "");
+}
+
+#[test]
+fn an_application_that_has_its_track_is_not_added_twice() {
+    let app = recording("audio-browse-twice", &["Discord"]);
+    let opened = Opened::on_audio(&app, &[session("Firefox", 0.0)]);
+    browse(&opened, Some("C:/Apps/discord.exe"));
+    assert_eq!(app.core.config().audio.app_tracks.len(), 1);
+    let said = opened.audio_shown().get_browse_error();
+    assert!(said.ends_with("a déjà sa piste."), "{said}");
+    opened.reach_every_control();
+    browse(&opened, None);
+    assert_eq!(opened.audio_shown().get_browse_error(), "");
 }
