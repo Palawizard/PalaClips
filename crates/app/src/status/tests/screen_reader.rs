@@ -1,14 +1,12 @@
 use std::cell::Cell;
 
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::private_unstable_api::re_exports::{
-    AccessibleRole, AccessibleStringProperty, ItemRc, WindowInner,
-};
+use slint::private_unstable_api::re_exports::{AccessibleRole, ItemRc, WindowInner};
 use slint::{LogicalPosition, ModelRc, VecModel};
 
 use super::*;
 use crate::testing::{
-    ask_focus, has_focus, is_whole, label, read_below, read_in, read_without_a_role,
+    ask_focus, has_focus, is_enabled, is_whole, label, read_below, read_in, read_without_a_role,
 };
 use crate::ui::Texts;
 
@@ -28,11 +26,6 @@ fn row(window: &WindowInner, start: &str) -> ItemRc {
     let mut read = read_in(window).into_iter();
     read.find(|item| label(item).starts_with(start))
         .unwrap_or_else(|| panic!("nothing is read as {start}"))
-}
-
-fn is_enabled(item: &ItemRc) -> bool {
-    let enabled = item.accessible_string_property(AccessibleStringProperty::Enabled);
-    enabled.is_none_or(|enabled| enabled == "true")
 }
 
 fn page_with(app: &TestApp, track_count: usize, clip_count: usize) -> (Rc<StatusPage>, Screen) {

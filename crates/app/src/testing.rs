@@ -200,6 +200,11 @@ pub fn is_whole(window: &WindowInner, item: &ItemRc) -> bool {
         .all(|(first, last)| first <= top + ROUNDING && bottom <= last + ROUNDING)
 }
 
+pub fn is_enabled(item: &ItemRc) -> bool {
+    let enabled = item.accessible_string_property(AccessibleStringProperty::Enabled);
+    enabled.is_none_or(|enabled| enabled == "true")
+}
+
 // The same request as the one of a screen reader.
 pub fn ask_focus(window: &WindowInner, control: &ItemRc) -> bool {
     window.set_focus_item(control, true, FocusReason::PointerClick);
@@ -344,6 +349,13 @@ impl Opened {
             assert!(is_whole(self.window(), control), "{}", label(control));
         }
         controls.len()
+    }
+
+    #[track_caller]
+    pub fn assert_focus(&self, role: AccessibleRole, start: &str) {
+        let control = self.item(role, start);
+        assert!(has_focus(self.window(), &control), "{start} has no focus");
+        assert!(is_whole(self.window(), &control), "{start} is cut");
     }
 
     pub fn item(&self, role: AccessibleRole, start: &str) -> ItemRc {

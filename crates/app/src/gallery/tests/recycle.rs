@@ -111,9 +111,9 @@ fn the_next_card_takes_the_focus_of_a_single_trashed_clip() {
     let opened = Opened::with(&app, clips(0..4));
     opened.focus_first();
     opened.press(Key::Delete);
-    opened.assert_focus("clip 1,");
+    opened.assert_card_focus("clip 1,");
     opened.press(Key::RightArrow);
     opened.press(Key::Delete);
-    opened.assert_focus("clip 3,");
+    opened.assert_card_focus("clip 3,");
     assert_eq!(opened.titles(), ["clip 1", "clip 3"]);
 }

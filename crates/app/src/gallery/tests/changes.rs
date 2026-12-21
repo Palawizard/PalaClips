@@ -201,5 +201,5 @@ fn an_unreadable_gallery_asks_for_its_clips_again() {
     let after = opened.gallery().state.borrow_mut().ask();
     assert_eq!(after, before + 2, "the button asked once in between");
     opened.answer(Ok(clips(0..3)));
-    opened.assert_focus("clip 0,");
+    opened.assert_card_focus("clip 0,");
 }

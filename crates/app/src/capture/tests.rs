@@ -265,10 +265,7 @@ fn the_previews_stop_in_the_background_and_on_another_page() {
 fn the_arrows_go_from_a_card_to_its_neighbour_across_the_two_groups() {
     let app = TestApp::new("capture-arrows");
     let opened = Opened::on_capture(&app, desktop(4));
-    let focused = |name: &str| {
-        let card = opened.item(AccessibleRole::Button, name);
-        assert!(has_focus(opened.window(), &card), "{}", label(&card));
-    };
+    let focused = |name: &str| opened.assert_focus(AccessibleRole::Button, name);
     let first = opened.item(AccessibleRole::Button, "Écran un");
     assert!(ask_focus(opened.window(), &first));
     opened.settle();

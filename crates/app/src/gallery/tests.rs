@@ -8,7 +8,7 @@ use slint::private_unstable_api::re_exports::AccessibleRole;
 use slint::{LogicalPosition, Model, SharedString};
 
 use super::*;
-use crate::testing::{Opened, has_focus, inside, is_whole, label, read_without_a_role};
+use crate::testing::{Opened, has_focus, inside, label, read_without_a_role};
 use crate::ui::{Menus, Place, Shell};
 
 // Noon in London on 14 November 2023: an hour of clips is on the same day.
@@ -81,10 +81,8 @@ impl Opened {
     }
 
     #[track_caller]
-    fn assert_focus(&self, title: &str) {
-        let card = self.item(AccessibleRole::ListItem, title);
-        assert!(has_focus(self.window(), &card), "{title} has no focus");
-        assert!(is_whole(self.window(), &card), "{title} is cut");
+    fn assert_card_focus(&self, title: &str) {
+        self.assert_focus(AccessibleRole::ListItem, title);
     }
 
     fn menu(&self) -> Vec<String> {
@@ -166,19 +164,19 @@ fn the_arrows_reach_the_cards_out_of_view() {
     let app = TestApp::new("gallery-arrows");
     let opened = Opened::with(&app, clips(0..60));
     opened.focus_first();
-    opened.assert_focus("clip 0,");
+    opened.assert_card_focus("clip 0,");
     opened.press(Key::RightArrow);
-    opened.assert_focus("clip 1,");
+    opened.assert_card_focus("clip 1,");
     for _ in 0..8 {
         opened.press(Key::DownArrow);
         let index = opened.gallery().state.borrow().focus.index;
-        opened.assert_focus(&format!("clip {index},"));
+        opened.assert_card_focus(&format!("clip {index},"));
     }
     assert!(opened.shown().get_content_y() < -500.0);
     for _ in 0..8 {
         opened.press(Key::UpArrow);
     }
-    opened.assert_focus("clip 1,");
+    opened.assert_card_focus("clip 1,");
 }
 
 #[test]
@@ -191,7 +189,7 @@ fn the_focus_comes_back_from_far_away_with_an_arrow() {
     let card = opened.item(AccessibleRole::ListItem, "clip 0,");
     assert!(has_focus(opened.window(), &card), "the keyboard is lost");
     opened.press(Key::RightArrow);
-    opened.assert_focus("clip 1,");
+    opened.assert_card_focus("clip 1,");
 }
 
 #[test]
@@ -204,7 +202,7 @@ fn the_keys_select_like_the_explorer() {
     assert_eq!(opened.selected(), ["clip 0", "clip 1", "clip 2"]);
     assert_eq!(opened.shown().get_selected_text(), "3 clips sélectionnés");
     opened.hold(&[Key::Control], Key::RightArrow);
-    opened.assert_focus("clip 3,");
+    opened.assert_card_focus("clip 3,");
     assert_eq!(opened.shown().get_selected(), 3);
     opened.hold(&[Key::Control], " ");
     assert_eq!(opened.shown().get_selected(), 4);
@@ -234,7 +232,7 @@ fn the_mouse_selects_one_clip_or_several() {
     assert_eq!(opened.selected(), ["clip 0", "clip 2"]);
     opened.click(opened.middle("clip 1,"), left);
     assert_eq!(opened.shown().get_selected(), 0);
-    opened.assert_focus("clip 1,");
+    opened.assert_card_focus("clip 1,");
 }
 
 #[test]
@@ -292,13 +290,13 @@ fn a_menu_acts_on_the_whole_selection_or_on_the_card_below_it() {
     opened.click(opened.middle("clip 0,"), right);
     assert_eq!(opened.menu().len(), 5);
     opened.press(Key::Escape);
-    opened.assert_focus("clip 0,");
+    opened.assert_card_focus("clip 0,");
     assert_eq!(opened.shown().get_selected(), 2);
     opened.click(opened.middle("clip 3,"), right);
     assert_eq!(opened.menu().len(), 8);
     assert_eq!(opened.shown().get_selected(), 0);
     opened.press(Key::Escape);
-    opened.assert_focus("clip 3,");
+    opened.assert_card_focus("clip 3,");
 }
 
 #[test]
@@ -315,7 +313,7 @@ fn the_clips_do_not_move_below_an_open_menu() {
     assert!(!opened.gallery().state.borrow().is_late(), "read again");
     opened.answer(Ok(clips(2..4)));
     assert_eq!(opened.titles(), ["clip 2", "clip 3"]);
-    opened.assert_focus("clip 2,");
+    opened.assert_card_focus("clip 2,");
 }
 
 #[test]
@@ -329,7 +327,7 @@ fn a_clip_is_renamed_in_its_card() {
     let field = opened.item(AccessibleRole::TextInput, "Nouveau nom pour clip 1");
     assert!(has_focus(opened.window(), &field));
     opened.press(Key::Escape);
-    opened.assert_focus("clip 1,");
+    opened.assert_card_focus("clip 1,");
     opened.press(Key::F2);
     opened.press("x");
     opened.press(Key::Return);
@@ -353,7 +351,7 @@ fn a_clip_is_renamed_in_its_card() {
     gallery.name_changed(&path, Ok(listed_clip("x", NEWEST_MS)));
     opened.settle();
     assert_eq!(opened.titles()[1], "x");
-    opened.assert_focus("x,");
+    opened.assert_card_focus("x,");
 }
 
 #[test]
@@ -366,7 +364,7 @@ fn an_empty_or_unchanged_name_changes_nothing() {
         opened.gallery().rename(name, false);
         opened.settle();
         assert!(opened.gallery().state.borrow().renaming.is_none());
-        opened.assert_focus("clip 0,");
+        opened.assert_card_focus("clip 0,");
     }
 }
 
@@ -381,14 +379,14 @@ fn trashed_clips_can_come_back_until_the_notice_is_gone() {
     opened.press(Key::Delete);
     assert_eq!(opened.titles(), ["clip 0", "clip 3", "clip 4", "clip 5"]);
     assert_eq!(shown.get_trash_notice(), "2 clips partent à la Corbeille.");
-    opened.assert_focus("clip 3,");
+    opened.assert_card_focus("clip 3,");
     opened.answer(Ok(clips(0..6)));
     assert_eq!(opened.titles().len(), 4, "read again while they wait");
     shown.invoke_undo();
     opened.answer(Ok(clips(0..6)));
     assert_eq!(shown.get_trash_notice(), "");
     assert_eq!(opened.titles().len(), 6);
-    opened.assert_focus("clip 1,");
+    opened.assert_card_focus("clip 1,");
 }
 
 #[test]
@@ -403,7 +401,7 @@ fn the_time_to_undo_ends_with_its_notice() {
     opened.screen.after(7000);
     opened.settle();
     assert_eq!(opened.shown().get_trash_notice(), "");
-    opened.assert_focus("clip 1,");
+    opened.assert_card_focus("clip 1,");
     opened.answer(Ok(clips(0..3)));
     assert_eq!(opened.titles(), ["clip 1", "clip 2"], "still leaving");
     let path = clips(0..1)[0].path.clone();
@@ -470,7 +468,7 @@ fn a_filter_starts_again_from_the_top() {
     shown.invoke_clear_filters();
     opened.answer(Ok(clips(0..60)));
     assert_eq!((shown.get_search().as_str(), shown.get_game()), ("", 0));
-    opened.assert_focus("clip 0,");
+    opened.assert_card_focus("clip 0,");
 }
 
 #[test]
@@ -482,7 +480,7 @@ fn a_clip_deleted_elsewhere_leaves_the_focus_at_its_place() {
     let mut left = clips(0..5);
     left.remove(1);
     opened.answer(Ok(left));
-    opened.assert_focus("clip 2,");
+    opened.assert_card_focus("clip 2,");
 }
 
 #[test]
@@ -491,7 +489,7 @@ fn a_new_clip_does_not_take_the_focus_away() {
     let opened = Opened::with(&app, clips(1..5));
     opened.focus_first();
     opened.answer(Ok(clips(0..5)));
-    opened.assert_focus("clip 1,");
+    opened.assert_card_focus("clip 1,");
     let search = opened.item(AccessibleRole::TextInput, "Rechercher");
     assert!(crate::testing::ask_focus(opened.window(), &search));
     opened.settle();
@@ -535,7 +533,7 @@ fn the_keys_change_nothing_while_a_key_of_windows_is_held() {
         opened.hold(&[held], Key::RightArrow);
     }
     assert_eq!(opened.titles().len(), 3);
-    opened.assert_focus("clip 0,");
+    opened.assert_card_focus("clip 0,");
 }
 
 #[test]
