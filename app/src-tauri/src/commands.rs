@@ -98,7 +98,7 @@ pub fn get_player(core: Core<'_>) -> Player {
 
 #[tauri::command]
 pub fn set_player(core: Core<'_>, player: Player) -> Result<(), Localized> {
-    core.update(|settings| settings.player = player)
+    core.update(|settings| settings.player.mute_full_mix = player.mute_full_mix)
 }
 
 #[tauri::command]

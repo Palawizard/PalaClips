@@ -65,8 +65,13 @@ pub fn card_menu(language: Language, targets: &[Clip], selected: bool) -> Vec<Ca
         .collect()
 }
 
+fn shortcuts(language: Language, rows: &[(&str, &str)]) -> Vec<(String, String)> {
+    let translated = |(keys, label): &(&str, &str)| (text(language, keys), text(language, label));
+    rows.iter().map(translated).collect()
+}
+
 pub fn gallery_shortcuts(language: Language) -> Vec<(String, String)> {
-    let shortcuts = [
+    let rows = [
         ("keys.arrows", "shortcuts.move"),
         ("keys.enter", "shortcuts.open"),
         ("keys.favorite", "shortcuts.favorite"),
@@ -79,10 +84,19 @@ pub fn gallery_shortcuts(language: Language) -> Vec<(String, String)> {
         ("keys.selectAll", "shortcuts.selectAll"),
         ("keys.escape", "shortcuts.clearSelection"),
     ];
-    let translated = |key| text(language, key);
-    shortcuts
-        .map(|(keys, label)| (translated(keys), translated(label)))
-        .into()
+    shortcuts(language, &rows)
+}
+
+pub fn player_shortcuts(language: Language) -> Vec<(String, String)> {
+    let rows = [
+        ("keys.space", "shortcuts.playPause"),
+        ("keys.seek", "shortcuts.seek"),
+        ("keys.frame", "shortcuts.frame"),
+        ("keys.cutPoints", "shortcuts.cutPoints"),
+        ("keys.jumpCut", "shortcuts.jumpCut"),
+        ("keys.escape", "shortcuts.back"),
+    ];
+    shortcuts(language, &rows)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -127,6 +141,17 @@ mod tests {
             disabled: text.starts_with('-'),
         });
         entries.collect()
+    }
+
+    #[test]
+    fn every_shortcut_has_its_keys_and_its_words_in_both_languages() {
+        for language in [Language::Fr, Language::En] {
+            for (keys, label) in [gallery_shortcuts(language), player_shortcuts(language)].concat()
+            {
+                assert!(!keys.contains("keys."), "{keys}");
+                assert!(!label.contains("shortcuts."), "{label}");
+            }
+        }
     }
 
     #[test]

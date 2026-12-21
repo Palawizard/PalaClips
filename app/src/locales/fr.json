@@ -134,7 +134,11 @@
     "copy": "Ctrl+C",
     "select": "Ctrl+Espace",
     "selectRange": "Maj+Flèches",
-    "selectAll": "Ctrl+A"
+    "selectAll": "Ctrl+A",
+    "seek": "Flèches gauche et droite",
+    "frame": "Virgule et point",
+    "cutPoints": "I et O",
+    "jumpCut": "Début et Fin"
   },
   "alerts": {
     "label": "Alertes",

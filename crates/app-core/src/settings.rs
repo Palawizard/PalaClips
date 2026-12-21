@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::i18n::{self, Language, LanguageSetting};
+use crate::view::cut::AtCutEnd;
 
 pub const SETTINGS_VERSION: u32 = 3;
 
@@ -77,12 +78,18 @@ fn forget_default_names(audio: &mut AudioSettings) {
 #[serde(default)]
 pub struct Player {
     pub mute_full_mix: bool,
+    pub play_on_click: bool,
+    pub at_cut_end: AtCutEnd,
+    pub tracks_height: Option<u32>,
 }
 
 impl Default for Player {
     fn default() -> Self {
         Self {
             mute_full_mix: true,
+            play_on_click: false,
+            at_cut_end: AtCutEnd::default(),
+            tracks_height: None,
         }
     }
 }

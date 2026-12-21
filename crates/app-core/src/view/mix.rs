@@ -68,6 +68,11 @@ pub fn audible_tracks(mix: &[TrackMix]) -> Vec<bool> {
         .collect()
 }
 
+pub fn player_gains(mix: &[TrackMix]) -> Vec<f32> {
+    let gain = |(audible, track): (bool, &TrackMix)| if audible { track.volume } else { 0.0 };
+    audible_tracks(mix).into_iter().zip(mix).map(gain).collect()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompressMix {
     pub single: AudioSelection,
@@ -285,6 +290,15 @@ mod tests {
                 all: kept(&[2], &[0.5]),
             })
         );
+    }
+
+    #[test]
+    fn the_player_only_plays_the_audible_tracks_at_their_volume() {
+        let mut state = opened();
+        state.tracks[1].volume = 0.4;
+        state.tracks[3].mute = true;
+        let heard = heard_mix(&SEPARATE, &state, true);
+        assert_eq!(player_gains(&heard), [0.0, 0.4, 1.0, 0.0]);
     }
 
     #[test]

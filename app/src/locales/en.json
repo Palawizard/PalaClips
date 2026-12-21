@@ -134,7 +134,11 @@
     "copy": "Ctrl+C",
     "select": "Ctrl+Space",
     "selectRange": "Shift+Arrows",
-    "selectAll": "Ctrl+A"
+    "selectAll": "Ctrl+A",
+    "seek": "Left and Right arrows",
+    "frame": "Comma and Period",
+    "cutPoints": "I and O",
+    "jumpCut": "Home and End"
   },
   "alerts": {
     "label": "Alerts",
