@@ -4,6 +4,10 @@ import { Modal, FocusRing, Pressable, IconButton, Typing } from "controls.slint"
 import { Menus, MenuOwner, MenuRow, MenuPlace } from "menu.slint";
 
 export global Numbers {
+    in property <int> least-offset;
+    in property <int> most-offset;
+    in property <int> least-gain;
+    in property <int> most-gain;
     // What was typed as a whole number between two others, or the value it had when nothing readable was.
     pure callback typed(string, int, int, int) -> int;
 }
@@ -171,7 +175,8 @@ export component TextField inherits Rectangle {
         }
     }
 
-    // Slint only scrolls to the cursor, and leaves the edge of the field out of view.
+    // Slint only scrolls to the cursor, which leaves the edge of the field out of view:
+    // https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/items/text.rs#L2134
     margin := Rectangle {
         y: -12px;
         width: 0px;

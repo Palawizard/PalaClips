@@ -4,6 +4,7 @@ use palaclips_engine::events::{Localized, TrackKind};
 use serde_json::json;
 
 use crate::i18n::{Language, phrase, text};
+use crate::view::format::UNKNOWN;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -85,6 +86,15 @@ impl Assistant {
     }
 }
 
+pub fn warning_text(language: Language, armed: bool) -> String {
+    let warning = text(language, "settings.calibration.warning");
+    if !armed {
+        return warning;
+    }
+    let restarts = text(language, "settings.calibration.warningArmed");
+    format!("{warning} {restarts}")
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResultRow {
     pub title: String,
@@ -161,7 +171,7 @@ fn proposed_for(calibration: &Calibration, exe: &str) -> Option<i32> {
 
 pub fn proposed_text(language: Language, proposed: Option<i32>) -> String {
     let Some(ms) = proposed else {
-        return "—".into();
+        return UNKNOWN.into();
     };
     let sign = match ms {
         1.. => "+",
@@ -241,6 +251,13 @@ mod tests {
             app_tracks: vec![track("Discord", 0), track("Spotify", 40)],
             ..AudioSettings::default()
         }
+    }
+
+    #[test]
+    fn the_restart_of_the_replay_is_only_told_while_it_records() {
+        let alone = warning_text(Language::Fr, false);
+        let armed = warning_text(Language::Fr, true);
+        assert!(armed.starts_with(&alone) && armed.len() > alone.len());
     }
 
     #[test]

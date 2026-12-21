@@ -1,5 +1,5 @@
 use palaclips_app_core::testing::TestApp;
-use palaclips_app_core::view::audio::EXCEPT_PALACLIPS;
+use palaclips_app_core::view::audio::records_own_sounds;
 use palaclips_engine::calibrate::AppProposal;
 use palaclips_engine::config::AppTrack;
 use palaclips_engine::events::EngineState;
@@ -283,7 +283,7 @@ fn the_devices_are_chosen_and_an_unplugged_one_is_still_shown() {
     let audio = app.core.config().audio;
     assert_eq!(audio.output_device_id.as_deref(), Some("b"));
     assert_eq!(audio.microphone_device_id.as_deref(), Some("m"));
-    assert_ne!(desktop_choice(&audio), EXCEPT_PALACLIPS);
+    assert!(records_own_sounds(&audio));
     assert!(shown.get_own_sounds());
     assert_eq!(shown.get_inputs().row_count(), 2);
 }

@@ -1,8 +1,14 @@
 use std::collections::BTreeMap;
 
+use palaclips_engine::EngineConfig;
+use palaclips_engine::config::{CaptureTarget, SYNC_OFFSET_RANGE_MS};
+use palaclips_engine::events::Localized;
 use palaclips_engine::sources::AppSession;
+use proptest::prelude::*;
 
 use super::candidates::{Heard, Open, available, in_shown_order};
+use super::state::{AudioState, Refusal};
+use super::texts::*;
 use super::*;
 use crate::settings::default_names;
 
@@ -94,16 +100,6 @@ fn a_default_name_typed_again_is_not_kept_as_a_chosen_name() {
 }
 
 #[test]
-fn a_typed_number_is_rounded_and_kept_in_its_range() {
-    assert_eq!(typed_number(" 12,6 ", &OFFSET_MS), Some(13));
-    assert_eq!(typed_number("-5000", &OFFSET_MS), Some(-1000));
-    assert_eq!(typed_number("99", &GAIN_DB), Some(20));
-    assert_eq!(typed_number("", &GAIN_DB), None);
-    assert_eq!(typed_number("abc", &GAIN_DB), None);
-    assert_eq!(typed_number("NaN", &GAIN_DB), None);
-}
-
-#[test]
 fn the_cost_of_many_tracks_is_only_said_past_the_calm_count() {
     let exes: Vec<String> = (0..14).map(|index| format!("app{index}.exe")).collect();
     let names: Vec<&str> = exes.iter().map(String::as_str).collect();
@@ -187,4 +183,150 @@ fn the_applications_heard_a_moment_ago_come_first_and_the_tracked_ones_are_left_
     let kept = in_shown_order(fresh.clone(), &shown, true);
     assert_eq!(kept[0].exe, "Zoom.exe");
     assert_eq!(in_shown_order(fresh, &shown, false)[0].exe, "Brave.exe");
+}
+
+#[test]
+fn a_track_says_what_it_records() {
+    let mut config = EngineConfig {
+        audio: audio(&["Discord.exe"]),
+        ..EngineConfig::default()
+    };
+    let all = rows(&config.audio);
+    let detail = |config: &EngineConfig, row: &Row, source, open| {
+        track_detail(Language::Fr, config, row, source, |_| open)
+    };
+    assert_eq!(detail(&config, &all[0], None, true), "");
+    assert_eq!(detail(&config, &all[2], None, true), "Discord.exe");
+    assert_eq!(
+        detail(&config, &all[2], None, false),
+        "Discord.exe · pas lancée"
+    );
+    let game = &all[3];
+    assert_eq!(
+        detail(&config, game, None, true),
+        "Suit le jeu au premier plan"
+    );
+    assert_eq!(
+        detail(&config, game, Some("Game-Shipping.exe"), true),
+        "Suit : Game-Shipping"
+    );
+    let names = &mut config.storage.game_names;
+    names.insert("game-shipping.exe".into(), "Le jeu".into());
+    assert_eq!(
+        detail(&config, game, Some("Game-Shipping.exe"), true),
+        "Suit : Le jeu"
+    );
+    config.capture = CaptureTarget::Window {
+        exe_name: "Game-Shipping.exe".into(),
+        title_hint: None,
+    };
+    assert_eq!(
+        detail(&config, game, None, true),
+        "Suit l'appli de la fenêtre capturée"
+    );
+}
+
+#[test]
+fn a_screen_reader_hears_the_number_the_detail_and_the_wait_of_a_track() {
+    let label = |number, detail, waits| track_label(Language::Fr, number, "Amis", detail, waits);
+    assert_eq!(
+        label("03", "Discord.exe", true),
+        "03 Amis, Discord.exe, Ajoutée : enregistrée après « Appliquer »"
+    );
+    assert_eq!(label("", "", false), "Amis");
+    let rows = rows(&audio(&["Discord.exe"]));
+    let controls = control_labels(Language::Fr, &rows[2]);
+    assert_eq!(controls.action, "Retirer Discord");
+    assert_eq!(controls.name, "Nom de la piste Discord");
+    let game = control_labels(Language::Fr, &rows[3]);
+    assert!(game.action.starts_with("Enregistrer "), "{}", game.action);
+}
+
+#[test]
+fn an_empty_list_of_applications_only_says_why_once_it_is_known() {
+    let mut state = AudioState::default();
+    let said = |state: &AudioState, search| state.nothing_text(Language::Fr, search);
+    assert_eq!(said(&state, ""), "");
+    state.windows.answered(Ok(Vec::new()));
+    state.hear(Ok(Vec::new()), 0);
+    assert_eq!(said(&state, "  "), "Aucune autre appli ouverte.");
+    assert_eq!(said(&state, "zoom"), "Aucune appli ne correspond.");
+    state.candidates = vec!["Zoom.exe".into()];
+    assert_eq!(said(&state, "zoom"), "");
+    assert_eq!(state.refusal_text(Language::Fr), "");
+    state.refusal = Some(Refusal::AlreadyTracked("Discord".into()));
+    assert_eq!(state.refusal_text(Language::Fr), "Discord a déjà sa piste.");
+    state.hear(Err(Localized::new("no_such_code")), 100);
+    assert_eq!(state.level_of("Zoom.exe"), 0.0);
+}
+
+#[test]
+fn the_sounds_of_palaclips_are_only_told_when_the_mix_holds_them() {
+    let mut audio = audio(&[]);
+    audio.desktop_in_full_mix = true;
+    assert!(!records_own_sounds(&audio));
+    let mut all = with_desktop_choice(&audio, "");
+    assert!(records_own_sounds(&all));
+    all.desktop_in_full_mix = false;
+    assert!(!records_own_sounds(&all));
+}
+
+#[derive(Debug, Clone)]
+enum Change {
+    Rename(String),
+    Offset(i32),
+    Record(bool),
+}
+
+fn change() -> impl Strategy<Value = Change> {
+    prop_oneof![
+        "[a-zA-Z ]{0,8}".prop_map(Change::Rename),
+        SYNC_OFFSET_RANGE_MS.prop_map(Change::Offset),
+        any::<bool>().prop_map(Change::Record),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        failure_persistence: None,
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn a_change_of_a_track_leaves_the_others_alone_and_can_be_saved(
+        changes in prop::collection::vec((0..5_usize, change()), 1..20)
+    ) {
+        let mut config = EngineConfig {
+            audio: audio(&["Discord.exe", "Spotify.exe"]),
+            ..EngineConfig::default()
+        };
+        for (index, change) in changes {
+            let before = rows(&config.audio);
+            let row = &before[index];
+            let next = match &change {
+                Change::Rename(typed) => match name_choice(&before, &row.key, typed) {
+                    NameChoice::Rename(name) => renamed(&config.audio, row, &name),
+                    NameChoice::Keep | NameChoice::Taken(_) => config.audio.clone(),
+                },
+                Change::Offset(ms) => with_offset(&config.audio, row, *ms),
+                Change::Record(on) => recorded(&config.audio, row.kind, *on),
+            };
+            config.audio = next;
+            prop_assert!(config.validate().is_ok(), "{change:?}");
+            let after = rows(&config.audio);
+            for (place, (old, new)) in before.iter().zip(&after).enumerate() {
+                if place != index {
+                    prop_assert_eq!(old, new);
+                }
+            }
+            match change {
+                Change::Offset(ms) => prop_assert_eq!(after[index].offset, ms),
+                Change::Record(on) if row.kind != TrackKind::Application => {
+                    prop_assert_eq!(after[index].enabled, on);
+                }
+                Change::Record(_) => prop_assert_eq!(row, &after[index]),
+                Change::Rename(_) => prop_assert_eq!(row.offset, after[index].offset),
+            }
+        }
+    }
 }

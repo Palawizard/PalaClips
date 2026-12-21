@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use crate::i18n::{Language, phrase, text};
 use crate::view::time::Zone;
 
@@ -7,7 +9,7 @@ const MIB: f64 = KIB * 1024.0;
 const GIB: f64 = MIB * 1024.0;
 const TIB: f64 = GIB * 1024.0;
 pub(crate) const SILENT_DB: f64 = -60.0;
-const MINUS_INFINITY: &str = "\u{2212}\u{221e}";
+pub const MINUS_INFINITY: &str = "\u{2212}\u{221e}";
 
 const MONTHS_FR: [&str; 12] = [
     "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.",
@@ -25,6 +27,14 @@ pub fn clock(total_seconds: f64) -> String {
     } else {
         format!("{minutes:02}:{rest:02}")
     }
+}
+
+// What was typed in a number field: nothing readable keeps the value shown before.
+pub fn typed_number(typed: &str, range: &RangeInclusive<i32>) -> Option<i32> {
+    let number: f64 = typed.trim().replace(',', ".").parse().ok()?;
+    number
+        .is_finite()
+        .then(|| (number.round() as i32).clamp(*range.start(), *range.end()))
 }
 
 pub fn track_number(index: usize) -> String {
@@ -183,6 +193,16 @@ mod tests {
             let case = case.as_array().expect("case");
             let (text, input) = case.split_last().expect("expected text");
             assert_eq!(Value::from(shown(input)), *text, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn a_typed_number_is_rounded_and_kept_in_its_range() {
+        assert_eq!(typed_number(" 12,6 ", &(-1000..=1000)), Some(13));
+        assert_eq!(typed_number("-5000", &(-1000..=1000)), Some(-1000));
+        assert_eq!(typed_number("99", &(-20..=20)), Some(20));
+        for unreadable in ["", "abc", "NaN", "inf"] {
+            assert_eq!(typed_number(unreadable, &(-20..=20)), None);
         }
     }
 

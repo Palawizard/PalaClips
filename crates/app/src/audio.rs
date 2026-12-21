@@ -5,9 +5,11 @@ use std::time::{Duration, Instant};
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::view::audio::candidates::{Candidate, running_processes};
+use palaclips_app_core::view::audio::state::AudioState;
+use palaclips_app_core::view::audio::texts::{many_tracks_text, mix_texts};
 use palaclips_app_core::view::audio::{
-    DeviceChoice, EXCEPT_PALACLIPS, NameChoice, Row, desktop_choice, device_id, many_tracks_text,
-    name_choice, recorded, renamed, rows, with_desktop_choice, with_offset, without_app,
+    DeviceChoice, NameChoice, Row, device_id, name_choice, recorded, records_own_sounds, renamed,
+    rows, with_desktop_choice, with_offset, without_app,
 };
 use palaclips_app_core::view::levels::share_of_a_meter;
 use palaclips_engine::EngineConfig;
@@ -19,22 +21,20 @@ use palaclips_engine::sources::{AppSession, AudioDevice};
 use slint::{ComponentHandle, Global, SharedString, Timer};
 
 use self::calibration::Panel;
+use self::scene::Scene;
 pub use self::scene::icon_of;
-use self::scene::{Scene, named};
-use self::state::State;
 use crate::app_icons::AppIcons;
 use crate::draft::{Owner, PageDraft};
 use crate::meters::LevelMeters;
 use crate::rows::Rows;
 use crate::ui::{Audio, AudioCandidate, AudioTrack, MainWindow, MenuRow};
-use crate::wiring::after;
+use crate::wiring::{after, on};
 use crate::worker::{Worker, noted};
 use crate::{desktop, menus, window};
 
 mod apps;
 mod calibration;
 mod scene;
-mod state;
 mod system;
 #[cfg(test)]
 mod tests;
@@ -63,7 +63,7 @@ pub struct AudioPage {
     listening: Cell<u64>,
     started: Instant,
     draft: PageDraft,
-    state: RefCell<State>,
+    state: RefCell<AudioState>,
     calibration: Panel,
     browsing: Cell<bool>,
     models: Models,
@@ -159,39 +159,34 @@ impl AudioPage {
         shown.set_candidates(self.models.candidates.model());
         shown.set_candidate_levels(self.models.levels.model());
         let page = Rc::downgrade(self);
-        macro_rules! on {
-            ($connect:ident, |$page:ident $(, $argument:ident)*| $action:expr) => {{
-                let page = page.clone();
-                shown.$connect(move |$($argument),*| match page.upgrade() {
-                    Some($page) => $action,
-                    None => Default::default(),
-                });
-            }};
-        }
-        on!(on_set_recorded, |page, key, on| page
+        on!(shown, page, on_set_recorded, |page, key, on| page
             .change_track(&key, |audio, row| recorded(
                 audio, row.kind, on
             )));
-        on!(on_set_offset, |page, key, ms| page
+        on!(shown, page, on_set_offset, |page, key, ms| page
             .change_track(&key, |audio, row| with_offset(
                 audio, row, ms
             )));
-        on!(on_rename, |page, key, typed| page.rename(&key, &typed));
-        on!(on_remove, |page, key| page.remove(&key));
-        on!(on_set_desktop, |page, on| page
+        on!(shown, page, on_rename, |page, key, typed| page
+            .rename(&key, &typed));
+        on!(shown, page, on_remove, |page, key| page.remove(&key));
+        on!(shown, page, on_set_desktop, |page, on| page
             .set(|audio| audio.desktop_in_full_mix = on));
-        on!(on_pick_output, |page, index| page.pick_output(index));
-        on!(on_pick_input, |page, index| page.pick_input(index));
-        on!(on_set_gain, |page, gain| page
+        on!(shown, page, on_pick_output, |page, index| page
+            .pick_output(index));
+        on!(shown, page, on_pick_input, |page, index| page
+            .pick_input(index));
+        on!(shown, page, on_set_gain, |page, gain| page
             .set(|audio| audio.microphone_gain_db = gain as f32));
-        on!(on_set_microphone_in_mix, |page, on| page
+        on!(shown, page, on_set_microphone_in_mix, |page, on| page
             .set(|audio| audio.microphone_in_full_mix = on));
-        on!(on_searched, |page| page.refresh());
-        on!(on_add, |page, exe| page.add(&exe));
-        on!(on_browse, |page| page.browse());
-        on!(on_hold, |page, exe, holds| page.hold(&exe, holds));
-        on!(on_apply, |page| page.end_draft(true));
-        on!(on_discard, |page| page.end_draft(false));
+        on!(shown, page, on_searched, |page| page.refresh());
+        on!(shown, page, on_add, |page, exe| page.add(&exe));
+        on!(shown, page, on_browse, |page| page.browse());
+        on!(shown, page, on_hold, |page, exe, holds| page
+            .hold(&exe, holds));
+        on!(shown, page, on_apply, |page| page.end_draft(true));
+        on!(shown, page, on_discard, |page| page.end_draft(false));
     }
 
     fn list_devices(&self) {
@@ -421,8 +416,7 @@ impl AudioPage {
     fn draw_settings(&self, audio: &AudioSettings) {
         let language = self.core.language();
         let shown = Audio::get(&self.ui);
-        let mix = audio.full_mix_title();
-        let said = |key: &str| named(language, key, mix).into();
+        let texts = mix_texts(language, audio);
         let rows_of = |choices: Vec<DeviceChoice>| {
             menus::choices(choices.into_iter().map(|choice| choice.label))
         };
@@ -433,14 +427,13 @@ impl AudioPage {
         shown.set_output(output as i32);
         shown.set_input(input as i32);
         shown.set_desktop(audio.desktop_in_full_mix);
-        shown.set_desktop_label(said("settings.audio.desktopLabel"));
-        shown.set_desktop_source(said("settings.audio.desktopSource"));
-        shown
-            .set_own_sounds(audio.desktop_in_full_mix && desktop_choice(audio) != EXCEPT_PALACLIPS);
+        shown.set_desktop_label(texts.desktop_label.into());
+        shown.set_desktop_source(texts.desktop_source.into());
+        shown.set_own_sounds(records_own_sounds(audio));
         shown.set_gain(audio.microphone_gain_db.round() as i32);
         shown.set_microphone_in_mix(audio.microphone_in_full_mix);
-        shown.set_in_mix(said("settings.audio.inFullMix"));
-        shown.set_in_mix_label(said("settings.audio.inFullMixLabel"));
+        shown.set_in_mix(texts.holds_the_microphone.into());
+        shown.set_in_mix_label(texts.microphone_label.into());
     }
 
     fn draw_messages(&self, audio: &AudioSettings) {

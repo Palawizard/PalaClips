@@ -215,6 +215,7 @@ impl VideoSettings {
 }
 
 pub const SYNC_OFFSET_RANGE_MS: std::ops::RangeInclusive<i32> = -1_000..=1_000;
+pub const MICROPHONE_GAIN_RANGE_DB: std::ops::RangeInclusive<f32> = -20.0..=20.0;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppTrack {
@@ -348,7 +349,7 @@ impl AudioSettings {
                 )));
             }
         }
-        if !(-20.0..=20.0).contains(&self.microphone_gain_db) {
+        if !MICROPHONE_GAIN_RANGE_DB.contains(&self.microphone_gain_db) {
             return Err(EngineError::InvalidConfig(
                 "le gain du micro doit être entre -20 et +20 dB".into(),
             ));

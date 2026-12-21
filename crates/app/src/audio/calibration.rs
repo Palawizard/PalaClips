@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use palaclips_app_core::i18n::{render, text};
 use palaclips_app_core::view::calibration::{
-    Assistant, Phase, proposed_text, result_rows, with_proposals,
+    Assistant, Phase, proposed_text, result_rows, warning_text, with_proposals,
 };
 use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
@@ -13,6 +13,7 @@ use slint::Global;
 use super::AudioPage;
 use crate::rows::Rows;
 use crate::ui::{self, CalibrationPhase, CalibrationRow};
+use crate::wiring::on;
 use crate::worker::{Worker, noted};
 
 pub struct Panel {
@@ -41,27 +42,26 @@ impl AudioPage {
         let shown = ui::Calibration::get(&self.ui);
         shown.set_rows(self.calibration.rows.model());
         let page = Rc::downgrade(self);
-        macro_rules! on {
-            ($connect:ident, |$page:ident| $action:expr) => {{
-                let page = page.clone();
-                shown.$connect(move || {
-                    if let Some($page) = page.upgrade() {
-                        $page.move_the_focus(true);
-                        $action;
-                    }
-                });
-            }};
-        }
-        on!(on_ask, |page| page.turn(Assistant::ask));
-        on!(on_give_up, |page| page.turn(Assistant::give_up));
-        on!(on_ignore, |page| page.turn(Assistant::close));
-        on!(on_start, |page| page.start_calibration());
-        on!(on_apply, |page| page.apply_calibration());
+        on!(shown, page, on_ask, |page| page
+            .step(|page| page.turn(Assistant::ask)));
+        on!(shown, page, on_give_up, |page| page
+            .step(|page| page.turn(Assistant::give_up)));
+        on!(shown, page, on_ignore, |page| page
+            .step(|page| page.turn(Assistant::close)));
+        on!(shown, page, on_start, |page| page
+            .step(|page| page.start_calibration()));
+        on!(shown, page, on_apply, |page| page
+            .step(|page| page.apply_calibration()));
     }
 
     // Each step takes the focus, but not when the page opens on one that was already there.
     pub(super) fn move_the_focus(&self, moves: bool) {
         ui::Calibration::get(&self.ui).set_moves_focus(moves);
+    }
+
+    fn step(&self, action: impl FnOnce(&Self)) {
+        self.move_the_focus(true);
+        action(self);
     }
 
     fn turn(&self, step: impl FnOnce(&mut Assistant)) {
@@ -103,12 +103,7 @@ impl AudioPage {
         let assistant = self.calibration.assistant.borrow();
         let language = self.core.language();
         let shown = ui::Calibration::get(&self.ui);
-        let armed = self.draft.armed();
         let said = |key: &str| text(language, key);
-        let mut warning = said("settings.calibration.warning");
-        if armed {
-            warning = format!("{warning} {}", said("settings.calibration.warningArmed"));
-        }
         let results = assistant.result();
         let results = results.map(|result| result_rows(language, result, &config.audio));
         let results = results.unwrap_or_default();
@@ -117,7 +112,7 @@ impl AudioPage {
         shown.set_button(said(assistant.button_key()).into());
         shown.set_blocked(self.draft.pending().is_some());
         shown.set_error(error.unwrap_or_default().into());
-        shown.set_warning(warning.into());
+        shown.set_warning(warning_text(language, self.draft.armed()).into());
         shown.set_with_microphone(config.audio.record_microphone);
         shown.set_has_proposal(results.iter().any(|row| row.proposed.is_some()));
         shown.set_restart(restart.unwrap_or_default().into());

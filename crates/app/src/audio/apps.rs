@@ -1,8 +1,9 @@
 use std::path::Path;
 
-use palaclips_app_core::i18n::{Language, phrase, render, text};
+use palaclips_app_core::i18n::Language;
 use palaclips_app_core::system::PickedApp;
 use palaclips_app_core::view::audio::candidates::{Candidate, available, in_shown_order};
+use palaclips_app_core::view::audio::state::Refusal;
 use palaclips_app_core::view::audio::{is_tracked, with_new_app};
 use palaclips_engine::events::Localized;
 use slint::{ComponentHandle, Global};
@@ -11,24 +12,6 @@ use super::AudioPage;
 use crate::ui::Audio;
 use crate::worker::noted;
 use crate::{dialogs, window};
-
-pub enum Refusal {
-    AlreadyTracked(String),
-    Unreadable(Localized),
-}
-
-impl Refusal {
-    pub fn text(&self, language: Language) -> String {
-        match self {
-            Self::AlreadyTracked(name) => phrase(
-                language,
-                "settings.audio.alreadyTracked",
-                &[("name", name.as_str().into())],
-            ),
-            Self::Unreadable(error) => render(language, error),
-        }
-    }
-}
 
 impl AudioPage {
     pub(super) fn candidates(&self) -> Vec<Candidate> {
@@ -107,17 +90,9 @@ impl AudioPage {
     pub(super) fn draw_messages_of_the_apps(&self, language: Language) {
         let shown = Audio::get(&self.ui);
         let state = self.state.borrow();
-        let refusal = state.refusal.as_ref();
-        let refusal = refusal.map(|refusal| refusal.text(language));
-        shown.set_browse_error(refusal.unwrap_or_default().into());
+        shown.set_browse_error(state.refusal_text(language).into());
         shown.set_apps_error(state.apps_error(language).into());
-        let nothing = if !state.knows_the_apps() || !state.candidates.is_empty() {
-            String::new()
-        } else if shown.get_search().trim().is_empty() {
-            text(language, "settings.audio.noOther")
-        } else {
-            text(language, "settings.audio.noMatch")
-        };
+        let nothing = state.nothing_text(language, &shown.get_search());
         shown.set_no_candidate(nothing.into());
     }
 }

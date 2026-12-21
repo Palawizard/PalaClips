@@ -1,23 +1,15 @@
-use std::ops::RangeInclusive;
-
-use palaclips_engine::config::{AppTrack, AudioSettings, CaptureTarget, EngineConfig};
+use palaclips_engine::config::{AppTrack, AudioSettings};
 use palaclips_engine::events::TrackKind;
-use palaclips_engine::games::exe_stem;
 use palaclips_engine::sources::AudioDevice;
 use serde_json::json;
 
 use crate::i18n::{Language, phrase, text};
-use crate::view::format::bytes;
 use crate::view::tracks::chosen_name;
 
 pub mod candidates;
+pub mod state;
+pub mod texts;
 
-pub const CALM_APP_TRACKS: usize = 12;
-const TRACK_CPU_PERCENT_OF_CORE: usize = 5;
-const TRACK_MEMORY_BYTES: u64 = 1_468_006;
-const TRACK_BYTES_PER_MINUTE: u64 = 192_000 / 8 * 60;
-pub const OFFSET_MS: RangeInclusive<i32> = -1000..=1000;
-pub const GAIN_DB: RangeInclusive<i32> = -20..=20;
 pub const EXCEPT_PALACLIPS: &str = "except-palaclips";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,14 +122,6 @@ pub fn name_choice(rows: &[Row], key: &str, typed: &str) -> NameChoice {
     }
 }
 
-pub fn name_taken_text(language: Language, name: &str) -> String {
-    phrase(
-        language,
-        "settings.audio.nameTaken",
-        &[("name", json!(name))],
-    )
-}
-
 fn with_app(audio: &AudioSettings, exe: &str, change: impl Fn(&mut AppTrack)) -> AudioSettings {
     let mut audio = audio.clone();
     let tracks = audio.app_tracks.iter_mut();
@@ -213,56 +197,6 @@ pub fn with_new_app(audio: &AudioSettings, exe: &str, label: &str) -> AudioSetti
     next
 }
 
-// What was typed in a number field: nothing readable keeps the value shown before.
-pub fn typed_number(typed: &str, range: &RangeInclusive<i32>) -> Option<i32> {
-    let number: f64 = typed.trim().replace(',', ".").parse().ok()?;
-    number
-        .is_finite()
-        .then(|| (number.round() as i32).clamp(*range.start(), *range.end()))
-}
-
-pub fn many_tracks_text(language: Language, audio: &AudioSettings) -> Option<String> {
-    let extra = audio.app_tracks.len().checked_sub(CALM_APP_TRACKS + 1)? + 1;
-    let size = |each: u64| json!(bytes(language, extra as u64 * each, 1));
-    Some(phrase(
-        language,
-        "settings.audio.manyTracks",
-        &[
-            ("count", json!(extra)),
-            ("calm", json!(CALM_APP_TRACKS)),
-            ("cpu", json!(extra * TRACK_CPU_PERCENT_OF_CORE)),
-            ("memory", size(TRACK_MEMORY_BYTES)),
-            ("size", size(TRACK_BYTES_PER_MINUTE)),
-        ],
-    ))
-}
-
-// `source` is the application the game track records now, when the engine knows it.
-pub fn game_detail(language: Language, config: &EngineConfig, source: Option<&str>) -> String {
-    match source {
-        Some(exe) => {
-            let known = config.storage.game_names.get(&exe.to_lowercase());
-            let name = known.map_or_else(|| exe_stem(exe), |name| name.as_str());
-            phrase(language, "settings.audio.follows", &[("name", json!(name))])
-        }
-        None if matches!(config.capture, CaptureTarget::Window { .. }) => {
-            text(language, "settings.audio.followsWindow")
-        }
-        None => text(language, "settings.audio.followsForeground"),
-    }
-}
-
-pub fn app_detail(language: Language, exe: &str, launched: bool) -> String {
-    if launched {
-        return exe.to_owned();
-    }
-    phrase(
-        language,
-        "settings.audio.notLaunched",
-        &[("exe", json!(exe))],
-    )
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceChoice {
     pub id: String,
@@ -306,6 +240,11 @@ pub fn desktop_choice(audio: &AudioSettings) -> &str {
     } else {
         audio.output_device_id.as_deref().unwrap_or_default()
     }
+}
+
+// The desktop then holds what PalaClips plays: its clips and its confirmation sound.
+pub fn records_own_sounds(audio: &AudioSettings) -> bool {
+    audio.desktop_in_full_mix && !audio.desktop_excludes_palaclips
 }
 
 pub fn with_desktop_choice(audio: &AudioSettings, id: &str) -> AudioSettings {

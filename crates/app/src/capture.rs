@@ -24,6 +24,7 @@ use crate::icons::Pixels;
 use crate::keys::arrow;
 use crate::rows::Rows;
 use crate::ui::{Capture, CaptureCard, MainWindow};
+use crate::wiring::on;
 use crate::worker::{Worker, noted};
 use crate::{desktop, window};
 
@@ -139,26 +140,18 @@ impl CapturePage {
         shown.set_monitors(self.models.monitors.model());
         shown.set_windows(self.models.windows.model());
         let page = Rc::downgrade(self);
-        macro_rules! on {
-            ($connect:ident, |$page:ident $(, $argument:ident)*| $action:expr) => {{
-                let page = page.clone();
-                shown.$connect(move |$($argument),*| match page.upgrade() {
-                    Some($page) => $action,
-                    None => Default::default(),
-                });
-            }};
-        }
-        on!(on_set_cursor, |page, shown| page
+        on!(shown, page, on_set_cursor, |page, shown| page
             .change(|config| config.video.capture_cursor = shown));
-        on!(on_set_border, |page, shown| page
+        on!(shown, page, on_set_border, |page, shown| page
             .change(|config| config.video.draw_border = shown));
-        on!(on_choose, |page, key| page.choose(&key));
-        on!(on_preview, |page, key| page.preview(&key));
-        on!(on_focus_card, |page, key| page.focus_card(&key));
-        on!(on_step, |page, index, event, columns| page
+        on!(shown, page, on_choose, |page, key| page.choose(&key));
+        on!(shown, page, on_preview, |page, key| page.preview(&key));
+        on!(shown, page, on_focus_card, |page, key| page
+            .focus_card(&key));
+        on!(shown, page, on_step, |page, index, event, columns| page
             .step(index, &event, columns));
-        on!(on_apply, |page| page.end_draft(true));
-        on!(on_discard, |page| page.end_draft(false));
+        on!(shown, page, on_apply, |page| page.end_draft(true));
+        on!(shown, page, on_discard, |page| page.end_draft(false));
     }
 
     fn board(&self) -> Board {

@@ -1,7 +1,7 @@
 import { Theme, Title, Prose, Rule, TrackPalette, Hint } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { IconButton, ReadingStop } from "../controls.slint";
-import { NumberField, Select, TextField } from "../fields.slint";
+import { NumberField, Numbers, Select, TextField } from "../fields.slint";
 import { Switch, LoadError } from "../settings.slint";
 import { Level, Levels, MeterBar } from "../meter.slint";
 import { NumberPlate, TrackGlyph } from "../track.slint";
@@ -70,8 +70,8 @@ component MicrophoneDetail inherits FlexboxLayout {
         NumberField {
             label: Texts.t("settings.audio.gainLabel");
             unit: Texts.t("units.dbUnit");
-            minimum: -20;
-            maximum: 20;
+            minimum: Numbers.least-gain;
+            maximum: Numbers.most-gain;
             value: Audio.gain;
             picked(gain) => { Audio.set-gain(gain); }
         }
@@ -127,9 +127,7 @@ component Track inherits Rectangle {
     property <color> tone: TrackPalette.colors[root.track.color];
     height: lines.preferred-height;
     accessible-role: list-item;
-    accessible-label: (root.track.number == "" ? "" : root.track.number + " ") + root.track.name
-        + (root.track.detail == "" ? "" : ", " + root.track.detail)
-        + (root.track.waits ? ", " + Texts.t("settings.audio.pendingApply") : "");
+    accessible-label: root.track.label;
 
     ReadingStop {
         line-height: root.height;
@@ -187,7 +185,7 @@ component Track inherits Rectangle {
                         if !root.track.waits: Text {
                             width: 56px;
                             horizontal-alignment: right;
-                            text: root.track.meter >= 0 ? root.peak : "−∞";
+                            text: root.track.meter >= 0 ? root.peak : Texts.silence;
                             color: Theme.ink-2;
                             font-family: Theme.score-font;
                             font-size: 14px;
@@ -214,8 +212,8 @@ component Track inherits Rectangle {
                 NumberField {
                     label: root.track.offset-label;
                     unit: Texts.t("units.msUnit");
-                    minimum: -1000;
-                    maximum: 1000;
+                    minimum: Numbers.least-offset;
+                    maximum: Numbers.most-offset;
                     value: root.track.offset;
                     picked(offset) => { Audio.set-offset(root.track.key, offset); }
                 }

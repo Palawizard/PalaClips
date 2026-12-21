@@ -3,6 +3,18 @@ use std::time::Duration;
 
 use slint::{Timer, TimerMode};
 
+// Connects a callback to a page, which may be gone when it comes.
+macro_rules! on {
+    ($shown:expr, $weak:expr, $connect:ident, |$page:ident $(, $argument:ident)*| $action:expr) => {{
+        let weak = $weak.clone();
+        $shown.$connect(move |$($argument),*| match weak.upgrade() {
+            Some($page) => $action,
+            None => Default::default(),
+        });
+    }};
+}
+pub(crate) use on;
+
 pub fn with<P>(page: &Weak<P>, action: impl FnOnce(&Rc<P>)) {
     if let Some(page) = page.upgrade() {
         action(&page);

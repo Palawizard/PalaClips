@@ -1,4 +1,5 @@
 import { Theme, Icon } from "theme.slint";
+import { Texts } from "texts.slint";
 import { TrackIcon } from "model.slint";
 
 // Without a number, the track is not recorded.
@@ -10,7 +11,7 @@ export component NumberPlate inherits Rectangle {
     border-radius: 4px;
     background: root.number == "" ? transparent : root.tone;
     Text {
-        text: root.number == "" ? "—" : root.number;
+        text: root.number == "" ? Texts.unknown : root.number;
         color: root.number == "" ? Theme.ink-3 : Theme.ground;
         font-family: Theme.score-font;
         font-size: 18px;
