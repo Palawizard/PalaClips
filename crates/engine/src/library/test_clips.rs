@@ -5,7 +5,9 @@ use rsmpeg::avutil::{AVDictionary, ra};
 use rsmpeg::ffi;
 
 use crate::audio::{CHANNELS, SAMPLE_RATE};
+use crate::decode::{decoder, ffmpeg_error, frames, open_input};
 use crate::encode::{AacEncoder, plain_image};
+use crate::error::Result;
 use crate::mux::{Mp4Writer, MuxStream};
 
 const FPS: i32 = 30;
@@ -60,7 +62,7 @@ pub(crate) enum Container {
 
 pub(crate) struct Source {
     pub(crate) seconds: i32,
-    pub(crate) level: fn(f64) -> f32,
+    pub(crate) level: fn(usize, f64) -> f32,
     pub(crate) image_pts: fn(i64) -> i64,
     pub(crate) container: Container,
     pub(crate) tracks: usize,
@@ -71,7 +73,7 @@ impl Source {
     pub(crate) fn lasting(seconds: i32) -> Self {
         Self {
             seconds,
-            level: |_| 0.2,
+            level: |_, _| 0.2,
             image_pts: |pts| pts,
             container: Container::Usual,
             tracks: 2,
@@ -108,12 +110,12 @@ impl Source {
                 (at, 0, packet)
             })
             .collect();
-        let samples: Vec<f32> = (0..SAMPLE_RATE as usize * self.seconds as usize)
-            .map(|frame| (self.level)(frame as f64 / f64::from(SAMPLE_RATE)))
-            .flat_map(|level| [level; CHANNELS])
-            .collect();
         let titles = ["Mix", "Discord"].into_iter().take(self.tracks);
         for (track, title) in titles.enumerate() {
+            let samples: Vec<f32> = (0..SAMPLE_RATE as usize * self.seconds as usize)
+                .map(|frame| (self.level)(track, frame as f64 / f64::from(SAMPLE_RATE)))
+                .flat_map(|level| [level; CHANNELS])
+                .collect();
             let mut encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS).expect("aac");
             for chunk in samples.chunks(960) {
                 encoder
@@ -144,4 +146,24 @@ impl Source {
 
 pub(crate) fn write_source(path: &Path, seconds: i32) {
     Source::lasting(seconds).write(path);
+}
+
+pub(crate) fn first_luma(path: &Path) -> Result<u8> {
+    let mut input = open_input(path)?;
+    let stream = &input.streams()[0];
+    let mut decoder = decoder(&stream.codecpar(), stream.time_base)?;
+    loop {
+        let packet = input.read_packet().map_err(ffmpeg_error)?;
+        if packet
+            .as_ref()
+            .is_some_and(|packet| packet.stream_index != 0)
+        {
+            continue;
+        }
+        if let Some(frame) = frames(&mut decoder, packet.as_ref())?.first() {
+            // SAFETY: a decoded planar image has at least one byte in its first plane.
+            return Ok(unsafe { *frame.data[0] });
+        }
+        assert!(packet.is_some(), "no image");
+    }
 }

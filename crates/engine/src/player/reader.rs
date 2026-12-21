@@ -338,7 +338,7 @@ mod tests {
     fn the_sound_after_a_seek_is_at_its_place_in_time() -> Result<()> {
         let file = clip("sound-place", 1);
         Source {
-            level: |secs| if secs < 2.6 { 0.0 } else { 0.2 },
+            level: |_, secs| if secs < 2.6 { 0.0 } else { 0.2 },
             ..Source::lasting(5)
         }
         .write(&file);
