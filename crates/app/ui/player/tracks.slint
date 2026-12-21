@@ -25,12 +25,12 @@ component Wave inherits Rectangle {
         colorize: root.tone;
         accessible-role: none;
     }
-    Rectangle {
+    if root.track.message == "": Rectangle {
         x: 0px;
         width: root.width * Player.cut-from;
         background: Theme.ground.with-alpha(0.55);
     }
-    Rectangle {
+    if root.track.message == "": Rectangle {
         x: root.width * Player.cut-to;
         width: root.width - self.x;
         background: Theme.ground.with-alpha(0.55);
@@ -44,7 +44,7 @@ component Wave inherits Rectangle {
         overflow: elide;
         vertical-alignment: center;
     }
-    Rectangle {
+    if root.track.message == "": Rectangle {
         x: root.width * Player.played - 1px;
         width: 2px;
         background: Theme.ink;
