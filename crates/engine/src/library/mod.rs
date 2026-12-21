@@ -17,6 +17,8 @@ mod compress_audio;
 mod export;
 mod index;
 mod media;
+#[cfg(test)]
+mod test_clips;
 mod watch;
 
 pub use compress::{
@@ -24,13 +26,13 @@ pub use compress::{
     SourceInfo, compress, compressed_name, plan as plan_compression, probe_source,
 };
 pub use compress_audio::AudioSelection;
-#[cfg(test)]
-pub(crate) use export::file_tests::{Container, Source, write_source};
 pub use export::{ExportRequest, export_clip, partial_path};
 pub use index::{Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, SyncReport};
 pub use media::{
     PEAK_BINS, TrackCache, TrackFile, copy_files_to_clipboard, thumbnail_from_file, track_peaks,
 };
+#[cfg(test)]
+pub(crate) use test_clips::{Container, Source, write_source};
 pub use watch::{LibraryWatch, watch};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

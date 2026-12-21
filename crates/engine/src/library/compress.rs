@@ -1025,7 +1025,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir)?;
         let input = dir.join("source.mp4");
-        super::super::export::file_tests::write_source(&input, 3);
+        crate::library::write_source(&input, 3);
         let info = probe_source(&input)?;
         let target = info.size_bytes + 1_000_000;
         let plan = plan(
@@ -1130,7 +1130,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir)?;
         let input = dir.join("source.mp4");
-        super::super::export::file_tests::write_source(&input, 4);
+        crate::library::write_source(&input, 4);
         let info = probe_source(&input)?;
         assert_eq!(info.audio_tracks.len(), 2);
         let target = 200_000;
@@ -1182,7 +1182,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir)?;
         let input = dir.join("source.mp4");
-        super::super::export::file_tests::write_source(&input, 3);
+        crate::library::write_source(&input, 3);
         let info = probe_source(&input)?;
         let request = CompressRequest {
             output: compressed_name(&input, 500_000),

@@ -117,7 +117,7 @@ mod file_tests {
     use crate::library::compress::{
         CompressCodec, CompressRequest, SourceInfo, compress, plan, probe_source,
     };
-    use crate::library::export::file_tests::write_source;
+    use crate::library::write_source;
 
     fn svt() -> [EncoderInfo; 1] {
         [EncoderInfo {
