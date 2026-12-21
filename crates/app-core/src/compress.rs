@@ -477,8 +477,8 @@ mod tests {
     }
 
     #[test]
-    fn a_compressed_file_that_misses_sound_says_which_tracks() {
-        let warnings = |late_tracks| {
+    fn a_compressed_file_that_starts_late_or_misses_sound_says_so() {
+        let warnings = |late_tracks, late_start_secs| {
             let result = CompressResult {
                 path: "C:\\Clips\\small.mp4".into(),
                 bytes: 9_000_000,
@@ -493,7 +493,7 @@ mod tests {
                     copy_bytes: None,
                 },
                 late_tracks,
-                late_start_secs: None,
+                late_start_secs,
             };
             let JobState::Done { warnings, .. } = super::done(result) else {
                 panic!("done");
@@ -504,12 +504,13 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            warnings(vec![1, 3]),
+            warnings(vec![1, 3], Some(1.46)),
             [
+                "Le fichier compressé commence plus tard que demandé : la première image lisible du clip arrive 1.5 s après le début choisi.",
                 "Du son manque dans le fichier compressé : il arrive trop tard dans le clip (pistes : 2, 4)."
             ]
         );
-        assert!(warnings(Vec::new()).is_empty());
+        assert!(warnings(Vec::new(), None).is_empty());
     }
 
     fn failed() -> JobState {

@@ -314,6 +314,43 @@ fn a_late_track_among_the_mixed_ones_is_named_by_its_place_in_the_clip() -> Resu
 }
 
 #[test]
+fn a_clip_whose_images_start_after_the_chosen_start_is_told_late() -> Result<()> {
+    let dir = crate::library::scratch("compress", "late-start");
+    for (name, image_pts, late) in [
+        ("late.mp4", (|pts| pts + 60) as fn(i64) -> i64, Some(1.5)),
+        ("usual.mp4", |pts| pts, None),
+    ] {
+        let input = dir.join(name);
+        let source = crate::library::Source {
+            image_pts,
+            ..crate::library::Source::lasting(4)
+        };
+        source.write(&input);
+        let info = probe_source(&input)?;
+        let (codec, target) = (CompressCodec::Av1, 200_000);
+        let request = CompressRequest {
+            output: compressed_name(&input, target),
+            source: input,
+            target_bytes: target,
+            codec,
+            all_tracks: false,
+            audio: None,
+            start_secs: 0.5,
+            end_secs: Some(4.0),
+            plan: plan(&info, target, codec, false, None, 3.5)?,
+        };
+        let done = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false))?;
+        let told = done.late_start_secs;
+        assert_eq!(told.is_some(), late.is_some(), "{name}: {told:?}");
+        if let (Some(told), Some(late)) = (told, late) {
+            assert!((told - late).abs() < 0.1, "{told}");
+        }
+    }
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
 fn a_cancelled_compression_leaves_no_file() -> Result<()> {
     let dir =
         std::env::temp_dir().join(format!("palaclips-compress-cancel-{}", std::process::id()));

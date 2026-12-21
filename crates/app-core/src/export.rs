@@ -157,12 +157,9 @@ impl AppCore {
                 self.shell.emit(&AppEvent::ExportProgress(moved));
             }
         };
-        let result = guarded(&request.source, || {
+        let result = guarded(&request.source, &request.output, || {
             export_clip(request, encoders, &mut report, cancel)
         });
-        if result.is_err() {
-            forget_partial(&request.output);
-        }
         self.forget_export(id);
         if result.is_ok() {
             self.library_changed(std::slice::from_ref(&request.output));
@@ -194,12 +191,14 @@ impl AppCore {
     }
 }
 
+// A panic leaves the partial file that the engine removes itself after an error.
 fn guarded<T>(
     source: &Path,
+    output: &Path,
     export: impl FnOnce() -> palaclips_engine::Result<T>,
 ) -> Result<T, Localized> {
     let source = source.display();
-    match catch_unwind(AssertUnwindSafe(export)) {
+    let result = match catch_unwind(AssertUnwindSafe(export)) {
         Ok(result) => result.map_err(|error| {
             tracing::warn!(%error, %source, "export impossible");
             error.localized()
@@ -208,7 +207,11 @@ fn guarded<T>(
             tracing::error!(%source, "export interrompu par une panique");
             Err(internal_error())
         }
+    };
+    if result.is_err() {
+        forget_partial(output);
     }
+    result
 }
 
 // A partial file left behind would keep its name taken for every later export.
@@ -289,7 +292,15 @@ mod tests {
         assert_eq!(failed[0].code, "clip_failed");
         assert_eq!(failed[0].params["clip"], "Victoire.mp4");
         assert_eq!(failed[0].params["reason"]["code"], "disk_full");
+        let unnamed = ExportFinished {
+            source: String::new(),
+            ..ended(Some("disk_full"))
+        };
+        assert_eq!(unnamed.trouble()[0].code, "disk_full");
         let warned = ended(None).trouble();
+        assert_eq!(warned.len(), 1);
+        assert_eq!(warned[0].code, "clip_failed");
+        assert_eq!(warned[0].params["clip"], "Victoire.mp4");
         assert_eq!(warned[0].params["reason"]["code"], "export_shorter");
         let cancelled = ExportFinished {
             warnings: Vec::new(),
@@ -302,13 +313,19 @@ mod tests {
     fn an_export_that_panics_ends_with_an_error_and_leaves_no_partial_file() {
         let dir = Scratch::new("export-panic");
         let output = dir.join("extrait.mp4");
-        std::fs::write(partial_path(&output), b"half").expect("partial");
-        let ended = guarded::<()>(&dir.join("source.mp4"), || panic!("export"));
+        let ended = guarded::<()>(&dir.join("source.mp4"), &output, || {
+            std::fs::write(partial_path(&output), b"half").expect("partial");
+            panic!("export")
+        });
         assert_eq!(ended.expect_err("panic").code, "internal_error");
-        forget_partial(&output);
         assert!(!partial_path(&output).exists());
         assert_eq!(unique_path(&output, |_| false), output);
-        forget_partial(&output);
+        let done = guarded(&dir.join("source.mp4"), &output, || {
+            std::fs::write(partial_path(&output), b"whole")?;
+            Ok(7)
+        });
+        assert_eq!(done, Ok(7));
+        assert!(partial_path(&output).exists(), "only a failure removes it");
     }
 
     fn finished(app: &TestApp) -> ExportFinished {
@@ -355,6 +372,8 @@ mod tests {
         let finished = finished(&app);
         assert!(finished.path.is_none() && finished.error.is_some());
         assert!(app.core.exports.lock().expect("exports").is_empty());
+        assert_eq!(finished.source, clip.to_string_lossy());
+        assert_eq!(finished.trouble()[0].params["clip"], "source.mp4");
     }
 
     #[test]
