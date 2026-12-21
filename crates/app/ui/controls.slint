@@ -4,25 +4,22 @@ export global Modal {
     in-out property <bool> open;
 }
 
-export global Reveal {
-    out property <Point> at;
-    out property <length> height;
-    out property <int> count;
-    public function show(at: Point, height: length) {
-        self.at = at;
-        self.height = height;
-        self.count += 1;
-    }
+// Slint scrolls to the whole scope when it gets the focus, and refuses it out of view: the margin has to reach the next stop.
+component FocusMargin inherits FocusScope {
+    in property <length> line-height;
+    in property <length> heading;
+    // No width keeps the mouse out; focus-on-click: false would refuse the screen reader too: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/items/input_items.rs#L755
+    width: 0px;
+    y: -12px - root.heading;
+    height: root.line-height + root.heading + 24px;
 }
 
 // A screen reader gives the focus to every list item, even without a button.
-export component ReadingStop inherits FocusScope {
-    // No width keeps the mouse out; focus-on-click: false would refuse the screen reader too: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/items/input_items.rs#L755
-    width: 0px;
+export component ReadingStop inherits FocusMargin {
     enabled: !Modal.open;
     focus-on-tab-navigation: false;
     focus-gained(reason) => {
-        if reason != FocusReason.window-activation { Reveal.show(self.absolute-position, self.height); }
+        if reason != FocusReason.window-activation { self.ensure-visible(ScrollBehavior.instant); }
     }
 }
 
@@ -36,6 +33,7 @@ export component Pressable inherits Rectangle {
     in property <color> fill: transparent;
     in property <color> outline: transparent;
     in property <length> spread;
+    in property <length> heading;
     in property <bool> ring-inside;
     out property <bool> usable: root.enabled && (root.in-dialog || !Modal.open);
     out property <bool> hovered: touch.has-hover && root.usable;
@@ -74,8 +72,9 @@ export component Pressable inherits Rectangle {
         animate background { duration: Theme.quick; easing: Theme.ease-out; }
     }
 
-    // Under the mouse areas: only a screen reader brings the pointer-click reason here: https://github.com/slint-ui/slint/blob/v1.19.1/internal/backends/winit/accesskit.rs#L1013
-    scope := FocusScope {
+    scope := FocusMargin {
+        line-height: root.height;
+        heading: root.heading;
         // A button disabled by its own press keeps the focus until the user leaves it.
         enabled: root.in-dialog || !Modal.open || root.focused;
         focus-on-tab-navigation: root.usable || root.focused;
@@ -83,7 +82,7 @@ export component Pressable inherits Rectangle {
             root.focused = true;
             if reason != FocusReason.window-activation {
                 root.ring = true;
-                Reveal.show(root.absolute-position, root.height);
+                self.ensure-visible(ScrollBehavior.instant);
             }
         }
         focus-lost(reason) => {
@@ -206,6 +205,7 @@ export component TitleButton inherits Rectangle {
     button := Button {
         y: (parent.height - self.height) / 2;
         compact: true;
+        heading: 20px;
         text: root.text;
         clicked => { root.clicked(); }
     }
@@ -215,22 +215,12 @@ export component Scroller inherits Rectangle {
     in property <length> least-height;
     property <length> hidden-height: max(0px, flick.content-height - flick.height);
     property <length> step: max(40px, flick.height - 60px);
-    property <int> reveal: Reveal.count;
     clip: true;
 
     function scroll-to(offset: length) {
         flick.content-y = -clamp(offset, 0px, root.hidden-height);
     }
 
-    changed reveal => {
-        if Reveal.at.x >= root.absolute-position.x && Reveal.at.x < root.absolute-position.x + root.width {
-            if Reveal.at.y < root.absolute-position.y + 12px {
-                root.scroll-to(-flick.content-y - (root.absolute-position.y + 12px - Reveal.at.y));
-            } else if Reveal.at.y + Reveal.height > root.absolute-position.y + root.height - 12px {
-                root.scroll-to(-flick.content-y + Reveal.at.y + Reveal.height + 12px - root.absolute-position.y - root.height);
-            }
-        }
-    }
     changed hidden-height => {
         root.scroll-to(-flick.content-y);
     }

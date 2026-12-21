@@ -125,6 +125,7 @@ component DashedFrame inherits Path {
 }
 
 export component RecentClips inherits Rectangle {
+    in property <length> before;
     property <length> gap: 12px;
     property <length> inner: root.width - 40px;
     property <int> columns: max(1, floor((root.inner + root.gap) / (220px + root.gap)));
@@ -186,6 +187,7 @@ export component RecentClips inherits Rectangle {
                 width: root.card-width;
                 height: root.card-height;
                 clip-card: clip;
+                heading: root.before > 0px && index < root.columns ? root.before + 56px : 0px;
                 accessible-item-index: index;
                 clicked => { Status.open-clip(clip.path); }
             }

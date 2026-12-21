@@ -62,9 +62,9 @@ export component StatusPage inherits Rectangle {
         if root.narrow: VerticalLayout {
             alignment: start;
             Tracks { focus-requests: root.roster-focus; }
-            Performance { }
+            performance := Performance { }
             Rule { }
-            RecentClips { }
+            RecentClips { before: performance.height + 1px; }
         }
     }
 }

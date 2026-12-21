@@ -61,6 +61,7 @@ component Row inherits Columns {
     in property <string> peak;
     in property <string> spoken-peak;
     in property <bool> flashing;
+    in property <bool> first;
     property <string> read-peak;
     property <color> tone: TrackPalette.colors[root.track.color];
     height: 57px;
@@ -80,6 +81,8 @@ component Row inherits Columns {
     }
 
     stop := ReadingStop {
+        line-height: root.height;
+        heading: root.first ? 48px : 0px;
         focus-lost => { root.refresh-read-peak(); }
     }
 
@@ -223,6 +226,7 @@ export component Roster inherits Rectangle {
                     peak: Status.peaks[index];
                     spoken-peak: Status.spoken-peaks[index];
                     flashing: root.flashing;
+                    first: index == 0;
                     accessible-item-index: index;
                 }
             }
