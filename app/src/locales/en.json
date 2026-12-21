@@ -435,6 +435,7 @@
       "offsetOf": "{name} offset in milliseconds",
       "defaultDevice": "Default",
       "defaultDeviceNamed": "Default ({name})",
+      "missingDevice": "Unplugged device",
       "desktopSource": "Desktop audio source for {name}",
       "exceptPalaClips": "All sounds except PalaClips",
       "palaclipsSoundsIncluded": "PalaClips sounds are recorded in it.",

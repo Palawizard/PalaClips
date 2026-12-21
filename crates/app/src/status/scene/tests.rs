@@ -1,7 +1,7 @@
 use palaclips_app_core::status::alert;
 use palaclips_engine::config::AppTrack;
 use palaclips_engine::events::{
-    CapturePerformance, EngineEvent, Localized, SourceMode, TrackDescriptor, TrackState,
+    CapturePerformance, EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind, TrackState,
 };
 use slint::{Model, ModelRc};
 

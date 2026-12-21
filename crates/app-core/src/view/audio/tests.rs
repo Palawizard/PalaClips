@@ -130,7 +130,7 @@ fn the_default_device_is_named_and_an_unplugged_one_is_not_replaced() {
             default: false,
         },
     ];
-    let choices = desktop_choices(Language::Fr, &devices);
+    let mut choices = desktop_choices(Language::Fr, &devices);
     let labels: Vec<&str> = choices.iter().map(|choice| choice.label.as_str()).collect();
     assert_eq!(
         labels,
@@ -143,14 +143,16 @@ fn the_default_device_is_named_and_an_unplugged_one_is_not_replaced() {
     );
     assert_eq!(device_choices(Language::Fr, &[])[0].label, "Par défaut");
     let audio = audio(&[]);
-    assert_eq!(chosen(&choices, desktop_choice(&audio)), Some(0));
+    let mut index = |audio| chosen(Language::Fr, &mut choices, desktop_choice(audio));
+    assert_eq!(index(&audio), 0);
     let on_screen = with_desktop_choice(&audio, "b");
-    assert_eq!(chosen(&choices, desktop_choice(&on_screen)), Some(3));
+    assert_eq!(index(&on_screen), 3);
     let default = with_desktop_choice(&on_screen, "");
     assert_eq!(default.output_device_id, None);
-    assert_eq!(chosen(&choices, desktop_choice(&default)), Some(1));
+    assert_eq!(index(&default), 1);
     let gone = with_desktop_choice(&audio, "unplugged");
-    assert_eq!(chosen(&choices, desktop_choice(&gone)), None);
+    assert_eq!(index(&gone), 4);
+    assert_eq!(choices[4].label, "Appareil débranché");
 }
 
 #[test]

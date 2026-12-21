@@ -6,6 +6,11 @@ export global Modal {
     out property <bool> open: self.dialog || self.menu;
 }
 
+// A press on a button takes the focus away from a text field, as in a browser: what was typed is then saved.
+export global Typing {
+    in-out property <int> presses;
+}
+
 export component FocusRing inherits Rectangle {
     in property <length> radius: 6px;
     border-width: 2px;
@@ -17,10 +22,11 @@ export component FocusRing inherits Rectangle {
 export component FocusMargin inherits FocusScope {
     in property <length> line-height;
     in property <length> heading;
+    in property <length> below;
     // No width keeps the mouse out; focus-on-click: false would refuse the screen reader too: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/items/input_items.rs#L755
     width: 0px;
     y: -12px - root.heading;
-    height: root.line-height + root.heading + 24px;
+    height: root.line-height + root.heading + root.below + 24px;
 }
 
 // A screen reader gives the focus to every list item, even without a button.
@@ -49,6 +55,7 @@ export component Pressable inherits Rectangle {
     in property <color> outline: transparent;
     in property <length> spread;
     in property <length> heading;
+    in property <length> below;
     in property <bool> ring-inside;
     in property <bool> tab-stop: true;
     out property <bool> usable: root.enabled && (root.in-dialog || !Modal.open);
@@ -105,6 +112,7 @@ export component Pressable inherits Rectangle {
     scope := FocusMargin {
         line-height: root.height;
         heading: root.heading;
+        below: root.below;
         // A button disabled by its own press keeps the focus until the user leaves it.
         enabled: root.in-dialog || !Modal.open || root.focused;
         focus-on-tab-navigation: (root.usable && root.tab-stop) || root.focused;
@@ -143,7 +151,10 @@ export component Pressable inherits Rectangle {
         double-clicked => {
             if root.double-click { root.clicked(); }
         }
-        pointer-event(event) => { root.pointed(event); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { Typing.presses += 1; }
+            root.pointed(event);
+        }
     }
 
     @children

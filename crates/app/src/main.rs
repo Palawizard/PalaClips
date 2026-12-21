@@ -2,6 +2,7 @@
 
 mod app;
 mod app_icons;
+mod audio;
 mod autostart;
 mod capture;
 mod desktop;
@@ -21,6 +22,7 @@ mod shortcuts;
 mod status;
 #[cfg(test)]
 mod testing;
+mod texts;
 mod tiles;
 mod tray;
 mod ui;

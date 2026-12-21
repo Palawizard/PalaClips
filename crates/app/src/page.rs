@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use palaclips_app_core::i18n::{self, Language};
+use palaclips_app_core::i18n;
 use palaclips_app_core::view::alerts::fixed_in;
 use palaclips_app_core::view::config_draft::Save;
 use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
@@ -16,6 +16,7 @@ use palaclips_engine::events::{EngineEvent, Localized};
 use slint::{Global, PlatformError};
 
 use crate::app_icons::AppIcons;
+use crate::audio::AudioPage;
 use crate::capture::CapturePage;
 use crate::draft::{Owner, PageDraft};
 use crate::gallery::{GalleryPage, Notice};
@@ -24,11 +25,11 @@ use crate::meters::LevelMeters;
 use crate::player::{ClipToPlay, PlayerPage};
 use crate::status::StatusPage;
 use crate::ui::{
-    Capture, Gallery, LeaveRequest, MainWindow, Place, Player, RailRow, Shell, Status, Texts,
+    Capture, Gallery, LeaveRequest, MainWindow, Place, Player, RailRow, Shell, Status,
 };
 use crate::wiring::{handler, with};
 use crate::worker::{Worker, noted};
-use crate::{menus, window};
+use crate::{menus, texts, window};
 
 #[derive(Debug)]
 enum LeaveAction {
@@ -49,6 +50,7 @@ pub struct Page {
     gallery: Rc<GalleryPage>,
     player: Rc<PlayerPage>,
     capture: Rc<CapturePage>,
+    audio: Rc<AudioPage>,
     // How many pages still have to answer before the window leaves, and whether all did well so far.
     applying: Cell<Option<(usize, bool)>>,
     exit: Cell<View>,
@@ -62,7 +64,7 @@ impl Page {
             Worker::start(core).map_err(|error| PlatformError::OtherError(error.into()))?;
         let worker = Rc::new(worker);
         let ui = MainWindow::new()?;
-        connect_texts(&ui);
+        texts::connect(&ui);
         menus::connect(&ui);
         let meters = LevelMeters::new(&ui, core);
         let icons = AppIcons::new(&worker);
@@ -72,6 +74,7 @@ impl Page {
             gallery: GalleryPage::new(&ui, core, &worker),
             player: PlayerPage::new(&ui, core, &worker),
             capture: CapturePage::new(&ui, core, &worker, &icons),
+            audio: AudioPage::new(&ui, core, &worker, &icons, &meters),
             applying: Cell::default(),
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
@@ -121,29 +124,30 @@ impl Page {
         &self.capture
     }
 
-    fn draft_of(&self, owner: Owner) -> Option<&PageDraft> {
+    pub fn audio(&self) -> &Rc<AudioPage> {
+        &self.audio
+    }
+
+    fn draft_of(&self, owner: Owner) -> &PageDraft {
         match owner {
-            Owner::Capture => Some(self.capture.draft()),
-            Owner::Audio => None,
+            Owner::Capture => self.capture.draft(),
+            Owner::Audio => self.audio.draft(),
         }
     }
 
     pub fn draft_changed(&self, owner: Owner) {
-        let Some(draft) = self.draft_of(owner) else {
-            return;
-        };
-        match draft.pending() {
+        match self.draft_of(owner).pending() {
             Some(change) => self.guard.borrow_mut().set(owner.id(), change),
             None => self.guard.borrow_mut().clear(owner.id()),
         }
-        self.capture.refresh();
+        match owner {
+            Owner::Capture => self.capture.refresh(),
+            Owner::Audio => self.audio.refresh(),
+        }
     }
 
     pub fn config_saved(&self, owner: Owner, save: &Save, answer: Result<EngineConfig, Localized>) {
-        let Some(draft) = self.draft_of(owner) else {
-            return;
-        };
-        let succeeded = draft.answered(save, answer);
+        let succeeded = self.draft_of(owner).answered(save, answer);
         let Some((left, well)) = self.applying.get() else {
             return;
         };
@@ -171,6 +175,7 @@ impl Page {
                 if let EngineEvent::StateChanged { state } = &event {
                     self.capture.engine_state(*state);
                 }
+                self.audio.receive(&event);
                 self.meters.receive(&event);
                 self.status.receive(&event);
             }
@@ -193,16 +198,18 @@ impl Page {
     pub fn icon_read(&self, exe: String, icon: Option<Pixels>) {
         self.icons.read(exe, icon);
         self.capture.refresh();
+        self.audio.refresh();
     }
 
     fn refresh(&self) {
-        Texts::get(&self.ui).set_language(language_index(self.core.language()));
+        texts::set_language(&self.ui, self.core.language());
         let plays = self.core.player().play_on_click;
         let shell = Shell::get(&self.ui);
         shell.set_play_on_click(plays);
         shell.set_clip_hint(i18n::text(self.core.language(), clip_hint_key(plays)).into());
         self.status.refresh();
         self.capture.refresh();
+        self.audio.refresh();
         self.gallery.refresh();
         self.player.refresh();
     }
@@ -268,7 +275,12 @@ impl Page {
             Some(View::Capture) => self.capture.show(),
             _ => self.capture.hide(),
         }
-        self.meters.show(view == Some(View::Status));
+        match view {
+            Some(View::Audio) => self.audio.show(),
+            _ => self.audio.hide(),
+        }
+        let has_meters = matches!(view, Some(View::Status | View::Audio));
+        self.meters.show(has_meters);
     }
 
     fn leave_player(&self) {
@@ -340,9 +352,7 @@ impl Page {
             LeaveStep::Apply(pages) => self.apply_before_leaving(&pages),
             LeaveStep::Discard { pages, then } => {
                 let drafts = pages.iter().filter_map(|id| Owner::of(id));
-                drafts
-                    .filter_map(|owner| self.draft_of(owner))
-                    .for_each(PageDraft::cancel);
+                drafts.for_each(|owner| self.draft_of(owner).cancel());
                 Some(then)
             }
         };
@@ -355,10 +365,7 @@ impl Page {
     // The answers come later: the dialog waits for them with its buttons off.
     fn apply_before_leaving(&self, pages: &[&'static str]) -> Option<LeaveAction> {
         let drafts = pages.iter().filter_map(|id| Owner::of(id));
-        let sent = drafts
-            .filter_map(|owner| self.draft_of(owner))
-            .filter(|draft| draft.apply())
-            .count();
+        let sent = drafts.filter(|owner| self.draft_of(*owner).apply()).count();
         if sent == 0 {
             return self.guard.borrow_mut().applied(true);
         }
@@ -492,24 +499,6 @@ fn view_of(place: Place) -> View {
         Place::Audio => View::Audio,
         Place::Compress => View::Compress,
         Place::Settings => View::Settings,
-    }
-}
-
-fn connect_texts(ui: &MainWindow) {
-    Texts::get(ui).on_find(|key, language| {
-        let language = if language == language_index(Language::En) {
-            Language::En
-        } else {
-            Language::Fr
-        };
-        i18n::text(language, &key).into()
-    });
-}
-
-fn language_index(language: Language) -> i32 {
-    match language {
-        Language::Fr => 0,
-        Language::En => 1,
     }
 }
 

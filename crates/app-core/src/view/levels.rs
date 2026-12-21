@@ -68,6 +68,11 @@ impl Meter {
     }
 }
 
+// How much of a meter a level fills, without the slower fall of `Meter`.
+pub fn share_of_a_meter(level: f32) -> f64 {
+    position(decibels(f64::from(level)))
+}
+
 fn position(db: f64) -> f64 {
     if db.is_finite() {
         (db.clamp(SILENT_DB, 0.0) - SILENT_DB) / -SILENT_DB

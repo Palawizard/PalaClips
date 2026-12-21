@@ -321,9 +321,16 @@ pub fn device_id(id: &str) -> Option<String> {
     (!id.is_empty()).then(|| id.to_owned())
 }
 
-// A device that was unplugged keeps its place: the first choice would say it changed.
-pub fn chosen(choices: &[DeviceChoice], id: &str) -> Option<usize> {
-    choices.iter().position(|choice| choice.id == id)
+// A device that was unplugged is still the chosen one: the first choice would say it changed.
+pub fn chosen(language: Language, choices: &mut Vec<DeviceChoice>, id: &str) -> usize {
+    if let Some(index) = choices.iter().position(|choice| choice.id == id) {
+        return index;
+    }
+    choices.push(DeviceChoice {
+        id: id.to_owned(),
+        label: text(language, "settings.audio.missingDevice"),
+    });
+    choices.len() - 1
 }
 
 #[cfg(test)]

@@ -13,10 +13,13 @@ import { Player } from "player/model.slint";
 import { Cover } from "cover.slint";
 import { Capture } from "capture/model.slint";
 import { CapturePage } from "capture/page.slint";
+import { Audio } from "audio/model.slint";
+import { AudioPage } from "audio/page.slint";
+import { Numbers } from "fields.slint";
 import { PlayerPage } from "player/page.slint";
 import { Palette } from "std-widgets.slint";
 
-export { Status, Shell, Levels, Gallery, Player, Capture, Cover, Menus, Texts, Motion, TrackPalette, Palette }
+export { Status, Shell, Levels, Gallery, Player, Capture, Audio, Cover, Menus, Numbers, Texts, Motion, TrackPalette, Palette }
 
 component EmptyPage inherits Rectangle {
     in property <string> title;
@@ -69,7 +72,8 @@ export component MainWindow inherits Window {
                 window-height: root.height;
             }
             if Shell.view == Place.capture: CapturePage { x: 0px; width: 100%; height: 100%; }
-            if Shell.view != Place.status && Shell.view != Place.gallery && Shell.view != Place.capture: EmptyPage {
+            if Shell.view == Place.audio: AudioPage { x: 0px; width: 100%; height: 100%; }
+            if Shell.view == Place.compress || Shell.view == Place.settings: EmptyPage {
                 title: Texts.t(Shell.view-name);
             }
         }

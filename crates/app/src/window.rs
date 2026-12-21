@@ -225,6 +225,7 @@ fn watch(page: &Rc<Page>) {
             }
             page.meters().set_focused(rate == LevelRate::Focused);
             page.capture().set_focused(rate == LevelRate::Focused);
+            page.audio().set_rate(rate);
             set_rate(page.core(), rate);
         }
         EventResult::Propagate

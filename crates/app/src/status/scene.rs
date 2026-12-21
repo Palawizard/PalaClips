@@ -14,14 +14,15 @@ use palaclips_app_core::view::status::{
 };
 use palaclips_app_core::view::tracks::{app_order, track_color};
 use palaclips_engine::EngineConfig;
-use palaclips_engine::events::{EngineState, Severity, TrackKind};
+use palaclips_engine::events::{EngineState, Severity};
 use palaclips_engine::library::ClipSummary;
 use slint::Image;
 
+use crate::audio::icon_of;
 use crate::tiles::{color_index, track_colors};
 use crate::ui::{
     AlertRow, ClipCard, DiskCell, Gravity, PerformanceCells, Quality, RecordingCell, ReplayCell,
-    SourceCell, TrackIcon, TrackRow, Witness,
+    SourceCell, TrackRow, Witness,
 };
 
 pub struct Scene<'a> {
@@ -138,12 +139,7 @@ impl Scene<'_> {
                 number: format!("{:02}", index + 1).into(),
                 title: track.title.as_str().into(),
                 source: track.source.as_deref().unwrap_or_default().into(),
-                icon: match track.kind {
-                    TrackKind::Mix => TrackIcon::Mix,
-                    TrackKind::Microphone => TrackIcon::Microphone,
-                    TrackKind::Game => TrackIcon::Game,
-                    TrackKind::Application => TrackIcon::Application,
-                },
+                icon: icon_of(track.kind),
                 color: color_index(track_color(track.kind, &track.title, &order)),
                 state: track
                     .state

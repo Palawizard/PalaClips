@@ -1,7 +1,12 @@
 import { Theme, Icon } from "theme.slint";
 import { Texts } from "texts.slint";
-import { Modal, FocusRing, Pressable, IconButton } from "controls.slint";
+import { Modal, FocusRing, Pressable, IconButton, Typing } from "controls.slint";
 import { Menus, MenuOwner, MenuRow, MenuPlace } from "menu.slint";
+
+export global Numbers {
+    // What was typed as a whole number between two others, or the value it had when nothing readable was.
+    pure callback typed(string, int, int, int) -> int;
+}
 
 export component TextField inherits Rectangle {
     in-out property <string> text <=> input.text;
@@ -10,13 +15,23 @@ export component TextField inherits Rectangle {
     in property <image> icon;
     in property <bool> clearable;
     in property <bool> invalid;
+    // Looks like a text until the mouse or the focus is on it.
+    in property <bool> quiet;
+    in property <color> ink: Theme.ink;
+    in property <string> font-family: Theme.text-font;
+    in property <length> font-size: 14px;
     in property <int> font-weight: 400;
+    in property <TextHorizontalAlignment> horizontal-alignment;
     out property <bool> has-focus: input.has-focus;
-    property <length> before: root.icon.width > 0 ? 32px : 10px;
+    property <int> presses: Typing.presses;
+    property <bool> at-rest: root.quiet && !input.has-focus;
+    property <length> before: root.icon.width > 0 ? 32px : root.quiet ? 8px : 10px;
     property <length> after: root.clearable ? 32px : 10px;
     property <int> anchor;
     property <int> cursor;
     callback edited();
+    // By a screen reader, which writes without the focus.
+    callback set(string);
     callback accepted();
     callback left();
     callback key(KeyEvent) -> EventResult;
@@ -54,18 +69,26 @@ export component TextField inherits Rectangle {
     height: 36px;
     border-radius: 6px;
     border-width: 1px;
-    border-color: root.invalid ? Theme.warn : touch.has-hover ? Theme.ink-2 : Theme.ink-3;
-    background: Theme.surface;
+    border-color: root.invalid ? Theme.warn
+        : touch.has-hover && !root.quiet ? Theme.ink-2
+        : root.at-rest && !touch.has-hover ? transparent
+        : Theme.ink-3;
+    background: root.at-rest ? transparent : Theme.surface;
     accessible-role: text-input;
     accessible-label: root.label;
     accessible-value: input.text;
     accessible-placeholder-text: root.placeholder;
     accessible-enabled: !Modal.open;
-    accessible-action-set-value(value) => {
+    accessible-action-set-value(value) => { root.set(value); }
+    set(value) => {
         input.text = value;
         root.edited();
     }
     forward-focus: input;
+
+    changed presses => {
+        if input.has-focus { input.clear-focus(); }
+    }
 
     if root.icon.width > 0: Icon {
         x: 10px;
@@ -101,7 +124,10 @@ export component TextField inherits Rectangle {
                 height: 100%;
                 single-line: true;
                 vertical-alignment: center;
-                color: Theme.ink;
+                horizontal-alignment: root.horizontal-alignment;
+                color: root.ink;
+                font-family: root.font-family;
+                font-size: root.font-size;
                 font-weight: root.font-weight;
                 selection-background-color: Theme.focus;
                 selection-foreground-color: Theme.surface;
@@ -155,6 +181,71 @@ export component TextField inherits Rectangle {
         width: root.width + 6px;
         height: root.height + 6px;
         radius: 9px;
+    }
+}
+
+component NumberInput inherits TextField {
+    in property <int> value;
+    in property <int> minimum;
+    in property <int> maximum;
+    callback picked(int);
+
+    function typed(by: int) -> int {
+        return clamp(Numbers.typed(self.text, root.minimum, root.maximum, root.value) + by, root.minimum, root.maximum);
+    }
+
+    function commit() {
+        let next = root.typed(0);
+        self.text = next;
+        if next != root.value { root.picked(next); }
+    }
+
+    width: 80px;
+    horizontal-alignment: right;
+    font-family: Theme.score-font;
+    font-size: 15px;
+    font-weight: 500;
+    accessible-role: spinbox;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    init => { self.text = self.value; }
+    changed value => { self.text = self.value; }
+    accepted => { root.commit(); }
+    left => { root.commit(); }
+    set(value) => {
+        self.text = value;
+        root.commit();
+    }
+    key(event) => {
+        if event.text == Key.UpArrow { self.text = root.typed(1); return accept; }
+        if event.text == Key.DownArrow { self.text = root.typed(-1); return accept; }
+        return reject;
+    }
+}
+
+export component NumberField inherits HorizontalLayout {
+    in property <int> value;
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <string> label;
+    in property <string> unit;
+    callback picked(int);
+    spacing: 6px;
+    horizontal-stretch: 0;
+    NumberInput {
+        label: root.label;
+        value: root.value;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        picked(value) => { root.picked(value); }
+    }
+    Text {
+        text: root.unit;
+        color: Theme.ink-2;
+        font-size: 13px;
+        vertical-alignment: center;
+        accessible-role: none;
     }
 }
 
