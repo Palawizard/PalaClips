@@ -86,6 +86,7 @@ struct Export<'a> {
     precise: Option<PreciseVideo>,
     audio: Vec<AudioIn>,
     mix: Option<(Mixer, AacEncoder)>,
+    begin: Option<f64>,
 }
 
 impl<'a> Export<'a> {
@@ -212,7 +213,12 @@ impl<'a> Export<'a> {
             })
             .collect::<Result<Vec<_>>>()?;
         let mut packets = Packets::new(input, video, *video_base);
-        packets.seek_before(request.start_secs)?;
+        let first_image = packets.seek_before(request.start_secs)?;
+        let begin = if precise.is_some() {
+            Some(request.start_secs.max(0.0))
+        } else {
+            first_image
+        };
         Ok(Self {
             writer: Mp4Writer::create(partial, &specs)?,
             video_base: *video_base,
@@ -222,13 +228,14 @@ impl<'a> Export<'a> {
             precise,
             audio,
             mix,
+            begin,
         })
     }
 
     fn run(mut self, progress: &mut dyn FnMut(f64), cancel: &AtomicBool) -> Result<()> {
         let start = self.request.start_secs.max(0.0);
         let end = self.request.end_secs;
-        let mut cut = self.precise.as_ref().map(|_| start);
+        let mut cut = self.begin;
         let mut video_done = false;
         while let Some(mut packet) = self.packets.read()? {
             if cancel.load(Ordering::Relaxed) {
@@ -472,6 +479,63 @@ mod file_tests {
     }
 
     #[test]
+    fn a_fast_cut_keeps_the_sound_stored_before_its_first_image() -> Result<()> {
+        let dir = scratch("lead");
+        write_source(&dir.join("source.mp4"), 3);
+        run(&request(&dir, vec![0, 1], false))?;
+        let mut input = open_input(&dir.join("cut.mp4"))?;
+        let bases: Vec<AVRational> = input.streams().iter().map(|s| s.time_base).collect();
+        let mut first = [None; 3];
+        while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
+            let stream = packet.stream_index as usize;
+            first[stream].get_or_insert(seconds(packet.pts, bases[stream]));
+        }
+        let [image, sounds @ ..] = first;
+        assert!(sounds.iter().all(|sound| *sound <= image), "{first:?}");
+        std::fs::remove_dir_all(&dir).ok();
+        Ok(())
+    }
+
+    fn loudest(path: &Path) -> Result<f32> {
+        let mut input = open_input(path)?;
+        let (parameters, base) = {
+            let sound = &input.streams()[1];
+            (sound.codecpar().clone(), sound.time_base)
+        };
+        let (mut sound, mut resampler) = (decoder(&parameters, base)?, None);
+        let mut loudest = 0.0_f32;
+        while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
+            if packet.stream_index != 1 {
+                continue;
+            }
+            for frame in frames(&mut sound, Some(&packet))? {
+                let samples = interleaved(&frame, &mut resampler)?;
+                loudest = samples.iter().fold(loudest, |most, s| most.max(s.abs()));
+            }
+        }
+        Ok(loudest)
+    }
+
+    #[test]
+    fn each_mixed_track_keeps_its_own_volume() -> Result<()> {
+        let dir = scratch("volumes");
+        let source = Source {
+            level: |track, _| [0.1, 0.6][track],
+            ..Source::lasting(3)
+        };
+        source.write(&dir.join("source.mp4"));
+        for (gains, expected) in [([0.0, 1.0], 0.6), ([1.0, 0.0], 0.1), ([1.0, 0.5], 0.4)] {
+            let mut asked = request(&dir, vec![0, 1], true);
+            asked.gains = gains.to_vec();
+            run(&asked)?;
+            let heard = loudest(&asked.output)?;
+            assert!((heard - expected).abs() < 0.08, "{gains:?}: {heard}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
+        Ok(())
+    }
+
+    #[test]
     fn mixed_tracks_become_one_titled_track() -> Result<()> {
         let dir = scratch("mix");
         write_source(&dir.join("source.mp4"), 5);
@@ -512,7 +576,9 @@ mod encoder_tests {
     use super::*;
     use crate::config::VideoCodec;
     use crate::encode::video_encoders;
-    use crate::library::probe_clip;
+    use crate::library::{first_luma, probe_clip};
+
+    const FIRST_KEPT: i64 = 45;
 
     fn precise_cut_duration(
         encoders: &[EncoderInfo],
@@ -543,6 +609,9 @@ mod encoder_tests {
             frame.set_height(180);
             frame.set_format(source_encoder.pixel_format());
             frame.alloc_buffer().map_err(ffmpeg_error)?;
+            let luma = if index == FIRST_KEPT { 200 } else { 40 };
+            // SAFETY: the first plane holds 180 lines of `linesize` bytes.
+            unsafe { frame.data[0].write_bytes(luma, 180 * frame.linesize[0] as usize) };
             frame.set_pts(index);
             source_encoder.encode(Some(&frame), &mut |packet| writer.write(0, packet))?;
         }
@@ -561,6 +630,8 @@ mod encoder_tests {
         };
         export_clip(&request, encoders, &mut |_| {}, &AtomicBool::new(false))?;
         let duration = probe_clip(&request.output)?.duration_secs;
+        let luma = first_luma(&request.output)?;
+        assert!(luma > 150, "the asked image is not the first: {luma}");
         std::fs::remove_dir_all(&dir).ok();
         Ok(duration)
     }

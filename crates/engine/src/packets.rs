@@ -38,7 +38,8 @@ impl Packets {
         }
     }
 
-    pub(crate) fn seek_before(&mut self, secs: f64) -> Result<()> {
+    // Gives back when the first image to be read is shown.
+    pub(crate) fn seek_before(&mut self, secs: f64) -> Result<Option<f64>> {
         let target = timestamp(secs.max(0.0), self.video_base);
         self.jump(target)?;
         let mut landed = self.next_image()?;
@@ -54,11 +55,17 @@ impl Packets {
                 let target_secs = seconds(target, self.video_base);
                 let found_secs = seconds(pts, self.video_base);
                 tracing::warn!(%error, target_secs, found_secs, "image clé précédente introuvable");
-                return self.jump(target);
+                self.jump(target)?;
+                landed = self.next_image()?;
+                break;
             }
-            landed = self.next_image()?.filter(|(_, earlier)| *earlier < dts);
+            landed = self.next_image()?;
+            if landed.is_none_or(|(_, earlier)| earlier >= dts) {
+                break;
+            }
         }
-        Ok(())
+        let shown = landed.filter(|(pts, _)| *pts != ffi::AV_NOPTS_VALUE);
+        Ok(shown.map(|(pts, _)| seconds(pts, self.video_base)))
     }
 
     fn jump(&mut self, to: i64) -> Result<()> {
