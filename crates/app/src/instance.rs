@@ -230,9 +230,18 @@ fn open_to_all(window: HWND) -> Result<()> {
     unsafe { ChangeWindowMessageFilterEx(window, WM_COPYDATA, MSGFLT_ALLOW, None) }
 }
 
+// Any program can write to this window, so the text is never read.
+fn is_second_start(data: LPARAM) -> bool {
+    // SAFETY: Windows gives a structure, valid until the answer, with every WM_COPYDATA.
+    let data = unsafe { (data.0 as *const COPYDATASTRUCT).as_ref() };
+    data.is_some_and(|data| data.dwData == ARGUMENTS)
+}
+
 extern "system" fn receive(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match (message, HANDLERS.get()) {
-        (WM_COPYDATA, Some(handlers)) => LRESULT((handlers.opened_again)().into()),
+        (WM_COPYDATA, Some(handlers)) => {
+            LRESULT((is_second_start(l) && (handlers.opened_again)()).into())
+        }
         (WM_ENDSESSION, Some(handlers)) => {
             if w.0 != 0 {
                 (handlers.session_ended)();
@@ -374,6 +383,37 @@ mod tests {
     }
 
     #[test]
+    fn a_message_from_another_program_does_not_open_the_window() {
+        let first = first(&identifier("foreign"), || {
+            OPENED.set(OPENED.get() + 1);
+            true
+        });
+        let window = *first.window.as_ref().expect("window");
+        let send = |kind| {
+            let data = COPYDATASTRUCT {
+                dwData: kind,
+                cbData: 0,
+                lpData: std::ptr::null_mut(),
+            };
+            let data = LPARAM((&raw const data) as isize);
+            // SAFETY: the window belongs to this thread and `data` outlives the call.
+            unsafe { SendMessageW(window, WM_COPYDATA, None, Some(data)) }.0
+        };
+        assert_eq!((send(0), send(1542), OPENED.get()), (0, 0, 0));
+        assert_eq!((send(ARGUMENTS), OPENED.get()), (1, 1));
+    }
+
+    #[test]
+    fn a_second_start_gives_its_folder_then_its_arguments() {
+        let text = arguments();
+        let mut parts = text.split('\0');
+        let folder = std::env::current_dir().expect("folder");
+        assert_eq!(parts.next(), folder.to_str());
+        let given: Vec<String> = std::env::args().collect();
+        assert_eq!(parts.collect::<Vec<_>>(), given);
+    }
+
+    #[test]
     fn only_a_session_that_really_ends_stops_the_app() {
         let first = first(&identifier("session"), || true);
         let window = *first.window.as_ref().expect("window");
@@ -389,6 +429,10 @@ mod tests {
         let config = include_str!("../../../app/src-tauri/tauri.conf.json");
         let identifier = crate::shell::APP_ID;
         assert!(config.contains(&format!("\"identifier\": \"{identifier}\"")));
-        assert_eq!(Names::of(identifier).mutex, "com.palawi.palaclips-sim");
+        let names = Names::of(identifier);
+        assert_eq!(names.mutex, "com.palawi.palaclips-sim");
+        assert_eq!(names.class, "com.palawi.palaclips-sic");
+        assert_eq!(names.window, "com.palawi.palaclips-siw");
+        assert_eq!(ARGUMENTS, 1543);
     }
 }
