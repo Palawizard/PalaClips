@@ -61,7 +61,7 @@ function Measure-Playback([string]$Name, [string]$Target, [scriptblock]$Play, [s
             Write-Journal "$Name, passe $pass : décodage par $(if ($images.on_graphics_card) { "la carte graphique" } else { "le processeur" })"
         }
         if ($capture.ExitCode -ne 0) { throw "capture en échec : $(Get-Problem "$log.err")" }
-        $result = Measure-AvSync $file -Window $length
+        $result = Measure-AvSync $file -Window $length -Undamaged
         if ($result.pairs -lt $fewestPairs) { throw "$Name : $($result.pairs) paires seulement ($($result.flashes) flashs, $($result.beeps) bips)" }
         $window = $result.windows[0]
         Write-Journal ("{0,-16} passe {1} : {2,3} paires, min {3,6:+0.0;-0.0} ms, moy {4,6:+0.0;-0.0} ms, max {5,6:+0.0;-0.0} ms, dispersion {6:0.0} ms" -f $Name, $pass, $result.pairs, $window.min_ms, $result.mean_ms, $window.max_ms, $result.fit.dispersion_ms)
@@ -83,7 +83,7 @@ $beep = "aevalsrc='0.4*sin(2*PI*1000*t)*gte(t,1)*lt(mod(t,1),0.05)':s=48000:c=st
 ffmpeg -v error -y -f lavfi -i $flash -f lavfi -i $beep -map 0:v -map 1:a -map 1:a -c:v h264_nvenc -b:v 20M -g 120 -pix_fmt yuv420p -c:a aac -b:a 192k `
     -metadata:s:a:0 title="Mix complet" -metadata:s:a:0 handler_name="Mix complet" -metadata:s:a:1 title="Micro" -metadata:s:a:1 handler_name="Micro" $clip 2> $problems
 if ($LASTEXITCODE -ne 0) { throw "clip de test non créé : $(Get-Problem $problems)" }
-Write-Journal ("clip de test : {0:+0.0;-0.0} ms (positif = son en retard)" -f (Measure-AvSync $clip -Window $length).mean_ms)
+Write-Journal ("clip de test : {0:+0.0;-0.0} ms (positif = son en retard)" -f (Measure-AvSync $clip -Window $length -Undamaged).mean_ms)
 
 $probe = & $cli probe-loopback 2> $problems | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw "retard du loopback non mesuré : $(Get-Problem $problems)" }

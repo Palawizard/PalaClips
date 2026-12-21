@@ -1,4 +1,4 @@
-function Measure-AvSync([string]$File, [int]$Audio = 0, [int]$Window = 60, [switch]$Text) {
+function Measure-AvSync([string]$File, [int]$Audio = 0, [int]$Window = 60, [switch]$Text, [switch]$Undamaged) {
     $problems = New-TemporaryFile
     try {
         $options = @($File, "--audio", $Audio, "--window", $Window)
@@ -7,6 +7,8 @@ function Measure-AvSync([string]$File, [int]$Audio = 0, [int]$Window = 60, [swit
         $code = $LASTEXITCODE
         $cause = (Get-Content $problems -Tail 3) -join " "
         if ($code -ne 0) { throw "mesure impossible sur $File : $cause (code $code)" }
+        if ($cause -and $Undamaged) { throw "mesure refusée sur $File, lu avec des erreurs : $cause" }
+        if ($cause) { Write-Warning "$File lu avec des erreurs : $cause" }
         if ($Text) { $output -join "`n" } else { $output | ConvertFrom-Json }
     } finally {
         Remove-Item $problems -ErrorAction SilentlyContinue
