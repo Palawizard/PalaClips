@@ -29,7 +29,7 @@ pub(crate) use export::file_tests::{Container, Source, write_source};
 pub use export::{ExportRequest, export_clip, partial_path};
 pub use index::{Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, SyncReport};
 pub use media::{
-    PEAK_BINS, TrackCache, TrackFile, copy_file_to_clipboard, thumbnail_from_file, track_peaks,
+    PEAK_BINS, TrackCache, TrackFile, copy_files_to_clipboard, thumbnail_from_file, track_peaks,
 };
 pub use watch::{LibraryWatch, watch};
 

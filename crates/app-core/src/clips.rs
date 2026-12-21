@@ -3,7 +3,7 @@ use std::path::{Component, Path, PathBuf};
 
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{
-    Clip, ClipQuery, TrackCache, TrackFile, copy_file_to_clipboard, move_to_recycle_bin,
+    Clip, ClipQuery, TrackCache, TrackFile, copy_files_to_clipboard, move_to_recycle_bin,
     track_peaks,
 };
 use serde::{Deserialize, Serialize};
@@ -143,8 +143,12 @@ impl AppCore {
     }
 
     pub fn copy_clip(&self, path: &str) -> Result<(), Localized> {
-        let path = self.known_clip(path)?;
-        Ok(copy_file_to_clipboard(&path)?)
+        self.copy_clips(&[path.to_owned()])
+    }
+
+    pub fn copy_clips(&self, paths: &[String]) -> Result<(), Localized> {
+        let paths: Result<Vec<_>, _> = paths.iter().map(|path| self.known_clip(path)).collect();
+        Ok(copy_files_to_clipboard(&paths?)?)
     }
 
     fn track_cache(&self) -> Result<TrackCache, Localized> {

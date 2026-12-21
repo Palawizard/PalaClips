@@ -8,7 +8,7 @@ use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{
     AudioSelection, CompressCodec, CompressPlan, CompressRequest, Quality, SourceInfo, compress,
-    compressed_name, copy_file_to_clipboard, plan_compression, probe_source, thumbnail_from_file,
+    compressed_name, copy_files_to_clipboard, plan_compression, probe_source, thumbnail_from_file,
 };
 use palaclips_engine::paths::thumbnail_in;
 use serde::{Deserialize, Serialize};
@@ -297,7 +297,7 @@ impl AppCore {
     }
 
     pub fn compress_copy(&self, id: u32) -> Result<(), Localized> {
-        Ok(copy_file_to_clipboard(&self.finished_output(id)?)?)
+        Ok(copy_files_to_clipboard(&[self.finished_output(id)?])?)
     }
 
     pub fn compress_reveal(&self, id: u32) -> Result<(), Localized> {

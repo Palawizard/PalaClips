@@ -273,8 +273,17 @@ fn compute_peaks(track: &Path) -> Result<Vec<u8>> {
         .collect())
 }
 
-pub fn copy_file_to_clipboard(path: &Path) -> Result<()> {
+// Each path ends with a zero, and the list with one more.
+fn dropped_files<P: AsRef<Path>>(paths: &[P]) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
+    let names = paths.iter().flat_map(|path| {
+        let name = path.as_ref().as_os_str().encode_wide();
+        name.chain([0])
+    });
+    names.chain([0]).collect()
+}
+
+pub fn copy_files_to_clipboard<P: AsRef<Path>>(paths: &[P]) -> Result<()> {
     use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
     use windows::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
@@ -283,7 +292,7 @@ pub fn copy_file_to_clipboard(path: &Path) -> Result<()> {
     use windows::Win32::System::Ole::CF_HDROP;
     use windows::Win32::UI::Shell::DROPFILES;
 
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0, 0]).collect();
+    let wide = dropped_files(paths);
     let header = size_of::<DROPFILES>();
     let clipboard_error = |error: windows::core::Error| {
         EngineError::Io(std::io::Error::other(format!(
@@ -295,7 +304,7 @@ pub fn copy_file_to_clipboard(path: &Path) -> Result<()> {
     let memory: HGLOBAL =
         unsafe { GlobalAlloc(GMEM_MOVEABLE, header + wide.len() * 2) }.map_err(clipboard_error)?;
     // SAFETY: `memory` is a fresh block of `header + wide.len() * 2` bytes; the DROPFILES header and
-    // the double-null-terminated wide path are written inside it before unlocking.
+    // the double-null-terminated wide paths are written inside it before unlocking.
     unsafe {
         let base = GlobalLock(memory).cast::<u8>();
         base.cast::<DROPFILES>().write(DROPFILES {
@@ -327,6 +336,12 @@ mod tests {
 
     use super::*;
     use crate::encode::AacEncoder;
+
+    #[test]
+    fn every_copied_file_is_listed_for_the_clipboard() {
+        let listed = String::from_utf16(&dropped_files(&["C:\\a.mp4", "C:\\é.mp4"]));
+        assert_eq!(listed.expect("utf-16"), "C:\\a.mp4\0C:\\é.mp4\0\0");
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir()
