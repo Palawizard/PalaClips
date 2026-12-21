@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use palaclips_app_core::AppEvent;
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::{Scratch, TestApp, wait_until};
 use palaclips_app_core::view::tracks::APP_COLORS;
@@ -197,11 +198,24 @@ fn every_button_asks_the_engine_for_its_own_action() {
     assert!(page.state.borrow().pending.recording_locked());
     assert!(status.get_replay().armed);
     page.state.borrow_mut().pending.refused();
-    status.invoke_toggle_replay();
-    assert!(!status.get_replay().armed);
 
     status.invoke_finish_clip();
+    assert!(!page.state.borrow().pending.recording_locked());
+    assert!(status.get_replay().armed);
+    app.core.set_performance_panel(true);
+    app.shell.wait_for(|event| {
+        matches!(
+            event,
+            AppEvent::Engine(EngineEvent::PerformanceStats { .. })
+        )
+    });
     assert!(announced().is_empty());
+
+    status.invoke_toggle_replay();
+    assert_eq!(
+        status.get_replay().phase.as_str(),
+        i18n::text(app.core.language(), "status.phase.disarming")
+    );
     status.invoke_save();
     wait_until(|| !announced().is_empty());
     assert_eq!(announced(), ["clip_save_failed"]);

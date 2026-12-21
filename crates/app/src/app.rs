@@ -144,3 +144,29 @@ fn refresh_icons() {
     with_tray(|tray| tray.refresh_icon(recording));
     window::refresh_icon();
 }
+
+#[cfg(test)]
+mod tests {
+    use palaclips_app_core::actions::Action;
+    use palaclips_app_core::testing::TestApp;
+
+    use super::*;
+
+    #[test]
+    fn the_end_of_the_session_stops_the_engine() {
+        let app = TestApp::with_engine("session-end");
+        let kept = app.core.clone();
+        // In its own thread: the app would otherwise be kept until the end of the tests.
+        std::thread::spawn(move || {
+            CORE.with(|slot| slot.set(kept)).ok();
+            end_session();
+        })
+        .join()
+        .expect("end of the session");
+        assert!(matches!(
+            app.core.run(Action::Save),
+            Err(EngineError::Stopped)
+        ));
+        app.core.shutdown();
+    }
+}
