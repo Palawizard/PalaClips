@@ -5,7 +5,9 @@ use palaclips_app_core::view::gallery::{
     Calendar, card_description, clip_title, game_beside_the_title,
 };
 use palaclips_app_core::view::grid::{PlacedCard, PlacedDay};
-use palaclips_app_core::view::menu::{CardAction, CardMenuRow, gallery_shortcuts};
+use palaclips_app_core::view::menu::{
+    CardAction, CardMenuRow, favorite_key, gallery_shortcuts, standing_key,
+};
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::library::{Clip, ClipKind};
 use slint::{Image, Model};
@@ -47,6 +49,11 @@ impl Scene<'_> {
             waiting: picture.is_none(),
             recording: clip.kind == ClipKind::Recording,
             favorite: clip.favorite,
+            favorite_label: text(language, favorite_key(clip.favorite)).into(),
+            standing: standing_key(clip.favorite)
+                .map(|key| text(language, key))
+                .unwrap_or_default()
+                .into(),
             selected,
             tracks: track_colors(&clip.tracks, self.audio),
             title: title.into(),

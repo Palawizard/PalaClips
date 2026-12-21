@@ -8,7 +8,9 @@ use palaclips_app_core::view::gallery::{
     Calendar, clip_title, game_beside_the_title, read_together,
 };
 use palaclips_app_core::view::mix::audible_tracks;
-use palaclips_app_core::view::player::{TrackState, played_share, share_of, time, track_name};
+use palaclips_app_core::view::player::{
+    TrackState, play_key, played_share, share_of, time, track_name,
+};
 use palaclips_app_core::view::scrub::ScrubMedia;
 use palaclips_app_core::view::tracks::{app_order, track_color};
 use palaclips_engine::config::AudioSettings;
@@ -112,6 +114,7 @@ impl Scene<'_> {
         }
         if !opened.scrub.scrubbing() {
             shown.set_playing(playing);
+            shown.set_play_label(text(self.language(), play_key(playing)).into());
         }
     }
 

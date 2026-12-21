@@ -1,5 +1,6 @@
 use palaclips_app_core::view::gallery::Step;
 use palaclips_app_core::view::menu::CardAction;
+use palaclips_app_core::view::selection::Pick;
 use slint::language::KeyEvent;
 use slint::platform::Key;
 
@@ -31,10 +32,10 @@ pub fn command(event: &KeyEvent) -> Option<Command> {
         (Key::DownArrow, Step::Down),
     ];
     if let Some((_, step)) = steps.into_iter().find(|(key, _)| pressed(*key)) {
-        let how = match (held.shift, held.control) {
-            (true, _) => Move::Extend,
-            (false, true) => Move::KeepSelection,
-            (false, false) => Move::Alone,
+        let how = match Pick::held(held.shift, held.control) {
+            Pick::Range => Move::Extend,
+            Pick::Toggle => Move::KeepSelection,
+            Pick::Alone => Move::Alone,
         };
         return Some(Command::Go(step, how));
     }

@@ -9,6 +9,17 @@ pub enum Pick {
     Range,
 }
 
+impl Pick {
+    // Shift wins over Ctrl, as in the file explorer.
+    pub fn held(shift: bool, control: bool) -> Self {
+        match (shift, control) {
+            (true, _) => Self::Range,
+            (false, true) => Self::Toggle,
+            (false, false) => Self::Alone,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Selection {
     paths: HashSet<String>,
@@ -104,6 +115,14 @@ mod tests {
 
     fn clips(names: &[&str]) -> Vec<Clip> {
         names.iter().map(|name| listed_clip(name, 0)).collect()
+    }
+
+    #[test]
+    fn shift_wins_over_ctrl_when_both_are_held() {
+        assert_eq!(Pick::held(false, false), Pick::Alone);
+        assert_eq!(Pick::held(false, true), Pick::Toggle);
+        assert_eq!(Pick::held(true, false), Pick::Range);
+        assert_eq!(Pick::held(true, true), Pick::Range);
     }
 
     fn picked(selection: &Selection, clips: &[Clip]) -> String {

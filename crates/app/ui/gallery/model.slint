@@ -18,6 +18,8 @@ export struct GalleryCard {
     waiting: bool,
     recording: bool,
     favorite: bool,
+    favorite-label: string,
+    standing: string,
     selected: bool,
     tracks: [int],
 }
@@ -30,7 +32,6 @@ export struct GalleryDay {
 }
 
 export enum GalleryState { loading, unreadable, no-clips, no-match, clips }
-export enum CardPress { alone, toggle, range }
 
 export global Gallery {
     in property <GalleryState> state;
@@ -87,7 +88,7 @@ export global Gallery {
 
     callback focus-card(int);
     callback leave-card(int);
-    callback press(int, CardPress);
+    callback press(int, bool, bool);
     callback key(int, KeyEvent) -> bool;
     callback open-menu(int);
     callback choose(int);

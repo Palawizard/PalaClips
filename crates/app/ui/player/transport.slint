@@ -164,7 +164,7 @@ component AtCutEnd inherits Pressable {
 component PlayButton inherits Pressable {
     width: 40px;
     height: 40px;
-    label: Player.playing ? Texts.t("player.pause") : Texts.t("player.play");
+    label: Player.play-label;
     fill: root.hovered ? Theme.ink.mix(Theme.surface, 90%) : Theme.ink;
     clicked => { Player.toggle(); }
     Icon {

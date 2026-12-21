@@ -9,7 +9,7 @@ use slint::language::KeyEvent;
 use super::keys::{Command, command};
 use super::state::OpenMenu;
 use super::{GalleryPage, scene, with};
-use crate::ui::{CardPress, Gallery};
+use crate::ui::Gallery;
 
 impl GalleryPage {
     fn focus_card(&self, index: usize) {
@@ -25,12 +25,7 @@ impl GalleryPage {
         }
     }
 
-    fn press(&self, index: usize, press: CardPress) {
-        let pick = match press {
-            CardPress::Alone => Pick::Alone,
-            CardPress::Toggle => Pick::Toggle,
-            CardPress::Range => Pick::Range,
-        };
+    fn press(&self, index: usize, pick: Pick) {
         self.state.borrow_mut().pick(index, pick);
         self.draw();
     }
@@ -128,8 +123,10 @@ impl GalleryPage {
             page.act(CardAction::Favorite, clip.as_slice());
         }));
         let page = Rc::downgrade(self);
-        shown.on_press(move |index, press| {
-            with(&page, |page| page.press(index as usize, press));
+        shown.on_press(move |index, shift, control| {
+            with(&page, |page| {
+                page.press(index as usize, Pick::held(shift, control))
+            });
         });
         let page = Rc::downgrade(self);
         shown.on_key(move |index, event| {

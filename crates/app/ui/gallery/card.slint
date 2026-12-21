@@ -5,7 +5,7 @@ import { ClipTile, TrackPills } from "../clip-tile.slint";
 import { TextField } from "../fields.slint";
 import { Menus, MenuOwner, MenuPlace } from "../menu.slint";
 import { Shell } from "../model.slint";
-import { Gallery, GalleryCard, CardPress } from "model.slint";
+import { Gallery, GalleryCard } from "model.slint";
 
 component Chip inherits Rectangle {
     in property <string> text;
@@ -91,7 +91,7 @@ export component Card inherits ClipTile {
     label: root.card.description;
     lit: root.over || root.focused || menu.open;
     tab-stop: Gallery.tab-stop == root.card.index;
-    accessible-description: root.card.favorite ? Texts.t("gallery.favorites") : "";
+    accessible-description: root.card.standing;
     accessible-item-index: root.card.index;
     accessible-item-selectable: true;
     accessible-item-selected: root.card.selected;
@@ -114,7 +114,7 @@ export component Card inherits ClipTile {
         } else if event.button == PointerEventButton.left {
             root.take-focus-by-mouse();
             root.picking = event.modifiers.shift || event.modifiers.control;
-            Gallery.press(root.card.index, event.modifiers.shift ? CardPress.range : event.modifiers.control ? CardPress.toggle : CardPress.alone);
+            Gallery.press(root.card.index, event.modifiers.shift, event.modifiers.control);
         }
     }
     key(event) => {
@@ -211,7 +211,7 @@ export component Card inherits ClipTile {
         enabled: !root.renaming;
         icon: root.card.favorite ? @image-url("../icons/star-current.svg") : @image-url("../icons/star.svg");
         tone: self.hovered || root.card.favorite ? Theme.ink : Theme.ink-3;
-        label: root.card.favorite ? Texts.t("gallery.unfavorite") : Texts.t("gallery.favorite");
+        label: root.card.favorite-label;
         clicked => { Gallery.toggle-favorite(root.card.index); }
         Tooltip { Hint { text: star.label + " (" + Texts.t("keys.favorite") + ")"; } }
     }

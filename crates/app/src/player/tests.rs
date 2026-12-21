@@ -163,8 +163,10 @@ fn the_keys_play_move_and_cut() {
     opened.press(" ");
     assert!(player.told().playing);
     assert!(opened.player_shown().get_playing());
+    assert_eq!(opened.player_shown().get_play_label(), "Pause");
     opened.press(" ");
     assert!(!player.told().playing);
+    assert_eq!(opened.player_shown().get_play_label(), "Lecture");
     player.reaches(20.0);
     opened.press("i");
     opened.press(Key::RightArrow);

@@ -131,6 +131,14 @@ fn a_card_says_what_the_clip_is() {
         ("clip 0", "Jeu")
     );
     assert!(first.recording && first.favorite && !first.selected);
+    assert_eq!(
+        (first.favorite_label.as_str(), first.standing.as_str()),
+        ("Retirer des favoris", "Favoris")
+    );
+    assert_eq!(
+        (cards[1].favorite_label.as_str(), cards[1].standing.as_str()),
+        ("Ajouter aux favoris", "")
+    );
     assert_eq!(first.duration, "00:30");
     assert_eq!(first.tracks.iter().collect::<Vec<_>>(), [0, 1]);
     assert!(!cards[1].recording && !cards[1].favorite);

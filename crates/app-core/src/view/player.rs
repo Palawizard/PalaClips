@@ -37,6 +37,14 @@ pub fn played_share(position: f64, duration: f64, width: f32) -> f32 {
     ((share_of(position, duration) * steps).round() / steps) as f32
 }
 
+pub fn play_key(playing: bool) -> &'static str {
+    if playing {
+        "player.pause"
+    } else {
+        "player.play"
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Time {
     pub shown: String,
@@ -116,6 +124,12 @@ mod tests {
             ["Image illisible à cet endroit du clip."]
         );
         assert!(Troubles::default().texts(Language::Fr, true).is_empty());
+    }
+
+    #[test]
+    fn the_play_button_names_what_it_will_do() {
+        assert_eq!(play_key(true), "player.pause");
+        assert_eq!(play_key(false), "player.play");
     }
 
     #[test]

@@ -33,6 +33,11 @@ pub fn favorite_key(favorite: bool) -> &'static str {
     }
 }
 
+// What a screen reader adds to the name of a card.
+pub fn standing_key(favorite: bool) -> Option<&'static str> {
+    favorite.then_some("gallery.favorites")
+}
+
 impl CardAction {
     pub fn is_for_one_clip(self) -> bool {
         matches!(self, Self::Open | Self::Rename | Self::Reveal)
@@ -230,6 +235,14 @@ mod tests {
         }
         assert_eq!(next_row(&entries(&["-a"]), -1, 1), None);
         assert_eq!(next_row(&[], -1, 1), None);
+    }
+
+    #[test]
+    fn a_favorite_card_says_so_and_offers_to_stop_being_one() {
+        assert_eq!(favorite_key(true), "gallery.unfavorite");
+        assert_eq!(favorite_key(false), "gallery.favorite");
+        assert_eq!(standing_key(true), Some("gallery.favorites"));
+        assert_eq!(standing_key(false), None);
     }
 
     #[test]
