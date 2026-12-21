@@ -23,6 +23,7 @@ use crate::ui::{CutSide, Gallery, Place, Shell};
 
 mod endings;
 mod outcomes;
+mod waves;
 
 const LENGTH: f64 = 60.0;
 
