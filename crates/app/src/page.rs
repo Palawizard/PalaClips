@@ -5,6 +5,7 @@ use std::sync::Arc;
 use palaclips_app_core::i18n::{self, Language};
 use palaclips_app_core::view::alerts::fixed_in;
 use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
+use palaclips_app_core::view::labels::clip_hint_key;
 use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveGuard, LeaveStep, LeaveText};
 use palaclips_app_core::view::quality_tabs::QualityTab;
 use palaclips_app_core::{AppCore, AppEvent};
@@ -117,7 +118,10 @@ impl Page {
 
     fn refresh(&self) {
         Texts::get(&self.ui).set_language(language_index(self.core.language()));
-        Shell::get(&self.ui).set_play_on_click(self.core.player().play_on_click);
+        let plays = self.core.player().play_on_click;
+        let shell = Shell::get(&self.ui);
+        shell.set_play_on_click(plays);
+        shell.set_clip_hint(i18n::text(self.core.language(), clip_hint_key(plays)).into());
         self.status.refresh();
         self.gallery.refresh();
         self.player.refresh();

@@ -189,7 +189,7 @@ component Recording inherits Cell {
             filled: Status.recording.running;
         }
         CellTitle {
-            text: Texts.t(Status.recording.running ? "status.recordingRunning" : "status.recordingStopped");
+            text: Status.recording.title;
             color: Status.recording.running ? Theme.ink : Theme.ink-2;
             wrap: word-wrap;
             accessible-live-region: AccessibleLiveness.polite;
@@ -221,7 +221,7 @@ component Recording inherits Cell {
     Rectangle { vertical-stretch: 1; }
     Start {
         Button {
-            text: Texts.t(Status.recording.running ? "status.stop" : "status.start");
+            text: Status.recording.action;
             keys: Status.record-keys;
             enabled: !Status.recording.locked;
             blocked-cursor: MouseCursor.wait;

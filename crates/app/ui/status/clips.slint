@@ -11,7 +11,7 @@ component Card inherits ClipTile {
     thumbnail: root.clip-card.thumbnail;
     duration: root.clip-card.duration;
     label: root.clip-card.description;
-    property <string> hint: Texts.t(Shell.play-on-click ? "clips.playHint" : "clips.openHint");
+    property <string> hint: Shell.clip-hint;
     accessible-description: root.hint;
     drawn-back: 1 - root.arrival;
     property <bool> asked: Status.focus-asked == root.clip-card.path;

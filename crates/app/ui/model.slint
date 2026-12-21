@@ -39,6 +39,8 @@ export struct ReplayCell {
 export struct RecordingCell {
     running: bool,
     locked: bool,
+    title: string,
+    action: string,
     elapsed: string,
     size: string,
     quality: Quality,
@@ -157,6 +159,7 @@ export global Status {
 
 export global Shell {
     in property <bool> play-on-click;
+    in property <string> clip-hint;
     in property <image> window-icon;
     in property <Place> view;
     in property <string> view-name;
