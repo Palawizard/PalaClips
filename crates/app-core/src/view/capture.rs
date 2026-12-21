@@ -5,6 +5,7 @@ use palaclips_engine::config::{CaptureTarget, EngineConfig};
 use palaclips_engine::games::exe_stem;
 
 use crate::i18n::{Language, phrase, text};
+use crate::view::games::known_name;
 
 pub const LIVE_WINDOWS: usize = 6;
 
@@ -43,10 +44,6 @@ pub struct Board {
 
 fn monitor_key(path: Option<&str>, device: &str) -> String {
     format!("monitor:{}", path.unwrap_or(device))
-}
-
-fn game_name(config: &EngineConfig, exe: &str) -> Option<String> {
-    config.storage.game_names.get(&exe.to_lowercase()).cloned()
 }
 
 fn card(language: Language, target: &TargetInfo, config: &EngineConfig) -> Card {
@@ -93,7 +90,9 @@ fn card(language: Language, target: &TargetInfo, config: &EngineConfig) -> Card 
                 title_hint: Some(title.clone()),
             },
             kind: CardKind::Window,
-            name: game_name(config, exe_name).unwrap_or_else(|| app_name.clone()),
+            name: known_name(&config.storage.game_names, exe_name)
+                .unwrap_or(app_name)
+                .to_owned(),
             detail: title.clone(),
             process_id: Some(*process_id),
             exe: Some(exe_name.clone()),
@@ -159,7 +158,9 @@ fn closed_card(config: &EngineConfig) -> Option<Card> {
         key: format!("closed:{exe_name}"),
         target: config.capture.clone(),
         kind: CardKind::Window,
-        name: game_name(config, exe_name).unwrap_or_else(|| exe_stem(exe_name).to_owned()),
+        name: known_name(&config.storage.game_names, exe_name)
+            .unwrap_or_else(|| exe_stem(exe_name))
+            .to_owned(),
         detail: exe_name.clone(),
         process_id: None,
         exe: None,

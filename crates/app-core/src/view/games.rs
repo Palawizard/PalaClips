@@ -47,6 +47,10 @@ pub struct KnownApp {
     pub process_id: Option<u32>,
 }
 
+pub fn known_name<'a>(game_names: &'a BTreeMap<String, String>, exe: &str) -> Option<&'a str> {
+    game_names.get(&exe.to_lowercase()).map(String::as_str)
+}
+
 pub fn known_apps(
     game_names: &BTreeMap<String, String>,
     sessions: &[AppSession],
@@ -79,7 +83,7 @@ pub fn known_apps(
         .chain(closed)
         .filter_map(|(exe, name, process_id)| {
             let key = exe.to_lowercase();
-            let name = game_names.get(&key).map_or(name, String::as_str);
+            let name = known_name(game_names, exe).unwrap_or(name);
             seen.insert(key).then(|| KnownApp {
                 exe: exe.clone(),
                 name: name.to_owned(),

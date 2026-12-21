@@ -5,6 +5,7 @@ use palaclips_engine::config::AudioSettings;
 use palaclips_engine::sources::AppSession;
 
 use super::is_tracked;
+use crate::view::games::known_apps;
 
 pub const RECENT_SOUND_MS: u64 = 15_000;
 pub const SOUND_FLOOR: f32 = 0.003;
@@ -57,40 +58,21 @@ pub struct Open<'a> {
 }
 
 fn all(open: &Open) -> Vec<Candidate> {
-    let named = |exe: &str, app: &str| {
-        let known = open.game_names.get(&exe.to_lowercase());
-        known.map_or_else(|| app.to_owned(), Clone::clone)
+    let apps = known_apps(open.game_names, open.sessions, open.windows, &[]);
+    let peak = |exe: &str| {
+        let mut sessions = open.sessions.iter();
+        let session = sessions.find(|session| session.exe_name == exe);
+        session.map(|session| session.peak)
     };
-    let mut found: Vec<Candidate> = Vec::new();
-    for session in open.sessions {
-        found.push(Candidate {
-            exe: session.exe_name.clone(),
-            name: named(&session.exe_name, &session.app_name),
-            process_id: session.process_id,
-            peak: Some(session.peak),
-        });
-    }
-    for target in open.windows {
-        let TargetInfo::Window {
-            exe_name,
-            app_name,
-            process_id,
-            ..
-        } = target
-        else {
-            continue;
-        };
-        let exe = exe_name.to_lowercase();
-        if found.iter().all(|known| known.exe.to_lowercase() != exe) {
-            found.push(Candidate {
-                exe: exe_name.clone(),
-                name: named(exe_name, app_name),
-                process_id: *process_id,
-                peak: None,
-            });
-        }
-    }
-    found
+    let running = apps.into_iter().filter_map(|app| {
+        Some(Candidate {
+            process_id: app.process_id?,
+            peak: peak(&app.exe),
+            name: app.name,
+            exe: app.exe,
+        })
+    });
+    running.collect()
 }
 
 // By name, the applications heard a moment ago first.
