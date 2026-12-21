@@ -2,8 +2,8 @@ use std::ops::Range;
 
 use palaclips_engine::library::{Clip, ClipSort};
 
-use crate::i18n::{Language, text};
-use crate::view::format::day_and_month;
+use crate::i18n::{Language, phrase, text};
+use crate::view::format::{clock, day_and_month, time_of_day};
 use crate::view::time::Zone;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -51,6 +51,11 @@ impl Calendar {
         }
     }
 
+    pub fn day_and_time(&self, ms: u64) -> String {
+        let time = time_of_day(self.language, &self.zone, ms);
+        format!("{} {time}", self.day_label(ms))
+    }
+
     fn same_day(&self, a: u64, b: u64) -> bool {
         self.zone.start_of_day(a) == self.zone.start_of_day(b)
     }
@@ -82,13 +87,39 @@ fn strip_pattern<'a>(text: &'a str, pattern: &str) -> Option<&'a str> {
 }
 
 pub fn clip_title(language: Language, clip: &Clip) -> String {
-    if !auto_named(clip) {
+    if auto_named(clip) {
+        game_name(language, &clip.game)
+    } else {
         clip.name.clone()
-    } else if clip.game.is_empty() {
+    }
+}
+
+pub fn game_name(language: Language, game: &str) -> String {
+    if game.is_empty() {
         text(language, "clips.fallbackName")
     } else {
-        clip.game.clone()
+        game.to_owned()
     }
+}
+
+pub fn track_names(language: Language, tracks: &[String]) -> String {
+    let params = [
+        ("count", tracks.len().into()),
+        ("names", tracks.join(", ").into()),
+    ];
+    phrase(language, "clips.tracks", &params)
+}
+
+pub fn card_description(calendar: &Calendar, clip: &Clip) -> String {
+    let language = calendar.language;
+    let params = [
+        ("name", clip_title(language, clip).into()),
+        ("game", game_name(language, &clip.game).into()),
+        ("date", calendar.day_and_time(clip.modified_ms).into()),
+        ("duration", clock(clip.duration_secs).into()),
+        ("tracks", track_names(language, &clip.tracks).into()),
+    ];
+    phrase(language, "gallery.card", &params)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -250,6 +281,18 @@ mod tests {
             title("", "_2026-12-19_14-05-09"),
             text(Language::Fr, "clips.fallbackName")
         );
+    }
+
+    #[test]
+    fn a_card_is_described_by_everything_it_shows() {
+        let (_, now) = expected();
+        let mut shown = clip("Fortnite", "Victoire", now);
+        shown.tracks = vec!["Mix".into(), "Jeu".into()];
+        let calendar = calendar(Language::Fr, now);
+        let description = card_description(&calendar, &shown);
+        for part in ["Victoire", "Fortnite", "Aujourd'hui", "0:30", "Mix, Jeu"] {
+            assert!(description.contains(part), "{part}: {description}");
+        }
     }
 
     #[test]

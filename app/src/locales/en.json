@@ -62,7 +62,26 @@
     "clipGone": "“{name}” no longer exists: it was deleted or moved.",
     "trashPending": "Moving “{name}” to the Recycle Bin…",
     "undo": "Undo",
-    "compress": "Compress"
+    "compress": "Compress",
+    "selected": {
+      "one": "{count} clip selected",
+      "other": "{count} clips selected"
+    },
+    "select": "Select",
+    "unselect": "Remove from the selection",
+    "clearSelection": "Clear selection",
+    "trashPendingMany": {
+      "one": "{count} clip is going to the Recycle Bin.",
+      "other": "{count} clips are going to the Recycle Bin."
+    },
+    "copiedMany": {
+      "one": "{count} file copied: paste it in Discord or in File Explorer.",
+      "other": "{count} files copied: paste them in Discord or in File Explorer."
+    },
+    "day": {
+      "one": "{day}, {count} clip",
+      "other": "{day}, {count} clips"
+    }
   },
   "units": {
     "kb": "{value} KB",
@@ -109,7 +128,13 @@
     "home": "Home",
     "end": "End",
     "menu": "Shift+F10",
-    "arrows": "Arrows"
+    "arrows": "Arrows",
+    "favorite": "F",
+    "rename": "F2",
+    "copy": "Ctrl+C",
+    "select": "Ctrl+Space",
+    "selectRange": "Shift+Arrows",
+    "selectAll": "Ctrl+A"
   },
   "alerts": {
     "label": "Alerts",
@@ -682,7 +707,11 @@
     "frame": "Previous or next frame",
     "cutPoints": "Set trim start or end at the current position",
     "jumpCut": "Go to the trim start or end",
-    "back": "Back to the gallery"
+    "back": "Back to the gallery",
+    "select": "Select or unselect the clip",
+    "selectRange": "Extend the selection",
+    "selectAll": "Select all",
+    "clearSelection": "Clear the selection"
   },
   "onboarding": {
     "title": "First launch",
@@ -867,5 +896,20 @@
     },
     "add": "Add ({count})",
     "cancel": "Cancel"
+  },
+  "edit": {
+    "undo": "Undo",
+    "undoKeys": "Ctrl+Z",
+    "redo": "Redo",
+    "redoKeys": "Ctrl+Y",
+    "cut": "Cut",
+    "cutKeys": "Ctrl+X",
+    "copy": "Copy",
+    "copyKeys": "Ctrl+C",
+    "paste": "Paste",
+    "pasteKeys": "Ctrl+V",
+    "selectAll": "Select all",
+    "selectAllKeys": "Ctrl+A",
+    "clear": "Clear the text"
   }
 }

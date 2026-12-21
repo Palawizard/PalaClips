@@ -10,6 +10,7 @@ pub mod grid;
 pub mod leave_guard;
 pub mod levels;
 pub mod library;
+pub mod menu;
 pub mod mix;
 pub mod performance;
 pub mod quality_tabs;

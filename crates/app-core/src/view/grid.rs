@@ -31,7 +31,7 @@ impl CardLayout {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Viewport {
     pub top: f32,
     pub height: f32,
@@ -63,7 +63,8 @@ impl Grid {
     pub fn new(clips: &[Clip], sort: ClipSort, calendar: &Calendar, width: f32) -> Self {
         let layout = CardLayout::for_width(width);
         let rows = grid_rows(clips, layout.columns, sort, calendar);
-        let mut bottom = 0.0;
+        let titled = matches!(rows.first(), Some(GridRow::Day { .. }));
+        let mut bottom = if titled { 0.0 } else { GAP };
         let tops = rows
             .iter()
             .map(|row| {
@@ -96,18 +97,30 @@ impl Grid {
     }
 
     pub fn cards_in(&self, view: Viewport) -> Vec<PlacedCard> {
-        self.rows_in(view)
-            .filter_map(|row| match &self.rows[row] {
-                GridRow::Cards(cards) => Some((cards, self.tops[row])),
-                GridRow::Day { .. } => None,
-            })
-            .flat_map(|(cards, y)| {
-                cards.clone().enumerate().map(move |(column, index)| {
-                    let x = INSET + column as f32 * (self.layout.width + GAP);
-                    PlacedCard { index, x, y }
-                })
-            })
-            .collect()
+        let rows = self.rows_in(view);
+        rows.flat_map(|row| self.cards_of(row)).collect()
+    }
+
+    pub fn card(&self, index: usize) -> Option<PlacedCard> {
+        let row = self.row_of(index)?;
+        self.cards_of(row).find(|card| card.index == index)
+    }
+
+    fn cards_of(&self, row: usize) -> impl Iterator<Item = PlacedCard> {
+        let cards = match &self.rows[row] {
+            GridRow::Cards(cards) => cards.clone(),
+            GridRow::Day { .. } => 0..0,
+        };
+        cards.enumerate().map(move |(column, index)| PlacedCard {
+            index,
+            x: INSET + column as f32 * (self.layout.width + GAP),
+            y: self.tops[row],
+        })
+    }
+
+    fn row_of(&self, index: usize) -> Option<usize> {
+        let mut rows = self.rows.iter();
+        rows.position(|row| matches!(row, GridRow::Cards(cards) if cards.contains(&index)))
     }
 
     pub fn days_in(&self, view: Viewport) -> Vec<PlacedDay> {
@@ -129,16 +142,14 @@ impl Grid {
 
     // The first card of a day is shown with the title of that day.
     pub fn top_showing(&self, index: usize, view: Viewport) -> f32 {
-        let row = self
-            .rows
-            .iter()
-            .position(|row| matches!(row, GridRow::Cards(cards) if cards.contains(&index)));
-        let Some(row) = row else { return view.top };
+        let Some(row) = self.row_of(index) else {
+            return view.top;
+        };
         let (first, bottom) = (self.tops[row], self.tops[row] + self.layout.height + GAP);
         let titled = row
             .checked_sub(1)
             .is_some_and(|above| matches!(self.rows[above], GridRow::Day { .. }));
-        let top = if titled { first - DAY_HEIGHT } else { first };
+        let top = first - if titled { DAY_HEIGHT } else { GAP };
         if top < view.top {
             top
         } else if bottom > view.top + view.height {
@@ -246,10 +257,10 @@ mod tests {
         let first = &grid.cards_in(WINDOW)[..4];
         assert_eq!(
             first.iter().map(|card| card.y).collect::<Vec<_>>()[..3],
-            [0.0; 3]
+            [GAP; 3]
         );
         assert_eq!(first[0].x, INSET);
-        assert_eq!(first[3].y, grid.layout.height + GAP);
+        assert_eq!(first[3].y, grid.layout.height + 2.0 * GAP);
     }
 
     #[test]
@@ -270,6 +281,8 @@ mod tests {
         }
         assert_eq!(view.top, 0.0, "the first day is shown with its title");
         assert_eq!(grid.top_showing(200, at(50.0)), 50.0);
+        assert_eq!(grid.card(150).as_ref(), Some(&cards[150]));
+        assert_eq!(grid.card(200), None);
     }
 
     #[test]

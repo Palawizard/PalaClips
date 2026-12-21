@@ -51,6 +51,14 @@ impl Selection {
         self.anchor = Some(clip.path.clone());
     }
 
+    // The keyboard may start a range on a card that was never picked.
+    pub fn extend(&mut self, clips: &[Clip], from: usize, to: usize) {
+        if self.anchor_in(clips).is_none() {
+            self.anchor = clips.get(from).map(|clip| clip.path.clone());
+        }
+        self.pick(clips, to, Pick::Range);
+    }
+
     fn anchor_in(&self, clips: &[Clip]) -> Option<usize> {
         let anchor = self.anchor.as_ref()?;
         clips.iter().position(|clip| clip.path == *anchor)
@@ -150,5 +158,18 @@ mod tests {
         let left = clips(&["b"]);
         selection.keep_listed(&left);
         assert_eq!((selection.len(), picked(&selection, &all)), (1, "b".into()));
+    }
+
+    #[test]
+    fn the_keyboard_extends_from_the_card_it_started_on() {
+        let clips = clips(&["a", "b", "c", "d"]);
+        let mut selection = Selection::default();
+        for (from, to, expected) in [(1, 2, "bc"), (2, 3, "bcd"), (3, 0, "ab")] {
+            selection.extend(&clips, from, to);
+            assert_eq!(picked(&selection, &clips), expected);
+        }
+        selection.pick(&clips, 3, Pick::Alone);
+        selection.extend(&clips, 3, 2);
+        assert_eq!(picked(&selection, &clips), "cd");
     }
 }

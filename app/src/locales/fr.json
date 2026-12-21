@@ -62,7 +62,26 @@
     "clipGone": "« {name} » n'existe plus : il a été supprimé ou déplacé.",
     "trashPending": "« {name} » part à la Corbeille.",
     "undo": "Annuler",
-    "compress": "Compresser"
+    "compress": "Compresser",
+    "selected": {
+      "one": "{count} clip sélectionné",
+      "other": "{count} clips sélectionnés"
+    },
+    "select": "Sélectionner",
+    "unselect": "Retirer de la sélection",
+    "clearSelection": "Désélectionner",
+    "trashPendingMany": {
+      "one": "{count} clip part à la Corbeille.",
+      "other": "{count} clips partent à la Corbeille."
+    },
+    "copiedMany": {
+      "one": "{count} fichier copié : colle-le dans Discord ou dans l'Explorateur.",
+      "other": "{count} fichiers copiés : colle-les dans Discord ou dans l'Explorateur."
+    },
+    "day": {
+      "one": "{day}, {count} clip",
+      "other": "{day}, {count} clips"
+    }
   },
   "units": {
     "kb": "{value} Ko",
@@ -109,7 +128,13 @@
     "home": "Début",
     "end": "Fin",
     "menu": "Maj+F10",
-    "arrows": "Flèches"
+    "arrows": "Flèches",
+    "favorite": "F",
+    "rename": "F2",
+    "copy": "Ctrl+C",
+    "select": "Ctrl+Espace",
+    "selectRange": "Maj+Flèches",
+    "selectAll": "Ctrl+A"
   },
   "alerts": {
     "label": "Alertes",
@@ -682,7 +707,11 @@
     "frame": "Image précédente ou suivante",
     "cutPoints": "Début ou fin de la découpe à la position actuelle",
     "jumpCut": "Aller au début ou à la fin de la découpe",
-    "back": "Retour à la galerie"
+    "back": "Retour à la galerie",
+    "select": "Sélectionner ou non le clip",
+    "selectRange": "Étendre la sélection",
+    "selectAll": "Tout sélectionner",
+    "clearSelection": "Tout désélectionner"
   },
   "onboarding": {
     "title": "Premier lancement",
@@ -867,5 +896,20 @@
     },
     "add": "Ajouter ({count})",
     "cancel": "Annuler"
+  },
+  "edit": {
+    "undo": "Annuler",
+    "undoKeys": "Ctrl+Z",
+    "redo": "Rétablir",
+    "redoKeys": "Ctrl+Y",
+    "cut": "Couper",
+    "cutKeys": "Ctrl+X",
+    "copy": "Copier",
+    "copyKeys": "Ctrl+C",
+    "paste": "Coller",
+    "pasteKeys": "Ctrl+V",
+    "selectAll": "Tout sélectionner",
+    "selectAllKeys": "Ctrl+A",
+    "clear": "Effacer le texte"
   }
 }
