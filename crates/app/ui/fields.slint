@@ -271,6 +271,7 @@ export component Select inherits Pressable {
     }
 
     label: root.name;
+    enabled: root.choices.length > 0;
     height: 36px;
     min-width: 140px;
     max-width: 208px;

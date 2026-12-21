@@ -28,7 +28,7 @@ use crate::meters::LevelMeters;
 use crate::rows::Rows;
 use crate::ui::{Audio, AudioCandidate, AudioTrack, MainWindow, MenuRow};
 use crate::wiring::after;
-use crate::worker::Worker;
+use crate::worker::{Worker, noted};
 use crate::{desktop, menus, window};
 
 mod apps;
@@ -110,6 +110,7 @@ impl AudioPage {
             return;
         }
         self.state.take();
+        self.draft.forget_the_messages();
         self.move_the_focus(false);
         Audio::get(&self.ui).set_search(SharedString::default());
         self.list_devices();
@@ -195,7 +196,11 @@ impl AudioPage {
 
     fn list_devices(&self) {
         self.worker.run(
-            |_| (system::devices(false), system::devices(true)),
+            |_| {
+                let outputs = noted(system::devices(false), "périphériques de sortie");
+                let inputs = noted(system::devices(true), "périphériques d'entrée");
+                (outputs, inputs)
+            },
             |answers| window::with_page(|page| page.audio().devices_listed(answers)),
         );
     }
@@ -208,21 +213,21 @@ impl AudioPage {
         ),
     ) {
         let mut state = self.state.borrow_mut();
-        state.outputs = Some(read(outputs, "périphériques de sortie"));
-        state.inputs = Some(read(inputs, "périphériques d'entrée"));
+        state.outputs.answered(outputs);
+        state.inputs.answered(inputs);
         drop(state);
         self.refresh();
     }
 
     fn list_windows(&self) {
         self.worker.run(
-            |_| desktop::targets(),
+            |_| noted(desktop::targets(), "fenêtres"),
             |answer| window::with_page(|page| page.audio().windows_listed(answer)),
         );
     }
 
     fn windows_listed(&self, answer: Result<Vec<TargetInfo>, Localized>) {
-        self.state.borrow_mut().windows = Some(read(answer, "fenêtres"));
+        self.state.borrow_mut().windows.answered(answer);
         self.refresh();
     }
 
@@ -243,14 +248,13 @@ impl AudioPage {
         if asked != self.listening.get() {
             return;
         }
-        match answer {
-            Ok(sessions) => self.heard(sessions),
-            // Asked again right after: one line for the first failure is enough.
-            Err(error) if self.state.borrow().sessions.is_none() => {
-                self.heard(read(Err(error), "applis qui jouent un son"));
-            }
-            Err(_) => {}
-        }
+        // Asked again right after: one line for the first failure is enough.
+        let failed_before = self.state.borrow().sessions.error().is_some();
+        self.heard(if failed_before {
+            answer
+        } else {
+            noted(answer, "applis qui jouent un son")
+        });
         let pause = match self.rate.get() {
             LevelRate::Focused => LISTEN_EVERY,
             LevelRate::Background | LevelRate::Off => LISTEN_EVERY_IN_BACKGROUND,
@@ -260,9 +264,9 @@ impl AudioPage {
         });
     }
 
-    fn heard(&self, sessions: Vec<AppSession>) {
+    fn heard(&self, answer: Result<Vec<AppSession>, Localized>) {
         let now_ms = self.now_ms();
-        let changed = self.state.borrow_mut().hear(sessions, now_ms);
+        let changed = self.state.borrow_mut().hear(answer, now_ms);
         if changed {
             self.refresh();
         } else {
@@ -444,6 +448,8 @@ impl AudioPage {
         let shown = Audio::get(&self.ui);
         let many = many_tracks_text(language, audio).unwrap_or_default();
         shown.set_many_tracks(many.into());
+        let devices_error = self.state.borrow().devices_error(language);
+        shown.set_devices_error(devices_error.into());
         self.draw_messages_of_the_apps(language);
         let footer = self.draft.footer();
         shown.set_error(footer.error);
@@ -454,12 +460,4 @@ impl AudioPage {
 
 fn picked(choices: &[DeviceChoice], index: i32) -> Option<&DeviceChoice> {
     choices.get(usize::try_from(index).ok()?)
-}
-
-// The page works without one of its lists: it is empty, and the log says why.
-fn read<T>(answer: Result<Vec<T>, Localized>, what: &str) -> Vec<T> {
-    answer.unwrap_or_else(|error| {
-        tracing::warn!(%error, what, "liste de la page Audio illisible");
-        Vec::new()
-    })
 }

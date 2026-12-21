@@ -68,9 +68,13 @@ impl AudioPage {
         }
         self.state.borrow_mut().refusal = None;
         self.refresh();
-        dialogs::pick_application(self.ui.window(), self.core.language(), |picked| {
+        let asked = dialogs::pick_application(self.ui.window(), self.core.language(), |picked| {
             window::with_page(|page| page.audio().browsed(picked.as_deref()));
         });
+        if let Err(error) = asked {
+            self.browsing.set(false);
+            self.refuse(Refusal::Unreadable(error));
+        }
     }
 
     // The name of an application is read from its file, which may be on a slow disk.
@@ -92,6 +96,10 @@ impl AudioPage {
             Ok(app) => return self.add_track(&app.exe_name, &app.app_name),
             Err(error) => Refusal::Unreadable(error),
         };
+        self.refuse(refusal);
+    }
+
+    fn refuse(&self, refusal: Refusal) {
         self.state.borrow_mut().refusal = Some(refusal);
         self.refresh();
     }
@@ -102,8 +110,8 @@ impl AudioPage {
         let refusal = state.refusal.as_ref();
         let refusal = refusal.map(|refusal| refusal.text(language));
         shown.set_browse_error(refusal.unwrap_or_default().into());
-        let listed = state.sessions.is_some() && state.windows.is_some();
-        let nothing = if !listed || !state.candidates.is_empty() {
+        shown.set_apps_error(state.apps_error(language).into());
+        let nothing = if !state.knows_the_apps() || !state.candidates.is_empty() {
             String::new()
         } else if shown.get_search().trim().is_empty() {
             text(language, "settings.audio.noOther")

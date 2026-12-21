@@ -2,7 +2,7 @@ import { Theme, Title, Prose, Rule, TrackPalette, Hint } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { IconButton, ReadingStop } from "../controls.slint";
 import { NumberField, Select, TextField } from "../fields.slint";
-import { Switch } from "../settings.slint";
+import { Switch, LoadError } from "../settings.slint";
 import { Level, Levels, MeterBar } from "../meter.slint";
 import { NumberPlate, TrackGlyph } from "../track.slint";
 import { TrackIcon } from "../model.slint";
@@ -133,7 +133,7 @@ component Track inherits Rectangle {
 
     ReadingStop {
         line-height: root.height;
-        heading: root.first ? 64px : 40px;
+        heading: !root.first ? 40px : Audio.devices-error == "" ? 64px : 108px;
     }
     lines := VerticalLayout {
         padding: 20px;
@@ -275,6 +275,7 @@ export component Tracks inherits VerticalLayout {
         Rectangle { width: 60px; }
     }
     Rule { }
+    if Audio.devices-error != "": LoadError { text: Audio.devices-error; }
     Rectangle {
         accessible-role: list;
         accessible-label: Texts.t("settings.audio.tracks");

@@ -31,6 +31,7 @@ export struct AudioCandidate {
 export global Audio {
     in property <[AudioTrack]> tracks;
     in property <string> many-tracks;
+    in property <string> devices-error;
 
     in property <bool> desktop;
     in property <string> desktop-label;
@@ -49,6 +50,7 @@ export global Audio {
     in property <[AudioCandidate]> candidates;
     in property <[float]> candidate-levels;
     in property <string> no-candidate;
+    in property <string> apps-error;
     in property <string> browse-error;
 
     in property <string> error;

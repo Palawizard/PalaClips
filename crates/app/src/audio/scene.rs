@@ -102,7 +102,7 @@ impl Scene<'_> {
             (TrackKind::Application, Some(exe)) => app_detail(
                 self.language,
                 exe,
-                launched.contains_key(&exe.to_lowercase()),
+                !self.state.knows_the_apps() || launched.contains_key(&exe.to_lowercase()),
             ),
             (TrackKind::Game, _) => {
                 let track =

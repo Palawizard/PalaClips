@@ -23,7 +23,8 @@ component Candidate inherits Rectangle {
     stop := ReadingStop {
         line-height: root.height;
         // Up to the switch of the last track, above the title and the search field.
-        heading: !root.first ? 0px : Audio.browse-error == "" ? 184px : 228px;
+        heading: !root.first ? 0px
+            : 184px + (Audio.apps-error == "" ? 0px : 44px) + (Audio.browse-error == "" ? 0px : 44px);
     }
     HorizontalLayout {
         padding-left: 20px;
@@ -117,6 +118,7 @@ component OtherApps inherits VerticalLayout {
         }
     }
     Rule { }
+    if Audio.apps-error != "": LoadError { text: Audio.apps-error; }
     if Audio.browse-error != "": LoadError { text: Audio.browse-error; }
     if Audio.no-candidate != "": VerticalLayout {
         padding: 20px;
