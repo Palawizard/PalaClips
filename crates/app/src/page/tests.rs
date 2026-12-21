@@ -14,7 +14,7 @@ use crate::testing::{
     Screen, WIDTH, ask_focus, draw_without_a_screen, has_focus, label, read_below, read_in,
     read_without_a_role,
 };
-use crate::ui::Motion;
+use crate::ui::{Levels, Motion};
 
 fn page(app: &TestApp) -> Rc<Page> {
     page_on_screen(app).0
@@ -301,7 +301,7 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
 fn a_track_says_its_last_peak_after_a_visit_to_the_gallery() {
     let app = TestApp::new("page-peak-return");
     let (page, screen) = page_on_screen(&app);
-    let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
+    let shell = Shell::get(page.ui());
     let capture = EngineEvent::CaptureStarted {
         source: Localized::new("source_primary_screen"),
         width: 2560,
@@ -331,7 +331,7 @@ fn a_track_says_its_last_peak_after_a_visit_to_the_gallery() {
     };
     let peak_is = |peak: &str| {
         let peaks: Vec<SharedString> = vec![peak.into()];
-        status.set_spoken_peaks(ModelRc::new(VecModel::from(peaks)));
+        Levels::get(page.ui()).set_spoken_peaks(ModelRc::new(VecModel::from(peaks)));
     };
     peak_is("-10 dB");
     assert!(track().is_some_and(|name| name.contains("-10 dB")));

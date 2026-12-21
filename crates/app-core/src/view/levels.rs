@@ -8,6 +8,7 @@ const HOLD_FALL_DB_PER_S: f64 = 14.0;
 const TEXT_EVERY: Duration = Duration::from_millis(120);
 const IDLE_AFTER: Duration = Duration::from_millis(600);
 const LONGEST_STEP_SECS: f64 = 0.5;
+const SPOKEN_EVERY: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Meter {
@@ -130,6 +131,26 @@ impl Meters {
     }
 }
 
+// A screen reader reads a value again at each change: it gets a slower copy.
+#[derive(Debug, Default)]
+pub struct SpokenPace(Option<Instant>);
+
+impl SpokenPace {
+    pub fn due(&mut self, now: Instant) -> bool {
+        let due = self
+            .0
+            .is_none_or(|spoken_at| now.duration_since(spoken_at) >= SPOKEN_EVERY);
+        if due {
+            self.0 = Some(now);
+        }
+        due
+    }
+
+    pub fn hurry(&mut self) {
+        self.0 = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,6 +239,18 @@ mod tests {
         meters.draw(start, true);
         assert_eq!(meters.all()[1].fill(), 0.0);
         assert_eq!(meters.all()[1].shown_db(), f64::NEG_INFINITY);
+    }
+
+    #[test]
+    fn a_value_is_said_again_after_two_seconds_or_when_it_is_the_last() {
+        let start = Instant::now();
+        let mut pace = SpokenPace::default();
+        assert!(pace.due(start));
+        assert!(!pace.due(after(start, 1999)));
+        assert!(pace.due(after(start, 2000)));
+        assert!(!pace.due(after(start, 2100)));
+        pace.hurry();
+        assert!(pace.due(after(start, 2200)));
     }
 
     #[test]

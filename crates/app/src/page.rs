@@ -18,6 +18,7 @@ use slint::{Global, PlatformError};
 use crate::capture::CapturePage;
 use crate::draft::{Owner, PageDraft};
 use crate::gallery::{GalleryPage, Notice};
+use crate::meters::LevelMeters;
 use crate::player::{ClipToPlay, PlayerPage};
 use crate::status::StatusPage;
 use crate::ui::{
@@ -38,6 +39,7 @@ pub struct Page {
     ui: MainWindow,
     core: Arc<AppCore>,
     worker: Rc<Worker>,
+    meters: Rc<LevelMeters>,
     navigation: RefCell<Navigation>,
     guard: RefCell<LeaveGuard<LeaveAction>>,
     status: Rc<StatusPage>,
@@ -59,15 +61,17 @@ impl Page {
         let ui = MainWindow::new()?;
         connect_texts(&ui);
         menus::connect(&ui);
+        let meters = LevelMeters::new(&ui, core);
         let page = Rc::new(Self {
             core: core.clone(),
-            status: StatusPage::new(&ui, core, &worker),
+            status: StatusPage::new(&ui, core, &worker, &meters),
             gallery: GalleryPage::new(&ui, core, &worker),
             player: PlayerPage::new(&ui, core, &worker),
             capture: CapturePage::new(&ui, core, &worker),
             applying: Cell::default(),
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
+            meters,
             worker,
             navigation: RefCell::default(),
             guard: RefCell::default(),
@@ -90,6 +94,10 @@ impl Page {
 
     pub fn worker(&self) -> Rc<Worker> {
         self.worker.clone()
+    }
+
+    pub fn meters(&self) -> &Rc<LevelMeters> {
+        &self.meters
     }
 
     pub fn status(&self) -> &Rc<StatusPage> {
@@ -158,6 +166,7 @@ impl Page {
                 if let EngineEvent::StateChanged { state } = &event {
                     self.capture.engine_state(*state);
                 }
+                self.meters.receive(&event);
                 self.status.receive(&event);
             }
             AppEvent::ConfigChanged(_) | AppEvent::HotkeysChanged => self.refresh(),
@@ -216,22 +225,8 @@ impl Page {
                 self.player.close();
                 self.navigation.borrow_mut().open(&destination);
                 let view = self.navigation.borrow().view();
-                if view == View::Status {
-                    self.status.show();
-                } else {
-                    self.status.hide();
-                }
+                self.show_only(Some(view));
                 self.show_view(view);
-                if view == View::Gallery {
-                    self.gallery.show();
-                } else {
-                    self.gallery.hide();
-                }
-                if view == View::Capture {
-                    self.capture.show();
-                } else {
-                    self.capture.hide();
-                }
             }
         }
     }
@@ -245,11 +240,25 @@ impl Page {
         } else {
             player_exit(self.navigation.borrow().request())
         });
-        self.status.hide();
-        self.gallery.hide();
-        self.capture.hide();
+        self.show_only(None);
         self.player.open(found);
         self.show_view(View::Gallery);
+    }
+
+    fn show_only(&self, view: Option<View>) {
+        match view {
+            Some(View::Status) => self.status.show(),
+            _ => self.status.hide(),
+        }
+        match view {
+            Some(View::Gallery) => self.gallery.show(),
+            _ => self.gallery.hide(),
+        }
+        match view {
+            Some(View::Capture) => self.capture.show(),
+            _ => self.capture.hide(),
+        }
+        self.meters.show(view == Some(View::Status));
     }
 
     fn leave_player(&self) {

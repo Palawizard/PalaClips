@@ -68,11 +68,6 @@ export struct TrackRow {
     tone: TrackTone,
 }
 
-export struct Level {
-    fill: float,
-    hold: float,
-}
-
 export struct ClipCard {
     path: string,
     name: string,
@@ -123,9 +118,6 @@ export global Status {
     in property <SourceCell> source;
     in property <DiskCell> disk;
     in property <[TrackRow]> tracks;
-    in property <[Level]> levels;
-    in property <[string]> peaks;
-    in property <[string]> spoken-peaks;
     in property <int> saved-count;
     in property <[ClipCard]> clips;
     in property <bool> clips-loaded;

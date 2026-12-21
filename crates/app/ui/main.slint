@@ -2,6 +2,7 @@ import { Theme, Rule, Motion, TrackPalette } from "theme.slint";
 import { Texts } from "texts.slint";
 import { Modal } from "controls.slint";
 import { Status, Shell, Place } from "model.slint";
+import { Levels } from "meter.slint";
 import { Rail } from "rail.slint";
 import { LeaveDialog } from "leave-dialog.slint";
 import { Menus, MenuLayer } from "menu.slint";
@@ -15,7 +16,7 @@ import { CapturePage } from "capture/page.slint";
 import { PlayerPage } from "player/page.slint";
 import { Palette } from "std-widgets.slint";
 
-export { Status, Shell, Gallery, Player, Capture, Cover, Menus, Texts, Motion, TrackPalette, Palette }
+export { Status, Shell, Levels, Gallery, Player, Capture, Cover, Menus, Texts, Motion, TrackPalette, Palette }
 
 component EmptyPage inherits Rectangle {
     in property <string> title;

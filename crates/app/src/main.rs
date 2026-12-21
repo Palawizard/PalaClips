@@ -9,6 +9,7 @@ mod icons;
 mod instance;
 mod keys;
 mod menus;
+mod meters;
 mod motion;
 mod page;
 mod player;

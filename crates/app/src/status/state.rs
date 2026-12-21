@@ -1,14 +1,11 @@
-use std::time::Instant;
-
 use palaclips_app_core::system::StorageStatus;
 use palaclips_app_core::view::alerts::Dismissed;
-use palaclips_app_core::view::levels::Meters;
 use palaclips_app_core::view::library::{PendingRefresh, brings_a_clip};
 use palaclips_app_core::view::performance::Measures;
 use palaclips_app_core::view::status::PendingActions;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::ReplayEstimate;
-use palaclips_engine::events::{EngineEvent, EngineState, Localized};
+use palaclips_engine::events::{EngineEvent, Localized};
 use palaclips_engine::library::ClipSummary;
 use slint::Image;
 
@@ -26,9 +23,6 @@ pub struct Estimates {
 pub struct State {
     pub pending: PendingActions,
     pub dismissed: Dismissed,
-    pub meters: Meters,
-    pub in_background: bool,
-    pub spoken_at: Option<Instant>,
     pub measures: Option<Measures>,
     pub clips: Option<Vec<Picture>>,
     pub clips_error: Option<Localized>,
@@ -45,7 +39,6 @@ pub struct State {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Reaction {
     pub page: bool,
-    pub meters: bool,
     pub clips: bool,
 }
 
@@ -58,36 +51,23 @@ pub enum Thumbnail {
 pub type ReadClips = Result<Vec<(ClipSummary, Thumbnail)>, Localized>;
 
 impl State {
-    pub fn receive(&mut self, event: &EngineEvent, now: Instant) -> Reaction {
+    pub fn receive(&mut self, event: &EngineEvent) -> Reaction {
         self.pending.apply(event);
-        let mut reaction = Reaction {
-            page: true,
-            clips: brings_a_clip(event),
-            ..Default::default()
-        };
         match event {
-            EngineEvent::AudioLevels { levels } => {
-                self.meters.push(levels, now);
-                reaction.page = false;
-                reaction.meters = true;
-            }
             EngineEvent::PerformanceStats { .. } => self.measures = Measures::read(event),
             EngineEvent::ClipSaved { path, .. } => {
                 self.fresh = Some(path.clone());
                 self.saved += 1;
-            }
-            EngineEvent::StateChanged {
-                state: EngineState::Idle,
-            } => {
-                self.meters.clear();
-                reaction.meters = true;
             }
             EngineEvent::CaptureStarted { .. } | EngineEvent::SourceChanged { .. } => {
                 self.estimates.asked_for = None;
             }
             _ => {}
         }
-        reaction
+        Reaction {
+            page: !matches!(event, EngineEvent::AudioLevels { .. }),
+            clips: brings_a_clip(event),
+        }
     }
 
     pub fn shown_thumbnails(&self) -> Vec<(String, u64)> {
@@ -138,7 +118,7 @@ fn same_file(a: &ClipSummary, b: &ClipSummary) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::events::{SaveOrigin, SourceMode};
+    use palaclips_engine::events::{EngineState, SaveOrigin, SourceMode};
 
     use super::*;
 
@@ -176,8 +156,8 @@ mod tests {
                 thumbnail: None,
                 origin: SaveOrigin::Replay,
             };
-            let reaction = state.receive(&event, Instant::now());
-            assert!(reaction.clips && reaction.page && !reaction.meters);
+            let reaction = state.receive(&event);
+            assert!(reaction.clips && reaction.page);
             assert_eq!((state.fresh.as_deref(), state.saved), (Some(path), saved));
         }
     }
@@ -204,7 +184,7 @@ mod tests {
         for (event, kept) in [(started, false), (changed, false), (armed, true)] {
             let mut state = State::default();
             state.estimates.asked_for = Some(EngineConfig::default());
-            let reaction = state.receive(&event, Instant::now());
+            let reaction = state.receive(&event);
             assert_eq!(state.estimates.asked_for.is_some(), kept, "{event:?}");
             assert!(!reaction.clips);
         }

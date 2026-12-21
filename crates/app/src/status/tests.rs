@@ -14,7 +14,7 @@ use slint::Model;
 use super::*;
 use crate::testing::{Screen, draw_without_a_screen};
 use crate::tiles::FIRST_APPLICATION_COLOR;
-use crate::ui::TrackPalette;
+use crate::ui::{Motion, TrackPalette};
 
 mod screen_reader;
 
@@ -26,7 +26,7 @@ fn page_on_screen(app: &TestApp) -> (Rc<StatusPage>, Screen) {
     let screen = draw_without_a_screen();
     let ui = MainWindow::new().expect("window");
     let worker = Rc::new(Worker::start(&app.core).expect("worker"));
-    let page = StatusPage::new(&ui, &app.core, &worker);
+    let page = StatusPage::new(&ui, &app.core, &worker, &LevelMeters::new(&ui, &app.core));
     page.refresh();
     (page, screen)
 }
@@ -262,59 +262,6 @@ fn the_countdown_only_runs_while_a_clip_ends_on_a_page_that_is_shown() {
     assert!(page.timers.countdown.running());
     receive(&app, &page, post_roll(None));
     assert!(!page.timers.countdown.running());
-}
-
-#[test]
-fn the_meters_only_run_at_full_speed_with_the_focus() {
-    let app = TestApp::new("page-meters");
-    let page = page(&app);
-    let levels = EngineEvent::AudioLevels {
-        levels: vec![1.0, 1.0],
-    };
-    app.receive(every_event().remove(0));
-    page.refresh();
-    page.set_focused(false);
-    page.receive(&levels);
-    assert!(!page.timers.meters.running());
-    let shown = Status::get(&page.ui).get_levels();
-    assert_eq!(shown.row_data(0).expect("meter").fill, 1.0);
-    page.set_focused(true);
-    assert!(page.timers.meters.running());
-    page.set_focused(false);
-    page.receive(&levels);
-    assert!(!page.timers.meters.running());
-    page.receive(&EngineEvent::StateChanged {
-        state: EngineState::Idle,
-    });
-    let stopped = shown.row_data(0).expect("meter");
-    assert_eq!((stopped.fill, stopped.hold), (0.0, 0.0));
-    page.set_focused(true);
-    assert!(page.timers.meters.running());
-    page.hide();
-    page.step_meters();
-    assert!(!page.timers.meters.running());
-}
-
-#[test]
-fn the_meters_fall_slowly_only_when_windows_allows_motion() {
-    let app = TestApp::new("page-meter-motion");
-    let page = page(&app);
-    app.receive(every_event().remove(0));
-    page.refresh();
-    page.set_focused(true);
-    let levels = |level: f32| {
-        page.receive(&EngineEvent::AudioLevels {
-            levels: vec![level, level],
-        });
-        page.step_meters();
-        let shown = Status::get(&page.ui).get_levels();
-        shown.row_data(0).expect("meter").fill
-    };
-    assert_eq!(levels(1.0), 1.0);
-    assert!(levels(0.1) > 0.7);
-    Motion::get(&page.ui).set_allowed(false);
-    assert_eq!(levels(1.0), 1.0);
-    assert!((levels(0.1) - 2.0 / 3.0).abs() < 0.001);
 }
 
 #[test]

@@ -5,11 +5,9 @@ use std::time::{Duration, Instant};
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::actions::{Action, recording_toggle, replay_toggle};
-use palaclips_app_core::i18n::Language;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::system::StorageStatus;
 use palaclips_app_core::view::alerts::{NOTICE, focus_after_removal, message};
-use palaclips_app_core::view::format::decibel_label;
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::status::{QualitySummary, recording_config};
 use palaclips_engine::EngineConfig;
@@ -17,9 +15,10 @@ use palaclips_engine::engine::{ReplayEstimate, estimate_replay};
 use palaclips_engine::events::{EngineEvent, Localized};
 use slint::{ComponentHandle, Global, Model, SharedString, Timer, TimerMode};
 
+use crate::meters::LevelMeters;
 use crate::rows::Rows;
 use crate::tiles::thumbnail;
-use crate::ui::{AlertRow, ClipCard, HintWord, Level, MainWindow, Motion, Status, TrackRow};
+use crate::ui::{AlertRow, ClipCard, HintWord, MainWindow, Status, TrackRow};
 use crate::window;
 use crate::wiring::with;
 use crate::worker::Worker;
@@ -32,24 +31,18 @@ use scene::Scene;
 use state::{ReadClips, State, Thumbnail};
 
 const RECENT_CLIPS: usize = 12;
-const METER_FRAME: Duration = Duration::from_millis(33);
 const COUNTDOWN_TICK: Duration = Duration::from_millis(250);
-const SPOKEN_PEAKS: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 struct Models {
     alerts: Rows<AlertRow>,
     tracks: Rows<TrackRow>,
-    levels: Rows<Level>,
-    peaks: Rows<SharedString>,
-    spoken_peaks: Rows<SharedString>,
     clips: Rows<ClipCard>,
     empty_words: Rows<HintWord>,
 }
 
 #[derive(Default)]
 struct Timers {
-    meters: Timer,
     countdown: Timer,
     notice: Timer,
     library: Timer,
@@ -59,6 +52,7 @@ pub struct StatusPage {
     ui: MainWindow,
     core: Arc<AppCore>,
     worker: Rc<Worker>,
+    meters: Rc<LevelMeters>,
     shown: Cell<bool>,
     state: RefCell<State>,
     models: Models,
@@ -66,11 +60,17 @@ pub struct StatusPage {
 }
 
 impl StatusPage {
-    pub fn new(ui: &MainWindow, core: &Arc<AppCore>, worker: &Rc<Worker>) -> Rc<Self> {
+    pub fn new(
+        ui: &MainWindow,
+        core: &Arc<AppCore>,
+        worker: &Rc<Worker>,
+        meters: &Rc<LevelMeters>,
+    ) -> Rc<Self> {
         let page = Rc::new(Self {
             ui: ui.clone_strong(),
             core: core.clone(),
             worker: worker.clone(),
+            meters: meters.clone(),
             shown: Cell::new(true),
             state: RefCell::default(),
             models: Models::default(),
@@ -91,7 +91,6 @@ impl StatusPage {
         self.shown.set(true);
         self.apply_performance_panel();
         self.refresh();
-        self.move_meters();
     }
 
     pub fn hide(&self) {
@@ -100,23 +99,17 @@ impl StatusPage {
         }
         self.timers.countdown.stop();
         Status::get(&self.ui).set_held_line(SharedString::new());
-        let mut state = self.state.borrow_mut();
-        state.meters.resize(0);
-        state.fresh = None;
-        drop(state);
+        self.state.borrow_mut().fresh = None;
         self.apply_performance_panel();
     }
 
     pub fn receive(self: &Rc<Self>, event: &EngineEvent) {
-        let reaction = self.state.borrow_mut().receive(event, Instant::now());
+        let reaction = self.state.borrow_mut().receive(event);
         if reaction.clips {
             self.load_library();
         }
         if reaction.page {
             self.refresh();
-        }
-        if reaction.meters {
-            self.move_meters();
         }
     }
 
@@ -254,8 +247,7 @@ impl StatusPage {
                     .update(alerts, |row| row.code.clone(), AlertRow::eq);
             },
         );
-        state.meters.resize(status.tracks.len());
-        self.draw_levels(state, language);
+        self.meters.resize(status.tracks.len());
         self.models.tracks.replace(scene.tracks());
         if let Some(clips) = &state.clips {
             let cards = scene.clips(clips, state.fresh.as_deref(), &calendar);
@@ -317,67 +309,6 @@ impl StatusPage {
                 with(&page, Self::refresh);
             });
         }
-    }
-
-    pub fn set_focused(self: &Rc<Self>, focused: bool) {
-        self.state.borrow_mut().in_background = !focused;
-        if focused {
-            self.move_meters();
-        }
-    }
-
-    fn move_meters(self: &Rc<Self>) {
-        if !self.shown.get() {
-            return;
-        }
-        if self.state.borrow().in_background {
-            self.step_meters();
-        } else if !self.timers.meters.running() {
-            let page = Rc::downgrade(self);
-            self.timers
-                .meters
-                .start(TimerMode::Repeated, METER_FRAME, move || {
-                    with(&page, Self::step_meters);
-                });
-        }
-    }
-
-    fn step_meters(self: &Rc<Self>) {
-        let language = self.core.language();
-        let mut state = self.state.borrow_mut();
-        let animated = Motion::get(&self.ui).get_allowed() && !state.in_background;
-        let moving = state.meters.draw(Instant::now(), animated) && self.shown.get();
-        if !moving {
-            state.spoken_at = None;
-        }
-        if !moving || state.in_background {
-            self.timers.meters.stop();
-        }
-        self.draw_levels(&mut state, language);
-    }
-
-    fn draw_levels(&self, state: &mut State, language: Language) {
-        let meters = state.meters.all();
-        let levels = meters.iter().map(|meter| Level {
-            fill: meter.fill() as f32,
-            hold: meter.hold() as f32,
-        });
-        self.models.levels.replace(levels.collect());
-        let peaks: Vec<SharedString> = meters
-            .iter()
-            .map(|meter| decibel_label(language, meter.shown_db()).into())
-            .collect();
-        // A screen reader reads a value again at each change: it gets a slower copy.
-        let now = Instant::now();
-        let due = self.models.spoken_peaks.len() != peaks.len()
-            || state
-                .spoken_at
-                .is_none_or(|spoken_at| now.duration_since(spoken_at) >= SPOKEN_PEAKS);
-        if due {
-            state.spoken_at = Some(now);
-            self.models.spoken_peaks.replace(peaks.clone());
-        }
-        self.models.peaks.replace(peaks);
     }
 
     fn run(self: &Rc<Self>, action: Action) {
@@ -448,9 +379,6 @@ impl StatusPage {
         let status = Status::get(&self.ui);
         status.set_alerts(self.models.alerts.model());
         status.set_tracks(self.models.tracks.model());
-        status.set_levels(self.models.levels.model());
-        status.set_peaks(self.models.peaks.model());
-        status.set_spoken_peaks(self.models.spoken_peaks.model());
         status.set_clips(self.models.clips.model());
         status.set_empty_words(self.models.empty_words.model());
     }
