@@ -1,5 +1,6 @@
 use palaclips_app_core::testing::TestApp;
 use palaclips_app_core::view::audio::EXCEPT_PALACLIPS;
+use palaclips_engine::calibrate::AppProposal;
 use palaclips_engine::config::AppTrack;
 use slint::Model;
 use slint::platform::{Key, PointerEventButton};
@@ -8,8 +9,10 @@ use slint::private_unstable_api::re_exports::{
 };
 
 use super::*;
-use crate::testing::{Opened, ask_focus, has_focus, inside};
-use crate::ui::Place;
+use crate::testing::{
+    Opened, ask_focus, has_focus, inside, is_enabled, main_thread, read_without_a_role,
+};
+use crate::ui::{Calibration, CalibrationPhase, Place};
 
 fn session(name: &str, peak: f32) -> AppSession {
     AppSession {
@@ -130,6 +133,7 @@ fn the_tracks_are_in_the_order_of_the_file_and_every_control_is_reached() {
     let numbers: Vec<&str> = tracks.iter().map(|track| track.number.as_str()).collect();
     assert_eq!(numbers, ["01", "02", "03", "04", "05"]);
     assert_eq!(opened.others(), ["Firefox", "Steam"]);
+    assert_eq!(read_without_a_role(opened.window()), Vec::<String>::new());
     assert!(opened.reach_every_control() >= 25);
 }
 
@@ -355,4 +359,88 @@ fn the_applications_are_listened_to_only_while_the_page_is_seen() {
     crate::ui::Shell::get(opened.page.ui()).invoke_open_view(Place::Status);
     opened.work_done();
     assert!(!audio.timer.running());
+}
+
+fn calibration() -> palaclips_engine::calibrate::Calibration {
+    palaclips_engine::calibrate::Calibration {
+        tracks: Vec::new(),
+        mix_ms: None,
+        microphone_ms: Some(-420),
+        game_ms: Some(0),
+        apps: vec![AppProposal {
+            exe_name: "Discord.exe".into(),
+            offset_ms: 12,
+        }],
+    }
+}
+
+#[test]
+fn a_calibration_that_cannot_run_says_why_and_gives_the_focus_back() {
+    let app = recording("audio-calibrate", &["Discord"]);
+    let opened = Opened::on_audio(&app, &[]);
+    let shown = Calibration::get(opened.page.ui());
+    opened.click_on(AccessibleRole::Button, "Calibrer");
+    assert_eq!(shown.get_phase(), CalibrationPhase::Confirm);
+    opened.reach_every_control();
+    opened.click_on(AccessibleRole::Button, "Démarrer");
+    assert_eq!(shown.get_phase(), CalibrationPhase::Running);
+    opened.assert_focus(AccessibleRole::ListItem, "Calibrage en cours");
+    let worker = &opened.page.audio().calibration.worker;
+    assert!(worker.wait(Duration::from_secs(20)));
+    main_thread::run();
+    opened.settle();
+    assert_eq!(shown.get_phase(), CalibrationPhase::Idle);
+    assert_ne!(shown.get_error(), "");
+    opened.assert_focus(AccessibleRole::Button, "Calibrer");
+}
+
+#[test]
+fn the_proposed_offsets_are_applied_at_once_even_while_the_replay_runs() {
+    let app = recording("audio-proposals", &["Discord"]);
+    let opened = Opened::on_audio(&app, &[]);
+    opened.believe_armed();
+    let shown = Calibration::get(opened.page.ui());
+    shown.invoke_ask();
+    opened.settle();
+    opened.page.audio().calibrated(Ok(calibration()));
+    opened.settle();
+    assert_eq!(shown.get_phase(), CalibrationPhase::Done);
+    let list = opened.item(AccessibleRole::List, "Résultat du calibrage");
+    assert!(has_focus(opened.window(), &list));
+    assert_ne!(shown.get_restart(), "");
+    assert_eq!(read_without_a_role(opened.window()), Vec::<String>::new());
+    assert!(opened.reach_every_control() >= 20);
+    opened.click_on(AccessibleRole::Button, "Appliquer");
+    opened.work_done();
+    let audio = app.core.config().audio;
+    assert_eq!(audio.microphone_sync_offset_ms, -420);
+    assert_eq!(audio.app_tracks[0].sync_offset_ms, 12);
+    assert_eq!(shown.get_phase(), CalibrationPhase::Idle);
+    opened.assert_focus(AccessibleRole::Button, "Recalibrer");
+}
+
+#[test]
+fn a_calibration_goes_on_while_another_page_is_shown() {
+    let app = recording("audio-calibrate-away", &[]);
+    let opened = Opened::on_audio(&app, &[]);
+    let shell = crate::ui::Shell::get(opened.page.ui());
+    let shown = Calibration::get(opened.page.ui());
+    assert!(
+        opened
+            .page
+            .audio()
+            .calibration
+            .assistant
+            .borrow_mut()
+            .start()
+    );
+    shell.invoke_open_view(Place::Status);
+    opened.settle();
+    shell.invoke_open_view(Place::Audio);
+    opened.settle();
+    assert_eq!(shown.get_phase(), CalibrationPhase::Running);
+    let progress = opened.item(AccessibleRole::ListItem, "Calibrage en cours");
+    assert!(!has_focus(opened.window(), &progress));
+    let button = opened.item(AccessibleRole::Button, "Calibrer");
+    assert!(!is_enabled(&button));
 }

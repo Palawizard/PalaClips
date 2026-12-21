@@ -1,0 +1,210 @@
+import { Theme, ColumnLabel, Prose, Rule } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Button, ReadingStop } from "../controls.slint";
+import { SettingRow, LoadError } from "../settings.slint";
+
+export enum CalibrationPhase { idle, confirm, running, done }
+
+export struct CalibrationRow {
+    title: string,
+    measured: string,
+    proposed: string,
+}
+
+export global Calibration {
+    in property <CalibrationPhase> phase;
+    // Not when the page opens on a calibration that goes on.
+    in property <bool> moves-focus;
+    in property <string> button;
+    in property <bool> blocked;
+    in property <string> error;
+    in property <string> warning;
+    in property <bool> with-microphone;
+    in property <[CalibrationRow]> rows;
+    in property <bool> has-proposal;
+    in property <string> restart;
+
+    callback ask();
+    callback give-up();
+    callback start();
+    callback apply();
+    callback ignore();
+}
+
+component Step inherits Rectangle {
+    background: Theme.surface-2;
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 16px;
+        padding-bottom: 17px;
+        spacing: 12px;
+        @children
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+component Actions inherits HorizontalLayout {
+    alignment: start;
+    spacing: 8px;
+}
+
+component Columns inherits HorizontalLayout {
+    spacing: 16px;
+    cross-axis-alignment: center;
+}
+
+component Confirmation inherits Step {
+    Prose {
+        text: Calibration.warning;
+        color: Theme.ink;
+    }
+    if Calibration.with-microphone: Prose {
+        text: Texts.t("settings.calibration.micHint");
+        font-size: 13px;
+    }
+    Prose {
+        text: Texts.t("settings.calibration.voicemeeter");
+        font-size: 13px;
+    }
+    Actions {
+        Button {
+            kind: primary;
+            text: Texts.t("settings.calibration.start");
+            clicked => { Calibration.start(); }
+        }
+        Button {
+            text: Texts.t("settings.cancel");
+            clicked => { Calibration.give-up(); }
+        }
+    }
+}
+
+component Progress inherits Rectangle {
+    background: Theme.surface-2;
+    height: 53px;
+    accessible-role: list-item;
+    accessible-label: Texts.t("settings.calibration.running");
+    init => {
+        if Calibration.moves-focus { stop.focus(); }
+    }
+    stop := ReadingStop { line-height: root.height; }
+    Text {
+        x: 20px;
+        text: Texts.t("settings.calibration.running");
+        color: Theme.ink;
+        accessible-role: none;
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+component Result inherits Rectangle {
+    in property <CalibrationRow> measure;
+    height: columns.preferred-height;
+    accessible-role: list-item;
+    accessible-label: root.measure.title + ", " + root.measure.measured + ", "
+        + Texts.t("settings.calibration.proposed") + " " + root.measure.proposed;
+    ReadingStop {
+        line-height: root.height;
+        heading: 40px;
+    }
+    Rule { y: 0px; }
+    columns := Columns {
+        padding-top: 9px;
+        padding-bottom: 8px;
+        Text {
+            width: 176px;
+            text: root.measure.title;
+            color: Theme.ink;
+            font-weight: 600;
+            overflow: elide;
+            accessible-role: none;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.measure.measured;
+            color: Theme.ink-2;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+        Text {
+            width: 136px;
+            horizontal-alignment: right;
+            text: root.measure.proposed;
+            color: Theme.ink;
+            font-family: Theme.score-font;
+            font-size: 16px;
+            font-weight: 500;
+            accessible-role: none;
+        }
+    }
+}
+
+component Results inherits Step {
+    init => {
+        if Calibration.moves-focus { stop.focus(); }
+    }
+    Rectangle {
+        accessible-role: list;
+        accessible-label: Texts.t("settings.calibration.result");
+        accessible-item-count: Calibration.rows.length;
+        stop := ReadingStop { heading: 40px; }
+        VerticalLayout {
+            Columns {
+                padding-bottom: 8px;
+                ColumnLabel {
+                    width: 176px;
+                    text: Texts.t("settings.calibration.track").to-uppercase();
+                }
+                ColumnLabel {
+                    horizontal-stretch: 1;
+                    text: Texts.t("settings.calibration.measure").to-uppercase();
+                }
+                ColumnLabel {
+                    width: 136px;
+                    horizontal-alignment: right;
+                    text: Texts.t("settings.calibration.proposed").to-uppercase();
+                }
+            }
+            for row[index] in Calibration.rows: Result {
+                measure: row;
+                accessible-item-index: index;
+            }
+        }
+    }
+    if Calibration.restart != "": Prose {
+        text: Calibration.restart;
+        font-size: 13px;
+        color: Theme.ink;
+    }
+    Actions {
+        Button {
+            kind: primary;
+            enabled: Calibration.has-proposal && !Calibration.blocked;
+            text: Texts.t("settings.apply");
+            clicked => { Calibration.apply(); }
+        }
+        Button {
+            text: Texts.t("settings.calibration.ignore");
+            clicked => { Calibration.ignore(); }
+        }
+    }
+}
+
+export component CalibrationPanel inherits VerticalLayout {
+    property <CalibrationPhase> phase: Calibration.phase;
+    changed phase => {
+        if root.phase == CalibrationPhase.idle && Calibration.moves-focus { trigger.take-focus(); }
+    }
+    SettingRow {
+        label: Texts.t("settings.calibration.title");
+        trigger := Button {
+            text: Calibration.button;
+            enabled: root.phase != CalibrationPhase.running && !Calibration.blocked;
+            clicked => { Calibration.ask(); }
+        }
+    }
+    if Calibration.error != "": LoadError { text: Calibration.error; }
+    if root.phase == CalibrationPhase.confirm: Confirmation { }
+    if root.phase == CalibrationPhase.running: Progress { }
+    if root.phase == CalibrationPhase.done: Results { }
+}

@@ -34,6 +34,7 @@ pub struct Scene<'a> {
     pub config: &'a EngineConfig,
     pub saved: &'a EngineConfig,
     pub armed: bool,
+    pub calibrating: bool,
     pub engine: &'a AppStatus,
     pub state: &'a State,
     pub icons: &'a AppIcons,
@@ -41,7 +42,7 @@ pub struct Scene<'a> {
 
 impl Scene<'_> {
     pub fn running(&self) -> Vec<String> {
-        running(&self.saved.audio, self.armed, false)
+        running(&self.saved.audio, self.armed, self.calibrating)
     }
 
     pub fn tracks(&self) -> Vec<AudioTrack> {
@@ -68,7 +69,7 @@ impl Scene<'_> {
                     recorded: row.enabled,
                     offset: row.offset,
                     meter: meter_index(&running, &row.key).map_or(-1, |index| index as i32),
-                    waits: waits_for_apply(row, &running, self.armed, false),
+                    waits: waits_for_apply(row, &running, self.armed, self.calibrating),
                     detail: self.detail(row, &running, &launched).into(),
                     name_error: refused
                         .map(|name| name_taken_text(self.language, name))

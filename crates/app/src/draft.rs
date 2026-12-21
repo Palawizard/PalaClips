@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::i18n::text;
-use palaclips_app_core::view::config_draft::{ConfigDraft, Save};
+use palaclips_app_core::view::config_draft::{ConfigDraft, Save, restart_key};
 use palaclips_app_core::view::leave_guard::PendingChange;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::events::{EngineState, Localized};
@@ -126,6 +126,18 @@ impl PageDraft {
             .change(&self.saved(), next, self.armed());
         *self.error.borrow_mut() = None;
         self.after_change(save);
+    }
+
+    // Saved now, even while the replay runs.
+    pub fn commit(&self, next: &EngineConfig) {
+        let save = self.draft.borrow_mut().commit(&self.saved(), next);
+        self.after_change(save);
+    }
+
+    // What the user is told before a change that restarts the replay.
+    pub fn restart_key(&self) -> Option<&'static str> {
+        let recording = self.state() == EngineState::Recording;
+        self.armed().then_some(restart_key(recording))
     }
 
     // False when nothing was left to save: nobody will answer.

@@ -22,6 +22,7 @@ use palaclips_engine::events::{EngineEvent, Localized};
 use palaclips_engine::sources::{AppSession, AudioDevice};
 use slint::{ComponentHandle, Global, SharedString, Timer};
 
+use self::calibration::Panel;
 pub use self::scene::icon_of;
 use self::scene::{Scene, named};
 use self::state::State;
@@ -34,6 +35,7 @@ use crate::wiring::after;
 use crate::worker::Worker;
 use crate::{desktop, menus, window};
 
+mod calibration;
 mod scene;
 mod state;
 mod system;
@@ -65,6 +67,7 @@ pub struct AudioPage {
     started: Instant,
     draft: PageDraft,
     state: RefCell<State>,
+    calibration: Panel,
     models: Models,
     timer: Timer,
 }
@@ -74,6 +77,7 @@ impl AudioPage {
         ui: &MainWindow,
         core: &Arc<AppCore>,
         worker: &Rc<Worker>,
+        long_worker: Worker,
         icons: &Rc<AppIcons>,
         meters: &Rc<LevelMeters>,
     ) -> Rc<Self> {
@@ -89,10 +93,12 @@ impl AudioPage {
             started: Instant::now(),
             draft: PageDraft::new(core, worker, Owner::Audio),
             state: RefCell::default(),
+            calibration: Panel::new(long_worker),
             models: Models::default(),
             timer: Timer::default(),
         });
         page.connect();
+        page.connect_calibration();
         page
     }
 
@@ -105,6 +111,7 @@ impl AudioPage {
             return;
         }
         self.state.take();
+        self.move_the_focus(false);
         Audio::get(&self.ui).set_search(SharedString::default());
         self.list_devices();
         self.list_windows();
@@ -392,6 +399,7 @@ impl AudioPage {
             config: &config,
             saved: &self.draft.saved(),
             armed: self.draft.armed(),
+            calibrating: self.calibration.is_running(),
             engine: &engine,
             state: &state,
             icons: &self.icons,
@@ -412,6 +420,7 @@ impl AudioPage {
             .update(others, |found| found.exe.clone(), AudioCandidate::eq);
         self.draw_settings(&config.audio);
         self.draw_messages(&config.audio);
+        self.draw_calibration(&config);
     }
 
     fn ask_icons(&self, config: &EngineConfig, candidates: &[Candidate]) {

@@ -6,6 +6,7 @@ import { PageHead, ConfigFooter } from "../settings.slint";
 import { TrackGlyph } from "../track.slint";
 import { TrackIcon } from "../model.slint";
 import { Audio, AudioCandidate } from "model.slint";
+import { CalibrationPanel } from "calibration.slint";
 import { Tracks } from "tracks.slint";
 
 component Candidate inherits Rectangle {
@@ -140,6 +141,7 @@ export component AudioPage inherits Rectangle {
         PageHead { title: Texts.t("nav.audio"); }
         Scroller {
             vertical-stretch: 1;
+            CalibrationPanel { }
             Tracks { }
             OtherApps { }
             Rectangle { vertical-stretch: 1; }

@@ -103,11 +103,7 @@ impl ConfigDraft {
         armed: bool,
         recording: bool,
     ) -> Option<&'static str> {
-        self.waits(saved, armed).then_some(if recording {
-            "settings.restartAfterRecording"
-        } else {
-            "settings.restartWarning"
-        })
+        self.waits(saved, armed).then_some(restart_key(recording))
     }
 
     pub fn notice_key(&self) -> Option<&'static str> {
@@ -121,6 +117,14 @@ impl ConfigDraft {
             patch,
             after_disarming,
         })
+    }
+}
+
+pub fn restart_key(recording: bool) -> &'static str {
+    if recording {
+        "settings.restartAfterRecording"
+    } else {
+        "settings.restartWarning"
     }
 }
 

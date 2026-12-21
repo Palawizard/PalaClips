@@ -60,9 +60,8 @@ pub struct Page {
 
 impl Page {
     pub fn new(core: &Arc<AppCore>) -> Result<Rc<Self>, PlatformError> {
-        let worker =
-            Worker::start(core).map_err(|error| PlatformError::OtherError(error.into()))?;
-        let worker = Rc::new(worker);
+        let start = || Worker::start(core).map_err(|error| PlatformError::OtherError(error.into()));
+        let worker = Rc::new(start()?);
         let ui = MainWindow::new()?;
         texts::connect(&ui);
         menus::connect(&ui);
@@ -74,7 +73,7 @@ impl Page {
             gallery: GalleryPage::new(&ui, core, &worker),
             player: PlayerPage::new(&ui, core, &worker),
             capture: CapturePage::new(&ui, core, &worker, &icons),
-            audio: AudioPage::new(&ui, core, &worker, &icons, &meters),
+            audio: AudioPage::new(&ui, core, &worker, start()?, &icons, &meters),
             applying: Cell::default(),
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
