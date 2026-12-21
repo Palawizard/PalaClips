@@ -315,7 +315,7 @@ fn an_export_is_followed_even_when_it_ends_before_its_number_is_known() {
     assert!(shown.get_exporting());
     assert!(
         page.export_finished(finished(7, Some("C:/a/x.mp4"), None))
-            .is_none()
+            .is_empty()
     );
     assert!(shown.get_exporting());
     page.change(|opened| assert!(opened.export.numbered(7).is_empty()));
@@ -330,7 +330,7 @@ fn an_export_is_followed_even_when_it_ends_before_its_number_is_known() {
     });
     assert_eq!(shown.get_progress(), 0.5);
     let refused = finished(8, None, Some("export_too_short"));
-    assert!(page.export_finished(refused).is_none());
+    assert!(page.export_finished(refused).is_empty());
     assert_ne!(shown.get_export_error(), "");
     page.change(|opened| opened.export = Export::started());
     page.change(|opened| assert!(opened.export.numbered(9).is_empty()));
@@ -344,9 +344,10 @@ fn an_export_left_behind_tells_its_failure_but_not_that_it_was_cancelled() {
     let opened = OnScreen::at(&app, Place::Gallery);
     let page = opened.player();
     let refused = page.export_finished(finished(3, None, Some("disk_full")));
-    assert_eq!(refused.map(|error| error.code), Some("disk_full"));
+    let codes = |told: Vec<Localized>| told.iter().map(|told| told.code).collect::<Vec<_>>();
+    assert_eq!(codes(refused), ["disk_full"]);
     let cancelled = finished(3, None, Some("export_cancelled"));
-    assert!(page.export_finished(cancelled).is_none());
+    assert!(page.export_finished(cancelled).is_empty());
 }
 
 #[test]
@@ -359,13 +360,13 @@ fn an_export_shorter_than_asked_says_so_next_to_its_file_or_to_whoever_is_left()
         ..finished(id, Some("C:/a/x.mp4"), None)
     };
     let left = page.export_finished(shorter(3));
-    assert_eq!(left.map(|told| told.code), Some("export_shorter"));
+    assert_eq!(left[0].code, "export_shorter");
 
     opened.play(clip());
     let shown = opened.player_shown();
     page.change(|opened| opened.export = Export::started());
     page.change(|opened| assert!(opened.export.numbered(4).is_empty()));
-    assert!(page.export_finished(shorter(4)).is_none());
+    assert!(page.export_finished(shorter(4)).is_empty());
     assert!(shown.get_exported().contains("x.mp4"));
     assert!(
         shown.get_export_error().contains("2 s"),

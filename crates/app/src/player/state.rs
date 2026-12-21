@@ -100,15 +100,13 @@ impl Export {
             self.finish(finished);
         }
         let others = others.into_iter();
-        others.filter_map(ExportFinished::trouble).collect()
+        others.flat_map(ExportFinished::trouble).collect()
     }
 
     pub fn finish(&mut self, finished: ExportFinished) {
         *self = Self {
+            error: finished.failure().cloned(),
             path: finished.path,
-            error: finished
-                .error
-                .filter(|error| error.code != "export_cancelled"),
             warnings: finished.warnings,
             ..Self::default()
         };

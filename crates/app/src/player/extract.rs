@@ -85,18 +85,18 @@ impl PlayerPage {
     pub(super) fn export_started(&self, opened: &mut Opened, started: Result<u32, Localized>) {
         match started {
             Err(error) => {
+                let ended = std::mem::take(&mut opened.export.ended);
                 opened.export = Export {
                     error: Some(error),
                     ..Export::default()
-                }
+                };
+                tell_later(ended.into_iter().flat_map(ExportFinished::trouble));
             }
             Ok(id) => {
                 if opened.export.cancelled.load(Ordering::Relaxed) {
                     self.core.cancel_export(id);
                 }
-                for error in opened.export.numbered(id) {
-                    app::on_main_thread(move || window::with_page(|page| page.fail(error)));
-                }
+                tell_later(opened.export.numbered(id));
             }
         }
     }
@@ -121,7 +121,7 @@ impl PlayerPage {
     }
 
     // Gives back the error of an export whose clip is closed: someone else has to tell it.
-    pub fn export_finished(&self, finished: ExportFinished) -> Option<Localized> {
+    pub fn export_finished(&self, finished: ExportFinished) -> Vec<Localized> {
         let mut opened = self.opened.borrow_mut();
         let export = opened.as_mut().map(|opened| &mut opened.export);
         let export =
@@ -136,6 +136,20 @@ impl PlayerPage {
         }
         drop(opened);
         self.draw();
-        None
+        Vec::new()
+    }
+}
+
+// The clip is borrowed while its export is read: the page is told once it is free.
+fn tell_later(errors: impl IntoIterator<Item = Localized>) {
+    for error in errors {
+        app::on_main_thread(move || match window::page() {
+            Some(page) => page.fail(error),
+            None => {
+                if let Some(core) = app::core() {
+                    core.tell_without_a_window(&error);
+                }
+            }
+        });
     }
 }

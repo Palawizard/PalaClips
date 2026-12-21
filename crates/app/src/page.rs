@@ -109,7 +109,7 @@ impl Page {
             }
             AppEvent::ExportProgress(progress) => self.player.export_moved(&progress),
             AppEvent::ExportFinished(finished) => {
-                if let Some(error) = self.player.export_finished(finished) {
+                for error in self.player.export_finished(finished) {
                     self.fail(error);
                 }
             }
@@ -217,10 +217,11 @@ impl Page {
             self.player.tell(error);
         } else if self.navigation.borrow().view() == View::Gallery {
             self.gallery.tell(error);
-        } else if self.navigation.borrow().view() == View::Status {
-            self.status.notify(Some(error));
         } else {
-            // The other pages have no place for it, and the one of the status page lasts a moment.
+            // The notice of the status page lasts a moment, and the other pages have no place for it.
+            if self.navigation.borrow().view() == View::Status {
+                self.status.notify(Some(error.clone()));
+            }
             self.core.keep_failure(error);
         }
     }

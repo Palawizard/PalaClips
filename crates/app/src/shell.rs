@@ -16,18 +16,22 @@ pub struct NativeShell;
 
 impl Shell for NativeShell {
     fn emit(&self, event: &AppEvent) {
-        if window::is_open() {
-            let event = event.clone();
-            app::on_main_thread(move || window::receive(event));
-        } else if let AppEvent::ExportFinished(finished) = event
-            && let Some(error) = finished.clone().trouble()
-        {
-            app::on_main_thread(move || {
-                if let Some(core) = app::core() {
-                    core.tell_without_a_window(&error);
-                }
-            });
+        if !window::is_open() && !matches!(event, AppEvent::ExportFinished(_)) {
+            return;
         }
+        let event = event.clone();
+        // The window may close between the event and its turn in the main thread.
+        app::on_main_thread(move || match (window::page(), event) {
+            (Some(page), event) => page.receive(event),
+            (None, AppEvent::ExportFinished(finished)) => {
+                if let Some(core) = app::core() {
+                    for error in finished.trouble() {
+                        core.tell_without_a_window(&error);
+                    }
+                }
+            }
+            (None, _) => {}
+        });
     }
 
     fn toast(&self, title: &str, body: &str) {

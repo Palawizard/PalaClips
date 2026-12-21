@@ -89,9 +89,13 @@ fn a_failure_with_no_page_to_say_it_waits_on_the_status_page() {
     Shell::get(opened.page.ui()).invoke_open_view(Place::Status);
     opened.settle();
     opened.page.fail(Localized::new("clip_unknown"));
-    assert_eq!(kept().len(), 1, "the status page says it itself");
     let status = crate::ui::Status::get(opened.page.ui());
     assert_ne!(status.get_notice(), "");
+    assert_eq!(
+        kept(),
+        ["disk_full", "clip_unknown"],
+        "the notice goes away"
+    );
 }
 
 #[test]
@@ -163,6 +167,32 @@ fn an_export_is_cancelled_whether_its_number_is_known_or_not_yet() {
     });
     assert!(!shown.get_exporting());
     assert_ne!(shown.get_export_error(), "");
+}
+
+#[test]
+fn an_export_that_does_not_start_still_tells_how_the_one_of_another_clip_ended() {
+    let app = TestApp::new("player-export-refused-others");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    let page = opened.player();
+    let id = page.opened.borrow().as_ref().expect("clip").id;
+    page.change(|opened| opened.export = Export::started());
+    assert!(
+        page.export_finished(finished(3, None, Some("disk_full")))
+            .is_empty()
+    );
+    let refused = Err(Localized::new("invalid_file_name"));
+    page.answered(id, refused, |page, opened, started| {
+        page.export_started(opened, started);
+    });
+    let told = || {
+        let opened = page.opened.borrow();
+        let opened = opened.as_ref().expect("clip");
+        [&opened.export.error, &opened.error].map(|error| error.as_ref().map(|error| error.code))
+    };
+    assert_eq!(told(), [Some("invalid_file_name"), None::<&str>]);
+    crate::testing::main_thread::run();
+    assert_eq!(told(), [Some("invalid_file_name"), Some("disk_full")]);
 }
 
 #[test]

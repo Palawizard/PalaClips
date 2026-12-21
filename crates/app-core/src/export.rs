@@ -1,8 +1,10 @@
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use palaclips_engine::config::check_file_name;
+use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{ExportRequest, Exported, export_clip, partial_path};
 use serde::{Deserialize, Serialize};
@@ -62,9 +64,17 @@ fn warnings(exported: &Exported) -> Vec<Localized> {
 
 impl ExportFinished {
     // What someone has to read when the export bar is not there to show it.
-    pub fn trouble(self) -> Option<Localized> {
-        let failure = self.error.filter(|error| error.code != "export_cancelled");
-        failure.or_else(|| self.warnings.into_iter().next())
+    pub fn trouble(self) -> Vec<Localized> {
+        match self.failure() {
+            Some(failure) => vec![failure.clone()],
+            None => self.warnings,
+        }
+    }
+
+    // Someone who cancels an export does not have to be told that it stopped.
+    pub fn failure(&self) -> Option<&Localized> {
+        let error = self.error.as_ref();
+        error.filter(|error| error.code != "export_cancelled")
     }
 }
 
@@ -110,39 +120,55 @@ impl AppCore {
         let core = self.clone();
         std::thread::Builder::new()
             .name("palaclips-export".into())
-            .spawn(move || {
-                let mut reported = -1.0;
-                let mut report = |progress: f64| {
-                    if progress - reported >= PROGRESS_STEP || progress >= 1.0 {
-                        reported = progress;
-                        core.shell
-                            .emit(&AppEvent::ExportProgress(ExportProgress { id, progress }));
-                    }
-                };
-                let result = export_clip(&request, &encoders, &mut report, &cancel);
-                if let Err(error) = &result {
-                    tracing::warn!(%error, source = %request.source.display(), "export impossible");
-                }
-                core.forget_export(id);
-                if result.is_ok() {
-                    core.library_changed(std::slice::from_ref(&request.output));
-                }
-                let path = result
-                    .is_ok()
-                    .then(|| request.output.to_string_lossy().into_owned());
-                core.shell.emit(&AppEvent::ExportFinished(ExportFinished {
-                    id,
-                    path,
-                    warnings: result.as_ref().map(warnings).unwrap_or_default(),
-                    error: result.err().map(|error| error.localized()),
-                }));
-            })
+            .spawn(move || core.export(id, &request, &encoders, &cancel))
             .map_err(|error| {
                 tracing::warn!(%error, "export non démarré");
                 self.forget_export(id);
                 internal_error()
             })?;
         Ok(id)
+    }
+
+    fn export(
+        &self,
+        id: u32,
+        request: &ExportRequest,
+        encoders: &[EncoderInfo],
+        cancel: &AtomicBool,
+    ) {
+        let mut reported = -1.0;
+        let mut report = |progress: f64| {
+            if progress - reported >= PROGRESS_STEP || progress >= 1.0 {
+                reported = progress;
+                let moved = ExportProgress { id, progress };
+                self.shell.emit(&AppEvent::ExportProgress(moved));
+            }
+        };
+        let exporting = AssertUnwindSafe(|| export_clip(request, encoders, &mut report, cancel));
+        let source = request.source.display();
+        let result = match catch_unwind(exporting) {
+            Ok(result) => result.map_err(|error| {
+                tracing::warn!(%error, %source, "export impossible");
+                error.localized()
+            }),
+            Err(_) => {
+                tracing::error!(%source, "export interrompu par une panique");
+                Err(internal_error())
+            }
+        };
+        self.forget_export(id);
+        if result.is_ok() {
+            self.library_changed(std::slice::from_ref(&request.output));
+        }
+        let path = result
+            .is_ok()
+            .then(|| request.output.to_string_lossy().into_owned());
+        self.shell.emit(&AppEvent::ExportFinished(ExportFinished {
+            id,
+            path,
+            warnings: result.as_ref().map(warnings).unwrap_or_default(),
+            error: result.err(),
+        }));
     }
 
     fn forget_export(&self, id: u32) {

@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use palaclips_app_core::AppCore;
 use palaclips_app_core::settings::Theme;
-use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::engine::LevelRate;
 use slint::language::ColorScheme;
 use slint::winit_030::winit::dpi::PhysicalPosition;
@@ -118,12 +118,6 @@ pub fn close() {
         set_rate(page.core(), LevelRate::Off);
         page.core().window_closed();
         LAST_WORKER.set(Some(page.worker()));
-    }
-}
-
-pub fn receive(event: AppEvent) {
-    if let Some(page) = current() {
-        page.receive(event);
     }
 }
 
