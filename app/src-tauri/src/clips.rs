@@ -105,7 +105,16 @@ impl EngineSlot {
     pub fn reload_library(&self, app: &tauri::AppHandle) {
         if let Err(error) = self.open_library(app) {
             tracing::warn!(%error, "bibliothèque des clips indisponible");
+            if let Ok(mut watching) = self.library_watch.lock() {
+                *watching = None;
+            }
         }
+    }
+
+    pub fn library_watched(&self) -> bool {
+        self.library_watch
+            .lock()
+            .is_ok_and(|watching| watching.is_some())
     }
 
     fn open_library(&self, app: &tauri::AppHandle) -> Result<(), Localized> {
@@ -139,13 +148,18 @@ impl EngineSlot {
     }
 
     pub fn library_changed(&self, app: &tauri::AppHandle, paths: &[PathBuf]) {
-        match self.with_library(|library| library.apply_changes(paths)) {
-            Ok(_) => {
-                let mut removed: Vec<PathBuf> = paths
-                    .iter()
-                    .filter(|path| !path.exists())
-                    .cloned()
-                    .collect();
+        let gone = self.with_library(|library| {
+            library.apply_changes(paths)?;
+            let mut gone = Vec::new();
+            for path in paths {
+                if !path.exists() && !library.contains(path)? {
+                    gone.push(path.clone());
+                }
+            }
+            Ok(gone)
+        });
+        match gone {
+            Ok(mut removed) => {
                 removed.extend(self.enforce_quota(app));
                 emit_library(app, &removed);
             }

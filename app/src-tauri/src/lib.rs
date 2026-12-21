@@ -588,6 +588,9 @@ impl EngineSlot {
                 ..
             } => {
                 self.library_changed(app, &[std::path::PathBuf::from(path)]);
+                if !self.library_watched() {
+                    clips::start_library(app);
+                }
                 let feedback = self.feedback();
                 let sound = match origin {
                     SaveOrigin::Replay => Some(feedback::Sound::Saved),
