@@ -67,7 +67,7 @@ try {
         $continuity = (python (Join-Path $PSScriptRoot "clip-continuity.py") $file.FullName) -join " ; "
         Write-Journal ("{0} : {1}, {2:N2} s | {3}" -f $file.Name, $video, [double]$duration, $continuity)
         if ($AvSync) {
-            $sync = Measure-AvSync $file.FullName
+            $sync = Measure-AvSync $file.FullName -Window 30
             Write-Journal ("  synchro A/V (piste 1) : {0} paires, décalage moyen {1} ms, dispersion {2} ms" -f $sync.pairs, $sync.mean_ms, $sync.fit.dispersion_ms)
         }
     }
