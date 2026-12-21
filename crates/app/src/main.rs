@@ -3,6 +3,8 @@
 mod app;
 mod arrows;
 mod autostart;
+mod capture;
+mod draft;
 mod gallery;
 mod icons;
 mod instance;

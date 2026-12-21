@@ -4,19 +4,25 @@ use std::sync::Arc;
 
 use palaclips_app_core::i18n::{self, Language};
 use palaclips_app_core::view::alerts::fixed_in;
+use palaclips_app_core::view::config_draft::Save;
 use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
 use palaclips_app_core::view::failures::{FailurePlace, Front, failure_place};
 use palaclips_app_core::view::labels::clip_hint_key;
 use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveGuard, LeaveStep, LeaveText};
 use palaclips_app_core::view::quality_tabs::QualityTab;
 use palaclips_app_core::{AppCore, AppEvent};
-use palaclips_engine::events::Localized;
+use palaclips_engine::EngineConfig;
+use palaclips_engine::events::{EngineEvent, Localized};
 use slint::{Global, PlatformError};
 
+use crate::capture::CapturePage;
+use crate::draft::{Owner, PageDraft};
 use crate::gallery::{GalleryPage, Notice};
 use crate::player::{ClipToPlay, PlayerPage};
 use crate::status::StatusPage;
-use crate::ui::{Gallery, LeaveRequest, MainWindow, Place, Player, RailRow, Shell, Status, Texts};
+use crate::ui::{
+    Capture, Gallery, LeaveRequest, MainWindow, Place, Player, RailRow, Shell, Status, Texts,
+};
 use crate::worker::{Worker, noted};
 use crate::{menus, window};
 
@@ -36,6 +42,9 @@ pub struct Page {
     status: Rc<StatusPage>,
     gallery: Rc<GalleryPage>,
     player: Rc<PlayerPage>,
+    capture: Rc<CapturePage>,
+    // How many pages still have to answer before the window leaves, and whether all did well so far.
+    applying: Cell<Option<(usize, bool)>>,
     exit: Cell<View>,
     // The last clip asked for: an answer to an older question is not played.
     asked: Cell<u64>,
@@ -54,6 +63,8 @@ impl Page {
             status: StatusPage::new(&ui, core, &worker),
             gallery: GalleryPage::new(&ui, core, &worker),
             player: PlayerPage::new(&ui, core, &worker),
+            capture: CapturePage::new(&ui, core, &worker),
+            applying: Cell::default(),
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
             worker,
@@ -92,6 +103,48 @@ impl Page {
         &self.player
     }
 
+    pub fn capture(&self) -> &Rc<CapturePage> {
+        &self.capture
+    }
+
+    fn draft_of(&self, owner: Owner) -> Option<&PageDraft> {
+        match owner {
+            Owner::Capture => Some(self.capture.draft()),
+            Owner::Audio => None,
+        }
+    }
+
+    pub fn draft_changed(&self, owner: Owner) {
+        let Some(draft) = self.draft_of(owner) else {
+            return;
+        };
+        match draft.pending() {
+            Some(change) => self.guard.borrow_mut().set(owner.id(), change),
+            None => self.guard.borrow_mut().clear(owner.id()),
+        }
+        self.capture.refresh();
+    }
+
+    pub fn config_saved(&self, owner: Owner, save: &Save, answer: Result<EngineConfig, Localized>) {
+        let Some(draft) = self.draft_of(owner) else {
+            return;
+        };
+        let succeeded = draft.answered(save, answer);
+        let Some((left, well)) = self.applying.get() else {
+            return;
+        };
+        let well = well && succeeded;
+        if left > 1 {
+            return self.applying.set(Some((left - 1, well)));
+        }
+        self.applying.set(None);
+        let action = self.guard.borrow_mut().applied(well);
+        self.show_leave_request();
+        if let Some(action) = action {
+            self.follow(action);
+        }
+    }
+
     pub fn may_close(&self) -> bool {
         let leave = self.guard.borrow_mut().leave(LeaveAction::Close);
         self.show_leave_request();
@@ -100,7 +153,12 @@ impl Page {
 
     pub fn receive(&self, event: AppEvent) {
         match event {
-            AppEvent::Engine(event) => self.status.receive(&event),
+            AppEvent::Engine(event) => {
+                if let EngineEvent::StateChanged { state } = &event {
+                    self.capture.engine_state(*state);
+                }
+                self.status.receive(&event);
+            }
             AppEvent::ConfigChanged(_) | AppEvent::HotkeysChanged => self.refresh(),
             AppEvent::LibraryChanged(change) => {
                 if self.player.shows(&change.removed) {
@@ -124,6 +182,7 @@ impl Page {
         shell.set_play_on_click(plays);
         shell.set_clip_hint(i18n::text(self.core.language(), clip_hint_key(plays)).into());
         self.status.refresh();
+        self.capture.refresh();
         self.gallery.refresh();
         self.player.refresh();
     }
@@ -167,6 +226,11 @@ impl Page {
                 } else {
                     self.gallery.hide();
                 }
+                if view == View::Capture {
+                    self.capture.show();
+                } else {
+                    self.capture.hide();
+                }
             }
         }
     }
@@ -182,6 +246,7 @@ impl Page {
         });
         self.status.hide();
         self.gallery.hide();
+        self.capture.hide();
         self.player.open(found);
         self.show_view(View::Gallery);
     }
@@ -231,12 +296,14 @@ impl Page {
         };
         match failure_place(Some(front)) {
             FailurePlace::Player => self.player.tell(error),
-            FailurePlace::Page(_) => self.gallery.tell(error),
+            FailurePlace::Page(View::Gallery) => self.gallery.tell(error),
             FailurePlace::StatusNotice => {
                 self.status.notify(Some(error.clone()));
                 self.core.keep_failure(error);
             }
-            FailurePlace::Kept | FailurePlace::Announced => self.core.keep_failure(error),
+            FailurePlace::Page(_) | FailurePlace::Kept | FailurePlace::Announced => {
+                self.core.keep_failure(error);
+            }
         }
     }
 
@@ -250,8 +317,14 @@ impl Page {
         let step = self.guard.borrow_mut().choose(choice);
         let action = match step {
             LeaveStep::Wait => None,
-            LeaveStep::Apply(_) => self.guard.borrow_mut().applied(false),
-            LeaveStep::Discard { then, .. } => Some(then),
+            LeaveStep::Apply(pages) => self.apply_before_leaving(&pages),
+            LeaveStep::Discard { pages, then } => {
+                let drafts = pages.iter().filter_map(|id| Owner::of(id));
+                drafts
+                    .filter_map(|owner| self.draft_of(owner))
+                    .for_each(PageDraft::cancel);
+                Some(then)
+            }
         };
         self.show_leave_request();
         if let Some(action) = action {
@@ -259,10 +332,26 @@ impl Page {
         }
     }
 
+    // The answers come later: the dialog waits for them with its buttons off.
+    fn apply_before_leaving(&self, pages: &[&'static str]) -> Option<LeaveAction> {
+        let drafts = pages.iter().filter_map(|id| Owner::of(id));
+        let sent = drafts
+            .filter_map(|owner| self.draft_of(owner))
+            .filter(|draft| draft.apply())
+            .count();
+        if sent == 0 {
+            return self.guard.borrow_mut().applied(true);
+        }
+        self.applying.set(Some((sent, true)));
+        None
+    }
+
     fn show_leave_request(&self) {
         let asked = self.guard.borrow().asking();
         let request = asked.map(|changes| LeaveText::new(self.core.language(), &changes));
-        Shell::get(&self.ui).set_leave(request.map(LeaveRequest::from).unwrap_or_default());
+        let mut request = request.map(LeaveRequest::from).unwrap_or_default();
+        request.applying = self.applying.get().is_some();
+        Shell::get(&self.ui).set_leave(request);
     }
 
     fn open_clip(self: &Rc<Self>, path: String) {
@@ -314,6 +403,7 @@ impl Page {
         status.on_open_recording_quality(opens(|| Destination::quality(QualityTab::Recording)));
         status.on_open_source(opens(|| Destination::page(View::Capture)));
         status.on_open_audio(opens(|| Destination::page(View::Audio)));
+        Capture::get(&self.ui).on_open_quality(opens(|| Destination::quality(QualityTab::Replay)));
         let page = Rc::downgrade(self);
         status.on_open_fix(move |code| {
             with(&page, |page| {

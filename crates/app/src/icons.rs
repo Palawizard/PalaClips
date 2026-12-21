@@ -55,7 +55,11 @@ impl Icons {
 }
 
 fn decode(png: &[u8]) -> Option<Pixels> {
-    Image::load_from_data(png, Some("png")).ok()?.to_rgba8()
+    decoded(png, "png")
+}
+
+pub fn decoded(bytes: &[u8], format: &str) -> Option<Pixels> {
+    Image::load_from_data(bytes, Some(format)).ok()?.to_rgba8()
 }
 
 pub fn tray(recording: bool) -> Option<Pixels> {

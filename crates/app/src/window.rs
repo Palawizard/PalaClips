@@ -224,6 +224,7 @@ fn watch(page: &Rc<Page>) {
                 Motion::get(page.ui()).set_allowed(motion::allowed());
             }
             page.status().set_focused(rate == LevelRate::Focused);
+            page.capture().set_focused(rate == LevelRate::Focused);
             set_rate(page.core(), rate);
         }
         EventResult::Propagate
