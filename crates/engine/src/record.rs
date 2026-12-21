@@ -378,7 +378,10 @@ impl Segment {
         kind: RecordKind,
     ) -> Result<EngineEvent> {
         self.writer.finish()?;
-        journal.remove(&self.path)?;
+        // The file is complete: an entry left behind only has it checked again at the next start.
+        if let Err(error) = journal.remove(&self.path) {
+            tracing::warn!(%error, path = %self.path.display(), "enregistrement terminé encore dans le journal");
+        }
         let duration = self.newest_video + layout.frame - self.start;
         let thumbnail = self.last_keyframe.and_then(|keyframe| {
             let path = paths::thumbnail_path(&self.path).ok()?;
@@ -768,6 +771,29 @@ mod tests {
             "{event:?}"
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_finished_recording_is_kept_when_the_journal_cannot_be_updated() -> Result<()> {
+        let dir = scratch("journal-stuck");
+        let file = dir.join("recordings.txt");
+        let (stream, packets) = tone()?;
+        let mut writer = writer(&dir, Journal::at(file.clone()), stream)?;
+        let (events, received) = unbounded();
+        writer.events = events;
+        for packet in packets {
+            writer.push(0, packet_pts(&packet), true, packet)?;
+        }
+        std::fs::remove_file(&file)?;
+        std::fs::create_dir(&file)?;
+        writer.finish()?;
+        let event = received.try_recv();
+        assert!(
+            matches!(event, Ok(EngineEvent::ClipSaved { .. })),
+            "{event:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+        Ok(())
     }
 
     #[test]
