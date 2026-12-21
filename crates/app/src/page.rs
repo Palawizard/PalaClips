@@ -75,6 +75,10 @@ impl Page {
         &self.core
     }
 
+    pub fn worker(&self) -> Rc<Worker> {
+        self.worker.clone()
+    }
+
     pub fn status(&self) -> &Rc<StatusPage> {
         &self.status
     }
@@ -216,8 +220,11 @@ impl Page {
             self.player.tell(error);
         } else if self.navigation.borrow().view() == View::Gallery {
             self.gallery.tell(error);
-        } else {
+        } else if self.navigation.borrow().view() == View::Status {
             self.status.notify(Some(error));
+        } else {
+            // The other pages have no place for it, and the one of the status page lasts a moment.
+            self.core.keep_failure(error);
         }
     }
 

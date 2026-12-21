@@ -31,7 +31,7 @@ impl GalleryPage {
             CardAction::Compress => Gallery::get(&self.ui).invoke_compress(),
             CardAction::Favorite => self.set_favorites(paths, !all_favorites(targets)),
             CardAction::Copy => self.copy(paths),
-            CardAction::Reveal => self.ask(
+            CardAction::Reveal => self.change(
                 move |core| noted(core.reveal_clip(&first), &first),
                 |page, done| page.finish(done.err()),
             ),
@@ -61,7 +61,7 @@ impl GalleryPage {
     }
 
     fn set_favorites(&self, paths: Vec<String>, favorite: bool) {
-        self.ask(
+        self.change(
             move |core| {
                 let mark = |core: &AppCore, path: &str| core.set_clip_favorite(path, favorite);
                 for_each(core, paths, mark)
@@ -75,7 +75,7 @@ impl GalleryPage {
 
     fn copy(&self, paths: Vec<String>) {
         let count = paths.len();
-        self.ask(
+        self.change(
             move |core| noted(core.copy_clips(&paths), &paths.join(", ")),
             move |page, copied| match copied {
                 Ok(()) => page.notify(Notice::Copied(count)),
@@ -140,7 +140,7 @@ impl GalleryPage {
         }
         self.state.borrow_mut().throwing(&paths);
         let asked = paths.clone();
-        self.ask(
+        self.change(
             move |core| for_each(core, asked, AppCore::trash_clip),
             move |page, (_, error)| page.thrown(&paths, error),
         );
@@ -183,7 +183,7 @@ impl GalleryPage {
         }
         drop(state);
         let asked = path.clone();
-        self.ask(
+        self.change(
             move |core| noted(core.rename_clip(&asked, &name), &asked),
             move |page, renamed| page.name_changed(&path, renamed),
         );
@@ -203,6 +203,13 @@ impl GalleryPage {
                 } else {
                     self.draw();
                 }
+            }
+            // The field that would show the refusal is gone with the focus.
+            (Err(error), Some(renaming)) if renaming.left => {
+                state.renaming = None;
+                drop(state);
+                self.fail(error);
+                self.load_if_late();
             }
             (Err(error), Some(renaming)) => {
                 (renaming.sent, renaming.error) = (false, Some(error));
@@ -240,7 +247,7 @@ pub(super) fn for_each(
     done.retain(|path| match act(core, path) {
         Ok(()) => true,
         Err(error) => {
-            tracing::warn!(code = error.code, path, "action refusée sur un clip");
+            tracing::warn!(code = error.code, params = ?error.params, path, "action refusée sur un clip");
             failed.get_or_insert(error);
             false
         }

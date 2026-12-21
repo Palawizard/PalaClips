@@ -54,6 +54,7 @@ pub fn run(log_problem: Option<Localized>) -> Result<(), StartError> {
     core.start_library();
     let ran = present(&core);
     window::close();
+    window::wait_for_last_work();
     TRAY.set(None);
     core.shutdown();
     ran

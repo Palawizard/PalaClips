@@ -33,6 +33,21 @@ pub fn favorite_key(favorite: bool) -> &'static str {
     }
 }
 
+impl CardAction {
+    pub fn is_for_one_clip(self) -> bool {
+        matches!(self, Self::Open | Self::Rename | Self::Reveal)
+    }
+
+    // From the keyboard, what is for one clip is for the card that has the focus.
+    pub fn targets(self, clips: &[Clip], index: usize, chosen: Vec<Clip>) -> Vec<Clip> {
+        if self.is_for_one_clip() {
+            clips.get(index).cloned().into_iter().collect()
+        } else {
+            chosen
+        }
+    }
+}
+
 pub fn card_menu(language: Language, targets: &[Clip], selected: bool) -> Vec<CardMenuRow> {
     let select = if selected {
         "gallery.unselect"
@@ -50,9 +65,8 @@ pub fn card_menu(language: Language, targets: &[Clip], selected: bool) -> Vec<Ca
         (CardAction::Select, select, "keys.select"),
         (CardAction::Trash, "gallery.trash", "keys.delete"),
     ];
-    let for_one = [CardAction::Open, CardAction::Rename, CardAction::Reveal];
     rows.into_iter()
-        .filter(|(action, ..)| targets.len() == 1 || !for_one.contains(action))
+        .filter(|(action, ..)| targets.len() == 1 || !action.is_for_one_clip())
         .map(|(action, key, keys)| CardMenuRow {
             action,
             text: text(language, key),
@@ -168,6 +182,27 @@ mod tests {
                 CardAction::Trash,
             ]
         );
+    }
+
+    #[test]
+    fn a_key_for_one_clip_acts_on_the_card_that_has_the_focus() {
+        let clips = [
+            listed_clip("a", 1),
+            listed_clip("b", 2),
+            listed_clip("c", 3),
+        ];
+        let names = |action: CardAction, index: usize| {
+            let targets = action.targets(&clips, index, clips.to_vec());
+            let names = targets.iter().map(|clip| clip.name.clone());
+            names.collect::<Vec<_>>()
+        };
+        for action in [CardAction::Open, CardAction::Rename, CardAction::Reveal] {
+            assert_eq!(names(action, 1), ["b"], "{action:?}");
+            assert!(names(action, 9).is_empty(), "{action:?}");
+        }
+        for action in [CardAction::Favorite, CardAction::Copy, CardAction::Trash] {
+            assert_eq!(names(action, 1), ["a", "b", "c"], "{action:?}");
+        }
     }
 
     #[test]

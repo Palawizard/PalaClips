@@ -57,7 +57,8 @@ impl GalleryPage {
                 self.draw();
             }
             Command::Act(action) => {
-                let targets = self.targets(index);
+                let chosen = self.targets(index);
+                let targets = action.targets(self.state.borrow().listed(), index, chosen);
                 self.act(action, &targets);
             }
         }

@@ -18,7 +18,7 @@ use crate::rows::Rows;
 use crate::tiles::thumbnail;
 use crate::ui::{Gallery, GalleryCard, GalleryDay, GalleryState, MainWindow, MenuRow};
 use crate::window;
-use crate::worker::{Worker, noted};
+use crate::worker::{Outcome, Worker, noted};
 
 mod actions;
 mod cards;
@@ -94,6 +94,7 @@ impl GalleryPage {
 
     pub fn hide(&self) {
         if self.shown.replace(false) {
+            self.timers.notice.stop();
             self.throw_waiting();
             self.state.borrow_mut().hidden();
             self.models
@@ -158,6 +159,15 @@ impl GalleryPage {
         });
     }
 
+    fn change<T: Outcome + Send + 'static>(
+        &self,
+        work: impl FnOnce(&AppCore) -> T + Send + 'static,
+        done: impl FnOnce(&Rc<Self>, T) + Send + 'static,
+    ) {
+        self.worker
+            .act(work, |page, answer| done(page.gallery(), answer));
+    }
+
     fn load(&self) {
         let mut state = self.state.borrow_mut();
         let request = state.ask();
@@ -216,6 +226,9 @@ impl GalleryPage {
     }
 
     fn draw(&self) {
+        if !self.shown.get() {
+            return;
+        }
         let calendar = self.calendar();
         let language = calendar.language;
         {

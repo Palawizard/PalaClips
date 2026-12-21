@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::{AppCore, AppEvent};
@@ -15,14 +16,17 @@ use slint::{CloseRequestResponse, ComponentHandle, Global, PlatformError};
 
 use crate::page::Page;
 use crate::ui::{MainWindow, Motion, Palette, Shell};
+use crate::worker::Worker;
 use crate::{app, icons, motion};
 
 const TEST_WINDOW_ENV: &str = "PALACLIPS_TEST_WINDOW";
+const LAST_WORK: Duration = Duration::from_secs(2);
 
 static OPEN: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static WINDOW: RefCell<Option<Rc<Page>>> = const { RefCell::new(None) };
+    static LAST_WORKER: RefCell<Option<Rc<Worker>>> = const { RefCell::new(None) };
 }
 
 pub fn is_open() -> bool {
@@ -101,12 +105,26 @@ pub fn close() {
         page.gallery().close();
         set_rate(page.core(), LevelRate::Off);
         page.core().window_closed();
+        LAST_WORKER.set(Some(page.worker()));
     }
 }
 
 pub fn receive(event: AppEvent) {
     if let Some(page) = current() {
         page.receive(event);
+    }
+}
+
+pub fn page() -> Option<Rc<Page>> {
+    current()
+}
+
+// The app may stop right after the window, before the worker had time to end what it was given.
+pub fn wait_for_last_work() {
+    if let Some(worker) = LAST_WORKER.take()
+        && !worker.wait(LAST_WORK)
+    {
+        tracing::warn!("travail de la fenêtre encore en cours à la sortie");
     }
 }
 

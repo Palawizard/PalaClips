@@ -70,6 +70,11 @@ impl AppCore {
         self.publish(alert(Severity::Warning, text));
     }
 
+    // For what fails on a page that has no place to say it.
+    pub fn keep_failure(&self, error: Localized) {
+        self.publish(alert(Severity::Warning, error));
+    }
+
     // For what ends after the window is closed, with no page left to say it.
     pub fn tell_without_a_window(&self, error: &Localized) {
         self.toast("toast.actionFailed", &i18n::render(self.language(), error));
@@ -171,6 +176,16 @@ mod tests {
             .update(|settings| settings.feedback.toast = false)
             .expect("settings");
         app.core.tell_without_a_window(&Localized::new("disk_full"));
+        assert!(app.shell.toasts().is_empty());
+        let alerts = app.core.status().expect("status").alerts;
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].text.code, "disk_full");
+    }
+
+    #[test]
+    fn a_failure_kept_for_the_status_page_makes_no_toast() {
+        let app = TestApp::with_engine("failure-kept");
+        app.core.keep_failure(Localized::new("disk_full"));
         assert!(app.shell.toasts().is_empty());
         let alerts = app.core.status().expect("status").alerts;
         assert_eq!(alerts.len(), 1);

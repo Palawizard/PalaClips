@@ -1,11 +1,14 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
+use std::time::Duration;
 
 use palaclips_app_core::AppCore;
 use palaclips_engine::events::Localized;
 
-use crate::app;
+use crate::page::Page;
+use crate::{app, window};
 
 type Job = Box<dyn FnOnce(&AppCore) + Send>;
 
@@ -14,6 +17,28 @@ pub fn noted<T>(answer: Result<T, Localized>, about: &str) -> Result<T, Localize
     answer.inspect_err(|error| {
         tracing::warn!(code = error.code, params = ?error.params, about, "demande refusée");
     })
+}
+
+pub trait Outcome {
+    fn failure(&self) -> Option<&Localized>;
+}
+
+impl<T> Outcome for Result<T, Localized> {
+    fn failure(&self) -> Option<&Localized> {
+        self.as_ref().err()
+    }
+}
+
+impl<T> Outcome for (T, Option<Localized>) {
+    fn failure(&self) -> Option<&Localized> {
+        self.1.as_ref()
+    }
+}
+
+fn tell_lost(core: &AppCore, answer: &impl Outcome) {
+    if let Some(error) = answer.failure() {
+        core.tell_without_a_window(error);
+    }
 }
 
 // A single thread, so that the answers arrive in the order of the questions.
@@ -46,6 +71,37 @@ impl Worker {
         }));
     }
 
+    // What changes a clip may end once the window is closed, with no page left to tell a failure.
+    pub fn act<T: Outcome + Send + 'static>(
+        &self,
+        work: impl FnOnce(&AppCore) -> T + Send + 'static,
+        done: impl FnOnce(&Rc<Page>, T) + Send + 'static,
+    ) {
+        self.send(Box::new(move |core| {
+            let answer = work(core);
+            if !window::is_open() {
+                return tell_lost(core, &answer);
+            }
+            app::on_main_thread(move || match window::page() {
+                Some(page) => done(&page, answer),
+                None => {
+                    if let Some(core) = app::core() {
+                        tell_lost(&core, &answer);
+                    }
+                }
+            });
+        }));
+    }
+
+    pub fn wait(&self, limit: Duration) -> bool {
+        let (sender, done) = channel();
+        self.send(Box::new(move |_| {
+            // Nobody waits any more once the limit is over.
+            let _ = sender.send(());
+        }));
+        done.recv_timeout(limit).is_ok()
+    }
+
     fn send(&self, job: Job) {
         if self.0.send(job).is_err() {
             tracing::warn!("travail de la fenêtre refusé, son fil est arrêté");
@@ -60,6 +116,42 @@ mod tests {
     use palaclips_app_core::testing::TestApp;
 
     use super::*;
+
+    #[test]
+    fn what_fails_once_the_window_is_closed_is_told_without_it() {
+        let app = TestApp::new("worker-lost");
+        let worker = Worker::start(&app.core).expect("worker");
+        let refused = || Err::<(), _>(Localized::new("clip_unknown"));
+        worker.act(move |_| refused(), |_, _| panic!("no page is open"));
+        worker.act(
+            |_| Ok::<(), Localized>(()),
+            |_, _| panic!("no page is open"),
+        );
+        let done = (vec!["a.mp4"], Some(Localized::new("disk_full")));
+        worker.act(move |_| done, |_, _| panic!("no page is open"));
+        assert!(worker.wait(Duration::from_secs(20)));
+        let codes = || {
+            let alerts = app.core.status().expect("status").alerts;
+            let codes = alerts.iter().map(|alert| alert.text.code);
+            codes.collect::<Vec<_>>()
+        };
+        assert_eq!(codes(), ["clip_unknown", "disk_full"]);
+        assert_eq!(app.shell.toasts().len(), 2);
+    }
+
+    #[test]
+    fn the_wait_for_the_last_work_is_bounded() {
+        let app = TestApp::new("worker-wait");
+        let worker = Worker::start(&app.core).expect("worker");
+        assert!(worker.wait(Duration::from_secs(20)));
+        let (release, held) = channel::<()>();
+        worker.send(Box::new(move |_| {
+            let _ = held.recv_timeout(Duration::from_secs(20));
+        }));
+        assert!(!worker.wait(Duration::from_millis(50)));
+        release.send(()).expect("release");
+        assert!(worker.wait(Duration::from_secs(20)));
+    }
 
     #[test]
     fn a_job_that_panics_does_not_stop_the_next_ones() {
