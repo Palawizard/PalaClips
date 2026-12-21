@@ -12,6 +12,7 @@ use crate::testing::{Opened, has_focus, inside, is_whole, label, read_without_a_
 use crate::ui::{Menus, Place, Shell};
 
 // Noon in London on 14 November 2023: an hour of clips is on the same day.
+mod changes;
 mod outcomes;
 mod recycle;
 

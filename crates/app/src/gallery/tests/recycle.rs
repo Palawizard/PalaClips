@@ -6,7 +6,7 @@ use super::*;
 
 const UNDO_MS: u64 = 6000;
 
-fn on_disk(app: &TestApp, names: &[&str]) -> Vec<Clip> {
+pub(super) fn on_disk(app: &TestApp, names: &[&str]) -> Vec<Clip> {
     for name in names {
         app.clip(name);
     }
@@ -16,12 +16,12 @@ fn on_disk(app: &TestApp, names: &[&str]) -> Vec<Clip> {
 }
 
 impl Opened {
-    fn work_done(&self) {
+    pub(super) fn work_done(&self) {
         self.settle();
         assert!(self.page.worker().wait(Duration::from_secs(20)));
     }
 
-    fn paths(&self) -> Vec<PathBuf> {
+    pub(super) fn paths(&self) -> Vec<PathBuf> {
         let cards = self.cards().into_iter();
         cards.map(|card| card.path.as_str().into()).collect()
     }
