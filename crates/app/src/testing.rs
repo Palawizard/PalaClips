@@ -2,12 +2,18 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use palaclips_app_core::testing::TestApp;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-use slint::platform::{Platform, WindowAdapter, WindowEvent};
+use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::private_unstable_api::re_exports::{
     AccessibleRole, AccessibleStringProperty, FocusReason, ItemRc, WindowInner,
 };
-use slint::{PhysicalSize, PlatformError, Rgb8Pixel};
+use slint::{
+    ComponentHandle, Global, LogicalPosition, PhysicalSize, PlatformError, Rgb8Pixel, SharedString,
+};
+
+use crate::page::Page;
+use crate::ui::{Place, Shell};
 
 pub const WIDTH: u32 = 1180;
 const ROUNDING: f32 = 0.01;
@@ -155,4 +161,94 @@ pub fn is_whole(window: &WindowInner, item: &ItemRc) -> bool {
 pub fn ask_focus(window: &WindowInner, control: &ItemRc) -> bool {
     window.set_focus_item(control, true, FocusReason::PointerClick);
     has_focus(window, control)
+}
+
+// Where the mouse has to be: a share of the width and of the height of an item.
+pub fn inside(item: &ItemRc, across: f32, down: f32) -> (f32, f32) {
+    let place = item.geometry();
+    let origin = item.map_to_window(place.origin);
+    (
+        origin.x + place.size.width * across,
+        origin.y + place.size.height * down,
+    )
+}
+
+// The tests of a page add what is theirs to it.
+pub struct Opened {
+    pub page: Rc<Page>,
+    pub screen: Screen,
+}
+
+impl Opened {
+    pub fn at(app: &TestApp, place: Place) -> Self {
+        let screen = draw_without_a_screen();
+        let page = Page::new(&app.core).expect("page");
+        page.ui().show().expect("show");
+        Shell::get(page.ui()).invoke_open_view(place);
+        let opened = Self { page, screen };
+        opened.resize(WIDTH, 760);
+        opened
+    }
+
+    pub fn resize(&self, width: u32, height: u32) {
+        self.screen.resize(width, height);
+        self.settle();
+    }
+
+    // What changed after a drawing is only drawn by the next one.
+    pub fn settle(&self) {
+        for _ in 0..3 {
+            self.screen.after(1);
+        }
+    }
+
+    pub fn window(&self) -> &WindowInner {
+        WindowInner::from_pub(self.page.ui().window())
+    }
+
+    pub fn hold(&self, held: &[Key], text: impl Into<SharedString>) {
+        let text = text.into();
+        let send = |event| self.screen.send(event);
+        for key in held {
+            send(WindowEvent::KeyPressed {
+                text: (*key).into(),
+            });
+        }
+        send(WindowEvent::KeyPressed { text: text.clone() });
+        send(WindowEvent::KeyReleased { text });
+        for key in held {
+            send(WindowEvent::KeyReleased {
+                text: (*key).into(),
+            });
+        }
+        self.settle();
+    }
+
+    pub fn press(&self, text: impl Into<SharedString>) {
+        self.hold(&[], text);
+    }
+
+    pub fn click(&self, (x, y): (f32, f32), button: PointerEventButton) {
+        let position = LogicalPosition::new(x, y);
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            self.screen.send(event);
+        }
+        self.settle();
+    }
+
+    pub fn items(&self, role: AccessibleRole) -> Vec<ItemRc> {
+        let read = read_in(self.window()).into_iter();
+        read.filter(|item| item.accessible_role() == role).collect()
+    }
+
+    pub fn item(&self, role: AccessibleRole, start: &str) -> ItemRc {
+        let mut found = self.items(role).into_iter();
+        found
+            .find(|item| label(item).starts_with(start))
+            .unwrap_or_else(|| panic!("no {role:?} named {start}"))
+    }
 }

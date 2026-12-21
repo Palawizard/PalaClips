@@ -3,15 +3,12 @@ use std::ops::Range;
 use palaclips_app_core::AppEvent;
 use palaclips_app_core::testing::{TestApp, listed_clip};
 use palaclips_engine::library::ClipKind;
+use slint::Model;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::private_unstable_api::re_exports::{AccessibleRole, ItemRc, WindowInner};
-use slint::{LogicalPosition, Model};
+use slint::private_unstable_api::re_exports::AccessibleRole;
 
 use super::*;
-use crate::page::Page;
-use crate::testing::{
-    Screen, draw_without_a_screen, has_focus, is_whole, label, read_in, read_without_a_role,
-};
+use crate::testing::{Opened, has_focus, inside, is_whole, label, read_without_a_role};
 use crate::ui::{Menus, Place, Shell};
 
 // Noon in London on 14 November 2023: an hour of clips is on the same day.
@@ -28,38 +25,15 @@ fn clips(range: Range<u64>) -> Vec<Clip> {
         .collect()
 }
 
-struct Opened {
-    page: Rc<Page>,
-    screen: Screen,
-}
-
 impl Opened {
     fn empty(app: &TestApp) -> Self {
-        let screen = draw_without_a_screen();
-        let page = Page::new(&app.core).expect("page");
-        page.ui().show().expect("show");
-        Shell::get(page.ui()).invoke_open_view(Place::Gallery);
-        let opened = Self { page, screen };
-        opened.resize(1180, 760);
-        opened
+        Self::at(app, Place::Gallery)
     }
 
     fn with(app: &TestApp, clips: Vec<Clip>) -> Self {
         let opened = Self::empty(app);
         opened.answer(Ok(clips));
         opened
-    }
-
-    fn resize(&self, width: u32, height: u32) {
-        self.screen.resize(width, height);
-        self.settle();
-    }
-
-    // What changed after a drawing is only drawn by the next one.
-    fn settle(&self) {
-        for _ in 0..3 {
-            self.screen.after(1);
-        }
     }
 
     fn answer(&self, clips: Result<Vec<Clip>, Localized>) {
@@ -78,10 +52,6 @@ impl Opened {
         Gallery::get(self.page.ui())
     }
 
-    fn window(&self) -> &WindowInner {
-        WindowInner::from_pub(self.page.ui().window())
-    }
-
     fn cards(&self) -> Vec<GalleryCard> {
         self.shown().get_cards().iter().collect()
     }
@@ -96,60 +66,8 @@ impl Opened {
         cards.map(|card| card.title.into()).collect()
     }
 
-    fn hold(&self, held: &[Key], text: impl Into<SharedString>) {
-        let text = text.into();
-        let send = |event| self.screen.send(event);
-        for key in held {
-            send(WindowEvent::KeyPressed {
-                text: (*key).into(),
-            });
-        }
-        send(WindowEvent::KeyPressed { text: text.clone() });
-        send(WindowEvent::KeyReleased { text });
-        for key in held {
-            send(WindowEvent::KeyReleased {
-                text: (*key).into(),
-            });
-        }
-        self.settle();
-    }
-
-    fn press(&self, text: impl Into<SharedString>) {
-        self.hold(&[], text);
-    }
-
-    fn click(&self, (x, y): (f32, f32), button: PointerEventButton) {
-        let position = LogicalPosition::new(x, y);
-        for event in [
-            WindowEvent::PointerMoved { position },
-            WindowEvent::PointerPressed { position, button },
-            WindowEvent::PointerReleased { position, button },
-        ] {
-            self.screen.send(event);
-        }
-        self.settle();
-    }
-
-    fn items(&self, role: AccessibleRole) -> Vec<ItemRc> {
-        let read = read_in(self.window()).into_iter();
-        read.filter(|item| item.accessible_role() == role).collect()
-    }
-
-    fn item(&self, role: AccessibleRole, start: &str) -> ItemRc {
-        let mut found = self.items(role).into_iter();
-        found
-            .find(|item| label(item).starts_with(start))
-            .unwrap_or_else(|| panic!("no {role:?} named {start}"))
-    }
-
     fn middle(&self, title: &str) -> (f32, f32) {
-        let item = self.item(AccessibleRole::ListItem, title);
-        let place = item.geometry();
-        let origin = item.map_to_window(place.origin);
-        (
-            origin.x + place.size.width / 2.0,
-            origin.y + place.size.height / 3.0,
-        )
+        inside(&self.item(AccessibleRole::ListItem, title), 0.5, 1.0 / 3.0)
     }
 
     fn focus_first(&self) {
