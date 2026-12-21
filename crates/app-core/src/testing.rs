@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::AacEncoder;
 use palaclips_engine::events::EngineEvent;
+use palaclips_engine::library::{Clip, ClipKind};
 use palaclips_engine::mux::{Mp4Writer, MuxStream};
 
 use crate::app::AppPaths;
@@ -51,6 +52,22 @@ pub fn wait_until(done: impl Fn() -> bool) {
     while !done() {
         assert!(Instant::now() < deadline, "never happened");
         std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+pub fn listed_clip(name: &str, modified_ms: u64) -> Clip {
+    Clip {
+        path: format!("C:\\Clips\\{name}.mp4"),
+        name: name.into(),
+        game: String::new(),
+        kind: ClipKind::Replay,
+        modified_ms,
+        size_bytes: 1,
+        duration_secs: 30.0,
+        fps: 60.0,
+        tracks: Vec::new(),
+        thumbnail: None,
+        favorite: false,
     }
 }
 
