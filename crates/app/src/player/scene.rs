@@ -15,6 +15,7 @@ use palaclips_engine::events::Localized;
 use slint::SharedString;
 
 use super::state::{Opened, Wave};
+use super::waves;
 use crate::menus::choices;
 use crate::tiles::color_index;
 use crate::ui::{MenuRow, Player, PlayerTrack};
@@ -80,6 +81,7 @@ impl Scene<'_> {
         shown.set_size(size.into());
         shown.set_game(game.into());
         shown.set_favorite(clip.favorite);
+        shown.set_wave_height(waves::HEIGHT);
         shown.set_error(self.message(opened.error.as_ref()));
         shown.set_failure(self.message(opened.failure.as_ref()));
         shown.set_waves_error(self.message(opened.waves_error.as_ref()));

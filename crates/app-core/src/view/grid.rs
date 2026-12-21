@@ -4,11 +4,11 @@ use palaclips_engine::library::{Clip, ClipSort};
 
 use crate::view::gallery::{Calendar, GridRow, Step, grid_rows, neighbour};
 
-const INSET: f32 = 20.0;
-const GAP: f32 = 12.0;
+pub const INSET: f32 = 20.0;
+pub const GAP: f32 = 12.0;
 const MIN_CARD: f32 = 232.0;
 const CARD_BODY: f32 = 84.0;
-const DAY_HEIGHT: f32 = 46.0;
+pub const DAY_HEIGHT: f32 = 46.0;
 const OVERSCAN: f32 = 300.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -5,12 +5,12 @@ import { Card } from "card.slint";
 
 component Day inherits Rectangle {
     in property <GalleryDay> day;
-    height: 46px;
+    height: Gallery.day-height;
     accessible-role: text;
     accessible-label: root.day.description;
     HorizontalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
+        padding-left: Gallery.inset;
+        padding-right: Gallery.inset;
         padding-top: 16px;
         padding-bottom: 10px;
         spacing: 8px;
@@ -54,13 +54,13 @@ export component Grid inherits Rectangle {
 }
 
 export component Skeleton inherits Rectangle {
-    property <int> columns: max(1, floor((root.width - 28px) / (Gallery.card-width + 12px)));
-    height: 46px + ceil(8 / root.columns) * (Gallery.card-height + 12px);
+    property <int> columns: max(1, Gallery.columns);
+    height: Gallery.day-height + ceil(8 / root.columns) * (Gallery.card-height + Gallery.gap);
     accessible-role: text;
     accessible-label: Texts.t("gallery.loading");
     for index in 8: Rectangle {
-        x: 20px + mod(index, root.columns) * (Gallery.card-width + 12px);
-        y: 46px + floor(index / root.columns) * (Gallery.card-height + 12px);
+        x: Gallery.inset + mod(index, root.columns) * (Gallery.card-width + Gallery.gap);
+        y: Gallery.day-height + floor(index / root.columns) * (Gallery.card-height + Gallery.gap);
         width: Gallery.card-width;
         height: Gallery.card-height;
         border-radius: 6px;

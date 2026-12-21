@@ -13,7 +13,7 @@ component Line inherits HorizontalLayout {
 component Wave inherits Rectangle {
     in property <PlayerTrack> track;
     in property <color> tone;
-    height: 36px;
+    height: Player.wave-height;
     border-radius: 2px;
     background: Theme.meter-ground;
     clip: true;

@@ -9,7 +9,7 @@ use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::filters::{Filters, KINDS, PERIODS, SORTS};
 use palaclips_app_core::view::gallery::Calendar;
-use palaclips_app_core::view::grid::Viewport;
+use palaclips_app_core::view::grid::{DAY_HEIGHT, GAP, INSET, Viewport};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{Clip, ClipQuery};
 use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
@@ -275,6 +275,10 @@ impl GalleryPage {
             shown.set_grid_height(grid.height());
             shown.set_card_width(grid.layout().width);
             shown.set_card_height(grid.layout().height);
+            shown.set_columns(grid.layout().columns as i32);
+            shown.set_inset(INSET);
+            shown.set_gap(GAP);
+            shown.set_day_height(DAY_HEIGHT);
         }
         shown.set_tab_stop(state.tab_stop(&placed) as i32);
         shown.set_focused(state.focus.index as i32);
