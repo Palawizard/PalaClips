@@ -247,7 +247,7 @@ export component MenuLayer inherits Rectangle {
             changed height => { self.cover(); }
             x: clamp(Menus.place.from-end ? Menus.place.x + Menus.place.width - self.width : Menus.place.x, root.margin, root.width - self.width - root.margin);
             y: root.upward ? Menus.place.y - 4px - self.height : Menus.place.y + Menus.place.height + 4px;
-            width: clamp(lines.preferred-width + 10px, Menus.place.width, 420px);
+            width: clamp(lines.preferred-width + 24px, Menus.place.width, 420px);
             height: min(root.wanted, max(46px, root.upward ? root.above : root.below));
             background: Theme.surface-2;
             border-width: 1px;
