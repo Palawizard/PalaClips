@@ -342,6 +342,13 @@ impl<'a> Export<'a> {
                 "export plus court que demandé : le clip s'arrête avant la fin de la découpe"
             );
         }
+        if let Some(late_start_secs) = exported.late_start_secs {
+            tracing::warn!(
+                source = %self.request.source.display(),
+                late_start_secs,
+                "export commencé plus tard que demandé : aucune image lisible avant"
+            );
+        }
         self.writer.finish()?;
         Ok(exported)
     }

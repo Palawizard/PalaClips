@@ -432,6 +432,13 @@ pub fn compress(
                 return Err(error);
             }
         };
+        if let Some(late_start_secs) = late_start_secs {
+            tracing::warn!(
+                source = %request.source.display(),
+                late_start_secs,
+                "compression commencée plus tard que demandé : aucune image lisible avant"
+            );
+        }
         let written = std::fs::metadata(&partial)?.len();
         tracing::info!(
             attempt,
