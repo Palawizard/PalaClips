@@ -1,14 +1,19 @@
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::TestApp;
 use palaclips_app_core::view::leave_guard::PendingChange;
-use palaclips_engine::events::{EngineEvent, EngineState, Severity};
+use palaclips_engine::events::{
+    EngineEvent, EngineState, Severity, SourceMode, TrackDescriptor, TrackKind,
+};
 use slint::language::ColorScheme;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::private_unstable_api::re_exports::{AccessibleRole, ItemRc, WindowInner};
-use slint::{ComponentHandle, LogicalPosition, Model, Rgb8Pixel};
+use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, Rgb8Pixel, SharedString, VecModel};
 
 use super::*;
-use crate::testing::{Screen, WIDTH, ask_focus, draw_without_a_screen, has_focus, read_below};
+use crate::testing::{
+    Screen, WIDTH, ask_focus, draw_without_a_screen, has_focus, label, read_below, read_in,
+    read_without_a_role,
+};
 use crate::ui::Motion;
 
 fn page(app: &TestApp) -> Rc<Page> {
@@ -246,6 +251,7 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
         shell.invoke_open_view(Place::Gallery);
         screen.after(0);
         assert!(shell.get_leave().open);
+        assert_eq!(read_without_a_role(window), Vec::<String>::new());
         ask_focus(window, control);
         let below = read_below(&ItemRc::new_root(window.component()));
         let mut in_dialog = below.iter().filter(|item| !controls.contains(item));
@@ -261,4 +267,50 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
         assert!(!shell.get_leave().open, "Escape is lost");
         screen.after(0);
     }
+}
+
+#[test]
+fn a_track_says_its_last_peak_after_a_visit_to_the_gallery() {
+    let app = TestApp::new("page-peak-return");
+    let (page, screen) = page_on_screen(&app);
+    let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
+    let capture = EngineEvent::CaptureStarted {
+        source: Localized::new("source_primary_screen"),
+        width: 2560,
+        height: 1440,
+        fps: 60,
+        source_mode: SourceMode {
+            width: 2560,
+            height: 1440,
+            refresh_hz: Some(240),
+        },
+        tracks: vec![TrackDescriptor {
+            title: "Mix".into(),
+            kind: TrackKind::Mix,
+        }],
+    };
+    app.receive(capture.clone());
+    page.receive(AppEvent::Engine(capture));
+    let window = WindowInner::from_pub(page.ui().window());
+    let track = || {
+        screen.after(1000);
+        let mut read = read_in(window)
+            .iter()
+            .map(label)
+            .collect::<Vec<_>>()
+            .into_iter();
+        read.find(|name| name.starts_with("01 "))
+    };
+    let peak_is = |peak: &str| {
+        let peaks: Vec<SharedString> = vec![peak.into()];
+        status.set_spoken_peaks(ModelRc::new(VecModel::from(peaks)));
+    };
+    peak_is("-10 dB");
+    assert!(track().is_some_and(|name| name.contains("-10 dB")));
+    shell.invoke_open_view(Place::Gallery);
+    assert_eq!(track(), None);
+    peak_is("-20 dB");
+    shell.invoke_open_view(Place::Status);
+    let name = track().expect("track");
+    assert!(name.contains("-20 dB"), "{name}");
 }

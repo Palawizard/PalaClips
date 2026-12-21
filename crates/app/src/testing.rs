@@ -4,11 +4,17 @@ use std::time::Duration;
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter, WindowEvent};
-use slint::private_unstable_api::re_exports::{FocusReason, ItemRc, WindowInner};
+use slint::private_unstable_api::re_exports::{
+    AccessibleRole, AccessibleStringProperty, FocusReason, ItemRc, WindowInner,
+};
 use slint::{PhysicalSize, PlatformError, Rgb8Pixel};
 
 pub const WIDTH: u32 = 1180;
-const HEIGHT: u32 = 1600;
+const ROUNDING: f32 = 0.01;
+const TALL: PhysicalSize = PhysicalSize {
+    width: WIDTH,
+    height: 1600,
+};
 
 struct Headless {
     window: Rc<MinimalSoftwareWindow>,
@@ -28,11 +34,17 @@ impl Platform for Headless {
 pub struct Screen {
     window: Rc<MinimalSoftwareWindow>,
     clock: Rc<Cell<Duration>>,
+    size: Cell<PhysicalSize>,
 }
 
 impl Screen {
     pub fn send(&self, event: WindowEvent) {
         self.window.dispatch_event(event);
+    }
+
+    pub fn resize(&self, width: u32, height: u32) {
+        self.size.set(PhysicalSize::new(width, height));
+        self.after(1000);
     }
 
     pub fn after(&self, ms: u64) -> Vec<Rgb8Pixel> {
@@ -41,15 +53,15 @@ impl Screen {
     }
 
     fn picture(&self) -> Vec<Rgb8Pixel> {
-        let size = PhysicalSize::new(WIDTH, HEIGHT);
+        let size = self.size.get();
         if self.window.size() != size {
             self.window.set_size(size);
         }
         slint::platform::update_timers_and_animations();
         self.window.request_redraw();
-        let mut pixels = vec![Rgb8Pixel::default(); (WIDTH * HEIGHT) as usize];
+        let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
         let drawn = self.window.draw_if_needed(|renderer| {
-            renderer.render(&mut pixels, WIDTH as usize);
+            renderer.render(&mut pixels, size.width as usize);
         });
         assert!(drawn, "window not shown");
         pixels
@@ -64,7 +76,11 @@ pub fn draw_without_a_screen() -> Screen {
         clock: clock.clone(),
     };
     slint::platform::set_platform(Box::new(platform)).expect("platform");
-    Screen { window, clock }
+    Screen {
+        window,
+        clock,
+        size: Cell::new(TALL),
+    }
 }
 
 fn children(item: &ItemRc) -> impl Iterator<Item = ItemRc> {
@@ -81,6 +97,22 @@ pub fn read_below(item: &ItemRc) -> Vec<ItemRc> {
             .chain(deeper)
     });
     below.collect()
+}
+
+pub fn read_in(window: &WindowInner) -> Vec<ItemRc> {
+    read_below(&ItemRc::new_root(window.component()))
+}
+
+pub fn label(item: &ItemRc) -> String {
+    let label = item.accessible_string_property(AccessibleStringProperty::Label);
+    label.unwrap_or_default().into()
+}
+
+pub fn read_without_a_role(window: &WindowInner) -> Vec<String> {
+    let read = read_in(window).into_iter();
+    read.filter(|item| item.accessible_role() == AccessibleRole::None)
+        .map(|item| label(&item))
+        .collect()
 }
 
 fn is_read_as(focused: &ItemRc, control: &ItemRc) -> bool {
@@ -110,11 +142,13 @@ fn around(item: &ItemRc, wanted: &ItemRc) -> Option<Vec<ItemRc>> {
 
 pub fn is_whole(window: &WindowInner, item: &ItemRc) -> bool {
     let (top, bottom) = in_window(item);
-    let around = around(&ItemRc::new_root(window.component()), item).expect("item on the page");
+    let root = ItemRc::new_root(window.component());
+    let around = around(&root, item).expect("item on the page");
     around
         .iter()
+        .filter(|item| **item == root || item.borrow().as_ref().clips_children())
         .map(in_window)
-        .all(|(first, last)| first <= top && bottom <= last)
+        .all(|(first, last)| first <= top + ROUNDING && bottom <= last + ROUNDING)
 }
 
 // The same request as the one of a screen reader.

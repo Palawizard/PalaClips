@@ -163,7 +163,7 @@ test("every text asked by the native interface exists", () => {
   const french = new Map(leaves(fr));
   const keys = [join("crates", "app", "src"), join("crates", "app-core", "src")]
     .flatMap((dir) => files(join(repo, dir), [".rs"]))
-    .filter((path) => !/(tests|testing)\.rs$/.test(path))
+    .filter((path) => !/(tests|testing)(\.rs$|[\\/])/.test(path))
     .flatMap((path) => [...readFileSync(path, "utf8").split("\nmod tests {")[0].matchAll(/"([a-z]\w*(?:\.\w+)+)"/g)].map((match) => [relative(repo, path), match[1]]))
     .filter(([, key]) => !/\.(json|tmp|bak|db)$/.test(key) && key !== "com.palawi.palaclips");
   assert.ok(keys.length > 60, `${keys.length} keys`);
