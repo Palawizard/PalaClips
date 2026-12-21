@@ -26,8 +26,8 @@ Barlow, Barlow Condensed
   Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
   Licence / license : SIL Open Font License, version 1.1
   (Barlow-OFL.txt)
-  Polices modifiées (chiffres de même largeur) et renommées « Barlow Tabular »
-  et « Barlow Condensed Tabular » / modified fonts (digits of equal width),
+  Polices modifiées (chiffres de même largeur) et renommées "Barlow Tabular"
+  et "Barlow Condensed Tabular" / modified fonts (digits of equal width),
   renamed "Barlow Tabular" and "Barlow Condensed Tabular".
 
 Lucide

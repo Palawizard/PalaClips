@@ -21,7 +21,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Quota : une alerte prévient quand Windows refuse de supprimer des clips, par exemple ouverts dans
   une autre app.
 - Compression : quand un fichier d'un lot est refusé, le message donne son nom.
-- Un journal des enregistrements illisible est signalé au démarrage au lieu de passer pour vide.
+- Un journal des enregistrements illisible est signalé au démarrage au lieu de passer pour vide, et un
+  enregistrement interrompu impossible à récupérer est nommé, avec la cause. S'il est sur un disque
+  débranché, PalaClips réessaie au démarrage suivant au lieu de l'oublier.
+- Galerie : un changement du dossier des clips que PalaClips ne peut pas lire est annoncé, et la
+  bibliothèque se recharge seule.
 - Échecs qui n'allaient que dans le journal, maintenant affichés : raccourcis enregistrés devenus non
   valables, action demandée par un raccourci ou par le menu de la zone de notification, clip
   enregistré que la galerie ne peut pas lister, quota impossible à appliquer, journal impossible à

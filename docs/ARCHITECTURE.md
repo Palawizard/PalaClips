@@ -441,7 +441,7 @@ d'une erreur système.
 | `onboarding_needed` / `onboarding_checks` / `finish_onboarding` | 8 (fait) | premier lancement guidé (APP-06) : `onboarding_needed` vaut vrai seulement si `settings.json` n'existait pas (`onboarded` absent d'un fichier existant = déjà fait) ; `onboarding_checks` renvoie `{ windows_build, windows_supported (≥ 20348), webview, clips_dir_problem }` (le dossier des clips est créé et testé par un fichier vide aussitôt supprimé) ; `finish_onboarding` écrit `onboarded: true` ("Passer" et "Terminer") ; une réinitialisation des réglages garde `onboarded` |
 | `export_diagnostic` | 8 (fait) | boîte "Enregistrer sous" (zip daté), puis `diagnostic::entries` + `write_archive` : `system.txt` (version, Windows, processeur, mémoire, cartes graphiques et pilotes, HAGS, écrans et HDR, encodeurs, périphériques audio, WebView2), `settings.json` et `logs/*.log` ; chemin du profil remplacé par `%USERPROFILE%` et nom du PC par `[pc]` partout ; nom d'utilisateur et mots du nom complet du compte (`NetUserGetInfo` niveau 10) remplacés par `[user]` dans les noms de périphériques, les réglages et les journaux (pas dans le reste de `system.txt`, où "RTX 4070 SUPER" se ferait masquer) ; titre de fenêtre capturée masqué ; `system.txt` donne aussi le fuseau horaire (les journaux sont en UTC) ; renvoie le nom du zip ou `null` si annulé ; erreur `diagnostic_failed { detail }`. Même contenu par `palaclips-cli diagnostic --out` |
 | `open_diagnostic` | 8 (fait) | ouvre dans l'Explorateur le dernier zip exporté pendant la session (chemin gardé côté Rust, jamais reçu du front) |
-| `open_clips_dir` | 5 (fait) | crée le dossier des clips au besoin et l'ouvre dans l'Explorateur |
+| `open_clips_dir` | 5 (fait) | crée le dossier des clips au besoin et l'ouvre dans l'Explorateur ; s'il a disparu alors que la bibliothèque contient des clips, ne crée rien et répond `clips_folder_unreachable` |
 | `list_encoders` | 5 (fait) | encodeurs matériels et CPU (`{ name, description, codec, hardware, failure }`) détectés par encodage de test (ENC-01), mis en cache pour la session ; un codec sans encodeur pour le choix courant est grisé dans Réglages |
 | `memory_status` | 5 (fait) | RAM physique totale et disponible (`GlobalMemoryStatusEx`) |
 | `estimate_replay { config }` | 5 (fait) | estimation du tampon pour une config non appliquée (RPL-03) : taille de la source, taille de sortie (jamais plus haute que la source), débit vidéo, nombre de pistes, octets (fenêtre du tampon + 7 %), `file_bytes_per_minute` (taille d'un fichier par minute, RPL-11 : débit vidéo + 192 kb/s par piste + 1 % de conteneur). Réglages alerte au-delà de 40 % de la RAM disponible et propose le tampon sur disque |
@@ -525,7 +525,8 @@ Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `cap
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
 enregistrement, une fois), `recording_recovered { name }` (enregistrement interrompu remuxé au
-démarrage, REC-06), `clip_too_short` (info :
+démarrage, REC-06), `recording_not_recovered { name, reason }` (remuxage impossible, nouvel essai au
+prochain démarrage), `clip_too_short` (info :
 moins de 3 s à sauvegarder, aucun clip ; pas de notification), `calibration_running` (info :
 sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_unreadable { detail }`
 (fichier de réglages impossible à lire : laissé intact, réglages par défaut en lecture seule),
@@ -542,7 +543,7 @@ choisis), `action_failed { action, reason }` (action demandée par un raccourci 
 notification ; retirée par la prochaine action réussie), `log_unavailable { detail }` (journal
 impossible à écrire),
 `clips_folder_unreachable { dir }`, `library_unreadable { detail }` (index SQLite illisible) et
-`library_failed { detail }` (bibliothèque non chargée ;
+`library_failed { detail }` (bibliothèque non chargée ou non mise à jour, rechargée toutes les 5 s ;
 retirées par `alert_cleared` dès qu'un chargement réussit).
 Erreurs de compression (v1.2) : `not_a_video`, `target_too_small { min_mb }`, `over_target`,
 `compress_cancelled`.
