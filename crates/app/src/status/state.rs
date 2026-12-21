@@ -138,6 +138,8 @@ fn same_file(a: &ClipSummary, b: &ClipSummary) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_engine::events::{SaveOrigin, SourceMode};
+
     use super::*;
 
     fn clip(path: &str, modified_ms: u64) -> ClipSummary {
@@ -161,6 +163,51 @@ mod tests {
         clips
             .map(|picture| (picture.clip.path.clone(), picture.image.size().width))
             .collect()
+    }
+
+    #[test]
+    fn a_saved_clip_is_new_counted_and_asks_for_the_clips() {
+        let mut state = State::default();
+        for (saved, path) in [(1, "a.mp4"), (2, "b.mp4")] {
+            let event = EngineEvent::ClipSaved {
+                path: path.into(),
+                duration_secs: 30.0,
+                save_latency_ms: 10,
+                thumbnail: None,
+                origin: SaveOrigin::Replay,
+            };
+            let reaction = state.receive(&event, Instant::now());
+            assert!(reaction.clips && reaction.page && !reaction.meters);
+            assert_eq!((state.fresh.as_deref(), state.saved), (Some(path), saved));
+        }
+    }
+
+    #[test]
+    fn another_source_has_its_quality_estimated_again() {
+        let source_mode = SourceMode {
+            width: 2560,
+            height: 1440,
+            refresh_hz: Some(240),
+        };
+        let started = EngineEvent::CaptureStarted {
+            source: Localized::new("source_primary_screen"),
+            width: 2560,
+            height: 1440,
+            fps: 60,
+            source_mode,
+            tracks: Vec::new(),
+        };
+        let armed = EngineEvent::StateChanged {
+            state: EngineState::ReplayArmed,
+        };
+        let changed = EngineEvent::SourceChanged { source_mode };
+        for (event, kept) in [(started, false), (changed, false), (armed, true)] {
+            let mut state = State::default();
+            state.estimates.asked_for = Some(EngineConfig::default());
+            let reaction = state.receive(&event, Instant::now());
+            assert_eq!(state.estimates.asked_for.is_some(), kept, "{event:?}");
+            assert!(!reaction.clips);
+        }
     }
 
     #[test]

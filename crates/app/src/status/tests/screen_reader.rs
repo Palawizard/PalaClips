@@ -139,6 +139,40 @@ fn a_button_answers_the_keys_once_and_only_while_it_is_enabled() {
 }
 
 #[test]
+fn closing_alerts_with_the_keys_leads_to_the_next_one_then_to_the_tracks() {
+    let app = TestApp::new("page-close-alerts");
+    let (page, screen) = page_with(&app, 2, 0);
+    for code in ["disk_almost_full", "clip_too_short"] {
+        receive(&app, &page, alert(code));
+    }
+    screen.after(1000);
+    let window = WindowInner::from_pub(page.ui.window());
+    Texts::get(&page.ui).on_find(|key, _| key);
+    screen.after(0);
+    let named = |name: &str| {
+        let buttons = with_role(window, AccessibleRole::Button).into_iter();
+        buttons
+            .filter(|button| label(button) == name)
+            .collect::<Vec<_>>()
+    };
+    let enter = || {
+        let text: SharedString = Key::Return.into();
+        screen.send(WindowEvent::KeyPressed { text: text.clone() });
+        screen.send(WindowEvent::KeyReleased { text });
+        screen.after(1000);
+    };
+    assert_eq!(named("alerts.dismiss").len(), 2);
+    assert!(ask_focus(window, &named("alerts.dismiss")[0]));
+    enter();
+    let left = named("alerts.dismiss");
+    assert_eq!(left.len(), 1);
+    assert!(has_focus(window, &left[0]), "the next alert");
+    enter();
+    assert!(named("alerts.dismiss").is_empty());
+    assert!(has_focus(window, &named("roster.edit")[0]), "the tracks");
+}
+
+#[test]
 fn a_disabled_button_shows_the_focus_of_a_screen_reader_but_ignores_the_mouse() {
     let app = TestApp::new("page-disabled");
     let (page, screen) = page_on_screen(&app);

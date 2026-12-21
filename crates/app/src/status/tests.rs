@@ -366,6 +366,43 @@ fn every_saved_clip_flashes_the_tracks_then_lets_them_go() {
 }
 
 #[test]
+fn only_a_new_or_changed_clip_has_its_thumbnail_read() {
+    let app = TestApp::new("page-read-clips");
+    let path = app.video_clip("clip").to_string_lossy().into_owned();
+    let read = |shown: &[(String, u64)]| {
+        let clips = read_clips(&app.core, shown).expect("clips");
+        assert_eq!(clips.len(), 1);
+        clips.into_iter().next().expect("clip")
+    };
+    let (clip, thumbnail) = read(&[]);
+    assert!(matches!(thumbnail, Thumbnail::Read(_)));
+    let modified = clip.modified_ms;
+    let (_, thumbnail) = read(&[(path.clone(), modified)]);
+    assert!(matches!(thumbnail, Thumbnail::Shown));
+    let (_, thumbnail) = read(&[(path, modified + 1)]);
+    assert!(matches!(thumbnail, Thumbnail::Read(_)));
+}
+
+#[test]
+fn a_change_of_the_library_is_read_after_a_pause() {
+    let app = TestApp::new("page-library-changed");
+    let (page, screen) = page_on_screen(&app);
+    page.ui.show().expect("show");
+    let waiting = || page.state.borrow().library.due_at().is_some();
+    let change = |name: &str| LibraryChange {
+        removed: vec![name.into()],
+    };
+    page.library_changed(change("a.mp4"));
+    page.library_changed(change("b.mp4"));
+    screen.after(0);
+    assert!(waiting(), "read before the pause");
+    let due_at = page.state.borrow().library.due_at().expect("due");
+    std::thread::sleep(due_at.saturating_duration_since(Instant::now()));
+    screen.after(1000);
+    assert!(!waiting(), "never read");
+}
+
+#[test]
 fn a_thumbnail_is_read_or_left_empty() {
     let app = TestApp::new("page-thumbnail");
     let dir = Scratch::new("page-thumbnail-file");
