@@ -4,6 +4,8 @@ use palaclips_app_core::view::selection::Pick;
 use slint::language::KeyEvent;
 use slint::platform::Key;
 
+use crate::arrows::arrow;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Move {
     Alone,
@@ -25,13 +27,7 @@ pub fn command(event: &KeyEvent) -> Option<Command> {
         return None;
     }
     let pressed = |key: Key| event.text == slint::SharedString::from(key);
-    let steps = [
-        (Key::LeftArrow, Step::Left),
-        (Key::RightArrow, Step::Right),
-        (Key::UpArrow, Step::Up),
-        (Key::DownArrow, Step::Down),
-    ];
-    if let Some((_, step)) = steps.into_iter().find(|(key, _)| pressed(*key)) {
+    if let Some(step) = arrow(event) {
         let how = match Pick::held(held.shift, held.control) {
             Pick::Range => Move::Extend,
             Pick::Toggle => Move::KeepSelection,
