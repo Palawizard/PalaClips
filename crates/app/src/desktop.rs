@@ -21,6 +21,17 @@ pub fn targets() -> Result<Vec<TargetInfo>, Localized> {
 }
 
 #[cfg(test)]
-pub fn icon(_: u32) -> Option<Pixels> {
+static ICONS_ASKED: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(test)]
+pub fn icon(process_id: u32) -> Option<Pixels> {
+    ICONS_ASKED.lock().expect("icons").push(process_id);
     None
+}
+
+#[cfg(test)]
+pub fn icons_asked(processes: std::ops::RangeInclusive<u32>) -> Vec<u32> {
+    let asked = ICONS_ASKED.lock().expect("icons");
+    let asked = asked.iter().filter(|asked| processes.contains(asked));
+    asked.copied().collect()
 }
