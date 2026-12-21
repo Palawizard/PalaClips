@@ -81,8 +81,18 @@ fn the_export_button_writes_one_file_with_the_chosen_name() {
     shown.invoke_export();
     shown.invoke_export();
     assert!(shown.get_exporting());
-    wait_until(|| path.with_file_name("mine.mp4").exists());
+    let ended = |event: &AppEvent| matches!(event, AppEvent::ExportFinished(_));
+    app.shell.wait_for(ended);
+    assert!(path.with_file_name("mine.mp4").exists());
     assert!(!path.with_file_name("mine_2.mp4").exists());
+    assert_eq!(
+        app.shell
+            .events()
+            .iter()
+            .filter(|event| ended(event))
+            .count(),
+        1
+    );
 }
 
 #[test]

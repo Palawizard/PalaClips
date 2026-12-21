@@ -21,6 +21,7 @@ use crate::testing::{
 };
 use crate::ui::{CutSide, Gallery, Place, Shell};
 
+mod endings;
 mod outcomes;
 
 const LENGTH: f64 = 60.0;

@@ -1,0 +1,126 @@
+use super::super::state::{CopyOf, keep_error};
+use super::*;
+
+#[test]
+fn the_end_of_the_file_does_what_was_chosen_when_the_cut_reaches_it() {
+    let app = TestApp::new("player-file-end");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    let player = opened.play(clip());
+    let page = opened.player();
+    for (end, choice, playing, position) in [
+        (LENGTH, AtCutEnd::Continue, true, 59.9),
+        (LENGTH, AtCutEnd::Stop, false, LENGTH),
+        (LENGTH, AtCutEnd::Repeat, true, 10.0),
+        (30.0, AtCutEnd::Stop, true, 59.9),
+        (30.0, AtCutEnd::Repeat, true, 59.9),
+    ] {
+        let kept = app
+            .core
+            .update(|settings| settings.player.at_cut_end = choice);
+        kept.expect("settings");
+        page.change(|opened| {
+            opened.move_edge(CutEdge::End, LENGTH);
+            opened.move_edge(CutEdge::Start, 10.0);
+            opened.move_edge(CutEdge::End, end);
+            opened.seek(59.9);
+            opened.media.play();
+        });
+        page.event(Event::Ended { incomplete: false });
+        assert_eq!(player.at(), (position, playing), "{choice:?} {end}");
+    }
+    let troubles = || opened.player_shown().get_troubles().row_count();
+    assert_eq!(troubles(), 0);
+    page.event(Event::Ended { incomplete: true });
+    assert_eq!(troubles(), 1, "a clip cut short says so");
+}
+
+#[test]
+fn an_action_that_succeeds_leaves_the_error_of_another_one() {
+    let app = TestApp::new("player-kept-error");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    let (page, shown) = (opened.player(), opened.player_shown());
+    let id = page.opened.borrow().as_ref().expect("clip").id;
+    let refused: Result<(), _> = Err(Localized::new("disk_full"));
+    page.answered(id, refused, |_, opened, answer| {
+        keep_error(&mut opened.error, answer);
+    });
+    assert_ne!(shown.get_error(), "");
+    page.answered(id, Ok(()), |_, opened, answer| {
+        keep_error(&mut opened.error, answer);
+    });
+    assert_ne!(shown.get_error(), "", "still said");
+
+    page.change(|opened| opened.export.error = Some(Localized::new("export_too_short")));
+    page.answered(id, Ok(()), |page, opened, copied| {
+        page.show_copied(opened, CopyOf::Export, copied);
+    });
+    assert!(shown.get_copied());
+    assert_ne!(shown.get_export_error(), "", "still said");
+    opened.screen.after(7000);
+    assert!(!shown.get_copied());
+    page.answered(id, Ok(()), |page, opened, copied| {
+        page.show_copied(opened, CopyOf::Clip, copied);
+    });
+    assert_ne!(shown.get_notice(), "");
+    let refused: Result<(), _> = Err(Localized::new("clip_unknown"));
+    page.answered(id, refused, |page, opened, copied| {
+        page.show_copied(opened, CopyOf::Clip, copied);
+    });
+    assert_eq!(shown.get_notice(), "");
+}
+
+#[test]
+fn a_failure_with_no_page_to_say_it_waits_on_the_status_page() {
+    let app = TestApp::new("player-failure-elsewhere");
+    let opened = OnScreen::at(&app, Place::Capture);
+    let kept = || {
+        let alerts = app.core.status().expect("status").alerts;
+        let codes = alerts.iter().map(|alert| alert.text.code);
+        codes.collect::<Vec<_>>()
+    };
+    let refused = finished(4, None, Some("disk_full"));
+    opened.page.receive(AppEvent::ExportFinished(refused));
+    assert_eq!(kept(), ["disk_full"]);
+    assert!(app.shell.toasts().is_empty(), "the window is open");
+    let cancelled = finished(5, None, Some("export_cancelled"));
+    opened.page.receive(AppEvent::ExportFinished(cancelled));
+    assert_eq!(kept().len(), 1);
+    Shell::get(opened.page.ui()).invoke_open_view(Place::Status);
+    opened.settle();
+    opened.page.fail(Localized::new("clip_unknown"));
+    assert_eq!(kept().len(), 1, "the status page says it itself");
+    let status = crate::ui::Status::get(opened.page.ui());
+    assert_ne!(status.get_notice(), "");
+}
+
+#[test]
+fn a_track_that_can_not_be_read_says_so_and_the_export_follows_the_mix_again() {
+    let app = TestApp::new("player-unreadable-track");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    let (page, shown) = (opened.player(), opened.player_shown());
+    page.event(Event::Opened {
+        duration_secs: LENGTH,
+        readable_tracks: vec![true, false, true, true],
+    });
+    let tracks = || shown.get_tracks().iter().collect::<Vec<_>>();
+    let warns: Vec<bool> = tracks().iter().map(|track| track.warns).collect();
+    assert_eq!(warns, [false, true, false, false]);
+    assert_ne!(tracks()[1].message, "");
+    let exported = || {
+        let tracks = tracks();
+        tracks
+            .iter()
+            .map(|track| track.exported)
+            .collect::<Vec<_>>()
+    };
+    let before = exported();
+    shown.invoke_toggle_exported(2);
+    assert!(!shown.get_follows_mix());
+    assert_ne!(exported(), before);
+    assert_eq!(exported()[2], !before[2]);
+    shown.invoke_follow_mix();
+    assert!(shown.get_follows_mix());
+    assert_eq!(exported(), before);
+}
