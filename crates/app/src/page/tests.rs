@@ -1,9 +1,7 @@
 use palaclips_app_core::settings::Theme;
-use palaclips_app_core::testing::{TestApp, listed_clip};
+use palaclips_app_core::testing::{TestApp, capture_started, listed_clip};
 use palaclips_app_core::view::leave_guard::PendingChange;
-use palaclips_engine::events::{
-    EngineEvent, EngineState, Severity, SourceMode, TrackDescriptor, TrackKind,
-};
+use palaclips_engine::events::{EngineEvent, EngineState, Severity, TrackKind};
 use slint::language::ColorScheme;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::private_unstable_api::re_exports::{AccessibleRole, ItemRc, WindowInner};
@@ -302,21 +300,7 @@ fn a_track_says_its_last_peak_after_a_visit_to_the_gallery() {
     let app = TestApp::new("page-peak-return");
     let (page, screen) = page_on_screen(&app);
     let shell = Shell::get(page.ui());
-    let capture = EngineEvent::CaptureStarted {
-        source: Localized::new("source_primary_screen"),
-        width: 2560,
-        height: 1440,
-        fps: 60,
-        source_mode: SourceMode {
-            width: 2560,
-            height: 1440,
-            refresh_hz: Some(240),
-        },
-        tracks: vec![TrackDescriptor {
-            title: "Mix".into(),
-            kind: TrackKind::Mix,
-        }],
-    };
+    let capture = capture_started(&[("Mix", TrackKind::Mix)]);
     app.receive(capture.clone());
     page.receive(AppEvent::Engine(capture));
     let window = WindowInner::from_pub(page.ui().window());

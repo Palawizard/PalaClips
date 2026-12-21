@@ -2,12 +2,12 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use palaclips_app_core::settings::Theme;
-use palaclips_app_core::testing::{Scratch, TestApp, wait_until};
+use palaclips_app_core::testing::{
+    SCREEN, Scratch, TestApp, capture_started, descriptors, wait_until,
+};
 use palaclips_app_core::view::tracks::APP_COLORS;
 use palaclips_app_core::{AppEvent, i18n};
-use palaclips_engine::events::{
-    EngineState, SaveOrigin, Severity, SourceMode, TrackDescriptor, TrackKind, TrackState,
-};
+use palaclips_engine::events::{EngineState, SaveOrigin, Severity, TrackKind, TrackState};
 use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
 use slint::Model;
 
@@ -36,16 +36,7 @@ fn receive(app: &TestApp, page: &Rc<StatusPage>, event: EngineEvent) {
     page.receive(&event);
 }
 
-fn tracks() -> Vec<TrackDescriptor> {
-    let track = |title: &str, kind| TrackDescriptor {
-        title: title.into(),
-        kind,
-    };
-    vec![
-        track("Mix", TrackKind::Mix),
-        track("Micro", TrackKind::Microphone),
-    ]
-}
+const TRACKS: [(&str, TrackKind); 2] = [("Mix", TrackKind::Mix), ("Micro", TrackKind::Microphone)];
 
 fn alert(code: &'static str) -> EngineEvent {
     EngineEvent::Alert {
@@ -68,25 +59,17 @@ fn clip(path: &str, thumbnail: Option<&std::path::Path>) -> ClipSummary {
 }
 
 fn every_event() -> Vec<EngineEvent> {
-    let source_mode = SourceMode {
-        width: 2560,
-        height: 1440,
-        refresh_hz: Some(240),
-    };
     vec![
-        EngineEvent::CaptureStarted {
-            source: Localized::new("source_primary_screen"),
-            width: 2560,
-            height: 1440,
-            fps: 60,
-            source_mode,
-            tracks: tracks(),
-        },
+        capture_started(&TRACKS),
         EngineEvent::StateChanged {
             state: EngineState::ReplayArmed,
         },
-        EngineEvent::SourceChanged { source_mode },
-        EngineEvent::TracksRenamed { tracks: tracks() },
+        EngineEvent::SourceChanged {
+            source_mode: SCREEN,
+        },
+        EngineEvent::TracksRenamed {
+            tracks: descriptors(&TRACKS),
+        },
         EngineEvent::TrackChanged {
             track: 0,
             title: "Mix".into(),

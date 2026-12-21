@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::AacEncoder;
-use palaclips_engine::events::EngineEvent;
+use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind};
 use palaclips_engine::library::{Clip, ClipKind};
 use palaclips_engine::mux::{Mp4Writer, MuxStream};
 
@@ -53,6 +53,31 @@ pub fn wait_until(done: impl Fn() -> bool) {
     while !done() {
         assert!(Instant::now() < deadline, "never happened");
         std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+pub const SCREEN: SourceMode = SourceMode {
+    width: 2560,
+    height: 1440,
+    refresh_hz: Some(240),
+};
+
+pub fn descriptors(tracks: &[(&str, TrackKind)]) -> Vec<TrackDescriptor> {
+    let described = |&(title, kind): &(&str, TrackKind)| TrackDescriptor {
+        title: title.into(),
+        kind,
+    };
+    tracks.iter().map(described).collect()
+}
+
+pub fn capture_started(tracks: &[(&str, TrackKind)]) -> EngineEvent {
+    EngineEvent::CaptureStarted {
+        source: Localized::new("source_primary_screen"),
+        width: SCREEN.width,
+        height: SCREEN.height,
+        fps: 60,
+        source_mode: SCREEN,
+        tracks: descriptors(tracks),
     }
 }
 

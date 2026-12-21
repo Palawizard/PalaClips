@@ -291,6 +291,7 @@ mod tests {
 
     use super::*;
     use crate::status::alert;
+    use crate::testing::{SCREEN, capture_started};
     use crate::view::time::Zone;
 
     fn failed(code: &'static str) -> EngineEvent {
@@ -447,27 +448,15 @@ mod tests {
             ..EngineConfig::default()
         };
         assert_eq!(source_name(Language::Fr, &status, &config), "game.exe");
-        let mode = SourceMode {
-            width: 2560,
-            height: 1440,
-            refresh_hz: Some(240),
-        };
-        status.apply(&EngineEvent::CaptureStarted {
-            source: Localized::new("source_primary_screen"),
-            width: 2560,
-            height: 1440,
-            fps: 60,
-            source_mode: mode,
-            tracks: Vec::new(),
-        });
+        status.apply(&capture_started(&[]));
         assert_eq!(
             source_name(Language::Fr, &status, &config),
             "Écran principal"
         );
-        assert_eq!(source_mode(Language::Fr, mode), "2560×1440 · 240 Hz");
+        assert_eq!(source_mode(Language::Fr, SCREEN), "2560×1440 · 240 Hz");
         let unknown = SourceMode {
             refresh_hz: None,
-            ..mode
+            ..SCREEN
         };
         assert_eq!(source_mode(Language::Fr, unknown), "2560×1440");
     }

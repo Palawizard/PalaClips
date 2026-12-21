@@ -31,12 +31,8 @@ fn row(window: &WindowInner, start: &str) -> ItemRc {
 fn page_with(app: &TestApp, track_count: usize, clip_count: usize) -> (Rc<StatusPage>, Screen) {
     let (page, screen) = page_on_screen(app);
     page.ui.show().expect("show");
-    let mut capture = every_event().remove(0);
-    let EngineEvent::CaptureStarted { tracks, .. } = &mut capture else {
-        panic!("capture expected");
-    };
-    *tracks = tracks.iter().cloned().cycle().take(track_count).collect();
-    receive(app, &page, capture);
+    let tracks: Vec<_> = TRACKS.into_iter().cycle().take(track_count).collect();
+    receive(app, &page, capture_started(&tracks));
     let cards = (0..clip_count).map(|index| {
         let clip = clip(&format!("clip-{index}.mp4"), None);
         (clip, Thumbnail::Read(None))

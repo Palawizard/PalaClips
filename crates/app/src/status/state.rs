@@ -118,7 +118,8 @@ fn same_file(a: &ClipSummary, b: &ClipSummary) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::events::{EngineState, SaveOrigin, SourceMode};
+    use palaclips_app_core::testing::{SCREEN, capture_started};
+    use palaclips_engine::events::{EngineState, SaveOrigin};
 
     use super::*;
 
@@ -164,23 +165,13 @@ mod tests {
 
     #[test]
     fn another_source_has_its_quality_estimated_again() {
-        let source_mode = SourceMode {
-            width: 2560,
-            height: 1440,
-            refresh_hz: Some(240),
-        };
-        let started = EngineEvent::CaptureStarted {
-            source: Localized::new("source_primary_screen"),
-            width: 2560,
-            height: 1440,
-            fps: 60,
-            source_mode,
-            tracks: Vec::new(),
-        };
+        let started = capture_started(&[]);
         let armed = EngineEvent::StateChanged {
             state: EngineState::ReplayArmed,
         };
-        let changed = EngineEvent::SourceChanged { source_mode };
+        let changed = EngineEvent::SourceChanged {
+            source_mode: SCREEN,
+        };
         for (event, kept) in [(started, false), (changed, false), (armed, true)] {
             let mut state = State::default();
             state.estimates.asked_for = Some(EngineConfig::default());
