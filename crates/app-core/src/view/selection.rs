@@ -32,6 +32,15 @@ impl Selection {
         self.paths.clear();
     }
 
+    pub fn renamed(&mut self, old: &str, new: &str) {
+        if self.paths.remove(old) {
+            self.paths.insert(new.to_owned());
+        }
+        if self.anchor.as_deref() == Some(old) {
+            self.anchor = Some(new.to_owned());
+        }
+    }
+
     pub fn pick(&mut self, clips: &[Clip], index: usize, pick: Pick) {
         let Some(clip) = clips.get(index) else { return };
         match pick {
@@ -123,6 +132,18 @@ mod tests {
         assert_eq!(selection.len(), 5);
         selection.clear();
         assert!(selection.is_empty());
+    }
+
+    #[test]
+    fn a_renamed_clip_stays_picked_and_still_starts_a_range() {
+        let mut selection = Selection::default();
+        selection.pick(&clips(&["a", "b", "c"]), 0, Pick::Toggle);
+        let [old, new] = ["a", "x"].map(|name| listed_clip(name, 0).path);
+        selection.renamed(&old, &new);
+        let after = clips(&["x", "b", "c"]);
+        assert_eq!(picked(&selection, &after), "x");
+        selection.pick(&after, 1, Pick::Range);
+        assert_eq!(picked(&selection, &after), "xb");
     }
 
     #[test]

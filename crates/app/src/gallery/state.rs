@@ -290,6 +290,7 @@ impl State {
         let name = std::path::Path::new(&new).file_stem();
         clip.name = name.unwrap_or_default().to_string_lossy().into_owned();
         self.pictures.renamed(old, &new, clip.modified_ms);
+        self.selection.renamed(old, &new);
         if self.focus.path.as_deref() == Some(old) {
             self.focus.path = Some(new.clone());
         }
