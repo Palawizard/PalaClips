@@ -7,6 +7,7 @@ use windows_capture::window::Window;
 
 use crate::config::CaptureTarget;
 use crate::error::{EngineError, MissingTarget, Result};
+use crate::readable::readable;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -68,11 +69,12 @@ pub fn list_targets() -> Result<Vec<TargetInfo>> {
     let windows = Window::enumerate().map_err(windows_error)?;
 
     let monitor_infos = monitors.into_iter().filter_map(|monitor| {
-        let device_name = monitor.device_name().ok()?;
+        let device_name = readable("écran", monitor.device_name())?;
+        let what = format!("taille de l'écran {device_name}");
         Some(TargetInfo::Monitor {
             name: monitor.name().unwrap_or_else(|_| device_name.clone()),
-            width: monitor.width().ok()?,
-            height: monitor.height().ok()?,
+            width: readable(&what, monitor.width())?,
+            height: readable(&what, monitor.height())?,
             refresh_rate: monitor.refresh_rate().unwrap_or_default(),
             primary: primary.as_deref() == Some(device_name.as_str()),
             monitor_path: super::display::monitor_path(&device_name),

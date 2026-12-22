@@ -35,12 +35,16 @@ pub mod perf;
 #[cfg(windows)]
 pub mod player;
 #[cfg(windows)]
+mod readable;
+#[cfg(windows)]
 pub mod record;
 pub mod replay;
 #[cfg(windows)]
 pub mod sources;
 #[cfg(windows)]
 pub mod taskbar;
+#[cfg(test)]
+mod test_log;
 
 pub use config::EngineConfig;
 pub use error::{EngineError, Result};
