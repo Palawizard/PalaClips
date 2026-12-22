@@ -608,7 +608,8 @@ exemple ; le début déjà écrit reste lisible) ;
 `encoder_reset { reason }` (avertissement : capture, encodage ou piste en panne, par exemple
 après un redémarrage du pilote graphique ; le moteur désarme puis réarme seul après 1, 2 puis
 5 s, tampon de replay vide, et un enregistrement en cours reprend dans un nouveau fichier ; après
-trois échecs, `replay_stopped`) ;
+trois essais, `replay_stopped`. Une capture qui retombe moins de 10 s après sa relance ne retrouve pas
+les essais déjà pris) ;
 `capture_source_rate_limited { rate, fps }` (cadence de composition DWM sous le fps demandé
 pendant 5 s, vérifiée chaque seconde par le fil d'encodage vidéo ; seules comptent les secondes
 où Windows livre de nouvelles images, un écran immobile ne déclenche jamais l'alerte) ;

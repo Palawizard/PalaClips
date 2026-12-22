@@ -67,6 +67,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   redémarre pour en prendre un autre ou après une coupure de la capture.
 - Capture coupée puis relancée : l'alerte et une notification disent que les secondes en mémoire sont
   perdues. Si un clip demandé juste après est trop court, le message ne parle plus du dernier clip.
+- Capture qui retombe moins de 10 s après chaque relance : après trois essais, le replay s'arrête et une
+  alerte le dit. Avant, PalaClips la relançait sans fin.
 - Calibrage : si la capture se coupe pendant la mesure, il échoue et dit pourquoi. Avant, PalaClips se
   disait armé ensuite alors que rien ne tournait.
 - Enregistrement repris après une coupure : si le nouveau fichier est refusé, un replay qui n'était pas

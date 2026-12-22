@@ -171,6 +171,7 @@ fn stopped_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
         calibration: None,
         recording: None,
         restart_pending: false,
+        tries: Tries::default(),
     };
     (core, received)
 }
@@ -405,6 +406,20 @@ fn a_cut_only_stops_the_replay_when_it_cannot_start_again() {
 
     let (mut core, received) = running_core(without_its_window());
     core.capture_broke(EngineError::NoVideoEncoder, &tries, |_| panic!("no use"));
+    assert_eq!(said(&received), ["replay_stopped", "Idle"]);
+    assert!(core.pipeline.is_none());
+}
+
+#[test]
+fn a_capture_that_falls_after_every_start_ends_up_stopped() {
+    let (mut core, received) = running_core(without_its_window());
+    for _ in 0..2 {
+        let tries = [Duration::ZERO; 2];
+        core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);
+        assert_eq!(said(&received), ["encoder_reset", "levels []", "0 bytes"]);
+    }
+    let tries = [Duration::ZERO; 2];
+    core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);
     assert_eq!(said(&received), ["replay_stopped", "Idle"]);
     assert!(core.pipeline.is_none());
 }

@@ -42,6 +42,10 @@ use crate::replay::{
 };
 use crate::{games, paths, sources};
 
+mod tries;
+
+use tries::Tries;
+
 const COMMAND_QUEUE: usize = 16;
 const EVENT_QUEUE: usize = 256;
 const STATS_INTERVAL: Hns = Hns::from_millis(1_000);
@@ -154,6 +158,7 @@ impl Engine {
                     calibration: None,
                     recording: None,
                     restart_pending: false,
+                    tries: Tries::default(),
                 }
                 .run(&command_rx)
             })?;
@@ -458,6 +463,7 @@ struct Core {
     calibration: Option<PendingCalibration>,
     recording: Option<Recording>,
     restart_pending: bool,
+    tries: Tries,
 }
 
 struct Recording {
@@ -642,7 +648,8 @@ impl Core {
             self.stop_capture();
             return;
         }
-        if error.is_transient() && self.recover(&error, delays, arm) {
+        let left = self.tries.left(delays);
+        if error.is_transient() && !left.is_empty() && self.recover(&error, left, arm) {
             return;
         }
         self.alert(
@@ -674,8 +681,10 @@ impl Core {
         }
         for delay in delays {
             std::thread::sleep(*delay);
+            self.tries.one_more();
             match arm(self) {
                 Ok(()) => {
+                    self.tries.is_back();
                     tracing::info!(?delay, "capture relancée après une interruption");
                     if let Some(replay_was_armed) = recording {
                         self.record_again(replay_was_armed);
