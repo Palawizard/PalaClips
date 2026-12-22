@@ -8,7 +8,8 @@ use palaclips_engine::sources::{AppSession, AudioDevice};
 
 use super::candidates::{Heard, Open};
 use super::{DeviceChoice, chosen, desktop_choice, desktop_choices, device_choices};
-use crate::i18n::{Language, phrase, render, text};
+use crate::i18n::{Language, phrase, text};
+use crate::view::alerts::message;
 use crate::view::listed::Listed;
 
 // Why the application picked from its file did not get a track.
@@ -26,7 +27,7 @@ impl Refusal {
                 "settings.audio.alreadyTracked",
                 &[("name", name.as_str().into())],
             ),
-            Self::Unreadable(error) => render(language, error),
+            Self::Unreadable(error) => message(language, error),
         }
     }
 }
@@ -71,12 +72,12 @@ impl AudioState {
 
     pub fn apps_error(&self, language: Language) -> String {
         let error = self.sessions.error().or(self.windows.error());
-        error.map_or_else(String::new, |error| render(language, error))
+        error.map_or_else(String::new, |error| message(language, error))
     }
 
     pub fn devices_error(&self, language: Language) -> String {
         let error = self.outputs.error().or(self.inputs.error());
-        error.map_or_else(String::new, |error| render(language, error))
+        error.map_or_else(String::new, |error| message(language, error))
     }
 
     pub fn refusal_text(&self, language: Language) -> String {

@@ -3,7 +3,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
-use palaclips_app_core::i18n::{render, text};
+use palaclips_app_core::i18n::text;
+use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::config_draft::{ConfigDraft, Save, restart_key};
 use palaclips_app_core::view::destination::View;
 use palaclips_app_core::view::leave_guard::PendingChange;
@@ -80,6 +81,10 @@ impl PageDraft {
         self.armed.get()
     }
 
+    pub fn recording(&self) -> bool {
+        self.state() == EngineState::Recording
+    }
+
     pub fn saved(&self) -> EngineConfig {
         self.core.config()
     }
@@ -89,21 +94,24 @@ impl PageDraft {
     }
 
     pub fn pending(&self) -> Option<PendingChange> {
-        let recording = self.state() == EngineState::Recording;
         let draft = self.draft.borrow();
-        draft.pending(self.owner.id(), &self.saved(), self.armed(), recording)
+        draft.pending(
+            self.owner.id(),
+            &self.saved(),
+            self.armed(),
+            self.recording(),
+        )
     }
 
     pub fn footer(&self) -> FooterText {
         let language = self.core.language();
-        let recording = self.state() == EngineState::Recording;
         let draft = self.draft.borrow();
         let said = |key: Option<&str>| key.map(|key| text(language, key)).unwrap_or_default();
         let error = self.error.borrow();
-        let error = error.as_ref().map(|error| render(language, error));
+        let error = error.as_ref().map(|error| message(language, error));
         FooterText {
             error: error.unwrap_or_default().into(),
-            warning: said(draft.warning_key(&self.saved(), self.armed(), recording)).into(),
+            warning: said(draft.warning_key(&self.saved(), self.armed(), self.recording())).into(),
             notice: said(draft.notice_key()).into(),
         }
     }
@@ -125,8 +133,7 @@ impl PageDraft {
 
     // What the user is told before a change that restarts the replay.
     pub fn restart_key(&self) -> Option<&'static str> {
-        let recording = self.state() == EngineState::Recording;
-        self.armed().then_some(restart_key(recording))
+        self.armed().then_some(restart_key(self.recording()))
     }
 
     // The number of the save to wait for, when something was left to save.

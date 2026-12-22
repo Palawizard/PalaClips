@@ -1,7 +1,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use palaclips_app_core::i18n::{render, text};
+use palaclips_app_core::i18n::text;
+use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::calibration::{
     Assistant, Phase, proposed_text, result_rows, warning_text, with_proposals,
 };
@@ -107,7 +108,7 @@ impl AudioPage {
         let results = assistant.result();
         let results = results.map(|result| result_rows(language, result, &config.audio));
         let results = results.unwrap_or_default();
-        let error = assistant.error().map(|error| render(language, error));
+        let error = assistant.error().map(|error| message(language, error));
         let restart = self.draft.restart_key().map(said);
         shown.set_button(said(assistant.button_key()).into());
         shown.set_blocked(self.draft.pending().is_some());

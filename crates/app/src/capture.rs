@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use palaclips_app_core::AppCore;
-use palaclips_app_core::i18n::{render, text};
+use palaclips_app_core::i18n::text;
+use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::capture::{
     Board, Card, CardKind, CardState, board, card_label, offers_preview, placeholder_key,
     preview_label, with_preview, with_target,
@@ -371,7 +372,7 @@ impl CapturePage {
         let config = self.draft.config();
         let footer = self.draft.footer();
         shown.set_ready(state.targets.is_known());
-        let list_error = state.targets.error().map(|error| render(language, error));
+        let list_error = state.targets.error().map(|error| message(language, error));
         shown.set_list_error(list_error.unwrap_or_default().into());
         shown.set_cursor(config.video.capture_cursor);
         shown.set_border(config.video.draw_border);
