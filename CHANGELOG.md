@@ -109,6 +109,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Compression d'un fichier .mkv : le son qui précède la première image n'est plus perdu.
 - PalaClips quitté pendant un export ou une compression : le fichier commencé (`.part.mp4`) ne reste
   plus dans le dossier des clips.
+- Réglages : un changement refusé par le moteur revient à l'ancienne valeur, aussi dans le fichier de
+  réglages. Avant, il restait enregistré et revenait au lancement suivant.
 - Compression : une erreur interne sur un fichier le marque en échec et passe au suivant. Avant, la
   file restait bloquée jusqu'à la relance de PalaClips.
 
