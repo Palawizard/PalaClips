@@ -153,3 +153,22 @@ fn a_change_made_while_the_replay_starts_again_still_waits_for_apply() {
     assert_ne!(shown.get_warning(), "");
     assert_eq!(opened.names().len(), 5);
 }
+
+#[test]
+fn what_the_end_of_the_replay_saves_does_not_hide_an_earlier_refusal() {
+    let app = with_engine("audio-refused-then-stopped", &[]);
+    let opened = Opened::on_audio(&app, &[session("Spotify", 0.4)]);
+    opened.believe_armed();
+    let shown = opened.audio_shown();
+    shown.invoke_add("Spotify.exe".into());
+    let refused = Localized::new("settings_read_only");
+    opened.page.audio().draft().fail(refused);
+    let why = shown.get_error();
+    assert_ne!(why, "");
+    opened.receive(state_changed(EngineState::Idle));
+    opened.work_done();
+    assert_eq!(app.core.config().audio.app_tracks.len(), 1);
+    assert_eq!(shown.get_error(), why);
+    shown.invoke_set_gain(3);
+    assert_eq!(shown.get_error(), "");
+}

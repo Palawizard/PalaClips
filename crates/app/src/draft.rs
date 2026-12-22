@@ -121,6 +121,7 @@ impl PageDraft {
     // Saved now, even while the replay runs.
     pub fn commit(&self, next: &EngineConfig) -> Option<u64> {
         let save = self.draft.borrow_mut().commit(&self.saved(), next);
+        *self.error.borrow_mut() = None;
         let number = save.as_ref().map(|save| save.number);
         self.after_change(save);
         number
@@ -133,6 +134,7 @@ impl PageDraft {
     // The number of the save to wait for, when something was left to save.
     pub fn apply(&self) -> Option<u64> {
         let save = self.draft.borrow_mut().apply();
+        *self.error.borrow_mut() = None;
         let number = save.as_ref().map(|save| save.number);
         self.after_change(save);
         number
@@ -164,7 +166,10 @@ impl PageDraft {
     ) -> Result<(), Localized> {
         let answer = answer.map(|config| {
             self.draft.borrow_mut().saved(save, &config);
-            *self.error.borrow_mut() = None;
+            // The replay that stops saves by itself: a refusal nobody has read yet stays.
+            if !save.after_disarming {
+                *self.error.borrow_mut() = None;
+            }
         });
         if answer.is_err() {
             self.draft.borrow_mut().failed(&self.saved());
@@ -186,7 +191,6 @@ impl PageDraft {
 
     fn after_change(&self, save: Option<Save>) {
         if let Some(save) = save {
-            *self.error.borrow_mut() = None;
             self.send(save);
         }
         self.changed();
