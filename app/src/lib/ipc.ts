@@ -343,6 +343,7 @@ export function revealClip(path: string): Promise<void> {
 export interface QuotaPreview {
   total_bytes: number;
   deleted: Clip[];
+  unread: string | null;
 }
 
 export function quotaPreview(quotaGb: number): Promise<QuotaPreview> {

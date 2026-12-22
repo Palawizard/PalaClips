@@ -77,6 +77,69 @@ fn locked_folder(folder: &Path) -> std::fs::File {
     lock
 }
 
+fn locked_file(file: &Path) -> std::fs::File {
+    let mut options = std::fs::OpenOptions::new();
+    let lock = options.read(true).share_mode(0).open(file);
+    lock.expect("lock")
+}
+
+#[test]
+fn a_clip_that_windows_does_not_give_is_left_unread() {
+    let dir = scratch("locked-clip");
+    let clips = dir.join("clips");
+    let clip = clips.join("Jeu").join("Jeu_a.mp4");
+    write_clip(&clip, 1, 1);
+    std::fs::write(clips.join("invalid.mp4"), "not a video").expect("write");
+    let mut library = library(&dir);
+    let unread = |library: &Library| library.left_unread().expect("folder");
+    let path = clip.display().to_string();
+
+    let lock = locked_file(&clip);
+    library.sync().expect("sync");
+    assert_eq!(unread(&library), Some(path.clone()));
+    drop(lock);
+    library.apply_changes(&[]).expect("read again");
+    assert_eq!(unread(&library), None);
+    assert!(library.contains(&clip).expect("contains"));
+
+    let late = clips.join("Jeu").join("Jeu_b.mp4");
+    write_clip(&late, 1, 0);
+    let lock = locked_file(&late);
+    let changed = std::slice::from_ref(&late);
+    library.apply_changes(changed).expect("changes");
+    assert_eq!(unread(&library), Some(late.display().to_string()));
+    drop(lock);
+    library.apply_changes(changed).expect("read again");
+    assert_eq!(unread(&library), None);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_folder_forbidden_for_good_is_not_read_again_at_each_change() {
+    let dir = scratch("forbidden-folder");
+    let clips = dir.join("clips");
+    let forbidden = clips.join("WindowsApps");
+    write_clip(&forbidden.join("Jeu_a.mp4"), 1, 1);
+    let rights = |arguments: &[&str]| {
+        let mut icacls = std::process::Command::new("icacls");
+        let done = icacls.arg(&forbidden).args(arguments).output();
+        assert!(done.expect("icacls").status.success());
+    };
+    let mut library = library(&dir);
+    rights(&["/deny", "*S-1-1-0:(RD)"]);
+    library.sync().expect("sync");
+    let unread = library.left_unread().expect("folder");
+    rights(&["/remove:d", "*S-1-1-0"]);
+    assert_eq!(unread, Some(forbidden.display().to_string()));
+
+    library.apply_changes(&[]).expect("nothing read");
+    assert_eq!(library.left_unread().expect("folder"), unread);
+    let rights_changed = std::slice::from_ref(&forbidden);
+    library.apply_changes(rights_changed).expect("read again");
+    assert_eq!(library.left_unread().expect("folder"), None);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn replays_and_recordings_are_told_apart_by_name() {
     assert_eq!(

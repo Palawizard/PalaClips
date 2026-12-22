@@ -344,6 +344,7 @@
         "one": "{count} clip, le plus ancien, sera supprimé définitivement ({size}). Il ne passera pas par la Corbeille.",
         "other": "{count} clips, les plus anciens, seront supprimés définitivement ({size}). Ils ne passeront pas par la Corbeille."
       },
+      "quotaUnread": "Illisible pour l'instant : {path}. Les clips concernés pourront être supprimés définitivement dès qu'ils seront lisibles.",
       "quotaApply": "Supprimer et appliquer"
     },
     "replay": {

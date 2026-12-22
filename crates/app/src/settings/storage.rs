@@ -13,7 +13,8 @@ use palaclips_app_core::view::destination::Section;
 use palaclips_app_core::view::format::UNKNOWN;
 use palaclips_app_core::view::refusals::Refusals;
 use palaclips_app_core::view::settings::storage::{
-    DEFAULT_QUOTA_GB, NameChoice, field_label, free_text, game_folders, name_choice, quota_question,
+    DEFAULT_QUOTA_GB, NameChoice, field_label, free_text, game_folders, name_choice, quota_answer,
+    quota_question,
 };
 use palaclips_engine::config::QUOTA_GB;
 use palaclips_engine::events::Localized;
@@ -208,7 +209,7 @@ impl StorageSection {
             return;
         }
         match answer {
-            Ok(preview) if preview.deleted.is_empty() => return self.save_quota(Some(quota_gb)),
+            Ok(preview) if !preview.needs_an_answer() => return self.save_quota(Some(quota_gb)),
             Ok(preview) => {
                 self.state.borrow_mut().quota = Some(AskedQuota {
                     quota_gb,
@@ -316,6 +317,8 @@ impl StorageSection {
         let preview = asked.and_then(|asked| asked.preview.as_ref());
         let question = preview.and_then(|preview| quota_question(language, preview));
         shown.set_quota_question(question.unwrap_or_default().into());
+        let answer = preview.map(|preview| text(language, quota_answer(preview)));
+        shown.set_quota_answer(answer.unwrap_or_default().into());
 
         let games = game_folders(&storage, &state.games);
         state.games = games.iter().map(|game| game.exe.clone()).collect();

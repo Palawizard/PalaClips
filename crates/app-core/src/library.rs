@@ -38,6 +38,13 @@ pub struct LibraryChange {
 pub struct QuotaPreview {
     pub total_bytes: u64,
     pub deleted: Vec<Clip>,
+    pub unread: Option<String>,
+}
+
+impl QuotaPreview {
+    pub fn needs_an_answer(&self) -> bool {
+        !self.deleted.is_empty() || self.unread.is_some()
+    }
 }
 
 pub(crate) fn folder_unreachable(root: &Path) -> Localized {
@@ -313,13 +320,16 @@ impl AppCore {
                 return Ok((Some(QuotaOutcome::default()), None));
             };
             let quota = quota_bytes(quota_gb);
-            if !agreed {
-                if !library.over_quota(quota)?.is_empty() {
-                    return Ok((None, root));
-                }
-                library.check_read()?;
+            if agreed {
+                return Ok((Some(library.apply_quota(quota)?), None));
             }
-            Ok((Some(library.apply_quota(quota)?), root))
+            // The clips of a drive that is away for a moment are not counted.
+            let read = library.check_read();
+            if !library.over_quota(quota)?.is_empty() {
+                return Ok((None, root));
+            }
+            read.and_then(|()| library.check_read())?;
+            Ok((Some(QuotaOutcome::default()), root))
         })?;
         match (outcome, root) {
             (Some(outcome), None) => Ok(outcome),
@@ -358,14 +368,22 @@ impl AppCore {
     pub fn quota_preview(&self, quota_gb: u32) -> Result<QuotaPreview, Localized> {
         self.check_folder(&self.clips_root()?)?;
         let quota = quota_bytes(quota_gb);
-        let (preview, root) = self.with_library(|library| {
-            library.check_read()?;
+        let (preview, root, read_again) = self.with_library(|library| {
+            let read_again = library.check_read().is_err();
+            if read_again {
+                library.sync()?;
+            }
+            library.left_unread()?;
             let preview = QuotaPreview {
                 total_bytes: library.total_bytes()?,
                 deleted: library.over_quota(quota)?,
+                unread: library.left_unread()?,
             };
-            Ok((preview, library.root().to_path_buf()))
+            Ok((preview, library.root().to_path_buf(), read_again))
         })?;
+        if read_again {
+            self.emit_library(&[]);
+        }
         let mut previewed = self.previewed_quota.lock().map_err(|_| internal_error())?;
         *previewed = Some((root, quota_gb));
         Ok(preview)

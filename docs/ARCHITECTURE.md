@@ -502,7 +502,7 @@ d'une erreur système.
 | `get_clip { path }` | v1.4.1 | un clip de la bibliothèque (même forme que `list_clips`) ; fichier disparu → `file_missing` et retrait de la bibliothèque (`library-changed { removed }`) si le dossier des clips est accessible, chemin inconnu → `clip_unknown`. Sert à ouvrir le lecteur depuis "Derniers clips" |
 | `clip_mix { path }` / `set_clip_mix { path, mix }` | v1.4 | GAL-04 : état du lecteur par clip, `{ tracks: [{ volume, mute, solo }], full_mix_chosen }` (colonne `mix` de la bibliothèque, suit le renommage ; volume borné à 0-1) ; `null` = jamais réglé. `full_mix_chosen` = la piste 1 a été coupée ou réactivée à la main, sinon le réglage `mute_full_mix` s'applique par-dessus, sauf si la piste 1 est en solo |
 | `set_clip_favorite { path, favorite }` / `rename_clip { path, name }` / `trash_clip { path }` / `reveal_clip { path }` | 6 (fait) | GAL-05 : favori ; renommer le fichier (mêmes règles de nom que les dossiers de jeux, miniature renommée, favori gardé) ; Corbeille (`SHFileOperationW` + `FOF_ALLOWUNDO`) ; Explorateur sur le fichier. Un chemin absent de la bibliothèque est refusé (`clip_unknown`) |
-| `quota_preview { quotaGb }` | 6 (fait) | STO-04 : taille totale et clips qui seraient supprimés (plus anciens, jamais un favori ni un enregistrement en cours) ; dossier des clips inaccessible → `clips_folder_unreachable`, sinon le quota s'appliquerait sans confirmation |
+| `quota_preview { quotaGb }` | 6 (fait) | STO-04 : taille totale et clips qui seraient supprimés (plus anciens, jamais un favori ni un enregistrement en cours) ; `unread` : dossier ou clip que Windows n'a pas laissé lire (`null` sinon), que l'interface doit aussi faire confirmer ; dossier des clips inaccessible → `clips_folder_unreachable`, pas encore lu → `clips_folder_not_read`, sinon le quota s'appliquerait sans confirmation |
 | `prepare_player { path }` | 6 (fait) | pistes audio du clip copiées (sans réencodage) en `.m4a`, une par piste, en une seule lecture du fichier ; cache `%LOCALAPPDATA%\com.palawi.palaclips\cache\tracks\` limité à 2 Go (les moins récemment utilisées sont supprimées, les `.part` nettoyés au démarrage) ; renvoie `[{ title, path }]` |
 | `track_peaks { path }` | 6 (fait) | forme d'onde d'une piste du cache : 1 600 pics (0-255, octets bruts), calculés en décodant le `.m4a` une fois puis gardés à côté (`.peaks`) ; chemin hors du cache refusé |
 | `copy_clip { path }` | 6 (fait) | GAL-05 : copie le fichier dans le presse-papiers (`CF_HDROP`) pour le coller dans Discord ou l'Explorateur |
@@ -556,8 +556,9 @@ bibliothèque en échec est rechargée tant que le dossier est là. Tant que l'i
 répondent la cause de l'échec, et `library_loading` seulement pendant le chargement. Le quota ne
 compte que les clips dont le fichier est présent. `quota_folder` (réglages) est le dossier pour lequel la
 suppression a été acceptée : celui du dernier `quota_preview` du même quota. Dans un autre dossier, le
-quota ne supprime rien : il y est accepté s'il n'a rien à supprimer, désactivé sinon. Tant que ce
-dossier n'a pas été lu en entier, il n'est ni accepté ni prévisualisé (`clips_folder_not_read { dir }`).
+quota ne supprime rien : il y est accepté s'il n'a rien à supprimer, désactivé sinon. Tant qu'un
+sous-dossier ou un clip n'a pas pu être lu, il n'est pas accepté de lui-même (`clips_folder_not_read { dir }`) :
+`quota_preview` relit le dossier, puis nomme ce qui reste illisible pour que l'utilisateur en décide.
 
 `performance_stats { cpu_percent, cpu_max_percent, engine_bytes, buffer_bytes, buffered_secs,
 capture: { encoder, width, height, fps, repeated_percent, late_total, late_last_minute,
@@ -594,7 +595,8 @@ sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_un
 `settings_newer` (version plus récente, fichier laissé intact), `settings_dir_missing`,
 `quota_deleted { count, size_mb }` (clips supprimés définitivement par le quota),
 `quota_not_met { count, size_mb }` (clips du quota que Windows refuse de supprimer ; retirée dès
-que le quota est tenu), `quota_not_applied { reason }` (journal des enregistrements ou index illisible :
+que le quota est tenu), `quota_not_applied { reason }` (journal des enregistrements ou index illisible, dossier des clips pas
+lu en entier :
 aucun clip supprimé ; retirée dès que le quota s'applique), `quota_turned_off { quota_gb }` (le nouveau
 dossier des clips dépasse déjà le quota : il est désactivé, rien n'est supprimé ; retirée quand le quota
 est réactivé ou le dossier changé de nouveau), `recordings_unreadable { reason }` (journal des enregistrements en cours

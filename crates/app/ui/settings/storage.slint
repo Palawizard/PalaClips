@@ -39,7 +39,7 @@ component QuotaRow inherits VerticalLayout {
         }
         AnswerButton {
             kind: ButtonKind.primary;
-            text: Texts.t("settings.storage.quotaApply");
+            text: StorageSettings.quota-answer;
             clicked => { StorageSettings.apply-quota(); }
             given-up => { StorageSettings.give-up-quota(); }
         }

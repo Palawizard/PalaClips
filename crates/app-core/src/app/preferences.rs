@@ -202,6 +202,7 @@ impl AppCore {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
     use std::path::{Path, PathBuf};
 
     use super::*;
@@ -425,6 +426,12 @@ mod tests {
             .expect("quota");
     }
 
+    fn locked(clip: &Path) -> std::fs::File {
+        let mut options = std::fs::OpenOptions::new();
+        let lock = options.read(true).share_mode(0).open(clip);
+        lock.expect("lock")
+    }
+
     fn quota_of(app: &TestApp) -> Option<u32> {
         app.core.config().storage.quota_gb
     }
@@ -485,6 +492,29 @@ mod tests {
         std::fs::remove_file(app.clips_dir()).expect("remove");
         app.find_clips_dir();
         app.core.check_clips_folder();
+        assert_eq!(alerts(&app), ["quota_turned_off"]);
+        assert!(videos.exists());
+    }
+
+    #[test]
+    fn a_clip_that_is_not_read_is_asked_about_before_a_quota_may_delete_it() {
+        let app = TestApp::with_engine("quota-clip-locked");
+        let videos = app.large_clip("already-there", 2_000_000_000);
+        let lock = locked(&videos);
+        app.open_library();
+        app.core
+            .update(|settings| settings.engine.storage.quota_gb = Some(1))
+            .expect("quota");
+        app.core.library_changed(&[]);
+        assert_eq!(alerts(&app), ["quota_not_applied"]);
+        let preview = app.core.quota_preview(1).expect("preview");
+        assert!(preview.deleted.is_empty() && preview.needs_an_answer());
+        assert_eq!(preview.unread, Some(videos.display().to_string()));
+
+        drop(lock);
+        let preview = app.core.quota_preview(1).expect("read again");
+        assert_eq!((preview.deleted.len(), preview.unread), (1, None));
+        app.core.library_changed(&[]);
         assert_eq!(alerts(&app), ["quota_turned_off"]);
         assert!(videos.exists());
     }

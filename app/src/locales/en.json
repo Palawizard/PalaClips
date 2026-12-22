@@ -344,6 +344,7 @@
         "one": "{count} clip (the oldest) will be permanently deleted ({size}). It won't go to the Recycle Bin.",
         "other": "The {count} oldest clips will be permanently deleted ({size}). They won't go to the Recycle Bin."
       },
+      "quotaUnread": "Can't be read for now: {path}. Clips there may be permanently deleted as soon as they can be read.",
       "quotaApply": "Delete and apply"
     },
     "replay": {

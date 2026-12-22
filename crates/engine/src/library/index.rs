@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read};
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -157,7 +157,7 @@ pub struct Library {
     thumbnails: PathBuf,
     journal: Option<Journal>,
     // Its clips are not all in the index.
-    unread: Option<PathBuf>,
+    unread: Option<Unread>,
 }
 
 impl std::fmt::Debug for Library {
@@ -186,10 +186,25 @@ fn is_clip(path: &Path) -> bool {
             .is_some_and(|stem| stem.to_string_lossy().ends_with(".part"))
 }
 
+struct Unread {
+    path: PathBuf,
+    // Access denied: only a change of the rights can end it, and it comes with an event.
+    refused: bool,
+}
+
+impl Unread {
+    fn yet(path: PathBuf) -> Self {
+        Self {
+            path,
+            refused: false,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Scan {
     files: Vec<Scanned>,
-    unreadable: Vec<PathBuf>,
+    unreadable: Vec<Unread>,
 }
 
 impl Scan {
@@ -229,19 +244,24 @@ impl Scan {
 
     fn skip(&mut self, path: PathBuf, error: &std::io::Error) {
         tracing::warn!(%error, path = %path.display(), "illisible, index des clips gardé tel quel");
-        self.unreadable.push(path);
+        self.unreadable.push(Unread {
+            path,
+            refused: error.kind() == ErrorKind::PermissionDenied,
+        });
     }
 
     fn proves_gone(&self, path: &Path) -> bool {
         !self
             .unreadable
             .iter()
-            .any(|unreadable| path.starts_with(unreadable))
+            .any(|unreadable| path.starts_with(&unreadable.path))
     }
 
-    fn may_hide_clips(self) -> Option<PathBuf> {
-        let mut unreadable = self.unreadable.into_iter();
-        unreadable.find(|path| !belongs_to_windows(path))
+    fn may_hide_clips(self) -> Option<Unread> {
+        let unreadable = self.unreadable.into_iter();
+        unreadable
+            .filter(|unread| !belongs_to_windows(&unread.path))
+            .min_by_key(|unread| unread.refused)
     }
 }
 
@@ -249,6 +269,13 @@ impl Scan {
 fn belongs_to_windows(path: &Path) -> bool {
     std::fs::metadata(path)
         .is_ok_and(|metadata| metadata.file_attributes() & FILE_ATTRIBUTE_SYSTEM.0 != 0)
+}
+
+// An invalid video that can be read hides nothing: only a file that Windows does not give may be a clip.
+fn refused_by_windows(path: &Path) -> Option<std::io::Error> {
+    let read = std::fs::File::open(path).and_then(|mut file| file.read(&mut [0]));
+    read.err()
+        .filter(|error| error.kind() != ErrorKind::NotFound)
 }
 
 fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
@@ -291,7 +318,7 @@ impl Library {
         }
         Ok(Self {
             conn,
-            unread: Some(root.clone()),
+            unread: Some(Unread::yet(root.clone())),
             root,
             thumbnails,
             journal,
@@ -303,14 +330,23 @@ impl Library {
     }
 
     pub fn set_root(&mut self, root: PathBuf) {
-        self.unread = Some(root.clone());
+        self.unread = Some(Unread::yet(root.clone()));
         self.root = root;
     }
 
+    // The part of the folder that could not be read, once the folder itself was.
+    pub fn left_unread(&self) -> Result<Option<String>> {
+        let unread = self.unread.as_ref().map(|unread| &unread.path);
+        if unread == Some(&self.root) || !self.root.is_dir() {
+            let root = self.root.display().to_string();
+            return Err(EngineError::FolderNotRead(root));
+        }
+        Ok(unread.map(|path| path.display().to_string()))
+    }
+
     pub fn check_read(&self) -> Result<()> {
-        let gone = || (!self.root.is_dir()).then(|| self.root.clone());
-        match self.unread.clone().or_else(gone) {
-            Some(folder) => Err(EngineError::FolderNotRead(folder.display().to_string())),
+        match self.left_unread()? {
+            Some(unread) => Err(EngineError::FolderNotRead(unread)),
             None => Ok(()),
         }
     }
@@ -367,7 +403,7 @@ impl Library {
     }
 
     pub fn sync(&mut self) -> Result<SyncReport> {
-        self.unread = Some(self.root.clone());
+        self.unread = Some(Unread::yet(self.root.clone()));
         let mut known = self.known()?;
         if known.is_empty() {
             std::fs::create_dir_all(&self.root)?;
@@ -376,9 +412,9 @@ impl Library {
         }
         let in_progress = self.in_progress_if_known();
         let mut report = SyncReport::default();
-        let scan = Scan::of(&self.root)
+        let mut scan = Scan::of(&self.root)
             .map_err(|error| EngineError::Library(format!("{} : {error}", self.root.display())))?;
-        for file in &scan.files {
+        for file in &std::mem::take(&mut scan.files) {
             let stamp = known.remove(&key(&file.path));
             if in_progress.contains(&file.path)
                 || stamp == Some((file.modified_ms, file.size_bytes))
@@ -387,6 +423,8 @@ impl Library {
             }
             if self.index(file)? {
                 report.indexed += 1;
+            } else if let Some(error) = refused_by_windows(&file.path) {
+                scan.skip(file.path.clone(), &error);
             }
         }
         report.removed = self.forget_missing(known.keys().map(Path::new), &scan)?;
@@ -419,7 +457,8 @@ impl Library {
     }
 
     pub fn apply_changes(&mut self, paths: &[PathBuf]) -> Result<SyncReport> {
-        let read_again = self.unread.is_some() && self.root.is_dir();
+        let unread = self.unread.as_ref();
+        let read_again = unread.is_some_and(|unread| !unread.refused) && self.root.is_dir();
         if read_again || paths.iter().any(|path| !is_clip(path)) {
             return self.sync();
         }
@@ -438,6 +477,9 @@ impl Library {
                     };
                     if self.index(&file)? {
                         report.indexed += 1;
+                    } else if let Some(error) = refused_by_windows(path) {
+                        tracing::warn!(%error, path = %path.display(), "clip à relire");
+                        self.unread = Some(Unread::yet(path.clone()));
                     }
                 }
                 Err(error) if error.kind() != ErrorKind::NotFound || !self.root.is_dir() => {

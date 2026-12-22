@@ -88,10 +88,11 @@ function QuotaRow({ quota, onApply }: { quota: number | null; onApply: (quota: n
       return;
     }
     quotaPreview(next).then(
-      (preview) => (preview.deleted.length > 0 ? setPending({ quota: next, preview }) : apply(next)),
+      (preview) => (preview.deleted.length > 0 || preview.unread ? setPending({ quota: next, preview }) : apply(next)),
       (failure) => setError(errorText(failure)),
     );
   };
+  const deletes = pending !== null && pending.preview.deleted.length > 0;
   const freed = pending?.preview.deleted.reduce((sum, clip) => sum + clip.size_bytes, 0) ?? 0;
 
   return (
@@ -118,14 +119,16 @@ function QuotaRow({ quota, onApply }: { quota: number | null; onApply: (quota: n
       {pending && (
         <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-line bg-surface-2 px-5 py-4">
           <p className="flex-1 text-[14px] text-ink">
-            {t("settings.storage.quotaConfirm", { count: pending.preview.deleted.length, size: bytes(freed) })}
+            {deletes &&
+              t("settings.storage.quotaConfirm", { count: pending.preview.deleted.length, size: bytes(freed) })}{" "}
+            {pending.preview.unread && t("settings.storage.quotaUnread", { path: pending.preview.unread })}
           </p>
           <button
             type="button"
             onClick={() => apply(pending.quota)}
             className="pressable h-9 rounded-md bg-ink px-3.5 font-semibold text-ground hover:bg-ink/90"
           >
-            {t("settings.storage.quotaApply")}
+            {deletes ? t("settings.storage.quotaApply") : t("settings.apply")}
           </button>
           <button type="button" onClick={() => setPending(null)} className={BUTTON}>
             {t("settings.cancel")}
