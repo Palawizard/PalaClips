@@ -67,10 +67,15 @@ sauf s'il redémarre un replay armé. Il attend alors "Appliquer", et la garde d
 (`page/leaving.rs`) demande quoi en faire avant de quitter la page. La page Capture ne reçoit d'images
 que si elle est affichée et que la fenêtre a le focus : tous les écrans et six fenêtres au plus. La page
 Audio relit les applications qui jouent un son tant qu'elle est affichée, plus rarement quand la fenêtre
-perd le focus. Elle lit les périphériques et les fenêtres à l'ouverture et au retour du focus. Son calibrage a son propre fil et continue si l'on change de page. Une liste que Windows ne donne
-pas reste inconnue (`view::listed`) : la page dit pourquoi, sans la prendre pour une liste vide. Les
-appels au système (aperçus, sessions audio, sélecteur de fichier) sont dans `capture/system.rs`,
+perd le focus. Elle lit les périphériques et les fenêtres à l'ouverture et au retour du focus. Son
+calibrage a son propre fil et continue si l'on change de page. Une liste que Windows ne donne pas reste
+inconnue (`view::listed`) : la page dit pourquoi, sans la prendre pour une liste vide. Les appels au
+système (aperçus, sessions audio, sélecteur de fichier) sont dans `capture/system.rs`,
 `audio/system.rs` et `dialogs.rs`, remplacés pendant les tests.
+
+Pendant un enregistrement, un changement qui redémarre la capture attend la fin du fichier. Les vumètres
+et le badge "En capture" suivent donc `AppCore::captured_config`, les réglages de la dernière capture
+démarrée, et non ceux qui viennent d'être enregistrés.
 
 Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et de l'Audio),
 `app_icons.rs` (icônes des applications) et `pictures.rs` (vignettes de la Galerie et de l'État). Un
