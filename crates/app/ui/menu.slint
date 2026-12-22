@@ -187,7 +187,9 @@ component MenuLine inherits Rectangle {
 
 export component MenuLayer inherits Rectangle {
     property <length> margin: 8px;
-    property <length> wanted: lines.preferred-height + 10px;
+    // Known before the rows are drawn: the current one is brought into view as the menu opens.
+    property <length> rows-height: Menus.rows.length * 36px;
+    property <length> wanted: root.rows-height + 10px;
     property <length> below: root.height - root.margin - Menus.place.y - Menus.place.height - 4px;
     property <length> above: Menus.place.y - 4px - root.margin;
     property <bool> upward: root.wanted > root.below && root.above > root.below;
@@ -201,7 +203,7 @@ export component MenuLayer inherits Rectangle {
     }
 
     function reveal(index: int) {
-        flick.content-y = clamp(flick.content-y, flick.height - (index + 1) * 36px, -index * 36px);
+        flick.content-y = clamp(flick.content-y, -index * 36px, flick.height - (index + 1) * 36px);
     }
 
     function choose(index: int) {
@@ -266,7 +268,7 @@ export component MenuLayer inherits Rectangle {
                 height: parent.height - 10px;
                 mouse-drag-pan-enabled: false;
                 content-width: self.width;
-                content-height: lines.preferred-height;
+                content-height: root.rows-height;
                 lines := VerticalLayout {
                     for row[index] in Menus.rows: MenuLine {
                         entry: row;

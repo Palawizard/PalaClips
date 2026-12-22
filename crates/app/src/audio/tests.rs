@@ -254,6 +254,49 @@ fn only_the_chosen_device_has_a_mark_in_the_list() {
 }
 
 #[test]
+fn a_list_opens_on_its_choice_with_its_rows_already_in_place() {
+    let app = recording("audio-device-rows", &[]);
+    let choose = |id: &str| {
+        let id = Some(id.to_owned());
+        let chosen = app
+            .core
+            .update(|settings| settings.engine.audio.microphone_device_id = id);
+        chosen.expect("device");
+    };
+    choose("m");
+    let opened = Opened::on_audio(&app, &[]);
+    let row = |name: &str| {
+        let row = opened.item(AccessibleRole::ListItem, name);
+        (inside(&row, 0.0, 0.0).1, inside(&row, 0.0, 1.0).1)
+    };
+    let stays = |name: &str| {
+        let at_first = row(name);
+        opened.screen.after(1000);
+        assert_eq!(at_first, row(name), "{name}");
+        at_first
+    };
+    opened.click_on(AccessibleRole::Combobox, "Micro");
+    let place = stays("Micro USB");
+    opened.press(Key::UpArrow);
+    assert_eq!(stays("Micro USB"), place);
+    opened.press(Key::Escape);
+    let devices = (0..60).map(|at| device(&format!("d{at}"), &format!("Entrée {at}."), false));
+    let audio = opened.page.audio();
+    audio.devices_listed((Ok(Vec::new()), Ok(devices.collect())));
+    choose("d59");
+    audio.refresh();
+    opened.settle();
+    opened.click_on(AccessibleRole::Combobox, "Micro");
+    let menu = opened.item(AccessibleRole::List, "Micro");
+    let (top, bottom) = (inside(&menu, 0.0, 0.0).1, inside(&menu, 0.0, 1.0).1);
+    let shown = |(start, end): (f32, f32)| start >= top && end <= bottom;
+    assert!(shown(stays("Entrée 59.")));
+    assert!(!shown(row("Par défaut")));
+    opened.press(Key::Home);
+    assert!(shown(stays("Par défaut")));
+}
+
+#[test]
 fn a_list_that_cannot_be_read_says_why_and_marks_nothing_as_missing() {
     let app = recording("audio-lists", &["Discord"]);
     let opened = Opened::at(&app, Place::Audio);
