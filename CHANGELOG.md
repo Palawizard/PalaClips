@@ -69,6 +69,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   perdues. Si un clip demandé juste après est trop court, le message ne parle plus du dernier clip.
 - Réglages > Capture : les aperçus en direct prennent moins de mémoire. Sur une puce graphique intégrée,
   l'aperçu d'un écran en 2560 x 1600 passe de 68 à 23 Mo.
+- Réglages de capture et de vidéo : la mémoire prise pour essayer l'encodeur après un changement est rendue
+  tout de suite, au lieu de rester occupée 7 s.
 - Audio : "Parcourir" met entre guillemets le nom d'une appli qui a déjà sa piste.
 - Capture qui retombe moins de 10 s après chaque relance : après trois essais, le replay s'arrête et une
   alerte le dit. Avant, PalaClips la relançait sans fin.
