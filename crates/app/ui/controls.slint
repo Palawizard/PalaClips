@@ -8,7 +8,11 @@ export global Modal {
 
 // A press on a button takes the focus away from a text field, as in a browser: what was typed is then saved.
 export global Typing {
-    in-out property <int> presses;
+    out property <int> ends;
+
+    public function end() {
+        self.ends += 1;
+    }
 }
 
 // The bar at the bottom of a page may cover what has the focus when it opens.
@@ -161,7 +165,7 @@ export component Pressable inherits Rectangle {
             if root.double-click { root.clicked(); }
         }
         pointer-event(event) => {
-            if event.kind == PointerEventKind.down { Typing.presses += 1; }
+            if event.kind == PointerEventKind.down { Typing.end(); }
             root.pointed(event);
         }
     }

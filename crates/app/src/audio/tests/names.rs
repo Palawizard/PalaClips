@@ -124,3 +124,42 @@ fn a_press_on_a_button_saves_what_was_being_typed() {
     assert_eq!(audio.app_tracks[0].label, "Amis");
     assert!(!audio.auto_game_track);
 }
+
+fn leave_while_typing(app: &TestApp, leave: fn(&Opened) -> bool) {
+    let opened = Opened::on_audio(app, &[]);
+    let shell = Shell::get(opened.page.ui());
+    let track = || app.core.config().audio.app_tracks[0].clone();
+    opened.click_on(AccessibleRole::TextInput, "Nom de la piste Discord");
+    opened.type_over("Amis");
+    assert!(leave(&opened));
+    assert!(!shell.get_leave().open);
+    opened.work_done();
+    assert_eq!(track().label, "Amis");
+
+    shell.invoke_open_view(Place::Audio);
+    opened.settle();
+    opened.believe_armed();
+    opened.click_on(AccessibleRole::Spinbox, "Décalage de Amis");
+    opened.type_over("50");
+    assert!(!leave(&opened));
+    assert!(shell.get_leave().open);
+    shell.invoke_apply();
+    opened.work_done();
+    assert_eq!(track().sync_offset_ms, 50);
+}
+
+#[test]
+fn a_window_closed_during_typing_loses_nothing() {
+    let app = with_engine("audio-typed-close", &["Discord"]);
+    leave_while_typing(&app, |opened| opened.page.may_close());
+}
+
+#[test]
+fn a_page_left_by_a_screen_reader_during_typing_loses_nothing() {
+    let app = with_engine("audio-typed-leave", &["Discord"]);
+    leave_while_typing(&app, |opened| {
+        let shell = Shell::get(opened.page.ui());
+        shell.invoke_open_view(Place::Status);
+        shell.get_view() == Place::Status
+    });
+}

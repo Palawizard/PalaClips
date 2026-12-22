@@ -7,7 +7,7 @@ use slint::Global;
 use super::Page;
 use crate::draft::Owner;
 use crate::player::ClipToPlay;
-use crate::ui::{LeaveRequest, Shell};
+use crate::ui::{LeaveRequest, Shell, Typing};
 use crate::window;
 
 #[cfg(test)]
@@ -68,18 +68,29 @@ impl Page {
     }
 
     pub fn may_close(&self) -> bool {
-        let leave = self.leaving.guard.borrow_mut().leave(LeaveAction::Close);
+        self.asked_to_leave(LeaveAction::Close).is_some()
+    }
+
+    fn asked_to_leave(&self, action: LeaveAction) -> Option<LeaveAction> {
+        self.end_typing();
+        let allowed = self.leaving.guard.borrow_mut().leave(action);
         self.show_leave_request();
-        leave.is_some()
+        allowed
+    }
+
+    // Neither the title bar nor a screen reader takes the focus away from a field, which only then gives its value.
+    // Slint tells a field that it lost the focus at its next turn: what comes next needs the answer now.
+    fn end_typing(&self) {
+        Typing::get(&self.ui).invoke_end();
+        slint::platform::update_timers_and_animations();
     }
 
     pub(super) fn leave(&self, leaves: bool, action: LeaveAction) {
         let allowed = if leaves {
-            self.leaving.guard.borrow_mut().leave(action)
+            self.asked_to_leave(action)
         } else {
             Some(action)
         };
-        self.show_leave_request();
         if let Some(action) = allowed {
             self.follow(action);
         }

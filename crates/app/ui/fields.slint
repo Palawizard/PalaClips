@@ -27,7 +27,7 @@ export component TextField inherits Rectangle {
     in property <int> font-weight: 400;
     in property <TextHorizontalAlignment> horizontal-alignment;
     out property <bool> has-focus: input.has-focus;
-    property <int> presses: Typing.presses;
+    property <int> typing-ends: Typing.ends;
     property <int> bar-moves: BottomBar.moves;
     property <bool> at-rest: root.quiet && !input.has-focus;
     property <length> before: root.icon.width > 0 ? 32px : root.quiet ? 8px : 10px;
@@ -96,7 +96,7 @@ export component TextField inherits Rectangle {
     }
     forward-focus: input;
 
-    changed presses => {
+    changed typing-ends => {
         if input.has-focus { input.clear-focus(); }
     }
     changed bar-moves => {
