@@ -109,17 +109,18 @@ impl AppCore {
         config.validate()?;
         let previous = self.config().storage;
         let storage = config.storage.clone();
-        let agreed = self.folder_previewed_for(storage.quota_gb);
+        let resized = previous.quota_gb != storage.quota_gb;
+        let agreed = resized.then(|| self.folder_previewed_for(storage.quota_gb));
         self.reconfigure(|settings| {
-            if settings.engine.storage.quota_gb != config.storage.quota_gb {
-                settings.quota_folder = agreed;
+            if let Some(folder) = agreed {
+                settings.quota_folder = folder;
             }
             settings.engine = config;
         })?;
         if previous.clips_dir != storage.clips_dir {
             self.clear_alert(QUOTA_TURNED_OFF);
             self.reload_library_in_background();
-        } else if previous.quota_gb != storage.quota_gb {
+        } else if resized {
             self.clear_alert(QUOTA_TURNED_OFF);
             self.library_changed(&[]);
         }
@@ -134,6 +135,7 @@ impl AppCore {
         engine.configure(self.config()).map_err(|refused| {
             let undone = self.update(|settings| {
                 settings.engine = before.engine;
+                settings.quota_folder = before.quota_folder;
                 settings.language = before.language;
             });
             if let Err(error) = undone {
@@ -631,12 +633,14 @@ mod tests {
     fn a_change_the_engine_refuses_is_undone_in_memory_and_on_disk() {
         let app = TestApp::with_engine("refused-by-the-engine");
         let path = app.dir.join("settings.json");
+        let agreed = |settings: &mut Settings| settings.quota_folder = Some(app.clips_dir());
+        app.core.update(agreed).expect("quota agreed to");
         let saved = std::fs::read_to_string(&path).expect("saved");
         let (config, language) = (app.core.config(), app.core.language_setting());
         app.core.shutdown();
         let refused = app
             .core
-            .set_config(serde_json::json!({ "replay": { "duration_secs": 120 } }))
+            .set_config(serde_json::json!({ "storage": { "quota_gb": 3 } }))
             .expect_err("refused");
         assert_eq!(refused, EngineError::Stopped.localized());
         app.core
