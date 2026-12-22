@@ -12,7 +12,7 @@ use palaclips_app_core::view::status::{
     HintWord, QualitySummary, ReplayPhase, TrackTone, clip_description, clip_name, countdown,
     fell_back, save_key, short_path, source_mode, source_name, track_state_key, track_tone,
 };
-use palaclips_app_core::view::tracks::{app_order, track_color};
+use palaclips_app_core::view::tracks::{running_order, track_color};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::events::{EngineState, Severity};
 use palaclips_engine::library::ClipSummary;
@@ -120,7 +120,7 @@ impl Scene<'_> {
     }
 
     pub fn tracks(&self) -> Vec<TrackRow> {
-        let order = app_order(&self.config.audio);
+        let order = running_order(&self.status.tracks);
         self.status
             .tracks
             .iter()
