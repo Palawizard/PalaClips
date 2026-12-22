@@ -67,6 +67,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   redémarre pour en prendre un autre ou après une coupure de la capture.
 - Capture coupée puis relancée : l'alerte et une notification disent que les secondes en mémoire sont
   perdues. Si un clip demandé juste après est trop court, le message ne parle plus du dernier clip.
+- Audio : "Parcourir" met entre guillemets le nom d'une appli qui a déjà sa piste.
 - Capture qui retombe moins de 10 s après chaque relance : après trois essais, le replay s'arrête et une
   alerte le dit. Avant, PalaClips la relançait sans fin.
 - Capture coupée pendant un enregistrement et impossible à relancer : une alerte dit que l'enregistrement
