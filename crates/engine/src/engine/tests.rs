@@ -389,7 +389,8 @@ fn a_calibration_that_loses_its_capture_fails_without_starting_the_replay() {
         });
         let error = EngineError::VideoCaptureStopped;
         core.capture_broke(error, &[Duration::ZERO], |_| panic!("the replay started"));
-        assert!(said(&received).is_empty() && core.pipeline.is_none());
+        assert_eq!(said(&received), ["levels []", "0 bytes"]);
+        assert!(core.pipeline.is_none());
         core.finish_calibration(Ok(()));
         let failed = answer.try_recv().expect("answer");
         assert!(matches!(failed, Err(EngineError::VideoCaptureStopped)));

@@ -645,7 +645,7 @@ impl Core {
         // Arming here would start the replay in place of the calibration, which fails at its end.
         if let Some(pending) = self.calibration.as_mut() {
             pending.cut = Some(error);
-            self.stop_capture();
+            self.pause_capture();
             return;
         }
         let recording = self
