@@ -12,7 +12,7 @@ use super::sizes::mbps_text;
 use super::{Facts, MOST_HEIGHT, Scope, source_height};
 use crate::i18n::phrase;
 use crate::view::choices::{Offer, named};
-use crate::view::format::number;
+use crate::view::format::{dimensions, number};
 use crate::view::quality_tabs::QualityTab;
 
 const DURATIONS: [u32; 16] = [
@@ -332,7 +332,7 @@ impl Facts<'_> {
             mbps_text(self.language, kbps).into()
         };
         let params = [
-            ("size", format!("{width}×{height}").into()),
+            ("size", dimensions(width, height).into()),
             ("fps", self.unit("units.fps", video.fps).into()),
             ("quality", bitrate(VideoQuality::Quality)),
             ("balanced", bitrate(VideoQuality::Balanced)),

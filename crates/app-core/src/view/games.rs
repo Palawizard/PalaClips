@@ -51,6 +51,10 @@ pub fn known_name<'a>(game_names: &'a BTreeMap<String, String>, exe: &str) -> Op
     game_names.get(&exe.to_lowercase()).map(String::as_str)
 }
 
+pub fn app_name<'a>(game_names: &'a BTreeMap<String, String>, exe: &'a str) -> &'a str {
+    known_name(game_names, exe).unwrap_or_else(|| exe_stem(exe))
+}
+
 pub fn known_apps(
     game_names: &BTreeMap<String, String>,
     sessions: &[AppSession],

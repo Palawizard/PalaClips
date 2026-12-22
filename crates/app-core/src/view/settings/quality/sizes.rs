@@ -3,7 +3,7 @@ use palaclips_engine::engine::ReplayEstimate;
 
 use super::{Facts, Scope};
 use crate::i18n::{Language, phrase};
-use crate::view::format::{UNKNOWN, bytes, number};
+use crate::view::format::{UNKNOWN, bytes, dimensions, number};
 use crate::view::quality_tabs::QualityTab;
 
 const RAM_SHARE_LIMIT: f64 = 0.4;
@@ -93,7 +93,7 @@ impl Facts<'_> {
         let fps = scope.video(self.config).fps;
         let tracks = estimate.audio_tracks;
         let facts = [
-            format!("{}×{}", estimate.width, estimate.height),
+            dimensions(estimate.width, estimate.height),
             self.unit("units.fps", fps),
             mbps_text(self.language, estimate.video_kbps),
             phrase(

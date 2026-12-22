@@ -19,6 +19,10 @@ const MONTHS_EN: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
+pub fn dimensions(width: u32, height: u32) -> String {
+    format!("{width}×{height}")
+}
+
 pub fn clock(total_seconds: f64) -> String {
     let seconds = total_seconds.max(0.0) as u64;
     let (hours, minutes, rest) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);
