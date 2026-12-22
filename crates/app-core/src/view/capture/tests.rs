@@ -1,4 +1,5 @@
 use palaclips_engine::events::{EngineEvent, Localized};
+use palaclips_engine::games::exe_stem;
 
 use super::super::steps::{Step, neighbour_in_rows};
 use super::*;
@@ -16,7 +17,7 @@ fn monitor(device: &str, primary: bool) -> TargetInfo {
     }
 }
 
-fn window(exe: &str, title: &str, process_id: u32, minimized: bool) -> TargetInfo {
+pub(super) fn window(exe: &str, title: &str, process_id: u32, minimized: bool) -> TargetInfo {
     TargetInfo::Window {
         exe_name: exe.into(),
         app_name: exe_stem(exe).to_owned(),
@@ -109,6 +110,27 @@ fn a_window_takes_the_name_given_to_its_game() {
     assert_eq!(board.windows[0].name, "Mon jeu");
     assert_eq!(board.windows[2].name, "notes");
     assert_eq!(board.windows[2].state, CardState::Minimized);
+}
+
+#[test]
+fn a_saved_screen_that_is_unplugged_comes_first_and_stays_chosen() {
+    let unplugged = capturing(CaptureTarget::Monitor {
+        device_name: r"\\.\DISPLAY3".into(),
+        monitor_path: Some("path-three".into()),
+    });
+    let board = shown(&unplugged);
+    let screen = &board.monitors[0];
+    assert_eq!(
+        (screen.kind, screen.state),
+        (CardKind::Monitor, CardState::Closed)
+    );
+    assert_eq!(screen.detail, r"\\.\DISPLAY3");
+    assert_eq!(board.selected.as_ref(), Some(&screen.key));
+    assert_eq!(board.focus_key(None).as_ref(), Some(&screen.key));
+    assert_eq!(card_label(Language::Fr, screen), "Écran choisi, débranché");
+    let placeholder = placeholder_key(screen, false);
+    assert_eq!(placeholder, Some("settings.capture.unplugged"));
+    assert!(!board.live(&[]).contains(&screen.key), "nothing to preview");
 }
 
 #[test]

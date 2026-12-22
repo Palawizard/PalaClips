@@ -174,6 +174,27 @@ fn a_window_that_is_gone_is_not_chosen_and_the_page_says_why() {
 }
 
 #[test]
+fn a_chosen_screen_that_is_unplugged_has_its_card_and_says_so() {
+    let app = TestApp::with_engine("capture-unplugged");
+    let chosen = CaptureTarget::Monitor {
+        device_name: "trois".into(),
+        monitor_path: None,
+    };
+    app.core
+        .update(|settings| settings.engine.capture = chosen.clone())
+        .expect("target");
+    let opened = Opened::on_capture(&app, desktop(1));
+    let screens = opened.capture_shown().get_monitors();
+    assert_eq!(screens.row_count(), 3);
+    let card = screens.row_data(0).expect("card");
+    assert!(card.selected && !card.live);
+    assert_eq!(card.label, "Écran choisi, débranché");
+    assert_eq!(card.placeholder, "Débranché");
+    assert_eq!(opened.previews_that_run(), 3);
+    opened.reach_every_control();
+}
+
+#[test]
 fn a_card_is_chosen_by_a_click_or_by_the_keyboard() {
     let app = TestApp::new("capture-click");
     let opened = Opened::on_capture(&app, desktop(2));
