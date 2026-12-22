@@ -1,6 +1,6 @@
 use palaclips_engine::EngineConfig;
 use palaclips_engine::config::{EncoderChoice, OutputResolution, RecordVideo, VideoCodec};
-use palaclips_engine::encode::EncoderInfo;
+use palaclips_engine::encode::{EncoderInfo, pick_encoder};
 use palaclips_engine::events::Localized;
 
 use super::Scope;
@@ -130,13 +130,8 @@ impl Encoders {
     }
 
     fn processor_codec(&self, wanted: VideoCodec) -> VideoCodec {
-        let working: Vec<VideoCodec> = self.working(Chip::Processor).collect();
-        if working.contains(&wanted) {
-            return wanted;
-        }
-        let mut fallbacks = CODECS.into_iter();
-        let fallback = fallbacks.find(|codec| working.contains(codec));
-        fallback.unwrap_or(wanted)
+        let used = pick_encoder(self.list.items(), wanted, EncoderChoice::Cpu);
+        used.map_or(wanted, |encoder| encoder.codec)
     }
 
     // The codec of the files, when the processor makes them.

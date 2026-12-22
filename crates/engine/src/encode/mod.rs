@@ -75,8 +75,7 @@ pub fn video_encoders() -> Result<Vec<EncoderInfo>> {
     Ok(encoders)
 }
 
-// Opening every encoder costs a start about half a second: the others are only opened when none
-// of the wanted ones works, to find what replaces them or to say why.
+// Opening them all costs a start half a second: the others only matter when no wanted one works.
 pub(crate) fn working_encoder(codec: VideoCodec, choice: EncoderChoice) -> Result<EncoderInfo> {
     let device = create_device()?;
     let on_card = choice != EncoderChoice::Cpu;
@@ -87,7 +86,11 @@ pub(crate) fn working_encoder(codec: VideoCodec, choice: EncoderChoice) -> Resul
     release_memory(&device);
     match working {
         Some(encoder) => Ok(encoder),
-        None => pick_encoder(&video_encoders()?, codec, choice).cloned(),
+        None => {
+            let encoder = pick_encoder(&video_encoders()?, codec, choice).cloned()?;
+            tell_another_codec(codec, &encoder);
+            Ok(encoder)
+        }
     }
 }
 
@@ -124,8 +127,10 @@ pub(crate) fn pick_encoder_for_file(
     encoders: &[EncoderInfo],
     codec: VideoCodec,
 ) -> Result<&EncoderInfo> {
-    pick_encoder(encoders, codec, EncoderChoice::Auto)
-        .or_else(|_| pick_encoder(encoders, codec, EncoderChoice::Cpu))
+    let encoder = pick_encoder(encoders, codec, EncoderChoice::Auto)
+        .or_else(|_| pick_encoder(encoders, codec, EncoderChoice::Cpu))?;
+    tell_another_codec(codec, encoder);
+    Ok(encoder)
 }
 
 pub fn pick_encoder(
@@ -159,12 +164,28 @@ pub fn pick_encoder(
     let fallback = available(false)
         .next()
         .ok_or(EngineError::CodecUnavailable(codec))?;
-    tracing::warn!(
-        wanted = codec.label(),
-        encoder = %fallback.name,
-        "codec indisponible sur le processeur : autre encodeur CPU"
-    );
     Ok(fallback)
+}
+
+fn tell_another_codec(wanted: VideoCodec, encoder: &EncoderInfo) {
+    if encoder.codec != wanted {
+        tracing::warn!(
+            wanted = wanted.label(),
+            encoder = %encoder.name,
+            "codec indisponible sur le processeur : autre encodeur CPU"
+        );
+    }
+}
+
+// Measured on Windows 11, with the threads each encoder is given.
+pub fn processor_encoder_bytes(codec: VideoCodec, size: Size, fps: u32) -> u64 {
+    let pixels = u64::from(size.width) * u64::from(size.height);
+    match codec {
+        VideoCodec::H264 if mf::mf_worker_threads(size, fps) == 2 => 25_000_000 + 70 * pixels,
+        VideoCodec::H264 => 40_000_000 + 84 * pixels,
+        VideoCodec::Av1 => 25_000_000 + 57 * pixels,
+        VideoCodec::Hevc => 0,
+    }
 }
 
 pub fn max_output_side(codec: VideoCodec) -> u32 {
@@ -349,6 +370,13 @@ mod tests {
             Ok(encoder) => encoder.name.clone(),
             Err(error) => error.localized().code.to_owned(),
         }
+    }
+
+    #[test]
+    fn more_threads_take_more_memory() {
+        let size = Size::new(1920, 1080);
+        let bytes = |fps| processor_encoder_bytes(VideoCodec::H264, size, fps);
+        assert!(bytes(60) < bytes(61));
     }
 
     #[test]

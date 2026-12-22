@@ -1,4 +1,5 @@
-use palaclips_engine::config::{ReplayStorage, VideoCodec};
+use palaclips_engine::config::ReplayStorage;
+use palaclips_engine::encode::{Size, processor_encoder_bytes};
 use palaclips_engine::engine::ReplayEstimate;
 
 use super::{Facts, Scope};
@@ -7,7 +8,6 @@ use crate::view::format::{UNKNOWN, bytes, dimensions, number};
 use crate::view::quality_tabs::QualityTab;
 
 const RAM_SHARE_LIMIT: f64 = 0.4;
-const TWO_WORKERS_UP_TO: u64 = 1920 * 1080 * 60;
 
 // From the smallest to the largest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -73,8 +73,8 @@ impl Facts<'_> {
     fn encoder_bytes(&self) -> u64 {
         let codec = self.encoders.processor_codec_of(self.config);
         let bytes = self.replay.zip(codec).map(|(estimate, codec)| {
-            let pixels = u64::from(estimate.width) * u64::from(estimate.height);
-            encoder_bytes(codec, pixels, self.config.video.fps)
+            let size = Size::new(estimate.width, estimate.height);
+            processor_encoder_bytes(codec, size, self.config.video.fps)
         });
         bytes.unwrap_or_default()
     }
@@ -203,17 +203,6 @@ impl Facts<'_> {
     }
 }
 
-fn encoder_bytes(codec: VideoCodec, pixels: u64, fps: u32) -> u64 {
-    match codec {
-        VideoCodec::H264 if pixels * u64::from(fps) <= TWO_WORKERS_UP_TO => {
-            25_000_000 + 70 * pixels
-        }
-        VideoCodec::H264 => 40_000_000 + 84 * pixels,
-        VideoCodec::Av1 => 25_000_000 + 57 * pixels,
-        VideoCodec::Hevc => 0,
-    }
-}
-
 pub fn mbps_text(language: Language, kbps: u32) -> String {
     let mbps = number(language, f64::from(kbps) / 1_000.0, 1);
     phrase(language, "units.mbps", &[("value", mbps.into())])
@@ -222,7 +211,9 @@ pub fn mbps_text(language: Language, kbps: u32) -> String {
 #[cfg(test)]
 mod tests {
     use palaclips_engine::EngineConfig;
-    use palaclips_engine::config::{EncoderChoice, OutputResolution, RecordVideo, VideoQuality};
+    use palaclips_engine::config::{
+        EncoderChoice, OutputResolution, RecordVideo, VideoCodec, VideoQuality,
+    };
     use palaclips_engine::encode::{EncoderInfo, Size};
     use palaclips_engine::engine::estimate_replay_of;
 
@@ -348,10 +339,6 @@ mod tests {
         assert_eq!(common.lines().last(), Some("encodeur ≈ 270 Mo en RAM"));
         let replay = shown.said(Language::Fr, |facts| facts.replay_lines());
         assert!(replay.contains("3 pistes audio, encodeur ≈ 270 Mo en RAM"));
-        let pixels = 1920 * 1080;
-        let two_workers = encoder_bytes(VideoCodec::H264, pixels, 60);
-        let four_workers = encoder_bytes(VideoCodec::H264, pixels, 61);
-        assert!(two_workers < four_workers);
     }
 
     #[test]
