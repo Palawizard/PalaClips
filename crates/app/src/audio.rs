@@ -131,6 +131,7 @@ impl AudioPage {
             return;
         }
         if rate == LevelRate::Focused {
+            self.list_devices();
             self.list_windows();
         }
         self.listen();
