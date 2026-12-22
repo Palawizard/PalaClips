@@ -6,6 +6,7 @@ mod log;
 mod mf;
 mod packet;
 mod readback;
+mod shader;
 pub mod threads;
 mod thumbnail;
 mod video;
@@ -21,12 +22,13 @@ pub use audio::AacEncoder;
 pub use convert::{GpuConverter, Size, fit_rect, output_size};
 pub use d3d11::{create_device, frame_texture, render_texture, staging_texture};
 pub(crate) use d3d11::{create_playback_device, ffmpeg_error, gpu_error, hw_device_context};
-pub use hdr::{HdrToSdr, blob_bytes, compile_shader};
+pub use hdr::HdrToSdr;
 pub use log::route_ffmpeg_logs;
 #[cfg(test)]
 pub(crate) use readback::tests::warp_device;
 pub use readback::{FrameConverter, SystemConverter};
 pub(crate) use readback::{scaler, set_bt709_ranges};
+pub use shader::{blob_bytes, compile_shader};
 pub use thumbnail::{THUMBNAIL_WIDTH, encode_jpeg, encode_png_rgba, write_thumbnail};
 pub use video::{
     SOFTWARE_ENCODERS, SystemFrameEncoder, VideoEncoder, VideoEncoderSettings, is_software_encoder,
