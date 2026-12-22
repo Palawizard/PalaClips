@@ -118,7 +118,8 @@ export component Pressable inherits Rectangle {
         border-radius: root.radius;
         border-width: root.outline.alpha == 0 ? 0px : 1px;
         border-color: root.outline;
-        background: root.fill;
+        // A fade to "transparent" goes through grey: it is black without opacity.
+        background: root.fill.alpha > 0 ? root.fill : Theme.surface-hover.with-alpha(0);
         animate background { duration: Theme.quick; easing: Theme.ease-out; }
     }
 

@@ -247,6 +247,7 @@ component NumberInput inherits TextField {
     key(event) => {
         if event.text == Key.UpArrow { self.text = root.typed(1); return accept; }
         if event.text == Key.DownArrow { self.text = root.typed(-1); return accept; }
+        if event.text == Key.Escape && self.text != root.value { self.text = root.value; return accept; }
         return reject;
     }
 }
@@ -340,13 +341,14 @@ export component Select inherits Pressable {
 component Segment inherits Pressable {
     in property <string> text;
     in property <bool> chosen;
+    in property <bool> reached-by-tab;
     in property <int> chosen-by-keys;
     changed chosen-by-keys => {
         if root.chosen { root.take-focus(); }
     }
     label: root.text;
     radius: 4px;
-    tab-stop: root.chosen;
+    tab-stop: root.reached-by-tab;
     fill: root.chosen ? Theme.surface-2 : transparent;
     outline: root.chosen ? Theme.line-strong : transparent;
     accessible-role: radio-button;
@@ -357,13 +359,19 @@ component Segment inherits Pressable {
         padding-right: 12px;
         Text {
             text: root.text;
-            color: root.chosen || root.hovered ? Theme.ink : Theme.ink-2;
+            color: root.chosen || root.hovered ? Theme.ink : root.enabled ? Theme.ink-2 : Theme.ink-3;
             font-size: 13px;
             font-weight: root.chosen ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
             accessible-role: none;
         }
+    }
+    if !root.enabled: Rectangle {
+        x: 12px;
+        width: root.width - 24px;
+        height: 1px;
+        background: root.chosen ? Theme.ink : Theme.ink-3;
     }
     if root.chosen: Rectangle {
         x: 8px;
@@ -380,7 +388,18 @@ export component Segments inherits Rectangle {
     in property <[MenuRow]> choices;
     in property <int> current;
     property <int> picks-by-keys;
+    // What is chosen may not be usable any more: the keyboard then enters by the next one that is.
+    property <int> tab-stop: root.choices[root.current].disabled || root.current < 0
+        ? Menus.next(root.choices, root.current, 1)
+        : root.current;
     callback picked(int);
+
+    function go(from: int, step: int) {
+        let next = Menus.next(root.choices, from, step);
+        if next >= 0 && next != root.current { root.picked(next); }
+        root.picks-by-keys += 1;
+    }
+
     height: 36px;
     border-radius: 6px;
     border-width: 1px;
@@ -392,18 +411,19 @@ export component Segments inherits Rectangle {
         padding: 3px;
         for choice[index] in root.choices: Segment {
             text: choice.text;
+            enabled: !choice.disabled;
             chosen: index == root.current;
+            reached-by-tab: index == root.tab-stop;
             chosen-by-keys: root.picks-by-keys;
             clicked => { root.picked(index); }
             key(event) => {
                 if event.text == Key.LeftArrow || event.text == Key.UpArrow {
-                    root.picked(mod(index - 1, root.choices.length));
+                    root.go(index, -1);
                 } else if event.text == Key.RightArrow || event.text == Key.DownArrow {
-                    root.picked(mod(index + 1, root.choices.length));
+                    root.go(index, 1);
                 } else {
                     return reject;
                 }
-                root.picks-by-keys += 1;
                 return accept;
             }
         }

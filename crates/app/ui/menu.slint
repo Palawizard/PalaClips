@@ -31,8 +31,8 @@ export global Menus {
     in-out property <int> current;
     in-out property <bool> by-keys;
 
-    pure callback next(int, int) -> int;
-    pure callback find(int, string) -> int;
+    pure callback next([MenuRow], int, int) -> int;
+    pure callback find([MenuRow], int, string) -> int;
 
     public pure function asked-by(event: KeyEvent) -> bool {
         return event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift);
@@ -45,7 +45,7 @@ export global Menus {
         self.checked = checked;
         self.by-keys = by-keys;
         self.read-only = false;
-        self.current = checked >= 0 ? checked : self.next(-1, 1);
+        self.current = checked >= 0 ? checked : self.next(rows, -1, 1);
         Modal.menu = true;
         self.open = true;
     }
@@ -229,15 +229,15 @@ export component MenuLayer inherits Rectangle {
         focus-on-tab-navigation: false;
         capture-key-pressed(event) => {
             if event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab { Menus.close(-1); return accept; }
-            if event.text == Key.UpArrow { root.go(Menus.next(Menus.current, -1)); return accept; }
-            if event.text == Key.DownArrow { root.go(Menus.next(Menus.current, 1)); return accept; }
-            if event.text == Key.Home { root.go(Menus.next(-1, 1)); return accept; }
-            if event.text == Key.End { root.go(Menus.next(Menus.rows.length, -1)); return accept; }
+            if event.text == Key.UpArrow { root.go(Menus.next(Menus.rows, Menus.current, -1)); return accept; }
+            if event.text == Key.DownArrow { root.go(Menus.next(Menus.rows, Menus.current, 1)); return accept; }
+            if event.text == Key.Home { root.go(Menus.next(Menus.rows, -1, 1)); return accept; }
+            if event.text == Key.End { root.go(Menus.next(Menus.rows, Menus.rows.length, -1)); return accept; }
             if event.text == Key.Return || event.text == " " {
                 if !event.repeat { root.choose(Menus.current); }
                 return accept;
             }
-            root.go(Menus.find(Menus.current, event.text));
+            root.go(Menus.find(Menus.rows, Menus.current, event.text));
             return accept;
         }
 

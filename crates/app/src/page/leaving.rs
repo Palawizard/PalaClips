@@ -80,6 +80,7 @@ impl Page {
         match owner {
             Owner::Capture => self.capture.draft_ended(),
             Owner::Audio => self.audio.draft_ended(),
+            Owner::Settings(_) => self.settings.draft_ended(),
         }
     }
 

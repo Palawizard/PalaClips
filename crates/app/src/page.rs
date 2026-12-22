@@ -28,8 +28,11 @@ use crate::gallery::GalleryPage;
 use crate::icons::Pixels;
 use crate::meters::LevelMeters;
 use crate::player::{ClipToPlay, PlayerPage};
+use crate::settings::{SettingsPage, section_of};
 use crate::status::StatusPage;
-use crate::ui::{Capture, Footer, Gallery, MainWindow, Place, Player, RailRow, Shell, Status};
+use crate::ui::{
+    Capture, Footer, Gallery, MainWindow, Place, Player, RailRow, Settings, Shell, Status,
+};
 use crate::wiring::{handler, with};
 use crate::worker::{Worker, noted};
 use crate::{menus, texts, window};
@@ -52,6 +55,7 @@ pub struct Page {
     player: Rc<PlayerPage>,
     capture: Rc<CapturePage>,
     audio: Rc<AudioPage>,
+    settings: Rc<SettingsPage>,
     exit: Cell<View>,
     // The last clip asked for: an answer to an older question is not played.
     asked: Cell<u64>,
@@ -73,6 +77,7 @@ impl Page {
             player: PlayerPage::new(&ui, core, &worker),
             capture: CapturePage::new(&ui, core, &worker, &icons),
             audio: AudioPage::new(&ui, core, &worker, start()?, &icons, &meters),
+            settings: SettingsPage::new(&ui, core, &worker),
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
             meters,
@@ -125,28 +130,49 @@ impl Page {
         &self.audio
     }
 
+    #[cfg(test)]
+    pub fn settings(&self) -> &Rc<SettingsPage> {
+        &self.settings
+    }
+
     fn draft_of(&self, owner: Owner) -> &PageDraft {
         match owner {
             Owner::Capture => self.capture.draft(),
             Owner::Audio => self.audio.draft(),
+            Owner::Settings(_) => self.settings.draft(),
         }
     }
 
-    fn parts(&self) -> [&dyn Part; 4] {
-        [&self.status, &self.gallery, &self.capture, &self.audio]
+    fn parts(&self) -> [&dyn Part; 5] {
+        [
+            &self.status,
+            &self.gallery,
+            &self.capture,
+            &self.audio,
+            &self.settings,
+        ]
     }
 
-    fn drafts(&self) -> [&PageDraft; 2] {
-        [self.capture.draft(), self.audio.draft()]
+    fn drafts(&self) -> [&PageDraft; 3] {
+        [
+            self.capture.draft(),
+            self.audio.draft(),
+            self.settings.draft(),
+        ]
     }
 
     fn is_in_front(&self, owner: Owner) -> bool {
-        self.navigation.borrow().view() == owner.view()
+        self.draft_in_front() == Some(owner)
     }
 
     fn draft_in_front(&self) -> Option<Owner> {
-        let mut owners = [Owner::Capture, Owner::Audio].into_iter();
-        owners.find(|owner| self.is_in_front(*owner))
+        let navigation = self.navigation.borrow();
+        match navigation.view() {
+            View::Capture => Some(Owner::Capture),
+            View::Audio => Some(Owner::Audio),
+            View::Settings => Some(Owner::Settings(navigation.section())),
+            View::Status | View::Gallery | View::Compress => None,
+        }
     }
 
     // A page that was left cannot say why its change was refused: the one in its place does.
@@ -237,7 +263,11 @@ impl Page {
         self.next_asked();
         self.player.close();
         self.navigation.borrow_mut().open(destination);
-        let view = self.navigation.borrow().view();
+        let (view, section) = {
+            let navigation = self.navigation.borrow();
+            (navigation.view(), navigation.section())
+        };
+        self.settings.choose(section);
         self.show_only(Some(view));
         self.show_view(view);
     }
@@ -396,6 +426,12 @@ impl Page {
         let page = Rc::downgrade(self);
         gallery.on_open(move |path| with(&page, |page| page.open_clip(path.into())));
         gallery.on_compress(opens(|| Destination::page(View::Compress)));
+        let page = Rc::downgrade(self);
+        Settings::get(&self.ui).on_open_section(move |part| {
+            with(&page, |page| {
+                page.open(Destination::settings(section_of(part)));
+            });
+        });
     }
 
     fn connect_shell(self: &Rc<Self>) {

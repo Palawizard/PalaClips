@@ -27,6 +27,7 @@ pub mod player;
 pub mod quality_tabs;
 pub mod scrub;
 pub mod selection;
+pub mod settings;
 pub mod stage;
 pub mod status;
 pub mod steps;

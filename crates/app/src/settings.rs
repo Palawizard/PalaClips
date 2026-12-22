@@ -1,0 +1,110 @@
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use palaclips_app_core::AppCore;
+use palaclips_app_core::view::destination::Section;
+use slint::{ComponentHandle, Global};
+
+use self::recording::RecordingSection;
+use crate::draft::{Owner, PageDraft};
+use crate::ui::{MainWindow, SectionRow, Settings, SettingsPart};
+use crate::worker::Worker;
+
+mod recording;
+#[cfg(test)]
+mod tests;
+
+pub struct SettingsPage {
+    ui: MainWindow,
+    shown: Cell<bool>,
+    section: Cell<Section>,
+    // One for all the sections: the window asks what to do with it before another one opens.
+    draft: Rc<PageDraft>,
+    recording: Rc<RecordingSection>,
+}
+
+impl SettingsPage {
+    pub fn new(ui: &MainWindow, core: &Arc<AppCore>, worker: &Rc<Worker>) -> Rc<Self> {
+        let section = Section::default();
+        let draft = Rc::new(PageDraft::new(core, worker, Owner::Settings(section)));
+        let page = Rc::new(Self {
+            ui: ui.clone_strong(),
+            shown: Cell::default(),
+            section: Cell::new(section),
+            recording: RecordingSection::new(ui, core, &draft),
+            draft,
+        });
+        page.connect();
+        page
+    }
+
+    pub fn draft(&self) -> &PageDraft {
+        &self.draft
+    }
+
+    pub fn choose(&self, section: Section) {
+        self.section.set(section);
+        self.draft.belongs_to(Owner::Settings(section));
+        let shown = Settings::get(&self.ui);
+        shown.set_part(part_of(section));
+        shown.set_part_name(section.name_key().into());
+    }
+
+    pub fn show(&self) {
+        self.shown.set(true);
+        self.refresh();
+    }
+
+    pub fn hide(&self) {
+        self.shown.set(false);
+    }
+
+    pub fn refresh(&self) {
+        if !self.shown.get() {
+            return;
+        }
+        self.draft.draw_footer(&self.ui);
+        if self.section.get() == Section::Recording {
+            self.recording.draw();
+        }
+    }
+
+    // The buttons leave with the bar: the focus goes back to the list of the sections.
+    pub fn draft_ended(&self) {
+        let shown = Settings::get(&self.ui);
+        shown.set_focus_requests(shown.get_focus_requests().wrapping_add(1));
+    }
+
+    fn connect(&self) {
+        let shown = Settings::get(&self.ui);
+        let rows = Section::ALL.map(|section| SectionRow {
+            part: part_of(section),
+            name: section.name_key().into(),
+        });
+        shown.set_sections(rows.as_slice().into());
+        self.choose(self.section.get());
+    }
+}
+
+fn part_of(section: Section) -> SettingsPart {
+    match section {
+        Section::Replay => SettingsPart::Replay,
+        Section::Recording => SettingsPart::Recording,
+        Section::Games => SettingsPart::Games,
+        Section::Hotkeys => SettingsPart::Hotkeys,
+        Section::Storage => SettingsPart::Storage,
+        Section::General => SettingsPart::General,
+    }
+}
+
+pub fn section_of(part: SettingsPart) -> Section {
+    match part {
+        SettingsPart::Replay => Section::Replay,
+        SettingsPart::Recording => Section::Recording,
+        SettingsPart::Games => Section::Games,
+        SettingsPart::Hotkeys => Section::Hotkeys,
+        SettingsPart::Storage => Section::Storage,
+        SettingsPart::General => Section::General,
+    }
+}

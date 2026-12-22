@@ -6,7 +6,7 @@ use palaclips_app_core::AppCore;
 use palaclips_app_core::i18n::text;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::config_draft::{ConfigDraft, Save, restart_key};
-use palaclips_app_core::view::destination::View;
+use palaclips_app_core::view::destination::{Section, View};
 use palaclips_app_core::view::leave_guard::PendingChange;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::events::{EngineState, Localized};
@@ -20,6 +20,7 @@ use crate::worker::{Worker, noted};
 pub enum Owner {
     Capture,
     Audio,
+    Settings(Section),
 }
 
 impl Owner {
@@ -27,24 +28,28 @@ impl Owner {
         match self {
             Self::Capture => View::Capture,
             Self::Audio => View::Audio,
+            Self::Settings(_) => View::Settings,
         }
     }
 
     pub fn id(self) -> &'static str {
-        self.view().name_key()
+        match self {
+            Self::Settings(section) => section.name_key(),
+            page => page.view().name_key(),
+        }
     }
 
     pub fn of(id: &str) -> Option<Self> {
-        [Self::Capture, Self::Audio]
-            .into_iter()
-            .find(|owner| owner.id() == id)
+        let sections = Section::ALL.map(Self::Settings);
+        let mut owners = [Self::Capture, Self::Audio].into_iter().chain(sections);
+        owners.find(|owner| owner.id() == id)
     }
 }
 
 pub struct PageDraft {
     core: Arc<AppCore>,
     worker: Rc<Worker>,
-    owner: Owner,
+    owner: Cell<Owner>,
     draft: RefCell<ConfigDraft>,
     error: RefCell<Option<(Owner, Localized)>>,
     armed: Cell<bool>,
@@ -55,13 +60,20 @@ impl PageDraft {
         let draft = Self {
             core: core.clone(),
             worker: worker.clone(),
-            owner,
+            owner: Cell::new(owner),
             draft: RefCell::default(),
             error: RefCell::default(),
             armed: Cell::default(),
         };
         draft.armed.set(core.state() != EngineState::Idle);
         draft
+    }
+
+    // The draft of the settings goes from one section to the next.
+    pub fn belongs_to(&self, owner: Owner) {
+        if self.owner.replace(owner) != owner {
+            self.forget_the_messages();
+        }
     }
 
     pub fn armed(&self) -> bool {
@@ -83,7 +95,7 @@ impl PageDraft {
     pub fn pending(&self) -> Option<PendingChange> {
         let draft = self.draft.borrow();
         draft.pending(
-            self.owner.id(),
+            self.owner.get().id(),
             &self.saved(),
             self.armed(),
             self.recording(),
@@ -111,6 +123,12 @@ impl PageDraft {
             .change(&self.saved(), next, self.armed());
         *self.error.borrow_mut() = None;
         self.after_change(save);
+    }
+
+    pub fn edit(&self, change: impl FnOnce(&mut EngineConfig)) {
+        let mut config = self.config();
+        change(&mut config);
+        self.change(&config);
     }
 
     // Saved now, even while the replay runs. What follows a save that went well does not wait for the page.
@@ -166,7 +184,7 @@ impl PageDraft {
             self.draft.borrow_mut().saved(save, &config);
             // The replay that stops saves by itself: a refusal nobody has read yet stays.
             if !save.after_disarming {
-                let own = |(from, _): &mut (Owner, Localized)| *from == self.owner;
+                let own = |(from, _): &mut (Owner, Localized)| *from == self.owner.get();
                 self.error.borrow_mut().take_if(own);
             }
         });
@@ -197,7 +215,7 @@ impl PageDraft {
 
     fn send(&self, save: Save, then: fn(&AppCore)) {
         let core = self.core.clone();
-        let owner = self.owner;
+        let owner = self.owner.get();
         let patch = save.patch.clone();
         self.worker.act(
             Vec::new(),
@@ -207,7 +225,7 @@ impl PageDraft {
     }
 
     fn changed(&self) {
-        let owner = self.owner;
+        let owner = self.owner.get();
         window::with_page(|page| page.draft_changed(owner));
     }
 }

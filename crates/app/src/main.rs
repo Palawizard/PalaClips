@@ -19,6 +19,7 @@ mod page;
 mod pictures;
 mod player;
 mod rows;
+mod settings;
 mod shell;
 mod shortcuts;
 mod status;

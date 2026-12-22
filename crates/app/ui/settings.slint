@@ -56,6 +56,7 @@ export component Switch inherits Pressable {
 export component SettingRow inherits VerticalLayout {
     in property <string> label;
     in property <string> help;
+    in property <string> error;
     HorizontalLayout {
         padding: 20px;
         padding-top: 12px;
@@ -86,6 +87,17 @@ export component SettingRow inherits VerticalLayout {
         VerticalLayout {
             alignment: center;
             @children
+        }
+    }
+    if root.error != "": VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-bottom: 12px;
+        Prose {
+            text: root.error;
+            font-size: 13px;
+            color: Theme.warn;
+            accessible-live-region: AccessibleLiveness.assertive;
         }
     }
     Rule { }

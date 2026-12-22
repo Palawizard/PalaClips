@@ -45,6 +45,15 @@ pub enum Section {
 }
 
 impl Section {
+    pub const ALL: [Self; 6] = [
+        Self::Replay,
+        Self::Recording,
+        Self::Games,
+        Self::Hotkeys,
+        Self::Storage,
+        Self::General,
+    ];
+
     pub fn name_key(self) -> &'static str {
         match self {
             Self::Replay => "settings.sections.replay",

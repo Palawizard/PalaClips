@@ -7,6 +7,7 @@ use palaclips_engine::events::EngineEvent;
 use crate::audio::AudioPage;
 use crate::capture::CapturePage;
 use crate::gallery::GalleryPage;
+use crate::settings::SettingsPage;
 use crate::status::StatusPage;
 
 // What the window asks of each page of the rail.
@@ -104,5 +105,23 @@ impl Part for Rc<AudioPage> {
 
     fn set_rate(&self, rate: LevelRate) {
         AudioPage::set_rate(self, rate);
+    }
+}
+
+impl Part for Rc<SettingsPage> {
+    fn view(&self) -> View {
+        View::Settings
+    }
+
+    fn show(&self) {
+        SettingsPage::show(self);
+    }
+
+    fn hide(&self) {
+        SettingsPage::hide(self);
+    }
+
+    fn refresh(&self) {
+        SettingsPage::refresh(self);
     }
 }

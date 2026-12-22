@@ -13,7 +13,6 @@ use palaclips_app_core::view::capture::{
 };
 use palaclips_app_core::view::last_list::LastList;
 use palaclips_app_core::view::steps::neighbour_in_rows;
-use palaclips_engine::EngineConfig;
 use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::Localized;
@@ -148,9 +147,11 @@ impl CapturePage {
         shown.set_windows(self.models.windows.model());
         let page = Rc::downgrade(self);
         on!(shown, page, on_set_cursor, |page, shown| page
-            .change(|config| config.video.capture_cursor = shown));
+            .draft
+            .edit(|config| config.video.capture_cursor = shown));
         on!(shown, page, on_set_border, |page, shown| page
-            .change(|config| config.video.draw_border = shown));
+            .draft
+            .edit(|config| config.video.draw_border = shown));
         on!(shown, page, on_choose, |page, key| page.choose(&key));
         on!(shown, page, on_preview, |page, key| page.preview(&key));
         on!(shown, page, on_focus_card, |page, key| page
@@ -169,12 +170,6 @@ impl CapturePage {
             captured.as_ref(),
             self.core.language(),
         )
-    }
-
-    fn change(&self, change: impl FnOnce(&mut EngineConfig)) {
-        let mut config = self.draft.config();
-        change(&mut config);
-        self.draft.change(&config);
     }
 
     fn choose(&self, key: &str) {

@@ -1,0 +1,38 @@
+import { MenuRow } from "../menu.slint";
+
+export enum SettingsPart { replay, recording, games, hotkeys, storage, general }
+
+export struct SectionRow {
+    part: SettingsPart,
+    name: string,
+}
+
+export struct Amount {
+    label: string,
+    unit: string,
+    value: int,
+    least: int,
+    most: int,
+}
+
+export global Settings {
+    in property <[SectionRow]> sections;
+    in property <SettingsPart> part;
+    in property <string> part-name;
+    in property <int> focus-requests;
+
+    callback open-section(SettingsPart);
+}
+
+export global RecordingSettings {
+    in property <bool> include-replay;
+    in property <string> replay-help;
+    in property <[MenuRow]> splits;
+    in property <int> split;
+    in property <bool> has-amount;
+    in property <Amount> amount;
+
+    callback set-include-replay(bool);
+    callback choose-split(int);
+    callback set-amount(int);
+}

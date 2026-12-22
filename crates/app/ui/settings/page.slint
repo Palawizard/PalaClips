@@ -1,0 +1,83 @@
+import { Theme, Title, Separator } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Pressable } from "../controls.slint";
+import { PageHead, ConfigFooter } from "../settings.slint";
+import { Settings, SettingsPart } from "model.slint";
+import { RecordingSection } from "recording.slint";
+
+component SectionItem inherits Pressable {
+    in property <string> text;
+    in property <bool> current;
+    property <int> focus-requests: Settings.focus-requests;
+
+    changed focus-requests => {
+        if root.current { root.take-focus(); }
+    }
+
+    height: 36px;
+    label: root.text;
+    fill: root.current ? Theme.surface-2 : root.hovered ? Theme.surface-hover : transparent;
+    accessible-role: list-item;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.text;
+            color: root.current ? Theme.ink : Theme.ink-2;
+            font-weight: root.current ? 600 : 400;
+            overflow: elide;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+component SectionList inherits Rectangle {
+    width: 200px;
+    background: Theme.surface;
+    accessible-role: navigation;
+    accessible-label: Texts.t("settings.nav");
+    VerticalLayout {
+        alignment: start;
+        padding-top: 16px;
+        spacing: 12px;
+        HorizontalLayout {
+            padding-left: 20px;
+            Title { text: Texts.t("settings.title"); }
+        }
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 9px;
+            Rectangle {
+                accessible-role: list;
+                accessible-label: Texts.t("settings.nav");
+                accessible-item-count: Settings.sections.length;
+                VerticalLayout {
+                    spacing: 2px;
+                    for row[index] in Settings.sections: SectionItem {
+                        text: Texts.t(row.name);
+                        current: Settings.part == row.part;
+                        accessible-item-index: index;
+                        clicked => { Settings.open-section(row.part); }
+                    }
+                }
+            }
+        }
+    }
+    Separator { x: parent.width - 1px; }
+}
+
+export component SettingsPage inherits Rectangle {
+    HorizontalLayout {
+        SectionList { }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            PageHead { title: Texts.t(Settings.part-name); }
+            if Settings.part == SettingsPart.recording: RecordingSection { vertical-stretch: 1; }
+            if Settings.part != SettingsPart.recording: Rectangle { vertical-stretch: 1; }
+            ConfigFooter { }
+        }
+    }
+}
