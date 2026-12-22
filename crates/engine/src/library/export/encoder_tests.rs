@@ -1,14 +1,15 @@
 use super::*;
-use crate::config::VideoCodec;
-use crate::encode::video_encoders;
+use crate::config::{EncoderChoice, VideoCodec};
+use crate::encode::{pick_encoder, video_encoders};
 use crate::library::{first_luma, probe_clip};
+use crate::mux::MuxStream;
 
 const FIRST_KEPT: i64 = 45;
 
 struct Cut {
     duration: f64,
     first_luma: u8,
-    exported: Exported,
+    exported: Losses,
 }
 
 fn svt() -> [EncoderInfo; 1] {
@@ -88,7 +89,7 @@ fn precise_cut(
 fn starts_on_the_exact_frame(cut: &Cut) {
     assert!((cut.duration - 1.5).abs() < 0.07, "{}", cut.duration);
     assert!(cut.first_luma > 150, "{}", cut.first_luma);
-    assert_eq!(cut.exported, Exported::default());
+    assert_eq!(cut.exported, Losses::default());
 }
 
 #[test]

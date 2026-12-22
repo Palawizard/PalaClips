@@ -667,6 +667,7 @@
     "export_shorter": "L'extrait est plus court que demandé : le clip s'arrête {seconds} s avant la fin de la découpe.",
     "export_sound_late": "Du son manque dans l'extrait : il arrive trop tard dans le fichier (pistes : {tracks}).",
     "compress_starts_late": "Le fichier compressé commence plus tard que demandé : la première image lisible du clip arrive {seconds} s après le début choisi.",
+    "compress_shorter": "Le fichier compressé est plus court que demandé : le clip s'arrête {seconds} s avant la fin choisie.",
     "compress_sound_late": "Du son manque dans le fichier compressé : il arrive trop tard dans le clip (pistes : {tracks}).",
     "update_available": "PalaClips {version} est disponible : installe-la dans Réglages → Général → Mises à jour.",
     "update_failed": "mise à jour impossible : {detail}",

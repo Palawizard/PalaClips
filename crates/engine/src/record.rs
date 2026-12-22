@@ -14,7 +14,7 @@ use crate::decode::{ffmpeg_error, open_input};
 use crate::encode::write_thumbnail;
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, Localized, SaveOrigin, Severity};
-use crate::library::{STOP_FREE_BYTES, WARN_FREE_BYTES, disk_space};
+use crate::library::{STOP_FREE_BYTES, Stream, WARN_FREE_BYTES, disk_space};
 use crate::mux::{Mp4Writer, MuxStream};
 use crate::paths;
 use crate::replay::{PacketReader, ReplayPacket, packet_data, share_packet};
@@ -152,13 +152,8 @@ pub fn finalize(path: &Path) -> Result<()> {
     let specs: Vec<MuxStream> = input
         .streams()
         .iter()
-        .map(|stream| MuxStream {
-            codec_parameters: stream.codecpar().clone(),
-            time_base: stream.time_base,
-            frame_rate: (stream.avg_frame_rate.num > 0 && stream.avg_frame_rate.den > 0)
-                .then(|| (stream.avg_frame_rate.num / stream.avg_frame_rate.den) as u32),
-            title: crate::library::stream_title(stream),
-        })
+        .enumerate()
+        .map(|(index, stream)| Stream::of(index, stream).copied())
         .collect();
     let finished = path.with_extension("recovering.mp4");
     let mut writer = Mp4Writer::create(&finished, &specs)?;

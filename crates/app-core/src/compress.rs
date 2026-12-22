@@ -7,13 +7,14 @@ use palaclips_engine::EngineError;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{
-    AudioSelection, CompressCodec, CompressPlan, CompressRequest, CompressResult, Quality,
-    SourceInfo, compress, compressed_name, plan_compression, probe_source, thumbnail_from_file,
+    AudioSelection, CompressCodec, CompressPlan, CompressProgress, CompressRequest, CompressResult,
+    Quality, SourceInfo, compress, compressed_name, plan_compression, probe_source,
+    thumbnail_from_file,
 };
 use palaclips_engine::paths::thumbnail_in;
 use serde::{Deserialize, Serialize};
 
-use crate::export::{sound_late, starts_late};
+use crate::rendering::{Told, guarded, told};
 use crate::shell::AppEvent;
 use crate::{AppCore, explorer, internal_error};
 
@@ -21,6 +22,11 @@ pub const VIDEO_EXTENSIONS: &[&str] = &[
     "mp4", "mkv", "mov", "webm", "avi", "m4v", "wmv", "flv", "ts",
 ];
 const PROGRESS_STEP: f64 = 0.01;
+pub(crate) const TOLD: Told = Told {
+    starts_late: "compress_starts_late",
+    shorter: "compress_shorter",
+    sound_late: "compress_sound_late",
+};
 
 pub fn is_video(path: &Path) -> bool {
     let extension = path.extension().and_then(|extension| extension.to_str());
@@ -367,48 +373,33 @@ fn run_queue(
             }
         };
         let mut reported = (0, -1.0);
-        let result = compress(
-            &request,
-            &encoders,
-            &mut |step| {
-                if step.attempt != reported.0 || step.fraction - reported.1 >= PROGRESS_STEP {
-                    reported = (step.attempt, step.fraction);
-                    core.update_job(
-                        id,
-                        JobState::Running {
-                            attempt: step.attempt,
-                            fraction: step.fraction,
-                        },
-                    );
-                }
-            },
-            &cancel,
-        );
-        let state = match result {
-            Ok(result) => {
-                core.library_changed(std::slice::from_ref(&request.output));
-                done(result)
-            }
-            Err(EngineError::CompressCancelled) => JobState::Cancelled,
-            Err(error) => {
-                tracing::warn!(%error, source = %request.source.display(), "compression impossible");
-                JobState::Failed {
-                    error: error.localized(),
-                }
+        let mut report = |step: CompressProgress| {
+            if step.attempt != reported.0 || step.fraction - reported.1 >= PROGRESS_STEP {
+                reported = (step.attempt, step.fraction);
+                let CompressProgress { attempt, fraction } = step;
+                core.update_job(id, JobState::Running { attempt, fraction });
             }
         };
-        core.update_job(id, state);
+        let result = guarded(&request.source, &request.output, || {
+            compress(&request, &encoders, &mut report, &cancel)
+        });
+        if result.is_ok() {
+            core.library_changed(std::slice::from_ref(&request.output));
+        }
+        core.update_job(id, ended(result));
     }
 }
 
-fn done(result: CompressResult) -> JobState {
-    let late = sound_late("compress_sound_late", &result.late_tracks);
-    let starts_late = starts_late("compress_starts_late", result.late_start_secs);
-    JobState::Done {
-        path: result.path,
-        bytes: result.bytes,
-        attempts: result.attempts,
-        warnings: starts_late.into_iter().chain(late).collect(),
+fn ended(result: Result<CompressResult, Localized>) -> JobState {
+    match result {
+        Ok(result) => JobState::Done {
+            path: result.path,
+            bytes: result.bytes,
+            attempts: result.attempts,
+            warnings: told(&result.losses, &TOLD),
+        },
+        Err(error) if error.code == "compress_cancelled" => JobState::Cancelled,
+        Err(error) => JobState::Failed { error },
     }
 }
 
@@ -416,6 +407,7 @@ fn done(result: CompressResult) -> JobState {
 mod tests {
     use super::*;
     use crate::testing::TestApp;
+    use palaclips_engine::library::Losses;
 
     fn fill(app: &TestApp, states: Vec<JobState>) {
         for state in states {
@@ -458,40 +450,27 @@ mod tests {
     }
 
     #[test]
-    fn a_compressed_file_that_starts_late_or_misses_sound_says_so() {
-        let warnings = |late_tracks, late_start_secs| {
-            let result = CompressResult {
-                path: "C:\\Clips\\small.mp4".into(),
-                bytes: 9_000_000,
-                attempts: 1,
-                plan: CompressPlan {
-                    width: 1280,
-                    height: 720,
-                    fps: 60,
-                    video_kbps: 1_000,
-                    audio_kbps: 128,
-                    audio_tracks: 4,
-                    copy_bytes: None,
-                },
-                late_tracks,
-                late_start_secs,
-            };
-            let JobState::Done { warnings, .. } = super::done(result) else {
-                panic!("done");
-            };
-            let texts = warnings.iter();
-            texts
-                .map(|warning| crate::i18n::render(crate::i18n::Language::Fr, warning))
-                .collect::<Vec<_>>()
+    fn a_compression_ends_done_with_its_losses_cancelled_or_failed() {
+        let written = CompressResult {
+            path: "C:\\Clips\\small.mp4".into(),
+            bytes: 9_000_000,
+            attempts: 1,
+            plan: input(Path::new("a.mp4")).plan,
+            losses: Losses {
+                late_tracks: vec![1],
+                ..Losses::default()
+            },
         };
-        assert_eq!(
-            warnings(vec![1, 3], Some(1.46)),
-            [
-                "Le fichier compressé commence plus tard que demandé : la première image lisible du clip arrive 1.5 s après le début choisi.",
-                "Du son manque dans le fichier compressé : il arrive trop tard dans le clip (pistes : 2, 4)."
-            ]
-        );
-        assert!(warnings(Vec::new(), None).is_empty());
+        let JobState::Done { warnings, .. } = ended(Ok(written)) else {
+            panic!("done");
+        };
+        assert_eq!(warnings[0].code, "compress_sound_late");
+        let stopped = EngineError::CompressCancelled.localized();
+        assert!(matches!(ended(Err(stopped)), JobState::Cancelled));
+        let JobState::Failed { error } = ended(Err(internal_error())) else {
+            panic!("failed");
+        };
+        assert_eq!(error.code, "internal_error");
     }
 
     fn failed() -> JobState {

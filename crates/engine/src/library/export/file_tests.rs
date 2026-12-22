@@ -1,4 +1,5 @@
 use super::*;
+use crate::decode::interleaved;
 use crate::library::{Source, probe_clip, write_source};
 
 fn scratch(name: &str) -> PathBuf {
@@ -28,7 +29,7 @@ fn run(request: &ExportRequest) -> Result<Vec<f64>> {
         &mut |value| seen.push(value),
         &AtomicBool::new(false),
     )?;
-    assert_eq!(exported, Exported::default());
+    assert_eq!(exported, Losses::default());
     Ok(seen)
 }
 
@@ -131,10 +132,9 @@ fn a_late_track_among_the_chosen_ones_is_named_by_its_place_in_the_clip() -> Res
     let mut asked = request(&dir, vec![0, 2], true);
     (asked.start_secs, asked.end_secs) = (0.0, 2.0);
     let mut export = Export::open(&asked, &[], &partial_path(&asked.output))?;
-    assert!(export.late_tracks(0.0).is_empty());
-    let (mixer, _) = export.mix.as_mut().expect("mix");
-    mixer.lose_sound_of(1);
-    assert_eq!(export.late_tracks(0.0), [2]);
+    assert!(export.sounds.late(&asked.source, 0.0).is_empty());
+    export.sounds.lose_sound_of(0, 1);
+    assert_eq!(export.sounds.late(&asked.source, 0.0), [2]);
     drop(export);
     std::fs::remove_dir_all(&dir).ok();
     Ok(())

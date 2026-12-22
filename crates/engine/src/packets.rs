@@ -9,12 +9,24 @@ use crate::decode::{ffmpeg_error, seconds, timestamp};
 use crate::error::Result;
 
 const MOST_JUMPS_BACK: usize = 4;
-const LATE_BY_SECS: f64 = 0.5;
+const NOTICED_SECS: f64 = 0.5;
 
-// How long after the asked time the first image comes, once it is more than a detail.
+// A gap that someone would see, not a detail of how images are dated.
+pub(crate) fn noticed(gap_secs: f64) -> Option<f64> {
+    (gap_secs > NOTICED_SECS).then_some(gap_secs)
+}
+
 pub(crate) fn late_by(first_image: Option<f64>, asked: f64) -> Option<f64> {
-    let late = first_image? - asked.max(0.0);
-    (late > LATE_BY_SECS).then_some(late)
+    noticed(first_image? - asked.max(0.0))
+}
+
+// Some formats only date the decoding of their packets.
+pub(crate) fn shown_at(packet: &AVPacket) -> i64 {
+    if packet.pts == ffi::AV_NOPTS_VALUE {
+        packet.dts
+    } else {
+        packet.pts
+    }
 }
 
 pub(crate) fn shift_back(packet: &mut AVPacket, by: i64) {

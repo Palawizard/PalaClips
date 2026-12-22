@@ -94,6 +94,15 @@ pub fn video_encoders() -> Result<Vec<EncoderInfo>> {
     Ok(encoders)
 }
 
+// A file is always written in its codec, on the processor when the card can not.
+pub(crate) fn pick_encoder_for_file(
+    encoders: &[EncoderInfo],
+    codec: VideoCodec,
+) -> Result<&EncoderInfo> {
+    pick_encoder(encoders, codec, EncoderChoice::Auto)
+        .or_else(|_| pick_encoder(encoders, codec, EncoderChoice::Cpu))
+}
+
 pub fn pick_encoder(
     encoders: &[EncoderInfo],
     codec: VideoCodec,

@@ -1,8 +1,8 @@
+use palaclips_engine::library::{MIN_EXPORT_SECS, UNKNOWN_FPS, WHOLE_SLACK_SECS};
+
 pub use crate::settings::AtCutEnd;
 
-pub const MIN_CUT_SECS: f64 = palaclips_engine::library::MIN_EXPORT_SECS;
-const WHOLE_CLIP_SLACK: f64 = 0.05;
-const DEFAULT_FPS: f64 = 60.0;
+pub const MIN_CUT_SECS: f64 = MIN_EXPORT_SECS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CutEdge {
@@ -25,7 +25,7 @@ impl Cut {
     }
 
     pub fn is_whole(self, duration: f64) -> bool {
-        self.start <= WHOLE_CLIP_SLACK && self.end >= duration - WHOLE_CLIP_SLACK
+        self.start <= WHOLE_SLACK_SECS && self.end >= duration - WHOLE_SLACK_SECS
     }
 
     pub fn length(self) -> f64 {
@@ -67,7 +67,7 @@ impl Cut {
 }
 
 pub fn frame_secs(fps: f64) -> f64 {
-    1.0 / if fps > 0.0 { fps } else { DEFAULT_FPS }
+    1.0 / if fps > 0.0 { fps } else { UNKNOWN_FPS }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -101,7 +101,7 @@ impl AtCutEnd {
 
     // The last image of the clip is reached before its duration.
     pub fn after_the_clip(self, cut: Cut, duration: f64) -> Option<Jump> {
-        (cut.end >= duration - WHOLE_CLIP_SLACK)
+        (cut.end >= duration - WHOLE_SLACK_SECS)
             .then(|| self.at_end(cut))
             .flatten()
     }

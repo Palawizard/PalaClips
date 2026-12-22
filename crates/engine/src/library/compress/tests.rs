@@ -186,7 +186,7 @@ fn quality_follows_the_bits_per_pixel() {
     assert_eq!(plan(4_000).quality(CompressCodec::Av1), Quality::Good);
 }
 
-fn svt() -> [EncoderInfo; 1] {
+pub(super) fn svt() -> [EncoderInfo; 1] {
     [EncoderInfo {
         name: "libsvtav1".into(),
         description: String::new(),
@@ -303,89 +303,21 @@ fn a_late_track_among_the_mixed_ones_is_named_by_its_place_in_the_clip() -> Resu
         start_secs: 0.0,
         end_secs: None,
     };
-    let partial = dir.join("small.part.mp4");
-    let mut encode = Encode::open(&request, &info, &request.plan, &svt(), 0.0, 2.0, &partial)?;
-    assert!(encode.late_tracks().is_empty());
-    encode.outputs[0].mixer.lose_sound_of(1);
-    assert_eq!(encode.late_tracks(), [2]);
+    let job = Job {
+        request: &request,
+        encoders: &svt(),
+        cancel: &AtomicBool::new(false),
+        source: info,
+        start: 0.0,
+        end: 2.0,
+        partial: dir.join("small.part.mp4"),
+    };
+    let mut encode = Encode::open(&job, &request.plan)?;
+    assert!(encode.sounds.late(&request.source, 0.0).is_empty());
+    encode.sounds.lose_sound_of(0, 1);
+    assert_eq!(encode.sounds.late(&request.source, 0.0), [2]);
     drop(encode);
     std::fs::remove_dir_all(&dir).ok();
-    Ok(())
-}
-
-#[test]
-fn a_clip_whose_images_start_after_the_chosen_start_is_told_late() -> Result<()> {
-    let dir = crate::library::scratch("compress", "late-start");
-    for (name, image_pts, late) in [
-        ("late.mp4", (|pts| pts + 60) as fn(i64) -> i64, Some(1.5)),
-        ("usual.mp4", |pts| pts, None),
-    ] {
-        let input = dir.join(name);
-        let source = crate::library::Source {
-            image_pts,
-            ..crate::library::Source::lasting(4)
-        };
-        source.write(&input);
-        let info = probe_source(&input)?;
-        let (codec, target) = (CompressCodec::Av1, 200_000);
-        let request = CompressRequest {
-            output: compressed_name(&input, target),
-            source: input,
-            target_bytes: target,
-            codec,
-            all_tracks: false,
-            audio: None,
-            start_secs: 0.5,
-            end_secs: Some(4.0),
-            plan: plan(&info, target, codec, false, None, 3.5)?,
-        };
-        let done = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false))?;
-        let told = done.late_start_secs;
-        assert_eq!(told.is_some(), late.is_some(), "{name}: {told:?}");
-        if let (Some(told), Some(late)) = (told, late) {
-            assert!((told - late).abs() < 0.1, "{told}");
-        }
-    }
-    std::fs::remove_dir_all(&dir).ok();
-    Ok(())
-}
-
-#[test]
-fn a_file_whose_clock_starts_anywhere_keeps_all_its_images() -> Result<()> {
-    let dir = crate::library::scratch("compress", "origin");
-    let input = dir.join("source.ts");
-    let source = crate::library::Source {
-        clock_starts_at_secs: 1.4,
-        ..crate::library::Source::lasting(3)
-    };
-    source.write(&input);
-    let info = probe_source(&input)?;
-    let (codec, target) = (CompressCodec::Av1, 200_000);
-    let request = CompressRequest {
-        output: compressed_name(&input, target),
-        source: input,
-        target_bytes: target,
-        codec,
-        all_tracks: false,
-        audio: None,
-        start_secs: 0.0,
-        end_secs: None,
-        plan: plan(&info, target, codec, false, None, info.duration_secs)?,
-    };
-    let done = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false))?;
-    assert_eq!(done.late_start_secs, None);
-    let mut images = Vec::new();
-    let mut output = open_input(&request.output)?;
-    let base = output.streams()[0].time_base;
-    while let Some(packet) = output.read_packet().map_err(ffmpeg_error)? {
-        if packet.stream_index == 0 {
-            images.push(seconds(packet.pts, base));
-        }
-    }
-    drop(output);
-    std::fs::remove_dir_all(&dir).ok();
-    let (first, last) = (images[0], images[images.len() - 1]);
-    assert!(first < 0.1 && last > 2.8, "{first} {last}");
     Ok(())
 }
 

@@ -1,4 +1,3 @@
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -6,14 +5,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use palaclips_engine::config::check_file_name;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{ExportRequest, Exported, export_clip, partial_path};
+use palaclips_engine::library::{ExportRequest, export_clip, partial_path};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::about_clips;
+use crate::rendering::{Told, guarded, told};
 use crate::shell::AppEvent;
 use crate::{AppCore, internal_error};
 
 const PROGRESS_STEP: f64 = 0.01;
+pub(crate) const TOLD: Told = Told {
+    starts_late: "export_starts_late",
+    shorter: "export_shorter",
+    sound_late: "export_sound_late",
+};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ExportInput {
@@ -49,24 +54,6 @@ pub struct ExportFinished {
 pub(crate) struct Running {
     pub(crate) cancel: Arc<AtomicBool>,
     pub(crate) output: PathBuf,
-}
-
-fn warnings(exported: &Exported) -> Vec<Localized> {
-    let shorter = exported.missing_secs.map(|missing| {
-        Localized::new("export_shorter").with("seconds", (missing * 10.0).round() / 10.0)
-    });
-    let late = sound_late("export_sound_late", &exported.late_tracks);
-    let starts_late = starts_late("export_starts_late", exported.late_start_secs);
-    starts_late.into_iter().chain(shorter).chain(late).collect()
-}
-
-pub(crate) fn starts_late(code: &'static str, late_secs: Option<f64>) -> Option<Localized> {
-    late_secs.map(|late| Localized::new(code).with("seconds", (late * 10.0).round() / 10.0))
-}
-
-pub(crate) fn sound_late(code: &'static str, tracks: &[usize]) -> Option<Localized> {
-    let late: Vec<String> = tracks.iter().map(|track| (track + 1).to_string()).collect();
-    (!late.is_empty()).then(|| Localized::new(code).with("tracks", late.join(", ")))
 }
 
 impl ExportFinished {
@@ -172,7 +159,10 @@ impl AppCore {
             id,
             source: request.source.to_string_lossy().into_owned(),
             path,
-            warnings: result.as_ref().map(warnings).unwrap_or_default(),
+            warnings: result
+                .as_ref()
+                .map(|losses| told(losses, &TOLD))
+                .unwrap_or_default(),
             error: result.err(),
         }));
     }
@@ -189,39 +179,6 @@ impl AppCore {
         {
             running.cancel.store(true, Ordering::Relaxed);
         }
-    }
-}
-
-// A panic leaves the partial file that the engine removes itself after an error.
-fn guarded<T>(
-    source: &Path,
-    output: &Path,
-    export: impl FnOnce() -> palaclips_engine::Result<T>,
-) -> Result<T, Localized> {
-    let source = source.display();
-    let result = match catch_unwind(AssertUnwindSafe(export)) {
-        Ok(result) => result.map_err(|error| {
-            tracing::warn!(%error, %source, "export impossible");
-            error.localized()
-        }),
-        Err(_) => {
-            tracing::error!(%source, "export interrompu par une panique");
-            Err(internal_error())
-        }
-    };
-    if result.is_err() {
-        forget_partial(output);
-    }
-    result
-}
-
-// A partial file left behind would keep its name taken for every later export.
-fn forget_partial(output: &Path) {
-    let partial = partial_path(output);
-    if let Err(error) = std::fs::remove_file(&partial)
-        && error.kind() != std::io::ErrorKind::NotFound
-    {
-        tracing::warn!(%error, partial = %partial.display(), "fichier partiel de l'export non retiré");
     }
 }
 
@@ -308,25 +265,6 @@ mod tests {
             ..ended(Some("export_cancelled"))
         };
         assert!(cancelled.trouble().is_empty());
-    }
-
-    #[test]
-    fn an_export_that_panics_ends_with_an_error_and_leaves_no_partial_file() {
-        let dir = Scratch::new("export-panic");
-        let output = dir.join("extrait.mp4");
-        let ended = guarded::<()>(&dir.join("source.mp4"), &output, || {
-            std::fs::write(partial_path(&output), b"half").expect("partial");
-            panic!("export")
-        });
-        assert_eq!(ended.expect_err("panic").code, "internal_error");
-        assert!(!partial_path(&output).exists());
-        assert_eq!(unique_path(&output, |_| false), output);
-        let done = guarded(&dir.join("source.mp4"), &output, || {
-            std::fs::write(partial_path(&output), b"whole")?;
-            Ok(7)
-        });
-        assert_eq!(done, Ok(7));
-        assert!(partial_path(&output).exists(), "only a failure removes it");
     }
 
     fn finished(app: &TestApp) -> ExportFinished {
@@ -426,27 +364,5 @@ mod tests {
         written.sort();
         let named = |name: &str| clip.with_file_name(name).to_string_lossy().into_owned();
         assert_eq!(written, [named("copy.mp4"), named("copy_2.mp4")]);
-    }
-
-    #[test]
-    fn a_short_or_late_export_is_told_with_its_numbers() {
-        let told = warnings(&Exported {
-            late_start_secs: Some(1.46),
-            missing_secs: Some(2.04),
-            late_tracks: vec![1, 3],
-        });
-        let texts: Vec<String> = told
-            .iter()
-            .map(|warning| crate::i18n::render(crate::i18n::Language::Fr, warning))
-            .collect();
-        assert_eq!(
-            texts,
-            [
-                "L'extrait commence plus tard que demandé : la première image lisible du clip arrive 1.5 s après le début de la découpe.",
-                "L'extrait est plus court que demandé : le clip s'arrête 2 s avant la fin de la découpe.",
-                "Du son manque dans l'extrait : il arrive trop tard dans le fichier (pistes : 2, 4).",
-            ]
-        );
-        assert!(warnings(&Exported::default()).is_empty());
     }
 }

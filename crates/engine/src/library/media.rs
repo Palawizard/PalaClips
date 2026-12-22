@@ -75,7 +75,7 @@ impl TrackCache {
             .enumerate()
             .filter(|(_, stream)| stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_AUDIO)
             .map(|(index, stream)| {
-                let title = super::stream_title(stream);
+                let title = super::title_of(stream);
                 (
                     index,
                     MuxStream {

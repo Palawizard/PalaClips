@@ -35,7 +35,7 @@ fn video_packets(source: &Source) -> (MuxStream, Vec<AVPacket>) {
         )))
         .expect("open");
     let mut packets = Vec::new();
-    for index in 0..source.seconds * FPS {
+    for index in 0..source.image_seconds.unwrap_or(source.seconds) * FPS {
         let luma = (index % FPS) as u8 * 8;
         let mut frame = plain_image([luma, 128, 128], 320, 180);
         frame.set_pts(i64::from(index));
@@ -66,6 +66,7 @@ pub(crate) enum Container {
 
 pub(crate) struct Source {
     pub(crate) seconds: i32,
+    pub(crate) image_seconds: Option<i32>,
     pub(crate) level: fn(usize, f64) -> f32,
     pub(crate) image_pts: fn(i64) -> i64,
     pub(crate) container: Container,
@@ -78,6 +79,7 @@ impl Source {
     pub(crate) fn lasting(seconds: i32) -> Self {
         Self {
             seconds,
+            image_seconds: None,
             level: |_, _| 0.2,
             image_pts: |pts| pts,
             container: Container::Usual,

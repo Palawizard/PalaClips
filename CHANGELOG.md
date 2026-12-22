@@ -100,6 +100,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Export et compression avec plusieurs pistes mélangées : une piste plus courte que les autres
   n'oblige plus à garder tout le son en mémoire, et l'arrondi des dates ne laisse plus de petits trous
   dans le son.
+- Compression d'un fichier .ts : la fin de la vidéo n'est plus coupée, et le début n'attend plus une
+  seconde ou deux sans image.
+- Compression d'une partie de vidéo : quand le clip s'arrête plus d'une demi-seconde avant la fin
+  choisie, le résultat le dit.
+- Compression d'un fichier .ts ou .avi déjà sous la taille choisie : il est copié tel quel, sans perte
+  de qualité. Avant, la copie échouait et la vidéo était réencodée.
+- Compression : une erreur interne sur un fichier le marque en échec et passe au suivant. Avant, la
+  file restait bloquée jusqu'à la relance de PalaClips.
 
 ## [1.5.3] - 2026-12-22
 
