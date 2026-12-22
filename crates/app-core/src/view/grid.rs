@@ -7,10 +7,20 @@ use crate::view::steps::Step;
 
 pub const INSET: f32 = 20.0;
 pub const GAP: f32 = 12.0;
-const MIN_CARD: f32 = 232.0;
-const CARD_BODY: f32 = 84.0;
 pub const DAY_HEIGHT: f32 = 46.0;
 const OVERSCAN: f32 = 300.0;
+
+// The least width of a card, and what is under its picture.
+#[derive(Debug, Clone, Copy)]
+pub struct CardSize {
+    pub least: f32,
+    pub body: f32,
+}
+
+const GALLERY_CARD: CardSize = CardSize {
+    least: 232.0,
+    body: 84.0,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CardLayout {
@@ -20,14 +30,14 @@ pub struct CardLayout {
 }
 
 impl CardLayout {
-    pub fn for_width(width: f32) -> Self {
-        let inner = (width - 2.0 * INSET).max(MIN_CARD);
-        let columns = ((inner + GAP) / (MIN_CARD + GAP)).floor().max(1.0);
+    pub fn new(size: CardSize, width: f32) -> Self {
+        let inner = (width - 2.0 * INSET).max(size.least);
+        let columns = ((inner + GAP) / (size.least + GAP)).floor().max(1.0);
         let width = (inner - GAP * (columns - 1.0)) / columns;
         Self {
             columns: columns as usize,
             width,
-            height: (width * 9.0 / 16.0 + CARD_BODY).round(),
+            height: (width * 9.0 / 16.0 + size.body).round(),
         }
     }
 }
@@ -62,8 +72,18 @@ pub struct Grid {
 
 impl Grid {
     pub fn new(clips: &[Clip], sort: ClipSort, calendar: &Calendar, width: f32) -> Self {
-        let layout = CardLayout::for_width(width);
-        let rows = grid_rows(clips, layout.columns, sort, calendar);
+        let layout = CardLayout::new(GALLERY_CARD, width);
+        Self::of_rows(layout, grid_rows(clips, layout.columns, sort, calendar))
+    }
+
+    pub fn without_days(count: usize, size: CardSize, width: f32) -> Self {
+        let layout = CardLayout::new(size, width);
+        let starts = (0..count).step_by(layout.columns);
+        let rows = starts.map(|start| GridRow::Cards(start..count.min(start + layout.columns)));
+        Self::of_rows(layout, rows.collect())
+    }
+
+    fn of_rows(layout: CardLayout, rows: Vec<GridRow>) -> Self {
         let titled = matches!(rows.first(), Some(GridRow::Day { .. }));
         let mut bottom = if titled { 0.0 } else { GAP };
         let tops = rows
@@ -100,6 +120,29 @@ impl Grid {
     pub fn cards_in(&self, view: Viewport) -> Vec<PlacedCard> {
         let rows = self.rows_in(view);
         rows.flat_map(|row| self.cards_of(row)).collect()
+    }
+
+    // The card with the focus always exists, even out of view: the keyboard would be lost with it.
+    pub fn cards_with(&self, focus: usize, view: Viewport) -> Vec<PlacedCard> {
+        let mut cards = self.cards_in(view);
+        if !cards.iter().any(|card| card.index == focus) {
+            cards.extend(self.card(focus));
+            cards.sort_by_key(|card| card.index);
+        }
+        cards
+    }
+
+    // The first card in view when the one with the focus is not.
+    pub fn tab_stop(&self, cards: &[PlacedCard], focus: usize, view: Viewport) -> usize {
+        let (top, bottom) = (view.top, view.top + view.height);
+        let mut visible = cards
+            .iter()
+            .filter(|card| card.y + self.layout.height > top && card.y < bottom);
+        let first = visible.clone().next().map(|card| card.index);
+        if visible.any(|card| card.index == focus) {
+            return focus;
+        }
+        first.unwrap_or(focus)
     }
 
     pub fn card(&self, index: usize) -> Option<PlacedCard> {
@@ -204,11 +247,11 @@ mod tests {
     #[test]
     fn cards_fill_the_width_and_never_get_narrower_than_the_least() {
         for (width, columns) in [(200.0, 1), (515.0, 1), (516.0, 2), (980.0, 3), (2360.0, 9)] {
-            let layout = CardLayout::for_width(width);
+            let layout = CardLayout::new(GALLERY_CARD, width);
             assert_eq!(layout.columns, columns, "{width}");
-            assert!(layout.width >= MIN_CARD, "{width}");
+            assert!(layout.width >= GALLERY_CARD.least, "{width}");
             let used = layout.width * columns as f32 + GAP * (columns - 1) as f32;
-            assert!((used - (width - 2.0 * INSET).max(MIN_CARD)).abs() < 0.01);
+            assert!((used - (width - 2.0 * INSET).max(GALLERY_CARD.least)).abs() < 0.01);
         }
     }
 
@@ -262,6 +305,23 @@ mod tests {
         );
         assert_eq!(first[0].x, INSET);
         assert_eq!(first[3].y, grid.layout.height + 2.0 * GAP);
+    }
+
+    #[test]
+    fn a_grid_without_days_places_every_card_of_its_own_size() {
+        let size = CardSize {
+            least: 200.0,
+            body: 58.0,
+        };
+        let grid = Grid::without_days(7, size, 676.0);
+        assert_eq!((grid.layout.columns, grid.layout.width), (3, 204.0));
+        assert_eq!(grid.layout.height, (204.0_f32 * 9.0 / 16.0 + 58.0).round());
+        let last = grid.card(6).expect("card");
+        assert_eq!(
+            (last.x, last.y),
+            (INSET, GAP + 2.0 * (grid.layout.height + GAP))
+        );
+        assert_eq!(grid.neighbour(4, Step::Down), 6);
     }
 
     #[test]

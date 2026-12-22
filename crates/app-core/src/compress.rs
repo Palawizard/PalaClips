@@ -22,6 +22,14 @@ pub const VIDEO_EXTENSIONS: &[&str] = &[
 ];
 const PROGRESS_STEP: f64 = 0.01;
 
+pub fn is_video(path: &Path) -> bool {
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    extension.is_some_and(|extension| {
+        let mut known = VIDEO_EXTENSIONS.iter();
+        known.any(|known| known.eq_ignore_ascii_case(extension))
+    })
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum JobState {
@@ -90,11 +98,11 @@ pub struct PlanView {
 
 #[derive(Debug, Default)]
 pub struct CompressQueue {
-    jobs: Vec<CompressJob>,
-    requests: HashMap<u32, CompressRequest>,
+    pub(crate) jobs: Vec<CompressJob>,
+    pub(crate) requests: HashMap<u32, CompressRequest>,
     running: Option<(u32, Arc<AtomicBool>)>,
-    worker: bool,
-    next: u32,
+    pub(crate) worker: bool,
+    pub(crate) next: u32,
 }
 
 fn duration_of(source: &SourceInfo, input: &PlanInput) -> f64 {
@@ -410,43 +418,9 @@ mod tests {
     use crate::testing::TestApp;
 
     fn fill(app: &TestApp, states: Vec<JobState>) {
-        let mut queue = app.core.compress.lock().expect("queue");
         for state in states {
-            queue.next += 1;
-            let id = queue.next;
-            let plan = CompressPlan {
-                width: 1280,
-                height: 720,
-                fps: 60,
-                video_kbps: 1_000,
-                audio_kbps: 128,
-                audio_tracks: 1,
-                copy_bytes: None,
-            };
-            queue.requests.insert(
-                id,
-                CompressRequest {
-                    source: app.dir.join("missing.mp4"),
-                    output: app.dir.join(format!("{id}.mp4")),
-                    target_bytes: 10_000_000,
-                    codec: CompressCodec::H264,
-                    all_tracks: false,
-                    audio: None,
-                    start_secs: 0.0,
-                    end_secs: None,
-                    plan: plan.clone(),
-                },
-            );
-            queue.jobs.push(CompressJob {
-                id,
-                source: "missing.mp4".into(),
-                target_bytes: 10_000_000,
-                codec: CompressCodec::H264,
-                plan,
-                state,
-            });
+            app.held_job("missing.mp4", state);
         }
-        queue.worker = true;
     }
 
     fn states(app: &TestApp) -> Vec<(u32, &'static str)> {
@@ -474,6 +448,13 @@ mod tests {
             attempts: 1,
             warnings: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_video_is_known_by_its_extension() {
+        let known = |name: &str| is_video(Path::new(name));
+        assert!(known("C:\\Videos\\ace.mp4") && known("ace.old.MKV"));
+        assert!(!known("notes.txt") && !known("mp4") && !known("C:\\Videos.mp4\\ace"));
     }
 
     #[test]

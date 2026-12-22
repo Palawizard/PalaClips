@@ -8,10 +8,11 @@ use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::AacEncoder;
 use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind};
-use palaclips_engine::library::{Clip, ClipKind};
+use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan, CompressRequest};
 use palaclips_engine::mux::{Mp4Writer, MuxStream};
 
 use crate::app::AppPaths;
+use crate::compress::{CompressJob, JobState};
 use crate::hotkeys::{self, Shortcut};
 use crate::i18n::{Language, LanguageSetting};
 use crate::{AppCore, AppEvent, Shell, TrayState};
@@ -400,6 +401,51 @@ impl TestApp {
         let mut exports = self.core.exports.lock().expect("exports");
         exports.insert(id, running);
         cancel
+    }
+
+    // Nothing works on it: the test says how it moves.
+    pub fn held_job(&self, source: &str, state: JobState) -> CompressJob {
+        let mut queue = self.core.compress.lock().expect("queue");
+        queue.worker = true;
+        queue.next += 1;
+        let job = CompressJob {
+            id: queue.next,
+            source: source.into(),
+            target_bytes: 10_000_000,
+            codec: CompressCodec::H264,
+            plan: CompressPlan {
+                width: 1280,
+                height: 720,
+                fps: 60,
+                video_kbps: 1_000,
+                audio_kbps: 128,
+                audio_tracks: 1,
+                copy_bytes: None,
+            },
+            state,
+        };
+        let request = CompressRequest {
+            source: self.dir.join(source),
+            output: self.dir.join(format!("{}.mp4", job.id)),
+            target_bytes: job.target_bytes,
+            codec: job.codec,
+            all_tracks: false,
+            audio: None,
+            start_secs: 0.0,
+            end_secs: None,
+            plan: job.plan.clone(),
+        };
+        queue.requests.insert(job.id, request);
+        queue.jobs.push(job.clone());
+        job
+    }
+
+    pub fn move_job(&self, id: u32, state: JobState) -> CompressJob {
+        let mut queue = self.core.compress.lock().expect("queue");
+        let mut jobs = queue.jobs.iter_mut();
+        let job = jobs.find(|job| job.id == id).expect("job");
+        job.state = state;
+        job.clone()
     }
 
     pub fn video_clip(&self, name: &str) -> PathBuf {

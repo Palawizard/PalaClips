@@ -79,6 +79,16 @@ impl Selection {
         self.pick(clips, to, Pick::Range);
     }
 
+    // Keeps what is already picked. Without a start, the range comes from the first clip.
+    pub fn add_range(&mut self, clips: &[Clip], to: usize) {
+        if to < clips.len() {
+            let start = self.anchor_in(clips).unwrap_or(0);
+            let range = &clips[start.min(to)..=start.max(to)];
+            self.paths
+                .extend(range.iter().map(|clip| clip.path.clone()));
+        }
+    }
+
     fn anchor_in(&self, clips: &[Clip]) -> Option<usize> {
         let anchor = self.anchor.as_ref()?;
         clips.iter().position(|clip| clip.path == *anchor)
@@ -171,6 +181,19 @@ mod tests {
         let mut selection = Selection::default();
         selection.pick(&clips, 2, Pick::Range);
         assert_eq!(picked(&selection, &clips), "c");
+    }
+
+    #[test]
+    fn a_range_can_be_added_to_what_is_already_picked() {
+        let clips = clips(&["a", "b", "c", "d", "e", "f"]);
+        let mut selection = Selection::default();
+        selection.add_range(&clips, 1);
+        assert_eq!(picked(&selection, &clips), "ab");
+        selection.pick(&clips, 3, Pick::Toggle);
+        for (to, expected) in [(4, "abde"), (2, "abcde"), (9, "abcde")] {
+            selection.add_range(&clips, to);
+            assert_eq!(picked(&selection, &clips), expected, "{to}");
+        }
     }
 
     #[test]

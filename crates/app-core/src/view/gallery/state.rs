@@ -284,30 +284,17 @@ impl State {
         clip.path = renamed.path;
     }
 
-    // The card with the focus always exists, even out of view: the keyboard would be lost with it.
     pub fn placed(&self) -> Vec<PlacedCard> {
-        let Some(grid) = &self.grid else {
-            return Vec::new();
-        };
-        let mut cards = grid.cards_in(self.view);
-        if !cards.iter().any(|card| card.index == self.focus.index) {
-            cards.extend(grid.card(self.focus.index));
-            cards.sort_by_key(|card| card.index);
-        }
-        cards
+        let grid = self.grid.as_ref();
+        grid.map_or_else(Vec::new, |grid| {
+            grid.cards_with(self.focus.index, self.view)
+        })
     }
 
     pub fn tab_stop(&self, cards: &[PlacedCard]) -> usize {
-        let height = self.grid.as_ref().map_or(0.0, |grid| grid.layout().height);
-        let (top, bottom) = (self.view.top, self.view.top + self.view.height);
-        let mut visible = cards
-            .iter()
-            .filter(|card| card.y + height > top && card.y < bottom);
-        let first = visible.clone().next().map(|card| card.index);
-        if visible.any(|card| card.index == self.focus.index) {
-            return self.focus.index;
-        }
-        first.unwrap_or(self.focus.index)
+        let focus = self.focus.index;
+        let grid = self.grid.as_ref();
+        grid.map_or(focus, |grid| grid.tab_stop(cards, focus, self.view))
     }
 
     pub fn hidden(&mut self) {

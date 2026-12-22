@@ -18,7 +18,7 @@ pub enum FailurePlace {
 pub fn failure_place(front: Front) -> FailurePlace {
     match front.view {
         _ if front.player_open => FailurePlace::Player,
-        View::Gallery => FailurePlace::Page(View::Gallery),
+        View::Gallery | View::Compress => FailurePlace::Page(front.view),
         View::Status => FailurePlace::StatusNotice,
         _ => FailurePlace::Kept,
     }
@@ -42,16 +42,15 @@ mod tests {
             player_open: true,
         };
         assert_eq!(failure_place(over_the_gallery), FailurePlace::Player);
-        assert_eq!(
-            failure_place(on(View::Gallery)),
-            FailurePlace::Page(View::Gallery)
-        );
+        for view in [View::Gallery, View::Compress] {
+            assert_eq!(failure_place(on(view)), FailurePlace::Page(view));
+        }
         assert_eq!(failure_place(on(View::Status)), FailurePlace::StatusNotice);
     }
 
     #[test]
     fn a_failure_waits_on_the_status_page_when_its_page_cannot_say_it() {
         assert_eq!(failure_place(on(View::Settings)), FailurePlace::Kept);
-        assert_eq!(failure_place(on(View::Compress)), FailurePlace::Kept);
+        assert_eq!(failure_place(on(View::Audio)), FailurePlace::Kept);
     }
 }
