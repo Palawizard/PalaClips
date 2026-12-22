@@ -97,6 +97,7 @@ struct PendingCalibration {
     reply: Sender<Result<Calibration>>,
     config: EngineConfig,
     was_armed: bool,
+    cut: Option<EngineError>,
 }
 
 pub struct Engine {
@@ -481,7 +482,7 @@ impl Core {
                 Some(pipeline) => match pipeline.pump(commands, &self.events) {
                     Ok(command) => command.unwrap_or(Command::Shutdown),
                     Err(error) => {
-                        self.capture_broke(&error, &RECOVERY_DELAYS, Self::try_arm);
+                        self.capture_broke(error, &RECOVERY_DELAYS, Self::try_arm);
                         continue;
                     }
                 },
@@ -630,17 +631,18 @@ impl Core {
 
     fn capture_broke(
         &mut self,
-        error: &EngineError,
+        error: EngineError,
         delays: &[Duration],
         arm: impl FnMut(&mut Self) -> Result<()>,
     ) {
-        tracing::error!(%error, "replay interrompu");
-        // A calibration fails at its end when it finds no capture. Arming here would start the replay in its place.
-        if self.calibration.is_some() {
+        tracing::error!(%error, "capture interrompue");
+        // Arming here would start the replay in place of the calibration, which fails at its end.
+        if let Some(pending) = self.calibration.as_mut() {
+            pending.cut = Some(error);
             self.stop_capture();
             return;
         }
-        if error.is_transient() && self.recover(error, delays, arm) {
+        if error.is_transient() && self.recover(&error, delays, arm) {
             return;
         }
         self.alert(
@@ -835,6 +837,7 @@ impl Core {
             reply,
             config,
             was_armed,
+            cut: None,
         });
     }
 
@@ -842,7 +845,10 @@ impl Core {
         let Some(pending) = self.calibration.take() else {
             return;
         };
-        let result = emitted.and_then(|()| self.measure_calibration(&pending.config));
+        let result = match pending.cut {
+            Some(error) => Err(error),
+            None => emitted.and_then(|()| self.measure_calibration(&pending.config)),
+        };
         if let Some(pipeline) = self.pipeline.take() {
             pipeline.stop();
         }

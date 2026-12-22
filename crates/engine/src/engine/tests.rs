@@ -365,20 +365,48 @@ fn a_recording_refused_after_a_cut_leaves_no_replay_that_nobody_started() {
 
 #[test]
 fn a_calibration_that_loses_its_capture_fails_without_starting_the_replay() {
+    for (was_armed, heard) in [(false, vec![]), (true, vec!["replay_arm_failed"])] {
+        let (mut core, received) = running_core(without_its_window());
+        let (reply, answer) = crossbeam_channel::bounded(1);
+        core.calibration = Some(PendingCalibration {
+            reply,
+            config: without_its_window(),
+            was_armed,
+            cut: None,
+        });
+        let error = EngineError::VideoCaptureStopped;
+        core.capture_broke(error, &[Duration::ZERO], |_| panic!("the replay started"));
+        assert!(said(&received).is_empty() && core.pipeline.is_none());
+        core.finish_calibration(Ok(()));
+        let failed = answer.try_recv().expect("answer");
+        assert!(matches!(failed, Err(EngineError::VideoCaptureStopped)));
+        assert_eq!(said(&received), heard, "only what ran before is started");
+    }
+}
+
+fn start_again(core: &mut Core) -> Result<()> {
+    core.pipeline = Some(running_pipeline(&core.config));
+    Ok(())
+}
+
+#[test]
+fn a_cut_only_stops_the_replay_when_it_cannot_start_again() {
+    let tries = [Duration::ZERO; 2];
+    let cut = ["encoder_reset", "levels []", "0 bytes"];
     let (mut core, received) = running_core(without_its_window());
-    let (reply, answer) = crossbeam_channel::bounded(1);
-    core.calibration = Some(PendingCalibration {
-        reply,
-        config: without_its_window(),
-        was_armed: false,
-    });
-    let error = EngineError::VideoCaptureStopped;
-    core.capture_broke(&error, &[Duration::ZERO], |_| panic!("the replay started"));
-    core.finish_calibration(Ok(()));
-    let failed = answer.try_recv().expect("answer");
-    assert!(matches!(failed, Err(EngineError::CalibrationStopped)));
+    core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);
+    assert_eq!(said(&received), cut);
+    assert!(core.pipeline.is_some());
+
+    let (mut core, received) = running_core(without_its_window());
+    core.capture_broke(EngineError::VideoCaptureStopped, &tries, Core::try_arm);
+    let stopped = [cut[0], cut[1], cut[2], "Idle", "replay_stopped"];
+    assert_eq!(said(&received), stopped);
+
+    let (mut core, received) = running_core(without_its_window());
+    core.capture_broke(EngineError::NoVideoEncoder, &tries, |_| panic!("no use"));
+    assert_eq!(said(&received), ["replay_stopped", "Idle"]);
     assert!(core.pipeline.is_none());
-    assert!(said(&received).is_empty(), "nothing was running before it");
 }
 
 fn core_ending_a_clip() -> (Core, Receiver<EngineEvent>) {
