@@ -68,7 +68,8 @@ impl Opened {
 
     fn ids(&self) -> Vec<u32> {
         let state = self.page.capture().state.borrow();
-        state.running.values().copied().flatten().collect()
+        let previews = state.running.values();
+        previews.filter_map(|preview| preview.id).collect()
     }
 
     fn running(&self) -> Vec<String> {
@@ -125,6 +126,30 @@ fn nothing_is_said_to_be_missing_before_the_first_list() {
     opened.page.capture().listed(request, refused);
     assert!(!opened.capture_shown().get_ready());
     assert_ne!(opened.capture_shown().get_list_error(), "");
+}
+
+#[test]
+fn the_screens_and_the_windows_are_read_when_the_page_opens_and_when_the_window_comes_back() {
+    let app = TestApp::new("capture-listed");
+    let opened = Opened::at(&app, Place::Capture);
+    opened.work_done();
+    assert!(opened.capture_shown().get_ready());
+    opened.list(Ok(desktop(2)));
+    crate::window::follow_rate(&opened.page, LevelRate::Background);
+    opened.work_done();
+    assert_eq!(opened.windows().len(), 2);
+    crate::window::follow_rate(&opened.page, LevelRate::Focused);
+    opened.work_done();
+    assert!(opened.windows().is_empty(), "a test has no window to list");
+}
+
+#[test]
+fn the_answer_to_an_older_question_does_not_replace_the_last_list() {
+    let app = TestApp::new("capture-late-list");
+    let opened = Opened::on_capture(&app, desktop(2));
+    let last = opened.page.capture().state.borrow().request;
+    opened.page.capture().listed(last - 1, Ok(desktop(0)));
+    assert_eq!(opened.windows().len(), 2);
 }
 
 #[test]

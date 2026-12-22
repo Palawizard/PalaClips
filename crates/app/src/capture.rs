@@ -37,11 +37,17 @@ mod tests;
 const FIRST_FRAME: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
+struct Preview {
+    // None while it starts.
+    id: Option<u32>,
+    has_a_picture: bool,
+}
+
+#[derive(Default)]
 struct State {
     targets: LastList<TargetInfo>,
     live: Vec<String>,
-    // No number yet while the preview starts.
-    running: HashMap<String, Option<u32>>,
+    running: HashMap<String, Preview>,
     frames: HashMap<String, Image>,
     failed: HashSet<String>,
     focused: Option<String>,
@@ -267,7 +273,8 @@ impl CapturePage {
             .cloned()
             .collect();
         for key in stopped {
-            if let Some(Some(id)) = state.running.remove(&key) {
+            let stopped = state.running.remove(&key);
+            if let Some(id) = stopped.and_then(|preview| preview.id) {
                 self.stop(id);
             }
         }
@@ -277,7 +284,7 @@ impl CapturePage {
             .collect();
         for key in started {
             if let Some(card) = board.card(&key) {
-                state.running.insert(key, None);
+                state.running.insert(key, Preview::default());
                 self.start(card);
             }
         }
@@ -310,16 +317,15 @@ impl CapturePage {
     }
 
     fn started(&self, key: &str, answer: Result<u32, Localized>) {
-        let waited = matches!(self.state.borrow().running.get(key), Some(None));
         match answer {
-            Ok(id) if waited => {
-                let running = Some(id);
+            Ok(id) if self.is_starting(key) => {
                 let mut state = self.state.borrow_mut();
-                state.running.insert(key.to_owned(), running);
+                let preview = state.running.entry(key.to_owned()).or_default();
+                preview.id = Some(id);
                 drop(state);
                 let key = key.to_owned();
                 Timer::single_shot(FIRST_FRAME, move || {
-                    window::with_page(|page| page.capture().give_up_on(&key, running));
+                    window::with_page(|page| page.capture().give_up_on(&key, id));
                 });
             }
             Ok(id) => self.stop(id),
@@ -331,10 +337,16 @@ impl CapturePage {
         self.refresh();
     }
 
-    fn give_up_on(&self, key: &str, running: Option<u32>) {
+    fn is_starting(&self, key: &str) -> bool {
         let state = self.state.borrow();
-        let runs = state.running.get(key) == Some(&running);
-        let waits = runs && !state.frames.contains_key(key);
+        let preview = state.running.get(key);
+        preview.is_some_and(|preview| preview.id.is_none())
+    }
+
+    fn give_up_on(&self, key: &str, id: u32) {
+        let state = self.state.borrow();
+        let preview = state.running.get(key);
+        let waits = preview.is_some_and(|preview| preview.id == Some(id) && !preview.has_a_picture);
         drop(state);
         if waits {
             self.without_a_picture(key, "aucune image reçue");
@@ -347,16 +359,20 @@ impl CapturePage {
         let board = self.board();
         let card = board.card(key);
         let source = card.map(|card| card.exe.as_deref().unwrap_or(&card.name));
-        if self.state.borrow_mut().failed.insert(key.to_owned()) {
+        let mut state = self.state.borrow_mut();
+        // The one of an earlier preview would pass for what the source shows now.
+        state.frames.remove(key);
+        if state.failed.insert(key.to_owned()) {
             tracing::warn!(source, reason, "aperçu indisponible");
         }
     }
 
     fn frame(&self, key: &str, pixels: Pixels) {
         let mut state = self.state.borrow_mut();
-        if !state.running.contains_key(key) {
+        let Some(preview) = state.running.get_mut(key) else {
             return;
-        }
+        };
+        preview.has_a_picture = true;
         state.failed.remove(key);
         let picture = Image::from_rgba8(pixels);
         state.frames.insert(key.to_owned(), picture);

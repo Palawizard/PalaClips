@@ -32,7 +32,7 @@ fn a_frame_is_shown_on_its_card_and_a_preview_that_fails_says_so() {
         .state
         .borrow_mut()
         .running
-        .insert("window:2:app1".into(), None);
+        .insert("window:2:app1".into(), Preview::default());
     capture.started("window:2:app1", Err(Localized::new("internal_error")));
     opened.settle();
     let windows = opened.windows();
@@ -116,4 +116,44 @@ fn the_wait_of_an_older_preview_says_nothing_of_the_new_one() {
     opened.screen.after(1600);
     opened.settle();
     assert_eq!(opened.windows()[0].placeholder, "Aperçu indisponible");
+}
+
+#[test]
+fn a_preview_that_does_not_start_again_does_not_pass_off_its_old_picture_as_live() {
+    let app = TestApp::new("capture-frozen");
+    let opened = Opened::on_capture(&app, desktop(2));
+    let capture = opened.page.capture();
+    let picture = || SharedPixelBuffer::new(16, 9);
+    capture.frame("window:1:app0", picture());
+    capture.frame("window:2:app1", picture());
+    capture.set_focused(false);
+    capture.set_focused(true);
+    opened.work_done();
+    opened.list(Ok(desktop(2)));
+    assert!(
+        opened.windows()[0].live,
+        "the old one stays during the wait"
+    );
+    capture.frame("window:2:app1", picture());
+    opened.screen.after(3100);
+    opened.settle();
+    let cards = opened.windows();
+    assert!(!cards[0].live && cards[1].live);
+    assert_eq!(cards[0].placeholder, "Aperçu indisponible");
+    capture.frame("window:1:app0", picture());
+    assert!(opened.windows()[0].live);
+}
+
+#[test]
+fn a_preview_refused_when_the_window_comes_back_leaves_no_old_picture() {
+    let app = TestApp::new("capture-refused-again");
+    let opened = Opened::on_capture(&app, desktop(1));
+    let capture = opened.page.capture();
+    capture.frame("window:1:app0", SharedPixelBuffer::new(16, 9));
+    let starting = Preview::default();
+    let mut state = capture.state.borrow_mut();
+    state.running.insert("window:1:app0".into(), starting);
+    drop(state);
+    capture.started("window:1:app0", Err(Localized::new("internal_error")));
+    assert!(!opened.windows()[0].live);
 }
