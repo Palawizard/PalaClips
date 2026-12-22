@@ -166,6 +166,10 @@ fn the_default_device_is_named_and_an_unplugged_one_is_not_replaced() {
     let default = with_desktop_choice(&on_screen, "");
     assert_eq!(default.output_device_id, None);
     assert_eq!(index(&default), 1);
+    let without_palaclips = with_desktop_choice(&default, EXCEPT_PALACLIPS);
+    assert_eq!(index(&without_palaclips), 0);
+    let back = with_desktop_choice(&without_palaclips, "");
+    assert_eq!(back, default);
     let gone = with_desktop_choice(&audio, "unplugged");
     assert_eq!(index(&gone), 4);
     assert_eq!(choices[4].label, "Appareil débranché");
