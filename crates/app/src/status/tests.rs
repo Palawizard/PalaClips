@@ -221,10 +221,10 @@ fn each_estimate_is_shown_on_its_own_cell() {
         file_bytes_per_minute: 1,
     };
     let shown = Status::get(&page.ui);
-    page.estimated(Some(estimate(720)), Some(estimate(1080)));
+    page.estimated((Some(estimate(720)), Some(estimate(1080))));
     assert!(shown.get_replay().quality.format.starts_with("720p"));
     assert!(shown.get_recording().quality.format.starts_with("1080p"));
-    page.estimated(Some(estimate(720)), None);
+    page.estimated((Some(estimate(720)), None));
     assert!(shown.get_replay().quality.format.starts_with("720p"));
     assert_eq!(shown.get_recording().quality.format, "");
 }

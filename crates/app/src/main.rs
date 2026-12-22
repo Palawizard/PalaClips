@@ -9,6 +9,7 @@ mod capture;
 mod desktop;
 mod dialogs;
 mod draft;
+mod estimates;
 mod gallery;
 mod icons;
 mod instance;

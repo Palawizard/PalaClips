@@ -1,5 +1,7 @@
 use palaclips_engine::config::EngineConfig;
 
+use crate::i18n::{Language, text};
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum QualityTab {
     #[default]
@@ -30,6 +32,28 @@ impl QualityTab {
         }]
     }
 
+    fn name_key(self) -> &'static str {
+        match self {
+            Self::Replay => "settings.replay.replayPart",
+            Self::Recording => "settings.replay.recordingPart",
+            Self::Common => "settings.replay.commonPart",
+        }
+    }
+
+    pub fn name(self, language: Language) -> String {
+        text(language, self.name_key())
+    }
+
+    // A dot marks a change that waits: a screen reader says it.
+    pub fn label(self, language: Language, waits: bool) -> String {
+        let name = self.name(language);
+        if !waits {
+            return name;
+        }
+        let unapplied = text(language, "settings.replay.unapplied");
+        format!("{name}, {unapplied}")
+    }
+
     fn changed(self, saved: &EngineConfig, draft: &EngineConfig) -> bool {
         let (video, next) = (&saved.video, &draft.video);
         match self {
@@ -48,6 +72,7 @@ impl QualityTab {
                 video.encoder != next.encoder
                     || video.keyframe_interval_secs != next.keyframe_interval_secs
                     || video.gpu_priority != next.gpu_priority
+                    || saved.audio.bitrate_kbps != draft.audio.bitrate_kbps
             }
         }
     }
@@ -90,6 +115,17 @@ mod tests {
             changed(|config| config.video.gpu_priority = GpuPriority::Capture),
             [QualityTab::Common]
         );
+        assert_eq!(
+            changed(|config| config.audio.bitrate_kbps = 320),
+            [QualityTab::Common]
+        );
+    }
+
+    #[test]
+    fn a_tab_whose_change_waits_says_it() {
+        let label = |waits| QualityTab::Common.label(Language::En, waits);
+        assert_eq!(label(false), "Shared");
+        assert_eq!(label(true), "Shared, unapplied changes");
     }
 
     #[test]

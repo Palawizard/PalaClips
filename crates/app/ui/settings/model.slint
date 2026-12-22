@@ -37,6 +37,58 @@ export global RecordingSettings {
     callback set-amount(int);
 }
 
+export enum TabStep { left, right, home, end }
+
+export struct QualityTabRow {
+    text: string,
+    label: string,
+    waits: bool,
+}
+
+export enum EstimateStyle { prose, detail, figure, title, headline }
+
+export struct EstimatePart {
+    text: string,
+    style: EstimateStyle,
+}
+
+export struct EstimateLine {
+    said: string,
+    tallest: EstimateStyle,
+    parts: [EstimatePart],
+}
+
+export struct QualityQuestion {
+    label: string,
+    name: string,
+    help: string,
+    warns: bool,
+    side-by-side: bool,
+    choices: [MenuRow],
+    current: int,
+    has-amount: bool,
+    amount: Amount,
+}
+
+export global QualitySettings {
+    in property <[QualityTabRow]> tabs;
+    in property <int> tab;
+    in property <[EstimateLine]> lines;
+    in property <string> ram-alert;
+    in property <bool> asks-to-follow;
+    in property <bool> follows;
+    in property <[QualityQuestion]> questions;
+    // A link led here: the first line takes the focus.
+    in-out property <bool> arrived;
+
+    callback choose-tab(int);
+    callback step-tab(TabStep);
+    callback to-disk();
+    callback follow(bool);
+    callback answer(int, int);
+    callback set-amount(int, int);
+}
+
 export struct ListedApp {
     key: string,
     exe: string,

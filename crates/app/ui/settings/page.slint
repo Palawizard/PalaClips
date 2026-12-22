@@ -3,6 +3,7 @@ import { Texts } from "../texts.slint";
 import { Pressable } from "../controls.slint";
 import { PageHead, ConfigFooter } from "../settings.slint";
 import { Settings, SettingsPart } from "model.slint";
+import { QualitySection } from "quality.slint";
 import { RecordingSection } from "recording.slint";
 import { GamesSection } from "games.slint";
 import { HotkeysSection } from "hotkeys.slint";
@@ -79,12 +80,12 @@ export component SettingsPage inherits Rectangle {
         VerticalLayout {
             horizontal-stretch: 1;
             PageHead { title: Texts.t(Settings.part-name); }
+            if Settings.part == SettingsPart.replay: QualitySection { vertical-stretch: 1; }
             if Settings.part == SettingsPart.recording: RecordingSection { vertical-stretch: 1; }
             if Settings.part == SettingsPart.games: GamesSection { vertical-stretch: 1; }
             if Settings.part == SettingsPart.hotkeys: HotkeysSection { vertical-stretch: 1; }
             if Settings.part == SettingsPart.storage: StorageSection { vertical-stretch: 1; }
             if Settings.part == SettingsPart.general: GeneralSection { vertical-stretch: 1; }
-            if Settings.part == SettingsPart.replay: Rectangle { vertical-stretch: 1; }
             ConfigFooter { }
         }
     }

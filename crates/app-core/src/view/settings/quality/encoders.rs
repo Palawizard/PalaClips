@@ -1,0 +1,428 @@
+use palaclips_engine::EngineConfig;
+use palaclips_engine::config::{EncoderChoice, OutputResolution, RecordVideo, VideoCodec};
+use palaclips_engine::encode::EncoderInfo;
+use palaclips_engine::events::Localized;
+
+use super::Scope;
+use super::questions::Help;
+use crate::i18n::{Language, phrase, text};
+use crate::view::alerts::message;
+use crate::view::choices::Offer;
+use crate::view::last_list::LastList;
+
+const CPU_FPS: u32 = 30;
+const CPU_HEIGHT: u32 = 1080;
+const CODECS: [VideoCodec; 3] = [VideoCodec::H264, VideoCodec::Hevc, VideoCodec::Av1];
+const CHOICES: [EncoderChoice; 3] = [
+    EncoderChoice::Auto,
+    EncoderChoice::Hardware,
+    EncoderChoice::Cpu,
+];
+
+fn choice_key(choice: EncoderChoice) -> &'static str {
+    match choice {
+        EncoderChoice::Auto => "settings.replay.encoders.auto",
+        EncoderChoice::Hardware => "settings.replay.encoders.hardware",
+        EncoderChoice::Cpu => "settings.replay.encoders.cpu",
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Chip {
+    Graphics,
+    Processor,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Heavy {
+    fps: u32,
+    resolution: OutputResolution,
+    codec: VideoCodec,
+}
+
+impl Heavy {
+    fn of(video: RecordVideo) -> Self {
+        Self {
+            fps: video.fps,
+            resolution: video.resolution,
+            codec: video.codec,
+        }
+    }
+
+    fn back_in(self, video: RecordVideo) -> RecordVideo {
+        RecordVideo {
+            fps: self.fps,
+            resolution: self.resolution,
+            codec: self.codec,
+            ..video
+        }
+    }
+}
+
+// Until the encoders are read, none is said to be missing.
+#[derive(Debug, Default)]
+pub struct Encoders {
+    list: LastList<EncoderInfo>,
+    // What the processor could not keep up with, for the return to the graphics card.
+    before_the_processor: Option<(Heavy, Option<Heavy>)>,
+}
+
+impl Encoders {
+    pub fn answered(&mut self, answer: Result<Vec<EncoderInfo>, Localized>) {
+        self.list.answered(answer);
+    }
+
+    pub fn forget_what_was_lowered(&mut self) {
+        self.before_the_processor = None;
+    }
+
+    fn works(&self, chip: Chip) -> bool {
+        self.working(chip).next().is_some()
+    }
+
+    fn working(&self, chip: Chip) -> impl Iterator<Item = VideoCodec> {
+        let hardware = chip == Chip::Graphics;
+        let listed = self.list.items().iter();
+        listed
+            .filter(move |encoder| encoder.hardware == hardware && encoder.is_available())
+            .map(|encoder| encoder.codec)
+    }
+
+    fn chip(&self, choice: EncoderChoice) -> Option<Chip> {
+        match choice {
+            EncoderChoice::Hardware => Some(Chip::Graphics),
+            EncoderChoice::Cpu => Some(Chip::Processor),
+            EncoderChoice::Auto if !self.list.is_known() => None,
+            EncoderChoice::Auto if self.works(Chip::Graphics) => Some(Chip::Graphics),
+            EncoderChoice::Auto => Some(Chip::Processor),
+        }
+    }
+
+    pub fn choices(&self, language: Language) -> Vec<Offer<EncoderChoice>> {
+        let missing = |choice| match choice {
+            EncoderChoice::Auto => false,
+            EncoderChoice::Hardware => !self.works(Chip::Graphics),
+            EncoderChoice::Cpu => !self.works(Chip::Processor),
+        };
+        let choices = CHOICES.into_iter().map(|choice| Offer {
+            disabled: self.list.is_known() && missing(choice),
+            ..Offer::new(choice, text(language, choice_key(choice)))
+        });
+        choices.collect()
+    }
+
+    pub fn codecs(&self, language: Language, choice: EncoderChoice) -> Vec<Offer<VideoCodec>> {
+        let missing = self.missing_codecs(choice);
+        let codecs = CODECS.into_iter().map(|codec| Offer {
+            disabled: missing.contains(&codec),
+            ..Offer::new(codec, codec_name(language, codec))
+        });
+        codecs.collect()
+    }
+
+    fn missing_codecs(&self, choice: EncoderChoice) -> Vec<VideoCodec> {
+        let Some(chip) = self.chip(choice).filter(|_| self.list.is_known()) else {
+            return Vec::new();
+        };
+        let working: Vec<VideoCodec> = self.working(chip).collect();
+        let missing = CODECS.into_iter();
+        missing.filter(|codec| !working.contains(codec)).collect()
+    }
+
+    fn processor_codec(&self, wanted: VideoCodec) -> VideoCodec {
+        let working: Vec<VideoCodec> = self.working(Chip::Processor).collect();
+        if working.contains(&wanted) {
+            return wanted;
+        }
+        let mut fallbacks = CODECS.into_iter();
+        let fallback = fallbacks.find(|codec| working.contains(codec));
+        fallback.unwrap_or(wanted)
+    }
+
+    // The codec of the files, when the processor makes them.
+    pub fn processor_codec_of(&self, config: &EngineConfig) -> Option<VideoCodec> {
+        let chip = self.chip(config.video.encoder)?;
+        (chip == Chip::Processor).then(|| self.processor_codec(config.video.codec))
+    }
+
+    pub fn codec_help(
+        &self,
+        language: Language,
+        choice: EncoderChoice,
+        codec: VideoCodec,
+    ) -> Option<String> {
+        let missing = self.missing_codecs(choice);
+        if missing.is_empty() {
+            return None;
+        }
+        let on_the_processor = self.chip(choice) == Some(Chip::Processor);
+        let used = self.processor_codec(codec);
+        if on_the_processor && used != codec {
+            let params = [
+                ("codec", codec_name(language, codec).into()),
+                ("fallback", codec_name(language, used).into()),
+            ];
+            return Some(phrase(
+                language,
+                "settings.replay.codecFallbackCpu",
+                &params,
+            ));
+        }
+        let key = if on_the_processor {
+            "settings.replay.codecUnavailableCpu"
+        } else {
+            "settings.replay.codecUnavailable"
+        };
+        let names = missing.into_iter().map(|codec| codec_name(language, codec));
+        let names = names.collect::<Vec<_>>().join(", ");
+        Some(phrase(language, key, &[("codecs", names.into())]))
+    }
+
+    pub fn help(&self, language: Language, choice: EncoderChoice) -> Option<Help> {
+        if !self.list.is_known() {
+            let error = self.list.error()?;
+            return Some(Help {
+                text: message(language, error),
+                warns: true,
+            });
+        }
+        let (key, warns) = match (self.chip(choice)?, choice) {
+            (Chip::Graphics, EncoderChoice::Auto) => ("settings.replay.encoderGpu", false),
+            (Chip::Graphics, _) => return None,
+            (Chip::Processor, _) if self.works(Chip::Graphics) => {
+                ("settings.replay.encoderCpu", true)
+            }
+            (Chip::Processor, _) => ("settings.replay.encoderCpuNoGpu", true),
+        };
+        Some(Help {
+            text: text(language, key),
+            warns,
+        })
+    }
+
+    pub fn choose(&mut self, config: &mut EngineConfig, choice: EncoderChoice, source: u32) {
+        let before = self.chip(config.video.encoder);
+        config.video.encoder = choice;
+        match self.chip(choice) {
+            Some(Chip::Processor) => {
+                if before != Some(Chip::Processor) {
+                    self.before_the_processor = Some((
+                        Heavy::of(Scope::Replay.video(config)),
+                        config.record.video.map(Heavy::of),
+                    ));
+                }
+                for scope in scopes(config) {
+                    let video = self.for_the_processor(scope.video(config), source);
+                    scope.change(config, video);
+                }
+            }
+            Some(Chip::Graphics) => {
+                let kept = self.before_the_processor.take();
+                let Some((replay, recording)) = kept.filter(|_| before == Some(Chip::Processor))
+                else {
+                    return;
+                };
+                let kept = [Some(replay), recording];
+                for (scope, kept) in scopes(config).into_iter().zip(kept) {
+                    if let Some(kept) = kept {
+                        scope.change(config, kept.back_in(scope.video(config)));
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn for_the_processor(&self, video: RecordVideo, source: u32) -> RecordVideo {
+        let height = match video.resolution {
+            OutputResolution::Native => source,
+            OutputResolution::Height { height } => height,
+        };
+        RecordVideo {
+            fps: video.fps.min(CPU_FPS),
+            resolution: if height > CPU_HEIGHT {
+                OutputResolution::Height { height: CPU_HEIGHT }
+            } else {
+                video.resolution
+            },
+            codec: self.processor_codec(video.codec),
+            ..video
+        }
+    }
+}
+
+fn scopes(config: &EngineConfig) -> Vec<Scope> {
+    let recording = config.record.video.map(|_| Scope::Recording);
+    [Scope::Replay].into_iter().chain(recording).collect()
+}
+
+fn codec_name(language: Language, codec: VideoCodec) -> String {
+    let key = match codec {
+        VideoCodec::H264 => "codecs.h264",
+        VideoCodec::Hevc => "codecs.hevc",
+        VideoCodec::Av1 => "codecs.av1",
+    };
+    text(language, key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: u32 = 1440;
+
+    fn encoder(codec: VideoCodec, hardware: bool, works: bool) -> EncoderInfo {
+        EncoderInfo {
+            name: format!("{codec:?}-{hardware}"),
+            description: String::new(),
+            codec,
+            hardware,
+            failure: (!works).then(|| "refused".into()),
+        }
+    }
+
+    fn known(graphics: &[VideoCodec]) -> Encoders {
+        let mut list = vec![
+            encoder(VideoCodec::H264, false, true),
+            encoder(VideoCodec::Av1, false, true),
+        ];
+        list.extend(CODECS.map(|codec| encoder(codec, true, graphics.contains(&codec))));
+        let mut encoders = Encoders::default();
+        encoders.answered(Ok(list));
+        encoders
+    }
+
+    fn config(fps: u32, resolution: OutputResolution, codec: VideoCodec) -> EngineConfig {
+        let mut config = EngineConfig::default();
+        config.video.fps = fps;
+        config.video.resolution = resolution;
+        config.video.codec = codec;
+        config
+    }
+
+    fn disabled<T: Copy>(offers: &[Offer<T>]) -> Vec<bool> {
+        offers.iter().map(|offer| offer.disabled).collect()
+    }
+
+    fn help(encoders: &Encoders, choice: EncoderChoice) -> Option<(String, bool)> {
+        let help = encoders.help(Language::Fr, choice);
+        help.map(|help| (help.text, help.warns))
+    }
+
+    fn said(key: &str, warns: bool) -> Option<(String, bool)> {
+        Some((text(Language::Fr, key), warns))
+    }
+
+    #[test]
+    fn nothing_is_missing_nor_lowered_while_the_encoders_are_unknown() {
+        let mut encoders = Encoders::default();
+        let fast = config(144, OutputResolution::Native, VideoCodec::Hevc);
+        for refused in [false, true] {
+            if refused {
+                encoders.answered(Err(Localized::new("internal_error")));
+            }
+            assert_eq!(disabled(&encoders.choices(Language::Fr)), [false; 3]);
+            let codecs = encoders.codecs(Language::Fr, EncoderChoice::Auto);
+            assert_eq!(disabled(&codecs), [false; 3]);
+            let mut chosen = fast.clone();
+            chosen.video.encoder = EncoderChoice::Hardware;
+            encoders.choose(&mut chosen, EncoderChoice::Auto, SOURCE);
+            assert_eq!(chosen, fast);
+            assert_eq!(encoders.processor_codec_of(&chosen), None);
+            let expected = refused.then(|| {
+                let error = Localized::new("internal_error");
+                (message(Language::Fr, &error), true)
+            });
+            assert_eq!(help(&encoders, EncoderChoice::Auto), expected);
+        }
+    }
+
+    #[test]
+    fn the_processor_gets_a_video_it_can_follow_and_the_card_gets_its_own_back() {
+        let mut encoders = known(&CODECS);
+        let mut config = config(144, OutputResolution::Native, VideoCodec::Hevc);
+        let own = RecordVideo {
+            resolution: OutputResolution::Height { height: 720 },
+            codec: VideoCodec::Av1,
+            fps: 60,
+            ..RecordVideo::from_video(&config.video)
+        };
+        config.record.video = Some(own);
+        let before = config.clone();
+        encoders.choose(&mut config, EncoderChoice::Cpu, SOURCE);
+        let video = Scope::Replay.video(&config);
+        assert_eq!((video.fps, video.codec), (30, VideoCodec::H264));
+        assert_eq!(video.resolution, OutputResolution::Height { height: 1080 });
+        let lowered = RecordVideo { fps: 30, ..own };
+        assert_eq!(config.record.video, Some(lowered));
+        config.video.quality = palaclips_engine::config::VideoQuality::Light;
+        encoders.choose(&mut config, EncoderChoice::Auto, SOURCE);
+        assert_eq!(config.record.video, before.record.video);
+        assert_eq!(config.video.fps, 144);
+        assert_eq!(config.video.resolution, OutputResolution::Native);
+        assert_eq!(config.video.codec, VideoCodec::Hevc);
+        assert_ne!(config.video.quality, before.video.quality);
+    }
+
+    #[test]
+    fn a_recording_that_follows_the_replay_still_follows_it_on_the_processor() {
+        let mut encoders = known(&CODECS);
+        let mut config = config(60, OutputResolution::Native, VideoCodec::H264);
+        encoders.choose(&mut config, EncoderChoice::Cpu, 1080);
+        assert_eq!(config.record.video, None);
+        assert_eq!(config.video.resolution, OutputResolution::Native);
+    }
+
+    #[test]
+    fn what_was_lowered_is_forgotten_with_the_page() {
+        let mut encoders = known(&CODECS);
+        let mut config = config(144, OutputResolution::Native, VideoCodec::H264);
+        encoders.choose(&mut config, EncoderChoice::Cpu, SOURCE);
+        encoders.forget_what_was_lowered();
+        encoders.choose(&mut config, EncoderChoice::Hardware, SOURCE);
+        assert_eq!(config.video.fps, 30);
+    }
+
+    #[test]
+    fn a_computer_without_a_working_card_says_it_and_only_offers_its_processor() {
+        let encoders = known(&[]);
+        let choices = encoders.choices(Language::Fr);
+        assert_eq!(disabled(&choices), [false, true, false]);
+        let codecs = encoders.codecs(Language::Fr, EncoderChoice::Auto);
+        assert_eq!(disabled(&codecs), [false, true, false]);
+        let expected = said("settings.replay.encoderCpuNoGpu", true);
+        assert_eq!(help(&encoders, EncoderChoice::Auto), expected);
+        let hevc = config(30, OutputResolution::Native, VideoCodec::Hevc);
+        let used = encoders.processor_codec_of(&hevc);
+        assert_eq!(used, Some(VideoCodec::H264));
+    }
+
+    #[test]
+    fn the_help_names_the_chip_that_encodes() {
+        let encoders = known(&[VideoCodec::H264]);
+        let expected = said("settings.replay.encoderGpu", false);
+        assert_eq!(help(&encoders, EncoderChoice::Auto), expected);
+        assert_eq!(help(&encoders, EncoderChoice::Hardware), None);
+        let expected = said("settings.replay.encoderCpu", true);
+        assert_eq!(help(&encoders, EncoderChoice::Cpu), expected);
+    }
+
+    #[test]
+    fn the_codecs_that_are_missing_are_named() {
+        let codec_help =
+            |encoders: &Encoders, choice, codec| encoders.codec_help(Language::En, choice, codec);
+        let some = known(&[VideoCodec::H264]);
+        let on_the_card = codec_help(&some, EncoderChoice::Hardware, VideoCodec::H264);
+        let expected = "Not available on this graphics card: HEVC, AV1.";
+        assert_eq!(on_the_card.as_deref(), Some(expected));
+        let on_the_processor = codec_help(&some, EncoderChoice::Cpu, VideoCodec::Av1);
+        let expected = "Not available on the processor: HEVC.";
+        assert_eq!(on_the_processor.as_deref(), Some(expected));
+        let replaced = codec_help(&some, EncoderChoice::Cpu, VideoCodec::Hevc);
+        let expected = "HEVC isn't available on the processor: H.264 is used instead.";
+        assert_eq!(replaced.as_deref(), Some(expected));
+        let every = known(&CODECS);
+        let nothing = codec_help(&every, EncoderChoice::Auto, VideoCodec::H264);
+        assert_eq!(nothing, None);
+    }
+}

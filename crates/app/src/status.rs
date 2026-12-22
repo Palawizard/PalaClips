@@ -9,13 +9,14 @@ use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::system::StorageStatus;
 use palaclips_app_core::view::alerts::{NOTICE, focus_after_removal, message};
 use palaclips_app_core::view::gallery::Calendar;
-use palaclips_app_core::view::status::{QualitySummary, recording_config};
+use palaclips_app_core::view::status::QualitySummary;
 use palaclips_engine::EngineConfig;
-use palaclips_engine::engine::{ReplayEstimate, estimate_replay};
+use palaclips_engine::engine::ReplayEstimate;
 use palaclips_engine::events::{EngineEvent, Localized};
 use palaclips_engine::library::ClipSummary;
 use slint::{ComponentHandle, Global, Model, SharedString, Timer, TimerMode};
 
+use crate::estimates::{Measured, measure};
 use crate::meters::LevelMeters;
 use crate::pictures::{self, Pictures};
 use crate::rows::Rows;
@@ -175,36 +176,17 @@ impl StatusPage {
     }
 
     fn estimate(&self, config: &EngineConfig) {
-        let mut state = self.state.borrow_mut();
-        if state.estimates.asked_for.as_ref() == Some(config) {
-            return;
+        if self.state.borrow_mut().estimates.ask(config) {
+            let config = config.clone();
+            self.worker.run(
+                move |_| measure(&config),
+                |measured| window::with_page(|page| page.status().estimated(measured)),
+            );
         }
-        state.estimates.asked_for = Some(config.clone());
-        drop(state);
-        let config = config.clone();
-        self.worker.run(
-            move |_| {
-                let recording = recording_config(&config);
-                (
-                    read_estimate(&config),
-                    recording.as_ref().and_then(read_estimate),
-                )
-            },
-            |(replay, recording)| {
-                window::with_page(|page| page.status().estimated(replay, recording));
-            },
-        );
     }
 
-    fn estimated(
-        self: &Rc<Self>,
-        replay: Option<ReplayEstimate>,
-        recording: Option<ReplayEstimate>,
-    ) {
-        let mut state = self.state.borrow_mut();
-        state.estimates.replay = replay;
-        state.estimates.recording = recording;
-        drop(state);
+    fn estimated(self: &Rc<Self>, measured: Measured) {
+        self.state.borrow_mut().estimates.answered(measured);
         self.refresh();
     }
 
@@ -430,12 +412,6 @@ impl StatusPage {
 fn read_clips(core: &AppCore) -> Result<Vec<ClipSummary>, Localized> {
     core.recent_clips(RECENT_CLIPS)
         .inspect_err(|error| tracing::warn!(code = error.code, "derniers clips illisibles"))
-}
-
-fn read_estimate(config: &EngineConfig) -> Option<ReplayEstimate> {
-    estimate_replay(config)
-        .inspect_err(|error| tracing::warn!(%error, "qualité de la capture non estimée"))
-        .ok()
 }
 
 fn read_storage(core: &AppCore) -> Option<StorageStatus> {

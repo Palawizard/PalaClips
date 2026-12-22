@@ -250,7 +250,7 @@ pub fn inside(item: &ItemRc, across: f32, down: f32) -> (f32, f32) {
     )
 }
 
-const CONTROLS: [AccessibleRole; 9] = [
+const CONTROLS: [AccessibleRole; 10] = [
     AccessibleRole::Button,
     AccessibleRole::Checkbox,
     AccessibleRole::Combobox,
@@ -259,6 +259,7 @@ const CONTROLS: [AccessibleRole; 9] = [
     AccessibleRole::Slider,
     AccessibleRole::Spinbox,
     AccessibleRole::Switch,
+    AccessibleRole::Tab,
     AccessibleRole::TextInput,
 ];
 

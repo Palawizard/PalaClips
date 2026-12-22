@@ -125,6 +125,10 @@ impl Part for Rc<SettingsPage> {
         SettingsPage::refresh(self);
     }
 
+    fn receive(&self, event: &EngineEvent) {
+        SettingsPage::receive(self, event);
+    }
+
     fn set_rate(&self, rate: LevelRate) {
         SettingsPage::set_rate(self, rate);
     }

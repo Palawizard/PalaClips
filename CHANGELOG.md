@@ -6,6 +6,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ## [Non publié]
 
 ### Ajouté
+- Réglages → Replay & qualité : le débit de chaque préréglage s'affiche en Mb/s, à la résolution et aux
+  images par seconde choisies (ENC-02). Adapté du code de JosueMeserom (#160).
+- Réglages → Replay & qualité → Commun : débit audio de chaque piste, de 64 à 320 kb/s, 192 par défaut
+  (STO-01). Adapté du code de JosueMeserom (#160).
 - Raccourcis : F1 à F11 s'utilisent aussi seules, sans Ctrl, Alt ni Maj. Réglages → Raccourcis
   avertit que la touche n'arrive alors plus au jeu (APP-05). Adapté du code de JosueMeserom (#160).
 - Logo : triangle plus grand et liseré, lisible aussi à 16 pixels. Quand la barre des tâches est

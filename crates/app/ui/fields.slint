@@ -288,10 +288,11 @@ export component NumberField inherits HorizontalLayout {
     in property <int> maximum;
     in property <string> label;
     in property <string> unit;
+    out property <bool> has-focus: input.has-focus;
     callback picked(int);
     spacing: 6px;
     horizontal-stretch: 0;
-    NumberInput {
+    input := NumberInput {
         label: root.label;
         value: root.value;
         minimum: root.minimum;

@@ -110,6 +110,7 @@ export component Switch inherits Pressable {
 export component SettingRow inherits VerticalLayout {
     in property <string> label;
     in property <string> help;
+    in property <bool> warns;
     // A measure under the help.
     in property <string> detail;
     in property <string> error;
@@ -136,6 +137,7 @@ export component SettingRow inherits VerticalLayout {
                     max-width: 520px;
                     text: root.help;
                     font-size: 13px;
+                    color: root.warns ? Theme.warn : Theme.ink-2;
                 }
                 Rectangle { }
             }
