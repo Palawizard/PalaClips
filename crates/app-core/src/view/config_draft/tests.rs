@@ -194,6 +194,7 @@ enum Step {
     Apply,
     Arm(bool),
     Answer,
+    Refuse,
 }
 
 fn step() -> impl Strategy<Value = Step> {
@@ -206,6 +207,7 @@ fn step() -> impl Strategy<Value = Step> {
         Just(Step::Apply),
         any::<bool>().prop_map(Step::Arm),
         Just(Step::Answer),
+        Just(Step::Refuse),
     ]
 }
 
@@ -229,6 +231,13 @@ impl Settings {
         self.saved = patched(&self.saved, save.patch.clone()).expect("config");
         self.draft.saved(&save, &self.saved);
         self.stopped();
+    }
+
+    fn refuse(&mut self) {
+        if self.asked.pop_front().is_some() {
+            self.draft.failed(&self.saved);
+            self.stopped();
+        }
     }
 
     fn stopped(&mut self) {
@@ -255,6 +264,7 @@ impl Settings {
                 return self.stopped();
             }
             Step::Answer => return self.answer(),
+            Step::Refuse => return self.refuse(),
         }
         let save = if matches!(step, Step::Commit) {
             self.draft.commit(&self.saved, &next)
@@ -276,10 +286,14 @@ proptest! {
         let mut settings = Settings::default();
         for step in &steps {
             let before = settings.draft.draft(&settings.saved);
+            let last_one = settings.asked.len() == 1;
             settings.play(step);
             let shown = settings.draft.draft(&settings.saved);
             if matches!(step, Step::Commit | Step::Apply | Step::Arm(_) | Step::Answer) {
-                prop_assert_eq!(shown, before, "only a change moves what is shown");
+                prop_assert_eq!(&shown, &before, "only a change moves what is shown");
+            }
+            if matches!(step, Step::Refuse) && !last_one {
+                prop_assert_eq!(&shown, &before, "the next save holds what was refused");
             }
         }
         let wanted = settings.draft.draft(&settings.saved);

@@ -285,6 +285,8 @@ fn an_empty_list_of_applications_only_says_why_once_it_is_known() {
     assert_eq!(state.refusal_text(Language::Fr), "");
     state.refusal = Some(Refusal::AlreadyTracked("Discord".into()));
     assert_eq!(state.refusal_text(Language::Fr), "Discord a déjà sa piste.");
+    state.hear(Ok(vec![session("Zoom.exe", 0.5)]), 50);
+    assert_eq!(state.level_of("Zoom.exe"), 0.5);
     state.hear(Err(Localized::new("internal_error")), 100);
     assert_eq!(state.level_of("Zoom.exe"), 0.0);
 }
@@ -383,7 +385,12 @@ proptest! {
                     prop_assert_eq!(after[index].enabled, on);
                 }
                 Change::Record(_) => prop_assert_eq!(row, &after[index]),
-                Change::Rename(_) => prop_assert_eq!(row.offset, after[index].offset),
+                Change::Rename(typed) => {
+                    prop_assert_eq!(row.offset, after[index].offset);
+                    if let NameChoice::Rename(name) = name_choice(&before, &row.key, &typed) {
+                        prop_assert_eq!(&after[index].label, &name);
+                    }
+                }
             }
         }
     }

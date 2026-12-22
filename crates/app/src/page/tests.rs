@@ -57,11 +57,12 @@ fn the_status_page_is_drawn_again_when_it_is_reopened() {
 }
 
 #[test]
-fn every_link_of_the_status_page_opens_its_page() {
+fn every_link_opens_its_page() {
     let app = TestApp::new("page-links");
     let page = page(&app);
     let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
-    let links: [(&dyn Fn(), Place); 5] = [
+    let capture = Capture::get(page.ui());
+    let links: [(&dyn Fn(), Place); 6] = [
         (&|| status.invoke_open_source(), Place::Capture),
         (&|| status.invoke_open_audio(), Place::Audio),
         (&|| status.invoke_open_replay_quality(), Place::Settings),
@@ -70,6 +71,7 @@ fn every_link_of_the_status_page_opens_its_page() {
             &|| status.invoke_open_fix("monitor_missing".into()),
             Place::Capture,
         ),
+        (&|| capture.invoke_open_quality(), Place::Settings),
     ];
     for (open, expected) in links {
         shell.invoke_open_view(Place::Status);

@@ -1,3 +1,4 @@
+use palaclips_app_core::i18n::LanguageSetting;
 use palaclips_app_core::testing::{TestApp, capture_started};
 use palaclips_app_core::view::audio::records_own_sounds;
 use palaclips_engine::calibrate::AppProposal;
@@ -79,6 +80,18 @@ fn browse(opened: &Opened, picked: Option<&str>) {
     opened.work_done();
 }
 
+fn window_of(name: &str, process_id: u32) -> TargetInfo {
+    TargetInfo::Window {
+        exe_name: format!("{name}.exe"),
+        app_name: name.into(),
+        title: name.into(),
+        process_id,
+        width: 1280,
+        height: 720,
+        minimized: false,
+    }
+}
+
 impl Opened {
     fn on_audio(app: &TestApp, sessions: &[AppSession]) -> Self {
         let opened = Self::at(app, Place::Audio);
@@ -125,6 +138,12 @@ impl Opened {
     fn others(&self) -> Vec<String> {
         let candidates = self.audio_shown().get_candidates();
         candidates.iter().map(|found| found.name.into()).collect()
+    }
+
+    fn pick(&self, list: &str, choice: &str) {
+        self.click_on(AccessibleRole::Combobox, list);
+        let row = self.item(AccessibleRole::ListItem, choice);
+        self.click(inside(&row, 0.5, 0.5), PointerEventButton::Left);
     }
 
     fn type_over(&self, text: &str) {
@@ -222,8 +241,8 @@ fn the_devices_are_chosen_and_an_unplugged_one_is_still_shown() {
     let microphone = opened.item(AccessibleRole::Combobox, "Micro");
     assert_eq!(value(&microphone), "Appareil débranché");
     assert!(!shown.get_own_sounds());
-    shown.invoke_pick_output(3);
-    shown.invoke_pick_input(1);
+    opened.pick("Source de l'audio du bureau", "Écran");
+    opened.pick("Micro", "Micro USB");
     opened.work_done();
     let audio = app.core.config().audio;
     assert_eq!(audio.output_device_id.as_deref(), Some("b"));
@@ -231,6 +250,41 @@ fn the_devices_are_chosen_and_an_unplugged_one_is_still_shown() {
     assert!(records_own_sounds(&audio));
     assert!(shown.get_own_sounds());
     assert_eq!(shown.get_inputs().row_count(), 2);
+    opened.assert_focus(AccessibleRole::Combobox, "Micro");
+    opened.press(Key::UpArrow);
+    opened.work_done();
+    assert_eq!(app.core.config().audio.microphone_device_id, None);
+    opened.press(Key::DownArrow);
+    opened.work_done();
+    let microphone = app.core.config().audio.microphone_device_id;
+    assert_eq!(microphone.as_deref(), Some("m"));
+}
+
+#[test]
+fn an_opened_page_reads_the_devices_the_windows_and_the_sounds() {
+    let app = recording("audio-opened", &[]);
+    let opened = Opened::at(&app, Place::Audio);
+    opened.work_done();
+    let audio = opened.page.audio();
+    let state = audio.state.borrow();
+    assert!(state.outputs.is_known() && state.inputs.is_known());
+    assert!(state.windows.is_known() && state.sessions.is_known());
+    assert!(audio.timer.running());
+}
+
+#[test]
+fn the_tracks_have_their_name_in_the_language_of_the_app() {
+    let app = with_engine("audio-english", &[]);
+    app.core
+        .set_language(LanguageSetting::En)
+        .expect("language");
+    let opened = Opened::on_audio(&app, &[session("Spotify", 0.4)]);
+    assert_eq!(opened.names(), ["Full mix", "Mic", "Game"]);
+    opened.believe_armed();
+    opened.audio_shown().invoke_add("Spotify.exe".into());
+    opened.settle();
+    assert_ne!(opened.audio_shown().get_warning(), "");
+    assert_eq!(opened.names(), ["Full mix", "Mic", "Spotify", "Game"]);
 }
 
 #[test]
@@ -337,13 +391,17 @@ fn a_device_plugged_in_behind_the_window_is_listed_when_it_comes_back() {
     let app = recording("audio-plugged", &[]);
     let opened = Opened::on_audio(&app, &[]);
     let inputs = || opened.audio_shown().get_inputs().row_count();
-    assert_eq!(inputs(), 2);
+    let audio = opened.page.audio();
+    audio.windows_listed(Ok(vec![window_of("Steam", 8)]));
+    opened.settle();
+    assert_eq!((inputs(), opened.others()), (2, vec!["Steam".into()]));
     window::follow_rate(&opened.page, LevelRate::Background);
     opened.work_done();
-    assert_eq!(inputs(), 2);
+    assert_eq!((inputs(), opened.others()), (2, vec!["Steam".into()]));
     window::follow_rate(&opened.page, LevelRate::Focused);
     opened.work_done();
-    assert_eq!(inputs(), 1, "read again: the computer of a test has none");
+    let read_again = (inputs(), opened.others());
+    assert_eq!(read_again, (1, vec![]), "a test has nothing to list");
 }
 
 #[test]
@@ -401,11 +459,21 @@ fn the_applications_are_listened_to_only_while_the_page_is_seen() {
         opened.work_done();
         audio.timer.running()
     };
+    let late = |asked| {
+        audio.answered(asked, Ok(vec![session("Firefox", 0.4)]));
+        audio.timer.running()
+    };
     assert!(audio.timer.running());
+    let asked = audio.listening.get();
     assert!(!follow(LevelRate::Off));
+    assert!(!late(asked), "the answer comes after the last question");
     assert!(follow(LevelRate::Background));
+    assert_eq!(audio.timer.interval(), Duration::from_millis(500));
     assert!(follow(LevelRate::Focused));
+    assert_eq!(audio.timer.interval(), Duration::from_millis(100));
+    let asked = audio.listening.get();
     Shell::get(opened.page.ui()).invoke_open_view(Place::Status);
     opened.work_done();
     assert!(!audio.timer.running());
+    assert!(!late(asked));
 }

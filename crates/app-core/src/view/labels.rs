@@ -31,10 +31,13 @@ mod tests {
     fn the_recording_button_says_what_a_press_does() {
         assert_eq!(text(Language::Fr, recording_action_key(false)), "Démarrer");
         assert_eq!(text(Language::Fr, recording_action_key(true)), "Arrêter");
-        assert_ne!(
-            text(Language::En, recording_title_key(false)),
-            text(Language::En, recording_title_key(true))
-        );
+    }
+
+    #[test]
+    fn the_title_of_a_recording_says_whether_it_runs() {
+        let title = |running| text(Language::Fr, recording_title_key(running));
+        assert_eq!(title(true), "Enregistrement en cours");
+        assert_eq!(title(false), "Enregistrement arrêté");
     }
 
     #[test]

@@ -54,17 +54,8 @@ fn an_application_with_a_window_but_no_sound_is_offered_too() {
     let app = recording("audio-window-only", &["Steam"]);
     let opened = Opened::on_audio(&app, &[session("Firefox", 0.4)]);
     assert!(opened.detail("Steam").ends_with("pas lancée"));
-    let window = |name: &str, process_id| TargetInfo::Window {
-        exe_name: format!("{name}.exe"),
-        app_name: name.into(),
-        title: name.into(),
-        process_id,
-        width: 1280,
-        height: 720,
-        minimized: false,
-    };
     let audio = opened.page.audio();
-    audio.windows_listed(Ok(vec![window("Steam", 8), window("Notepad", 9)]));
+    audio.windows_listed(Ok(vec![window_of("Steam", 8), window_of("Notepad", 9)]));
     opened.settle();
     assert!(!opened.detail("Steam").ends_with("pas lancée"));
     assert_eq!(opened.others(), ["Firefox", "Notepad"]);
