@@ -746,11 +746,11 @@ impl Core {
             self.disarm();
             return;
         }
+        // Said before the restart, which can take seconds: the file is over.
+        self.changed_to(EngineState::ReplayArmed);
         if self.restart_pending && !self.post_roll_running() {
             self.restart();
-            return;
         }
-        self.changed_to(EngineState::ReplayArmed);
     }
 
     fn post_roll_running(&self) -> bool {

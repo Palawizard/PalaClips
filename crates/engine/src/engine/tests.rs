@@ -255,7 +255,7 @@ fn a_restart_that_waited_for_the_end_of_a_file_says_once_that_it_failed() {
         replay_was_armed: true,
     });
     core.recording_ended();
-    assert_eq!(said(&received), failed);
+    assert_eq!(said(&received), ["ReplayArmed", failed[0], failed[1]]);
     assert!(!core.restart_pending);
 
     core.restart_pending = true;
@@ -310,6 +310,42 @@ fn a_recording_that_goes_on_after_a_cut_leaves_what_ran_before_it() {
         core.recording_ended();
         assert_eq!(said(&received), ["Recording", left]);
     }
+}
+
+#[test]
+fn a_new_source_restarts_the_replay_at_once_or_after_the_file() {
+    let mut other = without_its_window();
+    if let CaptureTarget::Window { exe_name, .. } = &mut other.capture {
+        *exe_name = "palaclips-not-there-either.exe".into();
+    }
+    let failed = ["levels []", "0 bytes", "Idle", "replay_arm_failed"];
+    let (mut core, received) = running_core(without_its_window());
+    core.configure(other.clone());
+    assert_eq!(said(&received), failed);
+
+    let (mut core, received) = running_core(without_its_window());
+    core.recording = Some(Recording {
+        replay_was_armed: true,
+    });
+    core.configure(other);
+    assert!(said(&received).is_empty(), "the file goes on");
+    assert!(core.pipeline.is_some() && core.recording.is_some());
+    core.recording_ended();
+    let after = said(&received);
+    assert_eq!(after[0], "ReplayArmed", "the file is over");
+    assert_eq!(after[1..], failed);
+    assert!(!core.restart_pending);
+}
+
+#[test]
+fn a_renamed_track_keeps_the_capture_running() {
+    let (mut core, received) = running_core(without_its_window());
+    let mut renamed = without_its_window();
+    renamed.audio.full_mix_label = Some("Tout".into());
+    core.configure(renamed);
+    let events: Vec<EngineEvent> = received.try_iter().collect();
+    assert!(matches!(events[..], [EngineEvent::TracksRenamed { .. }]));
+    assert!(core.pipeline.is_some());
 }
 
 #[test]
