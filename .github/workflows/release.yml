@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ["v*", "test-v*"]
+    tags: ["v1.*", "test-v1.*"]
 
 permissions:
   contents: write
