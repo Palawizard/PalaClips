@@ -197,6 +197,7 @@ fn a_recording_goes_on_after_a_cut_and_leaves_what_ran_before_it() {
     let mut config = without_its_window();
     config.storage.clips_dir = Some(std::env::temp_dir());
     let lost = ["levels []", "0 bytes"];
+    let over = "no more encoder_reset";
     for (recording, left) in [
         (None, ""),
         (Some(false), "Idle"),
@@ -218,7 +219,7 @@ fn a_recording_goes_on_after_a_cut_and_leaves_what_ran_before_it() {
         assert_eq!(pipeline.pending_record.is_some(), recording.is_some());
         let heard = said(&received);
         if recording.is_none() {
-            assert_eq!(heard, ["encoder_reset", lost[0], lost[1]]);
+            assert_eq!(heard, ["encoder_reset", lost[0], lost[1], over]);
             continue;
         }
         let cut = [
@@ -226,6 +227,7 @@ fn a_recording_goes_on_after_a_cut_and_leaves_what_ran_before_it() {
             lost[0],
             lost[1],
             "ReplayArmed",
+            over,
             "Recording",
         ];
         assert_eq!(heard, cut);
@@ -247,6 +249,25 @@ fn a_recording_refused_after_a_cut_leaves_no_replay_that_nobody_started() {
         assert_eq!(said(&received), heard);
         assert_eq!(core.pipeline.is_some(), replay_was_armed);
     }
+}
+
+#[test]
+fn a_cut_is_over_once_the_capture_is_back_even_when_the_new_file_is_refused() {
+    let mut config = without_its_window();
+    config.storage.clips_dir = Some("palaclips-never-there".into());
+    let (mut core, received) = running_core(config);
+    core.recording = Some(Recording {
+        replay_was_armed: true,
+    });
+    core.capture_broke(
+        EngineError::VideoCaptureStopped,
+        &[Duration::ZERO],
+        start_again,
+    );
+    let mut heard = said(&received);
+    let refused = heard.split_off(heard.len() - 2);
+    assert_eq!(refused, ["no more encoder_reset", "recording_failed"]);
+    assert!(core.pipeline.is_some());
 }
 
 #[test]
@@ -302,12 +323,12 @@ fn a_cut_only_stops_the_replay_when_it_cannot_start_again() {
     let cut = ["encoder_reset", "levels []", "0 bytes"];
     let (mut core, received) = running_core(without_its_window());
     core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);
-    assert_eq!(said(&received), cut);
+    let over = "no more encoder_reset";
+    assert_eq!(said(&received), [cut[0], cut[1], cut[2], over]);
     assert!(core.pipeline.is_some());
 
     let (mut core, received) = running_core(without_its_window());
     core.capture_broke(EngineError::VideoCaptureStopped, &tries, Core::try_arm);
-    let over = "no more encoder_reset";
     let stopped = [cut[0], cut[1], cut[2], "Idle", over, "replay_stopped"];
     assert_eq!(said(&received), stopped);
 
@@ -416,10 +437,16 @@ fn the_engine_tries_to_start_again_after_a_cut() {
 #[test]
 fn a_capture_that_falls_after_every_start_ends_up_stopped() {
     let (mut core, received) = running_core(without_its_window());
+    let back = [
+        "encoder_reset",
+        "levels []",
+        "0 bytes",
+        "no more encoder_reset",
+    ];
     for _ in 0..2 {
         let tries = [Duration::ZERO; 2];
         core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);
-        assert_eq!(said(&received), ["encoder_reset", "levels []", "0 bytes"]);
+        assert_eq!(said(&received), back);
     }
     let tries = [Duration::ZERO; 2];
     core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);

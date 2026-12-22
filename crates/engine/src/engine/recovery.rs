@@ -85,6 +85,9 @@ impl Core {
                 Ok(()) => {
                     self.tries.is_back();
                     tracing::info!(?delay, "capture relancée après une interruption");
+                    self.emit(EngineEvent::AlertCleared {
+                        code: "encoder_reset",
+                    });
                     if let Some(replay_was_armed) = recording {
                         self.record_again(replay_was_armed);
                     }
