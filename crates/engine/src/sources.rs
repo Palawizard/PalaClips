@@ -16,6 +16,7 @@ use windows::Win32::System::Threading::{
 use crate::error::{EngineError, Result};
 
 const SNAPSHOT_MAX_AGE: Duration = Duration::from_millis(500);
+const SESSION_OWNERS_MAX_AGE: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Process {
@@ -66,11 +67,20 @@ pub fn processes() -> Result<Vec<Process>> {
     }
 }
 
+type Snapshot = Option<(Instant, Arc<Vec<Process>>)>;
+
 pub fn recent_processes() -> Result<Arc<Vec<Process>>> {
-    static LATEST: Mutex<Option<(Instant, Arc<Vec<Process>>)>> = Mutex::new(None);
-    let mut latest = LATEST.lock();
+    processes_within(SNAPSHOT_MAX_AGE)
+}
+
+fn processes_within(max_age: Duration) -> Result<Arc<Vec<Process>>> {
+    static LATEST: Mutex<Snapshot> = Mutex::new(None);
+    kept_or_read(&mut LATEST.lock(), max_age)
+}
+
+fn kept_or_read(latest: &mut Snapshot, max_age: Duration) -> Result<Arc<Vec<Process>>> {
     if let Some((taken, list)) = latest.as_ref()
-        && taken.elapsed() < SNAPSHOT_MAX_AGE
+        && taken.elapsed() < max_age
     {
         return Ok(list.clone());
     }
@@ -209,6 +219,22 @@ pub fn audio_sessions(processes: &[Process]) -> Result<Vec<AudioSession>> {
     Ok(sessions)
 }
 
+// Reading every process costs more than reading the sessions: only an unknown owner asks for it.
+fn name_owners(
+    kept: Arc<Vec<Process>>,
+    sessions: &mut [AudioSession],
+    read_again: impl FnOnce() -> Result<Arc<Vec<Process>>>,
+) -> Result<Arc<Vec<Process>>> {
+    if sessions.iter().all(|session| session.exe_name.is_some()) {
+        return Ok(kept);
+    }
+    let processes = read_again()?;
+    for session in sessions {
+        session.exe_name = exe_name_of(&processes, session.pid).map(str::to_owned);
+    }
+    Ok(processes)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AudioDevice {
     pub id: String,
@@ -262,10 +288,12 @@ pub fn app_sessions() -> Result<Vec<AppSession>> {
     static APP_NAMES: parking_lot::Mutex<Option<HashMap<String, String>>> =
         parking_lot::Mutex::new(None);
     let _ = wasapi::initialize_mta();
-    let processes = processes()?;
+    let kept = processes_within(SESSION_OWNERS_MAX_AGE)?;
+    let mut heard = audio_sessions(&kept)?;
+    let processes = name_owners(kept, &mut heard, recent_processes)?;
     let own = std::process::id();
     let mut by_exe: HashMap<String, AppSession> = HashMap::new();
-    for session in audio_sessions(&processes)? {
+    for session in heard {
         let Some(exe_name) = session.exe_name.filter(|_| session.pid != own) else {
             continue;
         };
@@ -416,6 +444,48 @@ mod tests {
         assert!(is_running(&exe));
         assert!(is_running(&exe.to_uppercase()));
         assert!(!is_running("palaclips-never-started.exe"));
+    }
+
+    #[test]
+    fn the_kept_process_list_is_read_again_once_too_old() {
+        let mut latest = None;
+        let first = kept_or_read(&mut latest, Duration::from_secs(3600)).expect("list");
+        let kept = kept_or_read(&mut latest, Duration::from_secs(3600)).expect("list");
+        assert!(Arc::ptr_eq(&first, &kept));
+        let read = kept_or_read(&mut latest, Duration::ZERO).expect("list");
+        assert!(!Arc::ptr_eq(&first, &read));
+    }
+
+    fn session(pid: u32, exe_name: Option<&str>) -> AudioSession {
+        AudioSession {
+            pid,
+            exe_name: exe_name.map(str::to_owned),
+            display_name: String::new(),
+            device: String::new(),
+            active: true,
+            peak: 0.5,
+        }
+    }
+
+    #[test]
+    fn sessions_of_known_processes_do_not_read_the_processes_again() {
+        let kept = Arc::new(browser_and_friends());
+        let mut sessions = [session(1200, Some("chrome.exe"))];
+        let used = name_owners(kept.clone(), &mut sessions, || panic!("read again"));
+        assert!(Arc::ptr_eq(&used.expect("list"), &kept));
+    }
+
+    #[test]
+    fn a_session_of_an_app_just_started_gets_its_name_from_a_new_list() {
+        let kept = Arc::new(browser_and_friends());
+        let mut after = browser_and_friends();
+        after.push(process(3000, 900, "vlc.exe"));
+        let after = Arc::new(after);
+        let mut sessions = [session(1200, Some("chrome.exe")), session(3000, None)];
+        let used = name_owners(kept, &mut sessions, || Ok(after.clone())).expect("list");
+        assert!(Arc::ptr_eq(&used, &after));
+        let names = sessions.map(|session| session.exe_name.expect("name"));
+        assert_eq!(names, ["chrome.exe", "vlc.exe"]);
     }
 
     #[test]
