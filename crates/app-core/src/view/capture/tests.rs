@@ -1,5 +1,8 @@
+use palaclips_engine::events::{EngineEvent, Localized};
+
 use super::super::steps::{Step, neighbour_in_rows};
 use super::*;
+use crate::testing::capture_started;
 
 fn monitor(device: &str, primary: bool) -> TargetInfo {
     TargetInfo::Monitor {
@@ -50,7 +53,7 @@ fn window_target(exe: &str, hint: Option<&str>) -> CaptureTarget {
 }
 
 fn shown(config: &EngineConfig) -> Board {
-    board(&targets(), config, config, false, Language::Fr)
+    board(&targets(), config, None, Language::Fr)
 }
 
 #[test]
@@ -133,7 +136,7 @@ fn two_windows_that_nothing_tells_apart_are_one_card() {
     list.push(window("game.exe", "Game - menu", 10, false));
     list.push(window("game.exe", "Game - menu", 13, false));
     let config = EngineConfig::default();
-    let board = board(&list, &config, &config, false, Language::Fr);
+    let board = board(&list, &config, None, Language::Fr);
     let keys: Vec<&str> = board.windows.iter().map(|card| card.key.as_str()).collect();
     assert_eq!(
         keys,
@@ -156,11 +159,35 @@ fn a_screen_reader_hears_which_card_is_recorded() {
 fn the_badge_follows_the_captured_target() {
     let captured = EngineConfig::default();
     let draft = capturing(window_target("game.exe", Some("menu")));
-    let armed = board(&targets(), &draft, &captured, true, Language::Fr);
+    let shown = |armed, status: &AppStatus| {
+        let captured = captured_target(armed, status, &captured);
+        board(&targets(), &draft, captured.as_ref(), Language::Fr)
+    };
+    let armed = shown(true, &AppStatus::default());
     assert_eq!(armed.selected.as_deref(), Some("window:10:Game - menu"));
     assert_eq!(armed.capturing.as_deref(), Some("monitor:path-one"));
-    let idle = board(&targets(), &draft, &captured, false, Language::Fr);
-    assert_eq!(idle.capturing, None);
+    assert_eq!(shown(false, &AppStatus::default()).capturing, None);
+}
+
+#[test]
+fn a_window_replaced_by_its_screen_is_not_said_to_be_captured() {
+    let config = capturing(window_target("game.exe", Some("menu")));
+    let captured = |status: &AppStatus| {
+        let target = captured_target(true, status, &config);
+        board(&targets(), &config, target.as_ref(), Language::Fr).capturing
+    };
+    let mut status = AppStatus::default();
+    let mut start = |code| {
+        let mut started = capture_started(&[]);
+        if let EngineEvent::CaptureStarted { source, .. } = &mut started {
+            *source = Localized::new(code).with("exe", "game.exe");
+        }
+        status.apply(&started);
+        captured(&status)
+    };
+    assert_eq!(start("source_window_fallback"), None);
+    let window = Some("window:10:Game - menu".to_owned());
+    assert_eq!(start("source_window"), window);
 }
 
 #[test]
@@ -168,7 +195,7 @@ fn every_screen_and_six_windows_at_most_are_live() {
     let mut list = vec![monitor("one", true)];
     list.extend((0..8).map(|index| window("app.exe", &format!("w{index}"), index, index == 1)));
     let config = EngineConfig::default();
-    let board = board(&list, &config, &config, false, Language::Fr);
+    let board = board(&list, &config, None, Language::Fr);
     let live = board.live(&[]);
     assert_eq!(live.len(), 7);
     assert_eq!(live[0], "monitor:path-one");

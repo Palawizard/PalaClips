@@ -233,10 +233,8 @@ pub fn source_mode(language: Language, mode: SourceMode) -> String {
 }
 
 pub fn fell_back(status: &AppStatus) -> bool {
-    status
-        .alerts
-        .iter()
-        .any(|alert| alert.text.code == "capture_fallback_monitor")
+    let source = status.capture.as_ref().map(|capture| capture.source.code);
+    source == Some("source_window_fallback")
 }
 
 pub fn countdown(ends_at_ms: u64, now_ms: u64) -> String {

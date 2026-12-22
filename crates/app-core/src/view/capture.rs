@@ -5,7 +5,9 @@ use palaclips_engine::config::{CaptureTarget, EngineConfig};
 use palaclips_engine::games::exe_stem;
 
 use crate::i18n::{Language, phrase, text};
+use crate::status::AppStatus;
 use crate::view::games::{known_name, same_exe};
+use crate::view::status::fell_back;
 
 pub const LIVE_WINDOWS: usize = 6;
 
@@ -166,12 +168,20 @@ fn closed_card(config: &EngineConfig) -> Option<Card> {
     })
 }
 
+// A window that cannot be captured leaves its place to its screen: no card is the captured one then.
+pub fn captured_target(
+    armed: bool,
+    status: &AppStatus,
+    captured: &EngineConfig,
+) -> Option<CaptureTarget> {
+    (armed && !fell_back(status)).then(|| captured.capture.clone())
+}
+
 // The badge follows what is captured, neither the draft nor the settings that wait for the end of a recording.
 pub fn board(
     targets: &[TargetInfo],
     draft: &EngineConfig,
-    captured: &EngineConfig,
-    armed: bool,
+    captured: Option<&CaptureTarget>,
     language: Language,
 ) -> Board {
     let primary = targets.iter().find_map(|target| match target {
@@ -192,7 +202,7 @@ pub fn board(
         }
     }
     let key_of = |capture: &CaptureTarget| selected_key(&cards, capture, primary.as_ref());
-    let capturing = armed.then(|| key_of(&captured.capture)).flatten();
+    let capturing = captured.and_then(key_of);
     let mut selected = key_of(&draft.capture);
     let (monitors, mut windows): (Vec<Card>, Vec<Card>) = cards
         .into_iter()

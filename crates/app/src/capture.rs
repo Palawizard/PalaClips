@@ -8,8 +8,8 @@ use palaclips_app_core::AppCore;
 use palaclips_app_core::i18n::text;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::capture::{
-    Board, Card, CardKind, CardState, board, card_description, card_label, offers_preview,
-    placeholder_key, preview_label, with_preview, with_target,
+    Board, Card, CardKind, CardState, board, captured_target, card_description, card_label,
+    offers_preview, placeholder_key, preview_label, with_preview, with_target,
 };
 use palaclips_app_core::view::last_list::LastList;
 use palaclips_app_core::view::steps::neighbour_in_rows;
@@ -165,11 +165,12 @@ impl CapturePage {
 
     fn board(&self) -> Board {
         let state = self.state.borrow();
+        let status = self.core.status().unwrap_or_default();
+        let captured = captured_target(self.draft.armed(), &status, &self.core.captured_config());
         board(
             state.targets.items(),
             &self.draft.config(),
-            &self.core.captured_config(),
-            self.draft.armed(),
+            captured.as_ref(),
             self.core.language(),
         )
     }
