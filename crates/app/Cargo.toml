@@ -31,7 +31,7 @@ thiserror.workspace = true
 tracing.workspace = true
 tray-icon = { version = "0.28.0", default-features = false }
 ureq = { version = "3.6.0", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
-url.workspace = true
+url = { workspace = true, features = ["serde"] }
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8.1"
