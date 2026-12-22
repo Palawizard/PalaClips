@@ -224,7 +224,6 @@ impl Board {
         self.cards().position(|card| card.key == key)
     }
 
-    // Every screen is shown live, and the windows already live keep their place among the six.
     pub fn live(&self, previous: &[String]) -> Vec<String> {
         let can = |key: &String| {
             self.windows

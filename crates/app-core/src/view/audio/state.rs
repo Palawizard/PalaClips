@@ -50,7 +50,6 @@ pub struct AudioState {
     pub windows: LastList<TargetInfo>,
     pub heard: Heard,
     signature: Option<Signature>,
-    // By exe name, in the order of the list.
     pub candidates: Vec<String>,
     pub held: Option<String>,
     pub refused_names: HashMap<String, String>,
@@ -119,7 +118,6 @@ impl AudioState {
         session.map_or(0.0, |session| session.peak)
     }
 
-    // True when the list has to be drawn again, not only its levels.
     pub fn hear(&mut self, answer: Result<Vec<AppSession>, Localized>, now_ms: u64) -> bool {
         if let Ok(sessions) = &answer {
             self.heard.listen(sessions, now_ms);

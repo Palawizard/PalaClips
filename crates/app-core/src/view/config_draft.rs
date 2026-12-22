@@ -9,7 +9,6 @@ use crate::settings::{merge_patch, patched};
 #[derive(Debug, Default)]
 pub struct ConfigDraft {
     patch: Option<Value>,
-    // Everything the saves under way change.
     sending: Option<Value>,
     sent: u64,
     saving: u32,

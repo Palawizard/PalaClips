@@ -75,7 +75,6 @@ fn all(open: &Open) -> Vec<Candidate> {
     running.collect()
 }
 
-// By name, the applications heard a moment ago first.
 pub fn available(
     open: &Open,
     audio: &AudioSettings,
