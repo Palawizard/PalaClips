@@ -247,7 +247,7 @@ pub struct Opened {
 
 impl Drop for Opened {
     fn drop(&mut self) {
-        crate::window::show_in_a_test(None);
+        crate::window::forget_in_a_test();
     }
 }
 
@@ -255,7 +255,7 @@ impl Opened {
     pub fn at(app: &TestApp, place: Place) -> Self {
         let screen = draw_without_a_screen();
         let page = Page::new(&app.core).expect("page");
-        crate::window::show_in_a_test(Some(&page));
+        crate::window::listen(&page);
         page.ui().show().expect("show");
         Shell::get(page.ui()).invoke_open_view(place);
         let opened = Self { page, screen };
@@ -265,9 +265,9 @@ impl Opened {
 
     // Another window of the same app, once this one is closed.
     pub fn reopen(&mut self, app: &TestApp, place: Place) {
-        crate::window::show_in_a_test(None);
+        crate::window::forget_in_a_test();
         self.page = Page::new(&app.core).expect("page");
-        crate::window::show_in_a_test(Some(&self.page));
+        crate::window::listen(&self.page);
         self.page.ui().show().expect("show");
         Shell::get(self.page.ui()).invoke_open_view(place);
         self.work_done();

@@ -14,7 +14,7 @@ use palaclips_app_core::view::quality_tabs::QualityTab;
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
-use palaclips_engine::events::{EngineEvent, Localized};
+use palaclips_engine::events::{EngineEvent, EngineState, Localized};
 use slint::{Global, PlatformError};
 
 use self::leaving::{LeaveAction, Leaving};
@@ -167,7 +167,7 @@ impl Page {
         match event {
             AppEvent::Engine(event) => {
                 if let EngineEvent::StateChanged { state } = &event {
-                    self.capture.engine_state(*state);
+                    self.engine_state(*state);
                 }
                 self.audio.receive(&event);
                 self.meters.receive(&event);
@@ -187,6 +187,11 @@ impl Page {
             }
             AppEvent::CompressChanged(_) => {}
         }
+    }
+
+    pub fn engine_state(&self, state: EngineState) {
+        self.capture.engine_state(state);
+        self.audio.draft().engine_state(state);
     }
 
     pub fn icon_read(&self, exe: String, icon: Option<Pixels>) {

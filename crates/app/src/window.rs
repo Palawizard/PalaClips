@@ -42,8 +42,8 @@ pub fn is_open() -> bool {
 }
 
 #[cfg(test)]
-pub fn show_in_a_test(page: Option<&Rc<Page>>) {
-    WINDOW.set(page.cloned());
+pub fn forget_in_a_test() {
+    WINDOW.set(None);
 }
 
 fn current() -> Option<Rc<Page>> {
@@ -87,8 +87,7 @@ pub fn open(core: &Arc<AppCore>) -> Result<(), PlatformError> {
     Motion::get(ui).set_allowed(motion::allowed());
     Shell::get(ui).set_window_icon(icons::window());
     watch(&page);
-    WINDOW.set(Some(page.clone()));
-    OPEN.store(true, Ordering::Relaxed);
+    listen(&page);
     if let Err(error) = page.ui().show() {
         close();
         return Err(error);
@@ -96,6 +95,13 @@ pub fn open(core: &Arc<AppCore>) -> Result<(), PlatformError> {
     page.status().start();
     set_rate(page.core(), LevelRate::Focused);
     Ok(())
+}
+
+// The engine may have changed while the page was being made: nobody was there to receive it.
+pub fn listen(page: &Rc<Page>) {
+    WINDOW.set(Some(page.clone()));
+    OPEN.store(true, Ordering::Relaxed);
+    page.engine_state(page.core().state());
 }
 
 // Setting the property at all would cut its link with the theme of Windows.

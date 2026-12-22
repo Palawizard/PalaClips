@@ -57,6 +57,19 @@ fn the_status_page_is_drawn_again_when_it_is_reopened() {
 }
 
 #[test]
+fn a_replay_that_starts_while_the_window_is_made_is_not_missed() {
+    let app = TestApp::new("page-listens");
+    let (page, _screen) = page_on_screen(&app);
+    for (state, armed) in [(EngineState::ReplayArmed, true), (EngineState::Idle, false)] {
+        app.receive(EngineEvent::StateChanged { state });
+        window::listen(&page);
+        let drafts = [page.capture().draft(), page.audio().draft()];
+        assert_eq!(drafts.map(PageDraft::armed), [armed; 2]);
+    }
+    window::forget_in_a_test();
+}
+
+#[test]
 fn every_link_opens_its_page() {
     let app = TestApp::new("page-links");
     let page = page(&app);

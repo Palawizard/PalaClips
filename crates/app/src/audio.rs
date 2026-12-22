@@ -150,8 +150,9 @@ impl AudioPage {
 
     pub fn receive(&self, event: &EngineEvent) {
         match event {
-            EngineEvent::StateChanged { state } => self.draft.engine_state(*state),
-            EngineEvent::AudioLevels { .. } | EngineEvent::PerformanceStats { .. } => {}
+            EngineEvent::StateChanged { .. }
+            | EngineEvent::AudioLevels { .. }
+            | EngineEvent::PerformanceStats { .. } => {}
             _ => self.refresh(),
         }
     }
@@ -319,7 +320,9 @@ impl AudioPage {
                 self.refresh();
             }
             NameChoice::Taken(name) => {
-                self.state.borrow_mut().refuse_name(key, name);
+                self.state
+                    .borrow_mut()
+                    .refuse_name(key, name);
                 self.refresh();
             }
             NameChoice::Rename(name) => {
