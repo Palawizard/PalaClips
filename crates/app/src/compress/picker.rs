@@ -128,9 +128,14 @@ impl PickerBox {
         if !self.open.get() {
             return;
         }
-        self.state.borrow_mut().loaded(request, answer);
+        let moved = self.state.borrow_mut().loaded(request, answer);
+        let held = self.held.get();
+        // Elsewhere, the list stays where it was scrolled to.
+        if held && moved {
+            self.state.borrow_mut().show_focus();
+        }
         self.draw();
-        if self.held.get() {
+        if held {
             self.give_focus();
         }
     }

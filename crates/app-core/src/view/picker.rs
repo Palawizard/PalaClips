@@ -64,9 +64,10 @@ impl Picker {
         self.ask()
     }
 
-    pub fn loaded(&mut self, request: u64, answer: Result<Listing, Localized>) {
+    // Whether the clip under the focus has another place.
+    pub fn loaded(&mut self, request: u64, answer: Result<Listing, Localized>) -> bool {
         if request != self.request {
-            return;
+            return false;
         }
         match answer {
             Ok(listing) => {
@@ -74,14 +75,17 @@ impl Picker {
                 self.clips = Some(listing.clips);
                 self.error = None;
                 self.arrange();
-                self.follow_focus();
+                self.follow_focus()
             }
-            Err(error) => self.error = Some(error),
+            Err(error) => {
+                self.error = Some(error);
+                false
+            }
         }
     }
 
     // The clip that had the focus may have moved in the list, or left it.
-    fn follow_focus(&mut self) {
+    fn follow_focus(&mut self) -> bool {
         let clips = self.listed();
         let path = self.focused.as_ref();
         let found = path.and_then(|path| clips.iter().position(|clip| clip.path == *path));
@@ -89,15 +93,13 @@ impl Picker {
         let moved = index != self.focus;
         if self.focused.is_none() {
             self.focus = index;
-            return;
+            return false;
         }
         self.took_focus(index);
-        if moved {
-            self.show_focus();
-        }
+        moved
     }
 
-    fn show_focus(&mut self) {
+    pub fn show_focus(&mut self) {
         if let Some(grid) = &self.grid {
             self.view.top = grid.top_showing(self.focus, self.view);
         }

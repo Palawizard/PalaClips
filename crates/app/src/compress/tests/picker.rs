@@ -123,6 +123,27 @@ fn a_far_clip_is_reached_and_keeps_the_focus() {
 }
 
 #[test]
+fn the_clips_on_screen_stay_when_one_arrives_while_the_focus_is_elsewhere() {
+    let (_app, opened) = page("picker-scrolled");
+    opened.choose_from(clips(299));
+    opened.click_card("clip 0");
+    opened.press(Key::Tab);
+    opened.picker().set_content_y(-3_000.0);
+    opened.settle();
+    let on_screen = |opened: &Opened| {
+        let cards = opened.offered().into_iter();
+        cards.filter(|card| card.y >= 3_000.0).count()
+    };
+    let before = on_screen(&opened);
+    assert!(before > 0);
+    let mut more = clips(300);
+    more.rotate_right(1);
+    opened.offer(more);
+    assert_eq!(opened.picker().get_content_y(), -3_000.0);
+    assert_eq!(on_screen(&opened), before);
+}
+
+#[test]
 fn escape_closes_the_box_and_leaves_the_queue_as_it_was() {
     let (_app, opened) = page("picker-escape");
     opened.choose_from(clips(3));
