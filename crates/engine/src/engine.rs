@@ -942,7 +942,7 @@ impl Core {
                 self.alert(
                     Severity::Info,
                     EngineError::ClipTooShort.localized(),
-                    "Rien de nouveau à sauvegarder : moins de 3 s depuis le dernier clip.".into(),
+                    "Rien de nouveau à sauvegarder : moins de 3 s de plus en mémoire.".into(),
                 );
             }
             Err(error) => {

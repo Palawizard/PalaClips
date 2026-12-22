@@ -65,7 +65,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   restait muet.
 - Réglages : un changement qui attend "Appliquer" n'est plus enregistré tout seul quand le replay
   redémarre pour en prendre un autre ou après une coupure de la capture.
-- Capture coupée puis relancée : l'alerte dit aussi que les secondes en mémoire sont perdues.
+- Capture coupée puis relancée : l'alerte et une notification disent que les secondes en mémoire sont
+  perdues. Si un clip demandé juste après est trop court, le message ne parle plus du dernier clip.
 - Calibrage : si la capture se coupe pendant la mesure, il échoue avec un message. Avant, PalaClips se
   disait armé ensuite alors que rien ne tournait.
 - Enregistrement repris après une coupure : si le nouveau fichier est refusé, un replay qui n'était pas

@@ -16,6 +16,7 @@ fn failure_title(code: &str) -> Option<&'static str> {
         "clip_cut_short" => Some("toast.clipCutShort"),
         "recording_failed" => Some("toast.recordingStopped"),
         "replay_stopped" => Some("toast.replayStopped"),
+        "encoder_reset" => Some("toast.captureInterrupted"),
         "replay_arm_failed" => Some("toast.actionFailed"),
         _ => None,
     }
@@ -314,6 +315,7 @@ mod tests {
             "recording_failed",
             "replay_stopped",
             "replay_arm_failed",
+            "encoder_reset",
             "disk_almost_full",
         ] {
             let text = Localized::new(code).with("reason", Localized::new("disk_full"));
@@ -328,7 +330,8 @@ mod tests {
                 "Clip interrompu",
                 "Enregistrement arrêté",
                 "Replay arrêté",
-                "Action impossible"
+                "Action impossible",
+                "Capture interrompue"
             ]
         );
         for (_, body) in toasts {
