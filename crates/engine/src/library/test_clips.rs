@@ -68,6 +68,7 @@ pub(crate) struct Source {
     pub(crate) seconds: i32,
     pub(crate) image_seconds: Option<i32>,
     pub(crate) level: fn(usize, f64) -> f32,
+    pub(crate) sound_secs: fn(usize, i32) -> (f64, f64),
     pub(crate) image_pts: fn(i64) -> i64,
     pub(crate) container: Container,
     pub(crate) tracks: usize,
@@ -81,6 +82,7 @@ impl Source {
             seconds,
             image_seconds: None,
             level: |_, _| 0.2,
+            sound_secs: |_, seconds| (0.0, seconds.into()),
             image_pts: |pts| pts,
             container: Container::Usual,
             tracks: 2,
@@ -122,14 +124,17 @@ impl Source {
             .collect();
         let titles = ["Mix", "Discord", "Jeu"].into_iter().take(self.tracks);
         for (track, title) in titles.enumerate() {
-            let samples: Vec<f32> = (0..SAMPLE_RATE as usize * self.seconds as usize)
+            let (from, to) = (self.sound_secs)(track, self.seconds);
+            let [from, to] = [from, to].map(|secs| (secs * f64::from(SAMPLE_RATE)) as i64);
+            let samples: Vec<f32> = (from..to)
                 .map(|frame| (self.level)(track, frame as f64 / f64::from(SAMPLE_RATE)))
                 .flat_map(|level| [level; CHANNELS])
                 .collect();
             let mut encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS, 192).expect("aac");
             for chunk in samples.chunks(960) {
                 encoder
-                    .encode(chunk, &mut |packet| {
+                    .encode(chunk, &mut |mut packet| {
+                        shift_back(&mut packet, -from);
                         let at = packet.pts as f64 / f64::from(SAMPLE_RATE);
                         packets.push((at, track + 1, packet));
                         Ok(())
