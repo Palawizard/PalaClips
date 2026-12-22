@@ -46,6 +46,7 @@ windows = { workspace = true, features = ["Win32_System_SystemServices"] }
 
 [build-dependencies]
 slint-build = "=1.19.1"
+tauri-winres = "0.3.6"
 
 [lints]
 workspace = true

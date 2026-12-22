@@ -21,7 +21,7 @@ use crate::page::Page;
 use crate::ui::{GeneralSettings, MainWindow};
 use crate::wiring::on;
 use crate::worker::{Worker, noted};
-use crate::{dialogs, window};
+use crate::{dialogs, program, window};
 
 const OWNER: Owner = Owner::Settings(Section::General);
 
@@ -258,7 +258,7 @@ impl GeneralSection {
         self.languages
             .offer(named(language, &LANGUAGES, language_key));
         shown.set_language(self.languages.place(&preferences.language));
-        shown.set_version(version_text(language, env!("CARGO_PKG_VERSION")).into());
+        shown.set_version(version_text(language, program::VERSION).into());
         let state = self.state.borrow();
         shown.set_diagnostic_help(diagnostic_help(language, state.exported.as_deref()).into());
         shown.set_exported(state.exported.is_some());

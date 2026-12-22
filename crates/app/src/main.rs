@@ -22,6 +22,7 @@ mod motion;
 mod page;
 mod pictures;
 mod player;
+mod program;
 mod rows;
 mod settings;
 mod shell;
@@ -65,10 +66,7 @@ fn main() -> ExitCode {
         Err(error) => Err(error),
     };
     let log_problem = logging::init().err();
-    tracing::info!(
-        version = palaclips_engine::VERSION,
-        "démarrage de PalaClips"
-    );
+    tracing::info!(version = program::VERSION, "démarrage de PalaClips");
     if let Some(error) = claim.as_ref().map_or_else(Some, Instance::unreachable) {
         tracing::warn!(%error, "un second lancement n'ouvrira pas la fenêtre de celui-ci");
     }

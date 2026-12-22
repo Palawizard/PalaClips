@@ -4834,6 +4834,7 @@ dependencies = [
  "rfd 0.18.0",
  "slint",
  "slint-build",
+ "tauri-winres",
  "tauri-winrt-notification",
  "thiserror 2.0.21",
  "tracing",
