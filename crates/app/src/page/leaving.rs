@@ -78,8 +78,7 @@ impl Page {
         allowed
     }
 
-    // Neither the title bar nor a screen reader takes the focus away from a field, which only then gives its value.
-    // Slint tells a field that it lost the focus at its next turn: what comes next needs the answer now.
+    // A field gives its value at the turn after it lost the focus: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/properties/change_tracker.rs#L237
     fn end_typing(&self) {
         Typing::get(&self.ui).invoke_end();
         slint::platform::update_timers_and_animations();

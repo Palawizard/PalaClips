@@ -187,8 +187,7 @@ export component TextField inherits Rectangle {
         }
     }
 
-    // Slint only scrolls to the cursor, which leaves the edge of the field out of view:
-    // https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/items/text.rs#L2134
+    // Slint only scrolls to the cursor, not to the edge of the field: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/items/text.rs#L2134
     margin := Rectangle {
         y: -12px;
         width: 0px;
