@@ -118,12 +118,15 @@ impl PageDraft {
         self.after_change(save);
     }
 
-    // Saved now, even while the replay runs.
-    pub fn commit(&self, next: &EngineConfig) -> Option<u64> {
+    // Saved now, even while the replay runs. What follows a save that went well does not wait for the page.
+    pub fn commit(&self, next: &EngineConfig, then: fn(&AppCore)) -> Option<u64> {
         let save = self.draft.borrow_mut().commit(&self.saved(), next);
         *self.error.borrow_mut() = None;
         let number = save.as_ref().map(|save| save.number);
-        self.after_change(save);
+        if let Some(save) = save {
+            self.send(save, then);
+        }
+        self.changed();
         number
     }
 
@@ -191,18 +194,18 @@ impl PageDraft {
 
     fn after_change(&self, save: Option<Save>) {
         if let Some(save) = save {
-            self.send(save);
+            self.send(save, |_| {});
         }
         self.changed();
     }
 
-    fn send(&self, save: Save) {
+    fn send(&self, save: Save, then: fn(&AppCore)) {
         let core = self.core.clone();
         let owner = self.owner;
         let patch = save.patch.clone();
         self.worker.act(
             Vec::new(),
-            move |_| noted(core.set_config(patch), owner.id()),
+            move |_| noted(core.set_config(patch), owner.id()).inspect(|_| then(&core)),
             move |page, answer| page.config_saved(owner, &save, answer),
         );
     }

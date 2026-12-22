@@ -27,26 +27,21 @@ pub struct Panel {
 }
 
 impl Panel {
-    pub fn new(core: &AppCore, worker: Worker) -> Self {
-        let mut assistant = Assistant::default();
-        if let Some(calibration) = core.kept_calibration() {
-            assistant.finished(Ok(calibration));
-        }
+    pub fn new(worker: Worker) -> Self {
         Self {
             worker,
-            assistant: RefCell::new(assistant),
+            assistant: RefCell::default(),
             applying: Cell::default(),
             rows: Rows::default(),
         }
     }
-}
 
-// Before the page has it, which may be gone by then.
-pub(super) fn kept(
-    core: &AppCore,
-    answer: Result<Calibration, Localized>,
-) -> Result<Calibration, Localized> {
-    noted(answer, "calibrage").inspect(|calibration| core.keep_calibration(calibration))
+    // Once the window is open: the end of a measure that still runs then comes to it.
+    pub(super) fn resume(&self, core: &AppCore) {
+        let runs = core.is_calibrating();
+        let last = core.last_calibration();
+        self.assistant.borrow_mut().resume(runs, last);
+    }
 }
 
 impl AudioPage {
@@ -81,17 +76,20 @@ impl AudioPage {
         self.refresh();
     }
 
+    fn change_waits(&self) -> bool {
+        self.draft.pending().is_some()
+    }
+
     fn start_calibration(&self) {
-        // What waits would be saved by the stop of the replay, in the middle of the measure.
-        if self.draft.pending().is_some() {
+        let mut assistant = self.calibration.assistant.borrow_mut();
+        if !assistant.can_start(self.change_waits()) {
             return;
         }
-        if !self.calibration.assistant.borrow_mut().start() {
-            return;
-        }
+        assistant.start();
+        drop(assistant);
         self.calibration.worker.act(
             Vec::new(),
-            |core| kept(core, core.calibrate()),
+            |core| noted(core.calibrate(), "calibrage"),
             |page, answer| page.calibrated(answer),
         );
         self.refresh();
@@ -113,9 +111,15 @@ impl AudioPage {
             return;
         };
         let mut config = self.draft.config();
+        let rows = result_rows(self.core.language(), result, &config.audio);
+        if !assistant.can_apply(self.change_waits(), &rows) {
+            return;
+        }
         config.audio = with_proposals(&config.audio, result);
         drop(assistant);
-        self.calibration.applying.set(self.draft.commit(&config));
+        // Forgotten with the save: the window may be closed when its answer comes.
+        let save = self.draft.commit(&config, AppCore::forget_calibration);
+        self.calibration.applying.set(save);
         self.refresh();
     }
 
@@ -141,11 +145,10 @@ impl AudioPage {
         let error = assistant.error().map(|error| message(language, error));
         let restart = self.draft.restart_key().map(said);
         shown.set_button(said(assistant.button_key()).into());
-        let settled = self.draft.pending().is_none();
-        let proposes = results.iter().any(|row| row.proposed.is_some());
-        shown.set_can_ask(settled && assistant.can_ask());
-        shown.set_can_start(settled);
-        shown.set_can_apply(settled && proposes);
+        let change_waits = self.change_waits();
+        shown.set_can_ask(assistant.can_ask(change_waits));
+        shown.set_can_start(assistant.can_start(change_waits));
+        shown.set_can_apply(assistant.can_apply(change_waits, &results));
         shown.set_error(error.unwrap_or_default().into());
         shown.set_warning(warning_text(language, self.draft.armed()).into());
         shown.set_with_microphone(config.audio.record_microphone);

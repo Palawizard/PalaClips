@@ -48,8 +48,29 @@ impl Assistant {
         }
     }
 
-    pub fn can_ask(&self) -> bool {
-        matches!(self.phase, Phase::Idle | Phase::Done)
+    // What waits for "Apply" would be saved by the stop of the replay, in the middle of the measure.
+    pub fn can_ask(&self, change_waits: bool) -> bool {
+        !change_waits && matches!(self.phase, Phase::Idle | Phase::Done)
+    }
+
+    pub fn can_start(&self, change_waits: bool) -> bool {
+        !change_waits && self.phase == Phase::Confirm
+    }
+
+    // Nor is that change applied together with the proposals.
+    pub fn can_apply(&self, change_waits: bool, rows: &[ResultRow]) -> bool {
+        let proposes = rows.iter().any(|row| row.proposed.is_some());
+        !change_waits && self.phase == Phase::Done && proposes
+    }
+
+    // What another window has left: a measure that still runs, a result nobody applied nor ignored.
+    pub fn resume(&mut self, runs: bool, last: Option<Calibration>) {
+        if let (None, Some(last)) = (&self.result, last) {
+            self.finished(Ok(last));
+        }
+        if runs {
+            self.start();
+        }
     }
 
     pub fn ask(&mut self) {
@@ -360,9 +381,50 @@ mod tests {
         assert_eq!(assistant.phase(), Phase::Done);
         assert_eq!(assistant.button_key(), "settings.calibration.recalibrate");
         assistant.ask();
-        assert!(!assistant.can_ask());
+        assert!(!assistant.can_ask(false));
         assistant.give_up();
         assert_eq!(assistant.phase(), Phase::Done);
+    }
+
+    #[test]
+    fn a_step_waits_for_its_turn_and_for_the_change_that_waits() {
+        let mut assistant = Assistant::default();
+        let proposed = result_rows(Language::Fr, &calibration(), &audio());
+        let mut nothing = proposed.clone();
+        nothing.iter_mut().for_each(|row| row.proposed = None);
+        let can = |assistant: &Assistant, waits| {
+            [
+                assistant.can_ask(waits),
+                assistant.can_start(waits),
+                assistant.can_apply(waits, &proposed),
+            ]
+        };
+        assert_eq!(can(&assistant, false), [true, false, false]);
+        assistant.ask();
+        assert_eq!(can(&assistant, false), [false, true, false]);
+        assert_eq!(can(&assistant, true), [false; 3]);
+        assistant.start();
+        assert_eq!(can(&assistant, false), [false; 3]);
+        assistant.finished(Ok(calibration()));
+        assert_eq!(can(&assistant, false), [true, false, true]);
+        assert_eq!(can(&assistant, true), [false; 3]);
+        assert!(!assistant.can_apply(false, &nothing));
+    }
+
+    #[test]
+    fn a_new_window_takes_over_what_the_last_one_left() {
+        let mut assistant = Assistant::default();
+        assistant.resume(false, None);
+        assert_eq!(assistant.phase(), Phase::Idle);
+        assistant.resume(false, Some(calibration()));
+        assert_eq!(assistant.phase(), Phase::Done);
+        assistant.ask();
+        assistant.resume(false, Some(calibration()));
+        assert_eq!(assistant.phase(), Phase::Confirm, "it has it already");
+
+        let mut measuring = Assistant::default();
+        measuring.resume(true, Some(calibration()));
+        assert!(measuring.is_running() && measuring.result().is_some());
     }
 
     #[test]

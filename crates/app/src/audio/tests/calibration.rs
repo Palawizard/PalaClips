@@ -97,7 +97,7 @@ fn a_result_waits_from_window_to_window_until_it_is_applied_or_ignored() {
     let mut opened = Opened::at(&app, Place::Status);
     let phase = |opened: &Opened| Calibration::get(opened.page.ui()).get_phase();
     for button in ["Appliquer", "Ignorer"] {
-        super::super::calibration::kept(&app.core, Ok(calibration())).expect("result");
+        app.calibrate(|| Ok(calibration())).expect("result");
         opened.reopen(&app, Place::Status);
         for _ in 0..2 {
             opened.reopen(&app, Place::Audio);
@@ -113,13 +113,53 @@ fn a_result_waits_from_window_to_window_until_it_is_applied_or_ignored() {
 }
 
 #[test]
-fn a_calibration_that_fails_leaves_the_last_result_kept() {
-    let app = recording("audio-calibrated-then-failed", &[]);
-    let refused = Err(Localized::new("calibration_failed"));
-    let kept = super::super::calibration::kept;
-    kept(&app.core, Ok(calibration())).expect("result");
-    kept(&app.core, refused).expect_err("refusal");
-    assert!(app.core.kept_calibration().is_some());
+fn a_result_applied_as_the_window_closes_does_not_come_back() {
+    let app = with_engine("audio-applied-then-closed", &[]);
+    app.calibrate(|| Ok(calibration())).expect("result");
+    let mut opened = Opened::on_audio(&app, &[]);
+    opened.click_on(AccessibleRole::Button, "Appliquer");
+    assert!(opened.page.worker().wait(Duration::from_secs(20)));
+    opened.reopen(&app, Place::Audio);
+    let shown = Calibration::get(opened.page.ui());
+    assert_eq!(shown.get_phase(), CalibrationPhase::Idle);
+    assert_eq!(app.core.config().audio.microphone_sync_offset_ms, -420);
+}
+
+#[test]
+fn a_window_opened_during_a_calibration_shows_it_and_gets_its_result() {
+    let app = recording("audio-calibrating-reopened", &[]);
+    let opened = app.calibrate(|| {
+        let opened = Opened::on_audio(&app, &[]);
+        let phase = Calibration::get(opened.page.ui()).get_phase();
+        assert_eq!(phase, CalibrationPhase::Running);
+        let button = opened.item(AccessibleRole::Button, "Calibrer");
+        assert!(!is_enabled(&button));
+        opened.page.audio().calibrated(Ok(calibration()));
+        opened.settle();
+        let phase = Calibration::get(opened.page.ui()).get_phase();
+        assert_eq!(phase, CalibrationPhase::Done);
+        Ok(calibration())
+    });
+    assert!(opened.is_ok());
+}
+
+#[test]
+fn the_proposals_are_not_applied_with_a_change_that_waits() {
+    let app = with_engine("audio-proposals-blocked", &[]);
+    let opened = Opened::on_audio(&app, &[session("Spotify", 0.4)]);
+    opened.believe_armed();
+    let shown = Calibration::get(opened.page.ui());
+    opened.page.audio().calibrated(Ok(calibration()));
+    opened.settle();
+    assert!(shown.get_can_apply());
+    opened.audio_shown().invoke_add("Spotify.exe".into());
+    opened.settle();
+    assert!(!shown.get_can_apply());
+    shown.invoke_apply();
+    opened.work_done();
+    let audio = app.core.config().audio;
+    assert!(audio.app_tracks.is_empty() && audio.microphone_sync_offset_ms == 0);
+    assert_eq!(shown.get_phase(), CalibrationPhase::Done);
 }
 
 #[test]

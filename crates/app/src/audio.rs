@@ -90,7 +90,7 @@ impl AudioPage {
             started: Instant::now(),
             draft: PageDraft::new(core, worker, Owner::Audio),
             state: RefCell::default(),
-            calibration: Panel::new(core, long_worker),
+            calibration: Panel::new(long_worker),
             browsing: Cell::default(),
             models: Models::default(),
             timer: Timer::default(),
@@ -110,6 +110,7 @@ impl AudioPage {
         }
         self.state.take();
         self.draft.forget_the_messages();
+        self.calibration.resume(&self.core);
         self.move_the_focus(false);
         Audio::get(&self.ui).set_search(SharedString::default());
         self.list_devices();

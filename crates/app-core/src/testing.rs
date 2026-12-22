@@ -3,6 +3,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::AacEncoder;
 use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind};
@@ -346,6 +347,14 @@ impl TestApp {
 
     pub fn receive(&self, event: EngineEvent) {
         self.core.receive(event);
+    }
+
+    // A real one plays a sound and listens to the microphone.
+    pub fn calibrate(
+        &self,
+        measure: impl FnOnce() -> palaclips_engine::Result<Calibration>,
+    ) -> Result<Calibration, Localized> {
+        self.core.calibrate_with(measure)
     }
 
     #[cfg(test)]

@@ -114,7 +114,13 @@ pub struct AppCore {
     pub(crate) next_export: AtomicU32,
     pub(crate) compress: Mutex<CompressQueue>,
     pub(crate) last_diagnostic: Mutex<Option<PathBuf>>,
-    calibration: Mutex<Option<Calibration>>,
+    calibration: Mutex<LastCalibration>,
+}
+
+#[derive(Debug, Default)]
+struct LastCalibration {
+    runs: bool,
+    result: Option<Calibration>,
 }
 
 impl AppCore {
@@ -288,25 +294,41 @@ impl AppCore {
     }
 
     pub fn calibrate(&self) -> Result<Calibration, Localized> {
-        self.engine()
-            .and_then(EngineHandle::calibrate)
-            .map_err(|error| Localized::new("calibration_failed").with("reason", error.localized()))
+        self.calibrate_with(|| self.engine().and_then(EngineHandle::calibrate))
     }
 
-    // A window can close before its result is applied or ignored: the next one shows it again.
-    pub fn keep_calibration(&self, calibration: &Calibration) {
-        if let Ok(mut kept) = self.calibration.lock() {
-            *kept = Some(calibration.clone());
+    // A window can close during the measure, or before its result is applied or ignored: the next one shows it again.
+    pub(crate) fn calibrate_with(
+        &self,
+        measure: impl FnOnce() -> palaclips_engine::Result<Calibration>,
+    ) -> Result<Calibration, Localized> {
+        let refused = |error: EngineError| {
+            Localized::new("calibration_failed").with("reason", error.localized())
+        };
+        let last = || self.calibration.lock().map_err(|_| internal_error());
+        if std::mem::replace(&mut last()?.runs, true) {
+            return Err(refused(EngineError::CalibrationBusy));
         }
+        let answer = measure();
+        let mut last = last()?;
+        last.runs = false;
+        if let Ok(calibration) = &answer {
+            last.result = Some(calibration.clone());
+        }
+        answer.map_err(refused)
     }
 
-    pub fn kept_calibration(&self) -> Option<Calibration> {
-        self.calibration.lock().ok()?.clone()
+    pub fn is_calibrating(&self) -> bool {
+        self.calibration.lock().is_ok_and(|last| last.runs)
+    }
+
+    pub fn last_calibration(&self) -> Option<Calibration> {
+        self.calibration.lock().ok()?.result.clone()
     }
 
     pub fn forget_calibration(&self) {
-        if let Ok(mut kept) = self.calibration.lock() {
-            *kept = None;
+        if let Ok(mut last) = self.calibration.lock() {
+            last.result = None;
         }
     }
 
@@ -407,3 +429,6 @@ fn migrate_data() {
         Err(error) => tracing::warn!(%error, "dossiers de données introuvables"),
     }
 }
+
+#[cfg(test)]
+mod tests;
