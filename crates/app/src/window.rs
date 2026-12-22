@@ -15,6 +15,7 @@ use slint::winit_030::winit::window::{self, WindowAttributes};
 use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{CloseRequestResponse, ComponentHandle, Global, PlatformError};
 
+use crate::keyboard::Keyboard;
 use crate::page::Page;
 use crate::ui::{MainWindow, Motion, Palette, Shell};
 use crate::worker::Worker;
@@ -222,6 +223,7 @@ fn watch(page: &Rc<Page>) {
         CloseRequestResponse::HideWindow
     });
     let watched = Rc::downgrade(page);
+    let mut keyboard = Keyboard::default();
     window.on_winit_window_event(move |window, event| {
         let minimized = || {
             window
@@ -231,6 +233,12 @@ fn watch(page: &Rc<Page>) {
         };
         if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
             app::on_main_thread(|| with_page(|page| page.player().rescale()));
+        }
+        let press = keyboard.read(event);
+        if let (Some(press), Some(page)) = (press, watched.upgrade())
+            && page.settings().hotkeys().takes(&press)
+        {
+            return EventResult::PreventDefault;
         }
         let Some(rate) = rate_after(event, minimized) else {
             return EventResult::Propagate;

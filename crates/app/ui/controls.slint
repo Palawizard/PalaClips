@@ -70,6 +70,8 @@ export component Pressable inherits Rectangle {
     in property <length> heading;
     in property <length> below;
     in property <bool> ring-inside;
+    // For a control that draws another one for the moment.
+    in property <bool> own-ring;
     in property <bool> tab-stop: true;
     out property <bool> usable: root.enabled && (root.in-dialog || !Modal.open);
     out property <bool> hovered: touch.has-hover && root.usable;
@@ -173,7 +175,7 @@ export component Pressable inherits Rectangle {
 
     @children
 
-    if root.ringed: FocusRing {
+    if root.ringed && !root.own-ring: FocusRing {
         x: -root.spread - root.ring-gap;
         y: -root.ring-gap;
         width: root.width + 2 * (root.spread + root.ring-gap);

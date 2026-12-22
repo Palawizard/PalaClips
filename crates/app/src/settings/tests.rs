@@ -9,6 +9,7 @@ use crate::ui::{Place, Shell};
 
 mod games;
 mod general;
+mod hotkeys;
 mod recording;
 mod storage;
 

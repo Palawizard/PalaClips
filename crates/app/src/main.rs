@@ -12,6 +12,7 @@ mod draft;
 mod gallery;
 mod icons;
 mod instance;
+mod keyboard;
 mod keys;
 mod menus;
 mod meters;

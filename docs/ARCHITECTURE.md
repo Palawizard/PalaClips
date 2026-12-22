@@ -33,7 +33,7 @@ ouverte (APP-02, PERF-01).
 | `crates/engine` | Capture, audio, encodage, replay, mux, sources, bibliothèque de clips | **Non, jamais** |
 | `crates/cli` | Banc de test du moteur, une sous-commande par phase | Non |
 | `crates/app-core` | Logique de l'app : réglages, état, réactions aux événements du moteur, bibliothèque, export, compression, raccourcis, textes, règles d'affichage (`view`) | **Non, jamais** |
-| `crates/app` | App native (Slint) : fenêtre, pages État, Galerie, Capture et Audio, lecteur, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
+| `crates/app` | App native (Slint) : fenêtre, pages État, Galerie, Capture, Audio et Réglages, lecteur, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
 | `app/src-tauri` | Shell : commandes, événements, fenêtre, zone de notification, toasts, plugins | Oui |
 | `app/src` | UI React 19 + TypeScript + Tailwind 4 | - |
 
@@ -50,7 +50,9 @@ notification : une action réussie y efface l'alerte laissée par un échec pré
 Dans `crates/app`, l'interface vit sur le fil principal. `AppCore` appelle `NativeShell` depuis ses
 propres fils : les `AppEvent` et la zone de notification sont renvoyés au fil principal
 (`app::on_main_thread`), les toasts, les sons et le démarrage avec Windows restent sur le fil appelant.
-Les raccourcis se prennent et se rendent depuis le fil principal, sinon l'appel est refusé. La fenêtre
+Windows lie un raccourci au fil qui le prend : demandé depuis un autre fil, il passe par le fil principal
+(`shortcuts.rs`). Pour la saisie d'un raccourci, `keyboard.rs` lit les touches avant Slint, qui ne donne pas
+leur code. La fenêtre
 est créée à l'ouverture et détruite à la fermeture : sans fenêtre, aucun `AppEvent` n'est transmis. `page.rs` tient
 la navigation, la garde de sortie et la distribution des événements. `status.rs` est la page État : elle
 garde son état, ses listes et ses minuteurs, relit `AppCore` à chaque événement et ne se redessine que
@@ -101,8 +103,8 @@ réglages de test.
 `crates/app-core/src/view/` contient les règles d'affichage sans interface : formats, dates, grille de
 la galerie et son état, filtres, sélection, corbeille différée, vumètres, mixage du lecteur, découpe,
 glisser, export, brouillons de compression, cartes de capture, pistes audio, calibrage, brouillon des
-réglages, garde de sortie. L'UI
-React a encore ses propres versions dans `app/src/lib/`. Les tests de logique existent des deux côtés ;
+réglages, sections des réglages (`settings/`), applications ouvertes, refus à dire plus tard, garde de
+sortie. L'UI React a encore ses propres versions dans `app/src/lib/`. Les tests de logique existent des deux côtés ;
 pour les formats et la galerie, le crate compare ses résultats à `crates/app-core/fixtures/formats.json`,
 relevé sur le code TypeScript : un changement de `format.ts` ou `gallery.ts` est à reporter à la main.
 

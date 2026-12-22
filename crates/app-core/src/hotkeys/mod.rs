@@ -58,6 +58,15 @@ impl Hotkeys {
         }
     }
 
+    pub fn with(mut self, action: HotkeyAction, keys: Option<String>) -> Self {
+        match action {
+            HotkeyAction::SaveReplay => self.save_replay = keys,
+            HotkeyAction::ToggleReplay => self.toggle_replay = keys,
+            HotkeyAction::ToggleRecording => self.toggle_recording = keys,
+        }
+        self
+    }
+
     pub fn bindings(&self) -> Vec<(HotkeyAction, &str)> {
         [
             (HotkeyAction::SaveReplay, self.save_replay.as_deref()),

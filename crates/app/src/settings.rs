@@ -9,6 +9,7 @@ use slint::{ComponentHandle, Global};
 
 use self::games::GamesSection;
 use self::general::GeneralSection;
+use self::hotkeys::HotkeysSection;
 use self::recording::RecordingSection;
 use self::storage::StorageSection;
 use crate::app_icons::AppIcons;
@@ -19,6 +20,7 @@ use crate::worker::Worker;
 
 mod games;
 mod general;
+mod hotkeys;
 mod recording;
 mod storage;
 #[cfg(test)]
@@ -32,6 +34,7 @@ pub struct SettingsPage {
     draft: Rc<PageDraft>,
     recording: Rc<RecordingSection>,
     games: Rc<GamesSection>,
+    hotkeys: Rc<HotkeysSection>,
     storage: Rc<StorageSection>,
     general: Rc<GeneralSection>,
 }
@@ -51,6 +54,7 @@ impl SettingsPage {
             section: Cell::new(section),
             recording: RecordingSection::new(ui, core, &draft),
             games: GamesSection::new(ui, core, worker, icons, &draft),
+            hotkeys: HotkeysSection::new(ui, core),
             storage: StorageSection::new(ui, core, worker, &draft),
             general: GeneralSection::new(ui, core, worker, &draft),
             draft,
@@ -67,6 +71,10 @@ impl SettingsPage {
         &self.games
     }
 
+    pub fn hotkeys(&self) -> &HotkeysSection {
+        &self.hotkeys
+    }
+
     pub fn storage(&self) -> &StorageSection {
         &self.storage
     }
@@ -76,6 +84,7 @@ impl SettingsPage {
     }
 
     pub fn choose(&self, section: Section) {
+        self.hotkeys.give_up();
         self.section.set(section);
         self.draft.belongs_to(Owner::Settings(section));
         let shown = Settings::get(&self.ui);
@@ -87,14 +96,16 @@ impl SettingsPage {
         self.shown.set(true);
         match self.section.get() {
             Section::Games => self.games.open(),
+            Section::Hotkeys => self.hotkeys.open(),
             Section::Storage => self.storage.open(),
             Section::General => self.general.open(),
-            Section::Replay | Section::Recording | Section::Hotkeys => {}
+            Section::Replay | Section::Recording => {}
         }
         self.refresh();
     }
 
     pub fn hide(&self) {
+        self.hotkeys.give_up();
         self.shown.set(false);
     }
 
@@ -114,13 +125,15 @@ impl SettingsPage {
         match self.section.get() {
             Section::Recording => self.recording.draw(),
             Section::Games => self.games.draw(),
+            Section::Hotkeys => self.hotkeys.draw(),
             Section::Storage => self.storage.draw(),
             Section::General => self.general.draw(),
-            Section::Replay | Section::Hotkeys => {}
+            Section::Replay => {}
         }
     }
 
     pub fn close(&self) {
+        self.hotkeys.give_up();
         if let Some(refused) = self.storage.take_unread_refusal() {
             window::tell(vec![refused]);
         }

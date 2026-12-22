@@ -79,6 +79,23 @@ export global GamesSettings {
     callback browse();
 }
 
+export struct HotkeyRow {
+    name: string,
+    label: string,
+    keys: [string],
+    help: string,
+    error: string,
+    listening: bool,
+}
+
+export global HotkeysSettings {
+    in property <[HotkeyRow]> rows;
+    in property <bool> conflict;
+
+    callback listen(int);
+    callback give-up(int);
+}
+
 export struct GameFolder {
     exe: string,
     name: string,
