@@ -45,9 +45,11 @@ pub fn command(event: &KeyEvent) -> Option<Command> {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_app_core::view::menu::GALLERY_HELP;
     use slint::SharedString;
 
     use super::*;
+    use crate::keys::help;
 
     fn command_of(text: impl Into<SharedString>, held: &str) -> Option<Command> {
         let mut event = KeyEvent::default();
@@ -60,7 +62,36 @@ mod tests {
     }
 
     #[test]
-    fn every_key_does_what_the_help_says() {
+    fn every_key_of_the_help_does_what_it_says() {
+        for (keys, label) in GALLERY_HELP {
+            for event in help::presses(keys) {
+                let act = |action| Some(Command::Act(action));
+                let go = |how| arrow(&event).map(|step| Command::Go(step, how));
+                let expected = match label {
+                    "shortcuts.move" => go(Move::Alone),
+                    "shortcuts.selectRange" => go(Move::Extend),
+                    "shortcuts.favorite" => act(CardAction::Favorite),
+                    "shortcuts.rename" => act(CardAction::Rename),
+                    "shortcuts.copy" => act(CardAction::Copy),
+                    "shortcuts.trash" => act(CardAction::Trash),
+                    "shortcuts.select" => act(CardAction::Select),
+                    "shortcuts.selectAll" => Some(Command::SelectAll),
+                    "shortcuts.clearSelection" => Some(Command::Unselect),
+                    // The card takes these two itself.
+                    "shortcuts.open" | "shortcuts.menu" => {
+                        assert_eq!(command(&event), None, "{label}");
+                        continue;
+                    }
+                    other => panic!("line of the help without its key: {other}"),
+                };
+                assert!(expected.is_some(), "{label}");
+                assert_eq!(command(&event), expected, "{label}");
+            }
+        }
+    }
+
+    #[test]
+    fn each_key_of_the_gallery_has_its_command() {
         let act = |action| Some(Command::Act(action));
         for (text, held, expected) in [
             (SharedString::from("f"), "", act(CardAction::Favorite)),

@@ -89,33 +89,35 @@ fn shortcuts(language: Language, rows: &[(&str, &str)]) -> Vec<(String, String)>
     rows.iter().map(translated).collect()
 }
 
+pub const GALLERY_HELP: [(&str, &str); 11] = [
+    ("keys.arrows", "shortcuts.move"),
+    ("keys.enter", "shortcuts.open"),
+    ("keys.favorite", "shortcuts.favorite"),
+    ("keys.rename", "shortcuts.rename"),
+    ("keys.copy", "shortcuts.copy"),
+    ("keys.delete", "shortcuts.trash"),
+    ("keys.menu", "shortcuts.menu"),
+    ("keys.select", "shortcuts.select"),
+    ("keys.selectRange", "shortcuts.selectRange"),
+    ("keys.selectAll", "shortcuts.selectAll"),
+    ("keys.escape", "shortcuts.clearSelection"),
+];
+
+pub const PLAYER_HELP: [(&str, &str); 6] = [
+    ("keys.space", "shortcuts.playPause"),
+    ("keys.seek", "shortcuts.seek"),
+    ("keys.frame", "shortcuts.frame"),
+    ("keys.cutPoints", "shortcuts.cutPoints"),
+    ("keys.jumpCut", "shortcuts.jumpCut"),
+    ("keys.escape", "shortcuts.back"),
+];
+
 pub fn gallery_shortcuts(language: Language) -> Vec<(String, String)> {
-    let rows = [
-        ("keys.arrows", "shortcuts.move"),
-        ("keys.enter", "shortcuts.open"),
-        ("keys.favorite", "shortcuts.favorite"),
-        ("keys.rename", "shortcuts.rename"),
-        ("keys.copy", "shortcuts.copy"),
-        ("keys.delete", "shortcuts.trash"),
-        ("keys.menu", "shortcuts.menu"),
-        ("keys.select", "shortcuts.select"),
-        ("keys.selectRange", "shortcuts.selectRange"),
-        ("keys.selectAll", "shortcuts.selectAll"),
-        ("keys.escape", "shortcuts.clearSelection"),
-    ];
-    shortcuts(language, &rows)
+    shortcuts(language, &GALLERY_HELP)
 }
 
 pub fn player_shortcuts(language: Language) -> Vec<(String, String)> {
-    let rows = [
-        ("keys.space", "shortcuts.playPause"),
-        ("keys.seek", "shortcuts.seek"),
-        ("keys.frame", "shortcuts.frame"),
-        ("keys.cutPoints", "shortcuts.cutPoints"),
-        ("keys.jumpCut", "shortcuts.jumpCut"),
-        ("keys.escape", "shortcuts.back"),
-    ];
-    shortcuts(language, &rows)
+    shortcuts(language, &PLAYER_HELP)
 }
 
 #[derive(Debug, Clone, Copy)]
