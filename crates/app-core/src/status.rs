@@ -92,6 +92,8 @@ impl AppStatus {
                 tracks,
             } => {
                 self.clear_capture_alerts();
+                self.buffered_secs = 0.0;
+                self.buffer_bytes = 0;
                 self.capture = Some(CaptureInfo {
                     source: source.clone(),
                     width: *width,
@@ -217,6 +219,17 @@ mod tests {
         });
         assert_eq!(status.buffered_secs, 0.0);
         assert_eq!(status.buffer_bytes, 0);
+    }
+
+    #[test]
+    fn a_capture_that_starts_again_has_an_empty_buffer() {
+        let mut status = AppStatus::default();
+        status.apply(&EngineEvent::ReplayStats {
+            buffered_secs: 12.5,
+            bytes: 64_000_000,
+        });
+        status.apply(&capture_started(&[]));
+        assert_eq!((status.buffered_secs, status.buffer_bytes), (0.0, 0));
     }
 
     #[test]

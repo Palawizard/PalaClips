@@ -128,3 +128,28 @@ fn a_refused_change_is_told_on_the_page_that_took_its_place() {
     opened.settle();
     assert_eq!(opened.audio_shown().get_error(), "", "it was told already");
 }
+
+#[test]
+fn a_change_made_while_the_replay_starts_again_still_waits_for_apply() {
+    let app = with_engine("audio-restart", &[]);
+    let opened = Opened::on_audio(&app, &[session("Spotify", 0.4), session("Zoom", 0.0)]);
+    opened.believe_armed();
+    let shown = opened.audio_shown();
+    shown.invoke_add("Spotify.exe".into());
+    shown.invoke_apply();
+    shown.invoke_add("Zoom.exe".into());
+    opened.work_done();
+    for event in [
+        capture_started(&[]),
+        state_changed(EngineState::ReplayArmed),
+    ] {
+        app.receive(event.clone());
+        opened.receive(event);
+    }
+    opened.work_done();
+    let saved = app.core.config().audio.app_tracks;
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].exe_name, "Spotify.exe");
+    assert_ne!(shown.get_warning(), "");
+    assert_eq!(opened.names().len(), 5);
+}

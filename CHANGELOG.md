@@ -63,6 +63,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   raccourcis remet ceux par défaut au lieu de n'en laisser aucun.
 - Lecteur : mettre en solo le mix complet coupé par le réglage le fait entendre. Avant, le lecteur
   restait muet.
+- Réglages : un changement qui attend "Appliquer" n'est plus enregistré tout seul quand le replay
+  redémarre pour en prendre un autre.
 - Page État : le mix complet n'affiche plus un nom interne en français ("tout sauf PalaClips").
 - Export et compression d'une partie de vidéo : sur certaines vidéos venues d'une autre app (images
   réordonnées), le début pouvait manquer, jusqu'à une image clé entière. La partie commence

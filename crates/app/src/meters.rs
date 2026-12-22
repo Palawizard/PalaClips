@@ -62,7 +62,8 @@ impl LevelMeters {
                 let mut state = self.state.borrow_mut();
                 state.meters.push(levels, Instant::now());
             }
-            EngineEvent::StateChanged {
+            EngineEvent::CaptureStarted { .. }
+            | EngineEvent::StateChanged {
                 state: EngineState::Idle,
             } => self.state.borrow_mut().meters.clear(),
             _ => return,
@@ -154,7 +155,7 @@ impl LevelMeters {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_app_core::testing::TestApp;
+    use palaclips_app_core::testing::{TestApp, capture_started};
     use slint::Model;
 
     use super::*;
@@ -196,9 +197,12 @@ mod tests {
         meters.set_focused(false);
         meters.receive(&levels(1.0));
         assert!(!meters.timer.running());
-        meters.receive(&STOPPED);
-        let stopped = first(&meters);
-        assert_eq!((stopped.fill, stopped.hold), (0.0, 0.0));
+        for over in [STOPPED, capture_started(&[])] {
+            meters.receive(&levels(1.0));
+            meters.receive(&over);
+            let still = first(&meters);
+            assert_eq!((still.fill, still.hold), (0.0, 0.0), "{over:?}");
+        }
         meters.set_focused(true);
         assert!(meters.timer.running());
         meters.show(false);

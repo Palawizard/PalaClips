@@ -122,6 +122,10 @@ export function useEngine(): Engine {
           if (event.state === "idle") clearLevels();
           refreshState();
           break;
+        case "capture_started":
+          clearLevels();
+          refreshState();
+          break;
         case "alert":
           if (event.code === "replay_arm_failed") setPending(null);
           if (event.code === "recording_failed" || event.code === "replay_arm_failed") setRecordPending(false);

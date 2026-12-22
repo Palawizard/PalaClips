@@ -561,12 +561,35 @@ impl Core {
 
     fn arm_as(&mut self, recording_only: bool) {
         if let Err(error) = self.try_arm_as(recording_only) {
-            tracing::error!(%error, "armement du replay impossible");
-            self.alert(
-                Severity::Error,
-                Localized::new("replay_arm_failed").with("reason", error.localized()),
-                format!("Impossible d'armer le replay : {error}."),
-            );
+            self.arming_failed(&error);
+        }
+    }
+
+    fn arming_failed(&self, error: &EngineError) {
+        tracing::error!(%error, "armement du replay impossible");
+        self.alert(
+            Severity::Error,
+            Localized::new("replay_arm_failed").with("reason", error.localized()),
+            format!("Impossible d'armer le replay : {error}."),
+        );
+    }
+
+    fn restart(&mut self) {
+        self.restart_pending = false;
+        if let Some(pipeline) = self.pipeline.take() {
+            pipeline.stop();
+        }
+        let armed = self.try_arm();
+        self.restarted(armed);
+    }
+
+    // The replay is only said to be stopped when it could not start again: a pause is not the user's stop.
+    fn restarted(&self, armed: Result<()>) {
+        if let Err(error) = armed {
+            self.emit(EngineEvent::StateChanged {
+                state: EngineState::Idle,
+            });
+            self.arming_failed(&error);
         }
     }
 
@@ -724,9 +747,7 @@ impl Core {
             return;
         }
         if self.restart_pending && !self.post_roll_running() {
-            self.restart_pending = false;
-            self.disarm();
-            self.arm();
+            self.restart();
             return;
         }
         self.emit(EngineEvent::StateChanged {
@@ -743,9 +764,7 @@ impl Core {
     fn post_roll_ended(&mut self) {
         self.emit(EngineEvent::PostRoll { ends_in_secs: None });
         if self.restart_pending && self.recording.is_none() {
-            self.restart_pending = false;
-            self.disarm();
-            self.arm();
+            self.restart();
         }
     }
 
@@ -946,8 +965,7 @@ impl Core {
         }
         if restart {
             tracing::info!("sources ou zone de capture changées : redémarrage du replay");
-            self.disarm();
-            self.arm();
+            self.restart();
         }
     }
 
@@ -2026,15 +2044,11 @@ mod tests {
         assert!(!needs_restart(&french, &renamed));
     }
 
-    #[test]
-    fn a_clip_without_a_game_follows_the_language_after_a_change() {
-        let (events, _events) = bounded(EVENT_QUEUE);
+    fn stopped_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
+        let (events, received) = bounded(EVENT_QUEUE);
         let (commands, _commands) = bounded(COMMAND_QUEUE);
-        let french = EngineConfig::default();
-        let mut english = french.clone();
-        english.audio.default_names.desktop = "Desktop".into();
-        let mut core = Core {
-            config: french.clone(),
+        let core = Core {
+            config,
             events,
             pipeline: None,
             level_rate: LevelRate::Off,
@@ -2044,6 +2058,34 @@ mod tests {
             recording: None,
             restart_pending: false,
         };
+        (core, received)
+    }
+
+    #[test]
+    fn a_restart_only_says_that_the_replay_stopped_when_it_cannot_start_again() {
+        let (core, received) = stopped_core(EngineConfig::default());
+        core.restarted(Ok(()));
+        assert!(received.is_empty());
+        core.restarted(Err(EngineError::NoVideoEncoder));
+        let said: Vec<EngineEvent> = received.try_iter().collect();
+        let [
+            EngineEvent::StateChanged {
+                state: EngineState::Idle,
+            },
+            EngineEvent::Alert { text, .. },
+        ] = said.as_slice()
+        else {
+            panic!("{said:?}");
+        };
+        assert_eq!(text.code, "replay_arm_failed");
+    }
+
+    #[test]
+    fn a_clip_without_a_game_follows_the_language_after_a_change() {
+        let french = EngineConfig::default();
+        let mut english = french.clone();
+        english.audio.default_names.desktop = "Desktop".into();
+        let (mut core, _received) = stopped_core(french.clone());
         assert_eq!(core.game_name(None), "Bureau");
         core.configure(english);
         assert_eq!(core.game_name(None), "Desktop");
