@@ -1,6 +1,6 @@
 import { Theme, Prose, Rule } from "theme.slint";
 import { Texts } from "texts.slint";
-import { Pressable, Button } from "controls.slint";
+import { Pressable, Button, BottomBar } from "controls.slint";
 
 export component PageHead inherits VerticalLayout {
     in property <string> title;
@@ -114,6 +114,8 @@ export component ConfigFooter inherits VerticalLayout {
     in property <string> notice;
     callback apply();
     callback discard();
+
+    changed height => { BottomBar.moves += 1; }
 
     if root.error != "": Rectangle {
         background: Theme.surface-2;

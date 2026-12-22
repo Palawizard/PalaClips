@@ -11,6 +11,11 @@ export global Typing {
     in-out property <int> presses;
 }
 
+// The bar at the bottom of a page may cover what has the focus when it opens.
+export global BottomBar {
+    in-out property <int> moves;
+}
+
 export component FocusRing inherits Rectangle {
     in property <length> radius: 6px;
     border-width: 2px;
@@ -27,6 +32,10 @@ export component FocusMargin inherits FocusScope {
     width: 0px;
     y: -12px - root.heading;
     height: root.line-height + root.heading + root.below + 24px;
+    property <int> bar-moves: BottomBar.moves;
+    changed bar-moves => {
+        if self.has-focus { self.ensure-visible(ScrollBehavior.instant); }
+    }
 }
 
 // A screen reader gives the focus to every list item, even without a button.

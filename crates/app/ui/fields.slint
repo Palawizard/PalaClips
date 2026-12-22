@@ -1,6 +1,6 @@
 import { Theme, Icon } from "theme.slint";
 import { Texts } from "texts.slint";
-import { Modal, FocusRing, Pressable, IconButton, Typing } from "controls.slint";
+import { Modal, FocusRing, Pressable, IconButton, Typing, BottomBar } from "controls.slint";
 import { Menus, MenuOwner, MenuRow, MenuPlace } from "menu.slint";
 
 export global Numbers {
@@ -28,6 +28,7 @@ export component TextField inherits Rectangle {
     in property <TextHorizontalAlignment> horizontal-alignment;
     out property <bool> has-focus: input.has-focus;
     property <int> presses: Typing.presses;
+    property <int> bar-moves: BottomBar.moves;
     property <bool> at-rest: root.quiet && !input.has-focus;
     property <length> before: root.icon.width > 0 ? 32px : root.quiet ? 8px : 10px;
     property <length> after: root.clearable ? 32px : 10px;
@@ -92,6 +93,9 @@ export component TextField inherits Rectangle {
 
     changed presses => {
         if input.has-focus { input.clear-focus(); }
+    }
+    changed bar-moves => {
+        if input.has-focus { margin.ensure-visible(ScrollBehavior.instant); }
     }
 
     if root.icon.width > 0: Icon {

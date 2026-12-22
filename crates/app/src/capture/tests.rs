@@ -188,6 +188,22 @@ fn a_change_waits_for_apply_while_the_replay_runs() {
 }
 
 #[test]
+fn the_bar_that_opens_does_not_cover_what_was_just_chosen() {
+    let app = TestApp::new("capture-under-the-bar");
+    let opened = Opened::on_capture(&app, desktop(6));
+    opened.resize(900, 600);
+    opened.believe_armed();
+    let shown = opened.capture_shown();
+    for chosen in ["app0", "app3"] {
+        opened.click_on(AccessibleRole::Button, chosen);
+        assert_ne!(shown.get_warning(), "");
+        opened.assert_focus(AccessibleRole::Button, chosen);
+        opened.click_on(AccessibleRole::Button, "Ne pas appliquer");
+        assert_eq!(shown.get_warning(), "");
+    }
+}
+
+#[test]
 fn a_page_opened_during_the_replay_holds_its_first_change() {
     let app = TestApp::new("capture-already-armed");
     app.receive(state_changed(EngineState::ReplayArmed));
