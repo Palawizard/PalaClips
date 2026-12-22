@@ -14,7 +14,7 @@ use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptor
 use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
 use palaclips_engine::library::{Library, LibraryWatch, TrackCache};
 use palaclips_engine::record::Journal;
-use palaclips_engine::{EngineError, diagnostic, migrate, paths};
+use palaclips_engine::{EngineConfig, EngineError, diagnostic, migrate, paths};
 
 use crate::compress::CompressQueue;
 use crate::hotkeys::{HotkeyAction, Shortcut};
@@ -103,6 +103,7 @@ pub struct AppCore {
     engine: Mutex<Option<Engine>>,
     handle: OnceLock<EngineHandle>,
     status: Mutex<AppStatus>,
+    captured: Mutex<Option<EngineConfig>>,
     pub(crate) library: Mutex<Option<Library>>,
     pub(crate) library_state: Mutex<LibraryState>,
     pub(crate) library_opening: Mutex<()>,
@@ -169,6 +170,7 @@ impl AppCore {
             engine: Mutex::default(),
             handle: OnceLock::new(),
             status: Mutex::default(),
+            captured: Mutex::default(),
             library: Mutex::default(),
             library_state: Mutex::default(),
             library_opening: Mutex::default(),
@@ -225,6 +227,11 @@ impl AppCore {
     }
 
     pub(crate) fn receive(&self, event: EngineEvent) {
+        if matches!(event, EngineEvent::CaptureStarted { .. })
+            && let Ok(mut captured) = self.captured.lock()
+        {
+            *captured = Some(self.config());
+        }
         self.react(&event);
         self.publish(event);
     }
@@ -251,6 +258,14 @@ impl AppCore {
             .lock()
             .map(|status| status.clone())
             .map_err(|_| internal_error())
+    }
+
+    // During a recording, new settings only reach the capture once it is over.
+    pub fn captured_config(&self) -> EngineConfig {
+        let captured = self.captured.lock().ok();
+        captured
+            .and_then(|captured| captured.clone())
+            .unwrap_or_else(|| self.config())
     }
 
     pub fn state(&self) -> EngineState {

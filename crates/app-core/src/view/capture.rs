@@ -166,11 +166,11 @@ fn closed_card(config: &EngineConfig) -> Option<Card> {
     })
 }
 
-// The badge follows what the replay records, which is the saved target and not the draft.
+// The badge follows what is captured, neither the draft nor the settings that wait for the end of a recording.
 pub fn board(
     targets: &[TargetInfo],
     draft: &EngineConfig,
-    saved: &EngineConfig,
+    captured: &EngineConfig,
     armed: bool,
     language: Language,
 ) -> Board {
@@ -188,7 +188,7 @@ pub fn board(
         .map(|target| card(language, target, draft))
         .collect();
     let key_of = |capture: &CaptureTarget| selected_key(&cards, capture, primary.as_ref());
-    let capturing = armed.then(|| key_of(&saved.capture)).flatten();
+    let capturing = armed.then(|| key_of(&captured.capture)).flatten();
     let mut selected = key_of(&draft.capture);
     let (monitors, mut windows): (Vec<Card>, Vec<Card>) = cards
         .into_iter()

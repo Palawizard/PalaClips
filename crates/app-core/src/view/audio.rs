@@ -83,12 +83,12 @@ pub fn numbers(rows: &[Row]) -> Vec<Option<usize>> {
     rows.iter().map(&mut number).collect()
 }
 
-// The tracks the engine records now: only they have a level to show.
-pub fn running(saved: &AudioSettings, armed: bool, calibrating: bool) -> Vec<String> {
-    if !armed || calibrating {
+// With the captured settings, the tracks that have a level to show.
+pub fn running_tracks(audio: &AudioSettings, armed: bool) -> Vec<String> {
+    if !armed {
         return Vec::new();
     }
-    let recorded = rows(saved).into_iter().filter(|row| row.enabled);
+    let recorded = rows(audio).into_iter().filter(|row| row.enabled);
     recorded.map(|row| row.key).collect()
 }
 
@@ -96,8 +96,8 @@ pub fn meter_index(running: &[String], key: &str) -> Option<usize> {
     running.iter().position(|known| known == key)
 }
 
-pub fn waits_for_apply(row: &Row, running: &[String], armed: bool, calibrating: bool) -> bool {
-    armed && !calibrating && row.enabled && meter_index(running, &row.key).is_none()
+pub fn waits_for_apply(row: &Row, applied: &[String], armed: bool) -> bool {
+    armed && row.enabled && !applied.contains(&row.key)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

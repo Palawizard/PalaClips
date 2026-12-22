@@ -131,10 +131,10 @@ fn a_saved_window_that_is_closed_comes_first_and_stays_chosen() {
 fn the_badge_follows_the_saved_target_of_a_running_replay() {
     let saved = EngineConfig::default();
     let draft = capturing(window_target("game.exe", Some("menu")));
-    let armed = board(&targets(), &draft, &saved, true, Language::Fr);
+    let armed = board(&targets(), &draft, &captured, true, Language::Fr);
     assert_eq!(armed.selected.as_deref(), Some("window:10:Game - menu"));
     assert_eq!(armed.capturing.as_deref(), Some("monitor:path-one"));
-    let idle = board(&targets(), &draft, &saved, false, Language::Fr);
+    let idle = board(&targets(), &draft, &captured, false, Language::Fr);
     assert_eq!(idle.capturing, None);
 }
 

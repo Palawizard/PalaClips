@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use palaclips_engine::EngineConfig;
 use palaclips_engine::config::{CaptureTarget, SYNC_OFFSET_RANGE_MS};
+use palaclips_engine::engine::track_descriptors;
 use palaclips_engine::events::Localized;
 use palaclips_engine::sources::AppSession;
 use proptest::prelude::*;
@@ -55,17 +56,16 @@ fn the_tracks_come_in_the_order_of_a_clip_and_only_the_recorded_ones_are_numbere
 fn a_track_added_while_the_replay_runs_waits_for_apply_and_has_no_level() {
     let saved = audio(&["Discord.exe"]);
     let draft = with_new_app(&saved, "Spotify.exe", "Spotify");
-    let running = running(&saved, true, false);
+    let running = running_tracks(&saved, true);
     assert_eq!(meter_index(&running, "game"), Some(3));
     let rows = rows(&draft);
     let waiting: Vec<bool> = rows
         .iter()
-        .map(|row| waits_for_apply(row, &running, true, false))
+        .map(|row| waits_for_apply(row, &running, true))
         .collect();
     assert_eq!(waiting, [false, false, false, true, false]);
-    assert!(super::running(&saved, false, false).is_empty());
-    assert!(super::running(&saved, true, true).is_empty());
-    assert!(!waits_for_apply(&rows[3], &[], true, true));
+    assert!(running_tracks(&saved, false).is_empty());
+    assert!(!waits_for_apply(&rows[3], &[], false));
 }
 
 #[test]
@@ -300,6 +300,35 @@ proptest! {
         failure_persistence: None,
         ..ProptestConfig::default()
     })]
+
+    #[test]
+    fn the_levels_are_in_the_order_of_the_tracks_the_engine_records(
+        (mix, microphone, game, desktop) in any::<(bool, bool, bool, bool)>(),
+        enabled in prop::collection::vec(any::<bool>(), 0..5)
+    ) {
+        let exes: Vec<String> = (0..enabled.len()).map(|index| format!("app{index}.exe")).collect();
+        let mut config = EngineConfig {
+            audio: audio(&exes.iter().map(String::as_str).collect::<Vec<_>>()),
+            ..EngineConfig::default()
+        };
+        let audio = &mut config.audio;
+        audio.record_full_mix = mix;
+        audio.record_microphone = microphone;
+        audio.auto_game_track = game;
+        audio.desktop_in_full_mix = desktop;
+        for (track, enabled) in audio.app_tracks.iter_mut().zip(enabled) {
+            track.enabled = enabled;
+        }
+        let shown = rows(&config.audio);
+        let running = running_tracks(&config.audio, true);
+        let titles = running.iter().map(|key| {
+            let row = shown.iter().find(|row| row.key == *key).expect("row");
+            (row.kind, row.label.clone())
+        });
+        let recorded = track_descriptors(&config).into_iter();
+        let recorded = recorded.map(|track| (track.kind, track.title));
+        prop_assert_eq!(titles.collect::<Vec<_>>(), recorded.collect::<Vec<_>>());
+    }
 
     #[test]
     fn a_change_of_a_track_leaves_the_others_alone_and_can_be_saved(

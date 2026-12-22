@@ -160,7 +160,7 @@ impl CapturePage {
         board(
             state.targets.items(),
             &self.draft.config(),
-            &self.draft.saved(),
+            &self.core.captured_config(),
             self.draft.armed(),
             self.core.language(),
         )

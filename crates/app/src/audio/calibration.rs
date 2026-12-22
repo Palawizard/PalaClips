@@ -32,10 +32,6 @@ impl Panel {
             rows: Rows::default(),
         }
     }
-
-    pub fn is_running(&self) -> bool {
-        self.assistant.borrow().is_running()
-    }
 }
 
 impl AudioPage {

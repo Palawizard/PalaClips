@@ -7,7 +7,9 @@ use palaclips_app_core::view::audio::state::AudioState;
 use palaclips_app_core::view::audio::texts::{
     add_label, candidate_label, control_labels, name_taken_text, track_detail, track_label,
 };
-use palaclips_app_core::view::audio::{Row, meter_index, numbers, rows, running, waits_for_apply};
+use palaclips_app_core::view::audio::{
+    Row, meter_index, numbers, rows, running_tracks, waits_for_apply,
+};
 use palaclips_app_core::view::format::track_number;
 use palaclips_app_core::view::tracks::{app_order, track_color};
 use palaclips_engine::EngineConfig;
@@ -20,8 +22,8 @@ pub struct Scene<'a> {
     pub language: Language,
     pub config: &'a EngineConfig,
     pub saved: &'a EngineConfig,
+    pub captured: &'a EngineConfig,
     pub armed: bool,
-    pub calibrating: bool,
     pub engine: &'a AppStatus,
     pub state: &'a AudioState,
     pub icons: &'a AppIcons,
@@ -29,13 +31,14 @@ pub struct Scene<'a> {
 
 impl Scene<'_> {
     pub fn running(&self) -> Vec<String> {
-        running(&self.saved.audio, self.armed, self.calibrating)
+        running_tracks(&self.captured.audio, self.armed)
     }
 
     pub fn tracks(&self) -> Vec<AudioTrack> {
         let rows = rows(&self.config.audio);
         let numbers = numbers(&rows);
         let running = self.running();
+        let applied = running_tracks(&self.saved.audio, self.armed);
         let order = app_order(&self.config.audio);
         let launched = running_processes(&self.state.open(self.config));
         rows.iter()
@@ -46,7 +49,7 @@ impl Scene<'_> {
                 let refused = refused.map(|name| name_taken_text(self.language, name));
                 let number = number.map(track_number).unwrap_or_default();
                 let detail = self.detail(row, &running, &launched);
-                let waits = waits_for_apply(row, &running, self.armed, self.calibrating);
+                let waits = waits_for_apply(row, &applied, self.armed);
                 let controls = control_labels(self.language, row);
                 AudioTrack {
                     key: row.key.as_str().into(),
