@@ -411,6 +411,40 @@ fn a_cut_only_stops_the_replay_when_it_cannot_start_again() {
 }
 
 #[test]
+fn the_engine_hands_a_cut_over_instead_of_stopping() {
+    let (commands, asked) = bounded(1);
+    let (reply, answer) = bounded(1);
+    let (kept, alerts) = bounded(0);
+    let engine = std::thread::spawn(move || {
+        let (mut core, _received) = running_core(without_its_window());
+        let pipeline = core.pipeline.as_mut().expect("pipeline");
+        pipeline.receivers = vec![bounded(0).1];
+        pipeline.alerts = vec![alerts];
+        pipeline.next_stats = Hns::now() + Hns::from_millis(60_000);
+        core.calibration = Some(PendingCalibration {
+            reply,
+            config: without_its_window(),
+            was_armed: false,
+            cut: None,
+        });
+        core.run(&asked);
+    });
+    let patience = Duration::from_secs(20);
+    let event = EngineEvent::PostRoll { ends_in_secs: None };
+    while !matches!(
+        kept.send_timeout(event.clone(), patience),
+        Err(crossbeam_channel::SendTimeoutError::Disconnected(_))
+    ) {}
+    commands
+        .send(Command::FinishCalibration(Ok(())))
+        .expect("the engine still listens");
+    let failed = answer.recv_timeout(patience).expect("answer");
+    assert!(matches!(failed, Err(EngineError::VideoCaptureStopped)));
+    drop(commands);
+    engine.join().expect("engine");
+}
+
+#[test]
 fn a_capture_that_falls_after_every_start_ends_up_stopped() {
     let (mut core, received) = running_core(without_its_window());
     for _ in 0..2 {
