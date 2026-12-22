@@ -106,7 +106,8 @@ impl AppCore {
     }
 
     pub fn set_hotkeys(&self, wanted: &Hotkeys) -> Result<(), Localized> {
-        let bindings = hotkeys::validate(wanted)?;
+        // They may be suspended while the user types the new ones.
+        let bindings = hotkeys::validate(wanted).inspect_err(|_| self.resume_hotkeys())?;
         let previous = self.usable_hotkeys();
         self.suspend_hotkeys();
         let failed = self.register_hotkeys(&bindings);
@@ -226,6 +227,19 @@ mod tests {
         let before = app.shell.registered();
         assert!(app.core.set_hotkeys(&hotkeys("Alt+F4")).is_err());
         assert_eq!(app.shell.registered(), before);
+    }
+
+    #[test]
+    fn a_refused_shortcut_gives_back_the_ones_suspended_to_type_it() {
+        let app = TestApp::new("refused-while-suspended");
+        app.core.resume_hotkeys();
+        let before = app.shell.registered();
+        app.shell.take_shortcut("Ctrl+Shift+S");
+        for refused in ["Alt+F4", "Ctrl+Shift+S"] {
+            app.core.suspend_hotkeys();
+            assert!(app.core.set_hotkeys(&hotkeys(refused)).is_err());
+            assert_eq!(app.shell.registered(), before, "{refused}");
+        }
     }
 
     #[test]

@@ -13,6 +13,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   Adapté de la proposition de JosueMeserom (#161).
 
 ### Corrigé
+- Raccourcis : quand la combinaison choisie est refusée, les raccourcis en place marchent de nouveau
+  tout de suite. Avant, ils restaient coupés jusqu'à la sortie des réglages.
 - Galerie : quand le dossier des clips disparaît (disque débranché), une alerte le dit en quelques
   secondes, et les clips reviennent dès qu'il est de nouveau là, sans relancer PalaClips. Ouvrir le
   dossier ne le recrée plus vide.
