@@ -183,10 +183,14 @@ pub fn board(
         } => Some(monitor_key(monitor_path.as_deref(), device_name)),
         _ => None,
     });
-    let cards: Vec<Card> = targets
-        .iter()
-        .map(|target| card(language, target, draft))
-        .collect();
+    let mut cards: Vec<Card> = Vec::new();
+    for target in targets {
+        let card = card(language, target, draft);
+        // Two windows of a process with the same title are one target: nothing tells them apart.
+        if cards.iter().all(|known| known.key != card.key) {
+            cards.push(card);
+        }
+    }
     let key_of = |capture: &CaptureTarget| selected_key(&cards, capture, primary.as_ref());
     let capturing = armed.then(|| key_of(&captured.capture)).flatten();
     let mut selected = key_of(&draft.capture);

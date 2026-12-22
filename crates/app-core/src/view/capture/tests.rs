@@ -128,8 +128,33 @@ fn a_saved_window_that_is_closed_comes_first_and_stays_chosen() {
 }
 
 #[test]
-fn the_badge_follows_the_saved_target_of_a_running_replay() {
-    let saved = EngineConfig::default();
+fn two_windows_that_nothing_tells_apart_are_one_card() {
+    let mut list = targets();
+    list.push(window("game.exe", "Game - menu", 10, false));
+    list.push(window("game.exe", "Game - menu", 13, false));
+    let config = EngineConfig::default();
+    let board = board(&list, &config, &config, false, Language::Fr);
+    let keys: Vec<&str> = board.windows.iter().map(|card| card.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "window:10:Game - menu",
+            "window:11:Game - match",
+            "window:12:Notes",
+            "window:13:Game - menu"
+        ]
+    );
+}
+
+#[test]
+fn a_screen_reader_hears_which_card_is_recorded() {
+    assert_eq!(card_description(Language::Fr, true), "En capture");
+    assert_eq!(card_description(Language::Fr, false), "");
+}
+
+#[test]
+fn the_badge_follows_the_captured_target() {
+    let captured = EngineConfig::default();
     let draft = capturing(window_target("game.exe", Some("menu")));
     let armed = board(&targets(), &draft, &captured, true, Language::Fr);
     assert_eq!(armed.selected.as_deref(), Some("window:10:Game - menu"));
