@@ -67,6 +67,7 @@ impl AppCore {
         let mut current = self.settings.lock().map_err(|_| internal_error())?;
         let mut changed = current.clone();
         change(&mut changed);
+        changed.name_the_tracks();
         if let Some(path) = &self.settings_path {
             settings::save(path, &changed).map_err(|error| {
                 Localized::new("settings_not_saved").with("detail", error.to_string())
@@ -103,13 +104,12 @@ impl AppCore {
         Ok(self.config())
     }
 
-    fn apply(self: &Arc<Self>, mut config: EngineConfig) -> Result<(), Localized> {
-        config.audio.default_names = settings::default_names(self.language());
+    fn apply(self: &Arc<Self>, config: EngineConfig) -> Result<(), Localized> {
         config.validate()?;
         let previous = self.config().storage;
-        self.update(|settings| settings.engine = config.clone())?;
         let storage = config.storage.clone();
-        self.engine()?.configure(config)?;
+        self.update(|settings| settings.engine = config)?;
+        self.engine()?.configure(self.config())?;
         if previous.clips_dir != storage.clips_dir {
             self.reload_library_in_background();
         } else if previous.quota_gb != storage.quota_gb {
@@ -120,13 +120,8 @@ impl AppCore {
 
     pub fn set_language(&self, language: LanguageSetting) -> Result<Language, Localized> {
         let resolved = language.resolve();
-        let mut config = self.config();
-        config.audio.default_names = settings::default_names(resolved);
-        self.update(|settings| {
-            settings.language = language;
-            settings.engine = config.clone();
-        })?;
-        self.engine()?.configure(config)?;
+        self.update(|settings| settings.language = language)?;
+        self.engine()?.configure(self.config())?;
         self.shell.refresh_tray_menu(resolved, self.tray_state());
         Ok(resolved)
     }
@@ -369,6 +364,26 @@ mod tests {
             .expect("folder");
         app.shell.wait_for(library_event);
         assert_eq!(app.core.clip_games().expect("games"), ["Jeu"]);
+    }
+
+    #[test]
+    fn the_tracks_are_named_in_the_language_of_the_settings_before_any_change() {
+        let app = TestApp::with_engine("language-at-start");
+        let names = |core: &AppCore| core.config().audio.default_names;
+        let english = settings::default_names(Language::En);
+        app.core.set_language(LanguageSetting::En).expect("english");
+        let paths = AppPaths::Inside(app.dir.to_path_buf());
+        let (started, _) = AppCore::load(Box::new(app.shell.clone()), paths);
+        assert_eq!(names(&started), english);
+        app.core
+            .set_config(serde_json::json!({ "audio": { "record_microphone": false } }))
+            .expect("change");
+        assert_eq!(names(&app.core), english);
+        app.core.reset().expect("reset");
+        assert_eq!(
+            names(&app.core),
+            settings::default_names(app.core.language())
+        );
     }
 
     #[test]

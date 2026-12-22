@@ -147,7 +147,7 @@ impl AppCore {
 
     pub(crate) fn load(shell: Box<dyn Shell>, paths: AppPaths) -> (Arc<Self>, Option<Localized>) {
         let settings_path = paths.settings().ok();
-        let loaded = settings_path.as_deref().map_or_else(
+        let mut loaded = settings_path.as_deref().map_or_else(
             || settings::Loaded {
                 settings: Settings::default(),
                 writable: false,
@@ -155,6 +155,7 @@ impl AppCore {
             },
             settings::load,
         );
+        loaded.settings.name_the_tracks();
         let core = Self {
             shell,
             paths,
@@ -188,8 +189,7 @@ impl AppCore {
     }
 
     pub(crate) fn start_engine(self: &Arc<Self>) -> palaclips_engine::Result<()> {
-        let mut config = self.config();
-        config.audio.default_names = settings::default_names(self.language());
+        let config = self.config();
         let arm = config.replay.arm_on_startup;
         let engine = Engine::start_with_journal(config.clone(), self.paths.recordings())?;
         let handle = engine.handle();

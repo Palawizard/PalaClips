@@ -58,6 +58,12 @@ impl Default for Settings {
     }
 }
 
+impl Settings {
+    pub(crate) fn name_the_tracks(&mut self) {
+        self.engine.audio.default_names = default_names(self.language.resolve());
+    }
+}
+
 pub fn default_names(language: Language) -> DefaultNames {
     DefaultNames {
         mix: i18n::text(language, "tracks.mix"),
@@ -237,7 +243,12 @@ pub fn patched(config: &EngineConfig, patch: Value) -> serde_json::Result<Engine
     if let Some(Value::Object(names)) = value.pointer_mut("/storage/game_names") {
         names.retain(|_, name| !name.is_null());
     }
-    serde_json::from_value(value)
+    let mut next: EngineConfig = serde_json::from_value(value)?;
+    // They follow the language: the settings do not hold them.
+    next.audio
+        .default_names
+        .clone_from(&config.audio.default_names);
+    Ok(next)
 }
 
 pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
