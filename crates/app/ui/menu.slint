@@ -68,6 +68,7 @@ export global Menus {
 
 // The menu is drawn once for the whole window: its owner learns here that it is closed, and takes the focus back.
 export component MenuOwner inherits Rectangle {
+    in property <bool> in-dialog;
     property <int> closings: Menus.closings;
     out property <bool> open;
     callback closed();
@@ -88,7 +89,7 @@ export component MenuOwner inherits Rectangle {
     changed closings => {
         if root.open {
             root.open = false;
-            if !Modal.dialog { root.closed(); }
+            if root.in-dialog || !Modal.dialog { root.closed(); }
             if Menus.chosen >= 0 { root.chosen(Menus.chosen); }
         }
     }

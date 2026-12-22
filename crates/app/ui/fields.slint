@@ -19,6 +19,7 @@ export component TextField inherits Rectangle {
     in property <image> icon;
     in property <bool> clearable;
     in property <bool> invalid;
+    in property <bool> in-dialog;
     // Looks like a text until the mouse or the focus is on it.
     in property <bool> quiet;
     in property <color> ink: Theme.ink;
@@ -88,7 +89,7 @@ export component TextField inherits Rectangle {
     accessible-label: root.label;
     accessible-value: input.text;
     accessible-placeholder-text: root.placeholder;
-    accessible-enabled: !Modal.open;
+    accessible-enabled: root.in-dialog || !Modal.open;
     accessible-action-set-value(value) => { root.set(value); }
     set(value) => {
         input.text = value;
@@ -178,6 +179,7 @@ export component TextField inherits Rectangle {
 
     if root.clearable && input.text != "": IconButton {
         x: root.width - 30px;
+        in-dialog: root.in-dialog;
         tab-stop: false;
         icon: @image-url("icons/x.svg");
         label: Texts.t("edit.clear");
@@ -195,6 +197,7 @@ export component TextField inherits Rectangle {
     }
 
     menu := MenuOwner {
+        in-dialog: root.in-dialog;
         closed => {
             input.focus();
             input.set-selection-offsets(root.anchor, root.cursor);
@@ -364,6 +367,7 @@ export component Select inherits Pressable {
         }
     }
     menu := MenuOwner {
+        in-dialog: root.in-dialog;
         closed => { root.take-focus(); }
         chosen(index) => { root.picked(index); }
     }

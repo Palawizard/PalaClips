@@ -279,7 +279,9 @@ export component Scroller inherits Rectangle {
     // Home and End may already mean something else on the page.
     in property <bool> to-the-ends: true;
     in property <length> least-height;
+    in property <bool> in-dialog;
     in-out property <length> content-y <=> flick.content-y;
+    property <bool> usable: !Modal.menu && (root.in-dialog || !Modal.dialog);
     property <length> hidden-height: max(0px, flick.content-height - flick.height);
     property <length> step: max(40px, flick.height - 60px);
     clip: true;
@@ -293,10 +295,10 @@ export component Scroller inherits Rectangle {
     }
 
     FocusScope {
-        enabled: !Modal.open;
+        enabled: root.usable;
         focus-on-tab-navigation: false;
         key-pressed(event) => {
-            if root.hidden-height <= 0px || Modal.open { return reject; }
+            if root.hidden-height <= 0px || !root.usable { return reject; }
             if event.text == Key.PageDown { root.scroll-to(-flick.content-y + root.step); return accept; }
             if event.text == Key.PageUp { root.scroll-to(-flick.content-y - root.step); return accept; }
             if root.to-the-ends && event.text == Key.Home { root.scroll-to(0px); return accept; }
