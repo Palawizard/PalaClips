@@ -17,9 +17,8 @@ use palaclips_engine::EngineConfig;
 use palaclips_engine::events::{EngineState, Severity};
 use palaclips_engine::library::ClipSummary;
 
-use crate::audio::icon_of;
 use crate::pictures::Pictures;
-use crate::tiles::{color_index, track_colors};
+use crate::tiles::{color_index, icon_of, track_colors};
 use crate::ui::{
     AlertRow, ClipCard, DiskCell, Gravity, PerformanceCells, Quality, RecordingCell, ReplayCell,
     SourceCell, TrackRow, Witness,

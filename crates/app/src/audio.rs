@@ -22,7 +22,6 @@ use slint::{ComponentHandle, Global, SharedString, Timer};
 
 use self::calibration::Panel;
 use self::scene::Scene;
-pub use self::scene::icon_of;
 use crate::app_icons::AppIcons;
 use crate::draft::{Owner, PageDraft};
 use crate::meters::LevelMeters;

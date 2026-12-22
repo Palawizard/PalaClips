@@ -11,20 +11,10 @@ use palaclips_app_core::view::audio::{Row, meter_index, numbers, rows, running, 
 use palaclips_app_core::view::format::track_number;
 use palaclips_app_core::view::tracks::{app_order, track_color};
 use palaclips_engine::EngineConfig;
-use palaclips_engine::events::TrackKind;
 
 use crate::app_icons::AppIcons;
-use crate::tiles::color_index;
-use crate::ui::{AudioCandidate, AudioTrack, TrackIcon};
-
-pub fn icon_of(kind: TrackKind) -> TrackIcon {
-    match kind {
-        TrackKind::Mix => TrackIcon::Mix,
-        TrackKind::Microphone => TrackIcon::Microphone,
-        TrackKind::Game => TrackIcon::Game,
-        TrackKind::Application => TrackIcon::Application,
-    }
-}
+use crate::tiles::{color_index, icon_of};
+use crate::ui::{AudioCandidate, AudioTrack};
 
 pub struct Scene<'a> {
     pub language: Language,
