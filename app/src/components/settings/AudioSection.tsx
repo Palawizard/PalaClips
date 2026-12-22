@@ -104,7 +104,7 @@ function NameField({
     const next = text.trim().replace(/\s+/g, " ");
     if (next !== value && isTaken(next)) {
       setText(value);
-      onReject(t("settings.audio.nameTaken", { name: next }));
+      onReject(t("messages.track_name_taken", { name: next }));
       return;
     }
     onReject(null);

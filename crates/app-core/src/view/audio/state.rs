@@ -7,6 +7,7 @@ use palaclips_engine::events::Localized;
 use palaclips_engine::sources::{AppSession, AudioDevice};
 
 use super::candidates::{Heard, Open};
+use super::texts::name_taken;
 use super::{
     DeviceChoice, NameChoice, Row, chosen, desktop_choice, desktop_choices, device_choices,
     name_choice,
@@ -34,6 +35,7 @@ pub struct AudioState {
     pub candidates: Vec<String>,
     pub held: Option<String>,
     pub refused_names: HashMap<String, String>,
+    unread: Option<String>,
     pub refusal: Option<Localized>,
 }
 
@@ -64,6 +66,22 @@ impl AudioState {
     pub fn refusal_text(&self, language: Language) -> String {
         let refusal = self.refusal.as_ref();
         refusal.map_or_else(String::new, |refusal| message(language, refusal))
+    }
+
+    pub fn refuse_name(&mut self, key: &str, name: String) {
+        self.refused_names.insert(key.to_owned(), name);
+        self.unread = Some(key.to_owned());
+    }
+
+    // A field left with its old name again: the refusal under it was there to be read.
+    pub fn name_kept(&mut self) {
+        self.unread = None;
+    }
+
+    // Leaving the page takes the focus from a field: its refusal comes too late to be read there.
+    pub fn take_unread_refusal(&mut self) -> Option<Localized> {
+        let key = self.unread.take()?;
+        self.refused_names.get(&key).map(|name| name_taken(name))
     }
 
     // The track that had the name was removed or renamed: refusing it is no longer true.

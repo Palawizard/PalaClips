@@ -103,6 +103,11 @@ impl Page {
             LeaveAction::Play(found) => self.play(*found),
             LeaveAction::Open(destination) => self.go_to(&destination),
         }
+        if !self.is_in_front(Owner::Audio)
+            && let Some(refused) = self.audio.take_unread_refusal()
+        {
+            self.refused(Owner::Audio, refused);
+        }
     }
 
     pub(super) fn choose(&self, choice: LeaveChoice) {

@@ -430,7 +430,6 @@
       "noWindows": "No open windows."
     },
     "audio": {
-      "nameTaken": "“{name}” is already the name of another track.",
       "trackName": "Name of the {name} track",
       "offsetOf": "{name} offset in milliseconds",
       "defaultDevice": "Default",
@@ -599,6 +598,7 @@
     "explorer_failed": "Can't open File Explorer: {detail}.",
     "calibration_failed": "Calibration failed: {reason}.",
     "app_already_tracked": "“{name}” already has a track.",
+    "track_name_taken": "“{name}” is already the name of another track.",
     "file_unreadable": "Can't read this file: {detail}.",
     "not_an_application": "This file isn't an application.",
     "icon_missing": "Icon not found.",

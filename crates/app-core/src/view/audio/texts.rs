@@ -1,5 +1,5 @@
 use palaclips_engine::config::{AudioSettings, CaptureTarget, EngineConfig};
-use palaclips_engine::events::TrackKind;
+use palaclips_engine::events::{Localized, TrackKind};
 use palaclips_engine::games::exe_stem;
 use palaclips_engine::replay::estimate_file_bytes;
 use serde_json::json;
@@ -22,8 +22,8 @@ fn named(language: Language, key: &str, name: &str) -> String {
     )
 }
 
-pub fn name_taken_text(language: Language, name: &str) -> String {
-    named(language, "nameTaken", name)
+pub fn name_taken(name: &str) -> Localized {
+    Localized::new("track_name_taken").with("name", name)
 }
 
 pub fn add_label(language: Language, candidate: &Candidate) -> String {

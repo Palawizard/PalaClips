@@ -2,10 +2,11 @@ use std::collections::HashMap;
 
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::status::AppStatus;
+use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::audio::candidates::{Candidate, running_processes};
 use palaclips_app_core::view::audio::state::AudioState;
 use palaclips_app_core::view::audio::texts::{
-    add_label, candidate_label, control_labels, name_taken_text, track_detail, track_label,
+    add_label, candidate_label, control_labels, name_taken, track_detail, track_label,
 };
 use palaclips_app_core::view::audio::{
     Row, meter_index, numbers, rows, running_tracks, waits_for_apply,
@@ -46,7 +47,7 @@ impl Scene<'_> {
             .map(|(row, number)| {
                 let color = track_color(row.kind, &row.label, &order);
                 let refused = self.state.refused_names.get(&row.key);
-                let refused = refused.map(|name| name_taken_text(self.language, name));
+                let refused = refused.map(|name| message(self.language, &name_taken(name)));
                 let number = number.map(track_number).unwrap_or_default();
                 let detail = self.detail(row, &running, &launched);
                 let waits = waits_for_apply(row, &applied, self.armed);

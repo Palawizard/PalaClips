@@ -53,6 +53,43 @@ fn a_name_already_taken_is_refused_under_its_track() {
 }
 
 #[test]
+fn a_name_refused_as_the_page_is_left_is_told_once_elsewhere() {
+    let app = recording("audio-taken-left", &["Discord", "Spotify"]);
+    let opened = Opened::on_audio(&app, &[]);
+    let ui = opened.page.ui();
+    let refused = "« discord » est déjà le nom d'une autre piste.";
+    let type_it = || {
+        opened.click_on(AccessibleRole::TextInput, "Nom de la piste Spotify");
+        opened.type_over("discord");
+    };
+    let open = |place| {
+        Shell::get(ui).invoke_open_view(place);
+        opened.settle();
+    };
+    type_it();
+    open(Place::Capture);
+    assert_eq!(Capture::get(ui).get_error(), refused);
+    open(Place::Status);
+    assert_eq!(Status::get(ui).get_notice(), "", "it was told already");
+    open(Place::Audio);
+    type_it();
+    opened.press(Key::Return);
+    open(Place::Capture);
+    assert_eq!(
+        Capture::get(ui).get_error(),
+        "",
+        "it was read under its track"
+    );
+    open(Place::Audio);
+    type_it();
+    assert!(opened.page.may_close());
+    opened.page.audio().close();
+    let alerts = app.core.status().expect("status").alerts;
+    let codes: Vec<_> = alerts.iter().map(|alert| alert.text.code).collect();
+    assert_eq!(codes, ["track_name_taken"]);
+}
+
+#[test]
 fn a_name_is_refused_as_long_as_another_track_has_it() {
     let app = recording("audio-taken-then-free", &["Discord", "Spotify"]);
     let opened = Opened::on_audio(&app, &[]);

@@ -116,6 +116,7 @@ pub fn close() {
         // The file of a clip on its way to the recycle bin must not be open any more.
         page.player().close_with_the_window();
         page.gallery().close();
+        page.audio().close();
         set_rate(page.core(), LevelRate::Off);
         page.core().window_closed();
         LAST_WORKER.set(Some(page.worker()));

@@ -430,7 +430,6 @@
       "noWindows": "Aucune fenêtre ouverte."
     },
     "audio": {
-      "nameTaken": "« {name} » est déjà le nom d'une autre piste.",
       "trackName": "Nom de la piste {name}",
       "offsetOf": "Décalage de {name} en millisecondes",
       "defaultDevice": "Par défaut",
@@ -599,6 +598,7 @@
     "explorer_failed": "Explorateur impossible à ouvrir : {detail}.",
     "calibration_failed": "Calibrage impossible : {reason}.",
     "app_already_tracked": "« {name} » a déjà sa piste.",
+    "track_name_taken": "« {name} » est déjà le nom d'une autre piste.",
     "file_unreadable": "Fichier illisible : {detail}.",
     "not_an_application": "Ce fichier n'est pas une application.",
     "icon_missing": "Icône introuvable.",

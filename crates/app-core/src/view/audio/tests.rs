@@ -86,8 +86,7 @@ fn a_refused_name_is_forgotten_once_no_other_track_has_it() {
     let mut state = AudioState::default();
     let audio = audio(&["Discord.exe", "Spotify.exe"]);
     let refuse = |state: &mut AudioState| {
-        let key = "app:spotify.exe".to_owned();
-        state.refused_names.insert(key, "Discord".into());
+        state.refuse_name("app:spotify.exe", "Discord".into());
     };
     refuse(&mut state);
     state.forget_the_free_names(&rows(&audio));
@@ -99,6 +98,7 @@ fn a_refused_name_is_forgotten_once_no_other_track_has_it() {
         refuse(&mut state);
         state.forget_the_free_names(&rows(&changed));
         assert!(state.refused_names.is_empty());
+        assert!(state.take_unread_refusal().is_none());
     }
 }
 

@@ -125,6 +125,16 @@ impl AudioPage {
         }
     }
 
+    pub fn take_unread_refusal(&self) -> Option<Localized> {
+        self.state.borrow_mut().take_unread_refusal()
+    }
+
+    pub fn close(&self) {
+        if let Some(refused) = self.take_unread_refusal() {
+            window::tell(vec![refused]);
+        }
+    }
+
     pub fn set_rate(&self, rate: LevelRate) {
         self.rate.set(rate);
         self.stop_listening();
@@ -304,11 +314,12 @@ impl AudioPage {
     fn rename(&self, key: &str, typed: &str) -> SharedString {
         let choice = name_choice(&rows(&self.draft.config().audio), key, typed);
         match choice {
-            NameChoice::Keep => self.refresh(),
+            NameChoice::Keep => {
+                self.state.borrow_mut().name_kept();
+                self.refresh();
+            }
             NameChoice::Taken(name) => {
-                let mut state = self.state.borrow_mut();
-                state.refused_names.insert(key.to_owned(), name);
-                drop(state);
+                self.state.borrow_mut().refuse_name(key, name);
                 self.refresh();
             }
             NameChoice::Rename(name) => {
