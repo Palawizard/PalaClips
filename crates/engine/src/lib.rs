@@ -35,6 +35,8 @@ pub mod perf;
 #[cfg(windows)]
 pub mod player;
 #[cfg(windows)]
+mod readable;
+#[cfg(windows)]
 pub mod record;
 pub mod replay;
 #[cfg(windows)]
