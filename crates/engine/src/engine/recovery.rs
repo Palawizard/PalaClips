@@ -15,7 +15,7 @@ impl Core {
         &mut self,
         error: EngineError,
         delays: &[Duration],
-        arm: impl FnMut(&mut Self) -> Result<()>,
+        start: impl FnMut(&mut Self) -> Result<()>,
     ) {
         tracing::error!(%error, "capture interrompue");
         // Arming here would start the replay in place of the calibration, which fails at its end.
@@ -30,7 +30,7 @@ impl Core {
             .map(|recording| recording.replay_was_armed);
         let left = self.tries.left(delays);
         let last = if error.is_transient() && !left.is_empty() {
-            self.recover(error, left, arm)
+            self.recover(error, left, start)
         } else {
             Err(error)
         };
@@ -62,7 +62,7 @@ impl Core {
         &mut self,
         error: EngineError,
         delays: &[Duration],
-        mut arm: impl FnMut(&mut Self) -> Result<()>,
+        mut start: impl FnMut(&mut Self) -> Result<()>,
     ) -> Result<()> {
         let recording = self
             .recording
@@ -73,23 +73,22 @@ impl Core {
             Localized::new("encoder_reset").with("reason", error.localized()),
             format!("La capture s'est interrompue ({error}) : PalaClips la relance, les secondes en mémoire sont perdues. Un enregistrement en cours continue dans un nouveau fichier."),
         );
+        // The state stays "recording" through the cut: a stop asked meanwhile must not be a start.
         self.pause_capture();
-        if recording.is_some() {
-            self.changed_to(EngineState::ReplayArmed);
-        }
         let mut last = error;
         for delay in delays {
             std::thread::sleep(*delay);
             self.tries.one_more();
-            match arm(self) {
+            match start(self) {
                 Ok(()) => {
                     self.tries.is_back();
                     tracing::info!(?delay, "capture relancée après une interruption");
                     self.emit(EngineEvent::AlertCleared {
                         code: "encoder_reset",
                     });
-                    if let Some(replay_was_armed) = recording {
-                        self.record_again(replay_was_armed);
+                    match recording {
+                        Some(replay_was_armed) => self.record_again(replay_was_armed),
+                        None => self.changed_to(EngineState::ReplayArmed),
                     }
                     return Ok(());
                 }
@@ -109,7 +108,7 @@ impl Core {
         match self.recording.as_mut() {
             Some(recording) => recording.replay_was_armed = replay_was_armed,
             None if !replay_was_armed => self.disarm(),
-            None => {}
+            None => self.changed_to(EngineState::ReplayArmed),
         }
     }
 }

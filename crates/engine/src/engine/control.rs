@@ -52,7 +52,7 @@ impl Core {
                 Some(pipeline) => match pipeline.pump(commands, &self.events) {
                     Ok(command) => command.unwrap_or(Command::Shutdown),
                     Err(error) => {
-                        self.capture_broke(error, &RECOVERY_DELAYS, Self::try_arm);
+                        self.capture_broke(error, &RECOVERY_DELAYS, Self::start_replay);
                         continue;
                     }
                 },
@@ -123,8 +123,12 @@ impl Core {
     }
 
     pub(super) fn arm_as(&mut self, recording_only: bool) {
-        if let Err(error) = self.try_arm_as(recording_only) {
-            self.arming_failed(&error);
+        if self.pipeline.is_some() {
+            return;
+        }
+        match self.start_capture(recording_only) {
+            Ok(()) => self.changed_to(EngineState::ReplayArmed),
+            Err(error) => self.arming_failed(&error),
         }
     }
 
@@ -152,13 +156,16 @@ impl Core {
     }
 
     pub(super) fn try_arm(&mut self) -> Result<()> {
-        self.try_arm_as(false)
+        self.start_replay()?;
+        self.changed_to(EngineState::ReplayArmed);
+        Ok(())
     }
 
-    fn try_arm_as(&mut self, recording_only: bool) -> Result<()> {
-        if self.pipeline.is_some() {
-            return Ok(());
-        }
+    pub(super) fn start_replay(&mut self) -> Result<()> {
+        self.start_capture(false)
+    }
+
+    fn start_capture(&mut self, recording_only: bool) -> Result<()> {
         let mut pipeline = if recording_only {
             Pipeline::start(&self.config.for_recording(), &self.events)?
         } else {
@@ -167,7 +174,6 @@ impl Core {
         pipeline.set_level_interval(self.level_rate.interval());
         pipeline.set_performance(self.performance.is_some());
         self.pipeline = Some(pipeline);
-        self.changed_to(EngineState::ReplayArmed);
         Ok(())
     }
 
