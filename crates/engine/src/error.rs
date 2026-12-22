@@ -156,7 +156,7 @@ pub enum EngineError {
     #[error("aucun replay à sauvegarder : aucun flux")]
     NoStream,
 
-    #[error("moins de {} s en mémoire depuis le dernier clip", min_clip_secs())]
+    #[error("moins de {} s de plus en mémoire", min_clip_secs())]
     ClipTooShort,
 }
 

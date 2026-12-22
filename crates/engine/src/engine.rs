@@ -938,7 +938,7 @@ impl Core {
         match result {
             Ok(()) => {}
             Err(EngineError::ClipTooShort) => {
-                tracing::info!("sauvegarde ignorée : moins de 3 s depuis le dernier clip");
+                tracing::info!("sauvegarde ignorée : moins de 3 s de plus en mémoire");
                 self.alert(
                     Severity::Info,
                     EngineError::ClipTooShort.localized(),
