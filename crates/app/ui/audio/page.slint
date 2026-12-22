@@ -62,7 +62,7 @@ export component AudioPage inherits Rectangle {
         Scroller {
             vertical-stretch: 1;
             CalibrationPanel { }
-            Tracks { }
+            Tracks { next-heading: add-app.head-height; }
             add-app := AddApp {
                 title: Audio.choosing-game ? Audio.choose-game-label : Texts.t("settings.audio.addApp");
                 can-be-left: Audio.choosing-game;

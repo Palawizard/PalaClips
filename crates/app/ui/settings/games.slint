@@ -104,8 +104,7 @@ export component GamesSection inherits Scroller {
             for app[index] in GamesSettings.listed: ListedRow {
                 app: app;
                 above: index == 0 ? lines.y : 0px;
-                // The search field comes next, under a title.
-                below: index < GamesSettings.listed.length - 1 ? 40px : 72px;
+                below: index < GamesSettings.listed.length - 1 ? 40px : add-app.head-height;
                 accessible-item-index: index;
             }
         }

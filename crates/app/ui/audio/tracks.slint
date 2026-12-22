@@ -258,6 +258,8 @@ component Track inherits Rectangle {
 }
 
 export component Tracks inherits VerticalLayout {
+    // The title and the search field that come after the last track.
+    in property <length> next-heading;
     property <int> requests: Audio.list-requests;
     changed requests => { stop.focus(); }
 
@@ -292,8 +294,7 @@ export component Tracks inherits VerticalLayout {
                 level: Levels.meters[track.meter];
                 peak: Levels.peaks[track.meter];
                 above: index == 0 ? lines.y : 40px;
-                // The search field comes next, under a title.
-                below: index < Audio.tracks.length - 1 ? 0px : root.height - lines.y - lines.height + 72px;
+                below: index < Audio.tracks.length - 1 ? 0px : root.height - lines.y - lines.height + root.next-heading;
                 accessible-item-index: index;
             }
         }

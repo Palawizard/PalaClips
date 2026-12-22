@@ -51,6 +51,8 @@ export component AddApp inherits VerticalLayout {
     in property <int> count;
     // What the first row has to bring into view, up to the control before the title.
     out property <length> above-the-rows: lines.y + 112px;
+    // What the last row of the page above has to bring into view: the title and its search field.
+    out property <length> head-height: head.preferred-height;
     callback searched();
     callback browse();
     callback left();
@@ -60,7 +62,7 @@ export component AddApp inherits VerticalLayout {
     padding-bottom: 20px;
     accessible-role: groupbox;
     accessible-label: root.title;
-    HorizontalLayout {
+    head := HorizontalLayout {
         padding: 20px;
         padding-bottom: 12px;
         spacing: 12px;
