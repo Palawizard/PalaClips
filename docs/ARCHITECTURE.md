@@ -63,20 +63,19 @@ la Galerie ou la page État : la vidéo est dessinée par `engine::player` dans 
 
 `capture.rs` et `audio.rs` tiennent les deux pages qui changent les réglages du moteur. Chacune garde un
 brouillon (`draft.rs`, règles dans `view::config_draft`) : un changement est enregistré tout de suite,
-sauf s'il redémarre un replay armé. Il attend alors « Appliquer », et la garde de sortie
+sauf s'il redémarre un replay armé. Il attend alors "Appliquer", et la garde de sortie
 (`page/leaving.rs`) demande quoi en faire avant de quitter la page. La page Capture ne reçoit d'images
 que si elle est affichée et que la fenêtre a le focus : tous les écrans et six fenêtres au plus. La page
 Audio relit les applications qui jouent un son tant qu'elle est affichée, plus rarement quand la fenêtre
-perd le focus. Elle lit les périphériques à l'ouverture, et les fenêtres à l'ouverture et au retour du
-focus. Son calibrage a son propre fil et continue si l'on change de page. Une liste que Windows ne donne
+perd le focus. Elle lit les périphériques et les fenêtres à l'ouverture et au retour du focus. Son calibrage a son propre fil et continue si l'on change de page. Une liste que Windows ne donne
 pas reste inconnue (`view::listed`) : la page dit pourquoi, sans la prendre pour une liste vide. Les
 appels au système (aperçus, sessions audio, sélecteur de fichier) sont dans `capture/system.rs`,
 `audio/system.rs` et `dialogs.rs`, remplacés pendant les tests.
 
 Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et de l'Audio),
 `app_icons.rs` (icônes des applications) et `pictures.rs` (vignettes de la Galerie et de l'État). Un
-échec s'affiche sur sa page, sur la page État ou dans une notification selon la page affichée :
-`view::failures` en décide.
+échec s'affiche dans le lecteur, sur sa page ou sur la page État : `view::failures` en décide. Si la
+fenêtre est fermée, `window.rs` l'envoie en notification.
 
 Les textes viennent du même catalogue que l'UI React (`app/src/locales/`), et `npm test` refuse un texte
 écrit dans un fichier `.slint`.
