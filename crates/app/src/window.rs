@@ -223,13 +223,17 @@ fn watch(page: &Rc<Page>) {
             if rate == LevelRate::Focused {
                 Motion::get(page.ui()).set_allowed(motion::allowed());
             }
-            page.meters().set_focused(rate == LevelRate::Focused);
-            page.capture().set_focused(rate == LevelRate::Focused);
-            page.audio().set_rate(rate);
-            set_rate(page.core(), rate);
+            follow_rate(&page, rate);
         }
         EventResult::Propagate
     });
+}
+
+pub fn follow_rate(page: &Page, rate: LevelRate) {
+    page.meters().set_focused(rate == LevelRate::Focused);
+    page.capture().set_focused(rate == LevelRate::Focused);
+    page.audio().set_rate(rate);
+    set_rate(page.core(), rate);
 }
 
 #[cfg(test)]

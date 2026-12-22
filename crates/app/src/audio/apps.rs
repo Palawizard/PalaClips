@@ -75,7 +75,7 @@ impl AudioPage {
         );
     }
 
-    fn picked(&self, answer: Result<PickedApp, Localized>) {
+    pub(super) fn picked(&self, answer: Result<PickedApp, Localized>) {
         let refusal = match noted(answer, "appli choisie") {
             Ok(app) if is_tracked(&self.draft.config().audio, &app.exe_name) => {
                 Refusal::AlreadyTracked(app.app_name)

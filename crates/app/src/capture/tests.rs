@@ -1,6 +1,7 @@
-use palaclips_app_core::testing::TestApp;
+use palaclips_app_core::testing::{TestApp, capture_started};
 use palaclips_app_core::view::config_draft::Save;
 use palaclips_engine::config::CaptureTarget;
+use palaclips_engine::engine::LevelRate;
 use slint::platform::Key;
 use slint::private_unstable_api::re_exports::{AccessibleRole, AccessibleStringProperty};
 use slint::{Model, SharedPixelBuffer};
@@ -99,7 +100,10 @@ fn a_list_that_cannot_be_read_says_why_and_keeps_the_last_cards() {
     let shown = opened.capture_shown();
     assert_eq!(shown.get_list_error(), "");
     opened.list(Err(Localized::new("internal_error")));
-    assert_ne!(shown.get_list_error(), "");
+    assert_eq!(
+        shown.get_list_error(),
+        "Erreur interne de PalaClips : relance l'application."
+    );
     assert_eq!(opened.windows().len(), 2);
     assert_eq!(opened.running().len(), 4);
     opened.reach_every_control();
@@ -128,7 +132,8 @@ fn a_window_that_is_gone_is_not_chosen_and_the_page_says_why() {
     opened.work_done();
     assert_eq!(app.core.config().capture, CaptureTarget::PrimaryMonitor);
     assert!(!opened.windows()[1].selected);
-    assert_ne!(opened.capture_shown().get_error(), "");
+    let why = "Cible de capture introuvable : aucune fenêtre de app1.exe n'est ouverte.";
+    assert_eq!(opened.capture_shown().get_error(), why);
 }
 
 #[test]
@@ -222,6 +227,35 @@ fn a_recording_is_told_apart_from_a_replay_that_only_waits() {
 }
 
 #[test]
+fn the_badge_moves_once_the_recording_that_goes_on_is_over() {
+    let app = TestApp::with_engine("capture-recording-target");
+    app.receive(capture_started(&[]));
+    let opened = Opened::on_capture(&app, desktop(0));
+    opened.receive(state_changed(EngineState::Recording));
+    let shown = opened.capture_shown();
+    let marks = || -> Vec<(bool, bool)> {
+        let monitors = shown.get_monitors();
+        let screens = monitors.iter();
+        screens
+            .map(|card| (card.selected, card.capturing))
+            .collect()
+    };
+    app.core
+        .update(|settings| {
+            settings.engine.capture = CaptureTarget::Monitor {
+                device_name: "deux".into(),
+                monitor_path: None,
+            };
+        })
+        .expect("target");
+    opened.page.capture().refresh();
+    assert_eq!(marks(), [(false, true), (true, false)]);
+    app.receive(capture_started(&[]));
+    opened.page.capture().refresh();
+    assert_eq!(marks(), [(false, false), (true, true)]);
+}
+
+#[test]
 fn a_page_opened_during_the_replay_holds_its_first_change() {
     let app = TestApp::new("capture-already-armed");
     app.receive(state_changed(EngineState::ReplayArmed));
@@ -300,6 +334,39 @@ fn leaving_with_a_waiting_change_asks_and_apply_saves_before_leaving() {
 }
 
 #[test]
+fn a_window_closed_with_a_waiting_change_saves_it_first() {
+    let app = TestApp::with_engine("capture-close");
+    let opened = Opened::on_capture(&app, desktop(1));
+    opened.believe_armed();
+    let (shown, shell) = (opened.capture_shown(), Shell::get(opened.page.ui()));
+    let wanted = !shown.get_border();
+    shown.invoke_set_border(wanted);
+    assert!(!opened.page.may_close());
+    assert!(shell.get_leave().open);
+    shell.invoke_apply();
+    assert!(crate::window::page().is_some(), "the save is not over");
+    opened.work_done();
+    assert_eq!(app.core.config().video.draw_border, wanted);
+    assert!(crate::window::page().is_none());
+}
+
+#[test]
+fn a_window_whose_last_change_is_refused_stays_open() {
+    let app = TestApp::new("capture-close-refused");
+    let opened = Opened::on_capture(&app, desktop(1));
+    opened.arm(&app);
+    let (shown, shell) = (opened.capture_shown(), Shell::get(opened.page.ui()));
+    shown.invoke_set_border(!shown.get_border());
+    assert!(!opened.page.may_close());
+    shell.invoke_apply();
+    opened.work_done();
+    assert!(crate::window::page().is_some());
+    assert!(!shell.get_leave().open);
+    assert_eq!(shown.get_error(), "Le moteur PalaClips est arrêté.");
+    assert!(opened.page.may_close());
+}
+
+#[test]
 fn a_change_that_cannot_be_applied_keeps_the_page_open_and_says_why() {
     let app = TestApp::new("capture-leave-refused");
     let opened = Opened::on_capture(&app, desktop(1));
@@ -311,7 +378,7 @@ fn a_change_that_cannot_be_applied_keeps_the_page_open_and_says_why() {
     opened.work_done();
     assert!(!shell.get_leave().open);
     assert_eq!(shell.get_view(), Place::Capture);
-    assert_ne!(shown.get_error(), "");
+    assert_eq!(shown.get_error(), "Le moteur PalaClips est arrêté.");
     assert_eq!(shown.get_warning(), "");
     shown.invoke_set_cursor(!shown.get_cursor());
     assert_eq!(shown.get_error(), "");
@@ -384,11 +451,13 @@ fn the_previews_stop_in_the_background_and_on_another_page() {
     let capture = opened.page.capture();
     let seen = opened.ids();
     assert_eq!(seen.len(), 4);
-    capture.set_focused(false);
+    crate::window::follow_rate(&opened.page, LevelRate::Background);
     assert!(opened.running().is_empty());
     opened.work_done();
     assert!(!seen.into_iter().any(system::is_running));
-    capture.set_focused(true);
+    capture.frame("window:1:app0", SharedPixelBuffer::new(16, 9));
+    assert!(!opened.windows()[0].live, "it comes after the end");
+    crate::window::follow_rate(&opened.page, LevelRate::Focused);
     opened.work_done();
     opened.list(Ok(desktop(2)));
     let seen = opened.ids();
@@ -432,6 +501,24 @@ fn a_preview_without_any_picture_says_so_until_one_comes() {
     capture.frame("window:2:app1", SharedPixelBuffer::new(16, 9));
     assert!(opened.windows()[1].live);
     assert_eq!(opened.windows()[1].placeholder, "");
+}
+
+#[test]
+fn the_wait_of_an_older_preview_says_nothing_of_the_new_one() {
+    let app = TestApp::new("capture-older-wait");
+    let opened = Opened::on_capture(&app, desktop(1));
+    let capture = opened.page.capture();
+    opened.screen.after(2000);
+    capture.set_focused(false);
+    capture.set_focused(true);
+    opened.work_done();
+    opened.list(Ok(desktop(1)));
+    opened.screen.after(1500);
+    opened.settle();
+    assert_eq!(opened.windows()[0].placeholder, "");
+    opened.screen.after(1600);
+    opened.settle();
+    assert_eq!(opened.windows()[0].placeholder, "Aperçu indisponible");
 }
 
 #[test]
