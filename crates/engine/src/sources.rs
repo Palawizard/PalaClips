@@ -233,9 +233,13 @@ pub fn audio_devices(input: bool) -> Result<Vec<AudioDevice>> {
         .get_device_collection(&direction)
         .map_err(audio_error)?
     {
-        let Ok(device) = device else { continue };
-        let (Ok(id), Ok(name)) = (device.get_id(), device.get_friendlyname()) else {
-            continue;
+        let read = device.and_then(|device| Ok((device.get_id()?, device.get_friendlyname()?)));
+        let (id, name) = match read {
+            Ok(read) => read,
+            Err(error) => {
+                tracing::warn!(%error, "périphérique audio illisible, absent de la liste");
+                continue;
+            }
         };
         devices.push(AudioDevice {
             default: default.as_deref() == Some(id.as_str()),
