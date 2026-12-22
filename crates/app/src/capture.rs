@@ -15,7 +15,8 @@ use palaclips_app_core::view::last_list::LastList;
 use palaclips_app_core::view::steps::neighbour_in_rows;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::capture::TargetInfo;
-use palaclips_engine::events::{EngineState, Localized};
+use palaclips_engine::engine::LevelRate;
+use palaclips_engine::events::Localized;
 use slint::language::KeyEvent;
 use slint::{ComponentHandle, Global, Image, Timer};
 
@@ -122,7 +123,8 @@ impl CapturePage {
         self.watch();
     }
 
-    pub fn set_focused(&self, focused: bool) {
+    pub fn set_rate(&self, rate: LevelRate) {
+        let focused = rate == LevelRate::Focused;
         self.state.borrow_mut().in_background = !focused;
         if !self.shown.get() {
             return;
@@ -132,10 +134,6 @@ impl CapturePage {
         }
         self.watch();
         self.refresh();
-    }
-
-    pub fn engine_state(&self, state: EngineState) {
-        self.draft.engine_state(state);
     }
 
     pub fn refresh(&self) {
@@ -159,8 +157,6 @@ impl CapturePage {
             .focus_card(&key));
         on!(shown, page, on_step, |page, index, event, columns| page
             .step(index, &event, columns));
-        on!(shown, page, on_apply, |page| page.end_draft(true));
-        on!(shown, page, on_discard, |page| page.end_draft(false));
     }
 
     fn board(&self) -> Board {
@@ -220,12 +216,7 @@ impl CapturePage {
     }
 
     // The buttons leave with the bar: the focus goes back to the cards.
-    fn end_draft(&self, applies: bool) {
-        if applies {
-            self.draft.apply();
-        } else {
-            self.draft.cancel();
-        }
+    pub fn draft_ended(&self) {
         let tab_stop = Capture::get(&self.ui).get_tab_stop();
         self.ask_focus(usize::try_from(tab_stop).unwrap_or_default());
     }
@@ -391,16 +382,13 @@ impl CapturePage {
         let shown = Capture::get(&self.ui);
         let language = self.core.language();
         let config = self.draft.config();
-        let footer = self.draft.footer();
         shown.set_ready(state.targets.is_known());
         let list_error = state.targets.error().map(|error| message(language, error));
         shown.set_list_error(list_error.unwrap_or_default().into());
         shown.set_cursor(config.video.capture_cursor);
         shown.set_border(config.video.draw_border);
         shown.set_recording(self.draft.recording());
-        shown.set_error(footer.error);
-        shown.set_warning(footer.warning);
-        shown.set_notice(footer.notice);
+        self.draft.draw_footer(&self.ui);
         let focus = board.focus_key(state.focused.as_deref());
         let tab_stop = focus.and_then(|key| board.index_of(&key)).unwrap_or(0);
         shown.set_tab_stop(tab_stop as i32);

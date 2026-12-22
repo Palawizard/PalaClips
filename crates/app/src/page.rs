@@ -14,10 +14,12 @@ use palaclips_app_core::view::quality_tabs::QualityTab;
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
+use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::{EngineEvent, EngineState, Localized};
 use slint::{Global, PlatformError};
 
 use self::leaving::{LeaveAction, Leaving};
+use self::part::Part;
 use crate::app_icons::AppIcons;
 use crate::audio::AudioPage;
 use crate::capture::CapturePage;
@@ -27,12 +29,13 @@ use crate::icons::Pixels;
 use crate::meters::LevelMeters;
 use crate::player::{ClipToPlay, PlayerPage};
 use crate::status::StatusPage;
-use crate::ui::{Capture, Gallery, MainWindow, Place, Player, RailRow, Shell, Status};
+use crate::ui::{Capture, Footer, Gallery, MainWindow, Place, Player, RailRow, Shell, Status};
 use crate::wiring::{handler, with};
 use crate::worker::{Worker, noted};
 use crate::{menus, texts, window};
 
 mod leaving;
+mod part;
 #[cfg(test)]
 mod tests;
 
@@ -129,14 +132,26 @@ impl Page {
         }
     }
 
+    fn parts(&self) -> [&dyn Part; 4] {
+        [&self.status, &self.gallery, &self.capture, &self.audio]
+    }
+
+    fn drafts(&self) -> [&PageDraft; 2] {
+        [self.capture.draft(), self.audio.draft()]
+    }
+
     fn is_in_front(&self, owner: Owner) -> bool {
         self.navigation.borrow().view() == owner.view()
     }
 
+    fn draft_in_front(&self) -> Option<Owner> {
+        let mut owners = [Owner::Capture, Owner::Audio].into_iter();
+        owners.find(|owner| self.is_in_front(*owner))
+    }
+
     // A page that was left cannot say why its change was refused: the one in its place does.
     pub fn refused(&self, from: Owner, error: Localized) {
-        let mut owners = [Owner::Capture, Owner::Audio].into_iter();
-        match owners.find(|owner| self.is_in_front(*owner)) {
+        match self.draft_in_front() {
             Some(owner) => self.draft_of(owner).fail(from, error),
             None => self.fail(error),
         }
@@ -169,9 +184,8 @@ impl Page {
                 if let EngineEvent::StateChanged { state } = &event {
                     self.engine_state(*state);
                 }
-                self.audio.receive(&event);
                 self.meters.receive(&event);
-                self.status.receive(&event);
+                self.parts().iter().for_each(|part| part.receive(&event));
             }
             AppEvent::ConfigChanged(_) | AppEvent::HotkeysChanged => self.refresh(),
             AppEvent::LibraryChanged(change) => {
@@ -190,8 +204,12 @@ impl Page {
     }
 
     pub fn engine_state(&self, state: EngineState) {
-        self.capture.engine_state(state);
-        self.audio.draft().engine_state(state);
+        let drafts = self.drafts();
+        drafts.iter().for_each(|draft| draft.engine_state(state));
+    }
+
+    pub fn set_rate(&self, rate: LevelRate) {
+        self.parts().iter().for_each(|part| part.set_rate(rate));
     }
 
     pub fn icon_read(&self, exe: String, icon: Option<Pixels>) {
@@ -206,10 +224,7 @@ impl Page {
         let shell = Shell::get(&self.ui);
         shell.set_play_on_click(plays);
         shell.set_clip_hint(i18n::text(self.core.language(), clip_hint_key(plays)).into());
-        self.status.refresh();
-        self.capture.refresh();
-        self.audio.refresh();
-        self.gallery.refresh();
+        self.parts().iter().for_each(|part| part.refresh());
         self.player.refresh();
     }
 
@@ -242,21 +257,12 @@ impl Page {
     }
 
     fn show_only(&self, view: Option<View>) {
-        match view {
-            Some(View::Status) => self.status.show(),
-            _ => self.status.hide(),
-        }
-        match view {
-            Some(View::Gallery) => self.gallery.show(),
-            _ => self.gallery.hide(),
-        }
-        match view {
-            Some(View::Capture) => self.capture.show(),
-            _ => self.capture.hide(),
-        }
-        match view {
-            Some(View::Audio) => self.audio.show(),
-            _ => self.audio.hide(),
+        for part in self.parts() {
+            if Some(part.view()) == view {
+                part.show();
+            } else {
+                part.hide();
+            }
         }
         let has_meters = matches!(view, Some(View::Status | View::Audio));
         self.meters.show(has_meters);
@@ -407,6 +413,9 @@ impl Page {
         shell.on_stay(handler(self, |page| page.choose(LeaveChoice::Stay)));
         shell.on_discard(handler(self, |page| page.choose(LeaveChoice::Discard)));
         shell.on_apply(handler(self, |page| page.choose(LeaveChoice::Apply)));
+        let footer = Footer::get(&self.ui);
+        footer.on_apply(handler(self, |page| page.end_draft(true)));
+        footer.on_discard(handler(self, |page| page.end_draft(false)));
     }
 }
 

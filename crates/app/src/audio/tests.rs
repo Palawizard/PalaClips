@@ -16,7 +16,7 @@ use crate::testing::{
     Opened, ask_focus, has_focus, inside, is_enabled, main_thread, read_without_a_role,
     state_changed,
 };
-use crate::ui::{Calibration, CalibrationPhase, Capture, Place, Shell, Status};
+use crate::ui::{Calibration, CalibrationPhase, Place, Shell, Status};
 
 mod apps;
 mod calibration;
@@ -283,7 +283,7 @@ fn the_tracks_have_their_name_in_the_language_of_the_app() {
     opened.believe_armed();
     opened.audio_shown().invoke_add("Spotify.exe".into());
     opened.settle();
-    assert_ne!(opened.audio_shown().get_warning(), "");
+    assert_ne!(opened.footer().get_warning(), "");
     assert_eq!(opened.names(), ["Full mix", "Mic", "Spotify", "Game"]);
 }
 
@@ -447,7 +447,7 @@ fn the_sounds_of_the_mix_follow_their_controls() {
         opened.work_done();
         assert_eq!(audio().microphone_gain_db, kept, "{typed}");
     }
-    assert_eq!(opened.audio_shown().get_error(), "");
+    assert_eq!(opened.footer().get_error(), "");
 }
 
 #[test]

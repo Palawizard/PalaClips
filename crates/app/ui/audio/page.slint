@@ -148,12 +148,6 @@ export component AudioPage inherits Rectangle {
             OtherApps { }
             Rectangle { vertical-stretch: 1; }
         }
-        ConfigFooter {
-            error: Audio.error;
-            warning: Audio.warning;
-            notice: Audio.notice;
-            apply => { Audio.apply(); }
-            discard => { Audio.discard(); }
-        }
+        ConfigFooter { }
     }
 }

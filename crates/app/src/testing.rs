@@ -15,7 +15,7 @@ use slint::{
 };
 
 use crate::page::Page;
-use crate::ui::{Place, Shell};
+use crate::ui::{Footer, Place, Shell};
 
 pub const WIDTH: u32 = 1180;
 const ROUNDING: f32 = 0.01;
@@ -295,6 +295,10 @@ impl Opened {
 
     pub fn window(&self) -> &WindowInner {
         WindowInner::from_pub(self.page.ui().window())
+    }
+
+    pub fn footer(&self) -> Footer<'_> {
+        Footer::get(self.page.ui())
     }
 
     pub fn hold(&self, held: &[Key], text: impl Into<SharedString>) {

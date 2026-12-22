@@ -10,8 +10,9 @@ use palaclips_app_core::view::destination::View;
 use palaclips_app_core::view::leave_guard::PendingChange;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::events::{EngineState, Localized};
-use slint::SharedString;
+use slint::Global;
 
+use crate::ui::{Footer, MainWindow};
 use crate::window;
 use crate::worker::{Worker, noted};
 
@@ -38,13 +39,6 @@ impl Owner {
             .into_iter()
             .find(|owner| owner.id() == id)
     }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct FooterText {
-    pub error: SharedString,
-    pub warning: SharedString,
-    pub notice: SharedString,
 }
 
 pub struct PageDraft {
@@ -96,17 +90,18 @@ impl PageDraft {
         )
     }
 
-    pub fn footer(&self) -> FooterText {
+    pub fn draw_footer(&self, ui: &MainWindow) {
         let language = self.core.language();
         let draft = self.draft.borrow();
         let said = |key: Option<&str>| key.map(|key| text(language, key)).unwrap_or_default();
         let error = self.error.borrow();
         let error = error.as_ref().map(|(_, error)| message(language, error));
-        FooterText {
-            error: error.unwrap_or_default().into(),
-            warning: said(draft.warning_key(&self.saved(), self.armed(), self.recording())).into(),
-            notice: said(draft.notice_key(&self.saved(), self.armed())).into(),
-        }
+        let warning = draft.warning_key(&self.saved(), self.armed(), self.recording());
+        let notice = draft.notice_key(&self.saved(), self.armed());
+        let shown = Footer::get(ui);
+        shown.set_error(error.unwrap_or_default().into());
+        shown.set_warning(said(warning).into());
+        shown.set_notice(said(notice).into());
     }
 
     pub fn change(&self, next: &EngineConfig) {

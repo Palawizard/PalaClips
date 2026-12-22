@@ -4,7 +4,7 @@ use palaclips_app_core::testing::{TestApp, capture_of, capture_started};
 use palaclips_app_core::view::config_draft::Save;
 use palaclips_engine::config::CaptureTarget;
 use palaclips_engine::engine::LevelRate;
-use palaclips_engine::events::EngineEvent;
+use palaclips_engine::events::{EngineEvent, EngineState};
 use slint::platform::Key;
 use slint::private_unstable_api::re_exports::{AccessibleRole, AccessibleStringProperty};
 use slint::{Model, SharedPixelBuffer};
@@ -182,7 +182,7 @@ fn a_window_that_is_gone_is_not_chosen_and_the_page_says_why() {
     assert_eq!(app.core.config().capture, CaptureTarget::PrimaryMonitor);
     assert!(!opened.windows()[1].selected);
     let why = "Cible de capture introuvable : aucune fenêtre de app1.exe n'est ouverte.";
-    assert_eq!(opened.capture_shown().get_error(), why);
+    assert_eq!(opened.footer().get_error(), why);
 }
 
 #[test]
@@ -216,13 +216,12 @@ fn the_bar_that_opens_does_not_cover_what_was_just_chosen() {
     let opened = Opened::on_capture(&app, desktop(6));
     opened.resize(900, 600);
     opened.believe_armed();
-    let shown = opened.capture_shown();
     for chosen in ["app0", "app3"] {
         opened.click_on(AccessibleRole::Button, chosen);
-        assert_ne!(shown.get_warning(), "");
+        assert_ne!(opened.footer().get_warning(), "");
         opened.assert_focus(AccessibleRole::Button, chosen);
         opened.click_on(AccessibleRole::Button, "Ne pas appliquer");
-        assert_eq!(shown.get_warning(), "");
+        assert_eq!(opened.footer().get_warning(), "");
     }
 }
 

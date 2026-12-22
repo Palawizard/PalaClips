@@ -199,8 +199,6 @@ impl AudioPage {
         on!(shown, page, on_browse, |page| page.browse());
         on!(shown, page, on_hold, |page, exe, holds| page
             .hold(&exe, holds));
-        on!(shown, page, on_apply, |page| page.end_draft(true));
-        on!(shown, page, on_discard, |page| page.end_draft(false));
     }
 
     fn list_devices(&self) {
@@ -364,13 +362,9 @@ impl AudioPage {
     }
 
     // The buttons leave with the bar: the focus goes back to the tracks.
-    fn end_draft(&self, applies: bool) {
+    pub fn draft_ended(&self) {
         self.state.borrow_mut().refusal = None;
-        if applies {
-            self.draft.apply();
-        } else {
-            self.draft.cancel();
-        }
+        self.refresh();
         self.focus_the_tracks();
     }
 
@@ -468,10 +462,7 @@ impl AudioPage {
         let devices_error = self.state.borrow().devices_error(language);
         shown.set_devices_error(devices_error.into());
         self.draw_messages_of_the_apps(language);
-        let footer = self.draft.footer();
-        shown.set_error(footer.error);
-        shown.set_warning(footer.warning);
-        shown.set_notice(footer.notice);
+        self.draft.draw_footer(&self.ui);
     }
 }
 

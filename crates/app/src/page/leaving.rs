@@ -61,9 +61,25 @@ impl Page {
             None => guard.clear(owner.id()),
         }
         drop(guard);
+        let mut parts = self.parts().into_iter();
+        if let Some(part) = parts.find(|part| part.view() == owner.view()) {
+            part.refresh();
+        }
+    }
+
+    pub(super) fn end_draft(&self, applies: bool) {
+        let Some(owner) = self.draft_in_front() else {
+            return;
+        };
+        let draft = self.draft_of(owner);
+        if applies {
+            draft.apply();
+        } else {
+            draft.cancel();
+        }
         match owner {
-            Owner::Capture => self.capture.refresh(),
-            Owner::Audio => self.audio.refresh(),
+            Owner::Capture => self.capture.draft_ended(),
+            Owner::Audio => self.audio.draft_ended(),
         }
     }
 

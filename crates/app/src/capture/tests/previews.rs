@@ -88,9 +88,13 @@ fn a_card_left_then_seen_again_while_its_preview_starts_has_only_one() {
     let app = TestApp::new("capture-hasty");
     let opened = Opened::on_capture(&app, desktop(8));
     let capture = opened.page.capture();
-    capture.set_focused(false);
-    for focused in [true, false, true] {
-        capture.set_focused(focused);
+    capture.set_rate(LevelRate::Background);
+    for rate in [
+        LevelRate::Focused,
+        LevelRate::Background,
+        LevelRate::Focused,
+    ] {
+        capture.set_rate(rate);
     }
     opened.work_done();
     opened.list(Ok(desktop(8)));
@@ -108,10 +112,10 @@ fn a_preview_left_while_it_starts_shows_nothing_and_its_refusal_is_not_told() {
     let opened = Opened::on_capture(&app, desktop(1));
     let capture = opened.page.capture();
     let left = || {
-        capture.set_focused(true);
-        capture.set_focused(false);
+        capture.set_rate(LevelRate::Focused);
+        capture.set_rate(LevelRate::Background);
     };
-    capture.set_focused(false);
+    capture.set_rate(LevelRate::Background);
     left();
     capture.frame("window:1:app0", SharedPixelBuffer::new(16, 9));
     assert!(!opened.windows()[0].live);
@@ -145,8 +149,8 @@ fn the_wait_of_an_older_preview_says_nothing_of_the_new_one() {
     let opened = Opened::on_capture(&app, desktop(1));
     let capture = opened.page.capture();
     opened.screen.after(2000);
-    capture.set_focused(false);
-    capture.set_focused(true);
+    capture.set_rate(LevelRate::Background);
+    capture.set_rate(LevelRate::Focused);
     opened.work_done();
     opened.list(Ok(desktop(1)));
     opened.screen.after(1500);
@@ -165,8 +169,8 @@ fn a_preview_that_does_not_start_again_does_not_pass_off_its_old_picture_as_live
     let picture = || SharedPixelBuffer::new(16, 9);
     capture.frame("window:1:app0", picture());
     capture.frame("window:2:app1", picture());
-    capture.set_focused(false);
-    capture.set_focused(true);
+    capture.set_rate(LevelRate::Background);
+    capture.set_rate(LevelRate::Focused);
     opened.work_done();
     opened.list(Ok(desktop(2)));
     assert!(

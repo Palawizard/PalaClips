@@ -68,7 +68,7 @@ fn a_name_refused_as_the_page_is_left_is_told_once_elsewhere() {
     };
     type_it();
     open(Place::Capture);
-    assert_eq!(Capture::get(ui).get_error(), refused);
+    assert_eq!(opened.footer().get_error(), refused);
     open(Place::Status);
     assert_eq!(Status::get(ui).get_notice(), "", "it was told already");
     open(Place::Audio);
@@ -76,7 +76,7 @@ fn a_name_refused_as_the_page_is_left_is_told_once_elsewhere() {
     let link = opened.item(AccessibleRole::ListItem, "Capture");
     opened.click(inside(&link, 0.5, 0.5), PointerEventButton::Left);
     assert_eq!(Shell::get(ui).get_view(), Place::Capture);
-    assert_eq!(Capture::get(ui).get_error(), refused);
+    assert_eq!(opened.footer().get_error(), refused);
     open(Place::Audio);
     type_it();
     assert!(opened.page.may_close());
@@ -113,22 +113,25 @@ fn a_refusal_goes_away_with_the_list_it_answered() {
     opened.resize(1180, 1600);
     let shown = opened.audio_shown();
     let refused = || shown.get_browse_error();
-    type End = (&'static str, fn(&Audio<'_>));
+    type End = (&'static str, fn(&Opened));
     let ends: [End; 4] = [
-        ("add", |shown| shown.invoke_add("Firefox.exe".into())),
-        ("remove", |shown| {
+        ("add", |opened| {
+            opened.audio_shown().invoke_add("Firefox.exe".into())
+        }),
+        ("remove", |opened| {
+            let shown = opened.audio_shown();
             let tracks = shown.get_tracks();
             let discord = tracks.iter().find(|row| row.name == "Discord");
             shown.invoke_remove(discord.expect("Discord").key);
         }),
-        ("discard", |shown| shown.invoke_discard()),
-        ("apply", |shown| shown.invoke_apply()),
+        ("discard", |opened| opened.footer().invoke_discard()),
+        ("apply", |opened| opened.footer().invoke_apply()),
     ];
     for (name, end) in ends {
         browse(&opened, Some("C:/Apps/spotify.exe"));
         opened.hear(&[session("Firefox", 0.0)]);
         assert_eq!(refused(), "« spotify » a déjà sa piste.");
-        end(&shown);
+        end(&opened);
         opened.work_done();
         assert_eq!(refused(), "", "{name}");
     }

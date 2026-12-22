@@ -55,9 +55,6 @@ export global Audio {
     in property <string> apps-error;
     in property <string> browse-error;
 
-    in property <string> error;
-    in property <string> warning;
-    in property <string> notice;
     in property <int> list-requests;
 
     callback set-recorded(string, bool);
@@ -75,6 +72,4 @@ export global Audio {
     callback add(string);
     callback browse();
     callback hold(string, bool);
-    callback apply();
-    callback discard();
 }

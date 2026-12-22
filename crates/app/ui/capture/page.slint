@@ -245,12 +245,6 @@ export component CapturePage inherits Rectangle {
             Rectangle { height: 20px; }
             Rectangle { vertical-stretch: 1; }
         }
-        ConfigFooter {
-            error: Capture.error;
-            warning: Capture.warning;
-            notice: Capture.notice;
-            apply => { Capture.apply(); }
-            discard => { Capture.discard(); }
-        }
+        ConfigFooter { }
     }
 }

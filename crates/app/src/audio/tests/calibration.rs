@@ -81,7 +81,7 @@ fn proposals_that_are_refused_stay_there_to_be_applied_again() {
     opened.click_on(AccessibleRole::Button, "Appliquer");
     opened.work_done();
     assert_eq!(
-        opened.audio_shown().get_error(),
+        opened.footer().get_error(),
         "Le moteur PalaClips est arrêté."
     );
     assert_eq!(shown.get_phase(), CalibrationPhase::Done);
@@ -186,8 +186,8 @@ fn a_change_made_during_a_calibration_is_saved_at_once() {
     opened.click_on(AccessibleRole::Switch, "Enregistrer Jeu");
     opened.work_done();
     assert!(!app.core.config().audio.auto_game_track);
-    let shown = opened.audio_shown();
-    assert_eq!([shown.get_warning(), shown.get_error()], ["", ""]);
+    let footer = opened.footer();
+    assert_eq!([footer.get_warning(), footer.get_error()], ["", ""]);
 }
 
 #[test]

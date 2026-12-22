@@ -238,8 +238,7 @@ fn watch(page: &Rc<Page>) {
 
 pub fn follow_rate(page: &Page, rate: LevelRate) {
     page.meters().set_focused(rate == LevelRate::Focused);
-    page.capture().set_focused(rate == LevelRate::Focused);
-    page.audio().set_rate(rate);
+    page.set_rate(rate);
     set_rate(page.core(), rate);
 }
 
