@@ -533,7 +533,7 @@
   "toast": {
     "clipSaved": "Clip sauvegardé",
     "actionFailed": "Action impossible",
-    "exportIncomplete": "Extrait incomplet",
+    "videoIncomplete": "Vidéo incomplète",
     "clipNotSaved": "Clip non sauvegardé",
     "clipCutShort": "Clip interrompu",
     "recordingStopped": "Enregistrement arrêté",

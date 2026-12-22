@@ -117,7 +117,7 @@ impl AppCore {
     pub fn tell_without_a_window(&self, clips: &[String], error: &Localized) {
         let told = about_clips(clips, error);
         let title = if told.code == CLIP_INCOMPLETE {
-            "toast.exportIncomplete"
+            "toast.videoIncomplete"
         } else {
             "toast.actionFailed"
         };
@@ -259,7 +259,7 @@ mod tests {
             app.core.tell_without_a_window(&[], told);
         }
         let toasts = app.shell.toasts();
-        assert_eq!(toasts[0].0, "Extrait incomplet");
+        assert_eq!(toasts[0].0, "Vidéo incomplète");
         assert_eq!(
             toasts[0].1,
             "a.mp4 : L'extrait est plus court que demandé : le clip s'arrête 2 s avant la fin de la découpe."
