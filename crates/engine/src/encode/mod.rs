@@ -7,6 +7,7 @@ mod mf;
 mod packet;
 mod readback;
 mod shader;
+mod shrink;
 pub mod threads;
 mod thumbnail;
 mod video;
@@ -29,6 +30,7 @@ pub(crate) use readback::tests::warp_device;
 pub use readback::{FrameConverter, SystemConverter};
 pub(crate) use readback::{scaler, set_bt709_ranges};
 pub use shader::{blob_bytes, compile_shader};
+pub(crate) use shrink::Shrinker;
 pub use thumbnail::{THUMBNAIL_WIDTH, encode_jpeg, encode_png_rgba, write_thumbnail};
 pub use video::{
     SOFTWARE_ENCODERS, SystemFrameEncoder, VideoEncoder, VideoEncoderSettings, is_software_encoder,
