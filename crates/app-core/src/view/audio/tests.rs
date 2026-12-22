@@ -257,6 +257,44 @@ fn a_track_says_what_it_records() {
 }
 
 #[test]
+fn a_game_track_fixed_on_an_application_names_it_whatever_the_engine_follows() {
+    let mut config = EngineConfig {
+        audio: with_game_app(&audio(&[]), Some("Game-Shipping.exe")),
+        capture: CaptureTarget::Window {
+            exe_name: "Discord.exe".into(),
+            title_hint: None,
+        },
+        ..EngineConfig::default()
+    };
+    let detail = |config: &EngineConfig, open| {
+        let game = &rows(&config.audio)[2];
+        track_detail(Language::Fr, config, game, Some("Discord.exe"), |exe| {
+            assert_eq!(exe, "Game-Shipping.exe");
+            open
+        })
+    };
+    assert_eq!(detail(&config, true), "Toujours : Game-Shipping.exe");
+    let names = &mut config.storage.game_names;
+    names.insert("game-shipping.exe".into(), "Le jeu".into());
+    assert_eq!(detail(&config, false), "Toujours : Le jeu · pas lancée");
+    config.audio = with_game_app(&config.audio, None);
+    let game = &rows(&config.audio)[2];
+    let followed = track_detail(Language::Fr, &config, game, Some("Discord.exe"), |_| true);
+    assert_eq!(followed, "Suit : Discord");
+}
+
+#[test]
+fn the_application_of_the_game_track_is_tracked_only_while_that_track_is_recorded() {
+    let fixed = with_game_app(&audio(&["Discord.exe"]), Some("Game.exe"));
+    let tracked = |audio: &AudioSettings| {
+        ["discord.exe", "GAME.EXE", "Zoom.exe"].map(|exe| is_tracked(audio, exe))
+    };
+    assert_eq!(tracked(&fixed), [true, true, false]);
+    let not_recorded = recorded(&fixed, TrackKind::Game, false);
+    assert_eq!(tracked(&not_recorded), [true, false, false]);
+}
+
+#[test]
 fn a_screen_reader_hears_the_number_the_detail_and_the_wait_of_a_track() {
     let label = |number, detail, waits| track_label(Language::Fr, number, "Amis", detail, waits);
     assert_eq!(

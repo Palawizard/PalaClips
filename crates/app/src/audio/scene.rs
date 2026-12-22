@@ -6,7 +6,7 @@ use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::audio::candidates::{Candidate, running_processes};
 use palaclips_app_core::view::audio::state::AudioState;
 use palaclips_app_core::view::audio::texts::{
-    add_label, candidate_label, control_labels, name_taken, track_detail, track_label,
+    candidate_action, candidate_label, control_labels, name_taken, track_detail, track_label,
 };
 use palaclips_app_core::view::audio::{
     Row, meter_index, numbers, rows, running_tracks, waits_for_apply,
@@ -81,7 +81,10 @@ impl Scene<'_> {
 
     fn detail(&self, row: &Row, running: &[String], launched: &HashMap<String, u32>) -> String {
         let track = meter_index(running, &row.key).and_then(|index| self.engine.tracks.get(index));
+        // Until it is applied, the engine still follows what was chosen before.
+        let same_choice = self.captured.audio.game_exe == self.config.audio.game_exe;
         let source = track.and_then(|track| track.source.as_deref());
+        let source = source.filter(|_| same_choice);
         track_detail(self.language, self.config, row, source, |exe| {
             !self.state.apps.are_known() || launched.contains_key(&exe.to_lowercase())
         })
@@ -94,7 +97,8 @@ impl Scene<'_> {
             label: candidate_label(candidate).into(),
             picture: self.icons.get(&candidate.exe),
             has_level: candidate.peak.is_some(),
-            add_label: add_label(self.language, candidate).into(),
+            action_label: candidate_action(self.language, candidate, self.state.choosing_game)
+                .into(),
         }
     }
 }

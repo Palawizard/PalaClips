@@ -46,8 +46,8 @@ component Candidate inherits Rectangle {
             }
         }
         add := Button {
-            text: Texts.t("settings.audio.add");
-            label: root.candidate.add-label;
+            text: Audio.choosing-game ? Texts.t("settings.audio.choose") : Texts.t("settings.audio.add");
+            label: root.candidate.action-label;
             clicked => { Audio.add(root.candidate.exe); }
         }
     }
@@ -55,6 +55,8 @@ component Candidate inherits Rectangle {
 }
 
 export component AudioPage inherits Rectangle {
+    property <int> search-requests: Audio.search-requests;
+    changed search-requests => { add-app.take-focus(); }
     VerticalLayout {
         PageHead { title: Texts.t("nav.audio"); }
         Scroller {
@@ -62,6 +64,8 @@ export component AudioPage inherits Rectangle {
             CalibrationPanel { }
             Tracks { }
             add-app := AddApp {
+                title: Audio.choosing-game ? Audio.choose-game-label : Texts.t("settings.audio.addApp");
+                can-be-left: Audio.choosing-game;
                 search <=> Audio.search;
                 apps-error: Audio.apps-error;
                 browse-error: Audio.browse-error;
@@ -69,6 +73,7 @@ export component AudioPage inherits Rectangle {
                 count: Audio.candidates.length;
                 searched => { Audio.searched(); }
                 browse => { Audio.browse(); }
+                left => { Audio.leave-game-choice(); }
                 for candidate[index] in Audio.candidates: Candidate {
                     candidate: candidate;
                     level: Audio.candidate-levels[index];

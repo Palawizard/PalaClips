@@ -26,8 +26,13 @@ pub fn name_taken(name: &str) -> Localized {
     Localized::new("track_name_taken").with("name", name)
 }
 
-pub fn add_label(language: Language, candidate: &Candidate) -> String {
-    named(language, "addNamed", &candidate.name)
+pub fn candidate_action(language: Language, candidate: &Candidate, for_game: bool) -> String {
+    let key = if for_game { "chooseNamed" } else { "addNamed" };
+    named(language, key, &candidate.name)
+}
+
+pub fn choose_game_label(language: Language, audio: &AudioSettings) -> String {
+    named(language, "chooseAppFor", audio.game_title())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,9 +102,27 @@ pub fn track_detail(
 ) -> String {
     match (row.kind, &row.exe) {
         (TrackKind::Application, Some(exe)) => app_detail(language, exe, is_open(exe)),
-        (TrackKind::Game, _) => game_detail(language, config, source),
+        (TrackKind::Game, _) => match &config.audio.game_exe {
+            Some(exe) => fixed_game_detail(language, config, exe, is_open(exe)),
+            None => game_detail(language, config, source),
+        },
         _ => String::new(),
     }
+}
+
+fn fixed_game_detail(
+    language: Language,
+    config: &EngineConfig,
+    exe: &str,
+    launched: bool,
+) -> String {
+    let key = if launched {
+        "fixed"
+    } else {
+        "fixedNotLaunched"
+    };
+    let known = known_name(&config.storage.game_names, exe);
+    named(language, key, known.unwrap_or(exe))
 }
 
 fn game_detail(language: Language, config: &EngineConfig, source: Option<&str>) -> String {
@@ -107,7 +130,7 @@ fn game_detail(language: Language, config: &EngineConfig, source: Option<&str>) 
         Some(exe) => {
             let known = known_name(&config.storage.game_names, exe);
             let name = known.unwrap_or_else(|| exe_stem(exe));
-            phrase(language, "settings.audio.follows", &[("name", json!(name))])
+            named(language, "follows", name)
         }
         None if matches!(config.capture, CaptureTarget::Window { .. }) => {
             text(language, "settings.audio.followsWindow")

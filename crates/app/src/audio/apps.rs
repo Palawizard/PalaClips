@@ -1,7 +1,7 @@
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::system::PickedApp;
 use palaclips_app_core::view::audio::candidates::{Candidate, available, in_shown_order};
-use palaclips_app_core::view::audio::{is_tracked, with_new_app};
+use palaclips_app_core::view::audio::{is_tracked, with_game_app, with_new_app};
 use palaclips_engine::events::Localized;
 use slint::Global;
 
@@ -29,7 +29,35 @@ impl AudioPage {
 
     fn add_track(&self, exe: &str, name: &str) {
         self.state.borrow_mut().refusal = None;
+        if self.state.borrow().choosing_game {
+            return self.follow_for_the_game(Some(exe));
+        }
         self.change(|audio| with_new_app(audio, exe, name));
+        self.focus_the_tracks();
+    }
+
+    pub(super) fn follow_for_the_game(&self, exe: Option<&str>) {
+        self.state.borrow_mut().choosing_game = false;
+        self.change(|audio| with_game_app(audio, exe));
+        self.focus_the_tracks();
+    }
+
+    pub(super) fn choose_game_app(&self) {
+        let mut state = self.state.borrow_mut();
+        state.refusal = None;
+        state.choosing_game = true;
+        drop(state);
+        self.refresh();
+        let shown = Audio::get(&self.ui);
+        shown.set_search_requests(shown.get_search_requests().wrapping_add(1));
+    }
+
+    pub(super) fn leave_game_choice(&self) {
+        let mut state = self.state.borrow_mut();
+        state.refusal = None;
+        state.choosing_game = false;
+        drop(state);
+        self.refresh();
         self.focus_the_tracks();
     }
 

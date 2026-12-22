@@ -35,6 +35,8 @@ pub struct AudioState {
     pub held: Option<String>,
     pub refused_names: Refusals<String>,
     pub refusal: Option<Localized>,
+    // The list of the applications then answers for the game track.
+    pub choosing_game: bool,
 }
 
 impl AudioState {

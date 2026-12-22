@@ -20,6 +20,8 @@ export component TextField inherits Rectangle {
     in property <bool> clearable;
     in property <bool> invalid;
     in property <bool> in-dialog;
+    // Comes into view with the field.
+    in property <length> below;
     // Looks like a text until the mouse or the focus is on it.
     in property <bool> quiet;
     in property <color> ink: Theme.ink;
@@ -193,7 +195,7 @@ export component TextField inherits Rectangle {
     margin := Rectangle {
         y: -12px;
         width: 0px;
-        height: root.height + 24px;
+        height: root.height + root.below + 24px;
     }
 
     menu := MenuOwner {

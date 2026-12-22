@@ -178,8 +178,17 @@ pub fn recorded(audio: &AudioSettings, kind: TrackKind, enabled: bool) -> AudioS
 }
 
 pub fn is_tracked(audio: &AudioSettings, exe: &str) -> bool {
-    let mut tracks = audio.app_tracks.iter();
-    tracks.any(|track| same_exe(&track.exe_name, exe))
+    let apps = audio.app_tracks.iter().map(|track| &track.exe_name);
+    let game = audio.game_exe.iter().filter(|_| audio.auto_game_track);
+    apps.chain(game).any(|known| same_exe(known, exe))
+}
+
+// Without an application, the track follows the game by itself.
+pub fn with_game_app(audio: &AudioSettings, exe: Option<&str>) -> AudioSettings {
+    AudioSettings {
+        game_exe: exe.map(str::to_owned),
+        ..audio.clone()
+    }
 }
 
 pub fn without_app(audio: &AudioSettings, exe: &str) -> AudioSettings {

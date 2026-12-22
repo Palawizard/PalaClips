@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use palaclips_app_core::AppCore;
 use palaclips_app_core::view::audio::candidates::{Candidate, running_processes};
 use palaclips_app_core::view::audio::state::AudioState;
-use palaclips_app_core::view::audio::texts::{many_tracks_text, mix_texts};
+use palaclips_app_core::view::audio::texts::{choose_game_label, many_tracks_text, mix_texts};
 use palaclips_app_core::view::audio::{
     NameChoice, Row, desktop_choice, device_id, microphone_choice, name_choice, recorded,
     records_own_sounds, renamed, rows, with_desktop_choice, with_offset, without_app,
@@ -201,6 +201,12 @@ impl AudioPage {
         on!(shown, page, on_searched, |page| page.refresh());
         on!(shown, page, on_add, |page, exe| page.add(&exe));
         on!(shown, page, on_browse, |page| page.browse());
+        on!(shown, page, on_choose_game_app, |page| page
+            .choose_game_app());
+        on!(shown, page, on_leave_game_choice, |page| page
+            .leave_game_choice());
+        on!(shown, page, on_follow_the_game, |page| page
+            .follow_for_the_game(None));
         on!(shown, page, on_hold, |page, exe, holds| page
             .hold(&exe, holds));
     }
@@ -364,9 +370,7 @@ impl AudioPage {
 
     // The buttons leave with the bar: the focus goes back to the tracks.
     pub fn draft_ended(&self) {
-        self.state.borrow_mut().refusal = None;
-        self.refresh();
-        self.focus_the_tracks();
+        self.leave_game_choice();
     }
 
     fn focus_the_tracks(&self) {
@@ -449,6 +453,9 @@ impl AudioPage {
         shown.set_microphone_in_mix(audio.microphone_in_full_mix);
         shown.set_in_mix(texts.holds_the_microphone.into());
         shown.set_in_mix_label(texts.microphone_label.into());
+        shown.set_game_fixed(audio.game_exe.is_some());
+        shown.set_choosing_game(self.state.borrow().choosing_game);
+        shown.set_choose_game_label(choose_game_label(language, audio).into());
     }
 
     fn draw_messages(&self, audio: &AudioSettings) {

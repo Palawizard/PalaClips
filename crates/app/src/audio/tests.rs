@@ -20,6 +20,7 @@ use crate::ui::{Calibration, CalibrationPhase, Place, Shell, Status};
 
 mod apps;
 mod calibration;
+mod game;
 mod names;
 mod replay;
 

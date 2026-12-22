@@ -1,6 +1,6 @@
 import { Theme, Title, Prose, Rule, TrackPalette, Hint } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { IconButton, ReadingStop } from "../controls.slint";
+import { Button, IconButton, ReadingStop } from "../controls.slint";
 import { NameField, NumberField, Numbers, Select } from "../fields.slint";
 import { Switch, LoadError } from "../settings.slint";
 import { Level, Levels, MeterBar } from "../meter.slint";
@@ -86,6 +86,28 @@ component MicrophoneDetail inherits FlexboxLayout {
             label: Audio.in-mix-label;
             checked: Audio.microphone-in-mix;
             toggled(checked) => { Audio.set-microphone-in-mix(checked); }
+        }
+    }
+}
+
+component GameDetail inherits FlexboxLayout {
+    in property <string> detail;
+    spacing-horizontal: 16px;
+    spacing-vertical: 8px;
+    cross-axis-alignment: center;
+    Small { text: root.detail; }
+    HorizontalLayout {
+        spacing: 8px;
+        Button {
+            compact: true;
+            text: Texts.t("settings.audio.chooseApp");
+            label: Audio.choose-game-label;
+            clicked => { Audio.choose-game-app(); }
+        }
+        if Audio.game-fixed: Button {
+            compact: true;
+            text: Texts.t("settings.audio.automatic");
+            clicked => { Audio.follow-the-game(); }
         }
     }
 }
@@ -187,12 +209,13 @@ component Track inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 32px;
                     // Leaves room for the ring of the name above a control.
-                    padding-top: root.track.detail == "" ? 8px : 4px;
+                    padding-top: root.track.icon == TrackIcon.application ? 4px : 8px;
                     if root.track.icon == TrackIcon.mix: MixDetail { }
                     if root.track.icon == TrackIcon.microphone: MicrophoneDetail { }
-                    if root.track.detail != "": Small {
+                    if root.track.icon == TrackIcon.game: GameDetail { detail: root.track.detail; }
+                    if root.track.icon == TrackIcon.application: Small {
                         text: root.track.detail;
-                        ink: root.track.icon == TrackIcon.application ? Theme.ink-3 : Theme.ink-2;
+                        ink: Theme.ink-3;
                     }
                 }
             }
