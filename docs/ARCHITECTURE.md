@@ -68,19 +68,24 @@ sauf s'il redémarre un replay armé. Il attend alors "Appliquer", et la garde d
 que si elle est affichée et que la fenêtre a le focus : tous les écrans et six fenêtres au plus. La page
 Audio relit les applications qui jouent un son tant qu'elle est affichée, plus rarement quand la fenêtre
 perd le focus. Elle lit les périphériques et les fenêtres à l'ouverture et au retour du focus. Son
-calibrage a son propre fil et continue si l'on change de page. Une liste que Windows ne donne pas reste
-inconnue (`view::listed`) : la page dit pourquoi, sans la prendre pour une liste vide. Les appels au
+calibrage a son propre fil et continue si l'on change de page ; `AppCore` garde le résultat jusqu'à ce
+qu'il soit appliqué ou ignoré, même si la fenêtre est fermée entre-temps. Une liste que Windows ne donne pas reste
+inconnue (`view::last_list`) : la page dit pourquoi, sans la prendre pour une liste vide. Les appels au
 système (aperçus, sessions audio, sélecteur de fichier) sont dans `capture/system.rs`,
 `audio/system.rs` et `dialogs.rs`, remplacés pendant les tests.
 
-Pendant un enregistrement, un changement qui redémarre la capture attend la fin du fichier. Les vumètres
+Quand un réglage redémarre le replay, le moteur n'émet pas `state_changed` avec `idle` : un changement en
+attente continue d'attendre. `capture_started` annonce la nouvelle capture, et `idle` ne vient que si elle
+ne démarre pas. Pendant un enregistrement, un changement qui redémarre la capture attend la fin du fichier. Les vumètres
 et le badge "En capture" suivent donc `AppCore::captured_config`, les réglages de la dernière capture
 démarrée, et non ceux qui viennent d'être enregistrés.
 
 Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et de l'Audio),
 `app_icons.rs` (icônes des applications) et `pictures.rs` (vignettes de la Galerie et de l'État). Un
-échec s'affiche dans le lecteur, sur sa page ou sur la page État : `view::failures` en décide. Si la
-fenêtre est fermée, `window.rs` l'envoie en notification.
+échec s'affiche dans le lecteur, sur sa page ou sur la page État : `view::failures` en décide. Pour un
+réglage refusé ou un calibrage raté, c'est `page.rs` : la page Capture ou Audio le dit si elle est devant,
+sinon la règle générale s'applique. Si la fenêtre est fermée, `window.rs` et `worker.rs` l'envoient en
+notification.
 
 Les textes viennent du même catalogue que l'UI React (`app/src/locales/`), et `npm test` refuse un texte
 écrit dans un fichier `.slint`.
