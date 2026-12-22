@@ -85,7 +85,7 @@ impl AudioPage {
         if self.shown.get() {
             self.refuse(refusal);
         } else {
-            window::with_page(|page| page.fail(refusal));
+            window::with_page(|page| page.refused(refusal));
         }
     }
 

@@ -127,6 +127,10 @@ fn a_refused_change_is_told_on_the_page_that_took_its_place() {
     shell.invoke_open_view(Place::Audio);
     opened.settle();
     assert_eq!(opened.audio_shown().get_error(), "", "it was told already");
+    opened.audio_shown().invoke_set_gain(3);
+    shell.invoke_open_view(Place::Capture);
+    opened.work_done();
+    assert_eq!(Capture::get(opened.page.ui()).get_error(), why);
 }
 
 #[test]

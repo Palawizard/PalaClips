@@ -87,9 +87,9 @@ enregistrés. Le badge disparaît quand le moteur capture l'écran d'une fenêtr
 Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et de l'Audio),
 `app_icons.rs` (icônes des applications) et `pictures.rs` (vignettes de la Galerie et de l'État). Un
 échec s'affiche dans le lecteur, sur sa page ou sur la page État : `view::failures` en décide. Pour un
-réglage refusé ou un calibrage raté, c'est `page.rs` : la page Capture ou Audio le dit si elle est devant,
-sinon la règle générale s'applique. Si la fenêtre est fermée, `window.rs` et `worker.rs` l'envoient en
-notification.
+réglage refusé ou un calibrage raté, c'est `page.rs` : celle des pages Capture et Audio qui est devant le
+dit, même si le réglage vient de l'autre, sinon la règle générale s'applique. Si la fenêtre est fermée,
+`window.rs` et `worker.rs` l'envoient en notification.
 
 Les textes viennent du même catalogue que l'UI React (`app/src/locales/`), et `npm test` refuse un texte
 écrit dans un fichier `.slint`.

@@ -16,7 +16,7 @@ use crate::testing::{
     Opened, ask_focus, has_focus, inside, is_enabled, main_thread, read_without_a_role,
     state_changed,
 };
-use crate::ui::{Calibration, CalibrationPhase, Place, Shell, Status};
+use crate::ui::{Calibration, CalibrationPhase, Capture, Place, Shell, Status};
 
 mod apps;
 mod calibration;

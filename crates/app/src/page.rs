@@ -133,14 +133,20 @@ impl Page {
         self.navigation.borrow().view() == owner.view()
     }
 
-    // A page that was left cannot say why its change was refused.
+    // A page that was left cannot say why its change was refused: the one in its place does.
+    pub fn refused(&self, error: Localized) {
+        let mut owners = [Owner::Capture, Owner::Audio].into_iter();
+        match owners.find(|owner| self.is_in_front(*owner)) {
+            Some(owner) => self.draft_of(owner).fail(error),
+            None => self.fail(error),
+        }
+    }
+
     pub fn config_saved(&self, owner: Owner, save: &Save, answer: Result<EngineConfig, Localized>) {
         let answer = self.draft_of(owner).answered(save, answer);
         let well = answer.is_ok();
-        match answer {
-            Err(error) if self.is_in_front(owner) => self.draft_of(owner).fail(error),
-            Err(error) => self.fail(error),
-            Ok(()) => {}
+        if let Err(error) = answer {
+            self.refused(error);
         }
         if owner == Owner::Audio {
             self.audio.saved(save.number, well);
@@ -152,7 +158,7 @@ impl Page {
         if let Err(error) = &answer
             && !self.is_in_front(Owner::Audio)
         {
-            self.fail(error.clone());
+            self.refused(error.clone());
         }
         self.audio.calibrated(answer);
     }
