@@ -289,7 +289,7 @@ impl Page {
         errors.for_each(|error| self.core.keep_failure(error));
     }
 
-    fn fail(&self, error: Localized) {
+    pub fn fail(&self, error: Localized) {
         let front = Front {
             view: self.navigation.borrow().view(),
             player_open: self.player.is_open(),

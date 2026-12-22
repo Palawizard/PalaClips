@@ -64,12 +64,15 @@ impl AudioPage {
     // The name of an application is read from its file, which may be on a slow disk.
     fn browsed(&self, path: Option<&Path>) {
         self.browsing.set(false);
-        if let Some(path) = path.map(Path::to_owned) {
-            self.worker.run(
-                move |_| PickedApp::at(&path),
-                |answer| window::with_page(|page| page.audio().picked(answer)),
-            );
-        }
+        let Some(path) = path.map(Path::to_owned) else {
+            // The picker answers the same when it is cancelled and when it breaks.
+            tracing::info!("aucune appli choisie dans le sélecteur de fichier");
+            return;
+        };
+        self.worker.run(
+            move |_| PickedApp::at(&path),
+            |answer| window::with_page(|page| page.audio().picked(answer)),
+        );
     }
 
     fn picked(&self, answer: Result<PickedApp, Localized>) {
@@ -78,6 +81,10 @@ impl AudioPage {
                 Refusal::AlreadyTracked(app.app_name)
             }
             Ok(app) => return self.add_track(&app.exe_name, &app.app_name),
+            Err(error) if !self.shown.get() => {
+                window::with_page(|page| page.fail(error));
+                return;
+            }
             Err(error) => Refusal::Unreadable(error),
         };
         self.refuse(refusal);

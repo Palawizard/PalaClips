@@ -31,9 +31,12 @@ fn start_preview(
 ) -> Result<u32, Localized> {
     use palaclips_engine::capture::PreviewCapture;
 
+    let mut told = false;
     let sink = Box::new(move |jpeg: Vec<u8>| {
         if let Some(pixels) = crate::icons::decoded(&jpeg, "jpg") {
             frames(pixels);
+        } else if !std::mem::replace(&mut told, true) {
+            tracing::warn!(bytes = jpeg.len(), "image d'aperçu illisible");
         }
     });
     core.add_preview(PreviewCapture::start(target, sink)?)
