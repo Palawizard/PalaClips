@@ -105,7 +105,6 @@ pub fn clip_title(language: Language, clip: &Clip) -> String {
     }
 }
 
-// An empty name, or the one the clip has, changes nothing.
 pub fn new_name(typed: &str, clip: &Clip) -> Option<String> {
     let typed = typed.trim();
     (!typed.is_empty() && typed != clip.name).then(|| typed.to_owned())

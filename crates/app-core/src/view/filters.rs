@@ -40,7 +40,6 @@ pub fn period_key(period: Period) -> &'static str {
     }
 }
 
-// Every game comes first, then each of them.
 pub fn game_choices(language: Language, games: &[String]) -> Vec<String> {
     let every = text(language, "gallery.allGames");
     std::iter::once(every)

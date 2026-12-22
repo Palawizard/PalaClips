@@ -1,6 +1,5 @@
 use palaclips_engine::events::Localized;
 
-// What was last read from Windows, and why the newest reading failed.
 #[derive(Debug)]
 pub struct Listed<T> {
     last: Option<Vec<T>>,

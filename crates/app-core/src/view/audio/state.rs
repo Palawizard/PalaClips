@@ -13,7 +13,6 @@ use crate::view::alerts::message;
 use crate::view::games::same_exe;
 use crate::view::listed::Listed;
 
-// Why the application picked from its file did not get a track.
 #[derive(Debug)]
 pub enum Refusal {
     AlreadyTracked(String),
@@ -33,7 +32,6 @@ impl Refusal {
     }
 }
 
-// What makes the list of the other applications different, beside their levels.
 #[derive(Debug, PartialEq)]
 struct Signature {
     applications: Vec<(String, u32, bool)>,
@@ -41,7 +39,6 @@ struct Signature {
     failed: bool,
 }
 
-// What the audio page knows of the computer, and what it refused last.
 #[derive(Debug, Default)]
 pub struct AudioState {
     pub outputs: Listed<AudioDevice>,
@@ -92,7 +89,6 @@ impl AudioState {
         self.refusal = None;
     }
 
-    // Why the list of the other applications is empty, once it is known.
     pub fn nothing_text(&self, language: Language, search: &str) -> String {
         if !self.knows_the_apps() || !self.candidates.is_empty() {
             return String::new();
@@ -136,7 +132,6 @@ impl AudioState {
         changed
     }
 
-    // The choices and the index of the current one.
     pub fn outputs(&self, language: Language, audio: &AudioSettings) -> (Vec<DeviceChoice>, usize) {
         if !self.outputs.is_known() {
             return Default::default();

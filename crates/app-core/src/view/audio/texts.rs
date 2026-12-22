@@ -48,7 +48,6 @@ pub fn mix_texts(language: Language, audio: &AudioSettings) -> MixTexts {
     }
 }
 
-// The names of the controls of a track, for a screen reader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ControlLabels {
     pub name: String,
@@ -86,7 +85,6 @@ pub fn many_tracks_text(language: Language, audio: &AudioSettings) -> Option<Str
     ))
 }
 
-// `source` is the application the game track records now, when the engine knows it.
 pub fn track_detail(
     language: Language,
     config: &EngineConfig,
