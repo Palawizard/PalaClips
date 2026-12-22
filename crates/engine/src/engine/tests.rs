@@ -507,6 +507,36 @@ fn the_engine_hands_a_cut_over_instead_of_stopping() {
 }
 
 #[test]
+fn the_engine_tries_to_start_again_after_a_cut() {
+    let (commands, asked) = bounded(1);
+    let (kept, heard) = bounded(1);
+    let engine = std::thread::spawn(move || {
+        let (mut core, received) = running_core(without_its_window());
+        let pipeline = core.pipeline.as_mut().expect("pipeline");
+        pipeline.receivers = vec![bounded(0).1];
+        pipeline.next_stats = Hns::now() + Hns::from_millis(60_000);
+        // One try is left: each of them opens every encoder of the machine.
+        (1..RECOVERY_DELAYS.len()).for_each(|_| core.tries.one_more());
+        core.tries.is_back();
+        kept.send(received).expect("events");
+        core.run(&asked);
+    });
+    let patience = Duration::from_secs(60);
+    let received = heard.recv_timeout(patience).expect("events");
+    let next_alert = || loop {
+        if let EngineEvent::Alert { text, .. } = received.recv_timeout(patience).expect("alert") {
+            return (text.code, text.params["reason"]["code"].clone());
+        }
+    };
+    let (cut, why_cut) = next_alert();
+    let (stopped, why_stopped) = next_alert();
+    assert_eq!((cut, stopped), ("encoder_reset", "replay_stopped"));
+    assert_ne!(why_stopped, why_cut, "the replay was not started again");
+    drop(commands);
+    engine.join().expect("engine");
+}
+
+#[test]
 fn a_capture_that_falls_after_every_start_ends_up_stopped() {
     let (mut core, received) = running_core(without_its_window());
     for _ in 0..2 {
