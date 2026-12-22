@@ -33,7 +33,7 @@ ouverte (APP-02, PERF-01).
 | `crates/engine` | Capture, audio, encodage, replay, mux, sources, bibliothèque de clips | **Non, jamais** |
 | `crates/cli` | Banc de test du moteur, une sous-commande par phase | Non |
 | `crates/app-core` | Logique de l'app : réglages, état, réactions aux événements du moteur, bibliothèque, export, compression, raccourcis, textes, règles d'affichage (`view`) | **Non, jamais** |
-| `crates/app` | App native (Slint) : fenêtre, pages État, Galerie, Capture, Audio et Réglages, lecteur, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
+| `crates/app` | App native (Slint) : fenêtre, pages État, Galerie, Capture, Audio, Compression et Réglages, lecteur, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
 | `app/src-tauri` | Shell : commandes, événements, fenêtre, zone de notification, toasts, plugins | Oui |
 | `app/src` | UI React 19 + TypeScript + Tailwind 4 | - |
 
@@ -88,10 +88,10 @@ redémarre la capture attend la fin du fichier. Les vumètres et le badge "En ca
 
 Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et de l'Audio),
 `app_icons.rs` (icônes des applications) et `pictures.rs` (vignettes de la Galerie et de l'État). Un
-échec s'affiche dans le lecteur, sur sa page ou sur la page État : `view::failures` en décide. Pour un
-réglage refusé ou un calibrage raté, c'est `page.rs` : celle des pages Capture et Audio qui est devant le
-dit, même si le réglage vient de l'autre, sinon la règle générale s'applique. Si la fenêtre est fermée,
-`window.rs` et `worker.rs` l'envoient en notification.
+échec s'affiche là où l'on est : le lecteur, la Galerie, Compression, l'avis de la page État, ou le pied des
+pages Capture, Audio et Réglages. `view::failures` en décide. Un réglage refusé ou un calibrage raté se dit
+dans le pied de la page affichée, même s'il vient d'une autre (`fail_from` dans `page.rs`). Si la fenêtre est
+fermée, `window.rs` et `worker.rs` l'envoient en notification.
 
 Les textes viennent du même catalogue que l'UI React (`app/src/locales/`), et `npm test` refuse un texte
 écrit dans un fichier `.slint`.
@@ -102,9 +102,9 @@ réglages de test.
 
 `crates/app-core/src/view/` contient les règles d'affichage sans interface : formats, dates, grille de
 la galerie et son état, filtres, sélection, corbeille différée, vumètres, mixage du lecteur, découpe,
-glisser, export, brouillons de compression, cartes de capture, pistes audio, calibrage, brouillon des
-réglages, sections des réglages (`settings/`), applications ouvertes, refus à dire plus tard, garde de
-sortie. L'UI React a encore ses propres versions dans `app/src/lib/`. Les tests de logique existent des deux côtés ;
+glisser, export, file et brouillons de compression, choix de clips, cartes de capture et leurs aperçus,
+pistes audio, calibrage, brouillon des réglages, sections des réglages (`settings/`), applications ouvertes,
+alertes fermées, place d'un échec, refus à dire plus tard, garde de sortie. L'UI React a encore ses propres versions dans `app/src/lib/`. Les tests de logique existent des deux côtés ;
 pour les formats et la galerie, le crate compare ses résultats à `crates/app-core/fixtures/formats.json`,
 relevé sur le code TypeScript : un changement de `format.ts` ou `gallery.ts` est à reporter à la main.
 
@@ -127,7 +127,7 @@ Modules du moteur (`crates/engine/src/`) :
 | `record` | Enregistrement manuel, découpage, récupération après crash | 6 |
 | `library` | Index des clips (SQLite), miniatures, surveillance du dossier, quota | 6 |
 | `decode` | Ouverture d'un fichier et décodage FFmpeg communs à `library` et à `player` | v2.0 (fait) |
-| `player` | Lecteur de clips natif (`Player`) : image par D3D11VA ou par le processeur, toutes les pistes mélangées, déplacement exact ; utilisé par la CLI, pas encore par l'app | v2.0 (fait) |
+| `player` | Lecteur de clips natif (`Player`) : image par D3D11VA ou par le processeur, toutes les pistes mélangées, déplacement exact ; utilisé par la CLI et par l'app native | v2.0 (fait) |
 | `engine` | `Engine` / `EngineHandle` : orchestration, threads, cycle de vie | 4 (fait) / 5 |
 
 Les modules non marqués "fait" n'existent pas encore : ils sont créés dans leur phase. Leur cahier des
