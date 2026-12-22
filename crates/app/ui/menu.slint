@@ -172,7 +172,8 @@ component MenuLine inherits Rectangle {
         }
         if Menus.checked >= 0: Icon {
             source: @image-url("icons/check.svg");
-            colorize: root.checked ? Theme.ink : transparent;
+            colorize: Theme.ink;
+            visible: root.checked;
         }
     }
     if root.lit && Menus.by-keys: FocusRing {
