@@ -1,6 +1,7 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use palaclips_app_core::AppCore;
 use palaclips_app_core::i18n::text;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::calibration::{
@@ -21,14 +22,20 @@ pub struct Panel {
     // A calibration takes fifteen seconds: the other answers of the page do not wait for it.
     pub(super) worker: Worker,
     pub(super) assistant: RefCell<Assistant>,
+    applying: Cell<Option<u64>>,
     rows: Rows<CalibrationRow>,
 }
 
 impl Panel {
-    pub fn new(worker: Worker) -> Self {
+    pub fn new(core: &AppCore, worker: Worker) -> Self {
+        let mut assistant = Assistant::default();
+        if let Some(calibration) = core.take_calibration() {
+            assistant.finished(Ok(calibration));
+        }
         Self {
             worker,
-            assistant: RefCell::default(),
+            assistant: RefCell::new(assistant),
+            applying: Cell::default(),
             rows: Rows::default(),
         }
     }
@@ -67,18 +74,26 @@ impl AudioPage {
     }
 
     fn start_calibration(&self) {
+        // What waits would be saved by the stop of the replay, in the middle of the measure.
+        if self.draft.pending().is_some() {
+            return;
+        }
         if !self.calibration.assistant.borrow_mut().start() {
             return;
         }
         self.calibration.worker.act(
             Vec::new(),
-            |core| noted(core.calibrate(), "calibrage"),
+            |core| {
+                let answer = noted(core.calibrate(), "calibrage");
+                answer.inspect(|calibration| core.keep_calibration(calibration))
+            },
             |page, answer| page.calibrated(answer),
         );
         self.refresh();
     }
 
     pub fn calibrated(&self, answer: Result<Calibration, Localized>) {
+        self.core.take_calibration();
         self.turn(|assistant| assistant.finished(answer));
     }
 
@@ -91,9 +106,19 @@ impl AudioPage {
         let mut config = self.draft.config();
         config.audio = with_proposals(&config.audio, result);
         drop(assistant);
-        self.calibration.assistant.borrow_mut().close();
-        self.draft.commit(&config);
+        self.calibration.applying.set(self.draft.commit(&config));
         self.refresh();
+    }
+
+    // Refused, the proposals stay on the page to be applied again.
+    pub fn saved(&self, number: u64, well: bool) {
+        if self.calibration.applying.get() != Some(number) {
+            return;
+        }
+        self.calibration.applying.set(None);
+        if well {
+            self.turn(Assistant::close);
+        }
     }
 
     pub(super) fn draw_calibration(&self, config: &EngineConfig) {
@@ -107,11 +132,14 @@ impl AudioPage {
         let error = assistant.error().map(|error| message(language, error));
         let restart = self.draft.restart_key().map(said);
         shown.set_button(said(assistant.button_key()).into());
-        shown.set_blocked(self.draft.pending().is_some());
+        let settled = self.draft.pending().is_none();
+        let proposes = results.iter().any(|row| row.proposed.is_some());
+        shown.set_can_ask(settled && assistant.can_ask());
+        shown.set_can_start(settled);
+        shown.set_can_apply(settled && proposes);
         shown.set_error(error.unwrap_or_default().into());
         shown.set_warning(warning_text(language, self.draft.armed()).into());
         shown.set_with_microphone(config.audio.record_microphone);
-        shown.set_has_proposal(results.iter().any(|row| row.proposed.is_some()));
         shown.set_restart(restart.unwrap_or_default().into());
         let rows = results.into_iter().map(|row| CalibrationRow {
             label: result_label(language, &row).into(),

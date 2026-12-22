@@ -114,6 +114,7 @@ pub struct AppCore {
     pub(crate) next_export: AtomicU32,
     pub(crate) compress: Mutex<CompressQueue>,
     pub(crate) last_diagnostic: Mutex<Option<PathBuf>>,
+    unread_calibration: Mutex<Option<Calibration>>,
 }
 
 impl AppCore {
@@ -181,6 +182,7 @@ impl AppCore {
             next_export: AtomicU32::new(1),
             compress: Mutex::default(),
             last_diagnostic: Mutex::default(),
+            unread_calibration: Mutex::default(),
         };
         (Arc::new(core), loaded.problem)
     }
@@ -289,6 +291,18 @@ impl AppCore {
         self.engine()
             .and_then(EngineHandle::calibrate)
             .map_err(|error| Localized::new("calibration_failed").with("reason", error.localized()))
+    }
+
+    // The window may be closed before the end of a calibration: its result waits for the next one.
+    pub fn keep_calibration(&self, calibration: &Calibration) {
+        if let Ok(mut unread) = self.unread_calibration.lock() {
+            *unread = Some(calibration.clone());
+        }
+    }
+
+    pub fn take_calibration(&self) -> Option<Calibration> {
+        let mut unread = self.unread_calibration.lock().ok()?;
+        unread.take()
     }
 
     #[cfg(test)]

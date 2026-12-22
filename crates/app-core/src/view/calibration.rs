@@ -19,6 +19,7 @@ pub enum Phase {
 pub struct Assistant {
     phase: Phase,
     result: Option<Calibration>,
+    calibrated: bool,
     error: Option<Localized>,
 }
 
@@ -40,11 +41,15 @@ impl Assistant {
     }
 
     pub fn button_key(&self) -> &'static str {
-        if self.result.is_some() {
+        if self.calibrated {
             "settings.calibration.recalibrate"
         } else {
             "settings.calibration.calibrate"
         }
+    }
+
+    pub fn can_ask(&self) -> bool {
+        matches!(self.phase, Phase::Idle | Phase::Done)
     }
 
     pub fn ask(&mut self) {
@@ -73,6 +78,8 @@ impl Assistant {
         match answer {
             Ok(calibration) => {
                 self.result = Some(calibration);
+                self.calibrated = true;
+                self.error = None;
                 self.phase = Phase::Done;
             }
             Err(error) => {
@@ -82,7 +89,9 @@ impl Assistant {
         }
     }
 
+    // Applied or ignored: this result is over.
     pub fn close(&mut self) {
+        self.result = None;
         self.phase = Phase::Idle;
     }
 }
@@ -347,10 +356,23 @@ mod tests {
         assert_eq!(assistant.phase(), Phase::Done);
         assert_eq!(assistant.button_key(), "settings.calibration.recalibrate");
         assistant.ask();
+        assert!(!assistant.can_ask());
         assistant.give_up();
         assert_eq!(assistant.phase(), Phase::Done);
+    }
+
+    #[test]
+    fn a_result_applied_or_ignored_does_not_come_back() {
+        let mut assistant = Assistant::default();
+        assistant.start();
+        assistant.finished(Ok(calibration()));
         assistant.close();
         assert_eq!(assistant.phase(), Phase::Idle);
+        assert_eq!(assistant.button_key(), "settings.calibration.recalibrate");
+        assistant.ask();
+        assistant.give_up();
+        assert_eq!(assistant.phase(), Phase::Idle);
+        assert!(assistant.result().is_none());
     }
 
     #[test]
@@ -362,6 +384,9 @@ mod tests {
         assert!(assistant.error().is_some());
         assert_eq!(assistant.button_key(), "settings.calibration.calibrate");
         assistant.ask();
+        assert!(assistant.error().is_none());
+        assistant.finished(Err(Localized::new("calibration_failed")));
+        assistant.finished(Ok(calibration()));
         assert!(assistant.error().is_none());
     }
 }

@@ -90,7 +90,7 @@ impl AudioPage {
             started: Instant::now(),
             draft: PageDraft::new(core, worker, Owner::Audio),
             state: RefCell::default(),
-            calibration: Panel::new(long_worker),
+            calibration: Panel::new(core, long_worker),
             browsing: Cell::default(),
             models: Models::default(),
             timer: Timer::default(),

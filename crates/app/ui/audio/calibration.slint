@@ -17,12 +17,13 @@ export global Calibration {
     // Not when the page opens on a calibration that goes on.
     in property <bool> moves-focus;
     in property <string> button;
-    in property <bool> blocked;
+    in property <bool> can-ask;
+    in property <bool> can-start;
+    in property <bool> can-apply;
     in property <string> error;
     in property <string> warning;
     in property <bool> with-microphone;
     in property <[CalibrationRow]> rows;
-    in property <bool> has-proposal;
     in property <string> restart;
 
     callback ask();
@@ -73,6 +74,7 @@ component Confirmation inherits Step {
     Actions {
         start := Button {
             kind: primary;
+            enabled: Calibration.can-start;
             text: Texts.t("settings.calibration.start");
             accessible-description: Calibration.warning;
             clicked => { Calibration.start(); }
@@ -187,7 +189,7 @@ component Results inherits Step {
     Actions {
         Button {
             kind: primary;
-            enabled: Calibration.has-proposal && !Calibration.blocked;
+            enabled: Calibration.can-apply;
             text: Texts.t("settings.apply");
             clicked => { Calibration.apply(); }
         }
@@ -207,7 +209,7 @@ export component CalibrationPanel inherits VerticalLayout {
         label: Texts.t("settings.calibration.title");
         trigger := Button {
             text: Calibration.button;
-            enabled: (root.phase == CalibrationPhase.idle || root.phase == CalibrationPhase.done) && !Calibration.blocked;
+            enabled: Calibration.can-ask;
             clicked => { Calibration.ask(); }
         }
     }

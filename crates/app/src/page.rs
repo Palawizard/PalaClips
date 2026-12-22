@@ -142,6 +142,9 @@ impl Page {
             Err(error) => self.fail(error),
             Ok(()) => {}
         }
+        if owner == Owner::Audio {
+            self.audio.saved(save.number, well);
+        }
         self.saved_before_leaving((owner, save.number), well);
     }
 
