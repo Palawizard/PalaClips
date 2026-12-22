@@ -130,14 +130,16 @@ impl CompressPage {
         self.picker.reload();
     }
 
-    pub fn job_changed(&self, job: &CompressJob) {
+    // Gives back the trouble of a file nobody sees in the queue: someone else has to tell it.
+    pub fn job_changed(&self, job: &CompressJob) -> Vec<Localized> {
         if !self.shown.get() {
-            return;
+            return job.trouble();
         }
         if let Some(finished) = finished_text(self.core.language(), job) {
             Compress::get(&self.ui).set_finished(finished.into());
         }
         self.draw();
+        Vec::new()
     }
 
     pub fn tell(&self, error: Localized) {

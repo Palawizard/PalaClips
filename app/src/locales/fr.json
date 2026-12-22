@@ -659,6 +659,7 @@
     "quota_not_kept": "Quota désactivé au changement de dossier des clips : {reason}. Réactive-le dans les réglages de stockage.",
     "recordings_unreadable": "Liste des enregistrements en cours illisible ({reason}) : un enregistrement interrompu ne peut pas être récupéré.",
     "clip_inaccessible": "Windows refuse l'accès à ce clip ({detail}). Il reste dans la galerie.",
+    "compress_not_a_video": "« {name} » n'est pas une vidéo que PalaClips sait compresser.",
     "compress_file_refused": "« {name} » : {reason}",
     "library_failed": "bibliothèque des clips : {detail}",
     "name_empty": "Le nom ne peut pas être vide.",

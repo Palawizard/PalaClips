@@ -12,7 +12,7 @@ use slint::private_unstable_api::re_exports::AccessibleRole;
 use super::*;
 use crate::dialogs::{PICKED_VIDEOS, REFUSED};
 use crate::testing::{Opened, inside, is_enabled, label, read_below, read_without_a_role};
-use crate::ui::{JobStage, Place, Shell};
+use crate::ui::{Gallery, JobStage, Place, Shell};
 
 mod jobs;
 mod picker;
@@ -68,6 +68,7 @@ impl Opened {
 
 fn page(name: &str) -> (TestApp, Opened) {
     let app = TestApp::new(name);
+    app.open_library();
     let opened = Opened::at(&app, Place::Compress);
     (app, opened)
 }
@@ -130,6 +131,7 @@ fn only_videos_dropped_on_the_page_are_taken() {
     opened.compress().files_over(true);
     opened.drop_file(&notes);
     assert!(opened.drafts().is_empty() && !opened.queue().get_dropping());
+    assert!(opened.queue().get_error().contains("notes.txt"));
     Shell::get(opened.page.ui()).invoke_open_view(Place::Gallery);
     opened.compress().files_over(true);
     assert!(!opened.queue().get_dropping(), "another page is shown");
@@ -226,6 +228,39 @@ fn what_is_in_the_queue_waits_while_another_page_is_shown() {
     opened.settle();
     let errors = opened.drafts().into_iter().map(|row| !row.error.is_empty());
     assert_eq!(errors.collect::<Vec<_>>(), [false, true]);
+}
+
+#[test]
+fn a_compression_that_fails_while_another_page_is_shown_is_told_there() {
+    let (app, opened) = page("compress-failed-away");
+    let failed = JobState::Failed {
+        error: Localized::new("disk_full"),
+    };
+    let job = app.held_job("ace.mp4", failed);
+    opened.page.receive(AppEvent::CompressChanged(job.clone()));
+    assert_eq!(Gallery::get(opened.page.ui()).get_error(), "");
+    Shell::get(opened.page.ui()).invoke_open_view(Place::Gallery);
+    opened.settle();
+    opened.page.receive(AppEvent::CompressChanged(job));
+    let told = Gallery::get(opened.page.ui()).get_error();
+    assert!(
+        told.contains("Ace.mp4") && told.contains("disque"),
+        "{told}"
+    );
+}
+
+#[test]
+fn a_clip_whose_muted_tracks_cannot_be_read_is_not_compressed_without_them() {
+    let app = TestApp::new("compress-mix-unread");
+    let opened = Opened::at(&app, Place::Compress);
+    let clip = app.video_clip("ace");
+    opened.drop_file(&clip);
+    assert!(opened.drafts()[0].error.contains("se charge encore"));
+    assert!(!opened.start_button());
+    let elsewhere = app.dir.join("elsewhere.mp4");
+    std::fs::copy(&clip, &elsewhere).expect("copy");
+    opened.drop_file(&elsewhere);
+    assert_eq!(opened.drafts()[1].error, "", "it is no clip of the library");
 }
 
 #[test]

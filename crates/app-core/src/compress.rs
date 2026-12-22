@@ -14,6 +14,7 @@ use palaclips_engine::library::{
 use palaclips_engine::paths::thumbnail_in;
 use serde::{Deserialize, Serialize};
 
+use crate::actions::{about_clips, incomplete_clip};
 use crate::rendering::{Told, guarded, told};
 use crate::shell::AppEvent;
 use crate::{AppCore, explorer, internal_error};
@@ -65,6 +66,24 @@ pub struct CompressJob {
     pub plan: CompressPlan,
     #[serde(flatten)]
     pub state: JobState,
+}
+
+impl CompressJob {
+    // What someone has to read when the queue is not there to show it.
+    pub fn trouble(&self) -> Vec<Localized> {
+        match &self.state {
+            JobState::Failed { error } => {
+                vec![about_clips(std::slice::from_ref(&self.source), error)]
+            }
+            JobState::Done { warnings, .. } => {
+                let warnings = warnings.iter();
+                warnings
+                    .map(|warning| incomplete_clip(&self.source, warning))
+                    .collect()
+            }
+            _ => Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

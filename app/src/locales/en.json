@@ -659,6 +659,7 @@
     "quota_not_kept": "The quota was turned off when the clips folder changed: {reason}. Turn it back on in the storage settings.",
     "recordings_unreadable": "The list of recordings in progress can't be read ({reason}): an interrupted recording can't be recovered.",
     "clip_inaccessible": "Windows denies access to this clip ({detail}). It stays in the gallery.",
+    "compress_not_a_video": "“{name}” is not a video PalaClips can compress.",
     "compress_file_refused": "“{name}”: {reason}",
     "library_failed": "clip library: {detail}",
     "name_empty": "The name can't be empty.",

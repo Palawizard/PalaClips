@@ -238,7 +238,7 @@ impl Page {
             AppEvent::ExportFinished(finished) => {
                 self.fail_all(self.player.export_finished(finished));
             }
-            AppEvent::CompressChanged(job) => self.compress.job_changed(&job),
+            AppEvent::CompressChanged(job) => self.fail_all(self.compress.job_changed(&job)),
         }
     }
 

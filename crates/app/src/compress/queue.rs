@@ -42,8 +42,15 @@ impl CompressPage {
 
     pub fn dropped(&self, path: &Path) {
         self.files_over(false);
-        if self.shown.get() && is_video(path) {
+        if !self.shown.get() {
+            return;
+        }
+        if is_video(path) {
             self.add_files([path.to_string_lossy().into_owned()]);
+        } else {
+            let name = path.file_name().unwrap_or(path.as_os_str());
+            let refused = Localized::new("compress_not_a_video");
+            self.tell(refused.with("name", name.to_string_lossy()));
         }
     }
 
@@ -240,13 +247,14 @@ fn probed(core: &AppCore, path: &str, mix: DraftMix) -> Result<Probed, Localized
     let mix = match mix {
         DraftMix::Chosen(mix) => mix,
         DraftMix::Stored => {
-            let stored = core.clip_mix(path).unwrap_or_else(|error| {
-                // Any video can be compressed: most of the time it is not a clip of the library.
-                if error.code != "clip_unknown" {
-                    tracing::warn!(%error, path, "mixage illisible, compression sans lui");
-                }
-                None
-            });
+            // Any video can be compressed, but the tracks muted in a clip must not come back.
+            let own = core
+                .clips_root()
+                .is_ok_and(|root| Path::new(path).starts_with(root));
+            let stored = match core.clip_mix(path) {
+                Err(error) if own && error.code != "clip_unknown" => return Err(error),
+                mix => mix.unwrap_or_default(),
+            };
             let titles = &probe.source.audio_tracks;
             let mute = core.player().mute_full_mix;
             stored_mix(stored, titles, Some(&core.config().audio), mute)
