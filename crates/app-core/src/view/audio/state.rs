@@ -11,29 +11,10 @@ use super::{
     DeviceChoice, NameChoice, Row, chosen, desktop_choice, desktop_choices, device_choices,
     name_choice,
 };
-use crate::i18n::{Language, phrase, text};
+use crate::i18n::{Language, text};
 use crate::view::alerts::message;
 use crate::view::games::same_exe;
 use crate::view::last_list::LastList;
-
-#[derive(Debug)]
-pub enum Refusal {
-    AlreadyTracked(String),
-    Unreadable(Localized),
-}
-
-impl Refusal {
-    fn text(&self, language: Language) -> String {
-        match self {
-            Self::AlreadyTracked(name) => phrase(
-                language,
-                "settings.audio.alreadyTracked",
-                &[("name", name.as_str().into())],
-            ),
-            Self::Unreadable(error) => message(language, error),
-        }
-    }
-}
 
 #[derive(Debug, PartialEq)]
 struct Signature {
@@ -53,7 +34,7 @@ pub struct AudioState {
     pub candidates: Vec<String>,
     pub held: Option<String>,
     pub refused_names: HashMap<String, String>,
-    pub refusal: Option<Refusal>,
+    pub refusal: Option<Localized>,
 }
 
 impl AudioState {
@@ -82,7 +63,7 @@ impl AudioState {
 
     pub fn refusal_text(&self, language: Language) -> String {
         let refusal = self.refusal.as_ref();
-        refusal.map_or_else(String::new, |refusal| refusal.text(language))
+        refusal.map_or_else(String::new, |refusal| message(language, refusal))
     }
 
     // The track that had the name was removed or renamed: refusing it is no longer true.

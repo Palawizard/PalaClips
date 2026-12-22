@@ -3,7 +3,6 @@ use std::path::Path;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::system::PickedApp;
 use palaclips_app_core::view::audio::candidates::{Candidate, available, in_shown_order};
-use palaclips_app_core::view::audio::state::Refusal;
 use palaclips_app_core::view::audio::{is_tracked, with_new_app};
 use palaclips_engine::events::Localized;
 use slint::{ComponentHandle, Global};
@@ -57,7 +56,7 @@ impl AudioPage {
         });
         if let Err(error) = asked {
             self.browsing.set(false);
-            self.refuse(Refusal::Unreadable(error));
+            self.refuse(error);
         }
     }
 
@@ -78,19 +77,19 @@ impl AudioPage {
     pub(super) fn picked(&self, answer: Result<PickedApp, Localized>) {
         let refusal = match answer {
             Ok(app) if is_tracked(&self.draft.config().audio, &app.exe_name) => {
-                Refusal::AlreadyTracked(app.app_name)
+                Localized::new("app_already_tracked").with("name", app.app_name)
             }
             Ok(app) => return self.add_track(&app.exe_name, &app.app_name),
-            Err(error) if !self.shown.get() => {
-                window::with_page(|page| page.fail(error));
-                return;
-            }
-            Err(error) => Refusal::Unreadable(error),
+            Err(error) => error,
         };
-        self.refuse(refusal);
+        if self.shown.get() {
+            self.refuse(refusal);
+        } else {
+            window::with_page(|page| page.fail(refusal));
+        }
     }
 
-    fn refuse(&self, refusal: Refusal) {
+    fn refuse(&self, refusal: Localized) {
         self.state.borrow_mut().refusal = Some(refusal);
         self.refresh();
     }

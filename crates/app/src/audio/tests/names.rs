@@ -93,7 +93,7 @@ fn a_refusal_goes_away_with_the_list_it_answered() {
     for (name, end) in ends {
         browse(&opened, Some("C:/Apps/spotify.exe"));
         opened.hear(&[session("Firefox", 0.0)]);
-        assert_eq!(refused(), "spotify a déjà sa piste.");
+        assert_eq!(refused(), "« spotify » a déjà sa piste.");
         end(&shown);
         opened.work_done();
         assert_eq!(refused(), "", "{name}");

@@ -8,7 +8,7 @@ use palaclips_engine::sources::AppSession;
 use proptest::prelude::*;
 
 use super::candidates::{Heard, Open, available, in_shown_order};
-use super::state::{AudioState, Refusal};
+use super::state::AudioState;
 use super::texts::*;
 use super::*;
 use crate::settings::default_names;
@@ -283,8 +283,11 @@ fn an_empty_list_of_applications_only_says_why_once_it_is_known() {
     state.candidates = vec!["Zoom.exe".into()];
     assert_eq!(said(&state, "zoom"), "");
     assert_eq!(state.refusal_text(Language::Fr), "");
-    state.refusal = Some(Refusal::AlreadyTracked("Discord".into()));
-    assert_eq!(state.refusal_text(Language::Fr), "Discord a déjà sa piste.");
+    state.refusal = Some(Localized::new("app_already_tracked").with("name", "osu!"));
+    assert_eq!(
+        state.refusal_text(Language::Fr),
+        "« osu! » a déjà sa piste."
+    );
     state.hear(Ok(vec![session("Zoom.exe", 0.5)]), 50);
     assert_eq!(state.level_of("Zoom.exe"), 0.5);
     state.hear(Err(Localized::new("internal_error")), 100);

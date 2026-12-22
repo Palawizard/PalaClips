@@ -1,3 +1,5 @@
+use palaclips_app_core::system::PickedApp;
+
 use super::*;
 
 #[test]
@@ -99,8 +101,8 @@ fn a_file_picker_that_does_not_open_says_so_and_can_be_asked_again() {
 }
 
 #[test]
-fn a_file_that_cannot_be_read_is_told_where_the_user_went() {
-    let app = recording("audio-browse-away", &[]);
+fn a_file_that_is_refused_is_told_where_the_user_went() {
+    let app = recording("audio-browse-away", &["Discord"]);
     let opened = Opened::on_audio(&app, &[]);
     let (shown, shell) = (opened.audio_shown(), Shell::get(opened.page.ui()));
     let notice = || Status::get(opened.page.ui()).get_notice();
@@ -114,6 +116,11 @@ fn a_file_that_cannot_be_read_is_told_where_the_user_went() {
     shell.invoke_open_view(Place::Status);
     opened.page.audio().picked(unreadable());
     assert_eq!(notice(), why);
+    opened.page.audio().picked(Ok(PickedApp {
+        exe_name: "discord.exe".into(),
+        app_name: "Discord".into(),
+    }));
+    assert_eq!(notice(), "« Discord » a déjà sa piste.");
     shell.invoke_open_view(Place::Audio);
     opened.settle();
     assert_eq!(shown.get_browse_error(), "", "it was told already");
