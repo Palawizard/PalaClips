@@ -280,6 +280,23 @@ fn an_empty_list_of_applications_only_says_why_once_it_is_known() {
     let mut state = AudioState::default();
     let said = |state: &AudioState, search| state.nothing_text(Language::Fr, search);
     assert_eq!(said(&state, ""), "");
+    let refused = || Localized::new("internal_error");
+    for other_is_refused in [false, true] {
+        let mut only_windows = AudioState::default();
+        let mut only_sounds = AudioState::default();
+        only_windows.windows.answered(Ok(Vec::new()));
+        only_sounds.hear(Ok(Vec::new()), 0);
+        if other_is_refused {
+            only_windows.hear(Err(refused()), 0);
+            only_sounds.windows.answered(Err(refused()));
+        }
+        for half in [only_windows, only_sounds] {
+            assert!(!half.knows_the_apps());
+            assert_eq!(said(&half, ""), "");
+            let error = half.apps_error(Language::Fr);
+            assert_eq!(error.is_empty(), !other_is_refused, "{error}");
+        }
+    }
     state.windows.answered(Ok(Vec::new()));
     state.hear(Ok(Vec::new()), 0);
     assert_eq!(said(&state, "  "), "Aucune autre appli ouverte.");
@@ -296,6 +313,21 @@ fn an_empty_list_of_applications_only_says_why_once_it_is_known() {
     assert_eq!(state.level_of("Zoom.exe"), 0.5);
     state.hear(Err(Localized::new("internal_error")), 100);
     assert_eq!(state.level_of("Zoom.exe"), 0.0);
+}
+
+#[test]
+fn a_single_list_of_devices_that_windows_refuses_is_told() {
+    let refused = || Err(Localized::new("internal_error"));
+    let mut outputs = AudioState::default();
+    outputs.outputs.answered(refused());
+    outputs.inputs.answered(Ok(Vec::new()));
+    let mut inputs = AudioState::default();
+    inputs.outputs.answered(Ok(Vec::new()));
+    inputs.inputs.answered(refused());
+    for state in [outputs, inputs] {
+        assert_ne!(state.devices_error(Language::Fr), "");
+        assert_eq!(state.apps_error(Language::Fr), "");
+    }
 }
 
 #[test]

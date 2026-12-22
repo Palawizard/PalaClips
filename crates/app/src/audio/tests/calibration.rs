@@ -113,6 +113,19 @@ fn a_result_waits_from_window_to_window_until_it_is_applied_or_ignored() {
 }
 
 #[test]
+fn another_setting_that_is_saved_leaves_the_result_there() {
+    let app = with_engine("audio-calibrated-then-changed", &[]);
+    app.calibrate(|| Ok(calibration())).expect("result");
+    let opened = Opened::on_audio(&app, &[]);
+    opened.audio_shown().invoke_set_gain(3);
+    opened.work_done();
+    assert_eq!(app.core.config().audio.microphone_gain_db, 3.0);
+    let shown = Calibration::get(opened.page.ui());
+    assert_eq!(shown.get_phase(), CalibrationPhase::Done);
+    assert!(app.core.last_calibration().is_some());
+}
+
+#[test]
 fn a_result_applied_as_the_window_closes_does_not_come_back() {
     let app = with_engine("audio-applied-then-closed", &[]);
     app.calibrate(|| Ok(calibration())).expect("result");
