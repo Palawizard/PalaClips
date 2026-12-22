@@ -230,7 +230,17 @@ fn running_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
 }
 
 fn said(received: &Receiver<EngineEvent>) -> Vec<String> {
+    said_and_missed(received).0
+}
+
+fn said_and_missed(received: &Receiver<EngineEvent>) -> (Vec<String>, Vec<String>) {
+    let mut missed = Vec::new();
     let said = received.try_iter().map(|event| match event {
+        EngineEvent::Alert { text, .. } if text.code == "replay_arm_failed" => {
+            let exe = text.params["reason"]["params"]["exe"].as_str();
+            missed.push(exe.unwrap_or_default().to_owned());
+            text.code.to_owned()
+        }
         EngineEvent::StateChanged { state } => format!("{state:?}"),
         EngineEvent::Alert { text, .. } => text.code.to_owned(),
         EngineEvent::AlertCleared { code } => format!("no more {code}"),
@@ -239,7 +249,7 @@ fn said(received: &Receiver<EngineEvent>) -> Vec<String> {
         EngineEvent::ReplayStats { bytes, .. } => format!("{bytes} bytes"),
         other => format!("{other:?}"),
     });
-    said.collect()
+    (said.collect(), missed)
 }
 
 fn without_its_window() -> EngineConfig {
@@ -250,6 +260,16 @@ fn without_its_window() -> EngineConfig {
         },
         ..EngineConfig::default()
     }
+}
+
+const OTHER_WINDOW: &str = "palaclips-not-there-either.exe";
+
+fn on_another_window() -> EngineConfig {
+    let mut config = without_its_window();
+    if let CaptureTarget::Window { exe_name, .. } = &mut config.capture {
+        *exe_name = OTHER_WINDOW.into();
+    }
+    config
 }
 
 #[test]
@@ -566,13 +586,13 @@ fn core_ending_a_clip() -> (Core, Receiver<EngineEvent>) {
 fn a_new_source_waits_for_the_end_of_a_clip() {
     let failed = ["levels []", "0 bytes", "Idle", "replay_arm_failed"];
     let (mut core, received) = core_ending_a_clip();
-    core.configure(EngineConfig::default());
+    core.configure(on_another_window());
     assert!(said(&received).is_empty(), "the clip goes on");
     assert!(core.restart_pending && core.post_roll_running());
-    core.config = without_its_window();
     core.pipeline.as_mut().expect("pipeline").post_roll = None;
     core.post_roll_ended();
-    let after = said(&received);
+    let (after, missed) = said_and_missed(&received);
+    assert_eq!(missed, [OTHER_WINDOW]);
     assert_eq!(after[0], "clip None");
     assert_eq!(after[1..], failed);
 }
@@ -606,24 +626,23 @@ fn a_replay_stopped_during_a_clip_says_that_the_clip_is_over() {
 
 #[test]
 fn a_new_source_restarts_the_replay_at_once_or_after_the_file() {
-    let mut other = without_its_window();
-    if let CaptureTarget::Window { exe_name, .. } = &mut other.capture {
-        *exe_name = "palaclips-not-there-either.exe".into();
-    }
     let failed = ["levels []", "0 bytes", "Idle", "replay_arm_failed"];
     let (mut core, received) = running_core(without_its_window());
-    core.configure(other.clone());
-    assert_eq!(said(&received), failed);
+    core.configure(on_another_window());
+    let (now, missed) = said_and_missed(&received);
+    assert_eq!(now, failed);
+    assert_eq!(missed, [OTHER_WINDOW]);
 
     let (mut core, received) = running_core(without_its_window());
     core.recording = Some(Recording {
         replay_was_armed: true,
     });
-    core.configure(other);
+    core.configure(on_another_window());
     assert!(said(&received).is_empty(), "the file goes on");
     assert!(core.pipeline.is_some() && core.recording.is_some());
     core.recording_ended();
-    let after = said(&received);
+    let (after, missed) = said_and_missed(&received);
+    assert_eq!(missed, [OTHER_WINDOW]);
     assert_eq!(after[0], "ReplayArmed", "the file is over");
     assert_eq!(after[1..], failed);
     assert!(!core.restart_pending);
