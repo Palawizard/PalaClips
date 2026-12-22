@@ -119,6 +119,7 @@ export global Status {
     in property <SourceCell> source;
     in property <DiskCell> disk;
     in property <[TrackRow]> tracks;
+    pure callback track-line(TrackRow, string) -> string;
     in property <int> saved-count;
     in property <[ClipCard]> clips;
     in property <bool> clips-loaded;

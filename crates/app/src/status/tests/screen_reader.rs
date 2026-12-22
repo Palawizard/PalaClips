@@ -243,12 +243,11 @@ fn a_track_says_its_state_and_where_its_sound_comes_from() {
         let status = Status::get(&page.ui);
         let shown = status.get_tracks().row_data(1).expect("microphone");
         let peak = Levels::get(&page.ui).get_peaks().row_data(1).expect("peak");
-        let peak_word = Texts::get(&page.ui).invoke_t("roster.peak".into());
         assert!(!shown.state.is_empty() && !shown.source.is_empty());
         assert_eq!(
             label(&row(window, "02 ")),
             format!(
-                "02 {}, {peak_word} {peak}, {}, {}",
+                "02 {}, Crête {peak}, {}, {}",
                 shown.title, shown.state, shown.source
             )
         );

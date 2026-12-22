@@ -10,6 +10,7 @@ use palaclips_app_core::system::StorageStatus;
 use palaclips_app_core::view::alerts::{NOTICE, focus_after_removal, message};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::status::QualitySummary;
+use palaclips_app_core::view::tracks::track_line;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::ReplayEstimate;
 use palaclips_engine::events::{EngineEvent, Localized};
@@ -366,6 +367,12 @@ impl StatusPage {
         self.core.set_performance_panel(open);
     }
 
+    fn track_line(&self, track: &TrackRow, peak: &str) -> String {
+        let name = format!("{} {}", track.number, track.title);
+        let language = self.core.language();
+        track_line(language, &name, peak, &track.state, &track.source)
+    }
+
     fn connect_models(&self) {
         let status = Status::get(&self.ui);
         status.set_alerts(self.models.alerts.model());
@@ -386,6 +393,11 @@ impl StatusPage {
         status.on_toggle_recording(does(|core| recording_toggle(core.state())));
         let page = Rc::downgrade(self);
         status.on_toggle_performance(move || with(&page, Self::toggle_performance));
+        let page = Rc::downgrade(self);
+        status.on_track_line(move |track, peak| {
+            let line = page.upgrade().map(|page| page.track_line(&track, &peak));
+            line.unwrap_or_default().into()
+        });
         let page = Rc::downgrade(self);
         status.on_dismiss(move |code| with(&page, |page| page.dismiss(&code)));
     }
