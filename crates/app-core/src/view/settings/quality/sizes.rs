@@ -4,6 +4,7 @@ use palaclips_engine::engine::ReplayEstimate;
 
 use super::{Facts, Scope};
 use crate::i18n::{Language, phrase};
+use crate::view::alerts::sentence;
 use crate::view::format::{UNKNOWN, bytes, dimensions, number};
 use crate::view::quality_tabs::QualityTab;
 
@@ -182,6 +183,7 @@ impl Facts<'_> {
             line("settings.replay.recordingPart", self.recording),
         ];
         let memory = self.encoder_memory();
+        let memory = memory.map(|memory| sentence(&memory).trim_end_matches('.').to_owned());
         lines.extend(memory.map(|memory| Line::default().with(Style::Detail, memory)));
         lines
     }
@@ -336,7 +338,7 @@ mod tests {
             config.video.fps = 30;
         });
         let common = shown.said(Language::Fr, |facts| facts.common_lines());
-        assert_eq!(common.lines().last(), Some("encodeur ≈ 270 Mo en RAM"));
+        assert_eq!(common.lines().last(), Some("Encodeur ≈ 270 Mo en RAM"));
         let replay = shown.said(Language::Fr, |facts| facts.replay_lines());
         assert!(replay.contains("3 pistes audio, encodeur ≈ 270 Mo en RAM"));
     }
