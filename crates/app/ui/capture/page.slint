@@ -50,7 +50,7 @@ component Card inherits Pressable {
     tab-stop: Capture.tab-stop == root.card.index;
     accessible-checkable: true;
     accessible-checked: root.card.selected;
-    accessible-description: root.card.capturing ? Texts.t("settings.capture.capturing") : "";
+    accessible-description: root.card.description;
 
     changed requests => { root.answer-request(); }
     changed keeps-focus => {

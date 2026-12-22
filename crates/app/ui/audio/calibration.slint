@@ -7,6 +7,7 @@ export enum CalibrationPhase { idle, confirm, running, done }
 
 export struct CalibrationRow {
     title: string,
+    label: string,
     measured: string,
     proposed: string,
 }
@@ -109,8 +110,7 @@ component Result inherits Rectangle {
     in property <CalibrationRow> measure;
     height: columns.preferred-height;
     accessible-role: list-item;
-    accessible-label: root.measure.title + ", " + root.measure.measured + ", "
-        + Texts.t("settings.calibration.proposed") + " " + root.measure.proposed;
+    accessible-label: root.measure.label;
     ReadingStop {
         line-height: root.height;
         heading: 40px;

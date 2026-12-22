@@ -183,6 +183,12 @@ pub fn proposed_text(language: Language, proposed: Option<i32>) -> String {
     phrase(language, "units.ms", &[("value", json!(value))])
 }
 
+pub fn result_label(language: Language, row: &ResultRow) -> String {
+    let proposed = text(language, "settings.calibration.proposed");
+    let value = proposed_text(language, row.proposed);
+    format!("{}, {}, {proposed} {value}", row.title, row.measured)
+}
+
 // What was not measured keeps its offset.
 pub fn with_proposals(audio: &AudioSettings, calibration: &Calibration) -> AudioSettings {
     let mut next = audio.clone();
@@ -280,6 +286,10 @@ mod tests {
             ("Jeu", "référence, son en avance de 12 ms", "0 ms"),
         ];
         assert_eq!(said, expected.map(|(a, b, c)| (a, b, c.to_owned())));
+        assert_eq!(
+            result_label(Language::Fr, &rows[1]),
+            "Micro, son en retard de 412 ms, Décalage proposé −424 ms"
+        );
     }
 
     #[test]

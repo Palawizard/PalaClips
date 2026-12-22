@@ -5,7 +5,7 @@ use palaclips_app_core::status::AppStatus;
 use palaclips_app_core::view::audio::candidates::{Candidate, running_processes};
 use palaclips_app_core::view::audio::state::AudioState;
 use palaclips_app_core::view::audio::texts::{
-    add_label, control_labels, name_taken_text, track_detail, track_label,
+    add_label, candidate_label, control_labels, name_taken_text, track_detail, track_label,
 };
 use palaclips_app_core::view::audio::{Row, meter_index, numbers, rows, running, waits_for_apply};
 use palaclips_app_core::view::format::track_number;
@@ -87,6 +87,7 @@ impl Scene<'_> {
         AudioCandidate {
             exe: candidate.exe.as_str().into(),
             name: candidate.name.as_str().into(),
+            label: candidate_label(candidate).into(),
             picture: self.icons.get(&candidate.exe),
             has_level: candidate.peak.is_some(),
             add_label: add_label(self.language, candidate).into(),

@@ -124,7 +124,10 @@ fn app_detail(language: Language, exe: &str, launched: bool) -> String {
     )
 }
 
-// What a screen reader says of a track, before its controls.
+pub fn candidate_label(candidate: &Candidate) -> String {
+    format!("{}, {}", candidate.name, candidate.exe)
+}
+
 pub fn track_label(
     language: Language,
     number: &str,

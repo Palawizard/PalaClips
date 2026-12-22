@@ -8,8 +8,8 @@ use palaclips_app_core::AppCore;
 use palaclips_app_core::i18n::text;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::capture::{
-    Board, Card, CardKind, CardState, board, card_label, offers_preview, placeholder_key,
-    preview_label, with_preview, with_target,
+    Board, Card, CardKind, CardState, board, card_description, card_label, offers_preview,
+    placeholder_key, preview_label, with_preview, with_target,
 };
 use palaclips_app_core::view::listed::Listed;
 use palaclips_app_core::view::steps::neighbour_in_rows;
@@ -408,12 +408,14 @@ impl CapturePage {
         let frame = state.frames.get(&card.key).cloned();
         let live = card.state == CardState::Live && state.live.contains(&card.key);
         let failed = state.failed.contains(&card.key);
+        let capturing = board.capturing.as_deref() == Some(card.key.as_str());
         CaptureCard {
             key: card.key.as_str().into(),
             index: index as i32,
             name: card.name.as_str().into(),
             detail: card.detail.as_str().into(),
             label: card_label(language, card).into(),
+            description: card_description(language, capturing).into(),
             placeholder: placeholder_key(card, failed)
                 .map(|key| text(language, key))
                 .unwrap_or_default()
@@ -427,7 +429,7 @@ impl CapturePage {
                 .unwrap_or_default(),
             monitor: card.kind == CardKind::Monitor,
             selected: board.selected.as_deref() == Some(card.key.as_str()),
-            capturing: board.capturing.as_deref() == Some(card.key.as_str()),
+            capturing,
             offers_preview: offers_preview(card, &state.live),
             preview_label: preview_label(language, card).into(),
         }

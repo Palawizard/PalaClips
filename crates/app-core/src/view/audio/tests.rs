@@ -240,6 +240,15 @@ fn a_screen_reader_hears_the_number_the_detail_and_the_wait_of_a_track() {
     assert_eq!(controls.name, "Nom de la piste Discord");
     let game = control_labels(Language::Fr, &rows[3]);
     assert!(game.action.starts_with("Enregistrer "), "{}", game.action);
+    let sessions = [session("Zoom.exe", 0.0)];
+    let names = BTreeMap::new();
+    let open = Open {
+        sessions: &sessions,
+        windows: &[],
+        game_names: &names,
+    };
+    let found = available(&open, &audio(&[]), "", &Heard::default(), 0);
+    assert_eq!(candidate_label(&found[0]), "Zoom, Zoom.exe");
 }
 
 #[test]

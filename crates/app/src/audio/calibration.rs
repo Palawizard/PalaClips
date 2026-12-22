@@ -4,7 +4,7 @@ use std::rc::Rc;
 use palaclips_app_core::i18n::text;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::calibration::{
-    Assistant, Phase, proposed_text, result_rows, warning_text, with_proposals,
+    Assistant, Phase, proposed_text, result_label, result_rows, warning_text, with_proposals,
 };
 use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
@@ -118,6 +118,7 @@ impl AudioPage {
         shown.set_has_proposal(results.iter().any(|row| row.proposed.is_some()));
         shown.set_restart(restart.unwrap_or_default().into());
         let rows = results.into_iter().map(|row| CalibrationRow {
+            label: result_label(language, &row).into(),
             title: row.title.into(),
             measured: row.measured.into(),
             proposed: proposed_text(language, row.proposed).into(),

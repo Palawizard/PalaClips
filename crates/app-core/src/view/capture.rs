@@ -302,6 +302,11 @@ pub fn card_label(language: Language, card: &Card) -> String {
     )
 }
 
+pub fn card_description(language: Language, capturing: bool) -> String {
+    let key = capturing.then_some("settings.capture.capturing");
+    key.map(|key| text(language, key)).unwrap_or_default()
+}
+
 pub fn placeholder_key(card: &Card, failed: bool) -> Option<&'static str> {
     match card.state {
         CardState::Closed => Some("settings.capture.notLaunched"),

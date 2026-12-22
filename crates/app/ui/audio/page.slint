@@ -16,7 +16,7 @@ component Candidate inherits Rectangle {
     property <bool> held: stop.keeps-focus || add.keeps-focus;
     height: 53px;
     accessible-role: list-item;
-    accessible-label: root.candidate.name + ", " + root.candidate.exe;
+    accessible-label: root.candidate.label;
 
     changed held => { Audio.hold(root.candidate.exe, root.held); }
 
