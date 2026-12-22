@@ -115,6 +115,10 @@ impl Pictures {
         }
     }
 
+    pub fn forget_the_unreadable(&mut self) {
+        self.images.retain(|_, image| image.size().width > 0);
+    }
+
     pub fn forget(&mut self) {
         self.images.clear();
     }

@@ -142,6 +142,7 @@ impl StatusPage {
             state.storage = storage;
             state.clips.answered(clips);
         }
+        self.pictures.borrow_mut().forget_the_unreadable();
         self.read_pictures();
         self.refresh();
     }

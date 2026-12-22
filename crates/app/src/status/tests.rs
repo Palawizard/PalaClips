@@ -428,3 +428,23 @@ fn the_pictures_of_the_clips_come_after_the_clips_themselves() {
     expected[..10].fill((false, true));
     assert_eq!(cards(), expected);
 }
+
+#[test]
+fn a_picture_that_could_not_be_read_is_tried_again_with_the_next_list() {
+    let app = TestApp::new("page-picture-again");
+    let dir = Scratch::new("page-picture-again-files");
+    let file = dir.join("thumbnail.jpg");
+    std::fs::write(&file, b"not a picture yet").expect("write");
+    let opened = Opened::at(&app, Place::Status);
+    opened.work_done();
+    let shown = || {
+        let clips = vec![clip("0.mp4", Some(&file))];
+        opened.page.status().library_loaded(Ok(clips), None);
+        opened.work_done();
+        let card = Status::get(opened.page.ui()).get_clips().row_data(0);
+        card.expect("card").thumbnail.size().width > 0
+    };
+    assert!(!shown());
+    thumbnail_from_file(&app.video_clip("clip"), &file).expect("thumbnail");
+    assert!(shown());
+}
