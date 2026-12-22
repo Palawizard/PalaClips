@@ -46,6 +46,17 @@ impl RecordVideo {
             bitrate_kbps: video.bitrate_kbps,
         }
     }
+
+    pub fn over(self, video: &VideoSettings) -> VideoSettings {
+        VideoSettings {
+            fps: self.fps,
+            resolution: self.resolution,
+            codec: self.codec,
+            quality: self.quality,
+            bitrate_kbps: self.bitrate_kbps,
+            ..video.clone()
+        }
+    }
 }
 
 impl RecordSettings {

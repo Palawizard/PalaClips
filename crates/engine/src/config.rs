@@ -66,14 +66,7 @@ impl EngineConfig {
 impl EngineConfig {
     pub fn record_video(&self) -> VideoSettings {
         match self.record.video {
-            Some(record) => VideoSettings {
-                fps: record.fps,
-                resolution: record.resolution,
-                codec: record.codec,
-                quality: record.quality,
-                bitrate_kbps: record.bitrate_kbps,
-                ..self.video.clone()
-            },
+            Some(record) => record.over(&self.video),
             None => self.video.clone(),
         }
     }

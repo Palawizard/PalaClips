@@ -88,7 +88,11 @@ impl Default for VideoSettings {
 
 impl VideoSettings {
     pub fn bitrate_kbps_for(&self, width: u32, height: u32) -> u32 {
-        let bits_per_pixel = match self.quality {
+        self.preset_kbps(self.quality, width, height)
+    }
+
+    pub fn preset_kbps(&self, quality: VideoQuality, width: u32, height: u32) -> u32 {
+        let bits_per_pixel = match quality {
             VideoQuality::Quality => 0.30,
             VideoQuality::Balanced => 0.18,
             VideoQuality::Light => 0.08,
