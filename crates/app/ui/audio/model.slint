@@ -63,6 +63,7 @@ export global Audio {
     callback remove(string);
     // Answers the name the track has afterwards.
     callback rename(string, string) -> string;
+    callback name-edited(string);
     callback set-offset(string, int);
     callback set-desktop(bool);
     callback pick-output(int);

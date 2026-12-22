@@ -85,6 +85,12 @@ impl AudioState {
         refusal.map_or_else(String::new, |refusal| refusal.text(language))
     }
 
+    // They answered a list of tracks that is no longer the one shown.
+    pub fn forget_the_refusals(&mut self) {
+        self.refused_names.clear();
+        self.refusal = None;
+    }
+
     // Why the list of the other applications is empty, once it is known.
     pub fn nothing_text(&self, language: Language, search: &str) -> String {
         if !self.knows_the_apps() || !self.candidates.is_empty() {

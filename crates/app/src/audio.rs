@@ -169,6 +169,8 @@ impl AudioPage {
             )));
         on!(shown, page, on_rename, |page, key, typed| page
             .rename(&key, &typed));
+        on!(shown, page, on_name_edited, |page, key| page
+            .name_edited(&key));
         on!(shown, page, on_remove, |page, key| page.remove(&key));
         on!(shown, page, on_set_desktop, |page, on| page
             .set(|audio| audio.desktop_in_full_mix = on));
@@ -317,11 +319,18 @@ impl AudioPage {
         name.unwrap_or_else(|| typed.to_owned()).into()
     }
 
+    fn name_edited(&self, key: &str) {
+        let refused = self.state.borrow_mut().refused_names.remove(key);
+        if refused.is_some() {
+            self.refresh();
+        }
+    }
+
     fn remove(&self, key: &str) {
         let Some(exe) = self.row(key).and_then(|row| row.exe) else {
             return;
         };
-        self.state.borrow_mut().refused_names.remove(key);
+        self.state.borrow_mut().forget_the_refusals();
         self.change(|audio| without_app(audio, &exe));
         self.focus_the_tracks();
     }
@@ -344,6 +353,7 @@ impl AudioPage {
 
     // The buttons leave with the bar: the focus goes back to the tracks.
     fn end_draft(&self, applies: bool) {
+        self.state.borrow_mut().forget_the_refusals();
         if applies {
             self.draft.apply();
         } else {

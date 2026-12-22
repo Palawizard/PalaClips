@@ -103,6 +103,7 @@ component NameField inherits TextField {
     changed name => { self.text = self.name; }
     accepted => { root.commit(); }
     left => { root.commit(); }
+    edited => { Audio.name-edited(root.track.key); }
     set(name) => {
         self.text = name;
         root.commit();
@@ -165,7 +166,6 @@ component Track inherits Rectangle {
                         NameField {
                             horizontal-stretch: 1;
                             track: root.track;
-                            invalid: root.track.name-error != "";
                         }
                     }
                     HorizontalLayout {
@@ -192,6 +192,15 @@ component Track inherits Rectangle {
                             font-weight: 500;
                             accessible-role: none;
                         }
+                    }
+                }
+                if root.track.name-error != "": HorizontalLayout {
+                    padding-left: 32px;
+                    Prose {
+                        text: root.track.name-error;
+                        font-size: 12px;
+                        color: Theme.warn;
+                        accessible-live-region: AccessibleLiveness.assertive;
                     }
                 }
                 HorizontalLayout {
@@ -236,15 +245,6 @@ component Track inherits Rectangle {
                         Tooltip { Hint { text: remove.label; } }
                     }
                 }
-            }
-        }
-        if root.track.name-error != "": HorizontalLayout {
-            padding-left: 92px;
-            Prose {
-                text: root.track.name-error;
-                font-size: 12px;
-                color: Theme.warn;
-                accessible-live-region: AccessibleLiveness.assertive;
             }
         }
     }

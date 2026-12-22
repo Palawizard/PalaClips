@@ -207,10 +207,50 @@ fn a_name_already_taken_is_refused_under_its_track() {
     let field = opened.item(AccessibleRole::TextInput, "Nom de la piste Spotify");
     assert_eq!(value(&field), "Spotify");
     opened.type_over("Musique");
+    assert_eq!(opened.track(&key).name_error, "");
+    assert_eq!(value(&field), "Musique");
     opened.press(Key::Return);
     opened.work_done();
-    assert_eq!(opened.track(&key).name_error, "");
     assert_eq!(app.core.config().audio.app_tracks[1].label, "Musique");
+}
+
+#[test]
+fn a_refusal_goes_away_with_the_list_it_answered() {
+    let app = recording("audio-refusals", &["Discord", "Spotify"]);
+    let opened = Opened::on_audio(&app, &[session("Firefox", 0.0)]);
+    opened.resize(1180, 1600);
+    let shown = opened.audio_shown();
+    let refused = || {
+        let of_a_name = shown
+            .get_tracks()
+            .iter()
+            .any(|row| !row.name_error.is_empty());
+        (of_a_name, !shown.get_browse_error().is_empty())
+    };
+    let spotify = || {
+        let track = shown.get_tracks().iter().find(|row| row.name == "Spotify");
+        track.expect("track").key
+    };
+    type End = (&'static str, fn(&Audio<'_>));
+    let ends: [End; 4] = [
+        ("add", |shown| shown.invoke_add("Firefox.exe".into())),
+        ("remove", |shown| {
+            let tracks = shown.get_tracks();
+            let discord = tracks.iter().find(|row| row.name == "Discord");
+            shown.invoke_remove(discord.expect("Discord").key);
+        }),
+        ("discard", |shown| shown.invoke_discard()),
+        ("apply", |shown| shown.invoke_apply()),
+    ];
+    for (name, end) in ends {
+        browse(&opened, Some("C:/Apps/spotify.exe"));
+        opened.hear(&[session("Firefox", 0.0)]);
+        assert_eq!(shown.invoke_rename(spotify(), "micro".into()), "Spotify");
+        assert_eq!(refused(), (true, true));
+        end(&shown);
+        opened.work_done();
+        assert_eq!(refused(), (false, false), "{name}");
+    }
 }
 
 #[test]
