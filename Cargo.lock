@@ -4826,7 +4826,7 @@ dependencies = [
 
 [[package]]
 name = "palaclips"
-version = "1.5.2"
+version = "1.5.3"
 dependencies = [
  "global-hotkey 0.11.0",
  "palaclips-app-core",
@@ -4843,7 +4843,7 @@ dependencies = [
 
 [[package]]
 name = "palaclips-app"
-version = "1.5.2"
+version = "1.5.3"
 dependencies = [
  "palaclips-app-core",
  "palaclips-engine",
@@ -4863,7 +4863,7 @@ dependencies = [
 
 [[package]]
 name = "palaclips-app-core"
-version = "1.5.2"
+version = "1.5.3"
 dependencies = [
  "palaclips-engine",
  "proptest",
@@ -4879,7 +4879,7 @@ dependencies = [
 
 [[package]]
 name = "palaclips-cli"
-version = "1.5.2"
+version = "1.5.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -4895,7 +4895,7 @@ dependencies = [
 
 [[package]]
 name = "palaclips-engine"
-version = "1.5.2"
+version = "1.5.3"
 dependencies = [
  "crossbeam-channel",
  "notify",

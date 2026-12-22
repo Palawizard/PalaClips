@@ -668,26 +668,29 @@ impl Library {
         self.forget(path).map(|_| ())
     }
 
+    fn oldest_on_disk(&self) -> Result<Vec<Clip>> {
+        let mut clips = self.query(&ClipQuery {
+            sort: ClipSort::Oldest,
+            ..ClipQuery::default()
+        })?;
+        clips.retain(|clip| !matches!(Path::new(&clip.path).try_exists(), Ok(false)));
+        Ok(clips)
+    }
+
     pub fn total_bytes(&self) -> Result<u64> {
-        Ok(self
-            .query(&ClipQuery::default())?
-            .iter()
-            .map(|clip| clip.size_bytes)
-            .sum())
+        let clips = self.oldest_on_disk()?;
+        Ok(clips.iter().map(|clip| clip.size_bytes).sum())
     }
 
     pub fn over_quota(&self, quota_bytes: u64) -> Result<Vec<Clip>> {
-        let total = self.total_bytes()?;
+        let oldest = self.oldest_on_disk()?;
+        let total: u64 = oldest.iter().map(|clip| clip.size_bytes).sum();
         let mut excess = total.saturating_sub(quota_bytes);
         let mut victims = Vec::new();
         if excess == 0 {
             return Ok(victims);
         }
         let in_progress = self.in_progress()?;
-        let oldest = self.query(&ClipQuery {
-            sort: ClipSort::Oldest,
-            ..ClipQuery::default()
-        })?;
         for clip in oldest {
             if excess == 0 {
                 break;
