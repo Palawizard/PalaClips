@@ -4,6 +4,7 @@ use palaclips_engine::sources::AudioDevice;
 use serde_json::json;
 
 use crate::i18n::{Language, phrase, text};
+use crate::view::games::same_exe;
 use crate::view::tracks::chosen_name;
 
 pub mod candidates;
@@ -175,9 +176,8 @@ pub fn recorded(audio: &AudioSettings, kind: TrackKind, enabled: bool) -> AudioS
 }
 
 pub fn is_tracked(audio: &AudioSettings, exe: &str) -> bool {
-    let exe = exe.to_lowercase();
     let mut tracks = audio.app_tracks.iter();
-    tracks.any(|track| track.exe_name.to_lowercase() == exe)
+    tracks.any(|track| same_exe(&track.exe_name, exe))
 }
 
 pub fn without_app(audio: &AudioSettings, exe: &str) -> AudioSettings {

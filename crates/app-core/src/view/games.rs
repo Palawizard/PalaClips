@@ -36,7 +36,7 @@ pub fn with_role(games: &GameSettings, exe: &str, role: Option<GameRole>) -> Gam
     next
 }
 
-fn same_exe(a: &str, b: &str) -> bool {
+pub(crate) fn same_exe(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 

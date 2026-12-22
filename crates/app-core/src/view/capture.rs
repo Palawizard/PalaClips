@@ -5,7 +5,7 @@ use palaclips_engine::config::{CaptureTarget, EngineConfig};
 use palaclips_engine::games::exe_stem;
 
 use crate::i18n::{Language, phrase, text};
-use crate::view::games::known_name;
+use crate::view::games::{known_name, same_exe};
 
 pub const LIVE_WINDOWS: usize = 6;
 
@@ -135,11 +135,9 @@ fn selected_key(
             title_hint,
         } => {
             let windows = || {
-                cards.iter().filter(|card| {
-                    card.exe
-                        .as_ref()
-                        .is_some_and(|exe| exe.eq_ignore_ascii_case(exe_name))
-                })
+                cards
+                    .iter()
+                    .filter(|card| card.exe.as_ref().is_some_and(|exe| same_exe(exe, exe_name)))
             };
             let hint = title_hint.as_deref().filter(|hint| !hint.is_empty());
             hint.and_then(|hint| windows().find(|card| card.detail.contains(hint)))

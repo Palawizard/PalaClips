@@ -10,6 +10,7 @@ use super::candidates::{Heard, Open};
 use super::{DeviceChoice, chosen, desktop_choice, desktop_choices, device_choices};
 use crate::i18n::{Language, phrase, text};
 use crate::view::alerts::message;
+use crate::view::games::same_exe;
 use crate::view::listed::Listed;
 
 // Why the application picked from its file did not get a track.
@@ -115,7 +116,7 @@ impl AudioState {
             return 0.0;
         }
         let mut sessions = self.sessions.items().iter();
-        let session = sessions.find(|session| session.exe_name.eq_ignore_ascii_case(exe));
+        let session = sessions.find(|session| same_exe(&session.exe_name, exe));
         session.map_or(0.0, |session| session.peak)
     }
 
