@@ -453,3 +453,27 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn an_added_application_whose_name_is_taken_gets_a_number() {
+    let mut audio = AudioSettings::default();
+    let game = audio.game_title().to_uppercase();
+    let added = [
+        ("a.exe", "Player"),
+        ("b.exe", "player"),
+        ("c.exe", "Player"),
+    ];
+    for (exe, name) in added.into_iter().chain([("d.exe", game.as_str())]) {
+        audio = with_new_app(&audio, exe, name);
+    }
+    let labels: Vec<&str> = audio
+        .app_tracks
+        .iter()
+        .map(|track| track.label.as_str())
+        .collect();
+    let last = format!("{game} (2)");
+    assert_eq!(
+        labels,
+        ["Player", "player (2)", "Player (3)", last.as_str()]
+    );
+}

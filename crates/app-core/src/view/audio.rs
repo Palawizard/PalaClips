@@ -115,14 +115,24 @@ pub fn name_choice(rows: &[Row], key: &str, typed: &str) -> NameChoice {
     if name.is_empty() || current.is_none_or(|row| row.label == name) {
         return NameChoice::Keep;
     }
-    let taken = rows
-        .iter()
-        .any(|row| row.key != key && row.label.to_lowercase() == name.to_lowercase());
-    if taken {
+    if is_taken(rows.iter().filter(|row| row.key != key), &name) {
         NameChoice::Taken(name)
     } else {
         NameChoice::Rename(name)
     }
+}
+
+fn is_taken<'a>(mut rows: impl Iterator<Item = &'a Row>, name: &str) -> bool {
+    rows.any(|row| row.label.to_lowercase() == name.to_lowercase())
+}
+
+// Two tracks with one name could not be told apart in a clip.
+fn free_name(audio: &AudioSettings, name: &str) -> String {
+    let rows = rows(audio);
+    let numbered = (2..).map(|number| format!("{name} ({number})"));
+    let mut names = std::iter::once(name.to_owned()).chain(numbered);
+    let free = names.find(|name| !is_taken(rows.iter(), name));
+    free.unwrap_or_else(|| name.to_owned())
 }
 
 fn with_app(audio: &AudioSettings, exe: &str, change: impl Fn(&mut AppTrack)) -> AudioSettings {
@@ -201,7 +211,7 @@ pub fn with_new_app(audio: &AudioSettings, exe: &str, label: &str) -> AudioSetti
     let mut next = audio.clone();
     next.app_tracks.push(AppTrack {
         exe_name: exe.to_owned(),
-        label: label.to_owned(),
+        label: free_name(audio, label),
         enabled: true,
         sync_offset_ms: 0,
     });
