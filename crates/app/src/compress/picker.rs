@@ -1,15 +1,17 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::clips::Listing;
+use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::filters::{Filters, game_choices};
 use palaclips_app_core::view::format::clock;
 use palaclips_app_core::view::gallery::{Calendar, card_description, clip_title};
 use palaclips_app_core::view::grid::{PlacedCard, Viewport};
+use palaclips_app_core::view::library::PendingRefresh;
 use palaclips_app_core::view::picker::{Move, Picker, card_detail};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::Clip;
@@ -41,6 +43,8 @@ pub struct PickerBox {
     cards: Rows<PickerCard>,
     games: Choices<Option<String>>,
     search: Timer,
+    library: RefCell<PendingRefresh>,
+    refresh: Timer,
 }
 
 impl PickerBox {
@@ -61,6 +65,8 @@ impl PickerBox {
             cards: Rows::default(),
             games: Choices::default(),
             search: Timer::default(),
+            library: RefCell::default(),
+            refresh: Timer::default(),
         });
         let shown = ClipPicker::get(ui);
         shown.set_cards(picker.cards.model());
@@ -86,17 +92,25 @@ impl PickerBox {
         if self.open.replace(false) {
             self.held.set(false);
             self.search.stop();
+            self.refresh.stop();
+            self.library.borrow_mut().cancel();
             self.pictures.leave(Holder::Picker);
             self.cards.replace(Vec::new());
             ClipPicker::get(&self.ui).set_open(false);
         }
     }
 
-    pub fn reload(&self) {
-        if self.open.get() {
-            let request = self.state.borrow_mut().ask();
-            self.load(request);
+    pub fn library_changed(self: &Rc<Self>, change: LibraryChange) {
+        if !self.open.get() {
+            return;
         }
+        let wait = self.library.borrow_mut().push(change, Instant::now());
+        after(&Rc::downgrade(self), &self.refresh, wait, |picker| {
+            if picker.library.borrow_mut().take(Instant::now()).is_some() {
+                let request = picker.state.borrow_mut().ask();
+                picker.load(request);
+            }
+        });
     }
 
     fn load(&self, request: u64) {

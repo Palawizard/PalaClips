@@ -128,7 +128,7 @@ impl CompressPage {
         drop(state);
         jobs.into_iter().for_each(|job| self.probe(job));
         self.draw();
-        self.picker.reload();
+        self.picker.library_changed(change.clone());
     }
 
     // Gives back the trouble of a file nobody sees in the queue: someone else has to tell it.
