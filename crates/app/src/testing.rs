@@ -263,6 +263,16 @@ impl Opened {
         opened
     }
 
+    // Another window of the same app, once this one is closed.
+    pub fn reopen(&mut self, app: &TestApp, place: Place) {
+        crate::window::show_in_a_test(None);
+        self.page = Page::new(&app.core).expect("page");
+        crate::window::show_in_a_test(Some(&self.page));
+        self.page.ui().show().expect("show");
+        Shell::get(self.page.ui()).invoke_open_view(place);
+        self.work_done();
+    }
+
     pub fn resize(&self, width: u32, height: u32) {
         self.screen.resize(width, height);
         self.settle();

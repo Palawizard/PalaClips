@@ -92,13 +92,34 @@ fn proposals_that_are_refused_stay_there_to_be_applied_again() {
 }
 
 #[test]
-fn a_result_measured_after_the_window_closed_waits_for_the_next_one() {
-    let app = recording("audio-calibrated-alone", &[]);
-    app.core.keep_calibration(&calibration());
+fn a_result_waits_from_window_to_window_until_it_is_applied_or_ignored() {
+    let app = with_engine("audio-calibrated-alone", &[]);
+    let mut opened = Opened::at(&app, Place::Status);
     let phase = |opened: &Opened| Calibration::get(opened.page.ui()).get_phase();
-    let opened = Opened::on_audio(&app, &[]);
-    assert_eq!(phase(&opened), CalibrationPhase::Done);
-    assert!(app.core.take_calibration().is_none());
+    for button in ["Appliquer", "Ignorer"] {
+        super::super::calibration::kept(&app.core, Ok(calibration())).expect("result");
+        opened.reopen(&app, Place::Status);
+        for _ in 0..2 {
+            opened.reopen(&app, Place::Audio);
+            assert_eq!(phase(&opened), CalibrationPhase::Done);
+        }
+        opened.click_on(AccessibleRole::Button, button);
+        opened.work_done();
+        assert_eq!(phase(&opened), CalibrationPhase::Idle);
+        opened.reopen(&app, Place::Audio);
+        assert_eq!(phase(&opened), CalibrationPhase::Idle, "{button}");
+    }
+    assert_eq!(app.core.config().audio.microphone_sync_offset_ms, -420);
+}
+
+#[test]
+fn a_calibration_that_fails_leaves_the_last_result_kept() {
+    let app = recording("audio-calibrated-then-failed", &[]);
+    let refused = Err(Localized::new("calibration_failed"));
+    let kept = super::super::calibration::kept;
+    kept(&app.core, Ok(calibration())).expect("result");
+    kept(&app.core, refused).expect_err("refusal");
+    assert!(app.core.kept_calibration().is_some());
 }
 
 #[test]

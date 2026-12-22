@@ -59,13 +59,17 @@ impl Assistant {
         }
     }
 
-    // Back to the last result, which is still to be applied or ignored.
     pub fn give_up(&mut self) {
-        self.phase = if self.result.is_some() {
+        self.phase = self.at_rest();
+    }
+
+    // The last result is still to be applied or ignored.
+    fn at_rest(&self) -> Phase {
+        if self.result.is_some() {
             Phase::Done
         } else {
             Phase::Idle
-        };
+        }
     }
 
     // False when it runs already.
@@ -84,7 +88,7 @@ impl Assistant {
             }
             Err(error) => {
                 self.error = Some(error);
-                self.phase = Phase::Idle;
+                self.phase = self.at_rest();
             }
         }
     }
@@ -388,5 +392,18 @@ mod tests {
         assistant.finished(Err(Localized::new("calibration_failed")));
         assistant.finished(Ok(calibration()));
         assert!(assistant.error().is_none());
+    }
+
+    #[test]
+    fn a_new_calibration_that_fails_leaves_the_last_result_to_be_applied() {
+        let mut assistant = Assistant::default();
+        assistant.finished(Ok(calibration()));
+        assistant.ask();
+        assistant.start();
+        assistant.finished(Err(Localized::new("calibration_failed")));
+        assert_eq!(assistant.phase(), Phase::Done);
+        assert!(assistant.result().is_some() && assistant.error().is_some());
+        assistant.close();
+        assert_eq!(assistant.phase(), Phase::Idle);
     }
 }

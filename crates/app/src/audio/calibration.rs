@@ -29,7 +29,7 @@ pub struct Panel {
 impl Panel {
     pub fn new(core: &AppCore, worker: Worker) -> Self {
         let mut assistant = Assistant::default();
-        if let Some(calibration) = core.take_calibration() {
+        if let Some(calibration) = core.kept_calibration() {
             assistant.finished(Ok(calibration));
         }
         Self {
@@ -39,6 +39,14 @@ impl Panel {
             rows: Rows::default(),
         }
     }
+}
+
+// Before the page has it, which may be gone by then.
+pub(super) fn kept(
+    core: &AppCore,
+    answer: Result<Calibration, Localized>,
+) -> Result<Calibration, Localized> {
+    noted(answer, "calibrage").inspect(|calibration| core.keep_calibration(calibration))
 }
 
 impl AudioPage {
@@ -51,7 +59,7 @@ impl AudioPage {
         on!(shown, page, on_give_up, |page| page
             .step(|page| page.turn(Assistant::give_up)));
         on!(shown, page, on_ignore, |page| page
-            .step(|page| page.turn(Assistant::close)));
+            .step(|page| page.close_calibration()));
         on!(shown, page, on_start, |page| page
             .step(|page| page.start_calibration()));
         on!(shown, page, on_apply, |page| page
@@ -83,18 +91,19 @@ impl AudioPage {
         }
         self.calibration.worker.act(
             Vec::new(),
-            |core| {
-                let answer = noted(core.calibrate(), "calibrage");
-                answer.inspect(|calibration| core.keep_calibration(calibration))
-            },
+            |core| kept(core, core.calibrate()),
             |page, answer| page.calibrated(answer),
         );
         self.refresh();
     }
 
     pub fn calibrated(&self, answer: Result<Calibration, Localized>) {
-        self.core.take_calibration();
         self.turn(|assistant| assistant.finished(answer));
+    }
+
+    fn close_calibration(&self) {
+        self.core.forget_calibration();
+        self.turn(Assistant::close);
     }
 
     // Saved at once: the panel already said that the replay restarts.
@@ -117,7 +126,7 @@ impl AudioPage {
         }
         self.calibration.applying.set(None);
         if well {
-            self.turn(Assistant::close);
+            self.close_calibration();
         }
     }
 
