@@ -204,6 +204,24 @@ fn the_bar_that_opens_does_not_cover_what_was_just_chosen() {
 }
 
 #[test]
+fn a_recording_is_told_apart_from_a_replay_that_only_waits() {
+    let app = TestApp::new("capture-recording");
+    let opened = Opened::on_capture(&app, desktop(1));
+    let shown = opened.capture_shown();
+    let states = [
+        (EngineState::ReplayArmed, false),
+        (EngineState::Recording, true),
+    ];
+    for (state, recording) in states {
+        app.receive(state_changed(state));
+        opened.receive(state_changed(state));
+        let screen = shown.get_monitors().row_data(0).expect("screen");
+        assert!(screen.capturing);
+        assert_eq!(shown.get_recording(), recording);
+    }
+}
+
+#[test]
 fn a_page_opened_during_the_replay_holds_its_first_change() {
     let app = TestApp::new("capture-already-armed");
     app.receive(state_changed(EngineState::ReplayArmed));

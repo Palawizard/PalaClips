@@ -376,6 +376,7 @@ impl CapturePage {
         shown.set_list_error(list_error.unwrap_or_default().into());
         shown.set_cursor(config.video.capture_cursor);
         shown.set_border(config.video.draw_border);
+        shown.set_recording(self.draft.recording());
         shown.set_error(footer.error);
         shown.set_warning(footer.warning);
         shown.set_notice(footer.notice);

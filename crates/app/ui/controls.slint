@@ -77,8 +77,8 @@ export component Pressable inherits Rectangle {
     out property <length> pointer-x: touch.mouse-x - root.spread;
     out property <length> pointer-y: touch.mouse-y;
     out property <float> press: root.pressed && Motion.allowed ? 1 : 0;
-    property <length> inset-x: root.press * max(1px, plate.parent-width * 0.015);
-    property <length> inset-y: root.press * max(1px, root.height * 0.015);
+    out property <length> press-x: root.press * max(1px, plate.parent-width * 0.015);
+    out property <length> press-y: root.press * max(1px, root.height * 0.015);
     property <length> ring-gap: root.ring-inside ? -3px : 4px;
     property <bool> ring;
     property <bool> by-mouse;
@@ -107,10 +107,10 @@ export component Pressable inherits Rectangle {
 
     plate := Rectangle {
         property <length> parent-width: root.width + 2 * root.spread;
-        x: root.inset-x - root.spread;
-        y: root.inset-y;
-        width: self.parent-width - 2 * root.inset-x;
-        height: root.height - 2 * root.inset-y;
+        x: root.press-x - root.spread;
+        y: root.press-y;
+        width: self.parent-width - 2 * root.press-x;
+        height: root.height - 2 * root.press-y;
         border-radius: root.radius;
         border-width: root.outline.alpha == 0 ? 0px : 1px;
         border-color: root.outline;

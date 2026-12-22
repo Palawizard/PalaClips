@@ -1,4 +1,4 @@
-import { Theme, Icon, Title, Prose } from "../theme.slint";
+import { Theme, Icon, Title, Prose, Motion } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Button, Scroller } from "../controls.slint";
 import { PageHead, Switch, SettingRow, LoadError, ConfigFooter } from "../settings.slint";
@@ -14,7 +14,9 @@ component Badge inherits Rectangle {
         width: 8px;
         height: 8px;
         border-radius: 4px;
-        background: Theme.rec;
+        border-width: 2px;
+        border-color: Theme.rec;
+        background: Capture.recording ? Theme.rec : transparent;
     }
     words := Text {
         x: 20px;
@@ -60,10 +62,10 @@ component Card inherits Pressable {
     }
 
     Rectangle {
-        x: 1px;
-        y: 1px;
-        width: root.width - 2px;
-        height: root.picture;
+        x: root.press-x + 1px;
+        y: root.press-y + 1px;
+        width: root.width - 2 * self.x;
+        height: self.width * 9 / 16;
         border-top-left-radius: 5px;
         border-top-right-radius: 5px;
         background: Theme.meter-ground;
@@ -74,6 +76,9 @@ component Card inherits Pressable {
             source: root.card.frame;
             image-fit: contain;
             accessible-role: none;
+            opacity: 0;
+            init => { self.opacity = 1; }
+            animate opacity { duration: Motion.allowed ? 160ms : 0ms; easing: Theme.ease-out; }
         }
         if !root.card.live: VerticalLayout {
             alignment: center;
@@ -82,7 +87,9 @@ component Card inherits Pressable {
                 alignment: center;
                 Icon {
                     size: 40px;
-                    source: root.glyph;
+                    source: root.drawn-icon ? root.glyph
+                        : root.card.monitor ? @image-url("../icons/monitor-large.svg")
+                        : @image-url("../icons/app-window-large.svg");
                     colorize: root.drawn-icon ? transparent : Theme.ink-3;
                 }
             }
@@ -135,6 +142,10 @@ component Card inherits Pressable {
     }
 
     if root.card.selected: Rectangle {
+        x: root.press-x;
+        y: root.press-y;
+        width: root.width - 2 * self.x;
+        height: root.height - 2 * self.y;
         border-radius: 6px;
         border-width: 2px;
         border-color: Theme.ink;
