@@ -52,7 +52,7 @@ pub struct PageDraft {
     worker: Rc<Worker>,
     owner: Owner,
     draft: RefCell<ConfigDraft>,
-    error: RefCell<Option<Localized>>,
+    error: RefCell<Option<(Owner, Localized)>>,
     armed: Cell<bool>,
 }
 
@@ -101,7 +101,7 @@ impl PageDraft {
         let draft = self.draft.borrow();
         let said = |key: Option<&str>| key.map(|key| text(language, key)).unwrap_or_default();
         let error = self.error.borrow();
-        let error = error.as_ref().map(|error| message(language, error));
+        let error = error.as_ref().map(|(_, error)| message(language, error));
         FooterText {
             error: error.unwrap_or_default().into(),
             warning: said(draft.warning_key(&self.saved(), self.armed(), self.recording())).into(),
@@ -171,7 +171,8 @@ impl PageDraft {
             self.draft.borrow_mut().saved(save, &config);
             // The replay that stops saves by itself: a refusal nobody has read yet stays.
             if !save.after_disarming {
-                *self.error.borrow_mut() = None;
+                let own = |(from, _): &mut (Owner, Localized)| *from == self.owner;
+                self.error.borrow_mut().take_if(own);
             }
         });
         if answer.is_err() {
@@ -181,8 +182,8 @@ impl PageDraft {
         answer
     }
 
-    pub fn fail(&self, error: Localized) {
-        *self.error.borrow_mut() = Some(error);
+    pub fn fail(&self, from: Owner, error: Localized) {
+        *self.error.borrow_mut() = Some((from, error));
         self.changed();
     }
 

@@ -134,6 +134,22 @@ fn a_refused_change_is_told_on_the_page_that_took_its_place() {
 }
 
 #[test]
+fn a_save_does_not_hide_why_the_other_page_was_refused() {
+    let app = with_engine("audio-refused-elsewhere", &[]);
+    let opened = Opened::on_audio(&app, &[]);
+    let shown = opened.audio_shown();
+    let refused = || Localized::new("settings_read_only");
+    for (from, stays) in [(Owner::Capture, true), (Owner::Audio, false)] {
+        shown.invoke_set_gain(if stays { 3 } else { 6 });
+        opened.page.refused(from, refused());
+        assert_ne!(shown.get_error(), "");
+        opened.work_done();
+        assert_eq!(shown.get_error() != "", stays, "{from:?}");
+    }
+    assert_eq!(app.core.config().audio.microphone_gain_db, 6.0);
+}
+
+#[test]
 fn a_change_made_while_the_replay_starts_again_still_waits_for_apply() {
     let app = with_engine("audio-restart", &[]);
     let opened = Opened::on_audio(&app, &[session("Spotify", 0.4), session("Zoom", 0.0)]);
@@ -166,7 +182,7 @@ fn what_the_end_of_the_replay_saves_does_not_hide_an_earlier_refusal() {
     let shown = opened.audio_shown();
     shown.invoke_add("Spotify.exe".into());
     let refused = Localized::new("settings_read_only");
-    opened.page.audio().draft().fail(refused);
+    opened.page.audio().draft().fail(Owner::Audio, refused);
     let why = shown.get_error();
     assert_ne!(why, "");
     opened.receive(state_changed(EngineState::Idle));

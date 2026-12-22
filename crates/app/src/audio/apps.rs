@@ -8,6 +8,7 @@ use palaclips_engine::events::Localized;
 use slint::{ComponentHandle, Global};
 
 use super::AudioPage;
+use crate::draft::Owner;
 use crate::ui::Audio;
 use crate::worker::noted;
 use crate::{dialogs, window};
@@ -85,7 +86,7 @@ impl AudioPage {
         if self.shown.get() {
             self.refuse(refusal);
         } else {
-            window::with_page(|page| page.refused(refusal));
+            window::with_page(|page| page.refused(Owner::Audio, refusal));
         }
     }
 
