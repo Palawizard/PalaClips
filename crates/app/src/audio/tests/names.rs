@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_name_is_saved_by_enter_and_escape_brings_the_old_one_back() {
-    let app = recording("audio-name", &["Discord"]);
+    let app = with_engine("audio-name", &["Discord"]);
     let opened = Opened::on_audio(&app, &[]);
     opened.click_on(AccessibleRole::TextInput, "Nom de la piste Discord");
     opened.type_over("Amis");
@@ -18,7 +18,7 @@ fn a_name_is_saved_by_enter_and_escape_brings_the_old_one_back() {
 
 #[test]
 fn a_name_already_taken_is_refused_under_its_track() {
-    let app = recording("audio-taken", &["Discord", "Spotify"]);
+    let app = with_engine("audio-taken", &["Discord", "Spotify"]);
     let opened = Opened::on_audio(&app, &[]);
     opened.click_on(AccessibleRole::TextInput, "Nom de la piste Spotify");
     opened.type_over("discord");
@@ -139,7 +139,7 @@ fn a_refusal_goes_away_with_the_list_it_answered() {
 
 #[test]
 fn a_press_on_a_button_saves_what_was_being_typed() {
-    let app = recording("audio-press", &["Discord"]);
+    let app = with_engine("audio-press", &["Discord"]);
     let opened = Opened::on_audio(&app, &[]);
     opened.click_on(AccessibleRole::TextInput, "Nom de la piste Discord");
     opened.type_over("Amis");

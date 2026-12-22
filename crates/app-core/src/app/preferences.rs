@@ -108,8 +108,7 @@ impl AppCore {
         config.validate()?;
         let previous = self.config().storage;
         let storage = config.storage.clone();
-        self.update(|settings| settings.engine = config)?;
-        self.engine()?.configure(self.config())?;
+        self.reconfigure(|settings| settings.engine = config)?;
         if previous.clips_dir != storage.clips_dir {
             self.reload_library_in_background();
         } else if previous.quota_gb != storage.quota_gb {
@@ -118,10 +117,29 @@ impl AppCore {
         Ok(())
     }
 
+    // A change the engine refuses must not stay on the disk: it would come back at the next start.
+    fn reconfigure(&self, change: impl FnOnce(&mut Settings)) -> Result<(), Localized> {
+        let engine = self.engine()?;
+        let before = self.read(Settings::clone);
+        self.update(change)?;
+        engine.configure(self.config()).map_err(|refused| {
+            let undone = self.update(|settings| {
+                settings.engine = before.engine;
+                settings.language = before.language;
+            });
+            if let Err(error) = undone {
+                tracing::warn!(
+                    ?error,
+                    "réglage refusé par le moteur, mais resté enregistré"
+                );
+            }
+            refused.localized()
+        })
+    }
+
     pub fn set_language(&self, language: LanguageSetting) -> Result<Language, Localized> {
         let resolved = language.resolve();
-        self.update(|settings| settings.language = language)?;
-        self.engine()?.configure(self.config())?;
+        self.reconfigure(|settings| settings.language = language)?;
         self.shell.refresh_tray_menu(resolved, self.tray_state());
         Ok(resolved)
     }
@@ -470,6 +488,32 @@ mod tests {
                 .settings
                 .onboarded
         );
+    }
+
+    #[test]
+    fn a_change_the_engine_refuses_is_undone_in_memory_and_on_disk() {
+        let app = TestApp::with_engine("refused-by-the-engine");
+        let path = app.dir.join("settings.json");
+        let saved = std::fs::read_to_string(&path).expect("saved");
+        let (config, language) = (app.core.config(), app.core.language_setting());
+        app.core.shutdown();
+        let refused = app
+            .core
+            .set_config(serde_json::json!({ "replay": { "duration_secs": 120 } }))
+            .expect_err("refused");
+        assert_eq!(refused, EngineError::Stopped.localized());
+        app.core
+            .set_language(LanguageSetting::En)
+            .expect_err("refused");
+        assert_eq!(app.core.config(), config);
+        assert_eq!(app.core.language_setting(), language);
+        assert_eq!(std::fs::read_to_string(&path).expect("saved"), saved);
+        let events = app.shell.events();
+        let last = events.iter().rev().find_map(|event| match event {
+            AppEvent::ConfigChanged(config) => Some(&**config),
+            _ => None,
+        });
+        assert_eq!(last, Some(&config));
     }
 
     #[test]

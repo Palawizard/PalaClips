@@ -6,7 +6,7 @@ use crate::ui::RecordingSettings;
 
 #[test]
 fn the_recording_section_saves_what_is_chosen_at_once() {
-    let app = TestApp::new("recording-section");
+    let app = TestApp::with_engine("recording-section");
     let opened = Opened::on_settings(&app, Section::Recording);
     let record = || app.core.config().record;
     opened.click_on(AccessibleRole::Switch, "Commencer par le replay");
@@ -35,7 +35,7 @@ fn the_recording_section_saves_what_is_chosen_at_once() {
 
 #[test]
 fn escape_gives_the_amount_back_and_keeps_the_one_that_was_saved() {
-    let app = TestApp::new("recording-escape");
+    let app = TestApp::with_engine("recording-escape");
     let opened = Opened::on_settings(&app, Section::Recording);
     opened.click_on(AccessibleRole::RadioButton, "Par durée");
     opened.work_done();
@@ -81,7 +81,7 @@ fn the_replay_saved_apart_is_told_when_the_quality_differs() {
 
 #[test]
 fn arrows_choose_the_split_and_every_control_can_be_read() {
-    let app = TestApp::new("recording-keys");
+    let app = TestApp::with_engine("recording-keys");
     let opened = Opened::on_settings(&app, Section::Recording);
     opened.click_on(AccessibleRole::RadioButton, "Jamais");
     opened.press(Key::LeftArrow);

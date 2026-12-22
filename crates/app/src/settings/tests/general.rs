@@ -102,7 +102,7 @@ fn the_start_with_windows_has_no_switch_while_windows_does_not_answer() {
 
 #[test]
 fn a_language_is_chosen_without_a_restart() {
-    let app = TestApp::new("general-language");
+    let app = TestApp::with_engine("general-language");
     let opened = Opened::on_settings(&app, Section::General);
     opened.click_on(AccessibleRole::RadioButton, "English");
     opened.work_done();

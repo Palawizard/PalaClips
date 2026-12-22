@@ -165,7 +165,7 @@ fn every_control_of_a_long_list_is_reached_in_a_small_window() {
 
 #[test]
 fn a_track_that_is_off_has_no_number_and_the_next_ones_move_up() {
-    let app = recording("audio-off", &["Discord"]);
+    let app = with_engine("audio-off", &["Discord"]);
     let opened = Opened::on_audio(&app, &[]);
     opened.click_on(AccessibleRole::Switch, "Enregistrer Micro");
     opened.work_done();
@@ -177,7 +177,7 @@ fn a_track_that_is_off_has_no_number_and_the_next_ones_move_up() {
 
 #[test]
 fn an_offset_follows_the_arrows_and_stays_within_a_second() {
-    let app = recording("audio-offset", &["Discord"]);
+    let app = with_engine("audio-offset", &["Discord"]);
     let opened = Opened::on_audio(&app, &[]);
     let offset = || app.core.config().audio.microphone_sync_offset_ms;
     opened.click_on(AccessibleRole::Spinbox, "Décalage de Micro");
@@ -202,7 +202,7 @@ fn an_offset_follows_the_arrows_and_stays_within_a_second() {
 
 #[test]
 fn the_devices_are_chosen_and_an_unplugged_one_is_still_shown() {
-    let app = recording("audio-devices", &[]);
+    let app = with_engine("audio-devices", &[]);
     app.core
         .update(|settings| {
             settings.engine.audio.desktop_in_full_mix = true;
