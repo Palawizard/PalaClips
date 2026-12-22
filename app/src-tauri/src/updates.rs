@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 
 use palaclips_app_core::updates::{
-    AvailableUpdate, CHECK_EVERY, UpdateInfo, endpoint_override, should_announce, update_failed,
+    AvailableUpdate, CHECK_EVERY, UpdateInfo, endpoint_override, install_or_reopen,
+    should_announce, update_failed,
 };
 use palaclips_app_core::{AppCore, internal_error};
 use palaclips_engine::events::Localized;
@@ -81,12 +82,13 @@ pub async fn install(app: &tauri::AppHandle) -> Result<(), Localized> {
         .download(|_, _| {}, || {})
         .await
         .map_err(update_failed)?;
-    if let Some(core) = app.try_state::<Arc<AppCore>>() {
-        core.shutdown();
-    }
     tracing::info!(version = %update.version, "installation de la mise à jour");
-    update.install(package).map_err(update_failed)?;
-    app.restart();
+    let core = app.try_state::<Arc<AppCore>>();
+    let install = || update.install(package).map_err(update_failed);
+    install_or_reopen(core.as_ref().map(|core| &***core), install, || {
+        app.restart()
+    });
+    Ok(())
 }
 
 pub fn start_checks(app: &tauri::AppHandle) {

@@ -42,7 +42,7 @@ pub fn should_announce(found: Option<&str>, known: Option<&str>) -> bool {
     found.is_some() && found != known
 }
 
-fn local_endpoint(raw: &str) -> Option<Url> {
+pub fn local_endpoint(raw: &str) -> Option<Url> {
     let url = Url::parse(raw).ok()?;
     let loopback = matches!(url.host_str(), Some("127.0.0.1" | "localhost"));
     (url.scheme() == "http" && loopback).then_some(url)
@@ -57,6 +57,24 @@ pub fn endpoint_override() -> Option<Url> {
         tracing::warn!(url = %raw, "adresse de mise à jour ignorée : seul 127.0.0.1 est accepté");
     }
     url
+}
+
+// An engine does not start twice in one process: an app whose installer failed has to be reopened.
+pub fn install_or_reopen(
+    core: Option<&AppCore>,
+    install: impl FnOnce() -> Result<(), Localized>,
+    reopen: impl FnOnce(),
+) {
+    if let Some(core) = core {
+        core.shutdown();
+    }
+    if let Err(error) = install() {
+        tracing::error!(%error, "l'installeur ne s'est pas lancé, PalaClips redémarre");
+        if let Some(core) = core {
+            core.tell_without_a_window(&[], &error);
+        }
+    }
+    reopen();
 }
 
 impl AppCore {
@@ -91,6 +109,19 @@ mod tests {
         });
         let refused = app.core.allow_update().expect_err("recording");
         assert_eq!(refused.code, "update_while_recording");
+    }
+
+    #[test]
+    fn an_app_whose_installer_did_not_start_says_it_and_is_reopened() {
+        let app = TestApp::with_engine("update-reopened");
+        let reopened = std::cell::Cell::new(false);
+        let install = || {
+            assert!(!reopened.get(), "the installer goes first");
+            Err(update_failed("access denied"))
+        };
+        install_or_reopen(Some(&app.core), install, || reopened.set(true));
+        assert!(reopened.get());
+        assert_eq!(app.shell.toasts().len(), 1);
     }
 
     #[test]
