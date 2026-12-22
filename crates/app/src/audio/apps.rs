@@ -70,13 +70,13 @@ impl AudioPage {
             return;
         };
         self.worker.run(
-            move |_| PickedApp::at(&path),
+            move |_| noted(PickedApp::at(&path), "appli choisie"),
             |answer| window::with_page(|page| page.audio().picked(answer)),
         );
     }
 
     pub(super) fn picked(&self, answer: Result<PickedApp, Localized>) {
-        let refusal = match noted(answer, "appli choisie") {
+        let refusal = match answer {
             Ok(app) if is_tracked(&self.draft.config().audio, &app.exe_name) => {
                 Refusal::AlreadyTracked(app.app_name)
             }
