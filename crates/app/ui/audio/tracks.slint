@@ -29,7 +29,8 @@ component Device inherits Select {
 }
 
 component MixDetail inherits FlexboxLayout {
-    spacing: 8px;
+    spacing-horizontal: 16px;
+    spacing-vertical: 8px;
     cross-axis-alignment: center;
     HorizontalLayout {
         spacing: 8px;
@@ -56,7 +57,8 @@ component MixDetail inherits FlexboxLayout {
 }
 
 component MicrophoneDetail inherits FlexboxLayout {
-    spacing: 8px;
+    spacing-horizontal: 16px;
+    spacing-vertical: 8px;
     cross-axis-alignment: center;
     Device {
         name: Texts.t("settings.audio.microphone");
@@ -101,9 +103,9 @@ component NameField inherits TextField {
     font-weight: 600;
     init => { self.text = self.name; }
     changed name => { self.text = self.name; }
+    edited => { Audio.name-edited(root.track.key); }
     accepted => { root.commit(); }
     left => { root.commit(); }
-    edited => { Audio.name-edited(root.track.key); }
     set(name) => {
         self.text = name;
         root.commit();
@@ -138,7 +140,6 @@ component Track inherits Rectangle {
         padding: 20px;
         padding-top: 12px;
         padding-bottom: 13px;
-        spacing: 4px;
         HorizontalLayout {
             spacing: 16px;
             cross-axis-alignment: center;
@@ -148,7 +149,6 @@ component Track inherits Rectangle {
             }
             VerticalLayout {
                 horizontal-stretch: 1;
-                spacing: 4px;
                 HorizontalLayout {
                     spacing: 16px;
                     HorizontalLayout {
@@ -205,6 +205,8 @@ component Track inherits Rectangle {
                 }
                 HorizontalLayout {
                     padding-left: 32px;
+                    // Leaves room for the ring of the name above a control.
+                    padding-top: root.track.detail == "" ? 8px : 4px;
                     if root.track.icon == TrackIcon.mix: MixDetail { }
                     if root.track.icon == TrackIcon.microphone: MicrophoneDetail { }
                     if root.track.detail != "": Small {

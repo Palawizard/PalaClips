@@ -97,6 +97,10 @@ component Progress inherits Rectangle {
     Rule { y: parent.height - 1px; }
 }
 
+component Heading inherits ColumnLabel {
+    color: Theme.ink-2;
+}
+
 component Result inherits Rectangle {
     in property <CalibrationRow> measure;
     height: columns.preferred-height;
@@ -151,15 +155,15 @@ component Results inherits Step {
         VerticalLayout {
             Columns {
                 padding-bottom: 8px;
-                ColumnLabel {
+                Heading {
                     width: 176px;
                     text: Texts.t("settings.calibration.track").to-uppercase();
                 }
-                ColumnLabel {
+                Heading {
                     horizontal-stretch: 1;
                     text: Texts.t("settings.calibration.measure").to-uppercase();
                 }
-                ColumnLabel {
+                Heading {
                     width: 136px;
                     horizontal-alignment: right;
                     text: Texts.t("settings.calibration.proposed").to-uppercase();

@@ -35,10 +35,13 @@ component Candidate inherits Rectangle {
             horizontal-stretch: 1;
             spacing: 10px;
             cross-axis-alignment: center;
-            TrackGlyph {
-                kind: TrackIcon.application;
-                picture: root.candidate.picture;
-                tone: Theme.ink-2;
+            Rectangle {
+                width: 20px;
+                TrackGlyph {
+                    kind: TrackIcon.application;
+                    picture: root.candidate.picture;
+                    tone: Theme.ink-2;
+                }
             }
             VerticalLayout {
                 horizontal-stretch: 1;
