@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use palaclips_engine::capture::TargetInfo;
+use palaclips_engine::capture::{TargetInfo, chosen_window};
 use palaclips_engine::config::{CaptureTarget, EngineConfig};
 use palaclips_engine::games::exe_stem;
 
@@ -136,15 +136,13 @@ fn selected_key(
             exe_name,
             title_hint,
         } => {
-            let windows = || {
-                cards
-                    .iter()
-                    .filter(|card| card.exe.as_ref().is_some_and(|exe| same_exe(exe, exe_name)))
+            let of_the_app = |card: &&Card| {
+                let exe = card.exe.as_ref();
+                exe.is_some_and(|exe| same_exe(exe, exe_name))
             };
-            let hint = title_hint.as_deref().filter(|hint| !hint.is_empty());
-            hint.and_then(|hint| windows().find(|card| card.detail.contains(hint)))
-                .or_else(|| windows().find(|card| !card.detail.is_empty()))
-                .or_else(|| windows().next())
+            let windows: Vec<&Card> = cards.iter().filter(of_the_app).collect();
+            let titles: Vec<&str> = windows.iter().map(|card| card.detail.as_str()).collect();
+            chosen_window(&titles, title_hint.as_deref()).map(|index| windows[index])
         }
     };
     found.map(|card| card.key.clone())
