@@ -8,6 +8,7 @@ use palaclips_app_core::settings::AtCutEnd;
 use palaclips_app_core::view::alerts::NOTICE;
 use palaclips_app_core::view::choices::named;
 use palaclips_app_core::view::cut::CUT_ENDS;
+use palaclips_app_core::view::drafts::DraftRequest;
 use palaclips_app_core::view::extract::{mode_key, sound_key};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::menu::player_shortcuts;
@@ -176,6 +177,11 @@ impl PlayerPage {
     pub fn path(&self) -> Option<String> {
         let opened = self.opened.borrow();
         opened.as_ref().map(|opened| opened.clip.path.clone())
+    }
+
+    pub fn to_compress(&self) -> Option<DraftRequest> {
+        let opened = self.opened.borrow();
+        Some(opened.as_ref()?.to_compress(self.core.player()))
     }
 
     pub fn shows(&self, paths: &[String]) -> bool {

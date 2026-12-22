@@ -7,9 +7,10 @@ use palaclips_app_core::export::ExportInput;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::settings;
 use palaclips_app_core::view::cut::{AtCutEnd, Cut, CutEdge, Jump, frame_secs};
+use palaclips_app_core::view::drafts::{DraftMix, DraftRequest};
 use palaclips_app_core::view::export::Export;
 use palaclips_app_core::view::extract::Extract;
-use palaclips_app_core::view::mix::{change_track, heard_mix, opening_mix};
+use palaclips_app_core::view::mix::{change_track, compress_mix, heard_mix, opening_mix};
 use palaclips_app_core::view::player::Troubles;
 use palaclips_app_core::view::scrub::{ScrubMedia, ScrubSession};
 use palaclips_app_core::view::tracks::kind_of_title;
@@ -139,6 +140,18 @@ impl Opened {
         self.export = Export::started();
         let (path, cut) = (&self.clip.path, self.cut);
         Some(self.extract.request(path, cut, &self.mix, language))
+    }
+
+    // The part that is kept and the mix someone chose go with the clip.
+    pub fn to_compress(&self, player: settings::Player) -> DraftRequest {
+        let mix = compress_mix(&self.kinds, &self.mix, player.mute_full_mix);
+        let part = (!self.cut.is_whole(self.duration)).then_some(self.cut);
+        DraftRequest {
+            path: self.clip.path.clone(),
+            start_secs: part.map_or(0.0, |cut| cut.start),
+            end_secs: part.map(|cut| cut.end),
+            mix: DraftMix::Chosen(mix),
+        }
     }
 
     // The next player says again what goes wrong, not what has come back.

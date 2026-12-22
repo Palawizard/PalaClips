@@ -6,7 +6,8 @@ use palaclips_app_core::export::{ExportFinished, ExportProgress};
 use palaclips_app_core::i18n;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::testing::{TestApp, listed_clip, wait_until};
-use palaclips_app_core::view::cut::{AtCutEnd, CutEdge};
+use palaclips_app_core::view::cut::{AtCutEnd, Cut, CutEdge};
+use palaclips_app_core::view::drafts::DraftMix;
 use palaclips_engine::EngineError;
 use palaclips_engine::player::Event;
 use slint::Model;
@@ -18,7 +19,7 @@ use super::*;
 use crate::testing::{
     Opened as OnScreen, ask_focus, has_focus, inside, label, read_without_a_role,
 };
-use crate::ui::{CutSide, Gallery, Place, Shell};
+use crate::ui::{Compress, CutSide, Gallery, Place, Shell};
 use palaclips_app_core::view::export::Export;
 
 mod endings;
@@ -409,6 +410,32 @@ fn the_player_goes_back_where_the_clip_was_opened() {
         (shell(), opened.player_shown().get_open()),
         (Place::Status, false)
     );
+}
+
+#[test]
+fn the_part_that_is_kept_and_the_chosen_mix_go_to_the_compression() {
+    let app = TestApp::new("player-compress");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    let whole = opened.player().to_compress().expect("clip");
+    assert_eq!((whole.start_secs, whole.end_secs), (0.0, None));
+    assert_eq!(whole.mix, DraftMix::Chosen(None));
+    opened.player().change(|opened| {
+        opened.cut = Cut {
+            start: 2.0,
+            end: 5.0,
+        }
+    });
+    opened.player_shown().invoke_mute(1);
+    let part = opened.player().to_compress().expect("clip");
+    assert_eq!((part.start_secs, part.end_secs), (2.0, Some(5.0)));
+    assert!(matches!(part.mix, DraftMix::Chosen(Some(_))));
+    opened.player_shown().invoke_compress();
+    opened.settle();
+    assert_eq!(Shell::get(opened.page.ui()).get_view(), Place::Compress);
+    assert!(!opened.player_shown().get_open());
+    let drafts = Compress::get(opened.page.ui()).get_drafts();
+    assert_eq!(drafts.row_data(0).expect("draft").path, clip().path);
 }
 
 #[test]

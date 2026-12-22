@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use palaclips_app_core::view::alerts::NOTICE;
+use palaclips_app_core::view::drafts::DraftRequest;
 use palaclips_app_core::view::gallery::state::Renaming;
 use palaclips_app_core::view::gallery::{Notice, new_name};
 use palaclips_app_core::view::menu::{CardAction, all_favorites};
@@ -12,8 +13,14 @@ use slint::Global;
 
 use super::GalleryPage;
 use crate::ui::Gallery;
+use crate::window;
 use crate::wiring::after;
 use crate::worker::noted;
+
+fn compress(paths: Vec<String>) {
+    let requests = paths.into_iter().map(DraftRequest::whole).collect();
+    window::with_page(|page| page.compress_videos(requests));
+}
 
 impl GalleryPage {
     pub(super) fn act(self: &Rc<Self>, action: CardAction, targets: &[Clip]) {
@@ -27,7 +34,7 @@ impl GalleryPage {
         let paths: Vec<String> = targets.iter().map(|clip| clip.path.clone()).collect();
         match action {
             CardAction::Open => Gallery::get(&self.ui).invoke_open(first.into()),
-            CardAction::Compress => Gallery::get(&self.ui).invoke_compress(),
+            CardAction::Compress => compress(paths),
             CardAction::Favorite => self.set_favorites(paths, !all_favorites(targets)),
             CardAction::Copy => self.copy(paths),
             CardAction::Reveal => self.change(

@@ -9,7 +9,7 @@ use slint::{LogicalPosition, Model, SharedString};
 
 use super::*;
 use crate::testing::{Opened, has_focus, inside, label, read_without_a_role};
-use crate::ui::{Menus, Place, Shell};
+use crate::ui::{Compress, Menus, Place, Shell};
 
 // Noon in London on 14 November 2023: an hour of clips is on the same day.
 mod changes;

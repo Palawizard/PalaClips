@@ -6,6 +6,7 @@ use palaclips_app_core::i18n;
 use palaclips_app_core::view::alerts::fixed_in;
 use palaclips_app_core::view::config_draft::Save;
 use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
+use palaclips_app_core::view::drafts::DraftRequest;
 use palaclips_app_core::view::failures::{FailurePlace, Front, failure_place};
 use palaclips_app_core::view::gallery::Notice;
 use palaclips_app_core::view::labels::clip_hint_key;
@@ -405,12 +406,17 @@ impl Page {
         }
     }
 
+    pub fn compress_videos(&self, requests: Vec<DraftRequest>) {
+        self.open(Destination::page(View::Compress));
+        self.compress.add(requests);
+    }
+
     fn connect_player(self: &Rc<Self>) {
         let player = Player::get(&self.ui);
         player.on_back(handler(self, |page| page.leave_player()));
         player.on_trash(handler(self, |page| page.trash_played()));
         player.on_compress(handler(self, |page| {
-            page.open(Destination::page(View::Compress))
+            page.compress_videos(page.player.to_compress().into_iter().collect());
         }));
     }
 
@@ -436,7 +442,6 @@ impl Page {
         let gallery = Gallery::get(&self.ui);
         let page = Rc::downgrade(self);
         gallery.on_open(move |path| with(&page, |page| page.open_clip(path.into())));
-        gallery.on_compress(opens(|| Destination::page(View::Compress)));
         let page = Rc::downgrade(self);
         Settings::get(&self.ui).on_open_section(move |part| {
             with(&page, |page| {
