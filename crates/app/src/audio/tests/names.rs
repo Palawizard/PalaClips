@@ -73,13 +73,10 @@ fn a_name_refused_as_the_page_is_left_is_told_once_elsewhere() {
     assert_eq!(Status::get(ui).get_notice(), "", "it was told already");
     open(Place::Audio);
     type_it();
-    opened.press(Key::Return);
-    open(Place::Capture);
-    assert_eq!(
-        Capture::get(ui).get_error(),
-        "",
-        "it was read under its track"
-    );
+    let link = opened.item(AccessibleRole::ListItem, "Capture");
+    opened.click(inside(&link, 0.5, 0.5), PointerEventButton::Left);
+    assert_eq!(Shell::get(ui).get_view(), Place::Capture);
+    assert_eq!(Capture::get(ui).get_error(), refused);
     open(Place::Audio);
     type_it();
     assert!(opened.page.may_close());

@@ -86,7 +86,7 @@ fn a_refused_name_is_forgotten_once_no_other_track_has_it() {
     let mut state = AudioState::default();
     let audio = audio(&["Discord.exe", "Spotify.exe"]);
     let refuse = |state: &mut AudioState| {
-        state.refuse_name("app:spotify.exe", "Discord".into());
+        state.refuse_name("app:spotify.exe", "Discord".into(), 0);
     };
     refuse(&mut state);
     state.forget_the_free_names(&rows(&audio));
@@ -98,8 +98,23 @@ fn a_refused_name_is_forgotten_once_no_other_track_has_it() {
         refuse(&mut state);
         state.forget_the_free_names(&rows(&changed));
         assert!(state.refused_names.is_empty());
-        assert!(state.take_unread_refusal().is_none());
+        assert!(state.take_unread_refusal(0).is_none());
     }
+}
+
+#[test]
+fn a_refused_name_is_told_again_only_when_nobody_had_time_to_read_it() {
+    let told = |shown_for_ms: u64| {
+        let mut state = AudioState::default();
+        state.refuse_name("app:spotify.exe", "Discord".into(), 500);
+        let left_at = 500 + shown_for_ms;
+        let told = state.take_unread_refusal(left_at).map(|told| told.code);
+        assert!(state.take_unread_refusal(left_at).is_none(), "told once");
+        told
+    };
+    assert_eq!(told(0), Some("track_name_taken"));
+    assert_eq!(told(2_999), Some("track_name_taken"));
+    assert_eq!(told(3_000), None);
 }
 
 #[test]

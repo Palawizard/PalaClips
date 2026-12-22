@@ -17,6 +17,9 @@ use crate::view::alerts::message;
 use crate::view::games::same_exe;
 use crate::view::last_list::LastList;
 
+// A refusal that stayed on screen for less than that was not read.
+const READING_MS: u64 = 3_000;
+
 #[derive(Debug, PartialEq)]
 struct Signature {
     applications: Vec<(String, u32, bool)>,
@@ -35,7 +38,7 @@ pub struct AudioState {
     pub candidates: Vec<String>,
     pub held: Option<String>,
     pub refused_names: HashMap<String, String>,
-    unread: Option<String>,
+    last_refused: Option<(String, u64)>,
     pub refusal: Option<Localized>,
 }
 
@@ -68,20 +71,16 @@ impl AudioState {
         refusal.map_or_else(String::new, |refusal| message(language, refusal))
     }
 
-    pub fn refuse_name(&mut self, key: &str, name: String) {
+    pub fn refuse_name(&mut self, key: &str, name: String, now_ms: u64) {
         self.refused_names.insert(key.to_owned(), name);
-        self.unread = Some(key.to_owned());
-    }
-
-    // A field left with its old name again: the refusal under it was there to be read.
-    pub fn name_kept(&mut self) {
-        self.unread = None;
+        self.last_refused = Some((key.to_owned(), now_ms));
     }
 
     // Leaving the page takes the focus from a field: its refusal comes too late to be read there.
-    pub fn take_unread_refusal(&mut self) -> Option<Localized> {
-        let key = self.unread.take()?;
-        self.refused_names.get(&key).map(|name| name_taken(name))
+    pub fn take_unread_refusal(&mut self, now_ms: u64) -> Option<Localized> {
+        let (key, since_ms) = self.last_refused.take()?;
+        let name = self.refused_names.get(&key)?;
+        (now_ms.saturating_sub(since_ms) < READING_MS).then(|| name_taken(name))
     }
 
     // The track that had the name was removed or renamed: refusing it is no longer true.

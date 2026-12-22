@@ -126,7 +126,7 @@ impl AudioPage {
     }
 
     pub fn take_unread_refusal(&self) -> Option<Localized> {
-        self.state.borrow_mut().take_unread_refusal()
+        self.state.borrow_mut().take_unread_refusal(self.now_ms())
     }
 
     pub fn close(&self) {
@@ -315,14 +315,11 @@ impl AudioPage {
     fn rename(&self, key: &str, typed: &str) -> SharedString {
         let choice = name_choice(&rows(&self.draft.config().audio), key, typed);
         match choice {
-            NameChoice::Keep => {
-                self.state.borrow_mut().name_kept();
-                self.refresh();
-            }
+            NameChoice::Keep => self.refresh(),
             NameChoice::Taken(name) => {
                 self.state
                     .borrow_mut()
-                    .refuse_name(key, name);
+                    .refuse_name(key, name, self.now_ms());
                 self.refresh();
             }
             NameChoice::Rename(name) => {
