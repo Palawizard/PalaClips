@@ -275,6 +275,7 @@
         "fr": "Français",
         "en": "English"
       },
+      "toolkit": "Interface toolkit",
       "diagnostic": "Diagnostics",
       "diagnosticHelp": "A zip with the logs, anonymized settings and system info.",
       "diagnosticExport": "Export…",

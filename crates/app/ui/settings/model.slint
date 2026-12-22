@@ -36,3 +36,31 @@ export global RecordingSettings {
     callback choose-split(int);
     callback set-amount(int);
 }
+
+export global GeneralSettings {
+    in property <bool> autostart-known;
+    in property <bool> autostart;
+    in property <bool> arm-on-startup;
+    in property <bool> sound;
+    in property <bool> toast;
+    in property <bool> full-mix-muted;
+    in property <[MenuRow]> themes;
+    in property <int> theme;
+    in property <[MenuRow]> languages;
+    in property <int> language;
+    in property <string> version;
+    in property <string> diagnostic-help;
+    in property <bool> exported;
+    in property <bool> exporting;
+
+    callback set-autostart(bool);
+    callback set-arm-on-startup(bool);
+    callback set-sound(bool);
+    callback set-toast(bool);
+    callback set-full-mix-muted(bool);
+    callback choose-theme(int);
+    callback choose-language(int);
+    callback export-diagnostic();
+    callback open-diagnostic();
+    callback reset();
+}

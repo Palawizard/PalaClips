@@ -4,6 +4,7 @@ import { Pressable } from "../controls.slint";
 import { PageHead, ConfigFooter } from "../settings.slint";
 import { Settings, SettingsPart } from "model.slint";
 import { RecordingSection } from "recording.slint";
+import { GeneralSection } from "general.slint";
 
 component SectionItem inherits Pressable {
     in property <string> text;
@@ -76,7 +77,8 @@ export component SettingsPage inherits Rectangle {
             horizontal-stretch: 1;
             PageHead { title: Texts.t(Settings.part-name); }
             if Settings.part == SettingsPart.recording: RecordingSection { vertical-stretch: 1; }
-            if Settings.part != SettingsPart.recording: Rectangle { vertical-stretch: 1; }
+            if Settings.part == SettingsPart.general: GeneralSection { vertical-stretch: 1; }
+            if Settings.part != SettingsPart.recording && Settings.part != SettingsPart.general: Rectangle { vertical-stretch: 1; }
             ConfigFooter { }
         }
     }

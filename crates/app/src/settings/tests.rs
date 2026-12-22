@@ -4,9 +4,10 @@ use slint::Model;
 use slint::private_unstable_api::re_exports::{AccessibleRole, AccessibleStringProperty, ItemRc};
 
 use super::*;
-use crate::testing::{Opened, label, state_changed};
+use crate::testing::{Opened, is_enabled, label, state_changed};
 use crate::ui::{Place, Shell};
 
+mod general;
 mod recording;
 
 impl Opened {

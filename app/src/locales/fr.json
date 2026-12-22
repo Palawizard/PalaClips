@@ -275,6 +275,7 @@
         "fr": "Français",
         "en": "English"
       },
+      "toolkit": "Boîte à outils de l'interface",
       "diagnostic": "Diagnostic",
       "diagnosticHelp": "Un zip avec les journaux, les réglages anonymisés et les infos système.",
       "diagnosticExport": "Exporter…",

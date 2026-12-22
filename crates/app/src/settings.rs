@@ -6,11 +6,13 @@ use palaclips_app_core::AppCore;
 use palaclips_app_core::view::destination::Section;
 use slint::{ComponentHandle, Global};
 
+use self::general::GeneralSection;
 use self::recording::RecordingSection;
 use crate::draft::{Owner, PageDraft};
 use crate::ui::{MainWindow, SectionRow, Settings, SettingsPart};
 use crate::worker::Worker;
 
+mod general;
 mod recording;
 #[cfg(test)]
 mod tests;
@@ -22,6 +24,7 @@ pub struct SettingsPage {
     // One for all the sections: the window asks what to do with it before another one opens.
     draft: Rc<PageDraft>,
     recording: Rc<RecordingSection>,
+    general: Rc<GeneralSection>,
 }
 
 impl SettingsPage {
@@ -33,6 +36,7 @@ impl SettingsPage {
             shown: Cell::default(),
             section: Cell::new(section),
             recording: RecordingSection::new(ui, core, &draft),
+            general: GeneralSection::new(ui, core, worker, &draft),
             draft,
         });
         page.connect();
@@ -41,6 +45,10 @@ impl SettingsPage {
 
     pub fn draft(&self) -> &PageDraft {
         &self.draft
+    }
+
+    pub fn general(&self) -> &GeneralSection {
+        &self.general
     }
 
     pub fn choose(&self, section: Section) {
@@ -53,6 +61,9 @@ impl SettingsPage {
 
     pub fn show(&self) {
         self.shown.set(true);
+        if self.section.get() == Section::General {
+            self.general.open();
+        }
         self.refresh();
     }
 
@@ -65,8 +76,10 @@ impl SettingsPage {
             return;
         }
         self.draft.draw_footer(&self.ui);
-        if self.section.get() == Section::Recording {
-            self.recording.draw();
+        match self.section.get() {
+            Section::Recording => self.recording.draw(),
+            Section::General => self.general.draw(),
+            Section::Replay | Section::Games | Section::Hotkeys | Section::Storage => {}
         }
     }
 

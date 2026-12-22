@@ -130,7 +130,6 @@ impl Page {
         &self.audio
     }
 
-    #[cfg(test)]
     pub fn settings(&self) -> &Rc<SettingsPage> {
         &self.settings
     }
@@ -244,7 +243,7 @@ impl Page {
         self.audio.refresh();
     }
 
-    fn refresh(&self) {
+    pub fn refresh(&self) {
         texts::set_language(&self.ui, self.core.language());
         let plays = self.core.player().play_on_click;
         let shell = Shell::get(&self.ui);

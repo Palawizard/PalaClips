@@ -3,31 +3,60 @@ use std::path::PathBuf;
 use palaclips_app_core::i18n::Language;
 use palaclips_engine::events::Localized;
 
+pub use self::shown::{pick_application, save_archive};
+
 // Above the window, which waits for the answer.
 #[cfg(not(test))]
-pub fn pick_application(
-    window: &slint::Window,
-    language: Language,
-    done: impl FnOnce(Option<PathBuf>) + 'static,
-) -> Result<(), Localized> {
+mod shown {
     use palaclips_app_core::i18n::text;
     use palaclips_app_core::internal_error;
+    use rfd::{AsyncFileDialog, FileHandle};
     use slint::winit_030::WinitWindowAccessor;
 
-    let mut dialog = rfd::AsyncFileDialog::new()
-        .set_title(text(language, "dialog.pickApp"))
-        .add_filter(text(language, "dialog.applications"), &["exe"]);
-    if let Some(above) = window.with_winit_window(|parent| dialog.clone().set_parent(parent)) {
-        dialog = above;
+    use super::*;
+
+    pub fn pick_application(
+        window: &slint::Window,
+        language: Language,
+        done: impl FnOnce(Option<PathBuf>) + 'static,
+    ) -> Result<(), Localized> {
+        let dialog = AsyncFileDialog::new()
+            .set_title(text(language, "dialog.pickApp"))
+            .add_filter(text(language, "dialog.applications"), &["exe"]);
+        ask(above(window, dialog).pick_file(), done)
     }
-    let asked = slint::spawn_local(async move {
-        let picked = dialog.pick_file().await;
-        done(picked.map(|file| file.path().to_owned()));
-    });
-    asked.map(|_| ()).map_err(|error| {
-        tracing::warn!(%error, "sélecteur de fichier impossible à ouvrir");
-        internal_error()
-    })
+
+    pub fn save_archive(
+        window: &slint::Window,
+        language: Language,
+        name: &str,
+        done: impl FnOnce(Option<PathBuf>) + 'static,
+    ) -> Result<(), Localized> {
+        let dialog = AsyncFileDialog::new()
+            .set_title(text(language, "dialog.diagnostic"))
+            .set_file_name(name)
+            .add_filter("Zip", &["zip"]);
+        ask(above(window, dialog).save_file(), done)
+    }
+
+    fn above(window: &slint::Window, dialog: AsyncFileDialog) -> AsyncFileDialog {
+        window
+            .with_winit_window(|parent| dialog.clone().set_parent(parent))
+            .unwrap_or(dialog)
+    }
+
+    fn ask(
+        answer: impl Future<Output = Option<FileHandle>> + 'static,
+        done: impl FnOnce(Option<PathBuf>) + 'static,
+    ) -> Result<(), Localized> {
+        let asked = slint::spawn_local(async move {
+            done(answer.await.map(|file| file.path().to_owned()));
+        });
+        asked.map(|_| ()).map_err(|error| {
+            tracing::warn!(%error, "sélecteur de fichier impossible à ouvrir");
+            internal_error()
+        })
+    }
 }
 
 #[cfg(test)]
@@ -38,12 +67,29 @@ thread_local! {
 
 // A test opens nothing on the desktop it runs on.
 #[cfg(test)]
-pub fn pick_application(
-    _: &slint::Window,
-    _: Language,
-    done: impl FnOnce(Option<PathBuf>) + 'static,
-) -> Result<(), Localized> {
-    REFUSED.take().map_or(Ok(()), Err)?;
-    done(PICKED.take());
-    Ok(())
+mod shown {
+    use super::*;
+
+    pub fn pick_application(
+        _: &slint::Window,
+        _: Language,
+        done: impl FnOnce(Option<PathBuf>) + 'static,
+    ) -> Result<(), Localized> {
+        answer(done)
+    }
+
+    pub fn save_archive(
+        _: &slint::Window,
+        _: Language,
+        name: &str,
+        done: impl FnOnce(Option<PathBuf>) + 'static,
+    ) -> Result<(), Localized> {
+        answer(|folder| done(folder.map(|folder| folder.join(name))))
+    }
+
+    fn answer(done: impl FnOnce(Option<PathBuf>)) -> Result<(), Localized> {
+        REFUSED.take().map_or(Ok(()), Err)?;
+        done(PICKED.take());
+        Ok(())
+    }
 }
