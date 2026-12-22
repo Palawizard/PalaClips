@@ -11,7 +11,7 @@ use crate::audio::{AudioTrack, PeakMeter, TrackSpec};
 use crate::capture::{VideoCapture, VideoOutput, VideoStream};
 use crate::clock::Hns;
 use crate::config::{CaptureTarget, EngineConfig, ReplayStorage};
-use crate::encode::{EncoderInfo, pick_encoder, video_encoders};
+use crate::encode::{EncoderInfo, working_encoder};
 use crate::error::Result;
 use crate::events::{EngineEvent, Localized, SourceMode, tell};
 use crate::foreground::{CurrentGame, ForegroundWatch};
@@ -49,8 +49,7 @@ pub(in crate::engine) struct Pipeline {
     pub(in crate::engine) pending_record: Option<PendingRecord>,
     pub(in crate::engine) record_output: Option<RecordOutput>,
     pub(in crate::engine) post_roll: Option<PostRoll>,
-    pub(in crate::engine) encoder: String,
-    pub(in crate::engine) encoders: Vec<EncoderInfo>,
+    pub(in crate::engine) encoder: EncoderInfo,
     pub(in crate::engine) performance: Option<(ProcessUsage, FrameHistory)>,
 }
 
@@ -76,8 +75,7 @@ impl Pipeline {
         config: &EngineConfig,
         events: &Sender<EngineEvent>,
     ) -> Result<Self> {
-        let encoders = video_encoders()?;
-        let encoder = pick_encoder(&encoders, config.video.codec, config.video.encoder)?;
+        let encoder = working_encoder(config.video.codec, config.video.encoder)?;
         crate::capture::set_gpu_priority(config.video.gpu_priority);
         let capture = VideoCapture::start(&config.capture, &config.video, &encoder.name)?;
         if let Some(alert) = capture.alert() {
@@ -128,8 +126,7 @@ impl Pipeline {
             pending_record: None,
             record_output: None,
             post_roll: None,
-            encoder: encoder.name.clone(),
-            encoders: encoders.clone(),
+            encoder,
             performance: None,
         })
     }

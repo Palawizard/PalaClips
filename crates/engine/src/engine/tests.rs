@@ -9,7 +9,8 @@ use super::recovery::RECOVERY_DELAYS;
 use super::tracks::current_game;
 use super::*;
 use crate::capture::VideoCapture;
-use crate::config::CaptureTarget;
+use crate::config::{CaptureTarget, VideoCodec};
+use crate::encode::EncoderInfo;
 use crate::events::EngineState;
 use crate::record::Recorder;
 use crate::replay::PostRollCut;
@@ -73,8 +74,13 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
         pending_record: None,
         record_output: None,
         post_roll: None,
-        encoder: String::new(),
-        encoders: Vec::new(),
+        encoder: EncoderInfo {
+            name: "h264_mf".into(),
+            description: String::new(),
+            codec: VideoCodec::H264,
+            hardware: false,
+            failure: None,
+        },
         performance: None,
     }
 }

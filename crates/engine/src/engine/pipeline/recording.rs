@@ -5,7 +5,7 @@ use rsmpeg::ffi::AV_PKT_FLAG_KEY;
 use super::{PendingRecord, Pipeline, RecordOutput};
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::config::{EncoderChoice, EngineConfig, VideoSettings};
-use crate::encode::pick_encoder;
+use crate::encode::working_encoder;
 use crate::engine::AAC_PACKET;
 use crate::engine::tracks::titled;
 use crate::error::{EngineError, Result};
@@ -22,8 +22,9 @@ impl Pipeline {
         events: &Sender<EngineEvent>,
     ) -> Result<()> {
         let settings = config.record_video();
-        let opened = pick_encoder(&self.encoders, settings.codec, settings.encoder)
-            .and_then(|encoder| self.capture.add_output(&settings, &encoder.name));
+        let opened = self
+            .encoder_for(&settings)
+            .and_then(|encoder| self.capture.add_output(&settings, &encoder));
         let output = match opened {
             Ok(output) => output,
             Err(error) if settings.encoder != EncoderChoice::Cpu => {
@@ -32,8 +33,8 @@ impl Pipeline {
                     encoder: EncoderChoice::Cpu,
                     ..settings
                 };
-                let encoder = pick_encoder(&self.encoders, cpu.codec, cpu.encoder)?;
-                let output = self.capture.add_output(&cpu, &encoder.name)?;
+                let encoder = self.encoder_for(&cpu)?;
+                let output = self.capture.add_output(&cpu, &encoder)?;
                 tell(
                     events,
                     EngineEvent::Alert {
@@ -75,6 +76,15 @@ impl Pipeline {
             }),
         });
         Ok(())
+    }
+
+    fn encoder_for(&self, video: &VideoSettings) -> Result<String> {
+        let running = &self.encoder;
+        let on_card = video.encoder != EncoderChoice::Cpu;
+        if running.codec == video.codec && running.hardware == on_card {
+            return Ok(running.name.clone());
+        }
+        Ok(working_encoder(video.codec, video.encoder)?.name)
     }
 
     pub(super) fn store_record(&mut self, packet: AVPacket) -> Result<()> {

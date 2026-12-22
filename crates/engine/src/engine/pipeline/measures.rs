@@ -71,7 +71,7 @@ impl Pipeline {
             buffer_bytes,
             buffered_secs: self.rings[0].buffered().as_secs_f64(),
             capture: Some(CapturePerformance {
-                encoder: self.encoder.clone(),
+                encoder: self.encoder.name.clone(),
                 width: self.video.size.width,
                 height: self.video.size.height,
                 fps: self.video.fps,
