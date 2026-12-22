@@ -34,9 +34,6 @@ pub enum EngineError {
     #[error("bibliothèque des clips : {0}")]
     Library(String),
 
-    #[error("impossible de lire {0} pour l'instant")]
-    FolderNotRead(String),
-
     #[error(
         "aucun encodeur de la carte graphique n'a fonctionné : mets à jour le pilote de ta carte graphique, ou choisis « Processeur » dans Réglages > Replay & qualité"
     )]
@@ -191,7 +188,6 @@ impl EngineError {
             }
             Self::ClipNameTaken(name) => Localized::new("clip_name_taken").with("name", name),
             Self::Library(detail) => Localized::new("library_failed").with("detail", detail),
-            Self::FolderNotRead(dir) => Localized::new("clips_folder_not_read").with("dir", dir),
             Self::NoHardwareEncoder => Localized::new("no_hardware_encoder"),
             Self::NoVideoEncoder => Localized::new("no_video_encoder"),
             Self::CodecUnavailable(codec) => {

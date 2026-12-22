@@ -33,6 +33,7 @@ pub struct Settings {
     pub onboarded: bool,
     // Where the quota may delete clips: someone saw there what it would delete.
     pub quota_folder: Option<PathBuf>,
+    pub quota_agreed_ms: u64,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +58,7 @@ impl Default for Settings {
             performance_open: false,
             onboarded: false,
             quota_folder: None,
+            quota_agreed_ms: 0,
         }
     }
 }

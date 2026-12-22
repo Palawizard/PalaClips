@@ -344,7 +344,6 @@
         "one": "{count} clip (the oldest) will be permanently deleted ({size}). It won't go to the Recycle Bin.",
         "other": "The {count} oldest clips will be permanently deleted ({size}). They won't go to the Recycle Bin."
       },
-      "quotaUnread": "Can't be read for now: {path}. Clips there may be permanently deleted as soon as they can be read.",
       "quotaApply": "Delete and apply"
     },
     "replay": {
@@ -656,12 +655,11 @@
     "library_unreadable": "The clip index can't be read ({detail}), so the gallery has nothing to show. Your videos are still in the clips folder.",
     "quota_not_met": "Over quota: Windows refuses to delete some clips, maybe open in another app: {count} ({size_mb} MB). PalaClips tries again at the next change in the folder.",
     "quota_not_applied": "Quota not applied: {reason}. PalaClips tries again at the next change in the folder.",
-    "quota_turned_off": "The new clips folder is already over the {quota_gb} GB quota. PalaClips turned the quota off so that nothing is deleted without your agreement: turn it back on in the storage settings.",
+    "quota_turned_off": "The clips folder is over the {quota_gb} GB quota and holds clips that PalaClips had not counted yet. It turned the quota off so that nothing is deleted without your agreement: turn it back on in the storage settings.",
     "recordings_unreadable": "The list of recordings in progress can't be read ({reason}): an interrupted recording can't be recovered.",
     "clip_inaccessible": "Windows denies access to this clip ({detail}). It stays in the gallery.",
     "compress_not_a_video": "“{name}” is not a video PalaClips can compress.",
     "compress_file_refused": "“{name}”: {reason}",
-    "clips_folder_not_read": "{dir} can't be read for now",
     "library_failed": "clip library: {detail}",
     "name_empty": "The name can't be empty.",
     "name_forbidden_characters": "“{name}” can't be used as a file name: remove the characters < > : \" / \\ | ? * ™ ® ©, double spaces and leading or trailing dots or spaces.",

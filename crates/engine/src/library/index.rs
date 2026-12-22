@@ -1,18 +1,20 @@
 use std::collections::{HashMap, HashSet};
-use std::io::{ErrorKind, Read};
-use std::os::windows::fs::MetadataExt;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_SYSTEM;
 
 use super::{probe_clip, thumbnail_from_file};
 use crate::config::check_file_name;
 use crate::error::{EngineError, Result};
 use crate::paths;
 use crate::record::Journal;
+
+mod quota;
+
+pub use quota::{QuotaOutcome, QuotaPlan};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS clips (
@@ -27,7 +29,8 @@ CREATE TABLE IF NOT EXISTS clips (
     tracks TEXT NOT NULL,
     thumbnail TEXT,
     favorite INTEGER NOT NULL DEFAULT 0,
-    mix TEXT
+    mix TEXT,
+    counted_ms INTEGER
 );
 CREATE INDEX IF NOT EXISTS clips_by_date ON clips(modified_ms);
 CREATE TABLE IF NOT EXISTS missing_clips (
@@ -145,19 +148,11 @@ pub struct SyncReport {
     pub removed: usize,
 }
 
-#[derive(Debug, Default)]
-pub struct QuotaOutcome {
-    pub deleted: Vec<Clip>,
-    pub refused: Vec<Clip>,
-}
-
 pub struct Library {
     conn: Connection,
     root: PathBuf,
     thumbnails: PathBuf,
     journal: Option<Journal>,
-    // Its clips are not all in the index.
-    unread: Option<Unread>,
 }
 
 impl std::fmt::Debug for Library {
@@ -186,25 +181,10 @@ fn is_clip(path: &Path) -> bool {
             .is_some_and(|stem| stem.to_string_lossy().ends_with(".part"))
 }
 
-struct Unread {
-    path: PathBuf,
-    // Access denied: only a change of the rights can end it, and it comes with an event.
-    refused: bool,
-}
-
-impl Unread {
-    fn yet(path: PathBuf) -> Self {
-        Self {
-            path,
-            refused: false,
-        }
-    }
-}
-
 #[derive(Default)]
 struct Scan {
     files: Vec<Scanned>,
-    unreadable: Vec<Unread>,
+    unreadable: Vec<PathBuf>,
 }
 
 impl Scan {
@@ -244,38 +224,15 @@ impl Scan {
 
     fn skip(&mut self, path: PathBuf, error: &std::io::Error) {
         tracing::warn!(%error, path = %path.display(), "illisible, index des clips gardé tel quel");
-        self.unreadable.push(Unread {
-            path,
-            refused: error.kind() == ErrorKind::PermissionDenied,
-        });
+        self.unreadable.push(path);
     }
 
     fn proves_gone(&self, path: &Path) -> bool {
         !self
             .unreadable
             .iter()
-            .any(|unreadable| path.starts_with(&unreadable.path))
+            .any(|unreadable| path.starts_with(unreadable))
     }
-
-    fn may_hide_clips(self) -> Option<Unread> {
-        let unreadable = self.unreadable.into_iter();
-        unreadable
-            .filter(|unread| !belongs_to_windows(&unread.path))
-            .min_by_key(|unread| unread.refused)
-    }
-}
-
-// "System Volume Information", at the root of every drive, is never readable.
-fn belongs_to_windows(path: &Path) -> bool {
-    std::fs::metadata(path)
-        .is_ok_and(|metadata| metadata.file_attributes() & FILE_ATTRIBUTE_SYSTEM.0 != 0)
-}
-
-// An invalid video that can be read hides nothing: only a file that Windows does not give may be a clip.
-fn refused_by_windows(path: &Path) -> Option<std::io::Error> {
-    let read = std::fs::File::open(path).and_then(|mut file| file.read(&mut [0]));
-    read.err()
-        .filter(|error| error.kind() != ErrorKind::NotFound)
 }
 
 fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
@@ -304,7 +261,11 @@ impl Library {
         conn.pragma_update(None, "journal_mode", "WAL")
             .map_err(db_error)?;
         conn.execute_batch(SCHEMA).map_err(db_error)?;
-        for (column, definition) in [("fps", "REAL NOT NULL DEFAULT -1"), ("mix", "TEXT")] {
+        for (column, definition) in [
+            ("fps", "REAL NOT NULL DEFAULT -1"),
+            ("mix", "TEXT"),
+            ("counted_ms", "INTEGER"),
+        ] {
             let exists = conn
                 .prepare("SELECT 1 FROM pragma_table_info('clips') WHERE name = ?1")
                 .and_then(|mut statement| statement.exists([column]))
@@ -318,7 +279,6 @@ impl Library {
         }
         Ok(Self {
             conn,
-            unread: Some(Unread::yet(root.clone())),
             root,
             thumbnails,
             journal,
@@ -330,25 +290,7 @@ impl Library {
     }
 
     pub fn set_root(&mut self, root: PathBuf) {
-        self.unread = Some(Unread::yet(root.clone()));
         self.root = root;
-    }
-
-    // The part of the folder that could not be read, once the folder itself was.
-    pub fn left_unread(&self) -> Result<Option<String>> {
-        let unread = self.unread.as_ref().map(|unread| &unread.path);
-        if unread == Some(&self.root) || !self.root.is_dir() {
-            let root = self.root.display().to_string();
-            return Err(EngineError::FolderNotRead(root));
-        }
-        Ok(unread.map(|path| path.display().to_string()))
-    }
-
-    pub fn check_read(&self) -> Result<()> {
-        match self.left_unread()? {
-            Some(unread) => Err(EngineError::FolderNotRead(unread)),
-            None => Ok(()),
-        }
     }
 
     fn in_progress(&self) -> Result<HashSet<PathBuf>> {
@@ -403,7 +345,6 @@ impl Library {
     }
 
     pub fn sync(&mut self) -> Result<SyncReport> {
-        self.unread = Some(Unread::yet(self.root.clone()));
         let mut known = self.known()?;
         if known.is_empty() {
             std::fs::create_dir_all(&self.root)?;
@@ -412,9 +353,9 @@ impl Library {
         }
         let in_progress = self.in_progress_if_known();
         let mut report = SyncReport::default();
-        let mut scan = Scan::of(&self.root)
+        let scan = Scan::of(&self.root)
             .map_err(|error| EngineError::Library(format!("{} : {error}", self.root.display())))?;
-        for file in &std::mem::take(&mut scan.files) {
+        for file in &scan.files {
             let stamp = known.remove(&key(&file.path));
             if in_progress.contains(&file.path)
                 || stamp == Some((file.modified_ms, file.size_bytes))
@@ -423,12 +364,9 @@ impl Library {
             }
             if self.index(file)? {
                 report.indexed += 1;
-            } else if let Some(error) = refused_by_windows(&file.path) {
-                scan.skip(file.path.clone(), &error);
             }
         }
         report.removed = self.forget_missing(known.keys().map(Path::new), &scan)?;
-        self.unread = scan.may_hide_clips();
         Ok(report)
     }
 
@@ -457,13 +395,14 @@ impl Library {
     }
 
     pub fn apply_changes(&mut self, paths: &[PathBuf]) -> Result<SyncReport> {
-        let unread = self.unread.as_ref();
-        let read_again = unread.is_some_and(|unread| !unread.refused) && self.root.is_dir();
-        if read_again || paths.iter().any(|path| !is_clip(path)) {
+        if paths.iter().any(|path| !is_clip(path)) {
             return self.sync();
         }
         let in_progress = self.in_progress_if_known();
         let mut report = SyncReport::default();
+        // A renamed clip is found again under its new name before the old one is forgotten.
+        let mut paths: Vec<&PathBuf> = paths.iter().collect();
+        paths.sort_by_key(|path| !path.exists());
         for path in paths {
             if in_progress.contains(path) || !self.under_root(path) {
                 continue;
@@ -477,9 +416,6 @@ impl Library {
                     };
                     if self.index(&file)? {
                         report.indexed += 1;
-                    } else if let Some(error) = refused_by_windows(path) {
-                        tracing::warn!(%error, path = %path.display(), "clip à relire");
-                        self.unread = Some(Unread::yet(path.clone()));
                     }
                 }
                 Err(error) if error.kind() != ErrorKind::NotFound || !self.root.is_dir() => {
@@ -524,13 +460,15 @@ impl Library {
         let thumbnail = shown.then(|| key(&thumbnail));
         let tracks = serde_json::to_string(&info.tracks)
             .map_err(|error| EngineError::Library(error.to_string()))?;
+        let counted_ms = self.counted_as(file)?;
         let change = self.conn.unchecked_transaction().map_err(db_error)?;
         self.conn
             .execute(
-                "INSERT INTO clips (path, name, game, kind, modified_ms, size_bytes, duration_secs, tracks, thumbnail, fps)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                "INSERT INTO clips (path, name, game, kind, modified_ms, size_bytes, duration_secs, tracks, thumbnail, fps, counted_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                  ON CONFLICT(path) DO UPDATE SET name = ?2, game = ?3, kind = ?4, modified_ms = ?5,
-                     size_bytes = ?6, duration_secs = ?7, tracks = ?8, thumbnail = ?9, fps = ?10",
+                     size_bytes = ?6, duration_secs = ?7, tracks = ?8, thumbnail = ?9, fps = ?10,
+                     counted_ms = ?11",
                 params![
                     key(&file.path),
                     name,
@@ -542,6 +480,7 @@ impl Library {
                     tracks,
                     thumbnail,
                     info.fps,
+                    counted_ms,
                 ],
             )
             .map_err(db_error)?;
@@ -736,66 +675,6 @@ impl Library {
         std::fs::remove_file(paths::thumbnail_in(&self.thumbnails, path)).ok();
         self.drop_set_aside(path)?;
         self.forget(path).map(|_| ())
-    }
-
-    fn oldest_on_disk(&self) -> Result<Vec<Clip>> {
-        let mut clips = self.query(&ClipQuery {
-            sort: ClipSort::Oldest,
-            ..ClipQuery::default()
-        })?;
-        clips.retain(|clip| !matches!(Path::new(&clip.path).try_exists(), Ok(false)));
-        Ok(clips)
-    }
-
-    pub fn total_bytes(&self) -> Result<u64> {
-        let clips = self.oldest_on_disk()?;
-        Ok(clips.iter().map(|clip| clip.size_bytes).sum())
-    }
-
-    pub fn over_quota(&self, quota_bytes: u64) -> Result<Vec<Clip>> {
-        let oldest = self.oldest_on_disk()?;
-        let total: u64 = oldest.iter().map(|clip| clip.size_bytes).sum();
-        let mut excess = total.saturating_sub(quota_bytes);
-        let mut victims = Vec::new();
-        if excess == 0 {
-            return Ok(victims);
-        }
-        let in_progress = self.in_progress()?;
-        for clip in oldest {
-            if excess == 0 {
-                break;
-            }
-            if clip.favorite || in_progress.contains(Path::new(&clip.path)) {
-                continue;
-            }
-            excess = excess.saturating_sub(clip.size_bytes);
-            victims.push(clip);
-        }
-        Ok(victims)
-    }
-
-    pub fn apply_quota(&self, quota_bytes: u64) -> Result<QuotaOutcome> {
-        let victims = self.over_quota(quota_bytes)?;
-        let mut outcome = QuotaOutcome::default();
-        for clip in victims {
-            let path = PathBuf::from(&clip.path);
-            match std::fs::remove_file(&path) {
-                Ok(()) => {
-                    tracing::info!(path = %path.display(), "clip supprimé par le quota");
-                    if let Err(error) = self.forget_deleted(&path) {
-                        tracing::warn!(%error, path = %path.display(), "clip supprimé encore dans l'index");
-                    }
-                    outcome.deleted.push(clip);
-                }
-                Err(error) => {
-                    tracing::warn!(%error, path = %path.display(), "clip du quota non supprimé");
-                    if error.kind() != ErrorKind::NotFound {
-                        outcome.refused.push(clip);
-                    }
-                }
-            }
-        }
-        Ok(outcome)
     }
 
     pub fn contains(&self, path: &Path) -> Result<bool> {

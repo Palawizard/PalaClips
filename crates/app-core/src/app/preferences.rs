@@ -110,10 +110,12 @@ impl AppCore {
         let previous = self.config().storage;
         let storage = config.storage.clone();
         let resized = previous.quota_gb != storage.quota_gb;
-        let agreed = resized.then(|| self.folder_previewed_for(storage.quota_gb));
+        let agreed = resized.then(|| self.agreed_by_preview(storage.quota_gb));
         self.reconfigure(|settings| {
-            if let Some(folder) = agreed {
+            if let Some(agreed) = agreed {
+                let (folder, counted_ms) = agreed.unzip();
                 settings.quota_folder = folder;
+                settings.quota_agreed_ms = counted_ms.unwrap_or_default();
             }
             settings.engine = config;
         })?;
@@ -136,6 +138,7 @@ impl AppCore {
             let undone = self.update(|settings| {
                 settings.engine = before.engine;
                 settings.quota_folder = before.quota_folder;
+                settings.quota_agreed_ms = before.quota_agreed_ms;
                 settings.language = before.language;
             });
             if let Err(error) = undone {
@@ -426,12 +429,6 @@ mod tests {
             .expect("quota");
     }
 
-    fn locked(clip: &Path) -> std::fs::File {
-        let mut options = std::fs::OpenOptions::new();
-        let lock = options.read(true).share_mode(0).open(clip);
-        lock.expect("lock")
-    }
-
     fn quota_of(app: &TestApp) -> Option<u32> {
         app.core.config().storage.quota_gb
     }
@@ -472,7 +469,7 @@ mod tests {
     }
 
     #[test]
-    fn the_quota_is_not_agreed_to_in_a_folder_that_is_not_read() {
+    fn a_folder_lost_when_the_quota_is_set_loses_nothing_once_it_is_back() {
         let app = TestApp::with_engine("quota-folder-lost");
         let videos = app.large_clip("already-there", 2_000_000_000);
         move_to(&app, &small_folder(&app, "small"));
@@ -485,36 +482,10 @@ mod tests {
         for quota_gb in [1, 2, 1] {
             set_quota(&app, quota_gb);
             app.core.library_changed(&[]);
-            let agreed = app.core.read(|settings| settings.quota_folder.clone());
-            assert_ne!(agreed, Some(app.clips_dir()));
-            assert!(app.core.quota_preview(quota_gb).is_err());
         }
         std::fs::remove_file(app.clips_dir()).expect("remove");
         app.find_clips_dir();
         app.core.check_clips_folder();
-        assert_eq!(alerts(&app), ["quota_turned_off"]);
-        assert!(videos.exists());
-    }
-
-    #[test]
-    fn a_clip_that_is_not_read_is_asked_about_before_a_quota_may_delete_it() {
-        let app = TestApp::with_engine("quota-clip-locked");
-        let videos = app.large_clip("already-there", 2_000_000_000);
-        let lock = locked(&videos);
-        app.open_library();
-        app.core
-            .update(|settings| settings.engine.storage.quota_gb = Some(1))
-            .expect("quota");
-        app.core.library_changed(&[]);
-        assert_eq!(alerts(&app), ["quota_not_applied"]);
-        let preview = app.core.quota_preview(1).expect("preview");
-        assert!(preview.deleted.is_empty() && preview.needs_an_answer());
-        assert_eq!(preview.unread, Some(videos.display().to_string()));
-
-        drop(lock);
-        let preview = app.core.quota_preview(1).expect("read again");
-        assert_eq!((preview.deleted.len(), preview.unread), (1, None));
-        app.core.library_changed(&[]);
         assert_eq!(alerts(&app), ["quota_turned_off"]);
         assert!(videos.exists());
     }
@@ -527,6 +498,30 @@ mod tests {
         app.core.quota_preview(1).expect("preview");
         let other = serde_json::json!({ "replay": { "duration_secs": 45 } });
         app.core.set_config(other).expect("setting");
+        set_quota(&app, 1);
+        assert_eq!(alerts(&app), ["quota_deleted"]);
+        assert!(!videos.exists());
+    }
+
+    #[test]
+    fn a_clip_out_of_reach_during_the_question_is_not_deleted_when_it_comes_back() {
+        let app = TestApp::with_engine("quota-locked");
+        let videos = app.large_clip("locked", 2_000_000_000);
+        let mut alone = std::fs::OpenOptions::new();
+        let lock = alone.read(true).share_mode(0).open(&videos).expect("lock");
+        app.open_library();
+        let preview = app.core.quota_preview(1).expect("preview");
+        assert!(preview.deleted.is_empty());
+        set_quota(&app, 1);
+        assert_eq!(quota_of(&app), Some(1));
+
+        drop(lock);
+        app.core.reload_library();
+        assert_eq!(alerts(&app), ["quota_turned_off"]);
+        assert_eq!(quota_of(&app), None);
+        assert!(videos.exists());
+        let preview = app.core.quota_preview(1).expect("preview");
+        assert_eq!(preview.deleted.len(), 1);
         set_quota(&app, 1);
         assert_eq!(alerts(&app), ["quota_deleted"]);
         assert!(!videos.exists());

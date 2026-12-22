@@ -18,6 +18,7 @@ pub fn free_text(language: Language, disk: &StorageStatus) -> String {
     phrase(language, "settings.storage.freeOf", &named)
 }
 
+// Nothing to ask when the quota deletes nothing.
 pub fn quota_question(language: Language, preview: &QuotaPreview) -> Option<String> {
     let count = preview.deleted.len();
     let freed = preview.deleted.iter().map(|clip| clip.size_bytes).sum();
@@ -25,21 +26,7 @@ pub fn quota_question(language: Language, preview: &QuotaPreview) -> Option<Stri
         ("count", json!(count)),
         ("size", json!(bytes(language, freed, 0))),
     ];
-    let deletes = (count > 0).then(|| phrase(language, "settings.storage.quotaConfirm", &named));
-    let unread = preview.unread.as_ref().map(|path| {
-        let named = [("path", json!(path))];
-        phrase(language, "settings.storage.quotaUnread", &named)
-    });
-    let asked: Vec<String> = deletes.into_iter().chain(unread).collect();
-    (!asked.is_empty()).then(|| asked.join(" "))
-}
-
-pub fn quota_answer(preview: &QuotaPreview) -> &'static str {
-    if preview.deleted.is_empty() {
-        "settings.apply"
-    } else {
-        "settings.storage.quotaApply"
-    }
+    (count > 0).then(|| phrase(language, "settings.storage.quotaConfirm", &named))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,38 +141,21 @@ mod tests {
 
     #[test]
     fn a_quota_asks_only_before_it_deletes_clips() {
-        let preview = |deleted: usize, unread: Option<&str>| {
+        let question = |deleted: usize| {
             let mut clip = listed_clip("old", 0);
             clip.size_bytes = 3 << 29;
-            QuotaPreview {
+            let preview = QuotaPreview {
                 total_bytes: 0,
                 deleted: vec![clip; deleted],
-                unread: unread.map(str::to_owned),
-            }
+            };
+            quota_question(Language::Fr, &preview)
         };
-        let question = |deleted| quota_question(Language::Fr, &preview(deleted, None));
         assert_eq!(question(0), None);
         let one = question(1).expect("question");
         assert!(one.starts_with("1 clip, le plus ancien"), "{one}");
         let two = question(2).expect("question");
         assert!(two.starts_with("2 clips"), "{two}");
         assert!(two.contains("(3 Go)"), "{two}");
-    }
-
-    #[test]
-    fn a_quota_asks_about_what_could_not_be_read() {
-        let mut preview = QuotaPreview {
-            total_bytes: 0,
-            deleted: Vec::new(),
-            unread: Some(r"D:\Clips\Jeu".to_owned()),
-        };
-        let question = quota_question(Language::Fr, &preview).expect("question");
-        assert!(question.contains(r"D:\Clips\Jeu"), "{question}");
-        assert_eq!(quota_answer(&preview), "settings.apply");
-        preview.deleted.push(listed_clip("old", 0));
-        let both = quota_question(Language::Fr, &preview).expect("question");
-        assert!(both.starts_with("1 clip") && both.ends_with(&question));
-        assert_eq!(quota_answer(&preview), "settings.storage.quotaApply");
     }
 
     #[test]

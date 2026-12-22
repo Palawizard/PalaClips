@@ -1,5 +1,3 @@
-use std::os::windows::fs::OpenOptionsExt;
-
 use palaclips_engine::events::Localized;
 use slint::platform::Key;
 
@@ -187,30 +185,6 @@ fn a_quota_that_deletes_clips_waits_for_an_answer() {
     opened.work_done();
     assert_eq!((saved(), kept()), (Some(1), 0));
     opened.assert_focus(AccessibleRole::Switch, "Quota");
-}
-
-#[test]
-fn a_clip_that_cannot_be_read_waits_for_an_answer_too() {
-    let app = TestApp::new("storage-quota-locked");
-    let clip = app.clip("locked");
-    let lock = std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .open(&clip);
-    app.start_engine();
-    app.open_library();
-    let opened = Opened::on_storage(&app);
-    let saved = || app.core.config().storage.quota_gb;
-    opened.click_on(AccessibleRole::Switch, "Quota");
-    opened.work_done();
-    let question = opened.storage_shown().get_quota_question();
-    assert!(question.contains("app-core-locked.mp4"), "{question}");
-    assert_eq!(saved(), None);
-    opened.click_on(AccessibleRole::Button, "Appliquer");
-    opened.work_done();
-    assert_eq!(saved(), Some(100));
-    assert!(app.core.status().expect("status").alerts.is_empty());
-    drop(lock.expect("lock"));
 }
 
 #[test]

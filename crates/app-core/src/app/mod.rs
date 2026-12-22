@@ -19,7 +19,7 @@ use palaclips_engine::{EngineConfig, EngineError, diagnostic, migrate, paths};
 
 use crate::compress::CompressQueue;
 use crate::hotkeys::{HotkeyAction, Shortcut};
-use crate::library::LibraryState;
+use crate::library::{LibraryState, PreviewedQuota};
 use crate::settings::{self, Settings};
 use crate::shell::{AppEvent, Shell, TrayState};
 use crate::status::{AppStatus, TrackInfo, alert};
@@ -110,7 +110,7 @@ pub struct AppCore {
     pub(crate) library_state: Mutex<LibraryState>,
     pub(crate) library_opening: Mutex<()>,
     pub(crate) library_watch: Mutex<Option<LibraryWatch>>,
-    pub(crate) previewed_quota: Mutex<Option<(PathBuf, u32)>>,
+    pub(crate) previewed_quota: Mutex<Option<PreviewedQuota>>,
     pub(crate) track_cache: Mutex<Option<TrackCache>>,
     pub(crate) extracting: Mutex<()>,
     pub(crate) exports: Mutex<HashMap<u32, crate::export::Running>>,

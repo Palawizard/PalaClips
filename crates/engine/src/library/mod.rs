@@ -28,7 +28,9 @@ pub use compress::{
 };
 pub use compress_audio::AudioSelection;
 pub use export::{ExportRequest, MIN_EXPORT_SECS, export_clip, partial_path};
-pub use index::{Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, SyncReport};
+pub use index::{
+    Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, QuotaPlan, SyncReport,
+};
 pub use losses::Losses;
 pub use media::{
     PEAK_BINS, TrackCache, TrackFile, copy_files_to_clipboard, thumbnail_from_file, track_peaks,

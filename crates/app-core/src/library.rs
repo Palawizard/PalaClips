@@ -38,13 +38,13 @@ pub struct LibraryChange {
 pub struct QuotaPreview {
     pub total_bytes: u64,
     pub deleted: Vec<Clip>,
-    pub unread: Option<String>,
 }
 
-impl QuotaPreview {
-    pub fn needs_an_answer(&self) -> bool {
-        !self.deleted.is_empty() || self.unread.is_some()
-    }
+#[derive(Debug)]
+pub(crate) struct PreviewedQuota {
+    root: PathBuf,
+    quota_gb: u32,
+    counted_ms: u64,
 }
 
 pub(crate) fn folder_unreachable(root: &Path) -> Localized {
@@ -152,7 +152,7 @@ impl AppCore {
         Ok(action(library)?)
     }
 
-    fn reload_library(self: &Arc<Self>) {
+    pub(crate) fn reload_library(self: &Arc<Self>) {
         let root = self.clips_root().ok();
         if let Err(error) = self.open_library() {
             self.library_unavailable(root.as_deref(), error);
@@ -309,49 +309,48 @@ impl AppCore {
     }
 
     fn apply_the_quota(&self) -> Result<QuotaOutcome, Localized> {
-        let (outcome, root) = self.with_library(|library| {
+        let (outcome, agreed) = self.with_library(|library| {
             // Read once the library is held: its folder may have changed while waiting for it.
-            let (quota_gb, agreed) = self.read(|settings| {
-                let agreed = settings.quota_folder.as_deref() == Some(library.root());
-                (settings.engine.storage.quota_gb, agreed)
+            let (quota_gb, agreed_ms) = self.read(|settings| {
+                let here = settings.quota_folder.as_deref() == Some(library.root());
+                let agreed_ms = here.then_some(settings.quota_agreed_ms);
+                (settings.engine.storage.quota_gb, agreed_ms)
             });
-            let root = (!agreed).then(|| library.root().to_path_buf());
             let Some(quota_gb) = quota_gb else {
                 return Ok((Some(QuotaOutcome::default()), None));
             };
             let quota = quota_bytes(quota_gb);
-            if agreed {
-                return Ok((Some(library.apply_quota(quota)?), None));
+            if let Some(agreed_ms) = agreed_ms {
+                return Ok((library.apply_quota(quota, agreed_ms)?, None));
             }
-            // The clips of a drive that is away for a moment are not counted.
-            let read = library.check_read();
-            if !library.over_quota(quota)?.is_empty() {
-                return Ok((None, root));
-            }
-            read.and_then(|()| library.check_read())?;
-            Ok((Some(QuotaOutcome::default()), root))
+            let plan = library.plan_quota(quota)?;
+            let nothing = plan.deleted.is_empty().then(QuotaOutcome::default);
+            Ok((
+                nothing,
+                Some((library.root().to_path_buf(), plan.counted_ms)),
+            ))
         })?;
-        match (outcome, root) {
-            (Some(outcome), None) => Ok(outcome),
-            (Some(outcome), Some(root)) => {
-                self.update(|settings| settings.quota_folder = Some(root))?;
-                Ok(outcome)
-            }
-            (None, _) => {
-                self.turn_the_quota_off()?;
-                Ok(QuotaOutcome::default())
-            }
+        let Some(outcome) = outcome else {
+            self.turn_the_quota_off()?;
+            return Ok(QuotaOutcome::default());
+        };
+        if let Some((root, counted_ms)) = agreed {
+            self.update(|settings| {
+                settings.quota_folder = Some(root);
+                settings.quota_agreed_ms = counted_ms;
+            })?;
         }
+        Ok(outcome)
     }
 
-    // Nobody agreed to what it would delete in this folder.
+    // Nobody agreed to what it would delete.
     fn turn_the_quota_off(&self) -> Result<(), Localized> {
         let mut quota_gb = None;
         self.update(|settings| quota_gb = settings.engine.storage.quota_gb.take())?;
         if let Some(quota_gb) = quota_gb {
             tracing::warn!(
                 quota_gb,
-                "quota désactivé dans un nouveau dossier des clips"
+                "quota désactivé, des clips n'avaient pas été comptés"
             );
             let text = Localized::new(QUOTA_TURNED_OFF).with("quota_gb", quota_gb);
             self.publish(alert(Severity::Warning, text));
@@ -359,34 +358,27 @@ impl AppCore {
         Ok(())
     }
 
-    pub(crate) fn folder_previewed_for(&self, quota_gb: Option<u32>) -> Option<PathBuf> {
-        let mut previewed = self.previewed_quota.lock().ok()?;
-        let (root, previewed_gb) = previewed.take()?;
-        (Some(previewed_gb) == quota_gb).then_some(root)
+    pub(crate) fn agreed_by_preview(&self, quota_gb: Option<u32>) -> Option<(PathBuf, u64)> {
+        let previewed = self.previewed_quota.lock().ok()?.take()?;
+        (Some(previewed.quota_gb) == quota_gb).then_some((previewed.root, previewed.counted_ms))
     }
 
     pub fn quota_preview(&self, quota_gb: u32) -> Result<QuotaPreview, Localized> {
         self.check_folder(&self.clips_root()?)?;
-        let quota = quota_bytes(quota_gb);
-        let (preview, root, read_again) = self.with_library(|library| {
-            let read_again = library.check_read().is_err();
-            if read_again {
-                library.sync()?;
-            }
-            library.left_unread()?;
-            let preview = QuotaPreview {
-                total_bytes: library.total_bytes()?,
-                deleted: library.over_quota(quota)?,
-                unread: library.left_unread()?,
-            };
-            Ok((preview, library.root().to_path_buf(), read_again))
+        let (plan, root) = self.with_library(|library| {
+            let plan = library.plan_quota(quota_bytes(quota_gb))?;
+            Ok((plan, library.root().to_path_buf()))
         })?;
-        if read_again {
-            self.emit_library(&[]);
-        }
         let mut previewed = self.previewed_quota.lock().map_err(|_| internal_error())?;
-        *previewed = Some((root, quota_gb));
-        Ok(preview)
+        *previewed = Some(PreviewedQuota {
+            root,
+            quota_gb,
+            counted_ms: plan.counted_ms,
+        });
+        Ok(QuotaPreview {
+            total_bytes: plan.total_bytes,
+            deleted: plan.deleted,
+        })
     }
 }
 
