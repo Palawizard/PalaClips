@@ -14,10 +14,25 @@ pub fn icon(process_id: u32) -> Option<Pixels> {
     crate::icons::decoded(&png, "png")
 }
 
+#[cfg(not(test))]
+pub fn apps_are_light() -> bool {
+    palaclips_engine::taskbar::apps_are_light()
+}
+
 // A test must not depend on what is open on the desktop it runs on.
 #[cfg(test)]
 pub fn targets() -> Result<Vec<TargetInfo>, Localized> {
     Ok(Vec::new())
+}
+
+#[cfg(test)]
+thread_local! {
+    pub static LIGHT_APPS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub fn apps_are_light() -> bool {
+    LIGHT_APPS.get()
 }
 
 #[cfg(test)]

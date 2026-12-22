@@ -156,23 +156,24 @@ fn a_second_click_does_not_open_the_played_clip_again() {
 }
 
 #[test]
-fn the_window_follows_windows_until_a_theme_is_chosen() {
+fn the_window_follows_windows_except_while_a_theme_is_chosen() {
     let app = TestApp::new("page-theme");
     let page = page(&app);
-    let ui = page.ui();
-    let palette = crate::ui::Palette::get(ui);
-    let windows = |scheme| {
-        WindowInner::from_pub(ui.window())
-            .context()
-            .set_color_scheme(scheme);
-    };
-    window::apply_theme(ui, Theme::System);
-    for scheme in [ColorScheme::Dark, ColorScheme::Light, ColorScheme::Dark] {
-        windows(scheme);
-        assert_eq!(palette.get_color_scheme(), scheme);
+    window::listen(&page);
+    let palette = crate::ui::Palette::get(page.ui());
+    for (theme, light_apps, expected) in [
+        (Theme::System, true, ColorScheme::Light),
+        (Theme::System, false, ColorScheme::Dark),
+        (Theme::Light, false, ColorScheme::Light),
+        (Theme::Dark, true, ColorScheme::Dark),
+        (Theme::System, true, ColorScheme::Light),
+    ] {
+        let kept = app.core.update(|settings| settings.theme = theme);
+        kept.expect("theme");
+        crate::desktop::LIGHT_APPS.set(light_apps);
+        window::theme_of_windows_changed();
+        assert_eq!(palette.get_color_scheme(), expected, "{theme:?}");
     }
-    window::apply_theme(ui, Theme::Light);
-    assert_eq!(palette.get_color_scheme(), ColorScheme::Light);
 }
 
 #[test]

@@ -64,9 +64,9 @@ fn present(core: &Arc<AppCore>) -> Result<(), StartError> {
     let tray = Tray::new(core.language(), core.tray_state()).map_err(StartError::Windows)?;
     TRAY.set(Some(tray));
     if let Err(error) = taskbar::on_theme_change(|| {
-        on_main_thread(refresh_icons);
+        on_main_thread(theme_of_windows_changed);
     }) {
-        tracing::warn!(%error, "thème de la barre des tâches non suivi");
+        tracing::warn!(%error, "thème de Windows non suivi");
     }
     let hidden = std::env::args().any(|argument| argument == autostart::ARGUMENT);
     if !hidden {
@@ -146,10 +146,10 @@ fn run_hotkey(id: u32) {
     }
 }
 
-fn refresh_icons() {
+fn theme_of_windows_changed() {
     let recording = core().is_some_and(|core| core.state() == EngineState::Recording);
     with_tray(|tray| tray.refresh_icon(recording));
-    window::refresh_icon();
+    window::theme_of_windows_changed();
 }
 
 #[cfg(test)]
