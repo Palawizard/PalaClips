@@ -10,6 +10,9 @@ mod tests {
     use windows::core::PCWSTR;
 
     use super::*;
+    use crate::{autostart, shell};
+
+    const INSTALLER: &str = include_str!("../installer/palaclips.nsi");
 
     // The first name in the file: Windows takes the icon of the program there.
     const ICON: u16 = 32512;
@@ -58,5 +61,30 @@ mod tests {
         assert!(manifest.contains(r#"level="asInvoker""#));
         assert!(manifest.contains("PerMonitorV2"));
         assert!(manifest.contains("Microsoft.Windows.Common-Controls"));
+    }
+
+    #[test]
+    fn the_installer_names_the_program_like_the_program_does() {
+        for (name, value) in [
+            ("BUNDLEID", shell::APP_ID),
+            ("MAINBINARYNAME", env!("CARGO_PKG_NAME")),
+            ("AUTOSTARTARGUMENT", autostart::ARGUMENT),
+        ] {
+            let line = format!("!define {name} \"{value}\"\n");
+            assert!(INSTALLER.contains(&line), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_installer_carries_the_files_of_the_one_built_with_tauri() {
+        let config = include_str!("../../../app/src-tauri/tauri.conf.json");
+        let config: serde_json::Value = serde_json::from_str(config).expect("tauri.conf.json");
+        let files = config["bundle"]["resources"].as_object().expect("files");
+        assert!(!files.is_empty());
+        for file in files.values() {
+            let name = file.as_str().expect("name").replace('/', "\\");
+            let line = format!("\" \"{name}\"\n");
+            assert!(INSTALLER.contains(&line), "{name}");
+        }
     }
 }
