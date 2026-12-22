@@ -1,6 +1,7 @@
 use palaclips_engine::config::{AudioSettings, CaptureTarget, EngineConfig};
 use palaclips_engine::events::TrackKind;
 use palaclips_engine::games::exe_stem;
+use palaclips_engine::replay::estimate_file_bytes;
 use serde_json::json;
 
 use super::Row;
@@ -12,7 +13,6 @@ use crate::view::games::known_name;
 const CALM_APP_TRACKS: usize = 12;
 const TRACK_CPU_PERCENT_OF_CORE: usize = 5;
 const TRACK_MEMORY_BYTES: u64 = 1_468_006;
-const TRACK_BYTES_PER_MINUTE: u64 = 192_000 / 8 * 60;
 
 fn named(language: Language, key: &str, name: &str) -> String {
     phrase(
@@ -71,7 +71,7 @@ pub fn control_labels(language: Language, row: &Row) -> ControlLabels {
 
 pub fn many_tracks_text(language: Language, audio: &AudioSettings) -> Option<String> {
     let extra = audio.app_tracks.len().checked_sub(CALM_APP_TRACKS + 1)? + 1;
-    let size = |each: u64| json!(bytes(language, extra as u64 * each, 1));
+    let size = |total: u64| json!(bytes(language, total, 1));
     Some(phrase(
         language,
         "settings.audio.manyTracks",
@@ -79,8 +79,8 @@ pub fn many_tracks_text(language: Language, audio: &AudioSettings) -> Option<Str
             ("count", json!(extra)),
             ("calm", json!(CALM_APP_TRACKS)),
             ("cpu", json!(extra * TRACK_CPU_PERCENT_OF_CORE)),
-            ("memory", size(TRACK_MEMORY_BYTES)),
-            ("size", size(TRACK_BYTES_PER_MINUTE)),
+            ("memory", size(extra as u64 * TRACK_MEMORY_BYTES)),
+            ("size", size(estimate_file_bytes(0, extra, 60.0))),
         ],
     ))
 }

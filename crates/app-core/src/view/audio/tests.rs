@@ -126,11 +126,10 @@ fn the_cost_of_many_tracks_is_only_said_past_the_calm_count() {
     let names: Vec<&str> = exes.iter().map(String::as_str).collect();
     assert_eq!(many_tracks_text(Language::Fr, &audio(&names[..12])), None);
     let said = many_tracks_text(Language::Fr, &audio(&names)).expect("text");
-    assert!(
-        said.starts_with("2 pistes d'applis au-delà de 12"),
-        "{said}"
+    assert_eq!(
+        said,
+        "2 pistes d'applis au-delà de 12 ajoutent environ 10 % d'un cœur du processeur, 2,8 Mo de RAM et jusqu'à 2,8 Mo par minute de clip."
     );
-    assert!(said.contains("10 %"), "{said}");
 }
 
 #[test]
