@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::capture::PreviewCapture;
@@ -25,6 +26,7 @@ use crate::status::{AppStatus, TrackInfo, alert};
 use crate::{explorer, internal_error};
 
 pub const MAX_PREVIEWS: usize = 12;
+const LAST_WRITES: Duration = Duration::from_secs(3);
 
 #[derive(Debug)]
 pub(crate) enum AppPaths {
@@ -113,6 +115,7 @@ pub struct AppCore {
     pub(crate) exports: Mutex<HashMap<u32, crate::export::Running>>,
     pub(crate) next_export: AtomicU32,
     pub(crate) compress: Mutex<CompressQueue>,
+    pub(crate) writers: Arc<()>,
     pub(crate) last_diagnostic: Mutex<Option<PathBuf>>,
     calibration: Mutex<LastCalibration>,
 }
@@ -188,6 +191,7 @@ impl AppCore {
             exports: Mutex::default(),
             next_export: AtomicU32::new(1),
             compress: Mutex::default(),
+            writers: Arc::default(),
             last_diagnostic: Mutex::default(),
             calibration: Mutex::default(),
         };
@@ -232,6 +236,7 @@ impl AppCore {
     pub fn shutdown(&self) {
         let engine = self.engine.lock().ok().and_then(|mut engine| engine.take());
         drop(engine);
+        self.stop_writing(LAST_WRITES);
     }
 
     pub(crate) fn receive(&self, event: EngineEvent) {

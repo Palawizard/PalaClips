@@ -238,6 +238,12 @@ impl AppCore {
         }
     }
 
+    pub(crate) fn cancel_every_compression(&self) {
+        for job in self.compress_jobs() {
+            self.compress_cancel(job.id);
+        }
+    }
+
     pub fn compress_clear(&self) {
         if let Ok(mut queue) = self.compress.lock() {
             let CompressQueue { jobs, requests, .. } = &mut *queue;
@@ -288,10 +294,13 @@ impl AppCore {
         if queue.worker {
             return Ok(());
         }
-        let core = self.clone();
+        let (core, writing) = (self.clone(), self.writers.clone());
         std::thread::Builder::new()
             .name("palaclips-compress".into())
-            .spawn(move || run_queue(&core, AppCore::encoders))
+            .spawn(move || {
+                run_queue(&core, AppCore::encoders);
+                drop(writing);
+            })
             .map_err(|error| {
                 tracing::warn!(%error, "file de compression non démarrée");
                 internal_error()

@@ -1,10 +1,14 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{Losses, partial_path};
 
-use crate::internal_error;
+use crate::{AppCore, internal_error};
+
+const LAST_WRITES_CHECK: Duration = Duration::from_millis(20);
 
 pub(crate) struct Told {
     pub(crate) starts_late: &'static str,
@@ -24,6 +28,22 @@ pub(crate) fn told(losses: &Losses, codes: &Told) -> Vec<Localized> {
         .chain(timed(codes.shorter, losses.missing_secs))
         .chain((!late.is_empty()).then_some(sound))
         .collect()
+}
+
+impl AppCore {
+    // A video stopped by the end of the app would leave its partial file among the clips.
+    pub(crate) fn stop_writing(&self, patience: Duration) {
+        self.cancel_every_export();
+        self.cancel_every_compression();
+        let limit = Instant::now() + patience;
+        while Arc::strong_count(&self.writers) > 1 {
+            if Instant::now() >= limit {
+                tracing::warn!("vidéo encore en cours d'écriture à la sortie");
+                return;
+            }
+            std::thread::sleep(LAST_WRITES_CHECK);
+        }
+    }
 }
 
 // A panic leaves the partial file that the engine removes itself after an error.
@@ -61,8 +81,40 @@ fn forget_partial(output: &Path) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering;
+
     use super::*;
-    use crate::testing::Scratch;
+    use crate::compress::JobState;
+    use crate::testing::{Scratch, TestApp};
+
+    #[test]
+    fn leaving_stops_what_is_being_written_and_waits_for_it() {
+        let app = TestApp::new("leaving-waits");
+        app.held_job("C:/clips/a.mp4", JobState::Queued);
+        let (cancelled, writing) = (app.running_export(7), app.core.writers.clone());
+        let writer = std::thread::spawn(move || {
+            while !cancelled.load(Ordering::Relaxed) {
+                std::thread::yield_now();
+            }
+            std::thread::sleep(LAST_WRITES_CHECK * 3);
+            drop(writing);
+        });
+        app.core.stop_writing(Duration::from_secs(20));
+        assert_eq!(Arc::strong_count(&app.core.writers), 1);
+        writer.join().expect("writer");
+        let jobs = app.core.compress_jobs();
+        assert!(matches!(jobs[0].state, JobState::Cancelled));
+    }
+
+    #[test]
+    fn a_writer_that_does_not_stop_does_not_hold_the_app() {
+        let app = TestApp::new("leaving-limit");
+        let writing = app.core.writers.clone();
+        let (asked, patience) = (Instant::now(), LAST_WRITES_CHECK * 3);
+        app.core.stop_writing(patience);
+        assert!(asked.elapsed() >= patience);
+        drop(writing);
+    }
 
     #[test]
     fn a_writing_that_panics_ends_with_an_error_and_leaves_no_partial_file() {

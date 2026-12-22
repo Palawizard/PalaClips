@@ -107,6 +107,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Compression d'un fichier .ts ou .avi déjà sous la taille choisie : il est copié tel quel, sans perte
   de qualité. Avant, la copie échouait et la vidéo était réencodée.
 - Compression d'un fichier .mkv : le son qui précède la première image n'est plus perdu.
+- PalaClips quitté pendant un export ou une compression : le fichier commencé (`.part.mp4`) ne reste
+  plus dans le dossier des clips.
 - Compression : une erreur interne sur un fichier le marque en échec et passe au suivant. Avant, la
   file restait bloquée jusqu'à la relance de PalaClips.
 

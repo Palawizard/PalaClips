@@ -1,5 +1,6 @@
 use std::cell::{OnceCell, RefCell};
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use palaclips_app_core::i18n;
 use palaclips_app_core::tray::{TrayAction, WindowRequest};
@@ -57,6 +58,7 @@ pub fn run(log_problem: Option<Localized>) -> Result<(), StartError> {
     window::wait_for_last_work();
     TRAY.set(None);
     core.shutdown();
+    OWED.settle();
     ran
 }
 
@@ -103,6 +105,48 @@ pub fn on_main_thread(action: impl FnOnce() + Send + 'static) -> bool {
             |error| tracing::debug!(%error, "action reçue hors de la boucle de la fenêtre"),
         )
         .is_ok()
+}
+
+type Action = Box<dyn FnOnce() + Send>;
+
+static OWED: Owed = Owed(Mutex::new(VecDeque::new()));
+
+struct Owed(Mutex<VecDeque<Action>>);
+
+impl Owed {
+    fn add(&self, action: Action) {
+        self.actions().push_back(action);
+    }
+
+    fn next(&self) -> Option<Action> {
+        self.actions().pop_front()
+    }
+
+    fn settle(&self) {
+        while let Some(action) = self.next() {
+            action();
+        }
+    }
+
+    fn actions(&self) -> MutexGuard<'_, VecDeque<Action>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+pub fn before_leaving(action: impl FnOnce() + Send + 'static) {
+    on_main_thread(action);
+}
+
+// For what someone has to be told: done on the way out when the loop stops before its turn.
+#[cfg(not(test))]
+pub fn before_leaving(action: impl FnOnce() + Send + 'static) {
+    OWED.add(Box::new(action));
+    on_main_thread(|| {
+        if let Some(action) = OWED.next() {
+            action();
+        }
+    });
 }
 
 pub fn with_tray(action: impl FnOnce(&Tray)) {
@@ -188,6 +232,25 @@ mod tests {
         assert_eq!(alerts[0].text.code, "clip_failed");
         assert_eq!(alerts[0].text.params["clip"], "Victoire.mp4");
         assert_eq!(alerts[0].text.params["reason"]["code"], "disk_full");
+    }
+
+    #[test]
+    fn what_is_owed_is_done_once_and_in_order_even_when_it_owes_something_else() {
+        static OWES: Owed = Owed(Mutex::new(VecDeque::new()));
+        let (sender, done) = std::sync::mpsc::channel();
+        let tell = |what: &'static str| {
+            let sender = sender.clone();
+            move || sender.send(what).expect("told")
+        };
+        let (first, nested, last) = (tell("first"), tell("nested"), tell("last"));
+        OWES.add(Box::new(first));
+        OWES.add(Box::new(move || OWES.add(Box::new(nested))));
+        OWES.add(Box::new(last));
+        OWES.next().expect("first")();
+        OWES.settle();
+        OWES.settle();
+        drop(sender);
+        assert_eq!(done.iter().collect::<Vec<_>>(), ["first", "last", "nested"]);
     }
 
     #[test]

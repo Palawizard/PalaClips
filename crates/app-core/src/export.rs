@@ -123,10 +123,13 @@ impl AppCore {
             mix_title: input.mix_title,
             mix_kbps: self.config().audio.bitrate_kbps,
         };
-        let core = self.clone();
+        let (core, writing) = (self.clone(), self.writers.clone());
         std::thread::Builder::new()
             .name("palaclips-export".into())
-            .spawn(move || core.export(id, &request, &encoders, &cancel))
+            .spawn(move || {
+                core.export(id, &request, &encoders, &cancel);
+                drop(writing);
+            })
             .map_err(|error| {
                 tracing::warn!(%error, "export non démarré");
                 self.forget_export(id);
@@ -175,6 +178,14 @@ impl AppCore {
     fn forget_export(&self, id: u32) {
         if let Ok(mut exports) = self.exports.lock() {
             exports.remove(&id);
+        }
+    }
+
+    pub(crate) fn cancel_every_export(&self) {
+        if let Ok(exports) = self.exports.lock() {
+            for running in exports.values() {
+                running.cancel.store(true, Ordering::Relaxed);
+            }
         }
     }
 
@@ -300,6 +311,21 @@ mod tests {
         assert!(copy.is_file());
         assert!(app.core.get_clip(&copy.to_string_lossy()).is_ok());
         assert!(app.core.exports.lock().expect("exports").is_empty());
+    }
+
+    #[test]
+    fn leaving_during_an_export_leaves_no_partial_file() {
+        let app = TestApp::new("export-leaving");
+        let clip = app.video_clip("source");
+        app.core.open_library().expect("library");
+        app.core
+            .start_export(input(&clip, "copy"))
+            .expect("started");
+        app.core.shutdown();
+        assert_eq!(Arc::strong_count(&app.core.writers), 1);
+        assert!(!partial_path(&clip.with_file_name("copy.mp4")).exists());
+        let ended = |event: &AppEvent| matches!(event, AppEvent::ExportFinished(_));
+        app.shell.wait_for_all(1, ended);
     }
 
     #[test]

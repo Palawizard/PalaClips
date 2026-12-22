@@ -139,6 +139,6 @@ impl PlayerPage {
 fn tell_later(errors: impl IntoIterator<Item = Localized>) {
     let errors: Vec<Localized> = errors.into_iter().collect();
     if !errors.is_empty() {
-        app::on_main_thread(move || window::tell(errors));
+        app::before_leaving(move || window::tell(errors));
     }
 }

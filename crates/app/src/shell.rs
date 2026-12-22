@@ -16,7 +16,11 @@ pub struct NativeShell;
 
 impl Shell for NativeShell {
     fn emit(&self, event: &AppEvent) {
-        if !window::is_open() && !matches!(event, AppEvent::ExportFinished(_)) {
+        if let AppEvent::ExportFinished(_) = event {
+            let event = event.clone();
+            return app::before_leaving(move || window::receive(event));
+        }
+        if !window::is_open() {
             return;
         }
         let event = event.clone();
