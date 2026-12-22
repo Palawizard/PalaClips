@@ -12,7 +12,7 @@ import { Tracks } from "tracks.slint";
 component Candidate inherits Rectangle {
     in property <AudioCandidate> candidate;
     in property <float> level;
-    in property <bool> first;
+    in property <length> above;
     property <bool> held: stop.keeps-focus || add.keeps-focus;
     height: 53px;
     accessible-role: list-item;
@@ -22,9 +22,7 @@ component Candidate inherits Rectangle {
 
     stop := ReadingStop {
         line-height: root.height;
-        // Up to the switch of the last track, above the title and the search field.
-        heading: !root.first ? 0px
-            : 184px + (Audio.apps-error == "" ? 0px : 44px) + (Audio.browse-error == "" ? 0px : 44px);
+        heading: root.above;
     }
     HorizontalLayout {
         padding-left: 20px;
@@ -132,7 +130,7 @@ component OtherApps inherits VerticalLayout {
             font-size: 13px;
         }
     }
-    Rectangle {
+    lines := Rectangle {
         accessible-role: list;
         accessible-label: Texts.t("settings.audio.addApp");
         accessible-item-count: Audio.candidates.length;
@@ -140,7 +138,8 @@ component OtherApps inherits VerticalLayout {
             for candidate[index] in Audio.candidates: Candidate {
                 candidate: candidate;
                 level: Audio.candidate-levels[index];
-                first: index == 0;
+                // Up to the switch of the last track.
+                above: index == 0 ? lines.y + 112px : 0px;
                 accessible-item-index: index;
             }
         }

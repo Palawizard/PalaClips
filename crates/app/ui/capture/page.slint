@@ -33,7 +33,7 @@ component Card inherits Pressable {
     in property <CaptureCard> card;
     in property <int> columns;
     property <int> requests: Capture.focus-requests;
-    property <length> picture: (self.width - 2px) * 9 / 16;
+    property <length> picture: self.height - 53px;
     property <image> glyph: root.card.icon.width > 0 ? root.card.icon
         : root.card.monitor ? @image-url("../icons/monitor.svg")
         : @image-url("../icons/app-window.svg");
@@ -43,7 +43,6 @@ component Card inherits Pressable {
         if Capture.wanted == root.card.index { root.take-focus(); }
     }
 
-    height: self.picture + 53px;
     label: root.card.label;
     fill: root.hovered && !root.card.selected ? Theme.surface-hover : Theme.surface;
     outline: root.card.selected ? Theme.ink : root.hovered ? Theme.ink-3 : Theme.line-strong;
@@ -189,6 +188,7 @@ component Cards inherits VerticalLayout {
             x: Math.mod(place, root.columns) * (root.card-width + root.gap);
             y: Math.floor(place / root.columns) * (root.card-height + root.gap);
             width: root.card-width;
+            height: root.card-height;
             card: card;
             columns: root.columns;
             heading: place < root.columns ? 56px : 0px;

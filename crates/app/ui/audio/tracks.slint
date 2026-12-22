@@ -124,10 +124,8 @@ component Track inherits Rectangle {
     in property <AudioTrack> track;
     in property <Level> level;
     in property <string> peak;
-    in property <bool> first;
-    in property <bool> last;
-    // The search field comes next, under a title and sometimes a sentence.
-    property <length> below: !root.last ? 0px : Audio.many-tracks == "" ? 72px : 128px;
+    in property <length> above;
+    in property <length> below;
     property <color> tone: TrackPalette.colors[root.track.color];
     height: lines.preferred-height;
     accessible-role: list-item;
@@ -135,7 +133,7 @@ component Track inherits Rectangle {
 
     ReadingStop {
         line-height: root.height;
-        heading: !root.first ? 40px : Audio.devices-error == "" ? 64px : 108px;
+        heading: root.above;
     }
     lines := VerticalLayout {
         padding: 20px;
@@ -277,19 +275,20 @@ export component Tracks inherits VerticalLayout {
     }
     Rule { }
     if Audio.devices-error != "": LoadError { text: Audio.devices-error; }
-    Rectangle {
+    lines := Rectangle {
         accessible-role: list;
         accessible-label: Texts.t("settings.audio.tracks");
         accessible-item-count: Audio.tracks.length;
         // Takes the focus of a button that goes away with its track or with the bar.
-        stop := ReadingStop { heading: 64px; }
+        stop := ReadingStop { heading: lines.y; }
         VerticalLayout {
             for track[index] in Audio.tracks: Track {
                 track: track;
                 level: Levels.meters[track.meter];
                 peak: Levels.peaks[track.meter];
-                first: index == 0;
-                last: index == Audio.tracks.length - 1;
+                above: index == 0 ? lines.y : 40px;
+                // The search field comes next, under a title.
+                below: index < Audio.tracks.length - 1 ? 0px : root.height - lines.y - lines.height + 72px;
                 accessible-item-index: index;
             }
         }
