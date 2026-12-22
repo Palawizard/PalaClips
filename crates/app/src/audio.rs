@@ -301,7 +301,6 @@ impl AudioPage {
 
     fn rename(&self, key: &str, typed: &str) -> SharedString {
         let choice = name_choice(&rows(&self.draft.config().audio), key, typed);
-        self.state.borrow_mut().refused_names.remove(key);
         match choice {
             NameChoice::Keep => self.refresh(),
             NameChoice::Taken(name) => {
@@ -311,6 +310,7 @@ impl AudioPage {
                 self.refresh();
             }
             NameChoice::Rename(name) => {
+                self.state.borrow_mut().refused_names.remove(key);
                 self.change_track(key, |audio, row| renamed(audio, row, &name));
             }
         }
@@ -329,7 +329,7 @@ impl AudioPage {
         let Some(exe) = self.row(key).and_then(|row| row.exe) else {
             return;
         };
-        self.state.borrow_mut().forget_the_refusals();
+        self.state.borrow_mut().refusal = None;
         self.change(|audio| without_app(audio, &exe));
         self.focus_the_tracks();
     }
@@ -352,7 +352,7 @@ impl AudioPage {
 
     // The buttons leave with the bar: the focus goes back to the tracks.
     fn end_draft(&self, applies: bool) {
-        self.state.borrow_mut().forget_the_refusals();
+        self.state.borrow_mut().refusal = None;
         if applies {
             self.draft.apply();
         } else {
@@ -368,6 +368,8 @@ impl AudioPage {
 
     fn draw(&self) {
         let config = self.draft.config();
+        let names = rows(&config.audio);
+        self.state.borrow_mut().forget_the_free_names(&names);
         let candidates = self.candidates();
         self.ask_icons(&config, &candidates);
         let state = self.state.borrow();

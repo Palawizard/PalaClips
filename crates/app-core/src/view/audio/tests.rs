@@ -82,6 +82,27 @@ fn a_name_is_tidied_and_refused_when_another_track_has_it() {
 }
 
 #[test]
+fn a_refused_name_is_forgotten_once_no_other_track_has_it() {
+    let mut state = AudioState::default();
+    let audio = audio(&["Discord.exe", "Spotify.exe"]);
+    let refuse = |state: &mut AudioState| {
+        let key = "app:spotify.exe".to_owned();
+        state.refused_names.insert(key, "Discord".into());
+    };
+    refuse(&mut state);
+    state.forget_the_free_names(&rows(&audio));
+    assert_eq!(state.refused_names.len(), 1);
+    let renamed = renamed(&audio, &rows(&audio)[2], "Amis");
+    let without_the_other = without_app(&audio, "Discord.exe");
+    let without_the_track = without_app(&audio, "Spotify.exe");
+    for changed in [renamed, without_the_other, without_the_track] {
+        refuse(&mut state);
+        state.forget_the_free_names(&rows(&changed));
+        assert!(state.refused_names.is_empty());
+    }
+}
+
+#[test]
 fn a_default_name_typed_again_is_not_kept_as_a_chosen_name() {
     let audio = audio(&["Discord.exe"]);
     let all = rows(&audio);

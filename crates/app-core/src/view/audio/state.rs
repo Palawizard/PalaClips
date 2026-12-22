@@ -7,7 +7,10 @@ use palaclips_engine::events::Localized;
 use palaclips_engine::sources::{AppSession, AudioDevice};
 
 use super::candidates::{Heard, Open};
-use super::{DeviceChoice, chosen, desktop_choice, desktop_choices, device_choices};
+use super::{
+    DeviceChoice, NameChoice, Row, chosen, desktop_choice, desktop_choices, device_choices,
+    name_choice,
+};
 use crate::i18n::{Language, phrase, text};
 use crate::view::alerts::message;
 use crate::view::games::same_exe;
@@ -83,10 +86,10 @@ impl AudioState {
         refusal.map_or_else(String::new, |refusal| refusal.text(language))
     }
 
-    // They answered a list of tracks that is no longer the one shown.
-    pub fn forget_the_refusals(&mut self) {
-        self.refused_names.clear();
-        self.refusal = None;
+    // The track that had the name was removed or renamed: refusing it is no longer true.
+    pub fn forget_the_free_names(&mut self, rows: &[Row]) {
+        self.refused_names
+            .retain(|key, name| matches!(name_choice(rows, key, name), NameChoice::Taken(_)));
     }
 
     pub fn nothing_text(&self, language: Language, search: &str) -> String {

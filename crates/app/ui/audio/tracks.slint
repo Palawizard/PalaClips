@@ -108,6 +108,7 @@ component NameField inherits TextField {
     left => { root.commit(); }
     set(name) => {
         self.text = name;
+        root.edited();
         root.commit();
     }
     key(event) => {

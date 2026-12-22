@@ -31,7 +31,7 @@ impl AudioPage {
     }
 
     fn add_track(&self, exe: &str, name: &str) {
-        self.state.borrow_mut().forget_the_refusals();
+        self.state.borrow_mut().refusal = None;
         self.change(|audio| with_new_app(audio, exe, name));
         self.focus_the_tracks();
     }
