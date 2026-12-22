@@ -861,8 +861,12 @@ impl Core {
         if let Some(pipeline) = self.pipeline.take() {
             pipeline.stop();
         }
+        // The calibration announced its own capture: "idle" says that it is gone.
         if pending.was_armed {
-            self.arm();
+            let armed = self.try_arm();
+            self.restarted(armed);
+        } else {
+            self.changed_to(EngineState::Idle);
         }
         if let Ok(calibration) = &result {
             tracing::info!(?calibration, "calibrage terminé");

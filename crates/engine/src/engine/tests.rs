@@ -366,7 +366,10 @@ fn a_recording_refused_after_a_cut_leaves_no_replay_that_nobody_started() {
 
 #[test]
 fn a_calibration_that_loses_its_capture_fails_without_starting_the_replay() {
-    for (was_armed, heard) in [(false, vec![]), (true, vec!["replay_arm_failed"])] {
+    for (was_armed, heard) in [
+        (false, vec!["Idle"]),
+        (true, vec!["Idle", "replay_arm_failed"]),
+    ] {
         let (mut core, received) = running_core(without_its_window());
         let (reply, answer) = crossbeam_channel::bounded(1);
         core.calibration = Some(PendingCalibration {

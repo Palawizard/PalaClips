@@ -71,6 +71,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   alerte le dit. Avant, PalaClips la relançait sans fin.
 - Calibrage : si la capture se coupe pendant la mesure, il échoue et dit pourquoi. Avant, PalaClips se
   disait armé ensuite alors que rien ne tournait.
+- Page État : après un calibrage fait replay arrêté, elle n'affiche plus l'écran principal comme s'il
+  était capturé.
 - Enregistrement repris après une coupure : si le nouveau fichier est refusé, un replay qui n'était pas
   armé ne le devient plus.
 - Page État : le mix complet n'affiche plus un nom interne en français ("tout sauf PalaClips").
