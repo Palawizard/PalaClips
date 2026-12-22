@@ -192,6 +192,7 @@ enum Step {
     Gain(i8),
     Commit,
     Apply,
+    Cancel,
     Arm(bool),
     Answer,
     Refuse,
@@ -205,6 +206,7 @@ fn step() -> impl Strategy<Value = Step> {
         (-2..3i8).prop_map(Step::Gain),
         Just(Step::Commit),
         Just(Step::Apply),
+        Just(Step::Cancel),
         any::<bool>().prop_map(Step::Arm),
         Just(Step::Answer),
         Just(Step::Refuse),
@@ -259,6 +261,7 @@ impl Settings {
                 let save = self.draft.apply();
                 return self.ask(save);
             }
+            Step::Cancel => return self.draft.cancel(),
             Step::Arm(armed) => {
                 self.armed = *armed;
                 return self.stopped();
@@ -291,6 +294,13 @@ proptest! {
             let shown = settings.draft.draft(&settings.saved);
             if matches!(step, Step::Commit | Step::Apply | Step::Arm(_) | Step::Answer) {
                 prop_assert_eq!(&shown, &before, "only a change moves what is shown");
+            }
+            if matches!(step, Step::Cancel) {
+                let sent = settings.asked.iter().map(|save| save.patch.clone());
+                let left = sent.fold(settings.saved.clone(), |config, patch| {
+                    patched(&config, patch).expect("config")
+                });
+                prop_assert_eq!(&shown, &left, "only what was sent stays");
             }
             if matches!(step, Step::Refuse) && !last_one {
                 prop_assert_eq!(&shown, &before, "the next save holds what was refused");
