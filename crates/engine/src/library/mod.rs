@@ -21,8 +21,8 @@ mod test_clips;
 mod watch;
 
 pub use compress::{
-    CompressCodec, CompressPlan, CompressProgress, CompressRequest, CompressResult, Quality,
-    SourceInfo, compress, compressed_name, plan as plan_compression, probe_source,
+    CompressCodec, CompressPlan, CompressProgress, CompressRequest, CompressResult, MIN_VIDEO_KBPS,
+    Quality, SourceInfo, compress, compressed_name, plan as plan_compression, probe_source,
 };
 pub use compress_audio::AudioSelection;
 pub use export::{ExportRequest, Exported, MIN_EXPORT_SECS, export_clip, partial_path};

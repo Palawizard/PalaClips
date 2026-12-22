@@ -71,6 +71,19 @@ impl SourceInfo {
             .max(0.0);
         (start_secs.clamp(0.0, end), end)
     }
+
+    pub fn width_at(&self, height: u32) -> u32 {
+        even(f64::from(height) * f64::from(self.width) / f64::from(self.height.max(1)))
+    }
+
+    pub fn rates(&self) -> Vec<u32> {
+        let own = (self.fps.round() as u32).clamp(1, MAX_FPS);
+        if own > LOW_FPS {
+            vec![own, LOW_FPS]
+        } else {
+            vec![own]
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -169,18 +182,13 @@ fn even(value: f64) -> u32 {
     ((value / 2.0).round() as u32 * 2).max(2)
 }
 
-fn width_for(source: &SourceInfo, height: u32) -> u32 {
-    even(f64::from(height) * f64::from(source.width) / f64::from(source.height.max(1)))
-}
-
 fn bpp(source: &SourceInfo, height: u32, fps: u32, video_kbps: u32) -> f64 {
-    let pixels = f64::from(width_for(source, height)) * f64::from(height) * f64::from(fps.max(1));
+    let pixels = f64::from(source.width_at(height)) * f64::from(height) * f64::from(fps.max(1));
     f64::from(video_kbps) * 1_000.0 / pixels
 }
 
 fn size_and_fps(source: &SourceInfo, video_kbps: u32, codec: CompressCodec) -> (u32, u32) {
     let scale = codec.bpp_scale();
-    let source_fps = (source.fps.round() as u32).clamp(1, MAX_FPS);
     let mut heights: Vec<u32> = std::iter::once(source.height)
         .chain(HEIGHTS)
         .filter(|height| *height <= source.height)
@@ -191,11 +199,7 @@ fn size_and_fps(source: &SourceInfo, video_kbps: u32, codec: CompressCodec) -> (
         .copied()
         .filter(|h| *h >= SHARP_HEIGHT)
         .collect();
-    let rates: Vec<u32> = if source_fps > LOW_FPS {
-        vec![source_fps, LOW_FPS]
-    } else {
-        vec![source_fps]
-    };
+    let rates = source.rates();
     for fps in &rates {
         if let Some(height) = sharp
             .iter()
@@ -209,7 +213,7 @@ fn size_and_fps(source: &SourceInfo, video_kbps: u32, codec: CompressCodec) -> (
             return (*lowest, *fps);
         }
     }
-    let fps = rates.last().copied().unwrap_or(source_fps);
+    let fps = rates.last().copied().unwrap_or(LOW_FPS);
     (heights.last().copied().unwrap_or(source.height), fps)
 }
 
@@ -257,7 +261,7 @@ pub fn plan(
     }
     let (height, fps) = size_and_fps(source, video_kbps, codec);
     Ok(CompressPlan {
-        width: width_for(source, height),
+        width: source.width_at(height),
         height,
         fps,
         video_kbps,
