@@ -235,10 +235,10 @@ impl AppCore {
     }
 
     pub(crate) fn receive(&self, event: EngineEvent) {
-        if matches!(event, EngineEvent::CaptureStarted { .. })
+        if let EngineEvent::CaptureStarted { config, .. } = &event
             && let Ok(mut captured) = self.captured.lock()
         {
-            *captured = Some(self.config());
+            *captured = Some((**config).clone());
         }
         self.react(&event);
         self.publish(event);

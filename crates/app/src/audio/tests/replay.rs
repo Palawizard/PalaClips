@@ -30,7 +30,7 @@ fn a_change_waits_for_apply_while_the_replay_runs() {
 #[test]
 fn what_is_applied_during_a_recording_has_no_level_before_its_end() {
     let app = with_engine("audio-recording", &["Discord"]);
-    app.receive(capture_started(&[]));
+    app.receive(capture_of(app.core.config(), &[]));
     let opened = Opened::on_audio(&app, &[session("Spotify", 0.4)]);
     opened.receive(state_changed(EngineState::Recording));
     let shown = opened.audio_shown();
@@ -54,7 +54,7 @@ fn what_is_applied_during_a_recording_has_no_level_before_its_end() {
     opened.work_done();
     assert_eq!(app.core.config().audio.app_tracks.len(), 2);
     assert_eq!(meters(), expected(track("Spotify", -1, false)));
-    let restarted = capture_started(&[]);
+    let restarted = capture_of(app.core.config(), &[]);
     app.receive(restarted.clone());
     opened.receive(restarted);
     let after = [track("Spotify", 3, false), track("Jeu", 4, false)];

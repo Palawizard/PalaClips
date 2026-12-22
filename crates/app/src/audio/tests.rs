@@ -1,5 +1,5 @@
 use palaclips_app_core::i18n::LanguageSetting;
-use palaclips_app_core::testing::{TestApp, capture_started};
+use palaclips_app_core::testing::{TestApp, capture_of, capture_started};
 use palaclips_app_core::view::audio::records_own_sounds;
 use palaclips_engine::calibrate::AppProposal;
 use palaclips_engine::config::AppTrack;
@@ -409,12 +409,13 @@ fn the_track_of_the_game_says_which_one_it_follows() {
     let app = recording("audio-followed", &["Discord"]);
     let opened = Opened::on_audio(&app, &[]);
     assert_eq!(opened.detail("Jeu"), "Suit le jeu au premier plan");
-    app.receive(capture_started(&[
+    let tracks = [
         ("Mix complet", TrackKind::Mix),
         ("Micro", TrackKind::Microphone),
         ("Discord", TrackKind::Application),
         ("Jeu", TrackKind::Game),
-    ]));
+    ];
+    app.receive(capture_of(app.core.config(), &tracks));
     let followed = EngineEvent::TrackChanged {
         track: 3,
         title: "Jeu".into(),

@@ -1,5 +1,5 @@
 use super::*;
-use crate::testing::TestApp;
+use crate::testing::{TestApp, capture_of};
 
 fn measured(microphone_ms: i32) -> palaclips_engine::Result<Calibration> {
     Ok(Calibration {
@@ -9,6 +9,17 @@ fn measured(microphone_ms: i32) -> palaclips_engine::Result<Calibration> {
         game_ms: None,
         apps: Vec::new(),
     })
+}
+
+#[test]
+fn the_captured_settings_are_those_the_engine_started_with() {
+    let app = TestApp::new("core-captured");
+    let started = app.core.config();
+    app.core
+        .update(|settings| settings.engine.video.fps = started.video.fps + 1)
+        .expect("settings");
+    app.receive(capture_of(started.clone(), &[]));
+    assert_eq!(app.core.captured_config(), started);
 }
 
 #[test]

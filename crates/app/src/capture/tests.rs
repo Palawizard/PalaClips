@@ -1,6 +1,6 @@
 use std::sync::mpsc::channel;
 
-use palaclips_app_core::testing::{TestApp, capture_started};
+use palaclips_app_core::testing::{TestApp, capture_of, capture_started};
 use palaclips_app_core::view::config_draft::Save;
 use palaclips_engine::config::CaptureTarget;
 use palaclips_engine::engine::LevelRate;
@@ -268,7 +268,7 @@ fn the_badge_moves_once_the_recording_that_goes_on_is_over() {
         .expect("target");
     opened.page.capture().refresh();
     assert_eq!(marks(), [(false, true), (true, false)]);
-    app.receive(capture_started(&[]));
+    app.receive(capture_of(app.core.config(), &[]));
     opened.receive(state_changed(EngineState::Recording));
     assert_eq!(marks(), [(false, false), (true, true)]);
 }
@@ -287,7 +287,7 @@ fn a_window_that_gave_way_to_its_screen_loses_its_badge() {
     let opened = Opened::on_capture(&app, desktop(1));
     opened.believe_armed();
     for (source, badge) in [("source_window", true), ("source_window_fallback", false)] {
-        let mut started = capture_started(&[]);
+        let mut started = capture_of(app.core.config(), &[]);
         if let EngineEvent::CaptureStarted { source: said, .. } = &mut started {
             *said = Localized::new(source).with("exe", "app0.exe");
         }

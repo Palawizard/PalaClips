@@ -1192,6 +1192,7 @@ impl Pipeline {
                     refresh_hz: None,
                 }),
                 tracks: track_descriptors(config),
+                config: Box::new(config.clone()),
             })
             .ok();
         tracing::info!(

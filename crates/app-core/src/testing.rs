@@ -3,6 +3,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::AacEncoder;
@@ -72,6 +73,10 @@ pub fn descriptors(tracks: &[(&str, TrackKind)]) -> Vec<TrackDescriptor> {
 }
 
 pub fn capture_started(tracks: &[(&str, TrackKind)]) -> EngineEvent {
+    capture_of(EngineConfig::default(), tracks)
+}
+
+pub fn capture_of(config: EngineConfig, tracks: &[(&str, TrackKind)]) -> EngineEvent {
     EngineEvent::CaptureStarted {
         source: Localized::new("source_primary_screen"),
         width: SCREEN.width,
@@ -79,6 +84,7 @@ pub fn capture_started(tracks: &[(&str, TrackKind)]) -> EngineEvent {
         fps: 60,
         source_mode: SCREEN,
         tracks: descriptors(tracks),
+        config: Box::new(config),
     }
 }
 

@@ -90,6 +90,7 @@ impl AppStatus {
                 fps,
                 source_mode,
                 tracks,
+                ..
             } => {
                 self.clear_capture_alerts();
                 self.buffered_secs = 0.0;

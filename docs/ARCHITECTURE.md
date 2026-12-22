@@ -81,8 +81,8 @@ Quand un réglage redémarre le replay, ou quand la capture se coupe et repart, 
 `replay_stats` à zéro disent que les niveaux et la mémoire du replay sont perdus. `capture_started` annonce la
 nouvelle capture, et `idle` ne vient que si elle ne démarre pas. Pendant un enregistrement, un changement qui
 redémarre la capture attend la fin du fichier. Les vumètres et le badge "En capture" suivent donc
-`AppCore::captured_config`, les réglages de la dernière capture démarrée, et non ceux qui viennent d'être
-enregistrés. Le badge disparaît quand le moteur capture l'écran d'une fenêtre à la place de la fenêtre.
+`AppCore::captured_config`, les réglages avec lesquels le moteur a démarré la dernière capture (`config` de
+`capture_started`, absent du JSON), et non ceux qui viennent d'être enregistrés. Le badge disparaît quand le moteur capture l'écran d'une fenêtre à la place de la fenêtre.
 
 Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et de l'Audio),
 `app_icons.rs` (icônes des applications) et `pictures.rs` (vignettes de la Galerie et de l'État). Un
