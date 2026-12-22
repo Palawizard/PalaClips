@@ -90,8 +90,7 @@ impl Pictures {
         batch
     }
 
-    // An unreadable picture is kept empty, so that it is not read again at each move.
-    // A read that failed as a whole answers nothing: what it was asked for is unreadable too.
+    // What could not be read, or was left without an answer, is kept empty: it is not read again at each move.
     pub fn read(&mut self, batch: Batch) {
         let asked = std::mem::take(&mut self.asked);
         let unanswered = asked
