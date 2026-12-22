@@ -648,24 +648,54 @@ impl Core {
             self.stop_capture();
             return;
         }
+        let recording = self
+            .recording
+            .as_ref()
+            .map(|recording| recording.replay_was_armed);
         let left = self.tries.left(delays);
-        if error.is_transient() && !left.is_empty() && self.recover(&error, left, arm) {
-            return;
+        let last = if error.is_transient() && !left.is_empty() {
+            self.recover(error, left, arm)
+        } else {
+            Err(error)
+        };
+        if let Err(error) = last {
+            self.give_up(&error, recording);
         }
+    }
+
+    // Only what the user had started is said to be over.
+    fn give_up(&mut self, error: &EngineError, recording: Option<bool>) {
+        tracing::error!(%error, ?recording, "capture abandonnée");
+        self.emit(EngineEvent::AlertCleared {
+            code: "encoder_reset",
+        });
+        if recording.is_some() {
+            self.recording_failed(error);
+        }
+        if recording != Some(false) {
+            self.alert(
+                Severity::Error,
+                Localized::new("replay_stopped").with("reason", error.localized()),
+                format!("Le replay s'est arrêté : {error}. Réarme-le quand la source est de nouveau disponible."),
+            );
+        }
+        self.disarm();
+    }
+
+    fn recording_failed(&self, error: &EngineError) {
         self.alert(
             Severity::Error,
-            Localized::new("replay_stopped").with("reason", error.localized()),
-            format!("Le replay s'est arrêté : {error}. Réarme-le quand la source est de nouveau disponible."),
+            Localized::new("recording_failed").with("reason", error.localized()),
+            format!("Enregistrement arrêté : {error}."),
         );
-        self.disarm();
     }
 
     fn recover(
         &mut self,
-        error: &EngineError,
+        error: EngineError,
         delays: &[Duration],
         mut arm: impl FnMut(&mut Self) -> Result<()>,
-    ) -> bool {
+    ) -> Result<()> {
         let recording = self
             .recording
             .as_ref()
@@ -679,6 +709,7 @@ impl Core {
         if recording.is_some() {
             self.changed_to(EngineState::ReplayArmed);
         }
+        let mut last = error;
         for delay in delays {
             std::thread::sleep(*delay);
             self.tries.one_more();
@@ -689,13 +720,16 @@ impl Core {
                     if let Some(replay_was_armed) = recording {
                         self.record_again(replay_was_armed);
                     }
-                    return true;
+                    return Ok(());
                 }
-                Err(retry) => tracing::warn!(%retry, ?delay, "relance de la capture impossible"),
+                Err(retry) => {
+                    tracing::warn!(%retry, ?delay, "relance de la capture impossible");
+                    last = retry;
+                }
             }
         }
         self.changed_to(EngineState::Idle);
-        false
+        Err(last)
     }
 
     // What the user had started before the cut decides what is left running once the new file ends.
@@ -750,11 +784,7 @@ impl Core {
         };
         if let Err(error) = result {
             tracing::error!(%error, "enregistrement impossible");
-            self.alert(
-                Severity::Error,
-                Localized::new("recording_failed").with("reason", error.localized()),
-                format!("Enregistrement arrêté : {error}."),
-            );
+            self.recording_failed(&error);
             if !replay_was_armed {
                 self.disarm();
             }

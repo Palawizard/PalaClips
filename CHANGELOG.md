@@ -69,6 +69,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   perdues. Si un clip demandé juste après est trop court, le message ne parle plus du dernier clip.
 - Capture qui retombe moins de 10 s après chaque relance : après trois essais, le replay s'arrête et une
   alerte le dit. Avant, PalaClips la relançait sans fin.
+- Capture coupée pendant un enregistrement et impossible à relancer : une alerte dit que l'enregistrement
+  est arrêté. Avant, seul l'arrêt du replay était annoncé, même s'il n'était pas armé.
 - Calibrage : si la capture se coupe pendant la mesure, il échoue et dit pourquoi. Avant, PalaClips se
   disait armé ensuite alors que rien ne tournait.
 - Page État : après un calibrage fait replay arrêté, elle n'affiche plus l'écran principal comme s'il
