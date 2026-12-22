@@ -101,7 +101,7 @@ impl HotkeysSection {
     }
 
     fn save(&self, action: HotkeyAction, keys: Option<String>) {
-        let wanted = self.core.hotkeys().with(action, keys);
+        let wanted = self.core.hotkeys_in_use().with(action, keys);
         let saved = noted(self.core.set_hotkeys(&wanted), OWNER.id());
         let mut state = self.state.borrow_mut();
         state.listening = None;

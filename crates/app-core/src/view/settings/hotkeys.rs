@@ -66,7 +66,7 @@ pub struct Saved {
 impl Saved {
     pub fn read(core: &AppCore) -> Self {
         Self {
-            hotkeys: core.hotkeys(),
+            hotkeys: core.hotkeys_in_use(),
             unavailable: core.unavailable_hotkeys(),
             kept_from_games: core.hotkeys_kept_from_games(),
         }
