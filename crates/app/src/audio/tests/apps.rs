@@ -44,6 +44,9 @@ fn the_other_applications_are_searched_and_do_not_move_under_the_focus() {
     opened.settle();
     assert!(opened.others().is_empty());
     assert_ne!(opened.audio_shown().get_no_candidate(), "");
+    opened.press(Key::Escape);
+    assert_eq!((value(&search).as_str(), opened.others().len()), ("", 2));
+    assert!(has_focus(opened.window(), &search));
 }
 
 #[test]

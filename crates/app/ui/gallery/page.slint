@@ -98,14 +98,6 @@ component FilterLine inherits FlexboxLayout {
         icon: @image-url("../icons/search.svg");
         clearable: true;
         edited => { Gallery.searched(); }
-        key(event) => {
-            if event.text == Key.Escape && self.text != "" {
-                self.text = "";
-                Gallery.searched();
-                return accept;
-            }
-            return reject;
-        }
     }
     game := Select {
         min-width: 160px;

@@ -103,14 +103,6 @@ component OtherApps inherits VerticalLayout {
             icon: @image-url("../icons/search.svg");
             clearable: true;
             edited => { Audio.searched(); }
-            key(event) => {
-                if event.text == Key.Escape && self.text != "" {
-                    self.text = "";
-                    Audio.searched();
-                    return accept;
-                }
-                return reject;
-            }
         }
         Button {
             icon: @image-url("../icons/folder-open.svg");
