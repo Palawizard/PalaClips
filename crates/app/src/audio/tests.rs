@@ -329,6 +329,26 @@ fn the_devices_are_chosen_and_an_unplugged_one_is_still_shown() {
 }
 
 #[test]
+fn only_the_chosen_device_has_a_mark_in_the_list() {
+    let app = recording("audio-device-mark", &[]);
+    let opened = Opened::on_audio(&app, &[]);
+    opened.click_on(AccessibleRole::Combobox, "Micro");
+    let picture = opened.screen.after(1000);
+    let is_marked = |device: &str| {
+        let row = opened.item(AccessibleRole::ListItem, device);
+        let (right, middle) = crate::testing::inside(&row, 1.0, 0.5);
+        let (right, middle) = (right as usize, middle as usize);
+        let mark =
+            (middle - 8..middle + 8).flat_map(|y| (right - 26..right - 10).map(move |x| (x, y)));
+        let mut colors = mark.map(|(x, y)| picture[y * crate::testing::WIDTH as usize + x]);
+        let first = colors.next();
+        colors.any(|color| Some(color) != first)
+    };
+    assert!(is_marked("Par défaut"));
+    assert!(!is_marked("Micro USB"));
+}
+
+#[test]
 fn an_application_is_added_then_removed_and_the_focus_goes_to_the_tracks() {
     let app = recording("audio-add", &[]);
     let opened = Opened::on_audio(&app, &[session("Discord", 0.4)]);
@@ -368,26 +388,6 @@ fn the_other_applications_are_searched_and_do_not_move_under_the_focus() {
     write(&search, "disc");
     opened.settle();
     assert_eq!(opened.others(), ["Discord"]);
-#[test]
-fn only_the_chosen_device_has_a_mark_in_the_list() {
-    let app = recording("audio-device-mark", &[]);
-    let opened = Opened::on_audio(&app, &[]);
-    opened.click_on(AccessibleRole::Combobox, "Micro");
-    let picture = opened.screen.after(1000);
-    let is_marked = |device: &str| {
-        let row = opened.item(AccessibleRole::ListItem, device);
-        let (right, middle) = crate::testing::inside(&row, 1.0, 0.5);
-        let (right, middle) = (right as usize, middle as usize);
-        let mark =
-            (middle - 8..middle + 8).flat_map(|y| (right - 26..right - 10).map(move |x| (x, y)));
-        let mut colors = mark.map(|(x, y)| picture[y * crate::testing::WIDTH as usize + x]);
-        let first = colors.next();
-        colors.any(|color| Some(color) != first)
-    };
-    assert!(is_marked("Par défaut"));
-    assert!(!is_marked("Micro USB"));
-}
-
     write(&search, "rien");
     opened.settle();
     assert!(opened.others().is_empty());
@@ -616,7 +616,19 @@ fn a_calibration_that_cannot_run_says_why_and_gives_the_focus_back() {
     main_thread::run();
     opened.settle();
     assert_eq!(shown.get_phase(), CalibrationPhase::Idle);
-    assert_ne!(shown.get_error(), "");
+    let said = shown.get_error();
+    assert!(
+        said.starts_with(char::is_uppercase) && said.ends_with('.'),
+        "{said}"
+    );
+    opened.assert_focus(AccessibleRole::Button, "Calibrer");
+    opened.click_on(AccessibleRole::Button, "Calibrer");
+    assert_eq!(shown.get_error(), "", "it was about the last try");
+    assert!(!is_enabled(
+        &opened.item(AccessibleRole::Button, "Calibrer")
+    ));
+    opened.click_on(AccessibleRole::Button, "Annuler");
+    assert_eq!(shown.get_phase(), CalibrationPhase::Idle);
     opened.assert_focus(AccessibleRole::Button, "Calibrer");
 }
 

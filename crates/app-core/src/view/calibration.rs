@@ -49,6 +49,7 @@ impl Assistant {
 
     pub fn ask(&mut self) {
         if !self.is_running() {
+            self.error = None;
             self.phase = Phase::Confirm;
         }
     }
@@ -350,7 +351,7 @@ mod tests {
         assert_eq!(assistant.phase(), Phase::Idle);
         assert!(assistant.error().is_some());
         assert_eq!(assistant.button_key(), "settings.calibration.calibrate");
-        assistant.start();
+        assistant.ask();
         assert!(assistant.error().is_none());
     }
 }
