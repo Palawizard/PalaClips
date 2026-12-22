@@ -19,6 +19,16 @@ pub struct SummaryRow {
     pub edit_label: String,
 }
 
+impl SummaryRow {
+    pub fn said(&self) -> String {
+        let value = match self.keys.as_slice() {
+            [] => self.value.clone(),
+            keys => keys.join("+"),
+        };
+        format!("{}, {value}", self.label)
+    }
+}
+
 pub fn screen_name(language: Language, config: &EngineConfig, targets: &[TargetInfo]) -> String {
     let board = board(targets, config, None, language);
     let selected = board.selected.as_deref().and_then(|key| board.card(key));

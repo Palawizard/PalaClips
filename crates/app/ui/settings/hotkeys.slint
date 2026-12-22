@@ -1,4 +1,4 @@
-import { Theme, Motion, Score, Prose } from "../theme.slint";
+import { Theme, Motion, Prose } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Scroller, Typing } from "../controls.slint";
 import { SettingRow } from "../settings.slint";
@@ -12,10 +12,14 @@ component KeyCap inherits Rectangle {
     HorizontalLayout {
         padding-left: 6px;
         padding-right: 6px;
-        Score {
+        Text {
             min-width: 16px;
             text: root.text;
+            color: Theme.ink;
+            font-family: Theme.score-font;
             font-size: 13px;
+            font-weight: 600;
+            letter-spacing: self.font-size * 0.01;
             horizontal-alignment: center;
             vertical-alignment: center;
             accessible-role: none;

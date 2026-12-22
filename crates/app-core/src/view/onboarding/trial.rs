@@ -157,11 +157,11 @@ mod tests {
     #[test]
     fn a_failure_is_explained_only_while_it_is_the_one_shown() {
         let mut status = AppStatus::default();
-        let reason = Localized::new("replay_arm_failed").with("detail", "no screen");
+        let reason = Localized::new("replay_arm_failed").with("reason", "no screen");
         let raised: EngineEvent = alert(Severity::Error, reason);
         status.apply(&raised);
         let failed = told(Language::En, Stage::Failed, &status, None);
-        assert_ne!(failed.failure, "");
+        assert!(failed.failure.contains("no screen"), "{}", failed.failure);
         assert_eq!(told(Language::En, Stage::Ready, &status, None).failure, "");
         let refused = Localized::new("clip_save_failed").with("reason", "disk full");
         status.apply(&alert(Severity::Error, refused));

@@ -19,6 +19,12 @@ pub struct CheckRow {
     pub detail: String,
 }
 
+impl CheckRow {
+    pub fn said(&self) -> String {
+        format!("{}, {}", self.label, self.detail)
+    }
+}
+
 #[derive(Debug)]
 pub struct Checks<'a> {
     pub language: Language,
