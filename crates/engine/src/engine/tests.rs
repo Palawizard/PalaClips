@@ -438,6 +438,20 @@ fn a_recording_that_cannot_go_on_after_a_cut_is_said_to_be_over() {
         core.capture_broke(EngineError::VideoCaptureStopped, &[], |_| panic!("no try"));
         assert_eq!(said(&received), heard);
         assert!(core.recording.is_none() && core.pipeline.is_none());
+
+        let (mut core, received) = running_core(without_its_window());
+        core.recording = Some(Recording { replay_was_armed });
+        let tries = [Duration::ZERO; 2];
+        core.capture_broke(EngineError::VideoCaptureStopped, &tries, Core::try_arm);
+        let cut = [
+            "encoder_reset",
+            "levels []",
+            "0 bytes",
+            "ReplayArmed",
+            "Idle",
+        ];
+        let told = &heard[..heard.len() - 1];
+        assert_eq!(said(&received), [&cut[..], told].concat());
     }
 }
 
