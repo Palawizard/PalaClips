@@ -129,6 +129,7 @@ impl AppCore {
             gains: input.gains,
             mix: input.mix,
             mix_title: input.mix_title,
+            mix_kbps: self.config().audio.bitrate_kbps,
         };
         let core = self.clone();
         std::thread::Builder::new()

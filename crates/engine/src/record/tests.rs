@@ -18,7 +18,7 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 fn tone() -> Result<(MuxStream, Vec<AVPacket>)> {
-    let mut encoder = AacEncoder::open(48_000, 2)?;
+    let mut encoder = AacEncoder::open(48_000, 2, 192)?;
     let samples: Vec<f32> = (0..48_000 * 2 * 4)
         .map(|index| ((index / 2) as f32 * 0.05).sin() * 0.3)
         .collect();

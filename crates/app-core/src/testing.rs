@@ -106,7 +106,7 @@ pub fn listed_clip(name: &str, modified_ms: u64) -> Clip {
 
 pub fn write_clip(path: &Path) {
     std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
-    let mut encoder = AacEncoder::open(48_000, 2).expect("aac");
+    let mut encoder = AacEncoder::open(48_000, 2, 192).expect("aac");
     let mut packets = Vec::new();
     for chunk in vec![0.1f32; 48_000].chunks(960) {
         encoder

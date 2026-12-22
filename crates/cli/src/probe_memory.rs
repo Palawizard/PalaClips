@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use anyhow::Result;
-use palaclips_engine::audio::{AudioSource, AudioTrack, Mixdown};
+use palaclips_engine::audio::{AudioSource, AudioTrack, Mixdown, TrackSpec};
 use palaclips_engine::capture::VideoCapture;
 use palaclips_engine::clock::Hns;
 use palaclips_engine::encode::{create_device, pick_encoder, video_encoders};
@@ -185,8 +185,13 @@ pub fn probe_memory(args: &ProbeMemoryArgs) -> Result<()> {
     let mut tracks = Vec::new();
     let mut drains = Vec::new();
     for (index, source) in sources.into_iter().enumerate() {
-        let title = source.label();
-        let track = AudioTrack::start(index, source, title, origin, Hns::ZERO, Mixdown::None)?;
+        let spec = TrackSpec {
+            title: source.label(),
+            source,
+            sync_offset: Hns::ZERO,
+            kbps: palaclips_engine::config::DEFAULT_AUDIO_KBPS,
+        };
+        let track = AudioTrack::start(index, spec, origin, Mixdown::None)?;
         let packets = track.packets().clone();
         drains.push(std::thread::spawn(move || while packets.recv().is_ok() {}));
         tracks.push(track);

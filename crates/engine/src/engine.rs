@@ -9,7 +9,9 @@ use rsmpeg::avcodec::AVPacket;
 use rsmpeg::avutil::AVRational;
 use rsmpeg::ffi::AV_PKT_FLAG_KEY;
 
-use crate::audio::{AudioSource, AudioTrack, MixBus, Mixdown, PeakMeter, SAMPLE_RATE, mix_lag_ms};
+use crate::audio::{
+    AudioSource, AudioTrack, MixBus, Mixdown, PeakMeter, SAMPLE_RATE, TrackSpec, mix_lag_ms,
+};
 use crate::calibrate::{
     Calibration, EMIT_SECONDS, TrackMeasurement, calibration_config, emit_flashes, measure_tracks,
     proposals, read_signals,
@@ -37,13 +39,15 @@ use crate::record::{
 };
 use crate::replay::{
     ClipPlan, PacketReader, PacketRing, PostRollCut, ReplayPacket, Spool, TimedPacket,
-    buffer_memory_bytes, buffer_window, estimate_buffer_bytes, estimate_file_bytes, forget_saved,
-    plan_clip, share_packet,
+    buffer_memory_bytes, forget_saved, plan_clip, share_packet,
 };
 use crate::{games, paths, sources};
 
+mod estimate;
 mod tries;
 
+use estimate::ring_window;
+pub use estimate::{ReplayEstimate, estimate_replay, estimate_replay_of};
 use tries::Tries;
 
 const COMMAND_QUEUE: usize = 16;
@@ -366,35 +370,6 @@ fn capture_label(target: &CaptureTarget, fell_back: bool) -> Localized {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-pub struct ReplayEstimate {
-    pub source_width: u32,
-    pub source_height: u32,
-    pub width: u32,
-    pub height: u32,
-    pub video_kbps: u32,
-    pub audio_tracks: usize,
-    pub bytes: u64,
-    pub file_bytes_per_minute: u64,
-}
-
-pub fn estimate_replay(config: &EngineConfig) -> Result<ReplayEstimate> {
-    let (width, height) = target_size(&config.capture)?;
-    let size = output_size(Size::new(width, height), config.video.resolution);
-    let video_kbps = config.video.bitrate_kbps_for(size.width, size.height);
-    let audio_tracks = audio_sources(config).len();
-    Ok(ReplayEstimate {
-        source_width: width,
-        source_height: height,
-        width: size.width,
-        height: size.height,
-        video_kbps,
-        audio_tracks,
-        bytes: estimate_buffer_bytes(video_kbps, audio_tracks, ring_window(config)),
-        file_bytes_per_minute: estimate_file_bytes(video_kbps, audio_tracks, 60.0),
-    })
-}
-
 pub fn try_video_output(config: &EngineConfig, encoders: &[EncoderInfo]) -> Result<()> {
     let (width, height) = target_size(&config.capture)?;
     let size = output_size(Size::new(width, height), config.video.resolution);
@@ -410,13 +385,6 @@ pub fn try_video_output(config: &EngineConfig, encoders: &[EncoderInfo]) -> Resu
 fn current_game(config: &EngineConfig) -> CurrentGame {
     CurrentGame::new(config.audio.game_exe.clone(), &config.capture)
         .with_lists(config.games.clone())
-}
-
-fn ring_window(config: &EngineConfig) -> Hns {
-    buffer_window(
-        config.replay.duration_secs,
-        config.video.keyframe_interval_secs,
-    )
 }
 
 pub fn needs_restart(old: &EngineConfig, new: &EngineConfig) -> bool {
@@ -1131,14 +1099,13 @@ impl Pipeline {
             .zip(plan)
             .enumerate()
             .map(|(index, ((source, title, offset_ms), mixdown))| {
-                AudioTrack::start(
-                    index,
+                let spec = TrackSpec {
                     source,
                     title,
-                    video.origin,
-                    Hns::from_millis(offset_ms.into()),
-                    mixdown,
-                )
+                    sync_offset: Hns::from_millis(offset_ms.into()),
+                    kbps: config.audio.bitrate_kbps,
+                };
+                AudioTrack::start(index, spec, video.origin, mixdown)
             })
             .collect::<Result<Vec<_>>>()?;
         let mut specs = vec![MuxStream {

@@ -4,6 +4,8 @@ use crate::error::{EngineError, Result};
 
 pub const SYNC_OFFSET_RANGE_MS: std::ops::RangeInclusive<i32> = -1_000..=1_000;
 pub const MICROPHONE_GAIN_RANGE_DB: std::ops::RangeInclusive<f32> = -20.0..=20.0;
+pub const AUDIO_KBPS: std::ops::RangeInclusive<u32> = 64..=320;
+pub const DEFAULT_AUDIO_KBPS: u32 = 192;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppTrack {
@@ -36,6 +38,7 @@ impl Default for DefaultNames {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioSettings {
+    pub bitrate_kbps: u32,
     pub record_full_mix: bool,
     pub full_mix_label: Option<String>,
     pub output_device_id: Option<String>,
@@ -60,6 +63,7 @@ pub struct AudioSettings {
 impl Default for AudioSettings {
     fn default() -> Self {
         Self {
+            bitrate_kbps: DEFAULT_AUDIO_KBPS,
             record_full_mix: true,
             full_mix_label: None,
             output_device_id: None,
@@ -137,6 +141,11 @@ impl AudioSettings {
                 )));
             }
         }
+        if !AUDIO_KBPS.contains(&self.bitrate_kbps) {
+            return Err(EngineError::InvalidConfig(
+                "le débit audio doit être entre 64 et 320 kb/s".into(),
+            ));
+        }
         if !MICROPHONE_GAIN_RANGE_DB.contains(&self.microphone_gain_db) {
             return Err(EngineError::InvalidConfig(
                 "le gain du micro doit être entre -20 et +20 dB".into(),
@@ -172,6 +181,10 @@ impl AudioSettings {
             }
         }
         Ok(())
+    }
+
+    pub fn total_kbps(&self, tracks: usize) -> u32 {
+        self.bitrate_kbps.saturating_mul(tracks as u32)
     }
 
     pub fn track_count(&self) -> usize {
@@ -219,5 +232,8 @@ mod tests {
         let mut muted = audio.clone();
         muted.record_microphone = false;
         assert!(!audio.same_sources(&muted));
+        let mut lighter = audio.clone();
+        lighter.bitrate_kbps = 128;
+        assert!(!audio.same_sources(&lighter));
     }
 }

@@ -116,7 +116,7 @@ impl Source {
                 .map(|frame| (self.level)(track, frame as f64 / f64::from(SAMPLE_RATE)))
                 .flat_map(|level| [level; CHANNELS])
                 .collect();
-            let mut encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS).expect("aac");
+            let mut encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS, 192).expect("aac");
             for chunk in samples.chunks(960) {
                 encoder
                     .encode(chunk, &mut |packet| {

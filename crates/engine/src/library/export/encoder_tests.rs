@@ -69,6 +69,7 @@ fn precise_cut(
         gains: Vec::new(),
         mix: false,
         mix_title: String::new(),
+        mix_kbps: 192,
     };
     let exported = export_clip(&request, encoders, &mut |_| {}, &AtomicBool::new(false));
     let cut = exported.and_then(|exported| {

@@ -227,11 +227,7 @@ impl Encode {
         let mut outputs = Vec::new();
         for (output, chosen) in layout.iter().enumerate() {
             let title_track = if chosen.len() == 1 { chosen[0].0 } else { 0 };
-            let encoder = AacEncoder::open_with_bitrate(
-                SAMPLE_RATE,
-                CHANNELS,
-                i64::from(plan.audio_kbps) * 1_000,
-            )?;
+            let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS, plan.audio_kbps)?;
             specs.push(MuxStream {
                 codec_parameters: encoder.codec_parameters(),
                 time_base: encoder.time_base(),

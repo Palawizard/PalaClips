@@ -8,7 +8,8 @@ mod video;
 use serde::{Deserialize, Serialize};
 
 pub use self::audio::{
-    AppTrack, AudioSettings, DefaultNames, MICROPHONE_GAIN_RANGE_DB, SYNC_OFFSET_RANGE_MS,
+    AUDIO_KBPS, AppTrack, AudioSettings, DEFAULT_AUDIO_KBPS, DefaultNames,
+    MICROPHONE_GAIN_RANGE_DB, SYNC_OFFSET_RANGE_MS,
 };
 pub use self::games::GameSettings;
 pub use self::record::{RecordSettings, RecordSplit, RecordVideo, SPLIT_MEGABYTES, SPLIT_MINUTES};
@@ -217,6 +218,19 @@ mod tests {
         cfg.audio.microphone_sync_offset_ms = 0;
         cfg.audio.game_sync_offset_ms = -1_001;
         assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn sound_bitrates_out_of_range_are_rejected() {
+        let mut cfg = EngineConfig::default();
+        for kbps in [64, 320] {
+            cfg.audio.bitrate_kbps = kbps;
+            cfg.validate().expect("bitrate");
+        }
+        for kbps in [63, 321] {
+            cfg.audio.bitrate_kbps = kbps;
+            assert!(cfg.validate().is_err(), "{kbps}");
+        }
     }
 
     #[test]

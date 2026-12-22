@@ -35,6 +35,7 @@ pub struct ExportRequest {
     pub gains: Vec<f32>,
     pub mix: bool,
     pub mix_title: String,
+    pub mix_kbps: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -196,7 +197,7 @@ impl<'a> Export<'a> {
             title: None,
         }];
         let mix = if request.mix && !selected.is_empty() {
-            let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS)?;
+            let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS, request.mix_kbps)?;
             specs.push(MuxStream {
                 codec_parameters: encoder.codec_parameters(),
                 time_base: encoder.time_base(),

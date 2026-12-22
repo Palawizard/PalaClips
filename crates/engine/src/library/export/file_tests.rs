@@ -16,6 +16,7 @@ fn request(dir: &Path, tracks: Vec<usize>, mix: bool) -> ExportRequest {
         gains: Vec::new(),
         mix,
         mix_title: "Mix".into(),
+        mix_kbps: 192,
     }
 }
 
@@ -214,6 +215,23 @@ fn mixed_tracks_become_one_titled_track() -> Result<()> {
         "{}",
         info.duration_secs
     );
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
+fn the_mixed_track_has_the_asked_bitrate() -> Result<()> {
+    let dir = scratch("mix-bitrate");
+    write_source(&dir.join("source.mp4"), 5);
+    let mut weights = Vec::new();
+    for kbps in [64, 320] {
+        let mut asked = request(&dir, vec![0, 1], true);
+        asked.mix_kbps = kbps;
+        run(&asked)?;
+        let input = open_input(&asked.output)?;
+        weights.push(input.streams()[1].codecpar().bit_rate);
+    }
+    assert!(weights[0] < weights[1], "{weights:?}");
     std::fs::remove_dir_all(&dir).ok();
     Ok(())
 }

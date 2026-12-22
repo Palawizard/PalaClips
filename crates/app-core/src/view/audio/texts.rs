@@ -80,7 +80,10 @@ pub fn many_tracks_text(language: Language, audio: &AudioSettings) -> Option<Str
             ("calm", json!(CALM_APP_TRACKS)),
             ("cpu", json!(extra * TRACK_CPU_PERCENT_OF_CORE)),
             ("memory", size(extra as u64 * TRACK_MEMORY_BYTES)),
-            ("size", size(estimate_file_bytes(0, extra, 60.0))),
+            (
+                "size",
+                size(estimate_file_bytes(audio.total_kbps(extra), 60.0)),
+            ),
         ],
     ))
 }

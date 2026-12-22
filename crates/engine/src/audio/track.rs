@@ -76,17 +76,23 @@ impl std::fmt::Debug for AudioTrack {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackSpec {
+    pub source: AudioSource,
+    pub title: String,
+    pub sync_offset: Hns,
+    pub kbps: u32,
+}
+
 impl AudioTrack {
-    pub fn start(
-        index: usize,
-        source: AudioSource,
-        title: impl Into<String>,
-        origin: Hns,
-        sync_offset: Hns,
-        mixdown: Mixdown,
-    ) -> Result<Self> {
-        let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS)?;
-        let title = title.into();
+    pub fn start(index: usize, spec: TrackSpec, origin: Hns, mixdown: Mixdown) -> Result<Self> {
+        let TrackSpec {
+            source,
+            title,
+            sync_offset,
+            kbps,
+        } = spec;
+        let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS, kbps)?;
         let stream = AudioStream {
             codec_parameters: encoder.codec_parameters(),
             time_base: encoder.time_base(),
