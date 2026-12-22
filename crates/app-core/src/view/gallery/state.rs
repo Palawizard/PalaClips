@@ -177,8 +177,8 @@ impl State {
         FocusTo::Card
     }
 
-    pub fn change_filters(&mut self, change: impl FnOnce(&mut Filters, &[String])) {
-        change(&mut self.filters, &self.games);
+    pub fn change_filters(&mut self, change: impl FnOnce(&mut Filters)) {
+        change(&mut self.filters);
         self.selection.clear();
         self.focus = Focus::default();
         self.view.top = 0.0;

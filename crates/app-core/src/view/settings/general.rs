@@ -5,17 +5,28 @@ use crate::AppCore;
 use crate::i18n::{Language, LanguageSetting, phrase, text};
 use crate::settings::Theme;
 
-pub const THEMES: [(Theme, &str); 3] = [
-    (Theme::System, "settings.general.themes.system"),
-    (Theme::Dark, "settings.general.themes.dark"),
-    (Theme::Light, "settings.general.themes.light"),
+pub const THEMES: [Theme; 3] = [Theme::System, Theme::Dark, Theme::Light];
+pub const LANGUAGES: [LanguageSetting; 3] = [
+    LanguageSetting::System,
+    LanguageSetting::Fr,
+    LanguageSetting::En,
 ];
 
-pub const LANGUAGES: [(LanguageSetting, &str); 3] = [
-    (LanguageSetting::System, "settings.general.languages.system"),
-    (LanguageSetting::Fr, "settings.general.languages.fr"),
-    (LanguageSetting::En, "settings.general.languages.en"),
-];
+pub fn theme_key(theme: Theme) -> &'static str {
+    match theme {
+        Theme::System => "settings.general.themes.system",
+        Theme::Dark => "settings.general.themes.dark",
+        Theme::Light => "settings.general.themes.light",
+    }
+}
+
+pub fn language_key(language: LanguageSetting) -> &'static str {
+    match language {
+        LanguageSetting::System => "settings.general.languages.system",
+        LanguageSetting::Fr => "settings.general.languages.fr",
+        LanguageSetting::En => "settings.general.languages.en",
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
@@ -132,8 +143,8 @@ mod tests {
     #[test]
     fn every_theme_and_every_language_can_be_chosen_by_its_name() {
         let names = |language| {
-            let themes = THEMES.map(|(_, key)| text(language, key));
-            let languages = LANGUAGES.map(|(_, key)| text(language, key));
+            let themes = THEMES.map(|theme| text(language, theme_key(theme)));
+            let languages = LANGUAGES.map(|known| text(language, language_key(known)));
             [themes, languages].concat()
         };
         let french = [

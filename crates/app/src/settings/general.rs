@@ -5,19 +5,20 @@ use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::checks::diagnostic_file_name;
-use palaclips_app_core::i18n::text;
+use palaclips_app_core::i18n::LanguageSetting;
+use palaclips_app_core::settings::Theme;
+use palaclips_app_core::view::choices::named;
 use palaclips_app_core::view::destination::Section;
 use palaclips_app_core::view::settings::general::{
-    Choice, LANGUAGES, Preferences, THEMES, diagnostic_help, version_text,
+    Choice, LANGUAGES, Preferences, THEMES, diagnostic_help, language_key, theme_key, version_text,
 };
 use palaclips_engine::events::Localized;
 use slint::{ComponentHandle, Global};
 
 use crate::draft::{Owner, PageDraft};
-use crate::menus::choices;
+use crate::menus::Choices;
 use crate::page::Page;
-use crate::rows::Rows;
-use crate::ui::{GeneralSettings, MainWindow, MenuRow};
+use crate::ui::{GeneralSettings, MainWindow};
 use crate::wiring::on;
 use crate::worker::{Worker, noted};
 use crate::{dialogs, window};
@@ -40,8 +41,8 @@ pub struct GeneralSection {
     worker: Rc<Worker>,
     draft: Rc<PageDraft>,
     state: RefCell<State>,
-    themes: Rows<MenuRow>,
-    languages: Rows<MenuRow>,
+    themes: Choices<Theme>,
+    languages: Choices<LanguageSetting>,
 }
 
 impl GeneralSection {
@@ -57,8 +58,8 @@ impl GeneralSection {
             worker: worker.clone(),
             draft: draft.clone(),
             state: RefCell::default(),
-            themes: Rows::default(),
-            languages: Rows::default(),
+            themes: Choices::default(),
+            languages: Choices::default(),
         });
         section.connect();
         section
@@ -87,14 +88,14 @@ impl GeneralSection {
                 .edit(|config| config.replay.arm_on_startup = arms);
         });
         on!(shown, section, on_choose_theme, |section, index| {
-            if let Some((theme, _)) = THEMES.get(index as usize) {
-                window::apply_theme(&section.ui, *theme);
-                section.choose(Choice::Theme(*theme));
+            if let Some(theme) = section.themes.at(index) {
+                window::apply_theme(&section.ui, theme);
+                section.choose(Choice::Theme(theme));
             }
         });
         on!(shown, section, on_choose_language, |section, index| {
-            if let Some((language, _)) = LANGUAGES.get(index as usize) {
-                section.choose(Choice::Language(*language));
+            if let Some(language) = section.languages.at(index) {
+                section.choose(Choice::Language(language));
             }
         });
         on!(shown, section, on_export_diagnostic, |section| section
@@ -252,16 +253,11 @@ impl GeneralSection {
         shown.set_toast(preferences.toast);
         shown.set_full_mix_muted(preferences.full_mix_muted);
         shown.set_play_on_click(preferences.play_on_click);
-        let name = |key: &str| text(language, key);
-        self.themes
-            .replace(choices(THEMES.map(|(_, key)| name(key))));
-        let themes = THEMES.iter();
-        shown.set_theme(place(themes.map(|(theme, _)| *theme), preferences.theme));
+        self.themes.offer(named(language, &THEMES, theme_key));
+        shown.set_theme(self.themes.place(&preferences.theme));
         self.languages
-            .replace(choices(LANGUAGES.map(|(_, key)| name(key))));
-        let languages = LANGUAGES.iter();
-        let languages = languages.map(|(language, _)| *language);
-        shown.set_language(place(languages, preferences.language));
+            .offer(named(language, &LANGUAGES, language_key));
+        shown.set_language(self.languages.place(&preferences.language));
         shown.set_version(version_text(language, env!("CARGO_PKG_VERSION")).into());
         let state = self.state.borrow();
         shown.set_diagnostic_help(diagnostic_help(language, state.exported.as_deref()).into());
@@ -272,9 +268,4 @@ impl GeneralSection {
 
 fn refused(page: &Page, error: Localized) {
     page.refused(OWNER, error);
-}
-
-fn place<T: PartialEq>(mut known: impl Iterator<Item = T>, wanted: T) -> i32 {
-    let found = known.position(|known| known == wanted);
-    found.map_or(-1, |index| index as i32)
 }

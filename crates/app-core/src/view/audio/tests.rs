@@ -147,8 +147,8 @@ fn the_default_device_is_named_and_an_unplugged_one_is_not_replaced() {
             default: false,
         },
     ];
-    let mut choices = desktop_choices(Language::Fr, &devices);
-    let labels: Vec<&str> = choices.iter().map(|choice| choice.label.as_str()).collect();
+    let choices = desktop_choices(Language::Fr, &devices);
+    let labels: Vec<&str> = choices.iter().map(|choice| choice.text.as_str()).collect();
     assert_eq!(
         labels,
         [
@@ -158,22 +158,27 @@ fn the_default_device_is_named_and_an_unplugged_one_is_not_replaced() {
             "Écran"
         ]
     );
-    assert_eq!(device_choices(Language::Fr, &[])[0].label, "Par défaut");
+    assert_eq!(device_choices(Language::Fr, &[])[0].text, "Par défaut");
     let audio = audio(&[]);
-    let mut index = |audio| chosen(Language::Fr, &mut choices, desktop_choice(audio));
-    assert_eq!(index(&audio), 0);
+    let offered = |audio| with_the_chosen(Language::Fr, choices.clone(), desktop_choice(audio));
+    let index = |audio| {
+        let id = desktop_choice(audio);
+        offered(audio).iter().position(|choice| choice.value == id)
+    };
+    assert_eq!(index(&audio), Some(0));
     let on_screen = with_desktop_choice(&audio, "b");
-    assert_eq!(index(&on_screen), 3);
+    assert_eq!(index(&on_screen), Some(3));
     let default = with_desktop_choice(&on_screen, "");
     assert_eq!(default.output_device_id, None);
-    assert_eq!(index(&default), 1);
+    assert_eq!(index(&default), Some(1));
     let without_palaclips = with_desktop_choice(&default, EXCEPT_PALACLIPS);
-    assert_eq!(index(&without_palaclips), 0);
+    assert_eq!(index(&without_palaclips), Some(0));
     let back = with_desktop_choice(&without_palaclips, "");
     assert_eq!(back, default);
     let gone = with_desktop_choice(&audio, "unplugged");
-    assert_eq!(index(&gone), 4);
-    assert_eq!(choices[4].label, "Appareil débranché");
+    assert_eq!(index(&gone), Some(4));
+    assert_eq!(offered(&gone)[4].text, "Appareil débranché");
+    assert_eq!(offered(&audio), choices);
 }
 
 #[test]

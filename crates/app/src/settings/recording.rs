@@ -3,22 +3,22 @@ use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::i18n::text;
+use palaclips_app_core::view::choices::named;
 use palaclips_app_core::view::settings::recording::{
     SplitKind, replay_help_key, split_amount, with_split_amount,
 };
 use slint::{ComponentHandle, Global};
 
 use crate::draft::PageDraft;
-use crate::menus::choices;
-use crate::rows::Rows;
-use crate::ui::{Amount, MainWindow, MenuRow, RecordingSettings};
+use crate::menus::Choices;
+use crate::ui::{Amount, MainWindow, RecordingSettings};
 use crate::wiring::on;
 
 pub struct RecordingSection {
     ui: MainWindow,
     core: Arc<AppCore>,
     draft: Rc<PageDraft>,
-    splits: Rows<MenuRow>,
+    splits: Choices<SplitKind>,
 }
 
 impl RecordingSection {
@@ -27,7 +27,7 @@ impl RecordingSection {
             ui: ui.clone_strong(),
             core: core.clone(),
             draft: draft.clone(),
-            splits: Rows::default(),
+            splits: Choices::default(),
         });
         section.connect();
         section
@@ -48,7 +48,7 @@ impl RecordingSection {
             }
         );
         on!(shown, section, on_choose_split, |section, index| {
-            if let Some(kind) = SplitKind::ALL.get(index as usize) {
+            if let Some(kind) = section.splits.at(index) {
                 section.draft.edit(|config| {
                     config.record.split = kind.chosen_after(config.record.split);
                 });
@@ -69,9 +69,9 @@ impl RecordingSection {
         let help = replay_help_key(&config).map(|key| text(language, key));
         shown.set_replay_help(help.unwrap_or_default().into());
         let kind = SplitKind::of(config.record.split);
-        let names = SplitKind::ALL.map(|kind| text(language, kind.name_key()));
-        self.splits.replace(choices(names));
-        shown.set_split(kind as i32);
+        self.splits
+            .offer(named(language, &SplitKind::ALL, SplitKind::name_key));
+        shown.set_split(self.splits.place(&kind));
         let amount = split_amount(config.record.split);
         shown.set_has_amount(amount.is_some());
         if let Some(amount) = amount {

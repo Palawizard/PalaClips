@@ -8,8 +8,8 @@ use palaclips_app_core::view::audio::candidates::{Candidate, running_processes};
 use palaclips_app_core::view::audio::state::AudioState;
 use palaclips_app_core::view::audio::texts::{many_tracks_text, mix_texts};
 use palaclips_app_core::view::audio::{
-    DeviceChoice, NameChoice, Row, device_id, name_choice, recorded, records_own_sounds, renamed,
-    rows, with_desktop_choice, with_offset, without_app,
+    NameChoice, Row, desktop_choice, device_id, microphone_choice, name_choice, recorded,
+    records_own_sounds, renamed, rows, with_desktop_choice, with_offset, without_app,
 };
 use palaclips_app_core::view::levels::share_of_a_meter;
 use palaclips_engine::EngineConfig;
@@ -25,12 +25,13 @@ use self::scene::Scene;
 use crate::app_browser::AppBrowser;
 use crate::app_icons::AppIcons;
 use crate::draft::{Owner, PageDraft};
+use crate::menus::Choices;
 use crate::meters::LevelMeters;
 use crate::rows::Rows;
-use crate::ui::{Audio, AudioCandidate, AudioTrack, MainWindow, MenuRow};
+use crate::ui::{Audio, AudioCandidate, AudioTrack, MainWindow};
 use crate::wiring::{after, on};
 use crate::worker::{Worker, noted};
-use crate::{desktop, menus, window};
+use crate::{desktop, window};
 
 mod apps;
 mod calibration;
@@ -45,8 +46,8 @@ const LISTEN_EVERY_IN_BACKGROUND: Duration = Duration::from_millis(500);
 #[derive(Default)]
 struct Models {
     tracks: Rows<AudioTrack>,
-    outputs: Rows<MenuRow>,
-    inputs: Rows<MenuRow>,
+    outputs: Choices<String>,
+    inputs: Choices<String>,
     candidates: Rows<AudioCandidate>,
     levels: Rows<f32>,
 }
@@ -350,18 +351,14 @@ impl AudioPage {
     }
 
     fn pick_output(&self, index: i32) {
-        let audio = self.draft.config().audio;
-        let (choices, _) = self.state.borrow().outputs(self.core.language(), &audio);
-        if let Some(choice) = picked(&choices, index) {
-            self.change(|audio| with_desktop_choice(audio, &choice.id));
+        if let Some(id) = self.models.outputs.at(index) {
+            self.change(|audio| with_desktop_choice(audio, &id));
         }
     }
 
     fn pick_input(&self, index: i32) {
-        let audio = self.draft.config().audio;
-        let (choices, _) = self.state.borrow().inputs(self.core.language(), &audio);
-        if let Some(choice) = picked(&choices, index) {
-            self.set(|audio| audio.microphone_device_id = device_id(&choice.id));
+        if let Some(id) = self.models.inputs.at(index) {
+            self.set(|audio| audio.microphone_device_id = device_id(&id));
         }
     }
 
@@ -439,15 +436,11 @@ impl AudioPage {
         let language = self.core.language();
         let shown = Audio::get(&self.ui);
         let texts = mix_texts(language, audio);
-        let rows_of = |choices: Vec<DeviceChoice>| {
-            menus::choices(choices.into_iter().map(|choice| choice.label))
-        };
-        let (outputs, output) = self.state.borrow().outputs(language, audio);
-        let (inputs, input) = self.state.borrow().inputs(language, audio);
-        self.models.outputs.replace(rows_of(outputs));
-        self.models.inputs.replace(rows_of(inputs));
-        shown.set_output(output as i32);
-        shown.set_input(input as i32);
+        let (outputs, inputs) = (&self.models.outputs, &self.models.inputs);
+        outputs.offer(self.state.borrow().outputs(language, audio));
+        inputs.offer(self.state.borrow().inputs(language, audio));
+        shown.set_output(outputs.place(desktop_choice(audio)));
+        shown.set_input(inputs.place(microphone_choice(audio)));
         shown.set_desktop(audio.desktop_in_full_mix);
         shown.set_desktop_label(texts.desktop_label.into());
         shown.set_desktop_source(texts.desktop_source.into());
@@ -468,8 +461,4 @@ impl AudioPage {
         self.draw_messages_of_the_apps(language);
         self.draft.draw_footer(&self.ui);
     }
-}
-
-fn picked(choices: &[DeviceChoice], index: i32) -> Option<&DeviceChoice> {
-    choices.get(usize::try_from(index).ok()?)
 }

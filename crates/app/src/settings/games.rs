@@ -3,13 +3,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
-use palaclips_app_core::i18n::text;
 use palaclips_app_core::system::PickedApp;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::apps::OpenApps;
+use palaclips_app_core::view::choices::named;
 use palaclips_app_core::view::destination::Section;
 use palaclips_app_core::view::games::{GameRole, with_role};
-use palaclips_app_core::view::settings::games::{AppLabels, Lists, ROLES, help_text, labels};
+use palaclips_app_core::view::settings::games::{
+    AppLabels, Lists, ROLES, help_text, labels, role_key,
+};
 use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::events::Localized;
 use palaclips_engine::sources::AppSession;
@@ -18,10 +20,10 @@ use slint::{ComponentHandle, Global, SharedString};
 use crate::app_browser::AppBrowser;
 use crate::app_icons::AppIcons;
 use crate::draft::{Owner, PageDraft};
-use crate::menus::choices;
+use crate::menus::Choices;
 use crate::page::Page;
 use crate::rows::Rows;
-use crate::ui::{GamesSettings, ListedApp, MainWindow, MenuRow, OtherApp};
+use crate::ui::{GamesSettings, ListedApp, MainWindow, OtherApp};
 use crate::wiring::on;
 use crate::worker::{Worker, noted};
 use crate::{desktop, window};
@@ -42,7 +44,7 @@ pub struct GamesSection {
     draft: Rc<PageDraft>,
     browser: Rc<AppBrowser>,
     state: RefCell<State>,
-    roles: Rows<MenuRow>,
+    roles: Choices<GameRole>,
     listed: Rows<ListedApp>,
     others: Rows<OtherApp>,
 }
@@ -65,7 +67,7 @@ impl GamesSection {
                 page.settings().games().picked(page, answer);
             }),
             state: RefCell::default(),
-            roles: Rows::default(),
+            roles: Choices::default(),
             listed: Rows::default(),
             others: Rows::default(),
         });
@@ -80,8 +82,8 @@ impl GamesSection {
         shown.set_others(self.others.model());
         let section = Rc::downgrade(self);
         on!(shown, section, on_choose_role, |section, exe, index| {
-            if let Some((role, _)) = ROLES.get(index as usize) {
-                section.set_role(&exe, Some(*role));
+            if let Some(role) = section.roles.at(index) {
+                section.set_role(&exe, Some(role));
             }
         });
         on!(shown, section, on_mark, |section, exe| section
@@ -192,9 +194,7 @@ impl GamesSection {
             }
         }
         shown.set_help(help_text(language, &config.capture).into());
-        self.roles
-            .replace(choices(ROLES.map(|(_, key)| text(language, key))));
-        let place = |role| ROLES.iter().position(|(listed, _)| *listed == role);
+        self.roles.offer(named(language, &ROLES, role_key));
         let listed = lists.listed.iter().map(|(app, role)| {
             let AppLabels {
                 app: label,
@@ -208,7 +208,7 @@ impl GamesSection {
                 name: app.name.as_str().into(),
                 label: label.into(),
                 picture: self.icons.get(&app.exe),
-                role: place(*role).unwrap_or_default() as i32,
+                role: self.roles.place(role),
                 role_label: role_label.into(),
                 remove_label: remove.into(),
             }

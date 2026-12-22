@@ -7,10 +7,14 @@ use crate::i18n::{Language, phrase, text};
 use crate::view::apps::{OpenApps, matches};
 use crate::view::games::{GameRole, KnownApp, known_apps, role_of, same_exe};
 
-pub const ROLES: [(GameRole, &str); 2] = [
-    (GameRole::Always, "settings.games.always"),
-    (GameRole::Ignored, "settings.games.ignored"),
-];
+pub const ROLES: [GameRole; 2] = [GameRole::Always, GameRole::Ignored];
+
+pub fn role_key(role: GameRole) -> &'static str {
+    match role {
+        GameRole::Always => "settings.games.always",
+        GameRole::Ignored => "settings.games.ignored",
+    }
+}
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Lists {

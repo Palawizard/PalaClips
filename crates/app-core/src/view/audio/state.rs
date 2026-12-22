@@ -6,12 +6,13 @@ use palaclips_engine::sources::{AppSession, AudioDevice};
 use super::candidates::{Heard, Open};
 use super::texts::name_taken;
 use super::{
-    DeviceChoice, NameChoice, Row, chosen, desktop_choice, desktop_choices, device_choices,
-    name_choice,
+    NameChoice, Row, desktop_choice, desktop_choices, device_choices, microphone_choice,
+    name_choice, with_the_chosen,
 };
 use crate::i18n::Language;
 use crate::view::alerts::message;
 use crate::view::apps::OpenApps;
+use crate::view::choices::Offer;
 use crate::view::games::same_exe;
 use crate::view::last_list::LastList;
 use crate::view::refusals::Refusals;
@@ -96,22 +97,19 @@ impl AudioState {
         changed
     }
 
-    pub fn outputs(&self, language: Language, audio: &AudioSettings) -> (Vec<DeviceChoice>, usize) {
+    pub fn outputs(&self, language: Language, audio: &AudioSettings) -> Vec<Offer<String>> {
         if !self.outputs.is_known() {
             return Default::default();
         }
-        let mut choices = desktop_choices(language, self.outputs.items());
-        let index = chosen(language, &mut choices, desktop_choice(audio));
-        (choices, index)
+        let choices = desktop_choices(language, self.outputs.items());
+        with_the_chosen(language, choices, desktop_choice(audio))
     }
 
-    pub fn inputs(&self, language: Language, audio: &AudioSettings) -> (Vec<DeviceChoice>, usize) {
+    pub fn inputs(&self, language: Language, audio: &AudioSettings) -> Vec<Offer<String>> {
         if !self.inputs.is_known() {
             return Default::default();
         }
-        let mut choices = device_choices(language, self.inputs.items());
-        let id = audio.microphone_device_id.as_deref().unwrap_or_default();
-        let index = chosen(language, &mut choices, id);
-        (choices, index)
+        let choices = device_choices(language, self.inputs.items());
+        with_the_chosen(language, choices, microphone_choice(audio))
     }
 }
