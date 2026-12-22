@@ -139,8 +139,8 @@ impl ConfigDraft {
         self.waits(saved, armed).then_some(restart_key(recording))
     }
 
-    pub fn notice_key(&self) -> Option<&'static str> {
-        self.applied_alone.then_some("settings.applied")
+    pub fn notice_key(&self, saved: &EngineConfig, armed: bool) -> Option<&'static str> {
+        (self.applied_alone && !self.waits(saved, armed)).then_some("settings.applied")
     }
 
     fn save(&mut self, after_disarming: bool) -> Option<Save> {

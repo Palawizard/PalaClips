@@ -64,7 +64,7 @@ fn a_change_that_restarts_a_running_replay_waits_for_apply() {
     draft.saved(&save, &next);
     assert!(draft.pending("nav.capture", &next, true, false).is_none());
     assert_eq!(draft.warning_key(&next, true, false), None);
-    assert_eq!(draft.notice_key(), None);
+    assert_eq!(draft.notice_key(&next, true), None);
 }
 
 #[test]
@@ -85,8 +85,24 @@ fn a_waiting_change_is_applied_alone_once_the_replay_stops() {
     assert!(save.after_disarming);
     assert!(draft.disarmed(&saved).is_none());
     draft.saved(&save, &next);
-    assert_eq!(draft.notice_key(), Some("settings.applied"));
+    assert_eq!(draft.notice_key(&next, false), Some("settings.applied"));
     assert!(draft.disarmed(&next).is_none());
+}
+
+#[test]
+fn a_change_that_waits_is_told_before_the_one_that_was_applied_alone() {
+    let saved = EngineConfig::default();
+    let first = other_cursor(&saved);
+    let mut draft = ConfigDraft::default();
+    draft.change(&saved, &first, true);
+    let save = draft.disarmed(&saved).expect("save");
+    let mut second = first.clone();
+    second.video.draw_border = !first.video.draw_border;
+    draft.change(&saved, &second, true);
+    draft.saved(&save, &first);
+    assert!(draft.warning_key(&first, true, false).is_some());
+    assert_eq!(draft.notice_key(&first, true), None);
+    assert_eq!(draft.notice_key(&first, false), Some("settings.applied"));
 }
 
 #[test]
@@ -103,9 +119,9 @@ fn a_stop_during_a_save_applies_what_waits_once_it_is_answered() {
     assert!(last.after_disarming && last.number > save.number);
     assert_eq!(patched(&first, last.patch.clone()).expect("config"), second);
     draft.saved(&last, &second);
-    assert_eq!(draft.notice_key(), Some("settings.applied"));
+    assert_eq!(draft.notice_key(&second, false), Some("settings.applied"));
     draft.forget_the_notice();
-    assert_eq!(draft.notice_key(), None);
+    assert_eq!(draft.notice_key(&second, false), None);
 }
 
 #[test]

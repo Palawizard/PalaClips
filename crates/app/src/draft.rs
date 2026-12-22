@@ -105,7 +105,7 @@ impl PageDraft {
         FooterText {
             error: error.unwrap_or_default().into(),
             warning: said(draft.warning_key(&self.saved(), self.armed(), self.recording())).into(),
-            notice: said(draft.notice_key()).into(),
+            notice: said(draft.notice_key(&self.saved(), self.armed())).into(),
         }
     }
 
