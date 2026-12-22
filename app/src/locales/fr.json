@@ -530,6 +530,7 @@
   "toast": {
     "clipSaved": "Clip sauvegardé",
     "actionFailed": "Action impossible",
+    "exportIncomplete": "Extrait incomplet",
     "clipNotSaved": "Clip non sauvegardé",
     "clipCutShort": "Clip interrompu",
     "recordingStopped": "Enregistrement arrêté",
@@ -631,6 +632,7 @@
     "hotkeys_invalid": "Raccourcis enregistrés non valables, ceux par défaut les remplacent. {reason} Choisis les tiens dans Réglages → Raccourcis.",
     "action_failed": "« {action} » n'a pas marché : {reason}.",
     "clip_failed": "{clip} : {reason}",
+    "clip_incomplete": "{clip} : {reason}",
     "clips_failed": "{clip} et {others} de plus : {reason}",
     "hotkey_unavailable": "{keys} est déjà pris par une autre application, souvent l'overlay NVIDIA (Alt+F10 et Alt+Shift+F10 y servent au replay). Désactive ce raccourci dans l'overlay (Alt+Z → Paramètres → Raccourcis clavier) ou choisis-en un autre dans Réglages → Raccourcis.",
     "action_save_replay": "Sauvegarder le replay",

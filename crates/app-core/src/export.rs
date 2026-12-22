@@ -8,7 +8,7 @@ use palaclips_engine::events::Localized;
 use palaclips_engine::library::{ExportRequest, export_clip, partial_path};
 use serde::{Deserialize, Serialize};
 
-use crate::actions::about_clips;
+use crate::actions::{about_clips, incomplete_clip};
 use crate::rendering::{Told, guarded, told};
 use crate::shell::AppEvent;
 use crate::{AppCore, internal_error};
@@ -59,16 +59,21 @@ pub(crate) struct Running {
 impl ExportFinished {
     // What someone has to read when the export bar is not there to show it.
     pub fn trouble(self) -> Vec<Localized> {
-        let clips: &[String] = if self.source.is_empty() {
-            &[]
-        } else {
-            std::slice::from_ref(&self.source)
-        };
-        let told = match self.failure() {
-            Some(failure) => std::slice::from_ref(failure),
-            None => self.warnings.as_slice(),
-        };
-        told.iter().map(|error| about_clips(clips, error)).collect()
+        if self.source.is_empty() {
+            return self
+                .failure()
+                .cloned()
+                .map_or(self.warnings, |failure| vec![failure]);
+        }
+        match self.failure() {
+            Some(failure) => vec![about_clips(std::slice::from_ref(&self.source), failure)],
+            None => {
+                let warnings = self.warnings.iter();
+                warnings
+                    .map(|warning| incomplete_clip(&self.source, warning))
+                    .collect()
+            }
+        }
     }
 
     // Someone who cancels an export does not have to be told that it stopped.
@@ -257,7 +262,7 @@ mod tests {
         assert_eq!(unnamed.trouble()[0].code, "disk_full");
         let warned = ended(None).trouble();
         assert_eq!(warned.len(), 1);
-        assert_eq!(warned[0].code, "clip_failed");
+        assert_eq!(warned[0].code, "clip_incomplete");
         assert_eq!(warned[0].params["clip"], "Victoire.mp4");
         assert_eq!(warned[0].params["reason"]["code"], "export_shorter");
         let cancelled = ExportFinished {
