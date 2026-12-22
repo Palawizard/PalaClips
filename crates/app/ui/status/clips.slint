@@ -1,4 +1,4 @@
-import { Theme, Title, Prose, Hint } from "../theme.slint";
+import { Theme, Motion, Title, Prose, Hint } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { ClipTile, TrackPills } from "../clip-tile.slint";
 import { NoClips } from "../empty.slint";
@@ -36,7 +36,7 @@ component Card inherits ClipTile {
             Status.held-line = "";
         }
     }
-    animate arrival { duration: 240ms; easing: Theme.ease-out; }
+    animate arrival { duration: Motion.allowed ? 240ms : 0ms; easing: Theme.ease-out; }
 
     HorizontalLayout {
         x: 12px;

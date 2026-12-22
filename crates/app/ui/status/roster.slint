@@ -1,4 +1,4 @@
-import { Theme, Title, ColumnLabel, Prose, Hint, Rule, TrackPalette } from "../theme.slint";
+import { Theme, Title, ColumnLabel, Prose, Hint, Rule, Motion, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { TitleButton, ReadingStop } from "../controls.slint";
 import { Status, TrackRow, TrackTone } from "../model.slint";
@@ -68,7 +68,7 @@ component Row inherits Columns {
 
     Rectangle {
         background: root.tone.with-alpha(root.flashing ? 0.16 : 0);
-        animate background { duration: root.flashing ? 80ms : 600ms; easing: Theme.ease-out; }
+        animate background { duration: !Motion.allowed ? 0ms : root.flashing ? 80ms : 600ms; easing: Theme.ease-out; }
     }
     NumberPlate {
         x: 20px;

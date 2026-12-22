@@ -362,6 +362,9 @@ fn a_new_clip_slides_into_its_place() {
     let (arrived, settled) = draw(Some("clip.mp4"));
     assert!(arrived != settled);
     assert!(settled == still);
+    Motion::get(&page.ui).set_allowed(false);
+    let (arrived, settled) = draw(Some("clip.mp4"));
+    assert!(arrived == still && settled == still);
 }
 
 #[test]

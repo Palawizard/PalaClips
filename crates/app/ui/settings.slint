@@ -1,4 +1,4 @@
-import { Theme, Prose, Rule, Motion } from "theme.slint";
+import { Theme, Prose, Rule } from "theme.slint";
 import { Texts } from "texts.slint";
 import { Pressable, Button } from "controls.slint";
 
@@ -28,7 +28,7 @@ export component Switch inherits Pressable {
     in property <bool> checked;
     callback toggled(bool);
     property <float> travel: root.checked ? 1 : 0;
-    animate travel { duration: Motion.allowed ? Theme.quick : 0ms; easing: Theme.ease-out; }
+    animate travel { duration: Theme.quick; easing: Theme.ease-out; }
 
     width: 44px;
     height: 24px;

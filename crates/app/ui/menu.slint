@@ -1,4 +1,4 @@
-import { Theme, Icon } from "theme.slint";
+import { Theme, Icon, Motion } from "theme.slint";
 import { Modal, FocusRing } from "controls.slint";
 import { Cover } from "cover.slint";
 
@@ -208,7 +208,7 @@ export component MenuLayer inherits Rectangle {
     }
 
     opacity: 0;
-    animate opacity { duration: 120ms; easing: Theme.ease-out; }
+    animate opacity { duration: Motion.allowed ? 120ms : 0ms; easing: Theme.ease-out; }
     init => {
         self.opacity = 1;
         root.reveal(max(0, Menus.current));

@@ -192,6 +192,18 @@ fn a_hovered_button_fades_to_its_new_colors() {
 }
 
 #[test]
+fn a_hovered_button_takes_its_new_colors_at_once_without_motion() {
+    let app = TestApp::new("page-hover-still");
+    let (page, screen) = page_on_screen(&app);
+    Motion::get(page.ui()).set_allowed(false);
+    let rest = screen.after(1000);
+    let position = LogicalPosition::new(42.0, 150.0);
+    screen.send(WindowEvent::PointerMoved { position });
+    let hovered = screen.after(0);
+    assert!(hovered != rest && hovered == screen.after(1000));
+}
+
+#[test]
 fn a_pressed_small_button_shrinks_on_its_four_sides() {
     let app = TestApp::new("page-small-press");
     let (_page, screen) = page_on_screen(&app);

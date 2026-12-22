@@ -1,4 +1,4 @@
-import { Theme, Title, Prose, Rule } from "theme.slint";
+import { Theme, Title, Prose, Rule, Motion } from "theme.slint";
 import { Texts } from "texts.slint";
 import { Button, ButtonKind, Modal } from "controls.slint";
 import { Shell } from "model.slint";
@@ -6,7 +6,7 @@ import { Shell } from "model.slint";
 export component LeaveDialog inherits Rectangle {
     background: Theme.backdrop;
     opacity: 0;
-    animate opacity { duration: 150ms; easing: Theme.ease-out; }
+    animate opacity { duration: Motion.allowed ? 150ms : 0ms; easing: Theme.ease-out; }
 
     init => {
         self.opacity = 1;
