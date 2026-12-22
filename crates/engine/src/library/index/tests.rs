@@ -315,7 +315,9 @@ fn a_game_folder_that_cannot_be_read_keeps_its_clips() {
     assert!(unread.to_string().contains("Jeu"), "{unread}");
     drop(lock);
 
-    library.apply_changes(&[clip.clone()]).expect("read again");
+    library
+        .apply_changes(std::slice::from_ref(&clip))
+        .expect("read again");
     library.check_read().expect("read in full");
     assert!(library.favorite(&clip).expect("favorite"));
     std::fs::remove_dir_all(&dir).ok();
