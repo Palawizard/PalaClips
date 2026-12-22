@@ -45,6 +45,7 @@ pub(crate) struct Packets {
     video_base: AVRational,
     origin_secs: f64,
     pending: VecDeque<AVPacket>,
+    untouched: bool,
 }
 
 // A broadcast format such as MPEG-TS starts its clock anywhere: elsewhere a late start is a real hole.
@@ -64,6 +65,7 @@ impl Packets {
             video,
             video_base,
             pending: VecDeque::new(),
+            untouched: true,
         }
     }
 
@@ -79,6 +81,7 @@ impl Packets {
     }
 
     fn next_packet(&mut self) -> Result<Option<AVPacket>> {
+        self.untouched = false;
         let Some(mut packet) = self.input.read_packet().map_err(ffmpeg_error)? else {
             return Ok(None);
         };
@@ -93,6 +96,10 @@ impl Packets {
     // Gives back when the first image to be read is shown.
     pub(crate) fn seek_before(&mut self, secs: f64) -> Result<Option<f64>> {
         let target = timestamp(secs.max(0.0), self.video_base);
+        // Some formats jump to the first image, past the sound that comes before it.
+        if self.untouched && target == 0 {
+            return Ok(self.next_image()?.and_then(|image| self.shown_secs(image)));
+        }
         self.jump(target)?;
         let mut landed = self.next_image()?;
         for _ in 0..MOST_JUMPS_BACK {
@@ -116,9 +123,11 @@ impl Packets {
                 break;
             }
         }
-        let shown = landed.filter(|(pts, _)| *pts != ffi::AV_NOPTS_VALUE);
-        let first_image = shown.map(|(pts, _)| seconds(pts, self.video_base));
-        Ok(first_image)
+        Ok(landed.and_then(|image| self.shown_secs(image)))
+    }
+
+    fn shown_secs(&self, (pts, _): (i64, i64)) -> Option<f64> {
+        (pts != ffi::AV_NOPTS_VALUE).then(|| seconds(pts, self.video_base))
     }
 
     fn jump(&mut self, to: i64) -> Result<()> {
@@ -184,6 +193,33 @@ mod tests {
             assert!((seconds(packet.pts, packets.video_base) - first).abs() < 1e-9);
         }
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_file_read_from_its_beginning_gives_the_sound_before_its_first_image() {
+        let source = Source {
+            image_pts: |pts| pts + 1,
+            ..Source::lasting(1)
+        };
+        for file in ["source.mkv", "source.mp4", "source.ts"] {
+            let (mut all, dir) = packets_of(&format!("beginning-{file}"), file, &source);
+            let mut from_zero = Packets::new(
+                open_input(&dir.join(file)).expect("input"),
+                0,
+                all.video_base,
+            );
+            let image = from_zero.seek_before(0.0).expect("jump").expect("image");
+            assert!(image > 0.03 && image < 0.06, "{file}: {image}");
+            for _ in 0..10 {
+                let [expected, read] = [&mut all, &mut from_zero].map(|packets| {
+                    let packet = packets.read().expect("read").expect("packet");
+                    (packet.stream_index, packet.pts)
+                });
+                assert_eq!(read, expected, "{file}");
+            }
+            drop((all, from_zero));
+            std::fs::remove_dir_all(&dir).ok();
+        }
     }
 
     #[test]

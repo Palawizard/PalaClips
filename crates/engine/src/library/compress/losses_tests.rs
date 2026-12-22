@@ -67,21 +67,26 @@ fn a_clip_whose_images_start_after_the_chosen_start_is_told_late() -> Result<()>
 }
 
 #[test]
-fn a_copied_file_keeps_the_sound_before_its_first_image_and_tells_it() -> Result<()> {
+fn a_whole_file_keeps_the_sound_before_its_first_image_and_tells_it() -> Result<()> {
     let source = Source {
         image_pts: |pts| pts + 60,
         ..Source::lasting(4)
     };
-    let copy = written(&source, "copy.mp4", (0.0, None), COPIED)?;
-    assert_eq!(copy.done.attempts, 0);
-    assert!(
-        near(copy.done.losses.late_start_secs, 2.0),
-        "{:?}",
-        copy.done
-    );
-    assert!(near(copy.images.first().copied(), 2.0), "{:?}", copy.images);
-    assert!(near(copy.sounds.first().copied(), 0.0), "{:?}", copy.sounds);
-    assert!(near(copy.sounds.last().copied(), 4.0), "{:?}", copy.sounds);
+    for (file, target) in [
+        ("encoded.mp4", REENCODED),
+        ("encoded.mkv", REENCODED),
+        ("copied.mp4", COPIED),
+        ("copied.mkv", COPIED),
+    ] {
+        let whole = written(&source, file, (0.0, None), target)?;
+        assert_eq!(whole.done.attempts == 0, target == COPIED, "{file}");
+        let late = whole.done.losses.late_start_secs;
+        assert!(near(late, 2.0), "{file}: {late:?}");
+        let (images, sounds) = (whole.images, whole.sounds);
+        assert!(near(images.first().copied(), 2.0), "{file}: {images:?}");
+        assert!(near(sounds.first().copied(), 0.0), "{file}: {sounds:?}");
+        assert!(near(sounds.last().copied(), 4.0), "{file}: {sounds:?}");
+    }
     Ok(())
 }
 
@@ -94,7 +99,7 @@ fn images_that_stop_before_the_chosen_end_are_told_only_when_an_end_was_chosen()
     let chosen = written(&source, "chosen.mp4", (0.0, Some(3.5)), REENCODED)?;
     let told = chosen.done.losses;
     assert!(near(told.missing_secs, 1.5), "{told:?}");
-    for (file, target) in [("whole.mp4", REENCODED), ("copied.mp4", COPIED)] {
+    for (file, target) in [("short.mp4", REENCODED), ("short-copy.mp4", COPIED)] {
         let whole = written(&source, file, (0.0, None), target)?;
         assert_eq!(whole.done.losses, Losses::default(), "{file}");
     }
