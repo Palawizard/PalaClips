@@ -143,6 +143,7 @@ impl Core {
 
     pub(super) fn restart(&mut self) {
         self.pause_capture();
+        self.tries = Tries::default();
         let armed = self.try_arm();
         self.restarted(armed);
     }
@@ -206,6 +207,7 @@ impl Core {
     }
 
     pub(super) fn disarm(&mut self) {
+        self.tries = Tries::default();
         if self.stop_capture() {
             self.changed_to(EngineState::Idle);
         }

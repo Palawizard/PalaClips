@@ -481,6 +481,22 @@ fn a_capture_that_falls_after_every_start_ends_up_stopped() {
     assert!(core.pipeline.is_none());
 }
 
+#[test]
+fn a_stop_or_a_new_source_from_the_user_gives_every_try_back() {
+    let tries = [Duration::ZERO; 1];
+    let asked: [fn(&mut Core); 2] = [Core::disarm, |core| core.configure(on_another_window())];
+    for ask in asked {
+        let (mut core, received) = running_core(without_its_window());
+        core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);
+        assert!(core.pipeline.is_some());
+        ask(&mut core);
+        core.pipeline = Some(running_pipeline(&core.config));
+        said(&received);
+        core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);
+        assert!(core.pipeline.is_some(), "{:?}", said(&received));
+    }
+}
+
 fn core_ending_a_clip() -> (Core, Receiver<EngineEvent>) {
     let (mut core, received) = running_core(without_its_window());
     let pipeline = core.pipeline.as_mut().expect("pipeline");
