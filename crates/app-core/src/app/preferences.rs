@@ -173,11 +173,9 @@ impl AppCore {
         ];
         self.shell
             .refresh_tray_menu(self.language(), self.tray_state());
-        let failures = steps.into_iter().filter_map(Result::err);
-        let mut failures = failures
-            .inspect(|error| tracing::warn!(%error, "réglage non remis à sa valeur par défaut"));
+        let mut failures = steps.into_iter().filter_map(Result::err);
         let first = failures.next();
-        failures.for_each(drop);
+        failures.for_each(|error| self.keep_failure(error));
         first.map_or(Ok(()), Err)
     }
 
@@ -542,6 +540,20 @@ mod tests {
         assert_eq!(app.core.theme(), defaults.theme);
         assert_eq!(app.core.config().replay, defaults.engine.replay);
         assert_eq!(app.core.autostart(), Ok(false));
+    }
+
+    #[test]
+    fn every_failure_of_a_reset_is_told() {
+        let app = TestApp::with_engine("reset-failures");
+        let kept = Hotkeys {
+            save_replay: Some("Ctrl+Shift+S".to_owned()),
+            ..Hotkeys::default()
+        };
+        app.core.set_hotkeys(&kept).expect("hotkeys");
+        app.shell.take_shortcut("Alt+F10");
+        app.shell.break_autostart();
+        assert!(app.core.reset().is_err());
+        assert_eq!(alerts(&app), ["autostart_not_changed"]);
     }
 
     #[test]

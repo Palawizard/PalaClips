@@ -137,8 +137,8 @@ impl GeneralSection {
         self.state.borrow_mut().picked = Some(picked);
         self.save(
             move |core| choice.save(core),
-            move |section| {
-                if let Choice::Autostart(enabled) = choice {
+            move |section, done| {
+                if let (Choice::Autostart(enabled), true) = (choice, done) {
                     section.state.borrow_mut().autostart = Some(enabled);
                 }
             },
@@ -148,7 +148,7 @@ impl GeneralSection {
     fn save(
         &self,
         work: impl FnOnce(&AppCore) -> Result<(), Localized> + Send + 'static,
-        saved: impl FnOnce(&Self) + Send + 'static,
+        done: impl FnOnce(&Self, bool) + Send + 'static,
     ) {
         self.state.borrow_mut().saving += 1;
         self.draft.forget_the_messages();
@@ -158,9 +158,9 @@ impl GeneralSection {
             move |core| noted(work(core), OWNER.id()),
             |page, answer| {
                 let section = page.settings().general();
-                match answer {
-                    Ok(()) => saved(section),
-                    Err(error) => refused(page, error),
+                done(section, answer.is_ok());
+                if let Err(error) = answer {
+                    refused(page, error);
                 }
                 section.saved(page);
             },
@@ -182,7 +182,8 @@ impl GeneralSection {
 
     fn reset(&self) {
         let core = self.core.clone();
-        self.save(move |_| core.reset(), Self::ask_windows);
+        // Even when a step failed, the others are done.
+        self.save(move |_| core.reset(), |section, _| section.ask_windows());
     }
 
     fn export(&self) {

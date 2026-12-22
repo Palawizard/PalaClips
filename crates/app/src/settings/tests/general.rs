@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use palaclips_app_core::hotkeys::Hotkeys;
 use palaclips_app_core::i18n::LanguageSetting;
 use palaclips_app_core::settings::Theme;
 use palaclips_engine::events::Localized;
@@ -220,6 +221,26 @@ fn a_reset_is_confirmed_and_the_focus_never_gets_lost() {
     assert!(checked(&opened, "Son de confirmation"));
     assert_eq!(chosen(&opened, "Thème"), "Système");
     assert_eq!(opened.footer().get_error(), "");
+}
+
+#[test]
+fn a_reset_that_fails_in_part_shows_what_it_changed() {
+    let app = TestApp::with_engine("general-reset-part");
+    let kept = Hotkeys {
+        save_replay: Some("Ctrl+Shift+S".to_owned()),
+        ..Hotkeys::default()
+    };
+    app.core.set_hotkeys(&kept).expect("hotkeys");
+    app.core.set_autostart(true).expect("autostart");
+    app.shell.take_shortcut("Alt+F10");
+    let opened = Opened::on_settings(&app, Section::General);
+    let switch = "Démarrer avec Windows";
+    assert!(checked(&opened, switch));
+    opened.click_on(AccessibleRole::Button, "Réinitialiser…");
+    opened.click_on(AccessibleRole::Button, "Réinitialiser");
+    opened.work_done();
+    assert_ne!(opened.footer().get_error(), "");
+    assert!(!checked(&opened, switch));
 }
 
 #[test]
