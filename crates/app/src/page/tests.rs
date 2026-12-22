@@ -1,3 +1,4 @@
+use palaclips_app_core::i18n::text;
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::{TestApp, capture_started, listed_clip};
 use palaclips_app_core::view::leave_guard::{LeaveText, PendingChange};
@@ -320,6 +321,57 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
         assert!(!shell.get_leave().open, "Escape is lost");
         screen.after(0);
     }
+}
+
+#[test]
+fn the_focus_goes_to_the_shown_page_when_the_dialog_closes() {
+    let app = TestApp::new("page-dialog-focus-back");
+    let (page, screen) = page_on_screen(&app);
+    let shell = Shell::get(page.ui());
+    let window = WindowInner::from_pub(page.ui().window());
+    let focused = || {
+        screen.after(0);
+        let read = read_in(window);
+        read.iter()
+            .find(|item| has_focus(window, item))
+            .map(|item| (item.accessible_role(), label(item)))
+    };
+    let shown = |view| {
+        let name = text(app.core.language(), View::name_key(view));
+        Some((AccessibleRole::ListItem, name))
+    };
+    let ask = |leave: &dyn Fn()| {
+        page.leaving.expect_a_change(PendingChange {
+            page: "nav.audio",
+            restarts: true,
+            recording: false,
+        });
+        leave();
+        assert!(shell.get_leave().open);
+        let role = focused().map(|(role, _)| role);
+        assert_eq!(role, Some(AccessibleRole::Button));
+    };
+    let open_gallery = || shell.invoke_open_view(Place::Gallery);
+    ask(&open_gallery);
+    screen.send(WindowEvent::KeyPressed {
+        text: Key::Escape.into(),
+    });
+    assert_eq!(focused(), shown(View::Status));
+    ask(&open_gallery);
+    shell.invoke_discard();
+    assert_eq!(focused(), shown(View::Gallery));
+    shell.invoke_open_view(Place::Status);
+    ask(&|| {
+        page.clip_found(Ok(ClipToPlay {
+            clip: listed_clip("clip", 0),
+            mix: None,
+            plays: false,
+        }));
+    });
+    shell.invoke_discard();
+    assert!(Player::get(page.ui()).get_open());
+    let in_player = focused().expect("a control of the player");
+    assert_ne!(Some(in_player), shown(View::Gallery));
 }
 
 #[test]

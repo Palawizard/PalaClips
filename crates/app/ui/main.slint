@@ -54,11 +54,16 @@ export component MainWindow inherits Window {
     default-font-size: 14px;
 
     changed leaving => {
-        if root.leaving { Menus.close(-1); } else { Modal.dialog = false; }
+        if root.leaving {
+            Menus.close(-1);
+        } else {
+            Modal.dialog = false;
+            if !Player.open { rail.focus-current(); }
+        }
     }
 
     HorizontalLayout {
-        Rail { }
+        rail := Rail { }
         Rectangle {
             horizontal-stretch: 1;
             accessible-role: main;
