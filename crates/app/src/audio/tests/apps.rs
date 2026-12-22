@@ -1,6 +1,8 @@
 use palaclips_app_core::system::PickedApp;
+use slint::SharedPixelBuffer;
 
 use super::*;
+use crate::desktop;
 
 #[test]
 fn an_application_is_added_then_removed_and_the_focus_goes_to_the_tracks() {
@@ -137,4 +139,31 @@ fn an_application_that_has_its_track_is_not_added_twice() {
     opened.reach_every_control();
     browse(&opened, None);
     assert_eq!(opened.audio_shown().get_browse_error(), "");
+}
+
+#[test]
+fn a_track_and_an_application_to_add_show_their_icon() {
+    let app = recording("audio-icons", &["Steam"]);
+    let opened = Opened::on_audio(&app, &[]);
+    let audio = opened.page.audio();
+    let windows = vec![window_of("Steam", 41_011), window_of("Notepad", 41_012)];
+    audio.windows_listed(Ok(windows));
+    opened.work_done();
+    let mut asked = desktop::icons_asked(41_011..=41_012);
+    asked.sort_unstable();
+    assert_eq!(asked, [41_011, 41_012]);
+    let widths = || {
+        let shown = opened.audio_shown();
+        let tracks = shown.get_tracks();
+        let steam = tracks.iter().find(|track| track.name == "Steam");
+        let steam = steam.expect("track");
+        let other = shown.get_candidates().iter().next().expect("application");
+        [steam.picture, other.picture].map(|picture| picture.size().width)
+    };
+    assert_eq!(widths(), [0, 0]);
+    for exe in ["steam.exe", "notepad.exe"] {
+        let icon = SharedPixelBuffer::new(16, 16);
+        opened.page.icon_read(exe.into(), Some(icon));
+    }
+    assert_eq!(widths(), [16, 16]);
 }

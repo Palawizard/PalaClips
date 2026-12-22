@@ -108,6 +108,17 @@ fn the_screens_and_the_windows_are_cards_and_the_saved_one_is_chosen() {
 }
 
 #[test]
+fn the_card_of_a_window_shows_the_icon_of_its_application() {
+    let app = TestApp::new("capture-icons");
+    let opened = Opened::on_capture(&app, vec![window("Mumble", 41_021)]);
+    assert_eq!(crate::desktop::icons_asked(41_021..=41_021), [41_021]);
+    assert_eq!(opened.windows()[0].icon.size().width, 0);
+    let icon = SharedPixelBuffer::new(16, 16);
+    opened.page.icon_read("mumble.exe".into(), Some(icon));
+    assert_eq!(opened.windows()[0].icon.size().width, 16);
+}
+
+#[test]
 fn a_list_that_cannot_be_read_says_why_and_keeps_the_last_cards() {
     let app = TestApp::new("capture-list-error");
     let opened = Opened::on_capture(&app, desktop(2));
