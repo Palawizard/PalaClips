@@ -109,6 +109,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Compression d'un fichier .mkv : le son qui précède la première image n'est plus perdu.
 - PalaClips quitté pendant un export ou une compression : le fichier commencé (`.part.mp4`) ne reste
   plus dans le dossier des clips.
+- Capture coupée puis relancée : l'alerte disparaît dès que la capture est revenue, même si le nouveau
+  fichier d'un enregistrement est refusé. Avant, elle continuait d'annoncer une relance en cours.
+- Arrêter un enregistrement pendant que PalaClips relance la capture l'arrête vraiment. Avant, la
+  demande était prise pour un démarrage et l'enregistrement continuait.
+- Capture qui retombe : arrêter puis réarmer le replay, ou changer de source, redonne les trois essais
+  de relance.
+- Le replay démarre et repart environ 0,4 s plus vite (mesuré avec une RTX 4070 Super) : seul
+  l'encodeur choisi est essayé.
+- Journal : une sortie audio, un périphérique ou un écran que Windows ne sait pas lire est noté une
+  fois, un événement perdu est noté, et l'aperçu n'y écrit plus un avertissement par seconde.
 - Réglages : un changement refusé par le moteur revient à l'ancienne valeur, aussi dans le fichier de
   réglages. Avant, il restait enregistré et revenait au lancement suivant.
 - Compression : une erreur interne sur un fichier le marque en échec et passe au suivant. Avant, la

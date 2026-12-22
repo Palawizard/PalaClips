@@ -128,7 +128,7 @@ Modules du moteur (`crates/engine/src/`) :
 | `library` | Index des clips (SQLite), miniatures, surveillance du dossier, quota | 6 |
 | `decode` | Ouverture d'un fichier et décodage FFmpeg communs à `library` et à `player` | v2.0 (fait) |
 | `player` | Lecteur de clips natif (`Player`) : image par D3D11VA ou par le processeur, toutes les pistes mélangées, déplacement exact ; utilisé par la CLI et par l'app native | v2.0 (fait) |
-| `engine` | `Engine` / `EngineHandle` : orchestration, threads, cycle de vie | 4 (fait) / 5 |
+| `engine` | `Engine` / `EngineHandle` : orchestration, threads, cycle de vie. `control` (commandes, armement), `recovery` (relance après une coupure), `recording`, `saving`, `calibrating`, `tracks`, `changes`, `estimate`, `tries`, et `pipeline/` (capture, tampons, fichiers) | 4 (fait) / 5 |
 
 Les modules non marqués "fait" n'existent pas encore : ils sont créés dans leur phase. Leur cahier des
 charges :
@@ -214,7 +214,9 @@ charges :
   Windows, `hw_encoding=0`, CBR) et `libsvtav1` (`rtc=1:rc=2:lp=2`, M10 jusqu'à 720p30, M12
   au-delà), tous détectés par un encodage de test réel (`video_encoders`, `EncoderInfo.hardware`).
   Choix `video.encoder` = `auto` (matériel si un encodeur matériel marche, sinon CPU),
-  `hardware` ou `cpu` (`pick_encoder`) ; HEVC n'existe qu'en matériel.
+  `hardware` ou `cpu` (`pick_encoder`) ; HEVC n'existe qu'en matériel. Au démarrage du replay,
+  `working_encoder` n'essaie que les encodeurs du codec et du type choisis, et tous seulement si
+  aucun de ceux-là ne marche.
 - Encodeur CPU : BGRA → NV12 par le Video Processor dans une texture NV12, une seule relecture
   par texture de staging, puis swscale vers le format de l'encodeur (NV12, ou yuv420p pour
   SVT-AV1). Sans Video Processor (création ou `VideoProcessorBlt` en échec, VM, WARP) :
@@ -511,6 +513,9 @@ d'une erreur système.
 
 ### Événements (app → front) : `EngineEvent`
 
+Un événement perdu parce que la file est pleine est écrit dans le journal, sauf les mesures périodiques,
+que la suivante remplace.
+
 Émis tels quels sur l'événement Tauri `engine-event` par le fil `palaclips-events`, qui tient
 aussi l'`AppStatus` renvoyé par `get_state`.
 
@@ -609,10 +614,12 @@ exemple ; le début déjà écrit reste lisible) ;
 `clip_too_short { seconds }` ; `capture_fallback_monitor { title }` ;
 `encoder_reset { reason }` (avertissement : capture, encodage ou piste en panne, par exemple
 après un redémarrage du pilote graphique ; le moteur ferme la capture puis la relance seul après 1, 2 puis
-5 s, tampon de replay vide, et un enregistrement en cours reprend dans un nouveau fichier ; après
-trois essais, l'alerte est retirée et remplacée par `recording_failed` si un enregistrement tournait, et
-par `replay_stopped` si le replay était armé. Une capture qui retombe moins de 10 s après sa relance ne retrouve pas
-les essais déjà pris) ;
+5 s, tampon de replay vide, et un enregistrement en cours reprend dans un nouveau fichier. L'état reste
+`recording` pendant la relance : un arrêt demandé à ce moment est traité juste après. L'alerte est retirée dès
+que la capture est revenue, même si le nouveau fichier est refusé ; après trois essais, elle est remplacée par
+`recording_failed` si un enregistrement tournait, et par `replay_stopped` si le replay était armé. Une capture
+qui retombe moins de 10 s après sa relance ne retrouve pas les essais déjà pris, sauf si l'utilisateur a arrêté
+le replay ou changé de source entre-temps) ;
 `capture_source_rate_limited { rate, fps }` (cadence de composition DWM sous le fps demandé
 pendant 5 s, vérifiée chaque seconde par le fil d'encodage vidéo ; seules comptent les secondes
 où Windows livre de nouvelles images, un écran immobile ne déclenche jamais l'alerte) ;
