@@ -397,6 +397,23 @@ fn a_calibration_that_loses_its_capture_fails_without_starting_the_replay() {
     }
 }
 
+#[test]
+fn a_calibration_without_its_sound_says_why_and_stops_its_capture() {
+    let (mut core, received) = running_core(without_its_window());
+    let (reply, answer) = bounded(1);
+    core.calibration = Some(PendingCalibration {
+        reply,
+        config: without_its_window(),
+        was_armed: false,
+        cut: None,
+    });
+    core.finish_calibration(Err(EngineError::Audio("no device".into())));
+    let failed = answer.try_recv().expect("answer");
+    assert!(matches!(failed, Err(EngineError::Audio(_))));
+    assert_eq!(said(&received), ["Idle"]);
+    assert!(core.pipeline.is_none());
+}
+
 fn start_again(core: &mut Core) -> Result<()> {
     core.pipeline = Some(running_pipeline(&core.config));
     Ok(())
