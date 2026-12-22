@@ -1,10 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
+use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_SYSTEM;
 
 use super::{probe_clip, thumbnail_from_file};
 use crate::config::check_file_name;
@@ -154,6 +156,8 @@ pub struct Library {
     root: PathBuf,
     thumbnails: PathBuf,
     journal: Option<Journal>,
+    // Its clips are not all in the index.
+    unread: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for Library {
@@ -234,6 +238,17 @@ impl Scan {
             .iter()
             .any(|unreadable| path.starts_with(unreadable))
     }
+
+    fn may_hide_clips(self) -> Option<PathBuf> {
+        let mut unreadable = self.unreadable.into_iter();
+        unreadable.find(|path| !belongs_to_windows(path))
+    }
+}
+
+// "System Volume Information", at the root of every drive, is never readable.
+fn belongs_to_windows(path: &Path) -> bool {
+    std::fs::metadata(path)
+        .is_ok_and(|metadata| metadata.file_attributes() & FILE_ATTRIBUTE_SYSTEM.0 != 0)
 }
 
 fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
@@ -276,6 +291,7 @@ impl Library {
         }
         Ok(Self {
             conn,
+            unread: Some(root.clone()),
             root,
             thumbnails,
             journal,
@@ -287,7 +303,16 @@ impl Library {
     }
 
     pub fn set_root(&mut self, root: PathBuf) {
+        self.unread = Some(root.clone());
         self.root = root;
+    }
+
+    pub fn check_read(&self) -> Result<()> {
+        let gone = || (!self.root.is_dir()).then(|| self.root.clone());
+        match self.unread.clone().or_else(gone) {
+            Some(folder) => Err(EngineError::FolderNotRead(folder.display().to_string())),
+            None => Ok(()),
+        }
     }
 
     fn in_progress(&self) -> Result<HashSet<PathBuf>> {
@@ -342,6 +367,7 @@ impl Library {
     }
 
     pub fn sync(&mut self) -> Result<SyncReport> {
+        self.unread = Some(self.root.clone());
         let mut known = self.known()?;
         if known.is_empty() {
             std::fs::create_dir_all(&self.root)?;
@@ -364,6 +390,7 @@ impl Library {
             }
         }
         report.removed = self.forget_missing(known.keys().map(Path::new), &scan)?;
+        self.unread = scan.may_hide_clips();
         Ok(report)
     }
 
@@ -392,7 +419,8 @@ impl Library {
     }
 
     pub fn apply_changes(&mut self, paths: &[PathBuf]) -> Result<SyncReport> {
-        if paths.iter().any(|path| !is_clip(path)) {
+        let read_again = self.unread.is_some() && self.root.is_dir();
+        if read_again || paths.iter().any(|path| !is_clip(path)) {
             return self.sync();
         }
         let in_progress = self.in_progress_if_known();

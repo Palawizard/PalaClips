@@ -660,6 +660,7 @@
     "clip_inaccessible": "Windows refuse l'accès à ce clip ({detail}). Il reste dans la galerie.",
     "compress_not_a_video": "« {name} » n'est pas une vidéo que PalaClips sait compresser.",
     "compress_file_refused": "« {name} » : {reason}",
+    "clips_folder_not_read": "impossible de lire {dir} pour l'instant",
     "library_failed": "bibliothèque des clips : {detail}",
     "name_empty": "Le nom ne peut pas être vide.",
     "name_forbidden_characters": "« {name} » ne peut pas servir de nom de fichier : retire les caractères < > : \" / \\ | ? * ™ ® ©, les doubles espaces et les points ou espaces en début et fin.",

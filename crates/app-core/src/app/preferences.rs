@@ -465,6 +465,44 @@ mod tests {
     }
 
     #[test]
+    fn the_quota_is_not_agreed_to_in_a_folder_that_is_not_read() {
+        let app = TestApp::with_engine("quota-folder-lost");
+        let videos = app.large_clip("already-there", 2_000_000_000);
+        move_to(&app, &small_folder(&app, "small"));
+        wait_until(|| app.core.clip_games().is_ok_and(|games| games == ["small"]));
+        set_quota(&app, 1);
+        app.lose_clips_dir();
+        std::fs::write(app.clips_dir(), "not a folder").expect("write");
+        move_to(&app, &app.clips_dir());
+        wait_until(|| alerts(&app).contains(&"clips_folder_unreachable"));
+        for quota_gb in [1, 2, 1] {
+            set_quota(&app, quota_gb);
+            app.core.library_changed(&[]);
+            let agreed = app.core.read(|settings| settings.quota_folder.clone());
+            assert_ne!(agreed, Some(app.clips_dir()));
+            assert!(app.core.quota_preview(quota_gb).is_err());
+        }
+        std::fs::remove_file(app.clips_dir()).expect("remove");
+        app.find_clips_dir();
+        app.core.check_clips_folder();
+        assert_eq!(alerts(&app), ["quota_turned_off"]);
+        assert!(videos.exists());
+    }
+
+    #[test]
+    fn another_setting_does_not_take_back_what_was_agreed_to() {
+        let app = TestApp::with_engine("quota-other-setting");
+        let videos = app.large_clip("already-there", 2_000_000_000);
+        app.open_library();
+        app.core.quota_preview(1).expect("preview");
+        let other = serde_json::json!({ "replay": { "duration_secs": 45 } });
+        app.core.set_config(other).expect("setting");
+        set_quota(&app, 1);
+        assert_eq!(alerts(&app), ["quota_deleted"]);
+        assert!(!videos.exists());
+    }
+
+    #[test]
     fn a_quota_agreed_to_in_a_folder_deletes_nothing_in_another() {
         let app = TestApp::with_engine("quota-other-folder");
         let videos = app.large_clip("already-there", 2_000_000_000);

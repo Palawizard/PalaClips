@@ -556,7 +556,8 @@ bibliothèque en échec est rechargée tant que le dossier est là. Tant que l'i
 répondent la cause de l'échec, et `library_loading` seulement pendant le chargement. Le quota ne
 compte que les clips dont le fichier est présent. `quota_folder` (réglages) est le dossier pour lequel la
 suppression a été acceptée : celui du dernier `quota_preview` du même quota. Dans un autre dossier, le
-quota ne supprime rien : il y est accepté s'il n'a rien à supprimer, désactivé sinon.
+quota ne supprime rien : il y est accepté s'il n'a rien à supprimer, désactivé sinon. Tant que ce
+dossier n'a pas été lu en entier, il n'est ni accepté ni prévisualisé (`clips_folder_not_read { dir }`).
 
 `performance_stats { cpu_percent, cpu_max_percent, engine_bytes, buffer_bytes, buffered_secs,
 capture: { encoder, width, height, fps, repeated_percent, late_total, late_last_minute,

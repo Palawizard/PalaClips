@@ -313,8 +313,11 @@ impl AppCore {
                 return Ok((Some(QuotaOutcome::default()), None));
             };
             let quota = quota_bytes(quota_gb);
-            if !agreed && !library.over_quota(quota)?.is_empty() {
-                return Ok((None, root));
+            if !agreed {
+                if !library.over_quota(quota)?.is_empty() {
+                    return Ok((None, root));
+                }
+                library.check_read()?;
             }
             Ok((Some(library.apply_quota(quota)?), root))
         })?;
@@ -356,6 +359,7 @@ impl AppCore {
         self.check_folder(&self.clips_root()?)?;
         let quota = quota_bytes(quota_gb);
         let (preview, root) = self.with_library(|library| {
+            library.check_read()?;
             let preview = QuotaPreview {
                 total_bytes: library.total_bytes()?,
                 deleted: library.over_quota(quota)?,

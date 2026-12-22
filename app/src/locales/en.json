@@ -660,6 +660,7 @@
     "clip_inaccessible": "Windows denies access to this clip ({detail}). It stays in the gallery.",
     "compress_not_a_video": "“{name}” is not a video PalaClips can compress.",
     "compress_file_refused": "“{name}”: {reason}",
+    "clips_folder_not_read": "{dir} can't be read for now",
     "library_failed": "clip library: {detail}",
     "name_empty": "The name can't be empty.",
     "name_forbidden_characters": "“{name}” can't be used as a file name: remove the characters < > : \" / \\ | ? * ™ ® ©, double spaces and leading or trailing dots or spaces.",

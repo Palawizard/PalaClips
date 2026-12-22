@@ -65,6 +65,18 @@ fn names(clips: &[Clip]) -> Vec<&str> {
     clips.iter().map(|clip| clip.name.as_str()).collect()
 }
 
+fn locked_folder(folder: &Path) -> std::fs::File {
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(folder)
+        .expect("lock");
+    assert!(std::fs::read_dir(folder).is_err());
+    lock
+}
+
 #[test]
 fn replays_and_recordings_are_told_apart_by_name() {
     assert_eq!(
@@ -289,7 +301,6 @@ fn a_clip_deleted_on_purpose_leaves_no_favorite_to_a_new_one() {
 
 #[test]
 fn a_game_folder_that_cannot_be_read_keeps_its_clips() {
-    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
     let dir = scratch("locked-game");
     let clips = dir.join("clips");
     let clip = clips.join("Jeu").join("Jeu_a.mp4");
@@ -298,18 +309,36 @@ fn a_game_folder_that_cannot_be_read_keeps_its_clips() {
     library.sync().expect("sync");
     library.set_favorite(&clip, true).expect("favorite");
 
-    let lock = std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(clips.join("Jeu"))
-        .expect("lock");
-    assert!(std::fs::read_dir(clips.join("Jeu")).is_err());
+    let lock = locked_folder(&clips.join("Jeu"));
     assert_eq!(library.sync().expect("locked").removed, 0);
+    let unread = library.check_read().expect_err("a folder was not read");
+    assert!(unread.to_string().contains("Jeu"), "{unread}");
     drop(lock);
 
-    library.sync().expect("sync again");
+    library.apply_changes(&[clip.clone()]).expect("read again");
+    library.check_read().expect("read in full");
     assert!(library.favorite(&clip).expect("favorite"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_folder_of_windows_that_cannot_be_read_hides_no_clip() {
+    let dir = scratch("system-folder");
+    let reserved = dir.join("clips").join("System Volume Information");
+    std::fs::create_dir_all(&reserved).expect("folder");
+    let marked = std::process::Command::new("attrib")
+        .arg("+s")
+        .arg(&reserved)
+        .status();
+    assert!(marked.expect("attrib").success());
+    let mut library = library(&dir);
+    assert!(library.check_read().is_err(), "never read");
+    let lock = locked_folder(&reserved);
+    library.sync().expect("sync");
+    library.check_read().expect("read in full");
+    drop(lock);
+    library.set_root(dir.join("elsewhere"));
+    assert!(library.check_read().is_err(), "another folder");
     std::fs::remove_dir_all(&dir).ok();
 }
 
