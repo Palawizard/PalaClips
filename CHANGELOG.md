@@ -65,6 +65,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   restait muet.
 - Réglages : un changement qui attend "Appliquer" n'est plus enregistré tout seul quand le replay
   redémarre pour en prendre un autre ou après une coupure de la capture.
+- Capture coupée puis relancée : l'alerte dit aussi que les secondes en mémoire sont perdues.
 - Page État : le mix complet n'affiche plus un nom interne en français ("tout sauf PalaClips").
 - Export et compression d'une partie de vidéo : sur certaines vidéos venues d'une autre app (images
   réordonnées), le début pouvait manquer, jusqu'à une image clé entière. La partie commence

@@ -575,7 +575,7 @@ impl Core {
     }
 
     fn restart(&mut self) {
-        self.stop_capture();
+        self.pause_capture();
         let armed = self.try_arm();
         self.restarted(armed);
     }
@@ -644,9 +644,9 @@ impl Core {
         self.alert(
             Severity::Warning,
             Localized::new("encoder_reset").with("reason", error.localized()),
-            format!("La capture s'est interrompue ({error}) : PalaClips la relance. Un enregistrement en cours continue dans un nouveau fichier."),
+            format!("La capture s'est interrompue ({error}) : PalaClips la relance, les secondes en mémoire sont perdues. Un enregistrement en cours continue dans un nouveau fichier."),
         );
-        self.stop_capture();
+        self.pause_capture();
         if recording.is_some() {
             self.changed_to(EngineState::ReplayArmed);
         }
@@ -852,6 +852,17 @@ impl Core {
     fn disarm(&mut self) {
         if self.stop_capture() {
             self.changed_to(EngineState::Idle);
+        }
+    }
+
+    // Without "idle", nothing else says that the memory and the levels are gone.
+    fn pause_capture(&mut self) {
+        if self.stop_capture() {
+            self.emit(EngineEvent::AudioLevels { levels: Vec::new() });
+            self.emit(EngineEvent::ReplayStats {
+                buffered_secs: 0.0,
+                bytes: 0,
+            });
         }
     }
 

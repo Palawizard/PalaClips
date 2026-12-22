@@ -194,11 +194,43 @@ fn a_restart_only_says_that_the_replay_stopped_when_it_cannot_start_again() {
     assert_eq!(text.code, "replay_arm_failed");
 }
 
+fn running_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
+    let (mut core, received) = stopped_core(config);
+    let capture = VideoCapture::without_a_screen();
+    core.pipeline = Some(Pipeline {
+        video: capture.stream().clone(),
+        capture,
+        tracks: Vec::new(),
+        specs: Vec::new(),
+        time_bases: Vec::new(),
+        receivers: Vec::new(),
+        alerts: Vec::new(),
+        meters: Vec::new(),
+        level_interval: None,
+        next_levels: Hns::ZERO,
+        rings: Vec::new(),
+        spool: None,
+        game: Arc::new(Mutex::new(current_game(&core.config))),
+        _foreground: None,
+        next_stats: Hns::ZERO,
+        recorder: None,
+        pending_record: None,
+        record_output: None,
+        post_roll: None,
+        encoder: String::new(),
+        encoders: Vec::new(),
+        performance: None,
+    });
+    (core, received)
+}
+
 fn said(received: &Receiver<EngineEvent>) -> Vec<String> {
     let said = received.try_iter().map(|event| match event {
         EngineEvent::StateChanged { state } => format!("{state:?}"),
         EngineEvent::Alert { text, .. } => text.code.to_owned(),
         EngineEvent::PostRoll { ends_in_secs } => format!("clip {ends_in_secs:?}"),
+        EngineEvent::AudioLevels { levels } => format!("levels {levels:?}"),
+        EngineEvent::ReplayStats { bytes, .. } => format!("{bytes} bytes"),
         other => format!("{other:?}"),
     });
     said.collect()
@@ -246,6 +278,24 @@ fn a_capture_that_breaks_is_only_said_to_be_stopped_once_every_try_failed() {
     let cut = ["encoder_reset", "ReplayArmed", "Idle"];
     assert_eq!(said(&received), cut, "the file ends at the cut");
     assert!(core.recording.is_none());
+}
+
+#[test]
+fn a_replay_that_starts_again_loses_its_memory_without_a_stop() {
+    let lost = ["levels []", "0 bytes"];
+    let (mut core, received) = running_core(without_its_window());
+    core.restart();
+    let failed = [lost[0], lost[1], "Idle", "replay_arm_failed"];
+    assert_eq!(said(&received), failed);
+
+    let (mut core, received) = running_core(without_its_window());
+    assert!(!core.recover(&EngineError::NoVideoEncoder, &[Duration::ZERO]));
+    let cut = ["encoder_reset", lost[0], lost[1], "Idle"];
+    assert_eq!(said(&received), cut);
+
+    let (mut core, received) = running_core(without_its_window());
+    core.disarm();
+    assert_eq!(said(&received), ["Idle"]);
 }
 
 #[test]

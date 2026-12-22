@@ -77,9 +77,10 @@ pourquoi, sans la prendre pour une liste vide. Les appels au système (aperçus,
 de fichier) sont dans `capture/system.rs`, `audio/system.rs` et `dialogs.rs`, remplacés pendant les tests.
 
 Quand un réglage redémarre le replay, ou quand la capture se coupe et repart, le moteur n'émet pas
-`state_changed` avec `idle` : un changement en attente continue d'attendre. `capture_started` annonce la
-nouvelle capture, et `idle` ne vient que si elle ne démarre pas. Pendant un enregistrement, un changement
-qui redémarre la capture attend la fin du fichier. Les vumètres et le badge "En capture" suivent donc
+`state_changed` avec `idle` : un changement en attente continue d'attendre. Un `audio_levels` vide et un
+`replay_stats` à zéro disent que les niveaux et la mémoire du replay sont perdus. `capture_started` annonce la
+nouvelle capture, et `idle` ne vient que si elle ne démarre pas. Pendant un enregistrement, un changement qui
+redémarre la capture attend la fin du fichier. Les vumètres et le badge "En capture" suivent donc
 `AppCore::captured_config`, les réglages de la dernière capture démarrée, et non ceux qui viennent d'être
 enregistrés. Le badge disparaît quand le moteur capture l'écran d'une fenêtre à la place de la fenêtre.
 
@@ -511,7 +512,7 @@ d'une erreur système.
 Émis tels quels sur l'événement Tauri `engine-event` par le fil `palaclips-events`, qui tient
 aussi l'`AppStatus` renvoyé par `get_state`.
 
-`state_changed`, `capture_started { source, width, height, fps, source_mode, tracks: [{ title, kind }] }` (à l'armement ; `width`/`height`/`fps` = sortie encodée, `source_mode { width, height, refresh_hz }` = taille réelle de l'écran ou de la fenêtre capturée et fréquence de l'écran, `null` pour une fenêtre ; `source` = `Localized` : `source_primary_screen`, `source_screen { name }`, `source_window { exe }`, `source_window_fallback { exe }` ; `kind` = `mix`, `microphone`, `application` ou `game`, car les pistes sont renommables),
+`state_changed` (`idle` quand le replay s'arrête ou ne peut pas repartir, pas quand il redémarre), `capture_started { source, width, height, fps, source_mode, tracks: [{ title, kind }] }` (à l'armement ; `width`/`height`/`fps` = sortie encodée, `source_mode { width, height, refresh_hz }` = taille réelle de l'écran ou de la fenêtre capturée et fréquence de l'écran, `null` pour une fenêtre ; `source` = `Localized` : `source_primary_screen`, `source_screen { name }`, `source_window { exe }`, `source_window_fallback { exe }` ; `kind` = `mix`, `microphone`, `application` ou `game`, car les pistes sont renommables),
 `source_changed { source_mode }` (la source change de taille ou l'écran de fréquence pendant la capture, relevé chaque seconde),
 `tracks_renamed { tracks: [{ title, kind }] }` (nom de piste ou langue changés pendant le
 replay : titres mis à jour sans redémarrage, appliqués au prochain clip), `game_named { exe_name, name }` (nom de jeu choisi et figé ; l'app l'ajoute à
