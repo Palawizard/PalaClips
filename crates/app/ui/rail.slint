@@ -24,7 +24,7 @@ component RailItem inherits Pressable {
     property <color> tone: root.current || root.hovered ? Theme.ink : Theme.ink-3;
     animate tone { duration: Theme.quick; easing: Theme.ease-out; }
     fill: root.current ? Theme.surface-2 : root.hovered ? Theme.surface : transparent;
-    width: 68px;
+    width: 76px;
     height: 56px;
     label: root.text;
     accessible-role: list-item;
