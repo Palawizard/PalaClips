@@ -64,21 +64,24 @@ la Galerie ou la page État : la vidéo est dessinée par `engine::player` dans 
 `capture.rs` et `audio.rs` tiennent les deux pages qui changent les réglages du moteur. Chacune garde un
 brouillon (`draft.rs`, règles dans `view::config_draft`) : un changement est enregistré tout de suite,
 sauf s'il redémarre un replay armé. Il attend alors "Appliquer", et la garde de sortie
-(`page/leaving.rs`) demande quoi en faire avant de quitter la page. La page Capture ne reçoit d'images
-que si elle est affichée et que la fenêtre a le focus : tous les écrans et six fenêtres au plus. La page
-Audio relit les applications qui jouent un son tant qu'elle est affichée, plus rarement quand la fenêtre
-perd le focus. Elle lit les périphériques et les fenêtres à l'ouverture et au retour du focus. Son
-calibrage a son propre fil et continue si l'on change de page ; `AppCore` garde le résultat jusqu'à ce
-qu'il soit appliqué ou ignoré, même si la fenêtre est fermée entre-temps. Une liste que Windows ne donne pas reste
-inconnue (`view::last_list`) : la page dit pourquoi, sans la prendre pour une liste vide. Les appels au
-système (aperçus, sessions audio, sélecteur de fichier) sont dans `capture/system.rs`,
-`audio/system.rs` et `dialogs.rs`, remplacés pendant les tests.
+(`page/leaving.rs`) demande quoi en faire avant de quitter la page. Tant qu'il attend, les changements
+suivants de la page attendent avec lui, et "Ne pas appliquer" les retire tous.
 
-Quand un réglage redémarre le replay, le moteur n'émet pas `state_changed` avec `idle` : un changement en
-attente continue d'attendre. `capture_started` annonce la nouvelle capture, et `idle` ne vient que si elle
-ne démarre pas. Pendant un enregistrement, un changement qui redémarre la capture attend la fin du fichier. Les vumètres
-et le badge "En capture" suivent donc `AppCore::captured_config`, les réglages de la dernière capture
-démarrée, et non ceux qui viennent d'être enregistrés.
+La page Capture ne reçoit d'images que si elle est affichée et que la fenêtre a le focus : tous les écrans
+et six fenêtres au plus. La page Audio relit les applications qui jouent un son tant qu'elle est affichée,
+plus rarement quand la fenêtre perd le focus. Elle lit les périphériques et les fenêtres à l'ouverture et
+au retour du focus. Son calibrage a son propre fil et continue si l'on change de page ou si la fenêtre se
+ferme : `AppCore` sait qu'il tourne et garde son résultat jusqu'à ce qu'il soit appliqué ou ignoré, pour
+la fenêtre suivante. Une liste que Windows ne donne pas reste inconnue (`view::last_list`) : la page dit
+pourquoi, sans la prendre pour une liste vide. Les appels au système (aperçus, sessions audio, sélecteur
+de fichier) sont dans `capture/system.rs`, `audio/system.rs` et `dialogs.rs`, remplacés pendant les tests.
+
+Quand un réglage redémarre le replay, ou quand la capture se coupe et repart, le moteur n'émet pas
+`state_changed` avec `idle` : un changement en attente continue d'attendre. `capture_started` annonce la
+nouvelle capture, et `idle` ne vient que si elle ne démarre pas. Pendant un enregistrement, un changement
+qui redémarre la capture attend la fin du fichier. Les vumètres et le badge "En capture" suivent donc
+`AppCore::captured_config`, les réglages de la dernière capture démarrée, et non ceux qui viennent d'être
+enregistrés. Le badge disparaît quand le moteur capture l'écran d'une fenêtre à la place de la fenêtre.
 
 Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et de l'Audio),
 `app_icons.rs` (icônes des applications) et `pictures.rs` (vignettes de la Galerie et de l'État). Un
