@@ -607,6 +607,7 @@ fn a_calibration_that_cannot_run_says_why_and_gives_the_focus_back() {
     let shown = Calibration::get(opened.page.ui());
     opened.click_on(AccessibleRole::Button, "Calibrer");
     assert_eq!(shown.get_phase(), CalibrationPhase::Confirm);
+    opened.assert_focus(AccessibleRole::Button, "Démarrer");
     opened.reach_every_control();
     opened.click_on(AccessibleRole::Button, "Démarrer");
     assert_eq!(shown.get_phase(), CalibrationPhase::Running);

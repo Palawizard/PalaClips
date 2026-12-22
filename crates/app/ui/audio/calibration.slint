@@ -54,6 +54,9 @@ component Columns inherits HorizontalLayout {
 }
 
 component Confirmation inherits Step {
+    init => {
+        if Calibration.moves-focus { start.take-focus(); }
+    }
     Prose {
         text: Calibration.warning;
         color: Theme.ink;
@@ -67,9 +70,10 @@ component Confirmation inherits Step {
         font-size: 13px;
     }
     Actions {
-        Button {
+        start := Button {
             kind: primary;
             text: Texts.t("settings.calibration.start");
+            accessible-description: Calibration.warning;
             clicked => { Calibration.start(); }
         }
         Button {
