@@ -49,26 +49,37 @@ pub fn stop_preview(core: &AppCore, id: u32) {
 
 // A test must not capture the desktop it runs on.
 #[cfg(test)]
-pub use fake::{close_the_window_during_the_next_start, is_running, start_preview, stop_preview};
+pub use fake::{
+    close_the_window_during_the_next_start, is_running, running_from_this_thread, start_preview,
+    stop_preview,
+};
 
 #[cfg(test)]
 mod fake {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
     use std::collections::BTreeSet;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicU32, Ordering};
 
+    use palaclips_app_core::MAX_PREVIEWS;
+
     use super::{AppCore, CaptureTarget, Frames, Localized};
 
+    // Each window has its own thread for them.
     thread_local! {
         static CLOSES: Cell<bool> = const { Cell::new(false) };
+        static MINE: RefCell<BTreeSet<u32>> = const { RefCell::new(BTreeSet::new()) };
     }
 
     static NEXT: AtomicU32 = AtomicU32::new(1);
     static RUNNING: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
 
     pub fn start_preview(_: &AppCore, _: &CaptureTarget, _: Frames) -> Result<u32, Localized> {
+        if running_from_this_thread() >= MAX_PREVIEWS {
+            return Err(Localized::new("too_many_previews"));
+        }
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        MINE.with_borrow_mut(|mine| mine.insert(id));
         RUNNING.lock().expect("previews").insert(id);
         if CLOSES.take() {
             crate::testing::main_thread::join(None);
@@ -77,7 +88,12 @@ mod fake {
     }
 
     pub fn stop_preview(_: &AppCore, id: u32) {
+        MINE.with_borrow_mut(|mine| mine.remove(&id));
         RUNNING.lock().expect("previews").remove(&id);
+    }
+
+    pub fn running_from_this_thread() -> usize {
+        MINE.with_borrow(BTreeSet::len)
     }
 
     pub fn close_the_window_during_the_next_start() {

@@ -84,6 +84,45 @@ fn a_preview_that_starts_once_nobody_waits_for_it_is_stopped() {
 }
 
 #[test]
+fn a_card_left_then_seen_again_while_its_preview_starts_has_only_one() {
+    let app = TestApp::new("capture-hasty");
+    let opened = Opened::on_capture(&app, desktop(8));
+    let capture = opened.page.capture();
+    capture.set_focused(false);
+    for focused in [true, false, true] {
+        capture.set_focused(focused);
+    }
+    opened.work_done();
+    opened.list(Ok(desktop(8)));
+    let running = opened.ids();
+    assert_eq!(running.len(), 8);
+    assert!(running.into_iter().all(system::is_running));
+    assert_eq!(opened.previews_that_run(), 8);
+    let cards = opened.windows();
+    assert!(cards.iter().all(|card| card.placeholder.is_empty()));
+}
+
+#[test]
+fn a_preview_left_while_it_starts_shows_nothing_and_its_refusal_is_not_told() {
+    let app = TestApp::new("capture-left-starting");
+    let opened = Opened::on_capture(&app, desktop(1));
+    let capture = opened.page.capture();
+    let left = || {
+        capture.set_focused(true);
+        capture.set_focused(false);
+    };
+    capture.set_focused(false);
+    left();
+    capture.frame("window:1:app0", SharedPixelBuffer::new(16, 9));
+    assert!(!opened.windows()[0].live);
+    capture.started("window:1:app0", Err(Localized::new("internal_error")));
+    assert_eq!(opened.windows()[0].placeholder, "");
+    opened.work_done();
+    assert!(opened.running().is_empty());
+    assert_eq!(opened.previews_that_run(), 0);
+}
+
+#[test]
 fn a_preview_without_any_picture_says_so_until_one_comes() {
     let app = TestApp::new("capture-no-frame");
     let opened = Opened::on_capture(&app, desktop(2));

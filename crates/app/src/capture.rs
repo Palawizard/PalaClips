@@ -41,6 +41,8 @@ struct Preview {
     // None while it starts.
     id: Option<u32>,
     has_a_picture: bool,
+    // Nobody looked at it any more before it had started: it stops as soon as it has.
+    abandoned: bool,
 }
 
 #[derive(Default)]
@@ -266,18 +268,17 @@ impl CapturePage {
         } else {
             Vec::new()
         };
-        let stopped: Vec<String> = state
-            .running
-            .keys()
-            .filter(|key| !wanted.contains(key))
-            .cloned()
-            .collect();
-        for key in stopped {
-            let stopped = state.running.remove(&key);
-            if let Some(id) = stopped.and_then(|preview| preview.id) {
-                self.stop(id);
+        state.running.retain(|key, preview| {
+            if wanted.contains(key) {
+                return true;
             }
-        }
+            if let Some(id) = preview.id {
+                self.stop(id);
+                return false;
+            }
+            preview.abandoned = true;
+            true
+        });
         let started: Vec<String> = wanted
             .into_iter()
             .filter(|key| !state.running.contains_key(key))
@@ -317,10 +318,10 @@ impl CapturePage {
     }
 
     fn started(&self, key: &str, answer: Result<u32, Localized>) {
-        match answer {
-            Ok(id) if self.is_starting(key) => {
-                let mut state = self.state.borrow_mut();
-                let preview = state.running.entry(key.to_owned()).or_default();
+        let mut state = self.state.borrow_mut();
+        let expected = state.running.get_mut(key);
+        match (expected.filter(|preview| !preview.abandoned), answer) {
+            (Some(preview), Ok(id)) => {
                 preview.id = Some(id);
                 drop(state);
                 let key = key.to_owned();
@@ -328,19 +329,21 @@ impl CapturePage {
                     window::with_page(|page| page.capture().give_up_on(&key, id));
                 });
             }
-            Ok(id) => self.stop(id),
-            Err(error) => {
-                self.state.borrow_mut().running.remove(key);
+            (Some(_), Err(error)) => {
+                state.running.remove(key);
+                drop(state);
                 self.without_a_picture(key, &error.to_string());
+            }
+            (None, answer) => {
+                state.running.remove(key);
+                drop(state);
+                if let Ok(id) = answer {
+                    self.stop(id);
+                }
+                self.watch();
             }
         }
         self.refresh();
-    }
-
-    fn is_starting(&self, key: &str) -> bool {
-        let state = self.state.borrow();
-        let preview = state.running.get(key);
-        preview.is_some_and(|preview| preview.id.is_none())
     }
 
     fn give_up_on(&self, key: &str, id: u32) {
@@ -369,7 +372,8 @@ impl CapturePage {
 
     fn frame(&self, key: &str, pixels: Pixels) {
         let mut state = self.state.borrow_mut();
-        let Some(preview) = state.running.get_mut(key) else {
+        let preview = state.running.get_mut(key);
+        let Some(preview) = preview.filter(|preview| !preview.abandoned) else {
             return;
         };
         preview.has_a_picture = true;

@@ -21,7 +21,7 @@ pub mod tray;
 pub mod updates;
 pub mod view;
 
-pub use app::AppCore;
+pub use app::{AppCore, MAX_PREVIEWS};
 pub use shell::{AppEvent, Shell, TrayState};
 
 use palaclips_engine::events::Localized;

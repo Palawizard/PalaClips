@@ -24,7 +24,7 @@ use crate::shell::{AppEvent, Shell, TrayState};
 use crate::status::{AppStatus, TrackInfo, alert};
 use crate::{explorer, internal_error};
 
-const MAX_PREVIEWS: usize = 12;
+pub const MAX_PREVIEWS: usize = 12;
 
 #[derive(Debug)]
 pub(crate) enum AppPaths {

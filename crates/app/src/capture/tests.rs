@@ -1,3 +1,5 @@
+use std::sync::mpsc::channel;
+
 use palaclips_app_core::testing::{TestApp, capture_started};
 use palaclips_app_core::view::config_draft::Save;
 use palaclips_engine::config::CaptureTarget;
@@ -70,6 +72,13 @@ impl Opened {
         let state = self.page.capture().state.borrow();
         let previews = state.running.values();
         previews.filter_map(|preview| preview.id).collect()
+    }
+
+    fn previews_that_run(&self) -> usize {
+        let (sender, count) = channel();
+        let count_them = move |_: &AppCore| sender.send(system::running_from_this_thread()).ok();
+        self.page.worker().run(count_them, |_| {});
+        count.recv().expect("count")
     }
 
     fn running(&self) -> Vec<String> {
