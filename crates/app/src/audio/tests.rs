@@ -13,8 +13,8 @@ use slint::private_unstable_api::re_exports::{
 use super::*;
 use crate::dialogs;
 use crate::testing::{
-    Opened, ask_focus, has_focus, inside, is_enabled, main_thread, read_without_a_role,
-    state_changed,
+    Opened, ask_focus, has_focus, inside, is_enabled, main_thread, read_without_a_role, session,
+    state_changed, window_of,
 };
 use crate::ui::{Calibration, CalibrationPhase, Place, Shell, Status};
 
@@ -22,15 +22,6 @@ mod apps;
 mod calibration;
 mod names;
 mod replay;
-
-fn session(name: &str, peak: f32) -> AppSession {
-    AppSession {
-        exe_name: format!("{name}.exe"),
-        app_name: name.into(),
-        process_id: 7,
-        peak,
-    }
-}
 
 fn device(id: &str, name: &str, default: bool) -> AudioDevice {
     AudioDevice {
@@ -78,18 +69,6 @@ fn browse(opened: &Opened, picked: Option<&str>) {
     dialogs::PICKED.set(picked.map(Into::into));
     opened.click_on(AccessibleRole::Button, "Parcourir");
     opened.work_done();
-}
-
-fn window_of(name: &str, process_id: u32) -> TargetInfo {
-    TargetInfo::Window {
-        exe_name: format!("{name}.exe"),
-        app_name: name.into(),
-        title: name.into(),
-        process_id,
-        width: 1280,
-        height: 720,
-        minimized: false,
-    }
 }
 
 impl Opened {

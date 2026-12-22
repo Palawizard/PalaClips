@@ -1,0 +1,143 @@
+import { Theme, Prose, Rule } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Scroller, ReadingStop, Button, IconButton } from "../controls.slint";
+import { Segments } from "../fields.slint";
+import { AppName, AddApp } from "../apps.slint";
+import { GamesSettings, ListedApp, OtherApp } from "model.slint";
+
+component Note inherits VerticalLayout {
+    in property <string> text;
+    padding: 20px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    HorizontalLayout {
+        Prose {
+            horizontal-stretch: 0;
+            max-width: 520px;
+            text: root.text;
+            font-size: 13px;
+        }
+        Rectangle { }
+    }
+}
+
+component AppRow inherits Rectangle {
+    in property <string> name;
+    in property <string> exe;
+    in property <image> picture;
+    in property <length> above;
+    height: 53px;
+    accessible-role: list-item;
+
+    ReadingStop {
+        line-height: root.height;
+        heading: root.above;
+    }
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 16px;
+        cross-axis-alignment: center;
+        AppName {
+            name: root.name;
+            exe: root.exe;
+            picture: root.picture;
+        }
+        @children
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+component ListedRow inherits AppRow {
+    in property <ListedApp> app;
+    in property <length> below;
+    name: root.app.name;
+    exe: root.app.exe;
+    picture: root.app.picture;
+    accessible-label: root.app.label;
+    Segments {
+        label: root.app.role-label;
+        choices: GamesSettings.roles;
+        current: root.app.role;
+        below: root.below;
+        starts-with-focus: GamesSettings.moved == root.app.key;
+        took-focus => { GamesSettings.moved = ""; }
+        picked(index) => { GamesSettings.choose-role(root.app.exe, index); }
+    }
+    IconButton {
+        side: 36px;
+        icon: @image-url("../icons/x.svg");
+        tone: self.hovered ? Theme.ink : Theme.ink-2;
+        label: root.app.remove-label;
+        below: root.below;
+        clicked => { GamesSettings.remove(root.app.exe); }
+    }
+}
+
+component OtherRow inherits AppRow {
+    in property <OtherApp> app;
+    name: root.app.name;
+    exe: root.app.exe;
+    picture: root.app.picture;
+    accessible-label: root.app.label;
+    HorizontalLayout {
+        spacing: 8px;
+        Button {
+            text: Texts.t("settings.games.markGame");
+            label: root.app.mark-label;
+            init => {
+                if GamesSettings.moved == root.app.key {
+                    self.take-focus();
+                    GamesSettings.moved = "";
+                }
+            }
+            clicked => { GamesSettings.mark(root.app.exe); }
+        }
+        Button {
+            text: Texts.t("settings.games.ignore");
+            label: root.app.ignore-label;
+            clicked => { GamesSettings.ignore(root.app.exe); }
+        }
+    }
+}
+
+export component GamesSection inherits Scroller {
+    property <int> requests: GamesSettings.list-requests;
+    changed requests => { stop.focus(); }
+
+    Note { text: GamesSettings.help; }
+    Rule { }
+    lines := Rectangle {
+        accessible-role: list;
+        accessible-label: Texts.t("settings.games.listed");
+        accessible-item-count: GamesSettings.listed.length;
+        // Takes the focus of a button that goes away with its application.
+        stop := ReadingStop { heading: lines.y; }
+        VerticalLayout {
+            if GamesSettings.listed.length == 0: Note { text: Texts.t("settings.games.empty"); }
+            if GamesSettings.listed.length == 0: Rule { }
+            for app[index] in GamesSettings.listed: ListedRow {
+                app: app;
+                above: index == 0 ? lines.y : 0px;
+                // The search field comes next, under a title.
+                below: index < GamesSettings.listed.length - 1 ? 40px : 72px;
+                accessible-item-index: index;
+            }
+        }
+    }
+    add-app := AddApp {
+        search <=> GamesSettings.search;
+        apps-error: GamesSettings.apps-error;
+        browse-error: GamesSettings.browse-error;
+        nothing: GamesSettings.nothing;
+        count: GamesSettings.others.length;
+        searched => { GamesSettings.searched(); }
+        browse => { GamesSettings.browse(); }
+        for app[index] in GamesSettings.others: OtherRow {
+            app: app;
+            above: index == 0 ? add-app.above-the-rows : 0px;
+            accessible-item-index: index;
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}

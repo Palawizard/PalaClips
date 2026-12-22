@@ -7,6 +7,7 @@ use super::*;
 use crate::testing::{Opened, is_enabled, label, state_changed};
 use crate::ui::{Place, Shell};
 
+mod games;
 mod general;
 mod recording;
 

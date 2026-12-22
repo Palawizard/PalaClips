@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use palaclips_app_core::AppEvent;
 use palaclips_app_core::testing::TestApp;
+use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::events::{EngineEvent, EngineState};
+use palaclips_engine::sources::AppSession;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::private_unstable_api::re_exports::{
@@ -211,6 +213,27 @@ pub fn is_enabled(item: &ItemRc) -> bool {
 pub fn ask_focus(window: &WindowInner, control: &ItemRc) -> bool {
     window.set_focus_item(control, true, FocusReason::PointerClick);
     has_focus(window, control)
+}
+
+pub fn session(name: &str, peak: f32) -> AppSession {
+    AppSession {
+        exe_name: format!("{name}.exe"),
+        app_name: name.into(),
+        process_id: 7,
+        peak,
+    }
+}
+
+pub fn window_of(name: &str, process_id: u32) -> TargetInfo {
+    TargetInfo::Window {
+        exe_name: format!("{name}.exe"),
+        app_name: name.into(),
+        title: name.into(),
+        process_id,
+        width: 1280,
+        height: 720,
+        minimized: false,
+    }
 }
 
 pub fn state_changed(state: EngineState) -> EngineEvent {

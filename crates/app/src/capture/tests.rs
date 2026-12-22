@@ -10,7 +10,7 @@ use slint::private_unstable_api::re_exports::{AccessibleRole, AccessibleStringPr
 use slint::{Model, SharedPixelBuffer};
 
 use super::*;
-use crate::testing::{Opened, ask_focus, has_focus, label, state_changed};
+use crate::testing::{Opened, ask_focus, has_focus, label, state_changed, window_of};
 use crate::ui::{Place, Shell};
 
 mod draft;
@@ -28,21 +28,9 @@ fn monitor(device: &str, primary: bool) -> TargetInfo {
     }
 }
 
-fn window(title: &str, process_id: u32) -> TargetInfo {
-    TargetInfo::Window {
-        exe_name: format!("{title}.exe"),
-        app_name: title.into(),
-        title: title.into(),
-        process_id,
-        width: 1280,
-        height: 720,
-        minimized: false,
-    }
-}
-
 fn desktop(windows: u32) -> Vec<TargetInfo> {
     let screens = [monitor("un", true), monitor("deux", false)];
-    let windows = (0..windows).map(|index| window(&format!("app{index}"), index + 1));
+    let windows = (0..windows).map(|index| window_of(&format!("app{index}"), index + 1));
     screens.into_iter().chain(windows).collect()
 }
 
@@ -110,7 +98,7 @@ fn the_screens_and_the_windows_are_cards_and_the_saved_one_is_chosen() {
 #[test]
 fn the_card_of_a_window_shows_the_icon_of_its_application() {
     let app = TestApp::new("capture-icons");
-    let opened = Opened::on_capture(&app, vec![window("Mumble", 41_021)]);
+    let opened = Opened::on_capture(&app, vec![window_of("Mumble", 41_021)]);
     assert_eq!(crate::desktop::icons_asked(41_021..=41_021), [41_021]);
     assert_eq!(opened.windows()[0].icon.size().width, 0);
     let icon = SharedPixelBuffer::new(16, 16);

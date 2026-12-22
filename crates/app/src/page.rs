@@ -77,7 +77,7 @@ impl Page {
             player: PlayerPage::new(&ui, core, &worker),
             capture: CapturePage::new(&ui, core, &worker, &icons),
             audio: AudioPage::new(&ui, core, &worker, start()?, &icons, &meters),
-            settings: SettingsPage::new(&ui, core, &worker),
+            settings: SettingsPage::new(&ui, core, &worker, &icons),
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
             meters,
@@ -160,7 +160,7 @@ impl Page {
         ]
     }
 
-    fn is_in_front(&self, owner: Owner) -> bool {
+    pub fn is_in_front(&self, owner: Owner) -> bool {
         self.draft_in_front() == Some(owner)
     }
 
@@ -241,6 +241,7 @@ impl Page {
         self.icons.read(exe, icon);
         self.capture.refresh();
         self.audio.refresh();
+        self.settings.refresh();
     }
 
     pub fn refresh(&self) {

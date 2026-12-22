@@ -37,6 +37,48 @@ export global RecordingSettings {
     callback set-amount(int);
 }
 
+export struct ListedApp {
+    key: string,
+    exe: string,
+    name: string,
+    label: string,
+    picture: image,
+    role: int,
+    role-label: string,
+    remove-label: string,
+}
+
+export struct OtherApp {
+    key: string,
+    exe: string,
+    name: string,
+    label: string,
+    picture: image,
+    mark-label: string,
+    ignore-label: string,
+}
+
+export global GamesSettings {
+    in property <string> help;
+    in property <[MenuRow]> roles;
+    in property <[ListedApp]> listed;
+    in property <[OtherApp]> others;
+    in-out property <string> search;
+    in property <string> apps-error;
+    in property <string> browse-error;
+    in property <string> nothing;
+    // The application that goes to the other list: its new row takes the focus.
+    in-out property <string> moved;
+    in property <int> list-requests;
+
+    callback choose-role(string, int);
+    callback remove(string);
+    callback mark(string);
+    callback ignore(string);
+    callback searched();
+    callback browse();
+}
+
 export global GeneralSettings {
     in property <bool> autostart-known;
     in property <bool> autostart;

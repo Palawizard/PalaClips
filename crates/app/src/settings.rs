@@ -4,14 +4,18 @@ use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::view::destination::Section;
+use palaclips_engine::engine::LevelRate;
 use slint::{ComponentHandle, Global};
 
+use self::games::GamesSection;
 use self::general::GeneralSection;
 use self::recording::RecordingSection;
+use crate::app_icons::AppIcons;
 use crate::draft::{Owner, PageDraft};
 use crate::ui::{MainWindow, SectionRow, Settings, SettingsPart};
 use crate::worker::Worker;
 
+mod games;
 mod general;
 mod recording;
 #[cfg(test)]
@@ -24,11 +28,17 @@ pub struct SettingsPage {
     // One for all the sections: the window asks what to do with it before another one opens.
     draft: Rc<PageDraft>,
     recording: Rc<RecordingSection>,
+    games: Rc<GamesSection>,
     general: Rc<GeneralSection>,
 }
 
 impl SettingsPage {
-    pub fn new(ui: &MainWindow, core: &Arc<AppCore>, worker: &Rc<Worker>) -> Rc<Self> {
+    pub fn new(
+        ui: &MainWindow,
+        core: &Arc<AppCore>,
+        worker: &Rc<Worker>,
+        icons: &Rc<AppIcons>,
+    ) -> Rc<Self> {
         let section = Section::default();
         let draft = Rc::new(PageDraft::new(core, worker, Owner::Settings(section)));
         let page = Rc::new(Self {
@@ -36,6 +46,7 @@ impl SettingsPage {
             shown: Cell::default(),
             section: Cell::new(section),
             recording: RecordingSection::new(ui, core, &draft),
+            games: GamesSection::new(ui, core, worker, icons, &draft),
             general: GeneralSection::new(ui, core, worker, &draft),
             draft,
         });
@@ -45,6 +56,10 @@ impl SettingsPage {
 
     pub fn draft(&self) -> &PageDraft {
         &self.draft
+    }
+
+    pub fn games(&self) -> &GamesSection {
+        &self.games
     }
 
     pub fn general(&self) -> &GeneralSection {
@@ -61,14 +76,24 @@ impl SettingsPage {
 
     pub fn show(&self) {
         self.shown.set(true);
-        if self.section.get() == Section::General {
-            self.general.open();
+        match self.section.get() {
+            Section::Games => self.games.open(),
+            Section::General => self.general.open(),
+            Section::Replay | Section::Recording | Section::Hotkeys | Section::Storage => {}
         }
         self.refresh();
     }
 
     pub fn hide(&self) {
         self.shown.set(false);
+    }
+
+    // An application may have been opened in the meantime.
+    pub fn set_rate(&self, rate: LevelRate) {
+        let listing = self.shown.get() && self.section.get() == Section::Games;
+        if listing && rate == LevelRate::Focused {
+            self.games.list_the_apps();
+        }
     }
 
     pub fn refresh(&self) {
@@ -78,8 +103,9 @@ impl SettingsPage {
         self.draft.draw_footer(&self.ui);
         match self.section.get() {
             Section::Recording => self.recording.draw(),
+            Section::Games => self.games.draw(),
             Section::General => self.general.draw(),
-            Section::Replay | Section::Games | Section::Hotkeys | Section::Storage => {}
+            Section::Replay | Section::Hotkeys | Section::Storage => {}
         }
     }
 

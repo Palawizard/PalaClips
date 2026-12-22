@@ -124,4 +124,8 @@ impl Part for Rc<SettingsPage> {
     fn refresh(&self) {
         SettingsPage::refresh(self);
     }
+
+    fn set_rate(&self, rate: LevelRate) {
+        SettingsPage::set_rate(self, rate);
+    }
 }

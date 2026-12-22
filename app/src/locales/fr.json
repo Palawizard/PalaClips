@@ -601,6 +601,7 @@
     "explorer_failed": "Explorateur impossible à ouvrir : {detail}.",
     "calibration_failed": "Calibrage impossible : {reason}.",
     "app_already_tracked": "« {name} » a déjà sa piste.",
+    "app_already_listed": "« {name} » est déjà dans la liste.",
     "track_name_taken": "« {name} » est déjà le nom d'une autre piste.",
     "file_unreadable": "Fichier illisible : {detail}.",
     "not_an_application": "Ce fichier n'est pas une application.",
