@@ -219,19 +219,27 @@ pub fn audio_sessions(processes: &[Process]) -> Result<Vec<AudioSession>> {
     Ok(sessions)
 }
 
-// Reading every process costs more than reading the sessions: only an unknown owner asks for it.
+fn without_owner(sessions: &[AudioSession]) -> HashSet<u32> {
+    let unnamed = sessions.iter().filter(|session| session.exe_name.is_none());
+    unnamed.map(|session| session.pid).collect()
+}
+
+// Reading every process costs more than reading the sessions, and a session can outlive its
+// process: an unknown owner is looked for once.
 fn name_owners(
     kept: Arc<Vec<Process>>,
     sessions: &mut [AudioSession],
+    ownerless: &mut HashSet<u32>,
     read_again: impl FnOnce() -> Result<Arc<Vec<Process>>>,
 ) -> Result<Arc<Vec<Process>>> {
-    if sessions.iter().all(|session| session.exe_name.is_some()) {
+    if without_owner(sessions).is_subset(ownerless) {
         return Ok(kept);
     }
     let processes = read_again()?;
-    for session in sessions {
+    for session in sessions.iter_mut() {
         session.exe_name = exe_name_of(&processes, session.pid).map(str::to_owned);
     }
+    *ownerless = without_owner(sessions);
     Ok(processes)
 }
 
@@ -287,10 +295,16 @@ pub struct AppSession {
 pub fn app_sessions() -> Result<Vec<AppSession>> {
     static APP_NAMES: parking_lot::Mutex<Option<HashMap<String, String>>> =
         parking_lot::Mutex::new(None);
+    static OWNERLESS: Mutex<Option<HashSet<u32>>> = Mutex::new(None);
     let _ = wasapi::initialize_mta();
     let kept = processes_within(SESSION_OWNERS_MAX_AGE)?;
     let mut heard = audio_sessions(&kept)?;
-    let processes = name_owners(kept, &mut heard, recent_processes)?;
+    let processes = name_owners(
+        kept,
+        &mut heard,
+        OWNERLESS.lock().get_or_insert_default(),
+        || processes_within(Duration::ZERO),
+    )?;
     let own = std::process::id();
     let mut by_exe: HashMap<String, AppSession> = HashMap::new();
     for session in heard {
@@ -471,7 +485,9 @@ mod tests {
     fn sessions_of_known_processes_do_not_read_the_processes_again() {
         let kept = Arc::new(browser_and_friends());
         let mut sessions = [session(1200, Some("chrome.exe"))];
-        let used = name_owners(kept.clone(), &mut sessions, || panic!("read again"));
+        let used = name_owners(kept.clone(), &mut sessions, &mut HashSet::new(), || {
+            panic!("read again")
+        });
         assert!(Arc::ptr_eq(&used.expect("list"), &kept));
     }
 
@@ -482,10 +498,34 @@ mod tests {
         after.push(process(3000, 900, "vlc.exe"));
         let after = Arc::new(after);
         let mut sessions = [session(1200, Some("chrome.exe")), session(3000, None)];
-        let used = name_owners(kept, &mut sessions, || Ok(after.clone())).expect("list");
-        assert!(Arc::ptr_eq(&used, &after));
+        let used = name_owners(kept, &mut sessions, &mut HashSet::new(), || {
+            Ok(after.clone())
+        });
+        assert!(Arc::ptr_eq(&used.expect("list"), &after));
         let names = sessions.map(|session| session.exe_name.expect("name"));
         assert_eq!(names, ["chrome.exe", "vlc.exe"]);
+    }
+
+    #[test]
+    fn a_session_left_by_a_closed_app_is_looked_for_only_once() {
+        let kept = Arc::new(browser_and_friends());
+        let mut ownerless = HashSet::new();
+        let mut reads = 0;
+        for _ in 0..3 {
+            let mut sessions = [session(1200, Some("chrome.exe")), session(3000, None)];
+            let used = name_owners(kept.clone(), &mut sessions, &mut ownerless, || {
+                reads += 1;
+                Ok(kept.clone())
+            });
+            assert!(used.is_ok());
+        }
+        assert_eq!(reads, 1);
+        let mut started = [session(3000, None), session(1210, None)];
+        name_owners(kept.clone(), &mut started, &mut ownerless, || {
+            Ok(kept.clone())
+        })
+        .expect("list");
+        assert_eq!(started[1].exe_name.as_deref(), Some("chrome.exe"));
     }
 
     #[test]
