@@ -1,0 +1,101 @@
+import { Theme, Title, Prose, Rule } from "theme.slint";
+import { Texts } from "texts.slint";
+import { Button } from "controls.slint";
+import { TextField } from "fields.slint";
+import { LoadError } from "settings.slint";
+import { TrackGlyph } from "track.slint";
+import { TrackIcon } from "model.slint";
+
+export component AppName inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> exe;
+    in property <image> picture;
+    horizontal-stretch: 1;
+    spacing: 10px;
+    cross-axis-alignment: center;
+    Rectangle {
+        width: 20px;
+        TrackGlyph {
+            kind: TrackIcon.application;
+            picture: root.picture;
+            tone: Theme.ink-2;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text {
+            text: root.name;
+            color: Theme.ink;
+            font-weight: 600;
+            overflow: elide;
+            accessible-role: none;
+        }
+        Text {
+            text: root.exe;
+            color: Theme.ink-3;
+            font-size: 12px;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+}
+
+// The rows of the applications are its children.
+export component AddApp inherits VerticalLayout {
+    in-out property <string> search;
+    in property <string> apps-error;
+    in property <string> browse-error;
+    in property <string> nothing;
+    in property <int> count;
+    // What the first row has to bring into view, up to the control before the title.
+    out property <length> above-the-rows: lines.y + 112px;
+    callback searched();
+    callback browse();
+
+    padding-bottom: 20px;
+    accessible-role: groupbox;
+    accessible-label: Texts.t("settings.audio.addApp");
+    HorizontalLayout {
+        padding: 20px;
+        padding-bottom: 12px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Title {
+            horizontal-stretch: 1;
+            text: Texts.t("settings.audio.addApp");
+            font-size: 15px;
+        }
+        TextField {
+            width: 208px;
+            text <=> root.search;
+            label: Texts.t("settings.audio.searchLabel");
+            placeholder: Texts.t("settings.audio.search");
+            icon: @image-url("icons/search.svg");
+            clearable: true;
+            edited => { root.searched(); }
+        }
+        Button {
+            icon: @image-url("icons/folder-open.svg");
+            text: Texts.t("settings.audio.browse");
+            clicked => { root.browse(); }
+        }
+    }
+    Rule { }
+    if root.apps-error != "": LoadError { text: root.apps-error; }
+    if root.browse-error != "": LoadError { text: root.browse-error; }
+    if root.nothing != "": VerticalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        Prose {
+            text: root.nothing;
+            font-size: 13px;
+        }
+    }
+    lines := Rectangle {
+        accessible-role: list;
+        accessible-label: Texts.t("settings.audio.addApp");
+        accessible-item-count: root.count;
+        VerticalLayout { @children }
+    }
+}

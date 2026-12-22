@@ -1,4 +1,5 @@
 pub mod alerts;
+pub mod apps;
 pub mod audio;
 pub mod calibration;
 pub mod capture;

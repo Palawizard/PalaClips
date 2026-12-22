@@ -268,7 +268,7 @@ fn an_opened_page_reads_the_devices_the_windows_and_the_sounds() {
     let audio = opened.page.audio();
     let state = audio.state.borrow();
     assert!(state.outputs.is_known() && state.inputs.is_known());
-    assert!(state.windows.is_known() && state.sessions.is_known());
+    assert!(state.apps.are_known());
     assert!(audio.timer.running());
 }
 

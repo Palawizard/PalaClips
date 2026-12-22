@@ -1,17 +1,14 @@
-use std::path::Path;
-
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::system::PickedApp;
 use palaclips_app_core::view::audio::candidates::{Candidate, available, in_shown_order};
 use palaclips_app_core::view::audio::{is_tracked, with_new_app};
 use palaclips_engine::events::Localized;
-use slint::{ComponentHandle, Global};
+use slint::Global;
 
 use super::AudioPage;
 use crate::draft::Owner;
 use crate::ui::Audio;
-use crate::worker::noted;
-use crate::{dialogs, window};
+use crate::window;
 
 impl AudioPage {
     pub(super) fn candidates(&self) -> Vec<Candidate> {
@@ -47,32 +44,11 @@ impl AudioPage {
     }
 
     pub(super) fn browse(&self) {
-        if self.browsing.replace(true) {
-            return;
-        }
         self.state.borrow_mut().refusal = None;
         self.refresh();
-        let asked = dialogs::pick_application(self.ui.window(), self.core.language(), |picked| {
-            window::with_page(|page| page.audio().browsed(picked.as_deref()));
-        });
-        if let Err(error) = asked {
-            self.browsing.set(false);
+        if let Err(error) = self.browser.ask() {
             self.refuse(error);
         }
-    }
-
-    // The name of an application is read from its file, which may be on a slow disk.
-    fn browsed(&self, path: Option<&Path>) {
-        self.browsing.set(false);
-        let Some(path) = path.map(Path::to_owned) else {
-            // The picker answers the same when it is cancelled and when it breaks.
-            tracing::info!("aucune appli choisie dans le sélecteur de fichier");
-            return;
-        };
-        self.worker.run(
-            move |_| noted(PickedApp::at(&path), "appli choisie"),
-            |answer| window::with_page(|page| page.audio().picked(answer)),
-        );
     }
 
     pub(super) fn picked(&self, answer: Result<PickedApp, Localized>) {
@@ -99,8 +75,11 @@ impl AudioPage {
         let shown = Audio::get(&self.ui);
         let state = self.state.borrow();
         shown.set_browse_error(state.refusal_text(language).into());
-        shown.set_apps_error(state.apps_error(language).into());
-        let nothing = state.nothing_text(language, &shown.get_search());
+        shown.set_apps_error(state.apps.error_text(language).into());
+        let found = state.candidates.len();
+        let nothing = state
+            .apps
+            .nothing_text(language, &shown.get_search(), found);
         shown.set_no_candidate(nothing.into());
     }
 }

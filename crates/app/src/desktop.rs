@@ -1,11 +1,17 @@
 use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::events::Localized;
+use palaclips_engine::sources::AppSession;
 
 use crate::icons::Pixels;
 
 #[cfg(not(test))]
 pub fn targets() -> Result<Vec<TargetInfo>, Localized> {
     Ok(palaclips_engine::capture::list_targets()?)
+}
+
+#[cfg(not(test))]
+pub fn sessions() -> Result<Vec<AppSession>, Localized> {
+    Ok(palaclips_engine::sources::app_sessions()?)
 }
 
 #[cfg(not(test))]
@@ -19,9 +25,14 @@ pub fn apps_are_light() -> bool {
     palaclips_engine::taskbar::apps_are_light()
 }
 
-// A test must not depend on what is open on the desktop it runs on.
+// A test must not depend on what is open nor on what plays on the desktop it runs on.
 #[cfg(test)]
 pub fn targets() -> Result<Vec<TargetInfo>, Localized> {
+    Ok(Vec::new())
+}
+
+#[cfg(test)]
+pub fn sessions() -> Result<Vec<AppSession>, Localized> {
     Ok(Vec::new())
 }
 

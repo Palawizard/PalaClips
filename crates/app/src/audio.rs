@@ -22,6 +22,7 @@ use slint::{ComponentHandle, Global, SharedString, Timer};
 
 use self::calibration::Panel;
 use self::scene::Scene;
+use crate::app_browser::AppBrowser;
 use crate::app_icons::AppIcons;
 use crate::draft::{Owner, PageDraft};
 use crate::meters::LevelMeters;
@@ -64,7 +65,7 @@ pub struct AudioPage {
     draft: PageDraft,
     state: RefCell<AudioState>,
     calibration: Panel,
-    browsing: Cell<bool>,
+    browser: Rc<AppBrowser>,
     models: Models,
     timer: Timer,
 }
@@ -91,7 +92,9 @@ impl AudioPage {
             draft: PageDraft::new(core, worker, Owner::Audio),
             state: RefCell::default(),
             calibration: Panel::new(long_worker),
-            browsing: Cell::default(),
+            browser: AppBrowser::new(ui, core, worker, |page, answer| {
+                page.audio().picked(answer);
+            }),
             models: Models::default(),
             timer: Timer::default(),
         });
@@ -234,7 +237,7 @@ impl AudioPage {
     }
 
     fn windows_listed(&self, answer: Result<Vec<TargetInfo>, Localized>) {
-        self.state.borrow_mut().windows.answered(answer);
+        self.state.borrow_mut().apps.windows.answered(answer);
         self.refresh();
     }
 
@@ -246,7 +249,7 @@ impl AudioPage {
     fn listen(&self) {
         let asked = self.listening.get();
         self.worker.run(
-            |_| system::sessions(),
+            |_| desktop::sessions(),
             move |answer| window::with_page(|page| page.audio().answered(asked, answer)),
         );
     }
@@ -256,7 +259,7 @@ impl AudioPage {
             return;
         }
         // Asked again right after: one line for the first failure is enough.
-        let failed_before = self.state.borrow().sessions.error().is_some();
+        let failed_before = self.state.borrow().apps.sessions.error().is_some();
         self.heard(if failed_before {
             answer
         } else {

@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
 use palaclips_engine::EngineConfig;
-use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::events::Localized;
 use palaclips_engine::sources::{AppSession, AudioDevice};
@@ -12,8 +11,9 @@ use super::{
     DeviceChoice, NameChoice, Row, chosen, desktop_choice, desktop_choices, device_choices,
     name_choice,
 };
-use crate::i18n::{Language, text};
+use crate::i18n::Language;
 use crate::view::alerts::message;
+use crate::view::apps::OpenApps;
 use crate::view::games::same_exe;
 use crate::view::last_list::LastList;
 
@@ -31,8 +31,7 @@ struct Signature {
 pub struct AudioState {
     pub outputs: LastList<AudioDevice>,
     pub inputs: LastList<AudioDevice>,
-    pub sessions: LastList<AppSession>,
-    pub windows: LastList<TargetInfo>,
+    pub apps: OpenApps,
     pub heard: Heard,
     signature: Option<Signature>,
     pub candidates: Vec<String>,
@@ -45,20 +44,10 @@ pub struct AudioState {
 impl AudioState {
     pub fn open<'a>(&'a self, config: &'a EngineConfig) -> Open<'a> {
         Open {
-            sessions: self.sessions.items(),
-            windows: self.windows.items(),
+            sessions: self.apps.sessions.items(),
+            windows: self.apps.windows.items(),
             game_names: &config.storage.game_names,
         }
-    }
-
-    // Before that, an application that is not found may still be open.
-    pub fn knows_the_apps(&self) -> bool {
-        self.sessions.is_known() && self.windows.is_known()
-    }
-
-    pub fn apps_error(&self, language: Language) -> String {
-        let error = self.sessions.error().or(self.windows.error());
-        error.map_or_else(String::new, |error| message(language, error))
     }
 
     pub fn devices_error(&self, language: Language) -> String {
@@ -89,18 +78,6 @@ impl AudioState {
             .retain(|key, name| matches!(name_choice(rows, key, name), NameChoice::Taken(_)));
     }
 
-    pub fn nothing_text(&self, language: Language, search: &str) -> String {
-        if !self.knows_the_apps() || !self.candidates.is_empty() {
-            return String::new();
-        }
-        let key = if search.trim().is_empty() {
-            "settings.audio.noOther"
-        } else {
-            "settings.audio.noMatch"
-        };
-        text(language, key)
-    }
-
     // A list whose focused application went away is free to move again.
     pub fn has_the_focus_in_the_list(&self) -> bool {
         let held = self.held.as_ref();
@@ -108,10 +85,10 @@ impl AudioState {
     }
 
     pub fn level_of(&self, exe: &str) -> f32 {
-        if self.sessions.error().is_some() {
+        if self.apps.sessions.error().is_some() {
             return 0.0;
         }
-        let mut sessions = self.sessions.items().iter();
+        let mut sessions = self.apps.sessions.items().iter();
         let session = sessions.find(|session| same_exe(&session.exe_name, exe));
         session.map_or(0.0, |session| session.peak)
     }
@@ -120,11 +97,11 @@ impl AudioState {
         if let Ok(sessions) = &answer {
             self.heard.listen(sessions, now_ms);
         }
-        self.sessions.answered(answer);
+        self.apps.sessions.answered(answer);
         let signature = Some(Signature {
-            applications: self.heard.signature(self.sessions.items(), now_ms),
+            applications: self.heard.signature(self.apps.sessions.items(), now_ms),
             held: self.held.is_some(),
-            failed: self.sessions.error().is_some(),
+            failed: self.apps.sessions.error().is_some(),
         });
         let changed = self.signature != signature;
         self.signature = signature;

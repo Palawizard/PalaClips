@@ -291,33 +291,8 @@ fn a_screen_reader_hears_the_number_the_detail_and_the_wait_of_a_track() {
 }
 
 #[test]
-fn an_empty_list_of_applications_only_says_why_once_it_is_known() {
+fn a_refusal_is_told_and_an_old_level_is_not() {
     let mut state = AudioState::default();
-    let said = |state: &AudioState, search| state.nothing_text(Language::Fr, search);
-    assert_eq!(said(&state, ""), "");
-    let refused = || Localized::new("internal_error");
-    for other_is_refused in [false, true] {
-        let mut only_windows = AudioState::default();
-        let mut only_sounds = AudioState::default();
-        only_windows.windows.answered(Ok(Vec::new()));
-        only_sounds.hear(Ok(Vec::new()), 0);
-        if other_is_refused {
-            only_windows.hear(Err(refused()), 0);
-            only_sounds.windows.answered(Err(refused()));
-        }
-        for half in [only_windows, only_sounds] {
-            assert!(!half.knows_the_apps());
-            assert_eq!(said(&half, ""), "");
-            let error = half.apps_error(Language::Fr);
-            assert_eq!(error.is_empty(), !other_is_refused, "{error}");
-        }
-    }
-    state.windows.answered(Ok(Vec::new()));
-    state.hear(Ok(Vec::new()), 0);
-    assert_eq!(said(&state, "  "), "Aucune autre appli ouverte.");
-    assert_eq!(said(&state, "zoom"), "Aucune appli ne correspond.");
-    state.candidates = vec!["Zoom.exe".into()];
-    assert_eq!(said(&state, "zoom"), "");
     assert_eq!(state.refusal_text(Language::Fr), "");
     state.refusal = Some(Localized::new("app_already_tracked").with("name", "osu!"));
     assert_eq!(
@@ -341,7 +316,7 @@ fn a_single_list_of_devices_that_windows_refuses_is_told() {
     inputs.inputs.answered(refused());
     for state in [outputs, inputs] {
         assert_ne!(state.devices_error(Language::Fr), "");
-        assert_eq!(state.apps_error(Language::Fr), "");
+        assert_eq!(state.apps.error_text(Language::Fr), "");
     }
 }
 

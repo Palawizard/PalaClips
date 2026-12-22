@@ -83,7 +83,7 @@ impl Scene<'_> {
         let track = meter_index(running, &row.key).and_then(|index| self.engine.tracks.get(index));
         let source = track.and_then(|track| track.source.as_deref());
         track_detail(self.language, self.config, row, source, |exe| {
-            !self.state.knows_the_apps() || launched.contains_key(&exe.to_lowercase())
+            !self.state.apps.are_known() || launched.contains_key(&exe.to_lowercase())
         })
     }
 

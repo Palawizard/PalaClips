@@ -1,10 +1,8 @@
-import { Theme, Title, Prose, Rule, Motion } from "../theme.slint";
+import { Theme, Rule, Motion } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Button, Scroller, ReadingStop } from "../controls.slint";
-import { TextField } from "../fields.slint";
-import { PageHead, ConfigFooter, LoadError } from "../settings.slint";
-import { TrackGlyph } from "../track.slint";
-import { TrackIcon } from "../model.slint";
+import { PageHead, ConfigFooter } from "../settings.slint";
+import { AppName, AddApp } from "../apps.slint";
 import { Audio, AudioCandidate } from "model.slint";
 import { CalibrationPanel } from "calibration.slint";
 import { Tracks } from "tracks.slint";
@@ -29,35 +27,10 @@ component Candidate inherits Rectangle {
         padding-right: 20px;
         spacing: 16px;
         cross-axis-alignment: center;
-        HorizontalLayout {
-            horizontal-stretch: 1;
-            spacing: 10px;
-            cross-axis-alignment: center;
-            Rectangle {
-                width: 20px;
-                TrackGlyph {
-                    kind: TrackIcon.application;
-                    picture: root.candidate.picture;
-                    tone: Theme.ink-2;
-                }
-            }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                Text {
-                    text: root.candidate.name;
-                    color: Theme.ink;
-                    font-weight: 600;
-                    overflow: elide;
-                    accessible-role: none;
-                }
-                Text {
-                    text: root.candidate.exe;
-                    color: Theme.ink-3;
-                    font-size: 12px;
-                    overflow: elide;
-                    accessible-role: none;
-                }
-            }
+        AppName {
+            name: root.candidate.name;
+            exe: root.candidate.exe;
+            picture: root.candidate.picture;
         }
         Rectangle {
             width: 150px;
@@ -81,63 +54,6 @@ component Candidate inherits Rectangle {
     Rule { y: parent.height - 1px; }
 }
 
-component OtherApps inherits VerticalLayout {
-    padding-bottom: 20px;
-    accessible-role: groupbox;
-    accessible-label: Texts.t("settings.audio.addApp");
-    HorizontalLayout {
-        padding: 20px;
-        padding-bottom: 12px;
-        spacing: 12px;
-        cross-axis-alignment: center;
-        Title {
-            horizontal-stretch: 1;
-            text: Texts.t("settings.audio.addApp");
-            font-size: 15px;
-        }
-        TextField {
-            width: 208px;
-            text <=> Audio.search;
-            label: Texts.t("settings.audio.searchLabel");
-            placeholder: Texts.t("settings.audio.search");
-            icon: @image-url("../icons/search.svg");
-            clearable: true;
-            edited => { Audio.searched(); }
-        }
-        Button {
-            icon: @image-url("../icons/folder-open.svg");
-            text: Texts.t("settings.audio.browse");
-            clicked => { Audio.browse(); }
-        }
-    }
-    Rule { }
-    if Audio.apps-error != "": LoadError { text: Audio.apps-error; }
-    if Audio.browse-error != "": LoadError { text: Audio.browse-error; }
-    if Audio.no-candidate != "": VerticalLayout {
-        padding: 20px;
-        padding-top: 12px;
-        padding-bottom: 12px;
-        Prose {
-            text: Audio.no-candidate;
-            font-size: 13px;
-        }
-    }
-    lines := Rectangle {
-        accessible-role: list;
-        accessible-label: Texts.t("settings.audio.addApp");
-        accessible-item-count: Audio.candidates.length;
-        VerticalLayout {
-            for candidate[index] in Audio.candidates: Candidate {
-                candidate: candidate;
-                level: Audio.candidate-levels[index];
-                // Up to the switch of the last track.
-                above: index == 0 ? lines.y + 112px : 0px;
-                accessible-item-index: index;
-            }
-        }
-    }
-}
-
 export component AudioPage inherits Rectangle {
     VerticalLayout {
         PageHead { title: Texts.t("nav.audio"); }
@@ -145,7 +61,21 @@ export component AudioPage inherits Rectangle {
             vertical-stretch: 1;
             CalibrationPanel { }
             Tracks { }
-            OtherApps { }
+            add-app := AddApp {
+                search <=> Audio.search;
+                apps-error: Audio.apps-error;
+                browse-error: Audio.browse-error;
+                nothing: Audio.no-candidate;
+                count: Audio.candidates.length;
+                searched => { Audio.searched(); }
+                browse => { Audio.browse(); }
+                for candidate[index] in Audio.candidates: Candidate {
+                    candidate: candidate;
+                    level: Audio.candidate-levels[index];
+                    above: index == 0 ? add-app.above-the-rows : 0px;
+                    accessible-item-index: index;
+                }
+            }
             Rectangle { vertical-stretch: 1; }
         }
         ConfigFooter { }
