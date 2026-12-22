@@ -21,6 +21,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
 pub use audio::AacEncoder;
 pub use convert::{GpuConverter, Size, fit_rect, output_size};
+use d3d11::release_memory;
 pub use d3d11::{create_device, frame_texture, render_texture, staging_texture};
 pub(crate) use d3d11::{create_playback_device, ffmpeg_error, gpu_error, hw_device_context};
 pub use hdr::HdrToSdr;
@@ -88,7 +89,9 @@ pub fn video_encoders() -> Result<Vec<EncoderInfo>> {
         let codec = AVCodec::find_encoder_by_name(&std::ffi::CString::new(*name).ok()?)?;
         Some(probe(&codec, *codec_kind, false))
     });
-    Ok(hardware.chain(software).collect())
+    let encoders = hardware.chain(software).collect();
+    release_memory(&device);
+    Ok(encoders)
 }
 
 pub fn pick_encoder(
@@ -172,6 +175,7 @@ pub fn probe_output(
     let device = create_device()?;
     let (outcome, logs) =
         log::with_captured_errors(|| probe_encoder(&device, &encoder.name, size, fps));
+    release_memory(&device);
     outcome.map_err(|error| {
         tracing::warn!(
             encoder = %encoder.name,
