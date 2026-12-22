@@ -9,6 +9,8 @@ use crate::settings::{merge_patch, patched};
 #[derive(Debug, Default)]
 pub struct ConfigDraft {
     patch: Option<Value>,
+    // Everything the saves under way change.
+    sending: Option<Value>,
     sent: u64,
     saving: u32,
     applied_alone: bool,
@@ -23,14 +25,16 @@ pub struct Save {
 
 impl ConfigDraft {
     pub fn draft(&self, saved: &EngineConfig) -> EngineConfig {
-        self.patch
-            .clone()
-            .and_then(|patch| readable(patched(saved, patch)))
-            .unwrap_or_else(|| saved.clone())
+        with_patch(saved, self.patch.as_ref())
     }
 
+    // What was sent is no longer waiting, even before its answer.
     pub fn waits(&self, saved: &EngineConfig, armed: bool) -> bool {
-        armed && needs_restart(saved, &self.draft(saved))
+        armed && needs_restart(&self.agreed(saved), &self.draft(saved))
+    }
+
+    fn agreed(&self, saved: &EngineConfig) -> EngineConfig {
+        with_patch(saved, self.sending.as_ref())
     }
 
     pub fn pending(
@@ -55,7 +59,7 @@ impl ConfigDraft {
         armed: bool,
     ) -> Option<Save> {
         self.want(saved, next);
-        if armed && needs_restart(saved, next) {
+        if armed && needs_restart(&self.agreed(saved), next) {
             return None;
         }
         self.save(false)
@@ -85,7 +89,7 @@ impl ConfigDraft {
     }
 
     pub fn cancel(&mut self) {
-        self.patch = None;
+        self.patch.clone_from(&self.sending);
     }
 
     pub fn disarmed(&mut self, saved: &EngineConfig) -> Option<Save> {
@@ -101,15 +105,26 @@ impl ConfigDraft {
         if self.saving > 0 {
             return;
         }
-        let left = readable(config_patch(config, &self.draft(config)));
-        let left = left.filter(|patch| patch.as_object().is_some_and(|keys| !keys.is_empty()));
+        self.sending = None;
+        self.patch = change_between(config, &self.draft(config));
         // What was just refused in silence would be sent again without end.
-        self.patch = left.filter(|patch| *patch != save.patch);
+        if self.patch.as_ref() == Some(&save.patch) {
+            tracing::warn!(
+                number = save.number,
+                "changement non repris par les réglages"
+            );
+            self.patch = None;
+        }
     }
 
-    pub fn failed(&mut self) {
+    // What was changed since the last save is kept.
+    pub fn failed(&mut self, saved: &EngineConfig) {
         self.saving = self.saving.saturating_sub(1);
-        self.patch = None;
+        if self.saving > 0 {
+            return;
+        }
+        self.patch = change_between(&self.agreed(saved), &self.draft(saved));
+        self.sending = None;
     }
 
     pub fn forget_the_notice(&mut self) {
@@ -131,6 +146,7 @@ impl ConfigDraft {
 
     fn save(&mut self, after_disarming: bool) -> Option<Save> {
         let patch = self.patch.clone()?;
+        self.sending = Some(patch.clone());
         self.saving += 1;
         self.sent += 1;
         Some(Save {
@@ -139,6 +155,17 @@ impl ConfigDraft {
             after_disarming,
         })
     }
+}
+
+fn with_patch(config: &EngineConfig, patch: Option<&Value>) -> EngineConfig {
+    patch
+        .and_then(|patch| readable(patched(config, patch.clone())))
+        .unwrap_or_else(|| config.clone())
+}
+
+fn change_between(before: &EngineConfig, after: &EngineConfig) -> Option<Value> {
+    readable(config_patch(before, after))
+        .filter(|patch| patch.as_object().is_some_and(|keys| !keys.is_empty()))
 }
 
 fn readable<T>(settings: serde_json::Result<T>) -> Option<T> {
@@ -159,6 +186,11 @@ pub fn restart_key(recording: bool) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
+
+    use proptest::collection::vec;
+    use proptest::prelude::*;
+
     use super::*;
 
     fn with(config: &EngineConfig, change: impl FnOnce(&mut EngineConfig)) -> EngineConfig {
@@ -291,9 +323,165 @@ mod tests {
         assert_eq!(draft.draft(&saved), saved);
         draft.change(&saved, &next, true);
         draft.apply().expect("save");
-        draft.failed();
+        draft.failed(&saved);
         assert_eq!(draft.draft(&saved), saved);
         assert!(!draft.waits(&saved, true));
+    }
+
+    #[test]
+    fn what_was_sent_can_no_longer_be_applied_nor_cancelled() {
+        let saved = EngineConfig::default();
+        let next = other_cursor(&saved);
+        let mut draft = ConfigDraft::default();
+        draft.change(&saved, &next, true);
+        let save = draft.apply().expect("save");
+        assert!(draft.pending("nav.capture", &saved, true, false).is_none());
+        draft.cancel();
+        assert_eq!(draft.draft(&saved), next, "it is on its way");
+        assert!(draft.change(&saved, &saved, true).is_none());
+        assert!(draft.waits(&saved, true), "undoing it restarts the replay");
+        draft.cancel();
+        draft.saved(&save, &next);
+        assert_eq!(draft.draft(&next), next);
+        assert!(!draft.waits(&next, true));
+    }
+
+    #[test]
+    fn a_failed_save_keeps_what_was_changed_after_it() {
+        let saved = EngineConfig::default();
+        let first = renamed(&saved);
+        let mut draft = ConfigDraft::default();
+        draft.commit(&saved, &first).expect("save");
+        assert!(draft.change(&saved, &other_cursor(&first), true).is_none());
+        draft.failed(&saved);
+        assert_eq!(draft.draft(&saved), other_cursor(&saved));
+        assert!(draft.waits(&saved, true));
+    }
+
+    #[test]
+    fn a_failed_save_is_made_up_for_by_the_next_one() {
+        let saved = EngineConfig::default();
+        let both = other_cursor(&renamed(&saved));
+        let mut draft = ConfigDraft::default();
+        draft.change(&saved, &renamed(&saved), false).expect("save");
+        let last = draft.change(&saved, &both, false).expect("save");
+        draft.failed(&saved);
+        assert_eq!(draft.draft(&saved), both);
+        assert_eq!(patched(&saved, last.patch.clone()).expect("config"), both);
+        draft.saved(&last, &both);
+        assert!(draft.apply().is_none());
+    }
+
+    #[derive(Debug, Clone)]
+    enum Step {
+        Cursor,
+        Border,
+        Rename(u8),
+        Gain(i8),
+        Commit,
+        Apply,
+        Arm(bool),
+        Answer,
+    }
+
+    fn step() -> impl Strategy<Value = Step> {
+        prop_oneof![
+            Just(Step::Cursor),
+            Just(Step::Border),
+            (0..3u8).prop_map(Step::Rename),
+            (-2..3i8).prop_map(Step::Gain),
+            Just(Step::Commit),
+            Just(Step::Apply),
+            any::<bool>().prop_map(Step::Arm),
+            Just(Step::Answer),
+        ]
+    }
+
+    #[derive(Default)]
+    struct Settings {
+        saved: EngineConfig,
+        asked: VecDeque<Save>,
+        draft: ConfigDraft,
+        armed: bool,
+    }
+
+    impl Settings {
+        fn ask(&mut self, save: Option<Save>) {
+            self.asked.extend(save);
+        }
+
+        fn answer(&mut self) {
+            let Some(save) = self.asked.pop_front() else {
+                return;
+            };
+            self.saved = patched(&self.saved, save.patch.clone()).expect("config");
+            self.draft.saved(&save, &self.saved);
+            self.stopped();
+        }
+
+        fn stopped(&mut self) {
+            if !self.armed {
+                let save = self.draft.disarmed(&self.saved);
+                self.ask(save);
+            }
+        }
+
+        fn play(&mut self, step: &Step) {
+            let mut next = self.draft.draft(&self.saved);
+            match step {
+                Step::Cursor => next.video.capture_cursor = !next.video.capture_cursor,
+                Step::Border => next.video.draw_border = !next.video.draw_border,
+                Step::Rename(name) => next.audio.microphone_label = Some(format!("Voix {name}")),
+                Step::Gain(gain) => next.audio.microphone_gain_db = f32::from(*gain),
+                Step::Commit => {}
+                Step::Apply => {
+                    let save = self.draft.apply();
+                    return self.ask(save);
+                }
+                Step::Arm(armed) => {
+                    self.armed = *armed;
+                    return self.stopped();
+                }
+                Step::Answer => return self.answer(),
+            }
+            let save = if matches!(step, Step::Commit) {
+                self.draft.commit(&self.saved, &next)
+            } else {
+                self.draft.change(&self.saved, &next, self.armed)
+            };
+            self.ask(save);
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            failure_persistence: None,
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn no_change_is_lost_whatever_the_order_of_the_answers(steps in vec(step(), 0..30)) {
+            let mut settings = Settings::default();
+            for step in &steps {
+                let before = settings.draft.draft(&settings.saved);
+                settings.play(step);
+                let shown = settings.draft.draft(&settings.saved);
+                if matches!(step, Step::Commit | Step::Apply | Step::Arm(_) | Step::Answer) {
+                    prop_assert_eq!(shown, before, "only a change moves what is shown");
+                }
+            }
+            let wanted = settings.draft.draft(&settings.saved);
+            while !settings.asked.is_empty() {
+                settings.answer();
+            }
+            prop_assert_eq!(&settings.draft.draft(&settings.saved), &wanted);
+            settings.play(&Step::Apply);
+            while !settings.asked.is_empty() {
+                settings.answer();
+            }
+            prop_assert_eq!(&settings.saved, &wanted);
+            prop_assert!(!settings.draft.waits(&settings.saved, true));
+        }
     }
 
     #[test]

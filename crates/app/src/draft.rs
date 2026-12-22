@@ -66,15 +66,8 @@ impl PageDraft {
             error: RefCell::default(),
             armed: Cell::default(),
         };
-        draft.armed.set(draft.state() != EngineState::Idle);
+        draft.armed.set(core.state() != EngineState::Idle);
         draft
-    }
-
-    fn state(&self) -> EngineState {
-        self.core
-            .status()
-            .map(|status| status.state)
-            .unwrap_or_default()
     }
 
     pub fn armed(&self) -> bool {
@@ -82,7 +75,7 @@ impl PageDraft {
     }
 
     pub fn recording(&self) -> bool {
-        self.state() == EngineState::Recording
+        self.core.state() == EngineState::Recording
     }
 
     pub fn saved(&self) -> EngineConfig {
@@ -126,12 +119,13 @@ impl PageDraft {
     }
 
     // Saved now, even while the replay runs.
-    pub fn commit(&self, next: &EngineConfig) {
+    pub fn commit(&self, next: &EngineConfig) -> Option<u64> {
         let save = self.draft.borrow_mut().commit(&self.saved(), next);
+        let number = save.as_ref().map(|save| save.number);
         self.after_change(save);
+        number
     }
 
-    // What the user is told before a change that restarts the replay.
     pub fn restart_key(&self) -> Option<&'static str> {
         self.armed().then_some(restart_key(self.recording()))
     }
@@ -155,7 +149,6 @@ impl PageDraft {
         self.after_change(save);
     }
 
-    // What waited for the replay to stop, and no longer has to.
     fn left_by_the_replay(&self) -> Option<Save> {
         if self.armed() {
             return None;
@@ -174,7 +167,7 @@ impl PageDraft {
             *self.error.borrow_mut() = None;
         });
         if answer.is_err() {
-            self.draft.borrow_mut().failed();
+            self.draft.borrow_mut().failed(&self.saved());
         }
         self.after_change(self.left_by_the_replay());
         answer
