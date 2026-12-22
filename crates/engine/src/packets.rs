@@ -17,16 +17,37 @@ pub(crate) fn late_by(first_image: Option<f64>, asked: f64) -> Option<f64> {
     (late > LATE_BY_SECS).then_some(late)
 }
 
+pub(crate) fn shift_back(packet: &mut AVPacket, by: i64) {
+    if packet.pts != ffi::AV_NOPTS_VALUE {
+        packet.set_pts(packet.pts - by);
+    }
+    if packet.dts != ffi::AV_NOPTS_VALUE {
+        packet.set_dts(packet.dts - by);
+    }
+}
+
+// Dates start at zero whatever the format, as the length of the file supposes.
 pub(crate) struct Packets {
     input: AVFormatContextInput,
     video: usize,
     video_base: AVRational,
+    origin_secs: f64,
     pending: VecDeque<AVPacket>,
+}
+
+// A broadcast format such as MPEG-TS starts its clock anywhere: elsewhere a late start is a real hole.
+fn origin_secs(input: &AVFormatContextInput) -> f64 {
+    let free_clock = input.iformat().flags & ffi::AVFMT_TS_DISCONT as i32 != 0;
+    if !free_clock || input.start_time == ffi::AV_NOPTS_VALUE {
+        return 0.0;
+    }
+    input.start_time as f64 / f64::from(ffi::AV_TIME_BASE)
 }
 
 impl Packets {
     pub(crate) fn new(input: AVFormatContextInput, video: usize, video_base: AVRational) -> Self {
         Self {
+            origin_secs: origin_secs(&input),
             input,
             video,
             video_base,
@@ -41,8 +62,20 @@ impl Packets {
     pub(crate) fn read(&mut self) -> Result<Option<AVPacket>> {
         match self.pending.pop_front() {
             Some(packet) => Ok(Some(packet)),
-            None => self.input.read_packet().map_err(ffmpeg_error),
+            None => self.next_packet(),
         }
+    }
+
+    fn next_packet(&mut self) -> Result<Option<AVPacket>> {
+        let Some(mut packet) = self.input.read_packet().map_err(ffmpeg_error)? else {
+            return Ok(None);
+        };
+        if self.origin_secs != 0.0
+            && let Some(stream) = self.input.streams().get(packet.stream_index as usize)
+        {
+            shift_back(&mut packet, timestamp(self.origin_secs, stream.time_base));
+        }
+        Ok(Some(packet))
     }
 
     // Gives back when the first image to be read is shown.
@@ -79,13 +112,14 @@ impl Packets {
     fn jump(&mut self, to: i64) -> Result<()> {
         self.pending.clear();
         let flags = ffi::AVSEEK_FLAG_BACKWARD as i32;
+        let origin = timestamp(self.origin_secs, self.video_base);
         self.input
-            .seek(self.video as i32, to, flags)
+            .seek(self.video as i32, to.saturating_add(origin), flags)
             .map_err(ffmpeg_error)
     }
 
     fn next_image(&mut self) -> Result<Option<(i64, i64)>> {
-        while let Some(packet) = self.input.read_packet().map_err(ffmpeg_error)? {
+        while let Some(packet) = self.next_packet()? {
             let image =
                 (packet.stream_index as usize == self.video).then_some((packet.pts, packet.dts));
             self.pending.push_back(packet);
@@ -104,8 +138,12 @@ mod tests {
     use crate::library::{Source, scratch};
 
     fn packets(name: &str, source: &Source) -> (Packets, std::path::PathBuf) {
+        packets_of(name, "source.mp4", source)
+    }
+
+    fn packets_of(name: &str, file: &str, source: &Source) -> (Packets, std::path::PathBuf) {
         let dir = scratch("packets", name);
-        let path = dir.join("source.mp4");
+        let path = dir.join(file);
         source.write(&path);
         let input = open_input(&path).expect("input");
         let base = input.streams()[0].time_base;
@@ -156,6 +194,27 @@ mod tests {
         let first = packets.seek_before(0.5).expect("jump");
         let late = late_by(first, 0.5).expect("late");
         assert!((late - 1.5).abs() < 0.05, "{late}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_format_whose_clock_starts_anywhere_is_read_from_zero() {
+        let source = Source {
+            clock_starts_at_secs: 1.4,
+            ..Source::lasting(3)
+        };
+        let (mut packets, dir) = packets_of("origin", "source.ts", &source);
+        let start = packets.input().start_time as f64 / f64::from(ffi::AV_TIME_BASE);
+        assert!(start > 1.0, "the file itself starts at {start}");
+        let first = packets.seek_before(0.0).expect("jump").expect("image");
+        assert!(first.abs() < 0.1, "{first}");
+        let mut last: f64 = 0.0;
+        while let Some(packet) = packets.read().expect("read") {
+            if packet.stream_index == 0 {
+                last = last.max(seconds(packet.pts, packets.video_base));
+            }
+        }
+        assert!((last - 3.0).abs() < 0.1, "{last}");
         std::fs::remove_dir_all(&dir).ok();
     }
 
