@@ -121,6 +121,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   fois, un événement perdu est noté, et l'aperçu n'y écrit plus un avertissement par seconde.
 - Réglages : un changement refusé par le moteur revient à l'ancienne valeur, aussi dans le fichier de
   réglages. Avant, il restait enregistré et revenait au lancement suivant.
+- Quota : choisir un autre dossier des clips, déjà plus gros que le quota, ne supprime plus les vidéos
+  qui s'y trouvent. Le quota est désactivé avec une alerte, et le réactiver demande d'abord l'accord.
+- Compression : deux parties d'une même vidéo à la même taille, ou deux vidéos de même nom, écrivent deux
+  fichiers. Avant, la seconde remplaçait la première. Un nouvel essai ne remplace plus rien non plus.
+- Compression d'une partie de vidéo sans aucune image : elle échoue et le dit, au lieu de laisser un
+  fichier sans image.
+- Réinitialiser les réglages : un raccourci par défaut déjà pris par une autre app n'empêche plus de
+  remettre le reste à zéro.
 - Compression : une erreur interne sur un fichier le marque en échec et passe au suivant. Avant, la
   file restait bloquée jusqu'à la relance de PalaClips.
 

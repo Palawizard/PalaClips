@@ -477,7 +477,7 @@ d'une erreur système.
 | `pick_app_exe` | 5 (fait) | sélecteur de fichier .exe pour une appli non lancée ; renvoie le nom d'exe et le nom d'appli lu dans ses métadonnées |
 | `compress_probe { path }` / `compress_pick_files` | v1.2 (fait) | CMP-01 : source (taille, cadence, durée, HDR, pistes, octets) et miniature ; sélecteur de fichiers vidéo |
 | `compress_plan { input }` / `compress_preview { plan, codec, durationSecs }` | v1.2 (fait) | plan de compression ou plan modifié → `{ plan, quality, estimated_bytes, duration_secs }` ; `input.audio` facultatif `{ tracks, gains }` : pistes gardées et volumes d'après le lecteur (mixées en une piste sans `all_tracks`), et plus de copie sans réencodage |
-| `compress_add { inputs }` / `compress_jobs` / `compress_cancel { id }` / `compress_clear` | v1.2 (fait) | file de compression dans le shell, un fil en priorité basse, continue fenêtre fermée ; événement `compress-changed` (tâche : `queued`, `running { attempt, fraction }`, `done { path, bytes, attempts, warnings }`, `failed { error }`, `cancelled`) |
+| `compress_add { inputs }` / `compress_jobs` / `compress_cancel { id }` / `compress_clear` | v1.2 (fait) | file de compression dans le shell, un fil en priorité basse, continue fenêtre fermée ; le nom du fichier est choisi quand sa compression démarre ; événement `compress-changed` (tâche : `queued`, `running { attempt, fraction }`, `done { path, bytes, attempts, warnings }`, `failed { error }`, `cancelled`) |
 | `compress_copy { id }` / `compress_reveal { id }` | v1.2 (fait) | copie du fichier compressé dans le presse-papiers, Explorateur ; seulement pour une tâche terminée |
 | `replay_arm` / `replay_disarm` / `replay_save` | 5 (fait) | contrôle du replay (erreur = `Localized`) ; avec `replay.after_secs` > 0 (RPL-10, v1.2), `replay_save` écrit le tampon dans un MP4 hybride et y ajoute le direct jusqu'à la fin de la durée après l'appui ; pendant ce temps, un nouvel appui prolonge le même clip |
 | `replay_finish_clip` | v1.2 (fait) | termine tout de suite le clip en cours (aussi dans le menu de la zone de notification, entrée visible seulement pendant le "après") |
@@ -554,7 +554,8 @@ refuse l'accès au fichier, c'est `clip_inaccessible { detail }`, et il reste au
 clips est vérifié toutes les 5 s : sa disparition publie `clips_folder_unreachable`, et une
 bibliothèque en échec est rechargée tant que le dossier est là. Tant que l'index n'a pas pu s'ouvrir, les commandes de la bibliothèque
 répondent la cause de l'échec, et `library_loading` seulement pendant le chargement. Le quota ne
-compte que les clips dont le fichier est présent.
+compte que les clips dont le fichier est présent. Un changement de dossier enregistre d'abord le réglage
+sans quota : il revient une fois le nouveau dossier lu, et seulement s'il n'y supprime rien.
 
 `performance_stats { cpu_percent, cpu_max_percent, engine_bytes, buffer_bytes, buffered_secs,
 capture: { encoder, width, height, fps, repeated_percent, late_total, late_last_minute,
@@ -592,7 +593,10 @@ sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_un
 `quota_deleted { count, size_mb }` (clips supprimés définitivement par le quota),
 `quota_not_met { count, size_mb }` (clips du quota que Windows refuse de supprimer ; retirée dès
 que le quota est tenu), `quota_not_applied { reason }` (journal des enregistrements ou index illisible :
-aucun clip supprimé ; retirée dès que le quota s'applique), `recordings_unreadable { reason }` (journal des enregistrements en cours
+aucun clip supprimé ; retirée dès que le quota s'applique), `quota_turned_off { quota_gb }` (le nouveau
+dossier des clips dépasse déjà le quota : il est désactivé, rien n'est supprimé) et `quota_not_kept { reason }`
+(quota désactivé au changement de dossier, faute de pouvoir le vérifier), toutes deux retirées quand le
+quota est réactivé ou le dossier changé de nouveau, `recordings_unreadable { reason }` (journal des enregistrements en cours
 illisible au démarrage), `clip_not_listed { name, reason }` (clip enregistré mais absent de la
 galerie ; rien si la bibliothèque charge ou a déjà sa propre alerte), `hotkeys_invalid { reason }`
 (raccourcis enregistrés non valables, ceux par défaut les remplacent ; retirée quand de nouveaux sont
