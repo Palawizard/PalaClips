@@ -1,0 +1,225 @@
+use crossbeam_channel::Sender;
+use rsmpeg::avcodec::AVPacket;
+use rsmpeg::ffi::AV_PKT_FLAG_KEY;
+
+use super::{PendingRecord, Pipeline, RecordOutput};
+use crate::clock::{HNS_PER_SECOND, Hns};
+use crate::config::{EncoderChoice, EngineConfig, VideoSettings};
+use crate::encode::pick_encoder;
+use crate::engine::AAC_PACKET;
+use crate::engine::tracks::titled;
+use crate::error::{EngineError, Result};
+use crate::events::{EngineEvent, Localized, Severity};
+use crate::mux::MuxStream;
+use crate::record::{LivePacket, RecordLayout, RecordTarget, Recorder};
+use crate::replay::{ReplayPacket, TimedPacket, plan_clip};
+
+impl Pipeline {
+    pub(in crate::engine) fn request_separate_recording(
+        &mut self,
+        target: RecordTarget,
+        config: &EngineConfig,
+        events: &Sender<EngineEvent>,
+    ) -> Result<()> {
+        let settings = config.record_video();
+        let opened = pick_encoder(&self.encoders, settings.codec, settings.encoder)
+            .and_then(|encoder| self.capture.add_output(&settings, &encoder.name));
+        let output = match opened {
+            Ok(output) => output,
+            Err(error) if settings.encoder != EncoderChoice::Cpu => {
+                tracing::warn!(%error, "2e encodage refusé par la carte graphique : enregistrement sur le processeur");
+                let cpu = VideoSettings {
+                    encoder: EncoderChoice::Cpu,
+                    ..settings
+                };
+                let encoder = pick_encoder(&self.encoders, cpu.codec, cpu.encoder)?;
+                let output = self.capture.add_output(&cpu, &encoder.name)?;
+                events
+                    .try_send(EngineEvent::Alert {
+                        severity: Severity::Warning,
+                        text: Localized::new("record_encoder_cpu").with("reason", error.localized()),
+                        message: format!(
+                            "La carte graphique a refusé un 2e encodage ({error}) : l'enregistrement est encodé par le processeur."
+                        ),
+                    })
+                    .ok();
+                output
+            }
+            Err(error) => return Err(error),
+        };
+        let stream = output.stream().clone();
+        let mut layout = self.record_layout(config);
+        layout.specs[0] = MuxStream {
+            codec_parameters: stream.codec_parameters.clone(),
+            time_base: stream.time_base,
+            frame_rate: Some(stream.fps),
+            title: None,
+        };
+        layout.time_bases[0] = stream.time_base;
+        layout.frame = Hns(HNS_PER_SECOND / i64::from(stream.fps));
+        tracing::info!(
+            width = stream.size.width,
+            height = stream.size.height,
+            fps = stream.fps,
+            "enregistrement dans sa propre qualité : 2e encodage"
+        );
+        self.record_output = Some(RecordOutput {
+            output,
+            time_base: stream.time_base,
+            pending: Some(PendingRecord {
+                target,
+                layout,
+                events: events.clone(),
+            }),
+        });
+        Ok(())
+    }
+
+    pub(super) fn store_record(&mut self, packet: AVPacket) -> Result<()> {
+        let Some(record) = self.record_output.as_mut() else {
+            return Ok(());
+        };
+        let pts = Hns((i128::from(packet.pts)
+            * i128::from(HNS_PER_SECOND)
+            * i128::from(record.time_base.num)
+            / i128::from(record.time_base.den)) as i64);
+        let keyframe = packet.flags & AV_PKT_FLAG_KEY as i32 != 0;
+        if let Some(recorder) = &self.recorder {
+            recorder.send(LivePacket {
+                stream: 0,
+                pts,
+                keyframe,
+                packet,
+            });
+            return Ok(());
+        }
+        if keyframe && let Some(pending) = record.pending.take() {
+            self.recorder = Some(self.spawn_separate_recorder(pending, pts, packet)?);
+        }
+        Ok(())
+    }
+
+    fn spawn_separate_recorder(
+        &mut self,
+        pending: PendingRecord,
+        start: Hns,
+        first: AVPacket,
+    ) -> Result<Recorder> {
+        if let Some(spool) = self.spool.as_mut() {
+            spool.flush()?;
+        }
+        let mut backlog = vec![(start, 0, ReplayPacket::in_ram(first, start, true))];
+        for (index, ring) in self.rings.iter().enumerate().skip(1) {
+            for packet in ring.iter_from(ring.index_at_or_before(start)) {
+                backlog.push((packet.pts(), index, packet.share()?));
+            }
+        }
+        backlog.sort_by_key(|(pts, stream, _)| (*pts, *stream));
+        Recorder::start(
+            pending.target,
+            pending.layout,
+            start,
+            backlog,
+            pending.events,
+        )
+    }
+
+    pub(in crate::engine) fn request_recording(
+        &mut self,
+        target: RecordTarget,
+        config: &EngineConfig,
+        replay: Option<Hns>,
+        events: &Sender<EngineEvent>,
+    ) -> Result<()> {
+        let pending = PendingRecord {
+            target,
+            layout: self.record_layout(config),
+            events: events.clone(),
+        };
+        match self.recording_start(replay) {
+            Some(video_from) => self.begin_recording(pending, video_from),
+            None => {
+                self.pending_record = Some(pending);
+                Ok(())
+            }
+        }
+    }
+
+    pub(super) fn recording_start(&self, replay: Option<Hns>) -> Option<usize> {
+        let (video, audio) = self.rings.split_first()?;
+        match replay {
+            Some(duration) => {
+                let frame = Hns(HNS_PER_SECOND / i64::from(self.video.fps));
+                plan_clip(video, audio, duration, frame, AAC_PACKET).map(|plan| plan.video_from)
+            }
+            None => video.start_index(video.newest()?),
+        }
+    }
+
+    pub(super) fn record_layout(&self, config: &EngineConfig) -> RecordLayout {
+        RecordLayout {
+            specs: titled(&self.specs, config),
+            time_bases: self.time_bases.clone(),
+            frame: Hns(HNS_PER_SECOND / i64::from(self.video.fps)),
+            audio_packet: AAC_PACKET,
+        }
+    }
+
+    pub(super) fn begin_recording(
+        &mut self,
+        pending: PendingRecord,
+        video_from: usize,
+    ) -> Result<()> {
+        self.recorder = Some(self.spawn_recorder(pending, video_from)?);
+        Ok(())
+    }
+
+    pub(super) fn spawn_recorder(
+        &mut self,
+        pending: PendingRecord,
+        video_from: usize,
+    ) -> Result<Recorder> {
+        if let Some(spool) = self.spool.as_mut() {
+            spool.flush()?;
+        }
+        let (video, audio) = self.rings.split_first().ok_or(EngineError::NoStream)?;
+        let start = video.get(video_from).ok_or(EngineError::NoStream)?.pts();
+        let mut backlog = Vec::new();
+        for packet in video.iter_from(video_from) {
+            backlog.push((packet.pts(), 0, packet.share()?));
+        }
+        for (index, ring) in audio.iter().enumerate() {
+            for packet in ring.iter_from(ring.index_at_or_before(start)) {
+                backlog.push((packet.pts(), index + 1, packet.share()?));
+            }
+        }
+        backlog.sort_by_key(|(pts, stream, _)| (*pts, *stream));
+        Recorder::start(
+            pending.target,
+            pending.layout,
+            start,
+            backlog,
+            pending.events,
+        )
+    }
+
+    pub(in crate::engine) fn stop_recording(&mut self) {
+        self.pending_record = None;
+        let record_output = self.record_output.take();
+        let recorder = self.recorder.take();
+        if recorder.is_none() && record_output.is_none() {
+            return;
+        }
+        let stopped = std::thread::Builder::new()
+            .name("palaclips-record-stop".into())
+            .spawn(move || {
+                drop(record_output);
+                if let Some(recorder) = recorder {
+                    recorder.stop();
+                }
+            });
+        if let Err(error) = stopped {
+            tracing::warn!(%error, "fin de l'enregistrement sur le fil du moteur");
+        }
+    }
+}

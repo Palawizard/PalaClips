@@ -1,0 +1,112 @@
+use std::time::Duration;
+
+use super::control::Core;
+use crate::error::{EngineError, Result};
+use crate::events::{EngineEvent, EngineState, Localized, Severity};
+
+pub(super) const RECOVERY_DELAYS: [Duration; 3] = [
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(5),
+];
+
+impl Core {
+    pub(super) fn capture_broke(
+        &mut self,
+        error: EngineError,
+        delays: &[Duration],
+        arm: impl FnMut(&mut Self) -> Result<()>,
+    ) {
+        tracing::error!(%error, "capture interrompue");
+        // Arming here would start the replay in place of the calibration, which fails at its end.
+        if let Some(pending) = self.calibration.as_mut() {
+            pending.cut = Some(error);
+            self.pause_capture();
+            return;
+        }
+        let recording = self
+            .recording
+            .as_ref()
+            .map(|recording| recording.replay_was_armed);
+        let left = self.tries.left(delays);
+        let last = if error.is_transient() && !left.is_empty() {
+            self.recover(error, left, arm)
+        } else {
+            Err(error)
+        };
+        if let Err(error) = last {
+            self.give_up(&error, recording);
+        }
+    }
+
+    // Only what the user had started is said to be over.
+    fn give_up(&mut self, error: &EngineError, recording: Option<bool>) {
+        tracing::error!(%error, ?recording, "capture abandonnée");
+        self.emit(EngineEvent::AlertCleared {
+            code: "encoder_reset",
+        });
+        if recording.is_some() {
+            self.recording_failed(error);
+        }
+        if recording != Some(false) {
+            self.alert(
+                Severity::Error,
+                Localized::new("replay_stopped").with("reason", error.localized()),
+                format!("Le replay s'est arrêté : {error}. Réarme-le quand la source est de nouveau disponible."),
+            );
+        }
+        self.disarm();
+    }
+
+    pub(super) fn recover(
+        &mut self,
+        error: EngineError,
+        delays: &[Duration],
+        mut arm: impl FnMut(&mut Self) -> Result<()>,
+    ) -> Result<()> {
+        let recording = self
+            .recording
+            .as_ref()
+            .map(|recording| recording.replay_was_armed);
+        self.alert(
+            Severity::Warning,
+            Localized::new("encoder_reset").with("reason", error.localized()),
+            format!("La capture s'est interrompue ({error}) : PalaClips la relance, les secondes en mémoire sont perdues. Un enregistrement en cours continue dans un nouveau fichier."),
+        );
+        self.pause_capture();
+        if recording.is_some() {
+            self.changed_to(EngineState::ReplayArmed);
+        }
+        let mut last = error;
+        for delay in delays {
+            std::thread::sleep(*delay);
+            self.tries.one_more();
+            match arm(self) {
+                Ok(()) => {
+                    self.tries.is_back();
+                    tracing::info!(?delay, "capture relancée après une interruption");
+                    if let Some(replay_was_armed) = recording {
+                        self.record_again(replay_was_armed);
+                    }
+                    return Ok(());
+                }
+                Err(retry) => {
+                    tracing::warn!(%retry, ?delay, "relance de la capture impossible");
+                    last = retry;
+                }
+            }
+        }
+        self.changed_to(EngineState::Idle);
+        Err(last)
+    }
+
+    // What the user had started before the cut decides what is left running once the new file ends.
+    pub(super) fn record_again(&mut self, replay_was_armed: bool) {
+        self.start_recording();
+        match self.recording.as_mut() {
+            Some(recording) => recording.replay_was_armed = replay_was_armed,
+            None if !replay_was_armed => self.disarm(),
+            None => {}
+        }
+    }
+}
