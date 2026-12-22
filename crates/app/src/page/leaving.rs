@@ -1,7 +1,8 @@
 use std::cell::RefCell;
 
-use palaclips_app_core::view::destination::Destination;
+use palaclips_app_core::view::destination::{Destination, Section};
 use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveGuard, LeaveStep, LeaveText};
+use palaclips_engine::events::Localized;
 use slint::Global;
 
 use super::Page;
@@ -120,10 +121,16 @@ impl Page {
             LeaveAction::Play(found) => self.play(*found),
             LeaveAction::Open(destination) => self.go_to(&destination),
         }
-        if !self.is_in_front(Owner::Audio)
-            && let Some(refused) = self.audio.take_unread_refusal()
+        self.tell_unread(Owner::Audio, || self.audio.take_unread_refusal());
+        let storage = Owner::Settings(Section::Storage);
+        self.tell_unread(storage, || self.settings.storage().take_unread_refusal());
+    }
+
+    fn tell_unread(&self, owner: Owner, take: impl FnOnce() -> Option<Localized>) {
+        if !self.is_in_front(owner)
+            && let Some(refused) = take()
         {
-            self.refused(Owner::Audio, refused);
+            self.refused(owner, refused);
         }
     }
 

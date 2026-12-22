@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use palaclips_engine::EngineConfig;
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::events::Localized;
@@ -16,9 +14,7 @@ use crate::view::alerts::message;
 use crate::view::apps::OpenApps;
 use crate::view::games::same_exe;
 use crate::view::last_list::LastList;
-
-// A refusal that stayed on screen for less than that was not read.
-const READING_MS: u64 = 3_000;
+use crate::view::refusals::Refusals;
 
 #[derive(Debug, PartialEq)]
 struct Signature {
@@ -36,8 +32,7 @@ pub struct AudioState {
     signature: Option<Signature>,
     pub candidates: Vec<String>,
     pub held: Option<String>,
-    pub refused_names: HashMap<String, String>,
-    last_refused: Option<(String, u64)>,
+    pub refused_names: Refusals<String>,
     pub refusal: Option<Localized>,
 }
 
@@ -60,22 +55,15 @@ impl AudioState {
         refusal.map_or_else(String::new, |refusal| message(language, refusal))
     }
 
-    pub fn refuse_name(&mut self, key: &str, name: String, now_ms: u64) {
-        self.refused_names.insert(key.to_owned(), name);
-        self.last_refused = Some((key.to_owned(), now_ms));
-    }
-
-    // Leaving the page takes the focus from a field: its refusal comes too late to be read there.
     pub fn take_unread_refusal(&mut self, now_ms: u64) -> Option<Localized> {
-        let (key, since_ms) = self.last_refused.take()?;
-        let name = self.refused_names.get(&key)?;
-        (now_ms.saturating_sub(since_ms) < READING_MS).then(|| name_taken(name))
+        let name = self.refused_names.take_unread(now_ms)?;
+        Some(name_taken(name))
     }
 
     // The track that had the name was removed or renamed: refusing it is no longer true.
     pub fn forget_the_free_names(&mut self, rows: &[Row]) {
         self.refused_names
-            .retain(|key, name| matches!(name_choice(rows, key, name), NameChoice::Taken(_)));
+            .keep_only(|key, name| matches!(name_choice(rows, key, name), NameChoice::Taken(_)));
     }
 
     // A list whose focused application went away is free to move again.

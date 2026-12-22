@@ -1,25 +1,10 @@
-import { Theme, Prose, Rule } from "../theme.slint";
+import { Theme, Rule } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Scroller, ReadingStop, Button, IconButton } from "../controls.slint";
+import { Note } from "../settings.slint";
 import { Segments } from "../fields.slint";
 import { AppName, AddApp } from "../apps.slint";
 import { GamesSettings, ListedApp, OtherApp } from "model.slint";
-
-component Note inherits VerticalLayout {
-    in property <string> text;
-    padding: 20px;
-    padding-top: 12px;
-    padding-bottom: 12px;
-    HorizontalLayout {
-        Prose {
-            horizontal-stretch: 0;
-            max-width: 520px;
-            text: root.text;
-            font-size: 13px;
-        }
-        Rectangle { }
-    }
-}
 
 component AppRow inherits Rectangle {
     in property <string> name;

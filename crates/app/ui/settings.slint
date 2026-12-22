@@ -2,6 +2,60 @@ import { Theme, Prose, Rule } from "theme.slint";
 import { Texts } from "texts.slint";
 import { Pressable, Button, BottomBar } from "controls.slint";
 
+// Reaches the button of the row above and of the one below, further than the margin of a focus.
+export component RowButton inherits Button {
+    heading: 40px;
+    below: 40px;
+}
+
+// One of the answers to a question: Escape gives up from any of them.
+export component AnswerButton inherits RowButton {
+    callback given-up();
+    key(event) => {
+        if event.text != Key.Escape { return reject; }
+        root.given-up();
+        return accept;
+    }
+}
+
+export component Note inherits VerticalLayout {
+    in property <string> text;
+    padding: 20px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    HorizontalLayout {
+        Prose {
+            horizontal-stretch: 0;
+            max-width: 520px;
+            text: root.text;
+            font-size: 13px;
+        }
+        Rectangle { }
+    }
+}
+
+// A question that waits for one of its buttons.
+export component AskBar inherits Rectangle {
+    in property <string> text;
+    background: Theme.surface-2;
+    HorizontalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Prose {
+            horizontal-stretch: 1;
+            text: root.text;
+            font-size: 13px;
+            color: Theme.ink;
+            vertical-alignment: center;
+            accessible-live-region: AccessibleLiveness.assertive;
+        }
+        @children
+    }
+}
+
 export component PageHead inherits VerticalLayout {
     in property <string> title;
     HorizontalLayout {
@@ -56,6 +110,8 @@ export component Switch inherits Pressable {
 export component SettingRow inherits VerticalLayout {
     in property <string> label;
     in property <string> help;
+    // A measure under the help.
+    in property <string> detail;
     in property <string> error;
     HorizontalLayout {
         padding: 20px;
@@ -82,6 +138,13 @@ export component SettingRow inherits VerticalLayout {
                     font-size: 13px;
                 }
                 Rectangle { }
+            }
+            if root.detail != "": Text {
+                text: root.detail;
+                color: Theme.ink-2;
+                font-family: Theme.score-font;
+                font-size: 14px;
+                font-weight: 500;
             }
         }
         VerticalLayout {
@@ -148,37 +211,17 @@ export component ConfigFooter inherits VerticalLayout {
             }
         }
     }
-    if Footer.warning != "": Rectangle {
-        background: Theme.surface-2;
-        Rule { y: 0px; }
-        HorizontalLayout {
-            padding: 20px;
-            padding-top: 12px;
-            padding-bottom: 12px;
-            spacing: 12px;
-            Prose {
-                horizontal-stretch: 1;
-                text: Footer.warning;
-                font-size: 13px;
-                color: Theme.ink;
-                vertical-alignment: center;
-                accessible-live-region: AccessibleLiveness.assertive;
-            }
-            VerticalLayout {
-                alignment: center;
-                Button {
-                    text: Texts.t("leave.discard");
-                    clicked => { Footer.discard(); }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                Button {
-                    kind: primary;
-                    text: Texts.t("settings.apply");
-                    clicked => { Footer.apply(); }
-                }
-            }
+    if Footer.warning != "": Rule { }
+    if Footer.warning != "": AskBar {
+        text: Footer.warning;
+        Button {
+            text: Texts.t("leave.discard");
+            clicked => { Footer.discard(); }
+        }
+        Button {
+            kind: primary;
+            text: Texts.t("settings.apply");
+            clicked => { Footer.apply(); }
         }
     }
     if Footer.notice != "": Rectangle {

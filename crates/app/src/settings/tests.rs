@@ -10,6 +10,7 @@ use crate::ui::{Place, Shell};
 mod games;
 mod general;
 mod recording;
+mod storage;
 
 impl Opened {
     fn on_settings(app: &TestApp, section: Section) -> Self {

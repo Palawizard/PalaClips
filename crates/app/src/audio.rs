@@ -318,13 +318,14 @@ impl AudioPage {
         match choice {
             NameChoice::Keep => self.refresh(),
             NameChoice::Taken(name) => {
-                self.state
-                    .borrow_mut()
-                    .refuse_name(key, name, self.now_ms());
+                let now_ms = self.now_ms();
+                let mut state = self.state.borrow_mut();
+                state.refused_names.refuse(key, name, now_ms);
+                drop(state);
                 self.refresh();
             }
             NameChoice::Rename(name) => {
-                self.state.borrow_mut().refused_names.remove(key);
+                self.state.borrow_mut().refused_names.forget(key);
                 self.change_track(key, |audio, row| renamed(audio, row, &name));
             }
         }
@@ -333,8 +334,8 @@ impl AudioPage {
     }
 
     fn name_edited(&self, key: &str) {
-        let refused = self.state.borrow_mut().refused_names.remove(key);
-        if refused.is_some() {
+        let was_refused = self.state.borrow_mut().refused_names.forget(key);
+        if was_refused {
             self.refresh();
         }
     }

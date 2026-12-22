@@ -125,13 +125,6 @@ impl Opened {
         self.click(inside(&row, 0.5, 0.5), PointerEventButton::Left);
     }
 
-    fn type_over(&self, text: &str) {
-        self.hold(&[Key::Control], "a");
-        for letter in text.chars() {
-            self.press(letter);
-        }
-    }
-
     fn assert_on_the_tracks(&self) {
         let focused = self.window().focus_item.borrow().upgrade();
         let focused = focused.expect("focus");

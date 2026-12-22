@@ -10,14 +10,17 @@ use slint::{ComponentHandle, Global};
 use self::games::GamesSection;
 use self::general::GeneralSection;
 use self::recording::RecordingSection;
+use self::storage::StorageSection;
 use crate::app_icons::AppIcons;
 use crate::draft::{Owner, PageDraft};
 use crate::ui::{MainWindow, SectionRow, Settings, SettingsPart};
+use crate::window;
 use crate::worker::Worker;
 
 mod games;
 mod general;
 mod recording;
+mod storage;
 #[cfg(test)]
 mod tests;
 
@@ -29,6 +32,7 @@ pub struct SettingsPage {
     draft: Rc<PageDraft>,
     recording: Rc<RecordingSection>,
     games: Rc<GamesSection>,
+    storage: Rc<StorageSection>,
     general: Rc<GeneralSection>,
 }
 
@@ -47,6 +51,7 @@ impl SettingsPage {
             section: Cell::new(section),
             recording: RecordingSection::new(ui, core, &draft),
             games: GamesSection::new(ui, core, worker, icons, &draft),
+            storage: StorageSection::new(ui, core, worker, &draft),
             general: GeneralSection::new(ui, core, worker, &draft),
             draft,
         });
@@ -60,6 +65,10 @@ impl SettingsPage {
 
     pub fn games(&self) -> &GamesSection {
         &self.games
+    }
+
+    pub fn storage(&self) -> &StorageSection {
+        &self.storage
     }
 
     pub fn general(&self) -> &GeneralSection {
@@ -78,8 +87,9 @@ impl SettingsPage {
         self.shown.set(true);
         match self.section.get() {
             Section::Games => self.games.open(),
+            Section::Storage => self.storage.open(),
             Section::General => self.general.open(),
-            Section::Replay | Section::Recording | Section::Hotkeys | Section::Storage => {}
+            Section::Replay | Section::Recording | Section::Hotkeys => {}
         }
         self.refresh();
     }
@@ -104,8 +114,15 @@ impl SettingsPage {
         match self.section.get() {
             Section::Recording => self.recording.draw(),
             Section::Games => self.games.draw(),
+            Section::Storage => self.storage.draw(),
             Section::General => self.general.draw(),
-            Section::Replay | Section::Hotkeys | Section::Storage => {}
+            Section::Replay | Section::Hotkeys => {}
+        }
+    }
+
+    pub fn close(&self) {
+        if let Some(refused) = self.storage.take_unread_refusal() {
+            window::tell(vec![refused]);
         }
     }
 

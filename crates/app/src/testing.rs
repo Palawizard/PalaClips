@@ -346,6 +346,13 @@ impl Opened {
         self.hold(&[], text);
     }
 
+    pub fn type_over(&self, text: &str) {
+        self.hold(&[Key::Control], "a");
+        for letter in text.chars() {
+            self.press(letter);
+        }
+    }
+
     pub fn click(&self, (x, y): (f32, f32), button: PointerEventButton) {
         let position = LogicalPosition::new(x, y);
         for event in [

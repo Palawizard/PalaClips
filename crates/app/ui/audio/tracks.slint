@@ -1,7 +1,7 @@
 import { Theme, Title, Prose, Rule, TrackPalette, Hint } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { IconButton, ReadingStop } from "../controls.slint";
-import { NumberField, Numbers, Select, TextField } from "../fields.slint";
+import { NameField, NumberField, Numbers, Select } from "../fields.slint";
 import { Switch, LoadError } from "../settings.slint";
 import { Level, Levels, MeterBar } from "../meter.slint";
 import { NumberPlate, TrackGlyph } from "../track.slint";
@@ -90,34 +90,16 @@ component MicrophoneDetail inherits FlexboxLayout {
     }
 }
 
-component NameField inherits TextField {
+component TrackName inherits NameField {
     in property <AudioTrack> track;
-    property <string> name: root.track.name;
-    function commit() {
-        self.text = Audio.rename(root.track.key, self.text);
-    }
     quiet: true;
+    name: root.track.name;
     label: root.track.name-label;
     ink: root.track.recorded ? Theme.ink : Theme.ink-2;
     font-size: 15px;
     font-weight: 600;
-    init => { self.text = self.name; }
-    changed name => { self.text = self.name; }
-    edited => { Audio.name-edited(root.track.key); }
-    accepted => { root.commit(); }
-    left => { root.commit(); }
-    set(name) => {
-        self.text = name;
-        root.edited();
-        root.commit();
-    }
-    key(event) => {
-        if event.text == Key.Escape && self.text != root.name {
-            self.text = root.name;
-            return accept;
-        }
-        return reject;
-    }
+    rename(typed) => { return Audio.rename(root.track.key, typed); }
+    touched => { Audio.name-edited(root.track.key); }
 }
 
 component Track inherits Rectangle {
@@ -162,7 +144,7 @@ component Track inherits Rectangle {
                                 tone: root.tone;
                             }
                         }
-                        NameField {
+                        TrackName {
                             horizontal-stretch: 1;
                             track: root.track;
                         }

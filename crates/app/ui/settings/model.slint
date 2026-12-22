@@ -79,6 +79,33 @@ export global GamesSettings {
     callback browse();
 }
 
+export struct GameFolder {
+    exe: string,
+    name: string,
+    label: string,
+    error: string,
+}
+
+export global StorageSettings {
+    in property <string> folder;
+    in property <string> free-space;
+    in property <bool> has-quota;
+    in property <Amount> quota;
+    in property <string> quota-question;
+    // The buttons leave with the question: the focus goes back to the switch.
+    in property <int> quota-requests;
+    in property <[GameFolder]> games;
+
+    callback change-folder();
+    callback open-folder();
+    callback limit(bool);
+    callback set-quota(int);
+    callback apply-quota();
+    callback give-up-quota();
+    callback rename(string, string) -> string;
+    callback name-edited(string);
+}
+
 export global GeneralSettings {
     in property <bool> autostart-known;
     in property <bool> autostart;

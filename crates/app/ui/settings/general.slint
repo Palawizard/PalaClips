@@ -1,15 +1,9 @@
 import { AboutSlint } from "std-widgets.slint";
 import { Texts } from "../texts.slint";
-import { Scroller, Button, ButtonKind } from "../controls.slint";
-import { SettingRow, Switch } from "../settings.slint";
+import { Scroller, ButtonKind } from "../controls.slint";
+import { SettingRow, Switch, RowButton, AnswerButton } from "../settings.slint";
 import { Segments } from "../fields.slint";
 import { GeneralSettings } from "model.slint";
-
-// Reaches the button of the row above and of the one below, further than the margin of a focus.
-component RowButton inherits Button {
-    heading: 40px;
-    below: 40px;
-}
 
 component SwitchRow inherits SettingRow {
     in property <bool> known: true;
@@ -56,28 +50,20 @@ component ResetRow inherits SettingRow {
     help: root.confirming ? Texts.t("settings.general.resetHelp") : "";
     HorizontalLayout {
         spacing: 8px;
-        if root.confirming: RowButton {
+        if root.confirming: AnswerButton {
             text: Texts.t("settings.cancel");
             init => { self.take-focus(); }
             clicked => { root.end(); }
-            key(event) => {
-                if event.text != Key.Escape { return reject; }
-                root.end();
-                return accept;
-            }
+            given-up => { root.end(); }
         }
-        if root.confirming: RowButton {
+        if root.confirming: AnswerButton {
             kind: ButtonKind.primary;
             text: Texts.t("settings.general.resetConfirm");
             clicked => {
                 GeneralSettings.reset();
                 root.end();
             }
-            key(event) => {
-                if event.text != Key.Escape { return reject; }
-                root.end();
-                return accept;
-            }
+            given-up => { root.end(); }
         }
         if !root.confirming: RowButton {
             text: Texts.t("settings.general.resetOpen");

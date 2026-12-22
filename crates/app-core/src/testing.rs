@@ -342,13 +342,17 @@ impl TestApp {
 
     pub fn with_engine(name: &str) -> Self {
         let app = Self::new(name);
-        app.core
-            .update(|settings| settings.engine.replay.arm_on_startup = false)
-            .expect("settings");
-        app.core.start_engine().expect("engine");
-        app.core.open_library().expect("library");
+        app.start_engine();
+        app.open_library();
         app.shell.clear();
         app
+    }
+
+    pub fn start_engine(&self) {
+        self.core
+            .update(|settings| settings.engine.replay.arm_on_startup = false)
+            .expect("settings");
+        self.core.start_engine().expect("engine");
     }
 
     pub fn receive(&self, event: EngineEvent) {
@@ -403,6 +407,20 @@ impl TestApp {
         std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
         let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/blank.mp4");
         std::fs::copy(video, &path).expect("copy");
+        path
+    }
+
+    // As long as asked, without taking that room on the disk.
+    pub fn large_clip(&self, name: &str, bytes: u64) -> PathBuf {
+        let path = self.clip(name);
+        let marked = std::process::Command::new("fsutil")
+            .args(["sparse", "setflag"])
+            .arg(&path)
+            .output()
+            .expect("fsutil");
+        assert!(marked.status.success(), "{marked:?}");
+        let file = std::fs::OpenOptions::new().write(true).open(&path);
+        file.expect("clip").set_len(bytes).expect("length");
         path
     }
 

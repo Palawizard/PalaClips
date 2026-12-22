@@ -211,6 +211,36 @@ export component TextField inherits Rectangle {
     }
 }
 
+// Gives its value once accepted or left: the answer is what it shows next.
+export component NameField inherits TextField {
+    in property <string> name;
+    callback rename(string) -> string;
+    callback touched();
+
+    function commit() {
+        self.text = root.rename(self.text);
+    }
+
+    init => { self.text = self.name; }
+    changed name => { self.text = self.name; }
+    edited => { root.touched(); }
+    accepted => { root.commit(); }
+    left => { root.commit(); }
+    set(name) => {
+        self.text = name;
+        root.touched();
+        root.commit();
+    }
+    key(event) => {
+        if event.text == Key.Escape && self.text != root.name {
+            self.text = root.name;
+            root.touched();
+            return accept;
+        }
+        return reject;
+    }
+}
+
 component NumberInput inherits TextField {
     in property <int> value;
     in property <int> minimum;

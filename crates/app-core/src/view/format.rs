@@ -37,6 +37,11 @@ pub fn typed_number(typed: &str, range: &RangeInclusive<i32>) -> Option<i32> {
         .then(|| (number.round() as i32).clamp(*range.start(), *range.end()))
 }
 
+// A name keeps one space between its words.
+pub fn typed_name(typed: &str) -> String {
+    typed.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 pub fn track_number(index: usize) -> String {
     format!("{:02}", index + 1)
 }

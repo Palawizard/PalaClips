@@ -130,6 +130,7 @@ pub fn close() {
         page.player().close_with_the_window();
         page.gallery().close();
         page.audio().close();
+        page.settings().close();
         set_rate(page.core(), LevelRate::Off);
         page.core().window_closed();
         LAST_WORKER.set(Some(page.worker()));

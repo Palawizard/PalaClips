@@ -4,6 +4,7 @@ use palaclips_engine::sources::AudioDevice;
 use serde_json::json;
 
 use crate::i18n::{Language, phrase, text};
+use crate::view::format::typed_name;
 use crate::view::games::same_exe;
 use crate::view::tracks::chosen_name;
 
@@ -108,7 +109,7 @@ pub enum NameChoice {
 }
 
 pub fn name_choice(rows: &[Row], key: &str, typed: &str) -> NameChoice {
-    let name = typed.split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = typed_name(typed);
     let current = rows.iter().find(|row| row.key == key);
     if name.is_empty() || current.is_none_or(|row| row.label == name) {
         return NameChoice::Keep;

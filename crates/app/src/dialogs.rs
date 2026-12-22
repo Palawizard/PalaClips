@@ -1,9 +1,9 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use palaclips_app_core::i18n::Language;
 use palaclips_engine::events::Localized;
 
-pub use self::shown::{pick_application, save_archive};
+pub use self::shown::{pick_application, pick_folder, save_archive};
 
 // Above the window, which waits for the answer.
 #[cfg(not(test))]
@@ -24,6 +24,21 @@ mod shown {
             .set_title(text(language, "dialog.pickApp"))
             .add_filter(text(language, "dialog.applications"), &["exe"]);
         ask(above(window, dialog).pick_file(), done)
+    }
+
+    pub fn pick_folder(
+        window: &slint::Window,
+        language: Language,
+        from: Option<&Path>,
+        done: impl FnOnce(Option<PathBuf>) + 'static,
+    ) -> Result<(), Localized> {
+        let mut dialog = AsyncFileDialog::new()
+            .set_title(text(language, "dialog.clipsDir"))
+            .set_can_create_directories(true);
+        if let Some(from) = from {
+            dialog = dialog.set_directory(from);
+        }
+        ask(above(window, dialog).pick_folder(), done)
     }
 
     pub fn save_archive(
@@ -73,6 +88,15 @@ mod shown {
     pub fn pick_application(
         _: &slint::Window,
         _: Language,
+        done: impl FnOnce(Option<PathBuf>) + 'static,
+    ) -> Result<(), Localized> {
+        answer(done)
+    }
+
+    pub fn pick_folder(
+        _: &slint::Window,
+        _: Language,
+        _: Option<&Path>,
         done: impl FnOnce(Option<PathBuf>) + 'static,
     ) -> Result<(), Localized> {
         answer(done)

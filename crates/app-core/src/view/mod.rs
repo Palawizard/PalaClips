@@ -26,6 +26,7 @@ pub mod mix;
 pub mod performance;
 pub mod player;
 pub mod quality_tabs;
+pub mod refusals;
 pub mod scrub;
 pub mod selection;
 pub mod settings;
