@@ -155,18 +155,30 @@ impl AppCore {
 
     pub fn reset(self: &Arc<Self>) -> Result<(), Localized> {
         let defaults = Settings::default();
-        self.set_hotkeys(&defaults.hotkeys)?;
-        self.set_language(defaults.language)?;
-        self.apply(defaults.engine.clone())?;
-        self.update(|settings| {
-            *settings = Settings {
-                onboarded: settings.onboarded,
-                ..defaults
-            }
-        })?;
+        // A shortcut another app holds must not keep all the rest as it was.
+        let steps = [
+            self.set_hotkeys(&defaults.hotkeys),
+            self.set_language(defaults.language).map(|_| ()),
+            self.apply(defaults.engine.clone()),
+            self.update(|settings| {
+                *settings = Settings {
+                    onboarded: settings.onboarded,
+                    hotkeys: settings.hotkeys.clone(),
+                    language: settings.language,
+                    engine: settings.engine.clone(),
+                    ..defaults
+                }
+            }),
+            self.set_autostart(false),
+        ];
         self.shell
             .refresh_tray_menu(self.language(), self.tray_state());
-        self.set_autostart(false)
+        let failures = steps.into_iter().filter_map(Result::err);
+        let mut failures = failures
+            .inspect(|error| tracing::warn!(%error, "réglage non remis à sa valeur par défaut"));
+        let first = failures.next();
+        failures.for_each(drop);
+        first.map_or(Ok(()), Err)
     }
 
     pub fn autostart(&self) -> Result<bool, Localized> {
