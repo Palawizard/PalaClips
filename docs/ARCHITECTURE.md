@@ -554,8 +554,9 @@ refuse l'accès au fichier, c'est `clip_inaccessible { detail }`, et il reste au
 clips est vérifié toutes les 5 s : sa disparition publie `clips_folder_unreachable`, et une
 bibliothèque en échec est rechargée tant que le dossier est là. Tant que l'index n'a pas pu s'ouvrir, les commandes de la bibliothèque
 répondent la cause de l'échec, et `library_loading` seulement pendant le chargement. Le quota ne
-compte que les clips dont le fichier est présent. Un changement de dossier enregistre d'abord le réglage
-sans quota : il revient une fois le nouveau dossier lu, et seulement s'il n'y supprime rien.
+compte que les clips dont le fichier est présent. `quota_folder` (réglages) est le dossier pour lequel la
+suppression a été acceptée : celui du dernier `quota_preview` du même quota. Dans un autre dossier, le
+quota ne supprime rien : il y est accepté s'il n'a rien à supprimer, désactivé sinon.
 
 `performance_stats { cpu_percent, cpu_max_percent, engine_bytes, buffer_bytes, buffered_secs,
 capture: { encoder, width, height, fps, repeated_percent, late_total, late_last_minute,
@@ -594,9 +595,8 @@ sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_un
 `quota_not_met { count, size_mb }` (clips du quota que Windows refuse de supprimer ; retirée dès
 que le quota est tenu), `quota_not_applied { reason }` (journal des enregistrements ou index illisible :
 aucun clip supprimé ; retirée dès que le quota s'applique), `quota_turned_off { quota_gb }` (le nouveau
-dossier des clips dépasse déjà le quota : il est désactivé, rien n'est supprimé) et `quota_not_kept { reason }`
-(quota désactivé au changement de dossier, faute de pouvoir le vérifier), toutes deux retirées quand le
-quota est réactivé ou le dossier changé de nouveau, `recordings_unreadable { reason }` (journal des enregistrements en cours
+dossier des clips dépasse déjà le quota : il est désactivé, rien n'est supprimé ; retirée quand le quota
+est réactivé ou le dossier changé de nouveau), `recordings_unreadable { reason }` (journal des enregistrements en cours
 illisible au démarrage), `clip_not_listed { name, reason }` (clip enregistré mais absent de la
 galerie ; rien si la bibliothèque charge ou a déjà sa propre alerte), `hotkeys_invalid { reason }`
 (raccourcis enregistrés non valables, ceux par défaut les remplacent ; retirée quand de nouveaux sont

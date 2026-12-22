@@ -8,11 +8,12 @@ use super::AppCore;
 use crate::hotkeys::Hotkeys;
 use crate::i18n::{Language, LanguageSetting};
 use crate::internal_error;
+use crate::library::QUOTA_TURNED_OFF;
 use crate::settings::{self, Feedback, Player, Settings, Theme};
 use crate::shell::AppEvent;
 
 impl AppCore {
-    fn read<T: Default>(&self, pick: impl FnOnce(&Settings) -> T) -> T {
+    pub(crate) fn read<T: Default>(&self, pick: impl FnOnce(&Settings) -> T) -> T {
         self.settings
             .lock()
             .map(|settings| pick(&settings))
@@ -104,23 +105,22 @@ impl AppCore {
         Ok(self.config())
     }
 
-    fn apply(self: &Arc<Self>, mut config: EngineConfig) -> Result<(), Localized> {
+    fn apply(self: &Arc<Self>, config: EngineConfig) -> Result<(), Localized> {
         config.validate()?;
-        let mut held = self.held_quota.lock().map_err(|_| internal_error())?;
         let previous = self.config().storage;
-        let moved = previous.clips_dir != config.storage.clips_dir;
-        // Nobody agreed to what the quota would delete there: it waits for the folder to be read.
-        let quota = moved.then(|| config.storage.quota_gb.take()).flatten();
-        let resized = previous.quota_gb != config.storage.quota_gb;
-        self.reconfigure(|settings| settings.engine = config)?;
-        if moved {
-            *held = quota.or(*held);
-            drop(held);
-            self.forget_the_quota_turned_off();
+        let storage = config.storage.clone();
+        let agreed = self.folder_previewed_for(storage.quota_gb);
+        self.reconfigure(|settings| {
+            if settings.engine.storage.quota_gb != config.storage.quota_gb {
+                settings.quota_folder = agreed;
+            }
+            settings.engine = config;
+        })?;
+        if previous.clips_dir != storage.clips_dir {
+            self.clear_alert(QUOTA_TURNED_OFF);
             self.reload_library_in_background();
-        } else if resized {
-            *held = None;
-            drop(held);
+        } else if previous.quota_gb != storage.quota_gb {
+            self.clear_alert(QUOTA_TURNED_OFF);
             self.library_changed(&[]);
         }
         Ok(())
@@ -419,6 +419,12 @@ mod tests {
         folder
     }
 
+    fn set_quota(app: &TestApp, quota_gb: u32) {
+        app.core
+            .set_config(serde_json::json!({ "storage": { "quota_gb": quota_gb } }))
+            .expect("quota");
+    }
+
     fn quota_of(app: &TestApp) -> Option<u32> {
         app.core.config().storage.quota_gb
     }
@@ -434,9 +440,8 @@ mod tests {
         let videos = app.large_clip("already-there", 2_000_000_000);
         move_to(&app, &small_folder(&app, "small"));
         wait_until(|| app.core.clip_games().is_ok_and(|games| games == ["small"]));
-        app.core
-            .set_config(serde_json::json!({ "storage": { "quota_gb": 1 } }))
-            .expect("quota");
+        set_quota(&app, 1);
+        assert_eq!(quota_of(&app), Some(1));
         move_to(&app, &app.clips_dir());
         wait_until(|| alerts(&app) == ["quota_turned_off"]);
         assert!(videos.exists());
@@ -450,13 +455,32 @@ mod tests {
     #[test]
     fn the_quota_follows_to_a_folder_where_it_deletes_nothing() {
         let app = TestApp::with_engine("quota-folder-under");
-        app.core
-            .set_config(serde_json::json!({ "storage": { "quota_gb": 5 } }))
-            .expect("quota");
-        move_to(&app, &small_folder(&app, "small"));
-        wait_until(|| quota_of(&app) == Some(5));
-        assert_eq!(app.core.clip_games().expect("games"), ["small"]);
+        set_quota(&app, 5);
+        let small = small_folder(&app, "small");
+        move_to(&app, &small);
+        let agreed = || app.core.read(|settings| settings.quota_folder.clone());
+        wait_until(|| agreed().as_ref() == Some(&small));
+        assert_eq!(quota_of(&app), Some(5));
         assert!(alerts(&app).is_empty());
+    }
+
+    #[test]
+    fn a_quota_agreed_to_in_a_folder_deletes_nothing_in_another() {
+        let app = TestApp::with_engine("quota-other-folder");
+        let videos = app.large_clip("already-there", 2_000_000_000);
+        move_to(&app, &small_folder(&app, "small"));
+        wait_until(|| app.core.clip_games().is_ok_and(|games| games == ["small"]));
+        app.core.quota_preview(1).expect("preview");
+        move_to(&app, &app.clips_dir());
+        wait_until(|| app.core.clip_games().is_ok_and(|games| games == ["Jeu"]));
+        set_quota(&app, 1);
+        assert_eq!(alerts(&app), ["quota_turned_off"]);
+        assert!(videos.exists());
+        assert_eq!(quota_of(&app), None);
+        app.core.quota_preview(1).expect("preview");
+        set_quota(&app, 1);
+        assert_eq!(alerts(&app), ["quota_deleted"]);
+        assert!(!videos.exists());
     }
 
     #[test]

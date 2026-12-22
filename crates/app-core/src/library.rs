@@ -18,8 +18,7 @@ const INDEX_UNREADABLE: &str = "library_unreadable";
 const LIBRARY_ALERTS: [&str; 3] = ["library_failed", INDEX_UNREADABLE, FOLDER_UNREACHABLE];
 const QUOTA_NOT_MET: &str = "quota_not_met";
 const QUOTA_NOT_APPLIED: &str = "quota_not_applied";
-const QUOTA_TURNED_OFF: &str = "quota_turned_off";
-const QUOTA_NOT_KEPT: &str = "quota_not_kept";
+pub(crate) const QUOTA_TURNED_OFF: &str = "quota_turned_off";
 const FOLDER_CHECK_EVERY: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Default)]
@@ -209,7 +208,6 @@ impl AppCore {
         })?;
         tracing::info!(?report, root = %root.display(), "bibliothèque des clips synchronisée");
         let deleted = self.enforce_quota();
-        self.take_the_quota_back(&root)?;
         self.emit_library(&deleted);
         let watcher = Arc::downgrade(self);
         let watching = watch(&root, move |paths| {
@@ -268,14 +266,12 @@ impl AppCore {
     }
 
     fn enforce_quota(&self) -> Vec<PathBuf> {
-        let Some(quota) = self.config().storage.quota_bytes() else {
+        if self.config().storage.quota_gb.is_none() {
             self.clear_alert(QUOTA_NOT_MET);
             self.clear_alert(QUOTA_NOT_APPLIED);
             return Vec::new();
-        };
-        self.forget_the_quota_turned_off();
-        let applied = self.with_library(|library| library.apply_quota(quota));
-        let QuotaOutcome { deleted, refused } = match applied {
+        }
+        let QuotaOutcome { deleted, refused } = match self.apply_the_quota() {
             Ok(outcome) => outcome,
             Err(error) => {
                 tracing::warn!(%error, "quota non appliqué");
@@ -305,49 +301,70 @@ impl AppCore {
             .collect()
     }
 
-    pub(crate) fn forget_the_quota_turned_off(&self) {
-        self.clear_alert(QUOTA_TURNED_OFF);
-        self.clear_alert(QUOTA_NOT_KEPT);
+    fn apply_the_quota(&self) -> Result<QuotaOutcome, Localized> {
+        let (outcome, root) = self.with_library(|library| {
+            // Read once the library is held: its folder may have changed while waiting for it.
+            let (quota_gb, agreed) = self.read(|settings| {
+                let agreed = settings.quota_folder.as_deref() == Some(library.root());
+                (settings.engine.storage.quota_gb, agreed)
+            });
+            let root = (!agreed).then(|| library.root().to_path_buf());
+            let Some(quota_gb) = quota_gb else {
+                return Ok((Some(QuotaOutcome::default()), None));
+            };
+            let quota = quota_bytes(quota_gb);
+            if !agreed && !library.over_quota(quota)?.is_empty() {
+                return Ok((None, root));
+            }
+            Ok((Some(library.apply_quota(quota)?), root))
+        })?;
+        match (outcome, root) {
+            (Some(outcome), None) => Ok(outcome),
+            (Some(outcome), Some(root)) => {
+                self.update(|settings| settings.quota_folder = Some(root))?;
+                Ok(outcome)
+            }
+            (None, _) => {
+                self.turn_the_quota_off()?;
+                Ok(QuotaOutcome::default())
+            }
+        }
     }
 
-    // After a change of folder: it only comes back where it deletes nothing.
-    fn take_the_quota_back(&self, root: &Path) -> Result<(), Localized> {
-        let mut held = self.held_quota.lock().map_err(|_| internal_error())?;
-        if self.clips_root()? != root {
-            return Ok(());
+    // Nobody agreed to what it would delete in this folder.
+    fn turn_the_quota_off(&self) -> Result<(), Localized> {
+        let mut quota_gb = None;
+        self.update(|settings| quota_gb = settings.engine.storage.quota_gb.take())?;
+        if let Some(quota_gb) = quota_gb {
+            tracing::warn!(
+                quota_gb,
+                "quota désactivé dans un nouveau dossier des clips"
+            );
+            let text = Localized::new(QUOTA_TURNED_OFF).with("quota_gb", quota_gb);
+            self.publish(alert(Severity::Warning, text));
         }
-        let Some(quota_gb) = held.take() else {
-            return Ok(());
-        };
-        let quota = quota_bytes(quota_gb);
-        let kept = self
-            .with_library(|library| library.over_quota(quota))
-            .and_then(|deleted| {
-                if !deleted.is_empty() {
-                    return Ok(false);
-                }
-                self.update(|settings| settings.engine.storage.quota_gb = Some(quota_gb))?;
-                Ok(true)
-            });
-        let text = match kept {
-            Ok(true) => return Ok(()),
-            Ok(false) => Localized::new(QUOTA_TURNED_OFF).with("quota_gb", quota_gb),
-            Err(error) => Localized::new(QUOTA_NOT_KEPT).with("reason", error),
-        };
-        tracing::warn!(%text, root = %root.display(), "quota désactivé au changement de dossier");
-        self.publish(alert(Severity::Warning, text));
         Ok(())
+    }
+
+    pub(crate) fn folder_previewed_for(&self, quota_gb: Option<u32>) -> Option<PathBuf> {
+        let mut previewed = self.previewed_quota.lock().ok()?;
+        let (root, previewed_gb) = previewed.take()?;
+        (Some(previewed_gb) == quota_gb).then_some(root)
     }
 
     pub fn quota_preview(&self, quota_gb: u32) -> Result<QuotaPreview, Localized> {
         self.check_folder(&self.clips_root()?)?;
         let quota = quota_bytes(quota_gb);
-        self.with_library(|library| {
-            Ok(QuotaPreview {
+        let (preview, root) = self.with_library(|library| {
+            let preview = QuotaPreview {
                 total_bytes: library.total_bytes()?,
                 deleted: library.over_quota(quota)?,
-            })
-        })
+            };
+            Ok((preview, library.root().to_path_buf()))
+        })?;
+        let mut previewed = self.previewed_quota.lock().map_err(|_| internal_error())?;
+        *previewed = Some((root, quota_gb));
+        Ok(preview)
     }
 }
 
@@ -359,6 +376,16 @@ mod tests {
 
     use super::*;
     use crate::testing::{TestApp, wait_until};
+
+    // A quota already agreed to, that keeps nothing.
+    fn delete_all(app: &TestApp) {
+        app.core
+            .update(|settings| {
+                settings.engine.storage.quota_gb = Some(0);
+                settings.quota_folder = Some(app.clips_dir());
+            })
+            .expect("quota");
+    }
 
     fn code<T: std::fmt::Debug>(result: Result<T, Localized>) -> String {
         result.expect_err("refused").code.to_string()
@@ -572,9 +599,7 @@ mod tests {
         let clip = app.clip("locked");
         app.core.open_library().expect("library");
         *app.core.library_watch.lock().expect("watch") = None;
-        app.core
-            .update(|settings| settings.engine.storage.quota_gb = Some(0))
-            .expect("settings");
+        delete_all(&app);
         let open = std::fs::File::options()
             .read(true)
             .share_mode(1)
@@ -601,9 +626,7 @@ mod tests {
         let clip = app.clip("kept");
         app.core.open_library().expect("library");
         *app.core.library_watch.lock().expect("watch") = None;
-        app.core
-            .update(|settings| settings.engine.storage.quota_gb = Some(0))
-            .expect("settings");
+        delete_all(&app);
         let codes = || -> Vec<&str> {
             let status = app.core.status().expect("status");
             status.alerts.iter().map(|alert| alert.text.code).collect()
@@ -632,9 +655,7 @@ mod tests {
         assert_eq!(preview.deleted.len(), 1);
         assert!(old.exists());
         app.shell.clear();
-        app.core
-            .update(|settings| settings.engine.storage.quota_gb = Some(0))
-            .expect("settings");
+        delete_all(&app);
         app.core.library_changed(&[]);
         assert!(favorite.exists() && !old.exists());
         assert_eq!(app.shell.removed_clips(), [text(&old)]);
