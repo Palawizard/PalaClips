@@ -281,8 +281,8 @@ export component Select inherits Pressable {
     min-width: 140px;
     max-width: 208px;
     horizontal-stretch: 0;
-    fill: root.hovered ? Theme.surface-hover : Theme.surface;
-    outline: root.hovered ? Theme.ink-2 : Theme.ink-3;
+    fill: !root.enabled ? transparent : root.hovered ? Theme.surface-hover : Theme.surface;
+    outline: !root.enabled ? Theme.line-strong : root.hovered ? Theme.ink-2 : Theme.ink-3;
     accessible-role: combobox;
     accessible-value: root.choices[root.current].text;
     accessible-expandable: true;

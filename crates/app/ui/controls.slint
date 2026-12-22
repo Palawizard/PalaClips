@@ -184,7 +184,7 @@ export component Button inherits Pressable {
     animate tone { duration: Theme.quick; easing: Theme.ease-out; }
 
     label: root.keys == "" ? root.text : root.text + " (" + root.keys + ")";
-    outline: root.kind == ButtonKind.secondary ? Theme.line-strong : transparent;
+    outline: root.kind == ButtonKind.secondary || (root.primary && !root.enabled) ? Theme.line-strong : transparent;
     fill: root.primary
         ? (!root.enabled ? Theme.surface-2 : root.hovered ? Theme.ink.mix(Theme.surface, 90%) : Theme.ink)
         : root.hovered ? Theme.surface-hover
