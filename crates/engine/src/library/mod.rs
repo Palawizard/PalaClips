@@ -36,7 +36,7 @@ pub use media::{
 pub use streams::UNKNOWN_FPS;
 pub(crate) use streams::{Stream, Streams, title_of};
 #[cfg(test)]
-pub(crate) use test_clips::{Container, Source, first_luma, scratch, write_source};
+pub(crate) use test_clips::{Container, Source, first_luma, scratch, scratch_dir, write_source};
 pub use watch::{LibraryWatch, watch};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

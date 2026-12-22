@@ -198,11 +198,11 @@ impl Encode {
             .encode(None, &mut |packet| writer.write(0, packet))?;
         self.sounds.finish(self.part.begin, &mut self.writer)?;
         progress(1.0);
+        let last_image = self.last_image.ok_or(EngineError::ExportEmpty)?;
         self.writer.finish()?;
-        let missing = self.last_image.map(|last| self.part.end - last);
         Ok(Losses {
             late_start_secs: self.late_start,
-            missing_secs: missing.and_then(noticed),
+            missing_secs: noticed(self.part.end - last_image),
             late_tracks: self.sounds.late(&self.source, self.part.begin),
         })
     }
