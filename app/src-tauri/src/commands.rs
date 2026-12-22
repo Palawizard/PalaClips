@@ -50,7 +50,7 @@ pub struct HotkeysView {
 #[tauri::command]
 pub fn get_hotkeys(core: Core<'_>) -> HotkeysView {
     HotkeysView {
-        hotkeys: core.hotkeys(),
+        hotkeys: core.hotkeys_in_use(),
         unavailable: core.unavailable_hotkeys(),
         kept_from_games: core.hotkeys_kept_from_games(),
     }
