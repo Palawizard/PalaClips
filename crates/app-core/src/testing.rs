@@ -8,11 +8,11 @@ use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::AacEncoder;
 use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind};
-use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan, CompressRequest};
+use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan};
 use palaclips_engine::mux::{Mp4Writer, MuxStream};
 
 use crate::app::AppPaths;
-use crate::compress::{CompressJob, JobState};
+use crate::compress::{CompressInput, CompressJob, JobState, PlanInput};
 use crate::hotkeys::{self, Shortcut};
 use crate::i18n::{Language, LanguageSetting};
 use crate::{AppCore, AppEvent, Shell, TrayState};
@@ -424,15 +424,16 @@ impl TestApp {
             },
             state,
         };
-        let request = CompressRequest {
-            source: self.dir.join(source),
-            output: self.dir.join(format!("{}.mp4", job.id)),
-            target_bytes: job.target_bytes,
-            codec: job.codec,
-            all_tracks: false,
-            audio: None,
-            start_secs: 0.0,
-            end_secs: None,
+        let request = CompressInput {
+            source: PlanInput {
+                path: self.dir.join(source).to_string_lossy().into_owned(),
+                target_bytes: job.target_bytes,
+                codec: job.codec,
+                all_tracks: false,
+                audio: None,
+                start_secs: 0.0,
+                end_secs: None,
+            },
             plan: job.plan.clone(),
         };
         queue.requests.insert(job.id, request);

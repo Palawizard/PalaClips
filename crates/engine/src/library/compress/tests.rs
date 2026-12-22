@@ -166,6 +166,12 @@ fn the_output_sits_next_to_the_source_with_the_target_size() {
         compressed_name(&source, 20_000_000),
         dir.join("Fortnite_2026-10-23_12-00-00_replay_20MB_2.mp4")
     );
+    let exported = dir.join("Fortnite_2026-10-23_12-00-00_replay_20MB_2.part.mp4");
+    std::fs::write(&exported, b"x").expect("write");
+    assert_eq!(
+        compressed_name(&source, 20_000_000),
+        dir.join("Fortnite_2026-10-23_12-00-00_replay_20MB_3.mp4")
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 

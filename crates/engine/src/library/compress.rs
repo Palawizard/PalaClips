@@ -293,7 +293,7 @@ pub fn compressed_name(source: &Path, target_bytes: u64) -> PathBuf {
     let label = format!("{}MB", target_bytes / 1_000_000);
     let mut path = dir.join(format!("{stem}_{label}.mp4"));
     let mut index = 2;
-    while path.exists() {
+    while path.exists() || partial_path(&path).exists() {
         path = dir.join(format!("{stem}_{label}_{index}.mp4"));
         index += 1;
     }

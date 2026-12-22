@@ -105,7 +105,7 @@ pub struct PlanView {
 #[derive(Debug, Default)]
 pub struct CompressQueue {
     pub(crate) jobs: Vec<CompressJob>,
-    pub(crate) requests: HashMap<u32, CompressRequest>,
+    pub(crate) requests: HashMap<u32, CompressInput>,
     running: Option<(u32, Arc<AtomicBool>)>,
     pub(crate) worker: bool,
     pub(crate) next: u32,
@@ -122,6 +122,27 @@ pub fn preview(plan: CompressPlan, codec: CompressCodec, duration_secs: f64) -> 
         estimated_bytes: plan.estimated_bytes(duration_secs),
         plan,
         duration_secs,
+    }
+}
+
+// The name is chosen as the file starts: two parts of one clip, or a new try, would otherwise
+// replace what another file of the queue has written since.
+fn request_of(input: CompressInput) -> CompressRequest {
+    let CompressInput {
+        source: asked,
+        plan,
+    } = input;
+    let source = PathBuf::from(asked.path);
+    CompressRequest {
+        output: compressed_name(&source, asked.target_bytes),
+        source,
+        target_bytes: asked.target_bytes,
+        codec: asked.codec,
+        all_tracks: asked.all_tracks,
+        audio: asked.audio,
+        start_secs: asked.start_secs,
+        end_secs: asked.end_secs,
+        plan,
     }
 }
 
@@ -186,29 +207,17 @@ impl AppCore {
         }
         let mut added = Vec::new();
         for input in inputs {
-            let source = PathBuf::from(&input.source.path);
             queue.next += 1;
             let id = queue.next;
-            let request = CompressRequest {
-                output: compressed_name(&source, input.source.target_bytes),
-                source,
-                target_bytes: input.source.target_bytes,
-                codec: input.source.codec,
-                all_tracks: input.source.all_tracks,
-                audio: input.source.audio.clone(),
-                start_secs: input.source.start_secs,
-                end_secs: input.source.end_secs,
-                plan: input.plan.clone(),
-            };
             let job = CompressJob {
                 id,
                 source: input.source.path.clone(),
                 target_bytes: input.source.target_bytes,
                 codec: input.source.codec,
-                plan: input.plan,
+                plan: input.plan.clone(),
                 state: JobState::Queued,
             };
-            queue.requests.insert(id, request);
+            queue.requests.insert(id, input);
             queue.jobs.push(job.clone());
             added.push(job);
         }
@@ -351,7 +360,7 @@ impl AppCore {
             queue.running = None;
             return None;
         };
-        let Some(request) = queue.requests.get(&id).cloned() else {
+        let Some(request) = queue.requests.get(&id).cloned().map(request_of) else {
             queue.worker = false;
             return None;
         };
@@ -537,6 +546,30 @@ mod tests {
         seen.dedup();
         assert_eq!(seen, ["queued", "running", "done"]);
         assert!(app.core.finished_output(1).expect("output").is_file());
+    }
+
+    #[test]
+    fn two_parts_of_one_clip_and_a_new_try_each_write_their_own_file() {
+        let app = TestApp::new("compress-names");
+        *app.core.encoders_cache() = Some(Vec::new());
+        app.core.compress.lock().expect("queue").worker = true;
+        let video = app.video_clip("source");
+        app.core.open_library().expect("library");
+        let mut input = input(&video);
+        input.plan.copy_bytes = Some(1_137);
+        let batch = vec![input.clone(), input.clone(), input];
+        app.core.compress_add(batch).expect("added");
+        app.core.compress_cancel(1);
+        run_queue(&app.core, AppCore::encoders);
+        assert_eq!(states(&app), [(1, "cancelled"), (2, "done"), (3, "done")]);
+        app.core.compress.lock().expect("queue").worker = true;
+        app.core.compress_retry(1).expect("retry");
+        run_queue(&app.core, AppCore::encoders);
+        let mut names = [1, 2, 3].map(|id| app.core.finished_output(id).expect("output"));
+        assert!(names.iter().all(|name| name.is_file()));
+        names.sort();
+        let expected = ["source_10MB.mp4", "source_10MB_2.mp4", "source_10MB_3.mp4"];
+        assert_eq!(names, expected.map(|name| video.with_file_name(name)));
     }
 
     #[test]
