@@ -1,0 +1,256 @@
+import { Theme, Icon, Title, Prose, Motion } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Pressable, Button, Scroller } from "../controls.slint";
+import { PageHead, Switch, SettingRow, LoadError, ConfigFooter } from "../settings.slint";
+import { Capture, CaptureCard } from "model.slint";
+
+component Badge inherits Rectangle {
+    width: words.preferred-width + 26px;
+    height: 22px;
+    border-radius: 4px;
+    background: Theme.ground.with-alpha(0.85);
+    Rectangle {
+        x: 6px;
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        border-width: 2px;
+        border-color: Theme.rec;
+        background: Capture.recording ? Theme.rec : transparent;
+    }
+    words := Text {
+        x: 20px;
+        text: Texts.t("settings.capture.capturing");
+        color: Theme.ink;
+        font-size: 12px;
+        font-weight: 500;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
+component Card inherits Pressable {
+    in property <CaptureCard> card;
+    in property <int> columns;
+    property <int> requests: Capture.focus-requests;
+    property <length> picture: self.height - 53px;
+    property <image> glyph: root.card.icon.width > 0 ? root.card.icon
+        : root.card.monitor ? @image-url("../icons/monitor.svg")
+        : @image-url("../icons/app-window.svg");
+    property <bool> drawn-icon: root.card.icon.width > 0;
+
+    function answer-request() {
+        if Capture.wanted == root.card.index { root.take-focus(); }
+    }
+
+    label: root.card.label;
+    fill: root.hovered && !root.card.selected ? Theme.surface-hover : Theme.surface;
+    outline: root.card.selected ? Theme.ink : root.hovered ? Theme.ink-3 : Theme.line-strong;
+    tab-stop: Capture.tab-stop == root.card.index;
+    accessible-checkable: true;
+    accessible-checked: root.card.selected;
+    accessible-description: root.card.description;
+
+    changed requests => { root.answer-request(); }
+    changed keeps-focus => {
+        if self.keeps-focus { Capture.focus-card(self.card.key); }
+    }
+    clicked => { Capture.choose(self.card.key); }
+    key(event) => {
+        return Capture.step(root.card.index, event, root.columns) ? accept : reject;
+    }
+
+    Rectangle {
+        x: root.press-x + 1px;
+        y: root.press-y + 1px;
+        width: root.width - 2 * self.x;
+        height: self.width * 9 / 16;
+        border-top-left-radius: 5px;
+        border-top-right-radius: 5px;
+        background: Theme.meter-ground;
+        clip: true;
+        if root.card.live: Image {
+            width: 100%;
+            height: 100%;
+            source: root.card.frame;
+            image-fit: contain;
+            accessible-role: none;
+            opacity: 0;
+            init => { self.opacity = 1; }
+            animate opacity { duration: Motion.allowed ? 160ms : 0ms; easing: Theme.ease-out; }
+        }
+        if !root.card.live: VerticalLayout {
+            alignment: center;
+            spacing: 8px;
+            HorizontalLayout {
+                alignment: center;
+                Icon {
+                    size: 40px;
+                    source: root.drawn-icon ? root.glyph
+                        : root.card.monitor ? @image-url("../icons/monitor-large.svg")
+                        : @image-url("../icons/app-window-large.svg");
+                    colorize: root.drawn-icon ? transparent : Theme.ink-3;
+                }
+            }
+            if root.card.placeholder != "": Text {
+                text: root.card.placeholder;
+                color: Theme.ink-2;
+                font-size: 13px;
+                horizontal-alignment: center;
+                accessible-role: none;
+            }
+        }
+        if root.card.capturing: Badge {
+            x: 8px;
+            y: 8px;
+        }
+    }
+
+    HorizontalLayout {
+        y: root.picture + 1px;
+        height: 52px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 20px;
+                source: root.glyph;
+                colorize: root.drawn-icon ? transparent : Theme.ink-2;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                text: root.card.name;
+                color: Theme.ink;
+                font-weight: 600;
+                overflow: elide;
+                accessible-role: none;
+            }
+            Text {
+                text: root.card.detail;
+                color: Theme.ink-2;
+                font-size: 12px;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+    }
+
+    if root.card.selected: Rectangle {
+        x: root.press-x;
+        y: root.press-y;
+        width: root.width - 2 * self.x;
+        height: root.height - 2 * self.y;
+        border-radius: 6px;
+        border-width: 2px;
+        border-color: Theme.ink;
+    }
+
+    if root.card.offers-preview: Button {
+        x: root.width - self.width - 8px;
+        y: 8px;
+        width: self.preferred-width;
+        compact: true;
+        text: Texts.t("settings.capture.preview");
+        label: root.card.preview-label;
+        fill: self.hovered ? Theme.surface-hover : Theme.surface;
+        clicked => { Capture.preview(root.card.key); }
+    }
+}
+
+component Cards inherits VerticalLayout {
+    in property <string> title;
+    in property <string> empty;
+    in property <[CaptureCard]> cards;
+    in property <int> columns;
+    property <length> gap: 12px;
+    property <length> card-width: (self.width - 40px - (root.columns - 1) * root.gap) / root.columns;
+    property <length> card-height: (root.card-width - 2px) * 9 / 16 + 53px;
+    property <int> rows: Math.ceil(root.cards.length / root.columns);
+
+    padding: 20px;
+    padding-bottom: 0px;
+    spacing: 12px;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    Title { text: root.title; font-size: 15px; }
+    if root.cards.length == 0: Prose {
+        text: root.empty;
+        font-size: 13px;
+    }
+    if root.cards.length > 0: Rectangle {
+        height: root.rows * (root.card-height + root.gap) - root.gap;
+        for card[place] in root.cards: Card {
+            x: Math.mod(place, root.columns) * (root.card-width + root.gap);
+            y: Math.floor(place / root.columns) * (root.card-height + root.gap);
+            width: root.card-width;
+            height: root.card-height;
+            card: card;
+            columns: root.columns;
+            heading: place < root.columns ? 56px : 0px;
+        }
+    }
+}
+
+export component CapturePage inherits Rectangle {
+    property <int> columns: self.width >= 768px ? 3 : 2;
+    VerticalLayout {
+        PageHead {
+            title: Texts.t("nav.capture");
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: Texts.t("status.quality");
+                    icon: @image-url("../icons/sliders-horizontal.svg");
+                    clicked => { Capture.open-quality(); }
+                }
+            }
+        }
+        Scroller {
+            vertical-stretch: 1;
+            SettingRow {
+                label: Texts.t("settings.capture.cursor");
+                Switch {
+                    label: Texts.t("settings.capture.cursor");
+                    checked: Capture.cursor;
+                    toggled(checked) => { Capture.set-cursor(checked); }
+                }
+            }
+            SettingRow {
+                label: Texts.t("settings.capture.border");
+                help: Texts.t("settings.capture.borderHelp");
+                Switch {
+                    label: Texts.t("settings.capture.border");
+                    checked: Capture.border;
+                    toggled(checked) => { Capture.set-border(checked); }
+                }
+            }
+            if Capture.list-error != "": LoadError { text: Capture.list-error; }
+            if Capture.ready: Cards {
+                title: Texts.t("settings.capture.screens");
+                empty: Texts.t("settings.capture.noScreens");
+                cards: Capture.monitors;
+                columns: root.columns;
+            }
+            if Capture.ready: Cards {
+                title: Texts.t("settings.capture.windows");
+                empty: Texts.t("settings.capture.noWindows");
+                cards: Capture.windows;
+                columns: root.columns;
+            }
+            Rectangle { height: 20px; }
+            Rectangle { vertical-stretch: 1; }
+        }
+        ConfigFooter {
+            error: Capture.error;
+            warning: Capture.warning;
+            notice: Capture.notice;
+            apply => { Capture.apply(); }
+            discard => { Capture.discard(); }
+        }
+    }
+}

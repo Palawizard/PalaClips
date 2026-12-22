@@ -1,6 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::panic::catch_unwind;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -9,30 +8,27 @@ use palaclips_app_core::clips::Listing;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
-use palaclips_app_core::view::filters::{Filters, KINDS, PERIODS, SORTS};
+use palaclips_app_core::view::filters::{Filters, KINDS, PERIODS, SORTS, game_at, game_index};
+use palaclips_app_core::view::gallery::state::{FocusTo, State};
 use palaclips_app_core::view::gallery::{Calendar, Listed, counted, error_shown, listed};
 use palaclips_app_core::view::grid::{DAY_HEIGHT, GAP, INSET, Viewport};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::Clip;
-use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
+use slint::{ComponentHandle, Global, SharedString, Timer};
 
+use crate::pictures::{self, Pictures, Thumbnail};
 use crate::rows::Rows;
-use crate::tiles::thumbnail;
 use crate::ui::{Gallery, GalleryCard, GalleryDay, GalleryState, MainWindow, MenuRow};
 use crate::window;
+use crate::wiring::{after, handler, with};
 use crate::worker::{Outcome, Unanswered, Worker, noted};
 
 mod actions;
 mod cards;
 mod keys;
-mod pictures;
 mod scene;
-mod state;
 
-use pictures::Wanted;
 use scene::Scene;
-pub use state::Notice;
-use state::{FocusTo, State};
 
 const SEARCH_PAUSE: Duration = Duration::from_millis(150);
 
@@ -62,6 +58,7 @@ pub struct GalleryPage {
     worker: Rc<Worker>,
     shown: Cell<bool>,
     state: RefCell<State>,
+    pictures: RefCell<Pictures>,
     models: Models,
     timers: Timers,
 }
@@ -74,6 +71,7 @@ impl GalleryPage {
             worker: worker.clone(),
             shown: Cell::new(false),
             state: RefCell::default(),
+            pictures: RefCell::default(),
             models: Models::default(),
             timers: Timers::default(),
         });
@@ -99,6 +97,7 @@ impl GalleryPage {
             self.timers.notice.stop();
             self.throw_waiting();
             self.state.borrow_mut().hidden();
+            self.pictures.borrow_mut().forget();
             self.models
                 .cards
                 .update(Vec::new(), |_| (), scene::same_card);
@@ -135,17 +134,12 @@ impl GalleryPage {
             return;
         }
         let wait = self.state.borrow_mut().library.push(change, Instant::now());
-        self.after(&self.timers.library, wait, |page| {
+        after(&Rc::downgrade(self), &self.timers.library, wait, |page| {
             let changed = page.state.borrow_mut().library.take(Instant::now());
             if changed.is_some() {
                 page.load();
             }
         });
-    }
-
-    fn after(self: &Rc<Self>, timer: &Timer, pause: Duration, action: fn(&Rc<Self>)) {
-        let page = Rc::downgrade(self);
-        timer.start(TimerMode::SingleShot, pause, move || with(&page, action));
     }
 
     fn ask<T: Unanswered + Send + 'static>(
@@ -197,11 +191,7 @@ impl GalleryPage {
 
     // The player or another page may have taken the place of the gallery since.
     fn fail(&self, error: Localized) {
-        if self.shown.get() {
-            self.tell(error);
-        } else {
-            window::with_page(|page| page.fail(error));
-        }
+        window::tell(vec![error]);
     }
 
     pub fn tell(&self, error: Localized) {
@@ -256,15 +246,14 @@ impl GalleryPage {
         shown.set_favorites(filters.favorites);
         let games = scene::game_choices(language, &state.games);
         self.models.games.replace(games);
-        let game = filters.game.as_ref();
-        shown.set_game(game.map_or(0, |game| place(&state.games, game) + 1));
+        let game = game_index(&state.games, filters.game.as_deref());
+        shown.set_game(game as i32);
     }
 
     fn draw_cards(&self, calendar: &Calendar) {
         let config = self.core.config();
         let shown = Gallery::get(&self.ui);
-        let mut state = self.state.borrow_mut();
-        let state = &mut *state;
+        let state = self.state.borrow();
         let scene = Scene {
             calendar,
             audio: &config.audio,
@@ -277,10 +266,13 @@ impl GalleryPage {
             .iter()
             .filter_map(|card| clip_at(card.index))
             .collect();
-        state.pictures.keep_only(&near);
-        let cards = placed.iter().zip(&near).map(|(place, clip)| {
+        let thumbnails: Vec<Thumbnail> = near.iter().map(|clip| Thumbnail::from(*clip)).collect();
+        let mut pictures = self.pictures.borrow_mut();
+        pictures.keep_only(&thumbnails);
+        let cards = placed.iter().zip(&near).zip(&thumbnails);
+        let cards = cards.map(|((place, clip), thumbnail)| {
             let selected = state.selection.has(&clip.path);
-            scene.card(clip, place, state.pictures.get(clip), selected)
+            scene.card(clip, place, pictures.of(thumbnail), selected)
         });
         let cards: Vec<GalleryCard> = cards.collect();
         let days = state.grid.iter().flat_map(|grid| grid.days_in(state.view));
@@ -305,17 +297,14 @@ impl GalleryPage {
         self.models
             .cards
             .update(cards, |card| card.path.clone(), scene::same_card);
-        let batch = state.pictures.next_batch(&near);
+        let batch = pictures.next_batch(&thumbnails);
         if !batch.is_empty() {
-            self.ask(
-                move |_| read_pictures(batch, thumbnail),
-                Self::pictures_read,
-            );
+            self.ask(move |_| pictures::read_batch(batch), Self::pictures_read);
         }
     }
 
     fn pictures_read(self: &Rc<Self>, read: pictures::Batch) {
-        self.state.borrow_mut().pictures.read(read);
+        self.pictures.borrow_mut().read(read);
         if self.shown.get() {
             self.draw_cards(&self.calendar());
         }
@@ -400,26 +389,25 @@ impl GalleryPage {
             filters.period = PERIODS.get(index).copied().unwrap_or_default();
         }));
         shown.on_pick_game(self.picker(|filters, games, index| {
-            let game = index.checked_sub(1).and_then(|index| games.get(index));
-            filters.game = game.cloned();
+            filters.game = game_at(games, index);
         }));
-        shown.on_toggle_favorites(self.handler(|page| {
+        shown.on_toggle_favorites(handler(self, |page| {
             page.change_filters(|filters, _| filters.favorites = !filters.favorites);
         }));
-        shown.on_clear_filters(self.handler(|page| page.clear_filters()));
-        shown.on_reload(self.handler(|page| page.reload()));
-        shown.on_searched(self.handler(|page| {
-            page.after(&page.timers.search, SEARCH_PAUSE, |page| page.search());
+        shown.on_clear_filters(handler(self, |page| page.clear_filters()));
+        shown.on_reload(handler(self, |page| page.reload()));
+        shown.on_searched(handler(self, |page| {
+            after(
+                &Rc::downgrade(page),
+                &page.timers.search,
+                SEARCH_PAUSE,
+                |page| page.search(),
+            );
         }));
         let page = Rc::downgrade(self);
         shown.on_look(move |width, top, height| {
             with(&page, |page| page.look(width, Viewport { top, height }));
         });
-    }
-
-    fn handler(self: &Rc<Self>, action: fn(&Rc<Self>)) -> impl Fn() + 'static {
-        let page = Rc::downgrade(self);
-        move || with(&page, action)
     }
 }
 
@@ -454,28 +442,6 @@ fn state_of(state: &State) -> GalleryState {
         Listed::Clips => GalleryState::Clips,
         Listed::NoMatch => GalleryState::NoMatch,
         Listed::NoClips => GalleryState::NoClips,
-    }
-}
-
-fn read_pictures(
-    batch: Vec<Wanted>,
-    read: fn(Option<&str>) -> Option<crate::icons::Pixels>,
-) -> pictures::Batch {
-    let pictures = batch.into_iter().map(|wanted| {
-        // One picture that can not be read must not take the others of its batch with it.
-        let pixels = catch_unwind(|| read(wanted.thumbnail.as_deref()));
-        let pixels = pixels.unwrap_or_else(|_| {
-            tracing::error!(clip = wanted.key.0, "lecture de la vignette interrompue");
-            None
-        });
-        (wanted.key, pixels)
-    });
-    pictures.collect()
-}
-
-fn with(page: &Weak<GalleryPage>, action: impl FnOnce(&Rc<GalleryPage>)) {
-    if let Some(page) = page.upgrade() {
-        action(&page);
     }
 }
 

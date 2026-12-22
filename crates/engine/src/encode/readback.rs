@@ -377,16 +377,53 @@ pub(super) mod tests {
         device.expect("WARP is always available")
     }
 
-    fn solid_bgra(device: &ID3D11Device, size: Size, bgra: [u8; 4]) -> ID3D11Texture2D {
-        let texture = render_texture(device, size, DXGI_FORMAT_B8G8R8A8_UNORM).expect("texture");
-        let pixels = bgra.repeat((size.width * size.height) as usize);
-        // SAFETY: the buffer holds exactly width × height BGRA pixels with the given row pitch.
+    pub(crate) fn write_rows(
+        device: &ID3D11Device,
+        texture: &ID3D11Texture2D,
+        bytes: &[u8],
+        pitch: u32,
+    ) {
+        assert_eq!(bytes.len(), (pitch * Size::of(texture).height) as usize);
+        // SAFETY: the buffer holds `pitch` bytes for each row of the texture.
         unsafe {
             device
                 .GetImmediateContext()
                 .expect("context")
-                .UpdateSubresource(&texture, 0, None, pixels.as_ptr().cast(), size.width * 4, 0);
+                .UpdateSubresource(texture, 0, None, bytes.as_ptr().cast(), pitch, 0);
         }
+    }
+
+    pub(crate) fn read_bgra(device: &ID3D11Device, texture: &ID3D11Texture2D) -> Vec<[u8; 4]> {
+        let size = Size::of(texture);
+        let staging = staging_texture(device, size, DXGI_FORMAT_B8G8R8A8_UNORM).expect("staging");
+        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+        // SAFETY: the staging texture has the size and format of the source and is read before its
+        // Unmap, row by row, within the pitch that Map gave.
+        unsafe {
+            let context = device.GetImmediateContext().expect("context");
+            context.CopyResource(&staging, texture);
+            context
+                .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
+                .expect("map");
+            let pixels = (0..size.height as usize)
+                .flat_map(|y| (0..size.width as usize).map(move |x| (x, y)))
+                .map(|(x, y)| {
+                    *mapped
+                        .pData
+                        .cast::<u8>()
+                        .add(y * mapped.RowPitch as usize + x * 4)
+                        .cast::<[u8; 4]>()
+                })
+                .collect();
+            context.Unmap(&staging, 0);
+            pixels
+        }
+    }
+
+    fn solid_bgra(device: &ID3D11Device, size: Size, bgra: [u8; 4]) -> ID3D11Texture2D {
+        let texture = render_texture(device, size, DXGI_FORMAT_B8G8R8A8_UNORM).expect("texture");
+        let pixels = bgra.repeat((size.width * size.height) as usize);
+        write_rows(device, &texture, &pixels, size.width * 4);
         texture
     }
 

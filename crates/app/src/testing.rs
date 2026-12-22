@@ -2,7 +2,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use palaclips_app_core::AppEvent;
 use palaclips_app_core::testing::TestApp;
+use palaclips_engine::events::{EngineEvent, EngineState};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::private_unstable_api::re_exports::{
@@ -200,10 +202,19 @@ pub fn is_whole(window: &WindowInner, item: &ItemRc) -> bool {
         .all(|(first, last)| first <= top + ROUNDING && bottom <= last + ROUNDING)
 }
 
+pub fn is_enabled(item: &ItemRc) -> bool {
+    let enabled = item.accessible_string_property(AccessibleStringProperty::Enabled);
+    enabled.is_none_or(|enabled| enabled == "true")
+}
+
 // The same request as the one of a screen reader.
 pub fn ask_focus(window: &WindowInner, control: &ItemRc) -> bool {
     window.set_focus_item(control, true, FocusReason::PointerClick);
     has_focus(window, control)
+}
+
+pub fn state_changed(state: EngineState) -> EngineEvent {
+    EngineEvent::StateChanged { state }
 }
 
 // Where the mouse has to be: a share of the width and of the height of an item.
@@ -216,13 +227,15 @@ pub fn inside(item: &ItemRc, across: f32, down: f32) -> (f32, f32) {
     )
 }
 
-const CONTROLS: [AccessibleRole; 7] = [
+const CONTROLS: [AccessibleRole; 9] = [
     AccessibleRole::Button,
     AccessibleRole::Checkbox,
     AccessibleRole::Combobox,
     AccessibleRole::ListItem,
     AccessibleRole::RadioButton,
     AccessibleRole::Slider,
+    AccessibleRole::Spinbox,
+    AccessibleRole::Switch,
     AccessibleRole::TextInput,
 ];
 
@@ -234,7 +247,7 @@ pub struct Opened {
 
 impl Drop for Opened {
     fn drop(&mut self) {
-        crate::window::show_in_a_test(None);
+        crate::window::forget_in_a_test();
     }
 }
 
@@ -242,12 +255,22 @@ impl Opened {
     pub fn at(app: &TestApp, place: Place) -> Self {
         let screen = draw_without_a_screen();
         let page = Page::new(&app.core).expect("page");
-        crate::window::show_in_a_test(Some(&page));
+        crate::window::listen(&page);
         page.ui().show().expect("show");
         Shell::get(page.ui()).invoke_open_view(place);
         let opened = Self { page, screen };
         opened.resize(WIDTH, 760);
         opened
+    }
+
+    // Another window of the same app, once this one is closed.
+    pub fn reopen(&mut self, app: &TestApp, place: Place) {
+        crate::window::forget_in_a_test();
+        self.page = Page::new(&app.core).expect("page");
+        crate::window::listen(&self.page);
+        self.page.ui().show().expect("show");
+        Shell::get(self.page.ui()).invoke_open_view(place);
+        self.work_done();
     }
 
     pub fn resize(&self, width: u32, height: u32) {
@@ -328,6 +351,21 @@ impl Opened {
         self.settle();
     }
 
+    pub fn receive(&self, event: EngineEvent) {
+        self.page.receive(AppEvent::Engine(event));
+        self.settle();
+    }
+
+    pub fn arm(&self, app: &TestApp) {
+        app.receive(state_changed(EngineState::ReplayArmed));
+        self.believe_armed();
+    }
+
+    // The engine stays off: what the page saves is not refused by a restart.
+    pub fn believe_armed(&self) {
+        self.receive(state_changed(EngineState::ReplayArmed));
+    }
+
     pub fn items(&self, role: AccessibleRole) -> Vec<ItemRc> {
         let read = read_in(self.window()).into_iter();
         read.filter(|item| item.accessible_role() == role).collect()
@@ -343,6 +381,22 @@ impl Opened {
             assert!(is_whole(self.window(), control), "{}", label(control));
         }
         controls.len()
+    }
+
+    #[track_caller]
+    pub fn click_on(&self, role: AccessibleRole, start: &str) {
+        let item = self.item(role, start);
+        assert!(ask_focus(self.window(), &item), "{start}");
+        self.settle();
+        let place = inside(&self.item(role, start), 0.5, 0.5);
+        self.click(place, PointerEventButton::Left);
+    }
+
+    #[track_caller]
+    pub fn assert_focus(&self, role: AccessibleRole, start: &str) {
+        let control = self.item(role, start);
+        assert!(has_focus(self.window(), &control), "{start} has no focus");
+        assert!(is_whole(self.window(), &control), "{start} is cut");
     }
 
     pub fn item(&self, role: AccessibleRole, start: &str) -> ItemRc {

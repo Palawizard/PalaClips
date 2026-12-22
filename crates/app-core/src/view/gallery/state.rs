@@ -1,26 +1,33 @@
 use std::collections::HashSet;
 use std::time::Instant;
 
-use palaclips_app_core::clips::Listing;
-use palaclips_app_core::view::filters::Filters;
-pub use palaclips_app_core::view::gallery::Notice;
-use palaclips_app_core::view::gallery::{Calendar, Step, TrashNotice};
-use palaclips_app_core::view::grid::{Grid, PlacedCard, Viewport};
-use palaclips_app_core::view::library::PendingRefresh;
-use palaclips_app_core::view::menu::CardAction;
-use palaclips_app_core::view::selection::{Pick, Selection};
-use palaclips_app_core::view::trash::TrashQueue;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::Clip;
 
-use super::keys::Move;
-use super::pictures::Pictures;
+use crate::clips::Listing;
+use crate::view::filters::Filters;
+use crate::view::gallery::{Calendar, Notice, TrashNotice};
+use crate::view::grid::{Grid, PlacedCard, Viewport};
+use crate::view::library::PendingRefresh;
+use crate::view::menu::CardAction;
+use crate::view::selection::{Pick, Selection};
+use crate::view::steps::Step;
+use crate::view::trash::TrashQueue;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Move {
+    Alone,
+    Extend,
+    KeepSelection,
+}
+
+#[derive(Debug)]
 pub struct OpenMenu {
     pub targets: Vec<Clip>,
     pub actions: Vec<CardAction>,
 }
 
+#[derive(Debug)]
 pub struct Renaming {
     pub path: String,
     pub sent: bool,
@@ -43,14 +50,14 @@ pub enum FocusTo {
     Search,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Focus {
     pub index: usize,
     pub path: Option<String>,
     pub held: bool,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct State {
     pub filters: Filters,
     pub clips: Option<Vec<Clip>>,
@@ -65,7 +72,6 @@ pub struct State {
     pub grid: Option<Grid>,
     pub width: f32,
     pub view: Viewport,
-    pub pictures: Pictures,
     pub menu: Option<OpenMenu>,
     pub renaming: Option<Renaming>,
     pub library: PendingRefresh,
@@ -270,7 +276,6 @@ impl State {
             return;
         };
         let new = &renamed.path;
-        self.pictures.renamed(old, new, clip.modified_ms);
         self.selection.renamed(old, new);
         if self.focus.path.as_deref() == Some(old) {
             self.focus.path = Some(new.clone());
@@ -307,7 +312,6 @@ impl State {
 
     pub fn hidden(&mut self) {
         self.library.cancel();
-        self.pictures.forget();
         self.selection.clear();
         self.focus.held = false;
         self.after_load = AfterLoad::KeepFocus;
@@ -315,3 +319,6 @@ impl State {
         (self.notice, self.error, self.list_error) = (None, None, None);
     }
 }
+
+#[cfg(test)]
+mod tests;

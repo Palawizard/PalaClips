@@ -1,3 +1,4 @@
+use super::config_draft::restart_key;
 use crate::i18n::{Language, phrase, text};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,10 +150,10 @@ impl LeaveText {
             .iter()
             .map(|change| text(language, change.page))
             .collect();
-        let warning = match (recording, restarts) {
-            (true, _) => text(language, "settings.restartAfterRecording"),
-            (false, true) => text(language, "settings.restartWarning"),
-            (false, false) => String::new(),
+        let warning = if recording || restarts {
+            text(language, restart_key(recording))
+        } else {
+            String::new()
         };
         let apply = if restarts && !recording {
             "leave.applyRestart"

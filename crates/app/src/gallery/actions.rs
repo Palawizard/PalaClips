@@ -2,6 +2,8 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use palaclips_app_core::view::alerts::NOTICE;
+use palaclips_app_core::view::gallery::state::Renaming;
+use palaclips_app_core::view::gallery::{Notice, new_name};
 use palaclips_app_core::view::menu::{CardAction, all_favorites};
 use palaclips_app_core::view::selection::Pick;
 use palaclips_engine::events::Localized;
@@ -9,8 +11,8 @@ use palaclips_engine::library::Clip;
 use slint::Global;
 
 use super::GalleryPage;
-use super::state::{Notice, Renaming};
 use crate::ui::Gallery;
+use crate::wiring::after;
 use crate::worker::noted;
 
 impl GalleryPage {
@@ -84,7 +86,7 @@ impl GalleryPage {
     pub fn notify(self: &Rc<Self>, notice: Notice) {
         self.state.borrow_mut().notice = Some(notice);
         self.draw();
-        self.after(&self.timers.notice, NOTICE, |page| {
+        after(&Rc::downgrade(self), &self.timers.notice, NOTICE, |page| {
             page.state.borrow_mut().notice = None;
             page.draw();
         });
@@ -105,7 +107,12 @@ impl GalleryPage {
         self.throw(before);
         self.draw();
         self.give_focus(Some(focus));
-        self.after(&self.timers.trash, due_at - now, Self::end_undo);
+        after(
+            &Rc::downgrade(self),
+            &self.timers.trash,
+            due_at - now,
+            Self::end_undo,
+        );
     }
 
     fn end_undo(self: &Rc<Self>) {
@@ -170,12 +177,11 @@ impl GalleryPage {
             return;
         }
         let path = renaming.path.clone();
-        let name = name.trim().to_owned();
         let before = state.listed().iter().find(|clip| clip.path == path);
-        if name.is_empty() || before.is_none_or(|clip| clip.name == name) {
+        let Some(name) = before.and_then(|clip| new_name(name, clip)) else {
             drop(state);
             return self.stop_renaming();
-        }
+        };
         if let Some(renaming) = &mut state.renaming {
             renaming.sent = true;
         }
@@ -195,6 +201,7 @@ impl GalleryPage {
         match (renamed, named) {
             (Ok(new), named) => {
                 let typed = named.is_some();
+                self.pictures.borrow_mut().renamed(path, &new.path);
                 state.renamed(path, new);
                 drop(state);
                 if typed {

@@ -1,5 +1,4 @@
 use palaclips_app_core::view::cut::CutEdge;
-use slint::SharedString;
 use slint::language::KeyEvent;
 use slint::platform::Key;
 
@@ -18,7 +17,7 @@ pub fn command(event: &KeyEvent) -> Option<Command> {
     if held.control || held.alt || held.meta {
         return None;
     }
-    let is = |key: Key| event.text == SharedString::from(key);
+    let is = |key: Key| crate::keys::is(event, key);
     let command = match event.text.to_lowercase().as_str() {
         " " => Command::Toggle,
         "," => Command::Frames(-1.0),
@@ -43,7 +42,7 @@ pub fn edge_step(event: &KeyEvent, frame: f64) -> Option<f64> {
         return None;
     }
     let step = if held.shift { 1.0 } else { frame };
-    let is = |key: Key| event.text == SharedString::from(key);
+    let is = |key: Key| crate::keys::is(event, key);
     if is(Key::LeftArrow) || is(Key::DownArrow) {
         Some(-step)
     } else if is(Key::RightArrow) || is(Key::UpArrow) {
@@ -55,6 +54,8 @@ pub fn edge_step(event: &KeyEvent, frame: f64) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+    use slint::SharedString;
+
     use super::*;
 
     fn pressed(text: impl Into<SharedString>) -> KeyEvent {

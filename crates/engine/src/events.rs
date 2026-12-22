@@ -1,6 +1,8 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::config::EngineConfig;
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Localized {
     pub code: &'static str,
@@ -115,6 +117,8 @@ pub enum EngineEvent {
         fps: u32,
         source_mode: SourceMode,
         tracks: Vec<TrackDescriptor>,
+        #[serde(skip)]
+        config: Box<EngineConfig>,
     },
     SourceChanged {
         source_mode: SourceMode,

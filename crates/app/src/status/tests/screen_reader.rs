@@ -1,16 +1,14 @@
 use std::cell::Cell;
 
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::private_unstable_api::re_exports::{
-    AccessibleRole, AccessibleStringProperty, ItemRc, WindowInner,
-};
+use slint::private_unstable_api::re_exports::{AccessibleRole, ItemRc, WindowInner};
 use slint::{LogicalPosition, ModelRc, VecModel};
 
 use super::*;
 use crate::testing::{
-    ask_focus, has_focus, is_whole, label, read_below, read_in, read_without_a_role,
+    ask_focus, has_focus, is_enabled, is_whole, label, read_below, read_in, read_without_a_role,
 };
-use crate::ui::Texts;
+use crate::ui::{Levels, Texts};
 
 const ALERTS: [&str; 4] = [
     "disk_almost_full",
@@ -30,24 +28,12 @@ fn row(window: &WindowInner, start: &str) -> ItemRc {
         .unwrap_or_else(|| panic!("nothing is read as {start}"))
 }
 
-fn is_enabled(item: &ItemRc) -> bool {
-    let enabled = item.accessible_string_property(AccessibleStringProperty::Enabled);
-    enabled.is_none_or(|enabled| enabled == "true")
-}
-
 fn page_with(app: &TestApp, track_count: usize, clip_count: usize) -> (Rc<StatusPage>, Screen) {
     let (page, screen) = page_on_screen(app);
     page.ui.show().expect("show");
-    let mut capture = every_event().remove(0);
-    let EngineEvent::CaptureStarted { tracks, .. } = &mut capture else {
-        panic!("capture expected");
-    };
-    *tracks = tracks.iter().cloned().cycle().take(track_count).collect();
-    receive(app, &page, capture);
-    let cards = (0..clip_count).map(|index| {
-        let clip = clip(&format!("clip-{index}.mp4"), None);
-        (clip, Thumbnail::Read(None))
-    });
+    let tracks: Vec<_> = TRACKS.into_iter().cycle().take(track_count).collect();
+    receive(app, &page, capture_started(&tracks));
+    let cards = (0..clip_count).map(|index| clip(&format!("clip-{index}.mp4"), None));
     page.library_loaded(Ok(cards.collect()), None);
     screen.send(WindowEvent::WindowActiveChanged(true));
     screen.after(1000);
@@ -62,7 +48,7 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     for event in every_event() {
         receive(&app, &page, event);
     }
-    let card = (clip("clip.mp4", None), Thumbnail::Read(None));
+    let card = clip("clip.mp4", None);
     page.library_loaded(Ok(vec![card]), None);
     screen.after(1000);
 
@@ -94,7 +80,7 @@ fn everything_read_on_the_page_has_a_role() {
     for event in every_event() {
         receive(&app, &page, event);
     }
-    let card = (clip("clip.mp4", None), Thumbnail::Read(None));
+    let card = clip("clip.mp4", None);
     page.library_loaded(Ok(vec![card]), None);
     Status::get(&page.ui).invoke_toggle_performance();
     assert!(Status::get(&page.ui).get_performance_open());
@@ -256,7 +242,7 @@ fn a_track_says_its_state_and_where_its_sound_comes_from() {
         screen.after(0);
         let status = Status::get(&page.ui);
         let shown = status.get_tracks().row_data(1).expect("microphone");
-        let peak = status.get_peaks().row_data(1).expect("peak");
+        let peak = Levels::get(&page.ui).get_peaks().row_data(1).expect("peak");
         let peak_word = Texts::get(&page.ui).invoke_t("roster.peak".into());
         assert!(!shown.state.is_empty() && !shown.source.is_empty());
         assert_eq!(
@@ -270,46 +256,12 @@ fn a_track_says_its_state_and_where_its_sound_comes_from() {
 }
 
 #[test]
-fn the_peaks_are_said_less_often_than_they_are_shown() {
-    let app = TestApp::new("page-peak-pace");
-    let (page, _screen) = page_with(&app, 2, 0);
-    Motion::get(&page.ui).set_allowed(false);
-    let status = Status::get(&page.ui);
-    let hear = |level: f32| {
-        page.receive(&EngineEvent::AudioLevels {
-            levels: vec![level, level],
-        });
-        page.step_meters();
-        let first = |peaks: ModelRc<SharedString>| peaks.row_data(0).expect("peak");
-        (first(status.get_peaks()), first(status.get_spoken_peaks()))
-    };
-    page.state.borrow_mut().spoken_at = None;
-    let (shown, said) = hear(0.5);
-    assert_eq!(shown, said);
-    let (louder, still_said) = hear(1.0);
-    assert_ne!(louder, shown);
-    assert_eq!(still_said, said);
-    page.state.borrow_mut().spoken_at = Instant::now().checked_sub(SPOKEN_PEAKS);
-    let (shown, said) = hear(1.0);
-    assert_eq!((&shown, &said), (&louder, &louder));
-
-    let stopped = EngineEvent::StateChanged {
-        state: EngineState::Idle,
-    };
-    page.receive(&stopped);
-    page.step_meters();
-    let silent = status.get_peaks().row_data(0).expect("peak");
-    assert_ne!(silent, louder);
-    assert_eq!(status.get_spoken_peaks().row_data(0), Some(silent));
-}
-
-#[test]
 fn a_track_under_the_screen_reader_keeps_its_peak_until_it_leaves() {
     let app = TestApp::new("page-spoken-peak");
     let (page, screen) = page_with(&app, 2, 0);
     let peak_is = |peak: &str| {
         let peaks: Vec<SharedString> = vec![peak.into(); 2];
-        Status::get(&page.ui).set_spoken_peaks(ModelRc::new(VecModel::from(peaks)));
+        Levels::get(&page.ui).set_spoken_peaks(ModelRc::new(VecModel::from(peaks)));
         screen.after(0);
     };
     let window = WindowInner::from_pub(page.ui.window());
@@ -504,7 +456,7 @@ fn a_clip_that_goes_away_gives_its_focus_to_the_next_one() {
     };
     assert!(ask_focus(window, &cards()[2]));
     screen.after(1);
-    let left = ["clip-0.mp4", "clip-1.mp4"].map(|path| (clip(path, None), Thumbnail::Read(None)));
+    let left = ["clip-0.mp4", "clip-1.mp4"].map(|path| clip(path, None));
     page.library_loaded(Ok(left.into()), None);
     screen.after(1000);
     assert_eq!(cards().len(), 2);

@@ -1,5 +1,6 @@
 use palaclips_engine::library::{ClipKind, ClipQuery, ClipSort};
 
+use crate::i18n::{Language, text};
 use crate::view::gallery::{Calendar, Period};
 
 pub const SORTS: [ClipSort; 5] = [
@@ -39,6 +40,22 @@ pub fn period_key(period: Period) -> &'static str {
     }
 }
 
+pub fn game_choices(language: Language, games: &[String]) -> Vec<String> {
+    let every = text(language, "gallery.allGames");
+    std::iter::once(every)
+        .chain(games.iter().cloned())
+        .collect()
+}
+
+pub fn game_index(games: &[String], chosen: Option<&str>) -> usize {
+    let found = chosen.and_then(|chosen| games.iter().position(|game| game == chosen));
+    found.map_or(0, |index| index + 1)
+}
+
+pub fn game_at(games: &[String], index: usize) -> Option<String> {
+    games.get(index.checked_sub(1)?).cloned()
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Filters {
     pub search: String,
@@ -76,7 +93,6 @@ impl Filters {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::i18n::{Language, text};
     use crate::view::time::Zone;
 
     fn calendar() -> Calendar {
@@ -85,6 +101,18 @@ mod tests {
             zone: Zone::named("UTC"),
             now_ms: 1_774_778_400_000,
         }
+    }
+
+    #[test]
+    fn every_game_is_the_first_choice_of_the_list() {
+        let games = ["Fortnite", "Minecraft"].map(String::from);
+        let choices = game_choices(Language::Fr, &games);
+        assert_eq!(choices, ["Tous les jeux", "Fortnite", "Minecraft"]);
+        for (index, chosen) in [(0, None), (1, Some("Fortnite")), (2, Some("Minecraft"))] {
+            assert_eq!(game_index(&games, chosen), index);
+            assert_eq!(game_at(&games, index).as_deref(), chosen);
+        }
+        assert_eq!(game_at(&games, 3), None);
     }
 
     #[test]

@@ -33,7 +33,7 @@ ouverte (APP-02, PERF-01).
 | `crates/engine` | Capture, audio, encodage, replay, mux, sources, bibliothèque de clips | **Non, jamais** |
 | `crates/cli` | Banc de test du moteur, une sous-commande par phase | Non |
 | `crates/app-core` | Logique de l'app : réglages, état, réactions aux événements du moteur, bibliothèque, export, compression, raccourcis, textes, règles d'affichage (`view`) | **Non, jamais** |
-| `crates/app` | App native (Slint) : fenêtre, pages État et Galerie, lecteur, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
+| `crates/app` | App native (Slint) : fenêtre, pages État, Galerie, Capture et Audio, lecteur, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
 | `app/src-tauri` | Shell : commandes, événements, fenêtre, zone de notification, toasts, plugins | Oui |
 | `app/src` | UI React 19 + TypeScript + Tailwind 4 | - |
 
@@ -59,8 +59,39 @@ si elle est affichée. `status/scene.rs` en tire les valeurs pour les fichiers `
 `gallery.rs` suit le même modèle pour la Galerie : `view::grid` calcule les cartes visibles, et seules
 celles-là existent dans la fenêtre, avec leurs vignettes. `player.rs` tient le lecteur, ouvert depuis
 la Galerie ou la page État : la vidéo est dessinée par `engine::player` dans une fenêtre Win32 enfant
-(`player/surface.rs`), posée sur la place que la page lui laisse et transparente à la souris. Les
-textes viennent du même catalogue que l'UI React (`app/src/locales/`), et `npm test` refuse un texte
+(`player/surface.rs`), posée sur la place que la page lui laisse et transparente à la souris.
+
+`capture.rs` et `audio.rs` tiennent les deux pages qui changent les réglages du moteur. Chacune garde un
+brouillon (`draft.rs`, règles dans `view::config_draft`) : un changement est enregistré tout de suite,
+sauf s'il redémarre un replay armé. Il attend alors "Appliquer", et la garde de sortie
+(`page/leaving.rs`) demande quoi en faire avant de quitter la page. Tant qu'il attend, les changements
+suivants de la page attendent avec lui, et "Ne pas appliquer" les retire tous.
+
+La page Capture ne reçoit d'images que si elle est affichée et que la fenêtre a le focus : tous les écrans
+et six fenêtres au plus. La page Audio relit les applications qui jouent un son tant qu'elle est affichée,
+plus rarement quand la fenêtre perd le focus. Elle lit les périphériques et les fenêtres à l'ouverture et
+au retour du focus. Son calibrage a son propre fil et continue si l'on change de page ou si la fenêtre se
+ferme : `AppCore` sait qu'il tourne et garde son résultat jusqu'à ce qu'il soit appliqué ou ignoré, pour
+la fenêtre suivante. Une liste que Windows ne donne pas reste inconnue (`view::last_list`) : la page dit
+pourquoi, sans la prendre pour une liste vide. Les appels au système (aperçus, sessions audio, sélecteur
+de fichier) sont dans `capture/system.rs`, `audio/system.rs` et `dialogs.rs`, remplacés pendant les tests.
+
+Quand un réglage redémarre le replay, ou quand la capture se coupe et repart, le moteur n'émet pas
+`state_changed` avec `idle` : un changement en attente continue d'attendre. Un `audio_levels` vide et un
+`replay_stats` à zéro disent que les niveaux et la mémoire du replay sont perdus. `capture_started` annonce la
+nouvelle capture, et `idle` ne vient que si elle ne démarre pas. Pendant un enregistrement, un changement qui
+redémarre la capture attend la fin du fichier. Les vumètres et le badge "En capture" suivent donc
+`AppCore::captured_config`, les réglages avec lesquels le moteur a démarré la dernière capture (`config` de
+`capture_started`, absent du JSON), et non ceux qui viennent d'être enregistrés. Le badge disparaît quand le moteur capture l'écran d'une fenêtre à la place de la fenêtre.
+
+Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et de l'Audio),
+`app_icons.rs` (icônes des applications) et `pictures.rs` (vignettes de la Galerie et de l'État). Un
+échec s'affiche dans le lecteur, sur sa page ou sur la page État : `view::failures` en décide. Pour un
+réglage refusé ou un calibrage raté, c'est `page.rs` : celle des pages Capture et Audio qui est devant le
+dit, même si le réglage vient de l'autre, sinon la règle générale s'applique. Si la fenêtre est fermée,
+`window.rs` et `worker.rs` l'envoient en notification.
+
+Les textes viennent du même catalogue que l'UI React (`app/src/locales/`), et `npm test` refuse un texte
 écrit dans un fichier `.slint`.
 
 L'app native reprend l'instance unique, l'entrée de démarrage et le dossier de données de l'app
@@ -68,8 +99,9 @@ Tauri : les deux ne tournent pas ensemble. `pwsh scripts/app-isolated.ps1 -Nativ
 réglages de test.
 
 `crates/app-core/src/view/` contient les règles d'affichage sans interface : formats, dates, grille de
-la galerie, filtres, sélection, corbeille différée, vumètres, mixage du lecteur, découpe, glisser, export,
-brouillons de compression, garde de sortie. L'UI
+la galerie et son état, filtres, sélection, corbeille différée, vumètres, mixage du lecteur, découpe,
+glisser, export, brouillons de compression, cartes de capture, pistes audio, calibrage, brouillon des
+réglages, garde de sortie. L'UI
 React a encore ses propres versions dans `app/src/lib/`. Les tests de logique existent des deux côtés ;
 pour les formats et la galerie, le crate compare ses résultats à `crates/app-core/fixtures/formats.json`,
 relevé sur le code TypeScript : un changement de `format.ts` ou `gallery.ts` est à reporter à la main.
@@ -480,7 +512,7 @@ d'une erreur système.
 Émis tels quels sur l'événement Tauri `engine-event` par le fil `palaclips-events`, qui tient
 aussi l'`AppStatus` renvoyé par `get_state`.
 
-`state_changed`, `capture_started { source, width, height, fps, source_mode, tracks: [{ title, kind }] }` (à l'armement ; `width`/`height`/`fps` = sortie encodée, `source_mode { width, height, refresh_hz }` = taille réelle de l'écran ou de la fenêtre capturée et fréquence de l'écran, `null` pour une fenêtre ; `source` = `Localized` : `source_primary_screen`, `source_screen { name }`, `source_window { exe }`, `source_window_fallback { exe }` ; `kind` = `mix`, `microphone`, `application` ou `game`, car les pistes sont renommables),
+`state_changed` (`idle` quand le replay s'arrête ou ne peut pas repartir, pas quand il redémarre), `capture_started { source, width, height, fps, source_mode, tracks: [{ title, kind }] }` (à l'armement ; `width`/`height`/`fps` = sortie encodée, `source_mode { width, height, refresh_hz }` = taille réelle de l'écran ou de la fenêtre capturée et fréquence de l'écran, `null` pour une fenêtre ; `source` = `Localized` : `source_primary_screen`, `source_screen { name }`, `source_window { exe }`, `source_window_fallback { exe }` ; `kind` = `mix`, `microphone`, `application` ou `game`, car les pistes sont renommables),
 `source_changed { source_mode }` (la source change de taille ou l'écran de fréquence pendant la capture, relevé chaque seconde),
 `tracks_renamed { tracks: [{ title, kind }] }` (nom de piste ou langue changés pendant le
 replay : titres mis à jour sans redémarrage, appliqués au prochain clip), `game_named { exe_name, name }` (nom de jeu choisi et figé ; l'app l'ajoute à
@@ -574,9 +606,11 @@ Paramètres : `replay_stopped`, `replay_arm_failed`, `clip_save_failed { reason 
 exemple ; le début déjà écrit reste lisible) ;
 `clip_too_short { seconds }` ; `capture_fallback_monitor { title }` ;
 `encoder_reset { reason }` (avertissement : capture, encodage ou piste en panne, par exemple
-après un redémarrage du pilote graphique ; le moteur désarme puis réarme seul après 1, 2 puis
+après un redémarrage du pilote graphique ; le moteur ferme la capture puis la relance seul après 1, 2 puis
 5 s, tampon de replay vide, et un enregistrement en cours reprend dans un nouveau fichier ; après
-trois échecs, `replay_stopped`) ;
+trois essais, l'alerte est retirée et remplacée par `recording_failed` si un enregistrement tournait, et
+par `replay_stopped` si le replay était armé. Une capture qui retombe moins de 10 s après sa relance ne retrouve pas
+les essais déjà pris) ;
 `capture_source_rate_limited { rate, fps }` (cadence de composition DWM sous le fps demandé
 pendant 5 s, vérifiée chaque seconde par le fil d'encodage vidéo ; seules comptent les secondes
 où Windows livre de nouvelles images, un écran immobile ne déclenche jamais l'alerte) ;

@@ -1,5 +1,7 @@
 use palaclips_app_core::i18n::{Language, phrase, text};
-use palaclips_app_core::view::filters::{KINDS, PERIODS, SORTS, kind_key, period_key, sort_key};
+use palaclips_app_core::view::filters::{
+    self, KINDS, PERIODS, SORTS, kind_key, period_key, sort_key,
+};
 use palaclips_app_core::view::format::{bytes, clock};
 use palaclips_app_core::view::gallery::{
     Calendar, card_description, card_time, clip_title, game_beside_the_title,
@@ -10,9 +12,10 @@ use palaclips_app_core::view::menu::{
 };
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::library::{Clip, ClipKind, ClipSort};
-use slint::{Image, Model};
+use slint::Model;
 
 use crate::menus::{choices, shortcuts};
+use crate::pictures::Picture;
 use crate::tiles::track_colors;
 use crate::ui::{GalleryCard, GalleryDay, MenuIcon, MenuRow};
 
@@ -27,7 +30,7 @@ impl Scene<'_> {
         &self,
         clip: &Clip,
         place: &PlacedCard,
-        picture: Option<&Image>,
+        picture: Picture,
         selected: bool,
     ) -> GalleryCard {
         let language = self.calendar.language;
@@ -46,8 +49,8 @@ impl Scene<'_> {
             description: card_description(self.calendar, clip).into(),
             actions: named("gallery.actions"),
             rename_label: named("gallery.renameLabel"),
-            thumbnail: picture.cloned().unwrap_or_default(),
-            waiting: picture.is_none(),
+            thumbnail: picture.image,
+            waiting: picture.waits,
             recording: clip.kind == ClipKind::Recording,
             favorite: clip.favorite,
             favorite_label: text(language, favorite_key(clip.favorite)).into(),
@@ -97,8 +100,7 @@ pub fn period_choices(language: Language) -> Vec<MenuRow> {
 }
 
 pub fn game_choices(language: Language, games: &[String]) -> Vec<MenuRow> {
-    let every = text(language, "gallery.allGames");
-    choices(std::iter::once(every).chain(games.iter().cloned()))
+    choices(filters::game_choices(language, games))
 }
 
 pub fn shortcut_rows(language: Language) -> Vec<MenuRow> {

@@ -1,0 +1,305 @@
+import { Theme, Title, Prose, Rule, TrackPalette, Hint } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { IconButton, ReadingStop } from "../controls.slint";
+import { NumberField, Numbers, Select, TextField } from "../fields.slint";
+import { Switch, LoadError } from "../settings.slint";
+import { Level, Levels, MeterBar } from "../meter.slint";
+import { NumberPlate, TrackGlyph } from "../track.slint";
+import { TrackIcon } from "../model.slint";
+import { Audio, AudioTrack } from "model.slint";
+
+component Small inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> ink: Theme.ink-2;
+    in property <TextWrap> wrap: TextWrap.no-wrap;
+    Text {
+        text: root.text;
+        color: root.ink;
+        font-size: 12px;
+        vertical-alignment: center;
+        wrap: root.wrap;
+        overflow: elide;
+        accessible-role: none;
+    }
+}
+
+component Device inherits Select {
+    preferred-width: 320px;
+    max-width: 320px;
+}
+
+component MixDetail inherits FlexboxLayout {
+    spacing-horizontal: 16px;
+    spacing-vertical: 8px;
+    cross-axis-alignment: center;
+    HorizontalLayout {
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Small { text: Texts.t("settings.audio.desktop"); }
+        Switch {
+            label: Audio.desktop-label;
+            checked: Audio.desktop;
+            toggled(checked) => { Audio.set-desktop(checked); }
+        }
+    }
+    if Audio.desktop: Device {
+        name: Audio.desktop-source;
+        choices: Audio.outputs;
+        current: Audio.output;
+        picked(index) => { Audio.pick-output(index); }
+    }
+    if Audio.own-sounds: Text {
+        text: Texts.t("settings.audio.palaclipsSoundsIncluded");
+        color: Theme.ink-3;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+}
+
+component MicrophoneDetail inherits FlexboxLayout {
+    spacing-horizontal: 16px;
+    spacing-vertical: 8px;
+    cross-axis-alignment: center;
+    Device {
+        name: Texts.t("settings.audio.microphone");
+        choices: Audio.inputs;
+        current: Audio.input;
+        picked(index) => { Audio.pick-input(index); }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        Small { text: Texts.t("settings.audio.gain"); }
+        NumberField {
+            label: Texts.t("settings.audio.gainLabel");
+            unit: Texts.t("units.dbUnit");
+            minimum: Numbers.least-gain;
+            maximum: Numbers.most-gain;
+            value: Audio.gain;
+            picked(gain) => { Audio.set-gain(gain); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Small { text: Audio.in-mix; }
+        Switch {
+            label: Audio.in-mix-label;
+            checked: Audio.microphone-in-mix;
+            toggled(checked) => { Audio.set-microphone-in-mix(checked); }
+        }
+    }
+}
+
+component NameField inherits TextField {
+    in property <AudioTrack> track;
+    property <string> name: root.track.name;
+    function commit() {
+        self.text = Audio.rename(root.track.key, self.text);
+    }
+    quiet: true;
+    label: root.track.name-label;
+    ink: root.track.recorded ? Theme.ink : Theme.ink-2;
+    font-size: 15px;
+    font-weight: 600;
+    init => { self.text = self.name; }
+    changed name => { self.text = self.name; }
+    edited => { Audio.name-edited(root.track.key); }
+    accepted => { root.commit(); }
+    left => { root.commit(); }
+    set(name) => {
+        self.text = name;
+        root.edited();
+        root.commit();
+    }
+    key(event) => {
+        if event.text == Key.Escape && self.text != root.name {
+            self.text = root.name;
+            return accept;
+        }
+        return reject;
+    }
+}
+
+component Track inherits Rectangle {
+    in property <AudioTrack> track;
+    in property <Level> level;
+    in property <string> peak;
+    in property <length> above;
+    in property <length> below;
+    property <color> tone: TrackPalette.colors[root.track.color];
+    height: lines.preferred-height;
+    accessible-role: list-item;
+    accessible-label: root.track.label;
+
+    ReadingStop {
+        line-height: root.height;
+        heading: root.above;
+    }
+    lines := VerticalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 13px;
+        HorizontalLayout {
+            spacing: 16px;
+            cross-axis-alignment: center;
+            NumberPlate {
+                number: root.track.number;
+                tone: root.tone;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: 16px;
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        cross-axis-alignment: center;
+                        Rectangle {
+                            width: 20px;
+                            TrackGlyph {
+                                kind: root.track.icon;
+                                picture: root.track.picture;
+                                tone: root.tone;
+                            }
+                        }
+                        NameField {
+                            horizontal-stretch: 1;
+                            track: root.track;
+                        }
+                    }
+                    HorizontalLayout {
+                        width: 150px;
+                        spacing: 8px;
+                        cross-axis-alignment: center;
+                        if root.track.waits: Small {
+                            text: Texts.t("settings.audio.pendingApply");
+                            wrap: word-wrap;
+                        }
+                        if !root.track.waits: MeterBar {
+                            horizontal-stretch: 1;
+                            height: 8px;
+                            level: root.level;
+                            tone: root.tone;
+                        }
+                        if !root.track.waits: Text {
+                            width: 56px;
+                            horizontal-alignment: right;
+                            text: root.track.meter >= 0 ? root.peak : Texts.silence;
+                            color: Theme.ink-2;
+                            font-family: Theme.score-font;
+                            font-size: 14px;
+                            font-weight: 500;
+                            accessible-role: none;
+                        }
+                    }
+                }
+                if root.track.name-error != "": HorizontalLayout {
+                    padding-left: 32px;
+                    Prose {
+                        text: root.track.name-error;
+                        font-size: 12px;
+                        color: Theme.warn;
+                        accessible-live-region: AccessibleLiveness.assertive;
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 32px;
+                    // Leaves room for the ring of the name above a control.
+                    padding-top: root.track.detail == "" ? 8px : 4px;
+                    if root.track.icon == TrackIcon.mix: MixDetail { }
+                    if root.track.icon == TrackIcon.microphone: MicrophoneDetail { }
+                    if root.track.detail != "": Small {
+                        text: root.track.detail;
+                        ink: root.track.icon == TrackIcon.application ? Theme.ink-3 : Theme.ink-2;
+                    }
+                }
+            }
+            HorizontalLayout {
+                width: 168px;
+                spacing: 12px;
+                cross-axis-alignment: center;
+                alignment: end;
+                NumberField {
+                    label: root.track.offset-label;
+                    unit: Texts.t("units.msUnit");
+                    minimum: Numbers.least-offset;
+                    maximum: Numbers.most-offset;
+                    value: root.track.offset;
+                    picked(offset) => { Audio.set-offset(root.track.key, offset); }
+                }
+                Rectangle {
+                    width: 44px;
+                    height: 36px;
+                    if root.track.icon != TrackIcon.application: Switch {
+                        label: root.track.action-label;
+                        below: root.below;
+                        checked: root.track.recorded;
+                        toggled(checked) => { Audio.set-recorded(root.track.key, checked); }
+                    }
+                    if root.track.icon == TrackIcon.application: remove := IconButton {
+                        side: 36px;
+                        icon: @image-url("../icons/x.svg");
+                        tone: self.hovered ? Theme.ink : Theme.ink-2;
+                        label: root.track.action-label;
+                        below: root.below;
+                        clicked => { Audio.remove(root.track.key); }
+                        Tooltip { Hint { text: remove.label; } }
+                    }
+                }
+            }
+        }
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+export component Tracks inherits VerticalLayout {
+    property <int> requests: Audio.list-requests;
+    changed requests => { stop.focus(); }
+
+    HorizontalLayout {
+        padding: 20px;
+        padding-bottom: 12px;
+        cross-axis-alignment: center;
+        Title {
+            horizontal-stretch: 1;
+            text: Texts.t("settings.audio.tracks");
+            font-size: 15px;
+        }
+        Text {
+            text: Texts.t("settings.audio.offset");
+            color: Theme.ink-2;
+            font-size: 13px;
+            accessible-role: none;
+        }
+        Rectangle { width: 60px; }
+    }
+    Rule { }
+    if Audio.devices-error != "": LoadError { text: Audio.devices-error; }
+    lines := Rectangle {
+        accessible-role: list;
+        accessible-label: Texts.t("settings.audio.tracks");
+        accessible-item-count: Audio.tracks.length;
+        // Takes the focus of a button that goes away with its track or with the bar.
+        stop := ReadingStop { heading: lines.y; }
+        VerticalLayout {
+            for track[index] in Audio.tracks: Track {
+                track: track;
+                level: Levels.meters[track.meter];
+                peak: Levels.peaks[track.meter];
+                above: index == 0 ? lines.y : 40px;
+                // The search field comes next, under a title.
+                below: index < Audio.tracks.length - 1 ? 0px : root.height - lines.y - lines.height + 72px;
+                accessible-item-index: index;
+            }
+        }
+    }
+    if Audio.many-tracks != "": VerticalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 0px;
+        Prose {
+            text: Audio.many-tracks;
+            font-size: 13px;
+        }
+    }
+}

@@ -8,6 +8,8 @@ component Handle inherits Rectangle {
     in property <CutSide> side;
     in property <length> edge;
     property <length> grab;
+    in property <string> label;
+    in property <string> value;
     property <bool> first: root.side == CutSide.start;
     property <bool> ring;
     callback dragged(length);
@@ -15,8 +17,8 @@ component Handle inherits Rectangle {
     x: root.first ? root.edge - self.width : root.edge;
     width: 12px;
     accessible-role: slider;
-    accessible-label: root.first ? Texts.t("player.cutStart") : Texts.t("player.cutEnd");
-    accessible-value: root.first ? Player.cut-start : Player.cut-end;
+    accessible-label: root.label;
+    accessible-value: root.value;
 
     scope := FocusScope {
         width: 0px;
@@ -118,11 +120,15 @@ component Timeline inherits Rectangle {
     }
     Handle {
         side: CutSide.start;
+        label: Texts.t("player.cutStart");
+        value: Player.cut-start;
         edge: root.from;
         dragged(x) => { Player.move-cut(self.side, x, root.width); }
     }
     Handle {
         side: CutSide.end;
+        label: Texts.t("player.cutEnd");
+        value: Player.cut-end;
         edge: root.to;
         dragged(x) => { Player.move-cut(self.side, x, root.width); }
     }

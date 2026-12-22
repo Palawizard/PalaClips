@@ -34,6 +34,9 @@ use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, Localized, Severity, SourceMode};
 use crate::perf::CaptureCounters;
 
+#[cfg(test)]
+mod testing;
+
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(3);
 const SEND_RETRY: Duration = Duration::from_millis(100);
 const RATE_CHECK: Hns = Hns::from_millis(1_000);

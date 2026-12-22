@@ -233,10 +233,8 @@ pub fn source_mode(language: Language, mode: SourceMode) -> String {
 }
 
 pub fn fell_back(status: &AppStatus) -> bool {
-    status
-        .alerts
-        .iter()
-        .any(|alert| alert.text.code == "capture_fallback_monitor")
+    let source = status.capture.as_ref().map(|capture| capture.source.code);
+    source == Some("source_window_fallback")
 }
 
 pub fn countdown(ends_at_ms: u64, now_ms: u64) -> String {
@@ -291,6 +289,7 @@ mod tests {
 
     use super::*;
     use crate::status::alert;
+    use crate::testing::{SCREEN, capture_started};
     use crate::view::time::Zone;
 
     fn failed(code: &'static str) -> EngineEvent {
@@ -447,27 +446,15 @@ mod tests {
             ..EngineConfig::default()
         };
         assert_eq!(source_name(Language::Fr, &status, &config), "game.exe");
-        let mode = SourceMode {
-            width: 2560,
-            height: 1440,
-            refresh_hz: Some(240),
-        };
-        status.apply(&EngineEvent::CaptureStarted {
-            source: Localized::new("source_primary_screen"),
-            width: 2560,
-            height: 1440,
-            fps: 60,
-            source_mode: mode,
-            tracks: Vec::new(),
-        });
+        status.apply(&capture_started(&[]));
         assert_eq!(
             source_name(Language::Fr, &status, &config),
             "Écran principal"
         );
-        assert_eq!(source_mode(Language::Fr, mode), "2560×1440 · 240 Hz");
+        assert_eq!(source_mode(Language::Fr, SCREEN), "2560×1440 · 240 Hz");
         let unknown = SourceMode {
             refresh_hz: None,
-            ..mode
+            ..SCREEN
         };
         assert_eq!(source_mode(Language::Fr, unknown), "2560×1440");
     }

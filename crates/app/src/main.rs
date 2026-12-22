@@ -1,13 +1,22 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod app_icons;
+mod audio;
 mod autostart;
+mod capture;
+mod desktop;
+mod dialogs;
+mod draft;
 mod gallery;
 mod icons;
 mod instance;
+mod keys;
 mod menus;
+mod meters;
 mod motion;
 mod page;
+mod pictures;
 mod player;
 mod rows;
 mod shell;
@@ -15,10 +24,12 @@ mod shortcuts;
 mod status;
 #[cfg(test)]
 mod testing;
+mod texts;
 mod tiles;
 mod tray;
 mod ui;
 mod window;
+mod wiring;
 mod worker;
 
 use std::process::ExitCode;

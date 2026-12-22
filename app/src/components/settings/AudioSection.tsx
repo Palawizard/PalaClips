@@ -104,7 +104,7 @@ function NameField({
     const next = text.trim().replace(/\s+/g, " ");
     if (next !== value && isTaken(next)) {
       setText(value);
-      onReject(t("settings.audio.nameTaken", { name: next }));
+      onReject(t("messages.track_name_taken", { name: next }));
       return;
     }
     onReject(null);
@@ -507,7 +507,7 @@ export function AudioSection({ status }: { status: AppStatus | null }) {
     pickAppExe().then((picked) => {
       if (!picked) return;
       if (tracked.has(picked.exe_name.toLowerCase()))
-        setPickError(t("settings.audio.alreadyTracked", { name: picked.app_name }));
+        setPickError(t("messages.app_already_tracked", { name: picked.app_name }));
       else add(picked.exe_name, picked.app_name);
     }, (failure) => setPickError(errorText(failure)));
   };

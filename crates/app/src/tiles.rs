@@ -1,26 +1,20 @@
-use std::path::Path;
 use std::rc::Rc;
 
 use palaclips_app_core::view::tracks::{TrackColor, app_order, kind_of_title, track_color};
 use palaclips_engine::config::AudioSettings;
-use slint::{Image, ModelRc, VecModel};
+use palaclips_engine::events::TrackKind;
+use slint::{ModelRc, VecModel};
 
-use crate::icons::Pixels;
+use crate::ui::TrackIcon;
 
 pub const FIRST_APPLICATION_COLOR: i32 = 3;
 
-pub fn thumbnail(path: Option<&str>) -> Option<Pixels> {
-    let path = path?;
-    let read = std::fs::read(Path::new(path)).map_err(|error| error.to_string());
-    let image = read.and_then(|bytes| {
-        Image::load_from_data(&bytes, Some("jpg")).map_err(|error| error.to_string())
-    });
-    match image {
-        Ok(image) => image.to_rgba8(),
-        Err(error) => {
-            tracing::warn!(%error, path, "vignette illisible");
-            None
-        }
+pub fn icon_of(kind: TrackKind) -> TrackIcon {
+    match kind {
+        TrackKind::Mix => TrackIcon::Mix,
+        TrackKind::Microphone => TrackIcon::Microphone,
+        TrackKind::Game => TrackIcon::Game,
+        TrackKind::Application => TrackIcon::Application,
     }
 }
 

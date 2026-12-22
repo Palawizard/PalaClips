@@ -1,15 +1,11 @@
-use palaclips_app_core::view::gallery::Step;
+use palaclips_app_core::view::gallery::state::Move;
 use palaclips_app_core::view::menu::CardAction;
 use palaclips_app_core::view::selection::Pick;
+use palaclips_app_core::view::steps::Step;
 use slint::language::KeyEvent;
 use slint::platform::Key;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Move {
-    Alone,
-    Extend,
-    KeepSelection,
-}
+use crate::keys::{arrow, is};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -24,14 +20,8 @@ pub fn command(event: &KeyEvent) -> Option<Command> {
     if held.alt || held.meta {
         return None;
     }
-    let pressed = |key: Key| event.text == slint::SharedString::from(key);
-    let steps = [
-        (Key::LeftArrow, Step::Left),
-        (Key::RightArrow, Step::Right),
-        (Key::UpArrow, Step::Up),
-        (Key::DownArrow, Step::Down),
-    ];
-    if let Some((_, step)) = steps.into_iter().find(|(key, _)| pressed(*key)) {
+    let pressed = |key: Key| is(event, key);
+    if let Some(step) = arrow(event) {
         let how = match Pick::held(held.shift, held.control) {
             Pick::Range => Move::Extend,
             Pick::Toggle => Move::KeepSelection,

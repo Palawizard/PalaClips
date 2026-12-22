@@ -84,6 +84,31 @@ pub enum TrackState {
     Unreadable,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TrackFindings {
+    pub unreadable: bool,
+    pub too_late: bool,
+    pub damaged: bool,
+    pub preparing: bool,
+}
+
+impl TrackFindings {
+    // The one that explains most of what is not heard.
+    pub fn state(self) -> TrackState {
+        if self.unreadable {
+            TrackState::Unreadable
+        } else if self.too_late {
+            TrackState::TooLate
+        } else if self.damaged {
+            TrackState::Damaged
+        } else if self.preparing {
+            TrackState::Preparing
+        } else {
+            TrackState::Fine
+        }
+    }
+}
+
 impl TrackState {
     pub fn warns(self) -> bool {
         !matches!(self, Self::Fine | Self::Preparing)
@@ -104,6 +129,37 @@ impl TrackState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_track_says_only_the_worst_of_what_is_found() {
+        let all = TrackFindings {
+            unreadable: true,
+            too_late: true,
+            damaged: true,
+            preparing: true,
+        };
+        let readable = TrackFindings {
+            unreadable: false,
+            ..all
+        };
+        let in_time = TrackFindings {
+            too_late: false,
+            ..readable
+        };
+        let whole = TrackFindings {
+            damaged: false,
+            ..in_time
+        };
+        for (found, state) in [
+            (all, TrackState::Unreadable),
+            (readable, TrackState::TooLate),
+            (in_time, TrackState::Damaged),
+            (whole, TrackState::Preparing),
+            (TrackFindings::default(), TrackState::Fine),
+        ] {
+            assert_eq!(found.state(), state, "{found:?}");
+        }
+    }
 
     #[test]
     fn a_clip_without_sound_does_not_complain_about_the_output() {

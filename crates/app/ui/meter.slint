@@ -1,0 +1,37 @@
+import { Theme } from "theme.slint";
+
+export struct Level {
+    fill: float,
+    hold: float,
+}
+
+// One entry per track the engine records, in the order of a clip.
+export global Levels {
+    in property <[Level]> meters;
+    in property <[string]> peaks;
+    in property <[string]> spoken-peaks;
+}
+
+export component MeterBar inherits Rectangle {
+    in property <Level> level;
+    in property <color> tone;
+    height: 10px;
+    border-radius: 2px;
+    background: Theme.meter-ground;
+    clip: true;
+    Rectangle {
+        x: 0px;
+        width: parent.width * root.level.fill;
+        background: root.tone;
+    }
+    for tick in [0.2, 0.4, 0.6, 0.8, 0.9]: Rectangle {
+        x: root.width * tick;
+        width: 1px;
+        background: Theme.ground.with-alpha(0.7);
+    }
+    Rectangle {
+        x: parent.width * root.level.hold - 2px;
+        width: 2px;
+        background: root.tone;
+    }
+}

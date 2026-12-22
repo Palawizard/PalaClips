@@ -1,31 +1,9 @@
-import { Theme, Icon, Title, ColumnLabel, Prose, Hint, Rule, TrackPalette } from "../theme.slint";
+import { Theme, Title, ColumnLabel, Prose, Hint, Rule, Motion, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { TitleButton, ReadingStop } from "../controls.slint";
-import { Status, TrackRow, TrackIcon, TrackTone, Level } from "../model.slint";
-
-component MeterBar inherits Rectangle {
-    in property <Level> level;
-    in property <color> tone;
-    height: 10px;
-    border-radius: 2px;
-    background: Theme.meter-ground;
-    clip: true;
-    Rectangle {
-        x: 0px;
-        width: parent.width * root.level.fill;
-        background: root.tone;
-    }
-    for tick in [0.2, 0.4, 0.6, 0.8, 0.9]: Rectangle {
-        x: root.width * tick;
-        width: 1px;
-        background: Theme.ground.with-alpha(0.7);
-    }
-    Rectangle {
-        x: parent.width * root.level.hold - 2px;
-        width: 2px;
-        background: root.tone;
-    }
-}
+import { Status, TrackRow, TrackTone } from "../model.slint";
+import { Level, Levels, MeterBar } from "../meter.slint";
+import { NumberPlate, TrackGlyph } from "../track.slint";
 
 component Columns inherits Rectangle {
     property <length> flexible: max(0px, root.width - 40px - 52px - 76px - 64px);
@@ -90,32 +68,17 @@ component Row inherits Columns {
 
     Rectangle {
         background: root.tone.with-alpha(root.flashing ? 0.16 : 0);
-        animate background { duration: root.flashing ? 80ms : 600ms; easing: Theme.ease-out; }
+        animate background { duration: !Motion.allowed ? 0ms : root.flashing ? 80ms : 600ms; easing: Theme.ease-out; }
     }
-    Rectangle {
+    NumberPlate {
         x: 20px;
-        width: 44px;
-        height: 32px;
-        border-radius: 4px;
-        background: root.tone;
-        Text {
-            text: root.track.number;
-            color: Theme.ground;
-            font-family: Theme.score-font;
-            font-size: 18px;
-            font-weight: 600;
-            letter-spacing: 0.18px;
-            accessible-role: none;
-        }
+        number: root.track.number;
+        tone: root.tone;
     }
-    Icon {
+    TrackGlyph {
         x: root.track-x;
-        size: 18px;
-        source: root.track.icon == TrackIcon.mix ? @image-url("../icons/layers.svg")
-            : root.track.icon == TrackIcon.microphone ? @image-url("../icons/mic.svg")
-            : root.track.icon == TrackIcon.game ? @image-url("../icons/gamepad-2.svg")
-            : @image-url("../icons/app-window.svg");
-        colorize: root.tone;
+        kind: root.track.icon;
+        tone: root.tone;
     }
     VerticalLayout {
         x: root.track-x + 28px;
@@ -228,9 +191,9 @@ export component Roster inherits Rectangle {
             VerticalLayout {
                 for track[index] in Status.tracks: Row {
                     track: track;
-                    level: Status.levels[index];
-                    peak: Status.peaks[index];
-                    spoken-peak: Status.spoken-peaks[index];
+                    level: Levels.meters[index];
+                    peak: Levels.peaks[index];
+                    spoken-peak: Levels.spoken-peaks[index];
                     flashing: root.flashing;
                     first: index == 0;
                     accessible-item-index: index;

@@ -1,0 +1,183 @@
+import { Theme, Prose, Rule } from "theme.slint";
+import { Texts } from "texts.slint";
+import { Pressable, Button, BottomBar } from "controls.slint";
+
+export component PageHead inherits VerticalLayout {
+    in property <string> title;
+    HorizontalLayout {
+        padding: 20px;
+        padding-top: 24px;
+        padding-bottom: 16px;
+        spacing: 12px;
+        height: 76px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.title;
+            font-size: 22px;
+            font-weight: 600;
+            color: Theme.ink;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        @children
+    }
+    Rule { }
+}
+
+export component Switch inherits Pressable {
+    in property <bool> checked;
+    callback toggled(bool);
+    property <float> travel: root.checked ? 1 : 0;
+    animate travel { duration: Theme.quick; easing: Theme.ease-out; }
+
+    width: 44px;
+    height: 24px;
+    radius: 12px;
+    // Reaches the switch of the row above, which is further than the margin of a focus.
+    heading: 40px;
+    horizontal-stretch: 0;
+    fill: root.checked ? Theme.ink : Theme.surface-2;
+    outline: root.checked ? Theme.ink : Theme.line-strong;
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    clicked => { root.toggled(!root.checked); }
+
+    Rectangle {
+        x: 4px + root.travel * 20px;
+        y: 4px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.checked ? Theme.ground : Theme.ink-3;
+    }
+}
+
+export component SettingRow inherits VerticalLayout {
+    in property <string> label;
+    in property <string> help;
+    HorizontalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 24px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.label;
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.ink;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+            if root.help != "": HorizontalLayout {
+                Prose {
+                    horizontal-stretch: 0;
+                    max-width: 520px;
+                    text: root.help;
+                    font-size: 13px;
+                }
+                Rectangle { }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+    Rule { }
+}
+
+export component LoadError inherits Rectangle {
+    in property <string> text;
+    background: Theme.surface-2;
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        Prose {
+            text: root.text;
+            font-size: 13px;
+            color: Theme.warn;
+            accessible-live-region: AccessibleLiveness.assertive;
+        }
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+export component ConfigFooter inherits VerticalLayout {
+    in property <string> error;
+    in property <string> warning;
+    in property <string> notice;
+    callback apply();
+    callback discard();
+
+    changed height => { BottomBar.moves += 1; }
+
+    if root.error != "": Rectangle {
+        background: Theme.surface-2;
+        Rule { y: 0px; }
+        VerticalLayout {
+            padding: 20px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            Prose {
+                text: root.error;
+                font-size: 13px;
+                color: Theme.warn;
+                accessible-live-region: AccessibleLiveness.assertive;
+            }
+        }
+    }
+    if root.warning != "": Rectangle {
+        background: Theme.surface-2;
+        Rule { y: 0px; }
+        HorizontalLayout {
+            padding: 20px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            spacing: 12px;
+            Prose {
+                horizontal-stretch: 1;
+                text: root.warning;
+                font-size: 13px;
+                color: Theme.ink;
+                vertical-alignment: center;
+                accessible-live-region: AccessibleLiveness.assertive;
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: Texts.t("leave.discard");
+                    clicked => { root.discard(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    kind: primary;
+                    text: Texts.t("settings.apply");
+                    clicked => { root.apply(); }
+                }
+            }
+        }
+    }
+    if root.notice != "": Rectangle {
+        background: Theme.surface-2;
+        Rule { y: 0px; }
+        VerticalLayout {
+            padding: 20px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            Prose {
+                text: root.notice;
+                font-size: 13px;
+                color: Theme.ink;
+                accessible-live-region: AccessibleLiveness.polite;
+            }
+        }
+    }
+}

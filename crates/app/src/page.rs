@@ -1,39 +1,54 @@
 use std::cell::{Cell, RefCell};
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 use std::sync::Arc;
 
-use palaclips_app_core::i18n::{self, Language};
+use palaclips_app_core::i18n;
 use palaclips_app_core::view::alerts::fixed_in;
+use palaclips_app_core::view::config_draft::Save;
 use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
-use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveGuard, LeaveStep, LeaveText};
+use palaclips_app_core::view::failures::{FailurePlace, Front, failure_place};
+use palaclips_app_core::view::gallery::Notice;
+use palaclips_app_core::view::labels::clip_hint_key;
+use palaclips_app_core::view::leave_guard::LeaveChoice;
 use palaclips_app_core::view::quality_tabs::QualityTab;
 use palaclips_app_core::{AppCore, AppEvent};
-use palaclips_engine::events::Localized;
+use palaclips_engine::EngineConfig;
+use palaclips_engine::calibrate::Calibration;
+use palaclips_engine::events::{EngineEvent, EngineState, Localized};
 use slint::{Global, PlatformError};
 
-use crate::gallery::{GalleryPage, Notice};
+use self::leaving::{LeaveAction, Leaving};
+use crate::app_icons::AppIcons;
+use crate::audio::AudioPage;
+use crate::capture::CapturePage;
+use crate::draft::{Owner, PageDraft};
+use crate::gallery::GalleryPage;
+use crate::icons::Pixels;
+use crate::meters::LevelMeters;
 use crate::player::{ClipToPlay, PlayerPage};
 use crate::status::StatusPage;
-use crate::ui::{Gallery, LeaveRequest, MainWindow, Place, Player, RailRow, Shell, Status, Texts};
+use crate::ui::{Capture, Gallery, MainWindow, Place, Player, RailRow, Shell, Status};
+use crate::wiring::{handler, with};
 use crate::worker::{Worker, noted};
-use crate::{menus, window};
+use crate::{menus, texts, window};
 
-#[derive(Debug)]
-enum LeaveAction {
-    Open(Destination),
-    Play(Box<ClipToPlay>),
-    Close,
-}
+mod leaving;
+#[cfg(test)]
+mod tests;
 
 pub struct Page {
     ui: MainWindow,
     core: Arc<AppCore>,
     worker: Rc<Worker>,
+    meters: Rc<LevelMeters>,
+    icons: Rc<AppIcons>,
     navigation: RefCell<Navigation>,
-    guard: RefCell<LeaveGuard<LeaveAction>>,
+    leaving: Leaving,
     status: Rc<StatusPage>,
     gallery: Rc<GalleryPage>,
     player: Rc<PlayerPage>,
+    capture: Rc<CapturePage>,
+    audio: Rc<AudioPage>,
     exit: Cell<View>,
     // The last clip asked for: an answer to an older question is not played.
     asked: Cell<u64>,
@@ -41,22 +56,27 @@ pub struct Page {
 
 impl Page {
     pub fn new(core: &Arc<AppCore>) -> Result<Rc<Self>, PlatformError> {
-        let worker =
-            Worker::start(core).map_err(|error| PlatformError::OtherError(error.into()))?;
-        let worker = Rc::new(worker);
+        let start = || Worker::start(core).map_err(|error| PlatformError::OtherError(error.into()));
+        let worker = Rc::new(start()?);
         let ui = MainWindow::new()?;
-        connect_texts(&ui);
+        texts::connect(&ui);
         menus::connect(&ui);
+        let meters = LevelMeters::new(&ui, core);
+        let icons = AppIcons::new(&worker);
         let page = Rc::new(Self {
             core: core.clone(),
-            status: StatusPage::new(&ui, core, &worker),
+            status: StatusPage::new(&ui, core, &worker, &meters),
             gallery: GalleryPage::new(&ui, core, &worker),
             player: PlayerPage::new(&ui, core, &worker),
+            capture: CapturePage::new(&ui, core, &worker, &icons),
+            audio: AudioPage::new(&ui, core, &worker, start()?, &icons, &meters),
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
+            meters,
+            icons,
             worker,
             navigation: RefCell::default(),
-            guard: RefCell::default(),
+            leaving: Leaving::default(),
             ui,
         });
         page.connect_links();
@@ -78,6 +98,10 @@ impl Page {
         self.worker.clone()
     }
 
+    pub fn meters(&self) -> &Rc<LevelMeters> {
+        &self.meters
+    }
+
     pub fn status(&self) -> &Rc<StatusPage> {
         &self.status
     }
@@ -90,15 +114,65 @@ impl Page {
         &self.player
     }
 
-    pub fn may_close(&self) -> bool {
-        let leave = self.guard.borrow_mut().leave(LeaveAction::Close);
-        self.show_leave_request();
-        leave.is_some()
+    pub fn capture(&self) -> &Rc<CapturePage> {
+        &self.capture
+    }
+
+    pub fn audio(&self) -> &Rc<AudioPage> {
+        &self.audio
+    }
+
+    fn draft_of(&self, owner: Owner) -> &PageDraft {
+        match owner {
+            Owner::Capture => self.capture.draft(),
+            Owner::Audio => self.audio.draft(),
+        }
+    }
+
+    fn is_in_front(&self, owner: Owner) -> bool {
+        self.navigation.borrow().view() == owner.view()
+    }
+
+    // A page that was left cannot say why its change was refused: the one in its place does.
+    pub fn refused(&self, from: Owner, error: Localized) {
+        let mut owners = [Owner::Capture, Owner::Audio].into_iter();
+        match owners.find(|owner| self.is_in_front(*owner)) {
+            Some(owner) => self.draft_of(owner).fail(from, error),
+            None => self.fail(error),
+        }
+    }
+
+    pub fn config_saved(&self, owner: Owner, save: &Save, answer: Result<EngineConfig, Localized>) {
+        let answer = self.draft_of(owner).answered(save, answer);
+        let well = answer.is_ok();
+        if let Err(error) = answer {
+            self.refused(owner, error);
+        }
+        if owner == Owner::Audio {
+            self.audio.saved(save.number, well);
+        }
+        self.saved_before_leaving((owner, save.number), well);
+    }
+
+    pub fn calibrated(&self, answer: Result<Calibration, Localized>) {
+        if let Err(error) = &answer
+            && !self.is_in_front(Owner::Audio)
+        {
+            self.refused(Owner::Audio, error.clone());
+        }
+        self.audio.calibrated(answer);
     }
 
     pub fn receive(&self, event: AppEvent) {
         match event {
-            AppEvent::Engine(event) => self.status.receive(&event),
+            AppEvent::Engine(event) => {
+                if let EngineEvent::StateChanged { state } = &event {
+                    self.engine_state(*state);
+                }
+                self.audio.receive(&event);
+                self.meters.receive(&event);
+                self.status.receive(&event);
+            }
             AppEvent::ConfigChanged(_) | AppEvent::HotkeysChanged => self.refresh(),
             AppEvent::LibraryChanged(change) => {
                 if self.player.shows(&change.removed) {
@@ -115,10 +189,26 @@ impl Page {
         }
     }
 
+    pub fn engine_state(&self, state: EngineState) {
+        self.capture.engine_state(state);
+        self.audio.draft().engine_state(state);
+    }
+
+    pub fn icon_read(&self, exe: String, icon: Option<Pixels>) {
+        self.icons.read(exe, icon);
+        self.capture.refresh();
+        self.audio.refresh();
+    }
+
     fn refresh(&self) {
-        Texts::get(&self.ui).set_language(language_index(self.core.language()));
-        Shell::get(&self.ui).set_play_on_click(self.core.player().play_on_click);
+        texts::set_language(&self.ui, self.core.language());
+        let plays = self.core.player().play_on_click;
+        let shell = Shell::get(&self.ui);
+        shell.set_play_on_click(plays);
+        shell.set_clip_hint(i18n::text(self.core.language(), clip_hint_key(plays)).into());
         self.status.refresh();
+        self.capture.refresh();
+        self.audio.refresh();
         self.gallery.refresh();
         self.player.refresh();
     }
@@ -128,42 +218,13 @@ impl Page {
         self.leave(leaves, LeaveAction::Open(destination));
     }
 
-    fn leave(&self, leaves: bool, action: LeaveAction) {
-        let allowed = if leaves {
-            self.guard.borrow_mut().leave(action)
-        } else {
-            Some(action)
-        };
-        self.show_leave_request();
-        if let Some(action) = allowed {
-            self.follow(action);
-        }
-    }
-
-    fn follow(&self, action: LeaveAction) {
-        match action {
-            LeaveAction::Close => {
-                crate::app::on_main_thread(window::close);
-            }
-            LeaveAction::Play(found) => self.play(*found),
-            LeaveAction::Open(destination) => {
-                self.next_asked();
-                self.player.close();
-                self.navigation.borrow_mut().open(&destination);
-                let view = self.navigation.borrow().view();
-                if view == View::Status {
-                    self.status.show();
-                } else {
-                    self.status.hide();
-                }
-                self.show_view(view);
-                if view == View::Gallery {
-                    self.gallery.show();
-                } else {
-                    self.gallery.hide();
-                }
-            }
-        }
+    fn go_to(&self, destination: &Destination) {
+        self.next_asked();
+        self.player.close();
+        self.navigation.borrow_mut().open(destination);
+        let view = self.navigation.borrow().view();
+        self.show_only(Some(view));
+        self.show_view(view);
     }
 
     fn play(&self, found: ClipToPlay) {
@@ -175,10 +236,30 @@ impl Page {
         } else {
             player_exit(self.navigation.borrow().request())
         });
-        self.status.hide();
-        self.gallery.hide();
+        self.show_only(None);
         self.player.open(found);
         self.show_view(View::Gallery);
+    }
+
+    fn show_only(&self, view: Option<View>) {
+        match view {
+            Some(View::Status) => self.status.show(),
+            _ => self.status.hide(),
+        }
+        match view {
+            Some(View::Gallery) => self.gallery.show(),
+            _ => self.gallery.hide(),
+        }
+        match view {
+            Some(View::Capture) => self.capture.show(),
+            _ => self.capture.hide(),
+        }
+        match view {
+            Some(View::Audio) => self.audio.show(),
+            _ => self.audio.hide(),
+        }
+        let has_meters = matches!(view, Some(View::Status | View::Audio));
+        self.meters.show(has_meters);
     }
 
     fn leave_player(&self) {
@@ -220,16 +301,20 @@ impl Page {
     }
 
     pub fn fail(&self, error: Localized) {
-        if self.player.is_open() {
-            self.player.tell(error);
-        } else if self.navigation.borrow().view() == View::Gallery {
-            self.gallery.tell(error);
-        } else {
-            // The notice of the status page lasts a moment, and the other pages have no place for it.
-            if self.navigation.borrow().view() == View::Status {
+        let front = Front {
+            view: self.navigation.borrow().view(),
+            player_open: self.player.is_open(),
+        };
+        match failure_place(front) {
+            FailurePlace::Player => self.player.tell(error),
+            FailurePlace::Page(View::Gallery) => self.gallery.tell(error),
+            FailurePlace::StatusNotice => {
                 self.status.notify(Some(error.clone()));
+                self.core.keep_failure(error);
             }
-            self.core.keep_failure(error);
+            FailurePlace::Page(_) | FailurePlace::Kept => {
+                self.core.keep_failure(error);
+            }
         }
     }
 
@@ -237,25 +322,6 @@ impl Page {
         let shell = Shell::get(&self.ui);
         shell.set_view_name(view.name_key().into());
         shell.set_view(place_of(view));
-    }
-
-    fn choose(&self, choice: LeaveChoice) {
-        let step = self.guard.borrow_mut().choose(choice);
-        let action = match step {
-            LeaveStep::Wait => None,
-            LeaveStep::Apply(_) => self.guard.borrow_mut().applied(false),
-            LeaveStep::Discard { then, .. } => Some(then),
-        };
-        self.show_leave_request();
-        if let Some(action) = action {
-            self.follow(action);
-        }
-    }
-
-    fn show_leave_request(&self) {
-        let asked = self.guard.borrow().asking();
-        let request = asked.map(|changes| LeaveText::new(self.core.language(), &changes));
-        Shell::get(&self.ui).set_leave(request.map(LeaveRequest::from).unwrap_or_default());
     }
 
     fn open_clip(self: &Rc<Self>, path: String) {
@@ -294,19 +360,22 @@ impl Page {
 
     fn connect_player(self: &Rc<Self>) {
         let player = Player::get(&self.ui);
-        player.on_back(self.handler(|page| page.leave_player()));
-        player.on_trash(self.handler(|page| page.trash_played()));
-        player.on_compress(self.handler(|page| page.open(Destination::page(View::Compress))));
+        player.on_back(handler(self, |page| page.leave_player()));
+        player.on_trash(handler(self, |page| page.trash_played()));
+        player.on_compress(handler(self, |page| {
+            page.open(Destination::page(View::Compress))
+        }));
     }
 
     fn connect_links(self: &Rc<Self>) {
         let status = Status::get(&self.ui);
         let opens =
-            |destination: fn() -> Destination| self.handler(move |page| page.open(destination()));
+            |destination: fn() -> Destination| handler(self, move |page| page.open(destination()));
         status.on_open_replay_quality(opens(|| Destination::quality(QualityTab::Replay)));
         status.on_open_recording_quality(opens(|| Destination::quality(QualityTab::Recording)));
         status.on_open_source(opens(|| Destination::page(View::Capture)));
         status.on_open_audio(opens(|| Destination::page(View::Audio)));
+        Capture::get(&self.ui).on_open_quality(opens(|| Destination::quality(QualityTab::Replay)));
         let page = Rc::downgrade(self);
         status.on_open_fix(move |code| {
             with(&page, |page| {
@@ -335,27 +404,9 @@ impl Page {
         shell.on_open_view(move |place| {
             with(&page, |page| page.open(Destination::page(view_of(place))));
         });
-        shell.on_stay(self.handler(|page| page.choose(LeaveChoice::Stay)));
-        shell.on_discard(self.handler(|page| page.choose(LeaveChoice::Discard)));
-        shell.on_apply(self.handler(|page| page.choose(LeaveChoice::Apply)));
-    }
-
-    fn handler(self: &Rc<Self>, action: impl Fn(&Rc<Self>) + 'static) -> impl Fn() + 'static {
-        let page = Rc::downgrade(self);
-        move || with(&page, &action)
-    }
-}
-
-impl From<LeaveText> for LeaveRequest {
-    fn from(text: LeaveText) -> Self {
-        Self {
-            open: true,
-            pages: text.pages.into(),
-            warning: text.warning.into(),
-            apply: text.apply.into(),
-            restarts: text.restarts,
-            applying: false,
-        }
+        shell.on_stay(handler(self, |page| page.choose(LeaveChoice::Stay)));
+        shell.on_discard(handler(self, |page| page.choose(LeaveChoice::Discard)));
+        shell.on_apply(handler(self, |page| page.choose(LeaveChoice::Apply)));
     }
 }
 
@@ -380,30 +431,3 @@ fn view_of(place: Place) -> View {
         Place::Settings => View::Settings,
     }
 }
-
-fn with(page: &Weak<Page>, action: impl FnOnce(&Rc<Page>)) {
-    if let Some(page) = page.upgrade() {
-        action(&page);
-    }
-}
-
-fn connect_texts(ui: &MainWindow) {
-    Texts::get(ui).on_find(|key, language| {
-        let language = if language == language_index(Language::En) {
-            Language::En
-        } else {
-            Language::Fr
-        };
-        i18n::text(language, &key).into()
-    });
-}
-
-fn language_index(language: Language) -> i32 {
-    match language {
-        Language::Fr => 0,
-        Language::En => 1,
-    }
-}
-
-#[cfg(test)]
-mod tests;

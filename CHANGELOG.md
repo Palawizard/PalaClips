@@ -63,6 +63,25 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   raccourcis remet ceux par défaut au lieu de n'en laisser aucun.
 - Lecteur : mettre en solo le mix complet coupé par le réglage le fait entendre. Avant, le lecteur
   restait muet.
+- Réglages : un changement qui attend "Appliquer" n'est plus enregistré tout seul quand le replay
+  redémarre pour en prendre un autre ou après une coupure de la capture.
+- Capture coupée puis relancée : l'alerte et une notification disent que les secondes en mémoire sont
+  perdues. Si un clip demandé juste après est trop court, le message ne parle plus du dernier clip.
+- Réglages > Capture : les aperçus en direct prennent moins de mémoire. Sur une puce graphique intégrée,
+  l'aperçu d'un écran en 2560 x 1600 passe de 68 à 23 Mo.
+- Réglages de capture et de vidéo : la mémoire prise pour essayer l'encodeur après un changement est rendue
+  tout de suite, au lieu de rester occupée 7 s.
+- Audio : "Parcourir" met entre guillemets le nom d'une appli qui a déjà sa piste.
+- Capture qui retombe moins de 10 s après chaque relance : après trois essais, le replay s'arrête et une
+  alerte le dit. Avant, PalaClips la relançait sans fin.
+- Capture coupée pendant un enregistrement et impossible à relancer : une alerte dit que l'enregistrement
+  est arrêté. Avant, seul l'arrêt du replay était annoncé, même s'il n'était pas armé.
+- Calibrage : si la capture se coupe pendant la mesure, il échoue et dit pourquoi. Avant, PalaClips se
+  disait armé ensuite alors que rien ne tournait.
+- Page État : après un calibrage fait replay arrêté, elle n'affiche plus l'écran principal comme s'il
+  était capturé.
+- Enregistrement repris après une coupure : si le nouveau fichier est refusé, un replay qui n'était pas
+  armé ne le devient plus.
 - Page État : le mix complet n'affiche plus un nom interne en français ("tout sauf PalaClips").
 - Export et compression d'une partie de vidéo : sur certaines vidéos venues d'une autre app (images
   réordonnées), le début pouvait manquer, jusqu'à une image clé entière. La partie commence

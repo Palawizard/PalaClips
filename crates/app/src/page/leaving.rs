@@ -1,0 +1,176 @@
+use std::cell::RefCell;
+
+use palaclips_app_core::view::destination::Destination;
+use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveGuard, LeaveStep, LeaveText};
+use slint::Global;
+
+use super::Page;
+use crate::draft::Owner;
+use crate::player::ClipToPlay;
+use crate::ui::{LeaveRequest, Shell, Typing};
+use crate::window;
+
+#[cfg(test)]
+use palaclips_app_core::view::leave_guard::PendingChange;
+
+#[derive(Debug)]
+pub enum LeaveAction {
+    Open(Destination),
+    Play(Box<ClipToPlay>),
+    Close,
+}
+
+// The saves that still have to be answered, and whether those already answered did well.
+#[derive(Debug)]
+struct Applying {
+    awaited: Vec<(Owner, u64)>,
+    well: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct Leaving {
+    guard: RefCell<LeaveGuard<LeaveAction>>,
+    applying: RefCell<Option<Applying>>,
+}
+
+impl Leaving {
+    #[cfg(test)]
+    pub fn expect_a_change(&self, change: PendingChange) {
+        self.guard.borrow_mut().set(change.page, change);
+    }
+
+    // How the saves went, once the last awaited one is answered. An older save is not one of them.
+    fn answered(&self, save: (Owner, u64), well: bool) -> Option<bool> {
+        let mut applying = self.applying.borrow_mut();
+        let left = applying.as_mut()?;
+        let place = left.awaited.iter().position(|awaited| *awaited == save)?;
+        left.awaited.remove(place);
+        left.well &= well;
+        if !left.awaited.is_empty() {
+            return None;
+        }
+        applying.take().map(|answered| answered.well)
+    }
+}
+
+impl Page {
+    pub fn draft_changed(&self, owner: Owner) {
+        let mut guard = self.leaving.guard.borrow_mut();
+        match self.draft_of(owner).pending() {
+            Some(change) => guard.set(owner.id(), change),
+            None => guard.clear(owner.id()),
+        }
+        drop(guard);
+        match owner {
+            Owner::Capture => self.capture.refresh(),
+            Owner::Audio => self.audio.refresh(),
+        }
+    }
+
+    pub fn may_close(&self) -> bool {
+        self.asked_to_leave(LeaveAction::Close).is_some()
+    }
+
+    fn asked_to_leave(&self, action: LeaveAction) -> Option<LeaveAction> {
+        self.end_typing();
+        let allowed = self.leaving.guard.borrow_mut().leave(action);
+        self.show_leave_request();
+        allowed
+    }
+
+    // A field gives its value at the turn after it lost the focus: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/properties/change_tracker.rs#L237
+    fn end_typing(&self) {
+        Typing::get(&self.ui).invoke_end();
+        slint::platform::update_timers_and_animations();
+    }
+
+    pub(super) fn leave(&self, leaves: bool, action: LeaveAction) {
+        let allowed = if leaves {
+            self.asked_to_leave(action)
+        } else {
+            Some(action)
+        };
+        if let Some(action) = allowed {
+            self.follow(action);
+        }
+    }
+
+    fn follow(&self, action: LeaveAction) {
+        match action {
+            LeaveAction::Close => {
+                crate::app::on_main_thread(window::close);
+            }
+            LeaveAction::Play(found) => self.play(*found),
+            LeaveAction::Open(destination) => self.go_to(&destination),
+        }
+        if !self.is_in_front(Owner::Audio)
+            && let Some(refused) = self.audio.take_unread_refusal()
+        {
+            self.refused(Owner::Audio, refused);
+        }
+    }
+
+    pub(super) fn choose(&self, choice: LeaveChoice) {
+        let step = self.leaving.guard.borrow_mut().choose(choice);
+        let action = match step {
+            LeaveStep::Wait => None,
+            LeaveStep::Apply(pages) => self.apply_before_leaving(&pages),
+            LeaveStep::Discard { pages, then } => {
+                let drafts = pages.iter().filter_map(|id| Owner::of(id));
+                drafts.for_each(|owner| self.draft_of(owner).cancel());
+                Some(then)
+            }
+        };
+        self.show_leave_request();
+        if let Some(action) = action {
+            self.follow(action);
+        }
+    }
+
+    // The answers come later: the dialog waits for them with its buttons off.
+    fn apply_before_leaving(&self, pages: &[&'static str]) -> Option<LeaveAction> {
+        let drafts = pages.iter().filter_map(|id| Owner::of(id));
+        let sent = drafts.filter_map(|owner| Some((owner, self.draft_of(owner).apply()?)));
+        let awaited: Vec<(Owner, u64)> = sent.collect();
+        if awaited.is_empty() {
+            return self.leaving.guard.borrow_mut().applied(true);
+        }
+        *self.leaving.applying.borrow_mut() = Some(Applying {
+            awaited,
+            well: true,
+        });
+        None
+    }
+
+    pub(super) fn saved_before_leaving(&self, save: (Owner, u64), well: bool) {
+        let Some(well) = self.leaving.answered(save, well) else {
+            return;
+        };
+        let action = self.leaving.guard.borrow_mut().applied(well);
+        self.show_leave_request();
+        if let Some(action) = action {
+            self.follow(action);
+        }
+    }
+
+    fn show_leave_request(&self) {
+        let asked = self.leaving.guard.borrow().asking();
+        let request = asked.map(|changes| LeaveText::new(self.core.language(), &changes));
+        let mut request = request.map(LeaveRequest::from).unwrap_or_default();
+        request.applying = self.leaving.applying.borrow().is_some();
+        Shell::get(&self.ui).set_leave(request);
+    }
+}
+
+impl From<LeaveText> for LeaveRequest {
+    fn from(text: LeaveText) -> Self {
+        Self {
+            open: true,
+            pages: text.pages.into(),
+            warning: text.warning.into(),
+            apply: text.apply.into(),
+            restarts: text.restarts,
+            applying: false,
+        }
+    }
+}

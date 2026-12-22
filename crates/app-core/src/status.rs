@@ -90,8 +90,11 @@ impl AppStatus {
                 fps,
                 source_mode,
                 tracks,
+                ..
             } => {
                 self.clear_capture_alerts();
+                self.buffered_secs = 0.0;
+                self.buffer_bytes = 0;
                 self.capture = Some(CaptureInfo {
                     source: source.clone(),
                     width: *width,
@@ -198,6 +201,7 @@ mod tests {
     use palaclips_engine::events::SaveOrigin;
 
     use super::*;
+    use crate::testing::{SCREEN, capture_started};
 
     #[test]
     fn status_follows_replay_stats_and_clears_when_disarmed() {
@@ -218,31 +222,24 @@ mod tests {
         assert_eq!(status.buffer_bytes, 0);
     }
 
-    fn descriptor(title: &str, kind: TrackKind) -> TrackDescriptor {
-        TrackDescriptor {
-            title: title.into(),
-            kind,
-        }
+    #[test]
+    fn a_capture_that_starts_again_has_an_empty_buffer() {
+        let mut status = AppStatus::default();
+        status.apply(&EngineEvent::ReplayStats {
+            buffered_secs: 12.5,
+            bytes: 64_000_000,
+        });
+        status.apply(&capture_started(&[]));
+        assert_eq!((status.buffered_secs, status.buffer_bytes), (0.0, 0));
     }
 
     #[test]
     fn track_states_follow_the_capture_and_reset_when_disarmed() {
         let mut status = AppStatus::default();
-        status.apply(&EngineEvent::CaptureStarted {
-            source: Localized::new("source_primary_screen"),
-            width: 2560,
-            height: 1440,
-            fps: 60,
-            source_mode: SourceMode {
-                width: 2560,
-                height: 1440,
-                refresh_hz: Some(240),
-            },
-            tracks: vec![
-                descriptor("Mix complet", TrackKind::Mix),
-                descriptor("Discord", TrackKind::Application),
-            ],
-        });
+        status.apply(&capture_started(&[
+            ("Mix complet", TrackKind::Mix),
+            ("Discord", TrackKind::Application),
+        ]));
         status.apply(&EngineEvent::TrackChanged {
             track: 1,
             title: "Discord".into(),
@@ -261,21 +258,10 @@ mod tests {
     #[test]
     fn tracks_with_the_same_title_keep_separate_states() {
         let mut status = AppStatus::default();
-        status.apply(&EngineEvent::CaptureStarted {
-            source: Localized::new("source_primary_screen"),
-            width: 1920,
-            height: 1080,
-            fps: 60,
-            source_mode: SourceMode {
-                width: 2560,
-                height: 1440,
-                refresh_hz: Some(240),
-            },
-            tracks: vec![
-                descriptor("Jeu", TrackKind::Game),
-                descriptor("Jeu", TrackKind::Game),
-            ],
-        });
+        status.apply(&capture_started(&[
+            ("Jeu", TrackKind::Game),
+            ("Jeu", TrackKind::Game),
+        ]));
         status.apply(&EngineEvent::TrackChanged {
             track: 1,
             title: "Jeu".into(),
@@ -317,18 +303,7 @@ mod tests {
         let mut status = AppStatus::default();
         status.apply(&rate_limited_alert());
         status.apply(&hotkey_unavailable("Alt+F10"));
-        status.apply(&EngineEvent::CaptureStarted {
-            source: Localized::new("source_primary_screen"),
-            width: 2560,
-            height: 1440,
-            fps: 240,
-            source_mode: SourceMode {
-                width: 2560,
-                height: 1440,
-                refresh_hz: Some(240),
-            },
-            tracks: Vec::new(),
-        });
+        status.apply(&capture_started(&[]));
         assert_eq!(status.alerts.len(), 1);
         assert_eq!(status.alerts[0].text.code, "hotkey_unavailable");
     }
@@ -345,18 +320,7 @@ mod tests {
             source_mode: resized,
         });
         assert!(status.capture.is_none());
-        status.apply(&EngineEvent::CaptureStarted {
-            source: Localized::new("source_window"),
-            width: 1920,
-            height: 1080,
-            fps: 60,
-            source_mode: SourceMode {
-                width: 1600,
-                height: 900,
-                refresh_hz: None,
-            },
-            tracks: Vec::new(),
-        });
+        status.apply(&capture_started(&[]));
         status.apply(&EngineEvent::SourceChanged {
             source_mode: resized,
         });
@@ -364,7 +328,7 @@ mod tests {
         assert_eq!(capture.source_mode, resized);
         assert_eq!(
             (capture.width, capture.height, capture.fps),
-            (1920, 1080, 60)
+            (SCREEN.width, SCREEN.height, 60)
         );
     }
 

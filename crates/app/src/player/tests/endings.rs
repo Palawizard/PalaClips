@@ -88,7 +88,7 @@ fn a_failure_with_no_page_to_say_it_waits_on_the_status_page() {
     assert_eq!(kept().len(), 1);
     Shell::get(opened.page.ui()).invoke_open_view(Place::Status);
     opened.settle();
-    opened.page.fail(Localized::new("clip_unknown"));
+    crate::window::tell(vec![Localized::new("clip_unknown")]);
     let status = crate::ui::Status::get(opened.page.ui());
     assert_ne!(status.get_notice(), "");
     assert_eq!(

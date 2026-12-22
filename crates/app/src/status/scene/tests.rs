@@ -1,8 +1,7 @@
 use palaclips_app_core::status::alert;
+use palaclips_app_core::testing::capture_started;
 use palaclips_engine::config::AppTrack;
-use palaclips_engine::events::{
-    CapturePerformance, EngineEvent, Localized, SourceMode, TrackDescriptor, TrackState,
-};
+use palaclips_engine::events::{CapturePerformance, EngineEvent, Localized, TrackKind, TrackState};
 use slint::{Model, ModelRc};
 
 use super::*;
@@ -28,27 +27,6 @@ fn after(events: &[EngineEvent]) -> AppStatus {
         status.apply(event);
     }
     status
-}
-
-fn capture(tracks: &[(&str, TrackKind)]) -> EngineEvent {
-    EngineEvent::CaptureStarted {
-        source: Localized::new("source_primary_screen"),
-        width: 2560,
-        height: 1440,
-        fps: 60,
-        source_mode: SourceMode {
-            width: 2560,
-            height: 1440,
-            refresh_hz: Some(240),
-        },
-        tracks: tracks
-            .iter()
-            .map(|(title, kind)| TrackDescriptor {
-                title: (*title).into(),
-                kind: *kind,
-            })
-            .collect(),
-    }
 }
 
 fn app_track(label: &str, enabled: bool) -> AppTrack {
@@ -145,7 +123,7 @@ fn a_track_stands_out_only_when_silent_or_unavailable() {
         (TrackState::Unavailable, TrackTone::Warning),
     ] {
         let status = after(&[
-            capture(&[("Micro", TrackKind::Microphone)]),
+            capture_started(&[("Micro", TrackKind::Microphone)]),
             EngineEvent::TrackChanged {
                 track: 0,
                 title: "Micro".into(),
@@ -160,7 +138,7 @@ fn a_track_stands_out_only_when_silent_or_unavailable() {
             ("01", "Micro USB")
         );
     }
-    let status = after(&[capture(&[("Micro", TrackKind::Microphone)])]);
+    let status = after(&[capture_started(&[("Micro", TrackKind::Microphone)])]);
     let rows = scene(Language::Fr, ReplayPhase::Armed, &status, &config).tracks();
     assert_eq!(
         (rows[0].state.as_str(), rows[0].tone),
@@ -176,7 +154,7 @@ fn a_disabled_app_track_takes_no_color() {
         app_track("Spotify", false),
         app_track("Firefox", true),
     ];
-    let status = after(&[capture(&[
+    let status = after(&[capture_started(&[
         ("Mix", TrackKind::Mix),
         ("Micro", TrackKind::Microphone),
         ("Jeu", TrackKind::Game),

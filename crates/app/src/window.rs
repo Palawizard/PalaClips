@@ -42,8 +42,8 @@ pub fn is_open() -> bool {
 }
 
 #[cfg(test)]
-pub fn show_in_a_test(page: Option<&Rc<Page>>) {
-    WINDOW.set(page.cloned());
+pub fn forget_in_a_test() {
+    WINDOW.set(None);
 }
 
 fn current() -> Option<Rc<Page>> {
@@ -87,8 +87,7 @@ pub fn open(core: &Arc<AppCore>) -> Result<(), PlatformError> {
     Motion::get(ui).set_allowed(motion::allowed());
     Shell::get(ui).set_window_icon(icons::window());
     watch(&page);
-    WINDOW.set(Some(page.clone()));
-    OPEN.store(true, Ordering::Relaxed);
+    listen(&page);
     if let Err(error) = page.ui().show() {
         close();
         return Err(error);
@@ -96,6 +95,13 @@ pub fn open(core: &Arc<AppCore>) -> Result<(), PlatformError> {
     page.status().start();
     set_rate(page.core(), LevelRate::Focused);
     Ok(())
+}
+
+// The engine may have changed while the page was being made: nobody was there to receive it.
+pub fn listen(page: &Rc<Page>) {
+    WINDOW.set(Some(page.clone()));
+    OPEN.store(true, Ordering::Relaxed);
+    page.engine_state(page.core().state());
 }
 
 // Setting the property at all would cut its link with the theme of Windows.
@@ -116,6 +122,7 @@ pub fn close() {
         // The file of a clip on its way to the recycle bin must not be open any more.
         page.player().close_with_the_window();
         page.gallery().close();
+        page.audio().close();
         set_rate(page.core(), LevelRate::Off);
         page.core().window_closed();
         LAST_WORKER.set(Some(page.worker()));
@@ -223,11 +230,17 @@ fn watch(page: &Rc<Page>) {
             if rate == LevelRate::Focused {
                 Motion::get(page.ui()).set_allowed(motion::allowed());
             }
-            page.status().set_focused(rate == LevelRate::Focused);
-            set_rate(page.core(), rate);
+            follow_rate(&page, rate);
         }
         EventResult::Propagate
     });
+}
+
+pub fn follow_rate(page: &Page, rate: LevelRate) {
+    page.meters().set_focused(rate == LevelRate::Focused);
+    page.capture().set_focused(rate == LevelRate::Focused);
+    page.audio().set_rate(rate);
+    set_rate(page.core(), rate);
 }
 
 #[cfg(test)]

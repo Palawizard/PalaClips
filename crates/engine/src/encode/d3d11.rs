@@ -13,6 +13,7 @@ use windows::Win32::Graphics::Direct3D11::{
     ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC};
+use windows::Win32::Graphics::Dxgi::IDXGIDevice3;
 use windows::core::Interface;
 
 use super::convert::Size;
@@ -66,6 +67,20 @@ fn device_with(extra: D3D11_CREATE_DEVICE_FLAG) -> Result<ID3D11Device> {
     }
     .map_err(gpu_error)?;
     device.ok_or_else(|| EngineError::Encoder("aucun périphérique Direct3D 11".into()))
+}
+
+// Direct3D keeps the memory of a dropped device for a few seconds unless it is trimmed first.
+pub fn release_memory(device: &ID3D11Device) {
+    // SAFETY: plain COM calls on a valid device that has no more work to do.
+    let trimmed = unsafe {
+        device.GetImmediateContext().and_then(|context| {
+            context.ClearState();
+            device.cast::<IDXGIDevice3>().map(|dxgi| dxgi.Trim())
+        })
+    };
+    if let Err(error) = trimmed {
+        tracing::warn!(%error, "mémoire de la carte graphique gardée quelques secondes");
+    }
 }
 
 pub fn hw_device_context(device: &ID3D11Device) -> Result<AVHWDeviceContext> {

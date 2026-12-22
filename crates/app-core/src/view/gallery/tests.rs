@@ -6,6 +6,15 @@ use super::*;
 use crate::testing::Scratch;
 
 #[test]
+fn a_clip_is_renamed_only_with_another_name() {
+    let named = clip("Fortnite", "Victoire", 0);
+    assert_eq!(new_name(" Top 1 ", &named).as_deref(), Some("Top 1"));
+    for typed in ["", "  ", "Victoire", " Victoire "] {
+        assert_eq!(new_name(typed, &named), None, "{typed:?}");
+    }
+}
+
+#[test]
 fn a_notice_names_the_clip_when_there_is_only_one() {
     let named = clip("Fortnite", "Victoire", 0);
     let gone = Notice::Gone(Box::new(named.clone()));

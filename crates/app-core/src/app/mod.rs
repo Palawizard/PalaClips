@@ -14,7 +14,7 @@ use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptor
 use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
 use palaclips_engine::library::{Library, LibraryWatch, TrackCache};
 use palaclips_engine::record::Journal;
-use palaclips_engine::{EngineError, diagnostic, migrate, paths};
+use palaclips_engine::{EngineConfig, EngineError, diagnostic, migrate, paths};
 
 use crate::compress::CompressQueue;
 use crate::hotkeys::{HotkeyAction, Shortcut};
@@ -24,7 +24,7 @@ use crate::shell::{AppEvent, Shell, TrayState};
 use crate::status::{AppStatus, TrackInfo, alert};
 use crate::{explorer, internal_error};
 
-const MAX_PREVIEWS: usize = 12;
+pub const MAX_PREVIEWS: usize = 12;
 
 #[derive(Debug)]
 pub(crate) enum AppPaths {
@@ -103,6 +103,7 @@ pub struct AppCore {
     engine: Mutex<Option<Engine>>,
     handle: OnceLock<EngineHandle>,
     status: Mutex<AppStatus>,
+    captured: Mutex<Option<EngineConfig>>,
     pub(crate) library: Mutex<Option<Library>>,
     pub(crate) library_state: Mutex<LibraryState>,
     pub(crate) library_opening: Mutex<()>,
@@ -113,6 +114,13 @@ pub struct AppCore {
     pub(crate) next_export: AtomicU32,
     pub(crate) compress: Mutex<CompressQueue>,
     pub(crate) last_diagnostic: Mutex<Option<PathBuf>>,
+    calibration: Mutex<LastCalibration>,
+}
+
+#[derive(Debug, Default)]
+struct LastCalibration {
+    runs: bool,
+    result: Option<Calibration>,
 }
 
 impl AppCore {
@@ -145,7 +153,7 @@ impl AppCore {
 
     pub(crate) fn load(shell: Box<dyn Shell>, paths: AppPaths) -> (Arc<Self>, Option<Localized>) {
         let settings_path = paths.settings().ok();
-        let loaded = settings_path.as_deref().map_or_else(
+        let mut loaded = settings_path.as_deref().map_or_else(
             || settings::Loaded {
                 settings: Settings::default(),
                 writable: false,
@@ -153,6 +161,7 @@ impl AppCore {
             },
             settings::load,
         );
+        loaded.settings.name_the_tracks();
         let core = Self {
             shell,
             paths,
@@ -169,6 +178,7 @@ impl AppCore {
             engine: Mutex::default(),
             handle: OnceLock::new(),
             status: Mutex::default(),
+            captured: Mutex::default(),
             library: Mutex::default(),
             library_state: Mutex::default(),
             library_opening: Mutex::default(),
@@ -179,13 +189,13 @@ impl AppCore {
             next_export: AtomicU32::new(1),
             compress: Mutex::default(),
             last_diagnostic: Mutex::default(),
+            calibration: Mutex::default(),
         };
         (Arc::new(core), loaded.problem)
     }
 
     pub(crate) fn start_engine(self: &Arc<Self>) -> palaclips_engine::Result<()> {
-        let mut config = self.config();
-        config.audio.default_names = settings::default_names(self.language());
+        let config = self.config();
         let arm = config.replay.arm_on_startup;
         let engine = Engine::start_with_journal(config.clone(), self.paths.recordings())?;
         let handle = engine.handle();
@@ -225,6 +235,11 @@ impl AppCore {
     }
 
     pub(crate) fn receive(&self, event: EngineEvent) {
+        if let EngineEvent::CaptureStarted { config, .. } = &event
+            && let Ok(mut captured) = self.captured.lock()
+        {
+            *captured = Some((**config).clone());
+        }
         self.react(&event);
         self.publish(event);
     }
@@ -253,6 +268,14 @@ impl AppCore {
             .map_err(|_| internal_error())
     }
 
+    // During a recording, new settings only reach the capture once it is over.
+    pub fn captured_config(&self) -> EngineConfig {
+        let captured = self.captured.lock().ok();
+        captured
+            .and_then(|captured| captured.clone())
+            .unwrap_or_else(|| self.config())
+    }
+
     pub fn state(&self) -> EngineState {
         self.status
             .lock()
@@ -271,9 +294,42 @@ impl AppCore {
     }
 
     pub fn calibrate(&self) -> Result<Calibration, Localized> {
-        self.engine()
-            .and_then(EngineHandle::calibrate)
-            .map_err(|error| Localized::new("calibration_failed").with("reason", error.localized()))
+        self.calibrate_with(|| self.engine().and_then(EngineHandle::calibrate))
+    }
+
+    // A window can close during the measure, or before its result is applied or ignored: the next one shows it again.
+    pub(crate) fn calibrate_with(
+        &self,
+        measure: impl FnOnce() -> palaclips_engine::Result<Calibration>,
+    ) -> Result<Calibration, Localized> {
+        let refused = |error: EngineError| {
+            Localized::new("calibration_failed").with("reason", error.localized())
+        };
+        let last = || self.calibration.lock().map_err(|_| internal_error());
+        if std::mem::replace(&mut last()?.runs, true) {
+            return Err(refused(EngineError::CalibrationBusy));
+        }
+        let answer = measure();
+        let mut last = last()?;
+        last.runs = false;
+        if let Ok(calibration) = &answer {
+            last.result = Some(calibration.clone());
+        }
+        answer.map_err(refused)
+    }
+
+    pub fn is_calibrating(&self) -> bool {
+        self.calibration.lock().is_ok_and(|last| last.runs)
+    }
+
+    pub fn last_calibration(&self) -> Option<Calibration> {
+        self.calibration.lock().ok()?.result.clone()
+    }
+
+    pub fn forget_calibration(&self) {
+        if let Ok(mut last) = self.calibration.lock() {
+            last.result = None;
+        }
     }
 
     #[cfg(test)]
@@ -373,3 +429,6 @@ fn migrate_data() {
         Err(error) => tracing::warn!(%error, "dossiers de données introuvables"),
     }
 }
+
+#[cfg(test)]
+mod tests;

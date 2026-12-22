@@ -6,6 +6,8 @@ mod log;
 mod mf;
 mod packet;
 mod readback;
+mod shader;
+mod shrink;
 pub mod threads;
 mod thumbnail;
 mod video;
@@ -19,14 +21,17 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
 pub use audio::AacEncoder;
 pub use convert::{GpuConverter, Size, fit_rect, output_size};
+use d3d11::release_memory;
 pub use d3d11::{create_device, frame_texture, render_texture, staging_texture};
 pub(crate) use d3d11::{create_playback_device, ffmpeg_error, gpu_error, hw_device_context};
-pub use hdr::{HdrToSdr, blob_bytes, compile_shader};
+pub use hdr::HdrToSdr;
 pub use log::route_ffmpeg_logs;
 #[cfg(test)]
 pub(crate) use readback::tests::warp_device;
 pub use readback::{FrameConverter, SystemConverter};
 pub(crate) use readback::{scaler, set_bt709_ranges};
+pub use shader::{blob_bytes, compile_shader};
+pub(crate) use shrink::Shrinker;
 pub use thumbnail::{THUMBNAIL_WIDTH, encode_jpeg, encode_png_rgba, write_thumbnail};
 pub use video::{
     SOFTWARE_ENCODERS, SystemFrameEncoder, VideoEncoder, VideoEncoderSettings, is_software_encoder,
@@ -84,7 +89,9 @@ pub fn video_encoders() -> Result<Vec<EncoderInfo>> {
         let codec = AVCodec::find_encoder_by_name(&std::ffi::CString::new(*name).ok()?)?;
         Some(probe(&codec, *codec_kind, false))
     });
-    Ok(hardware.chain(software).collect())
+    let encoders = hardware.chain(software).collect();
+    release_memory(&device);
+    Ok(encoders)
 }
 
 pub fn pick_encoder(
@@ -168,6 +175,7 @@ pub fn probe_output(
     let device = create_device()?;
     let (outcome, logs) =
         log::with_captured_errors(|| probe_encoder(&device, &encoder.name, size, fps));
+    release_memory(&device);
     outcome.map_err(|error| {
         tracing::warn!(
             encoder = %encoder.name,

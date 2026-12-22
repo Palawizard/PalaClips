@@ -159,11 +159,11 @@ fn an_error_of_another_page_is_said_in_the_player_in_front() {
     let opened = OnScreen::at(&app, Place::Gallery);
     let gallery = Gallery::get(opened.page.ui());
     opened.play(clip());
-    opened.page.fail(Localized::new("disk_full"));
+    crate::window::tell(vec![Localized::new("disk_full")]);
     assert_ne!(opened.player_shown().get_error(), "");
     assert_eq!(gallery.get_error(), "");
     opened.player_shown().invoke_back();
-    opened.page.fail(Localized::new("disk_full"));
+    crate::window::tell(vec![Localized::new("disk_full")]);
     assert_ne!(gallery.get_error(), "");
 }
 
@@ -180,18 +180,6 @@ fn trying_again_forgets_what_went_wrong_before() {
     let shown = opened.player_shown();
     assert_eq!(shown.get_troubles().row_count(), 0);
     assert!(shown.get_tracks().iter().all(|track| !track.warns));
-}
-
-#[test]
-fn a_failure_of_another_export_is_given_back_once_the_number_is_known() {
-    let mut export = Export::started();
-    export.ended = vec![
-        finished(3, None, Some("disk_full")),
-        finished(4, None, Some("export_cancelled")),
-    ];
-    let codes: Vec<_> = export.numbered(5).iter().map(|error| error.code).collect();
-    assert_eq!(codes, ["disk_full"]);
-    assert!(export.running);
 }
 
 #[test]

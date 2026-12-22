@@ -1,20 +1,19 @@
 use std::collections::HashSet;
-use std::path::Path;
 
 use palaclips_app_core::settings::Theme;
-use palaclips_app_core::testing::{Scratch, TestApp, wait_until};
+use palaclips_app_core::testing::{
+    SCREEN, Scratch, TestApp, capture_started, descriptors, wait_until,
+};
 use palaclips_app_core::view::tracks::APP_COLORS;
 use palaclips_app_core::{AppEvent, i18n};
-use palaclips_engine::events::{
-    EngineState, SaveOrigin, Severity, SourceMode, TrackDescriptor, TrackKind, TrackState,
-};
+use palaclips_engine::events::{EngineState, SaveOrigin, Severity, TrackKind, TrackState};
 use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
 use slint::Model;
 
 use super::*;
-use crate::testing::{Screen, draw_without_a_screen};
+use crate::testing::{Opened, Screen, draw_without_a_screen};
 use crate::tiles::FIRST_APPLICATION_COLOR;
-use crate::ui::TrackPalette;
+use crate::ui::{Motion, Place, TrackPalette};
 
 mod screen_reader;
 
@@ -26,7 +25,7 @@ fn page_on_screen(app: &TestApp) -> (Rc<StatusPage>, Screen) {
     let screen = draw_without_a_screen();
     let ui = MainWindow::new().expect("window");
     let worker = Rc::new(Worker::start(&app.core).expect("worker"));
-    let page = StatusPage::new(&ui, &app.core, &worker);
+    let page = StatusPage::new(&ui, &app.core, &worker, &LevelMeters::new(&ui, &app.core));
     page.refresh();
     (page, screen)
 }
@@ -36,16 +35,7 @@ fn receive(app: &TestApp, page: &Rc<StatusPage>, event: EngineEvent) {
     page.receive(&event);
 }
 
-fn tracks() -> Vec<TrackDescriptor> {
-    let track = |title: &str, kind| TrackDescriptor {
-        title: title.into(),
-        kind,
-    };
-    vec![
-        track("Mix", TrackKind::Mix),
-        track("Micro", TrackKind::Microphone),
-    ]
-}
+const TRACKS: [(&str, TrackKind); 2] = [("Mix", TrackKind::Mix), ("Micro", TrackKind::Microphone)];
 
 fn alert(code: &'static str) -> EngineEvent {
     EngineEvent::Alert {
@@ -68,25 +58,17 @@ fn clip(path: &str, thumbnail: Option<&std::path::Path>) -> ClipSummary {
 }
 
 fn every_event() -> Vec<EngineEvent> {
-    let source_mode = SourceMode {
-        width: 2560,
-        height: 1440,
-        refresh_hz: Some(240),
-    };
     vec![
-        EngineEvent::CaptureStarted {
-            source: Localized::new("source_primary_screen"),
-            width: 2560,
-            height: 1440,
-            fps: 60,
-            source_mode,
-            tracks: tracks(),
-        },
+        capture_started(&TRACKS),
         EngineEvent::StateChanged {
             state: EngineState::ReplayArmed,
         },
-        EngineEvent::SourceChanged { source_mode },
-        EngineEvent::TracksRenamed { tracks: tracks() },
+        EngineEvent::SourceChanged {
+            source_mode: SCREEN,
+        },
+        EngineEvent::TracksRenamed {
+            tracks: descriptors(&TRACKS),
+        },
         EngineEvent::TrackChanged {
             track: 0,
             title: "Mix".into(),
@@ -265,59 +247,6 @@ fn the_countdown_only_runs_while_a_clip_ends_on_a_page_that_is_shown() {
 }
 
 #[test]
-fn the_meters_only_run_at_full_speed_with_the_focus() {
-    let app = TestApp::new("page-meters");
-    let page = page(&app);
-    let levels = EngineEvent::AudioLevels {
-        levels: vec![1.0, 1.0],
-    };
-    app.receive(every_event().remove(0));
-    page.refresh();
-    page.set_focused(false);
-    page.receive(&levels);
-    assert!(!page.timers.meters.running());
-    let shown = Status::get(&page.ui).get_levels();
-    assert_eq!(shown.row_data(0).expect("meter").fill, 1.0);
-    page.set_focused(true);
-    assert!(page.timers.meters.running());
-    page.set_focused(false);
-    page.receive(&levels);
-    assert!(!page.timers.meters.running());
-    page.receive(&EngineEvent::StateChanged {
-        state: EngineState::Idle,
-    });
-    let stopped = shown.row_data(0).expect("meter");
-    assert_eq!((stopped.fill, stopped.hold), (0.0, 0.0));
-    page.set_focused(true);
-    assert!(page.timers.meters.running());
-    page.hide();
-    page.step_meters();
-    assert!(!page.timers.meters.running());
-}
-
-#[test]
-fn the_meters_fall_slowly_only_when_windows_allows_motion() {
-    let app = TestApp::new("page-meter-motion");
-    let page = page(&app);
-    app.receive(every_event().remove(0));
-    page.refresh();
-    page.set_focused(true);
-    let levels = |level: f32| {
-        page.receive(&EngineEvent::AudioLevels {
-            levels: vec![level, level],
-        });
-        page.step_meters();
-        let shown = Status::get(&page.ui).get_levels();
-        shown.row_data(0).expect("meter").fill
-    };
-    assert_eq!(levels(1.0), 1.0);
-    assert!(levels(0.1) > 0.7);
-    Motion::get(&page.ui).set_allowed(false);
-    assert_eq!(levels(1.0), 1.0);
-    assert!((levels(0.1) - 2.0 / 3.0).abs() < 0.001);
-}
-
-#[test]
 fn a_hidden_page_shows_what_it_missed_once_it_is_back() {
     let app = TestApp::new("page-hidden");
     let page = page(&app);
@@ -424,7 +353,7 @@ fn a_new_clip_slides_into_its_place() {
         page.state.borrow_mut().fresh = fresh.map(Into::into);
         page.library_loaded(Ok(Vec::new()), None);
         screen.after(0);
-        let card = (clip("clip.mp4", None), Thumbnail::Read(None));
+        let card = clip("clip.mp4", None);
         page.library_loaded(Ok(vec![card]), None);
         (screen.after(0), screen.after(1000))
     };
@@ -433,6 +362,9 @@ fn a_new_clip_slides_into_its_place() {
     let (arrived, settled) = draw(Some("clip.mp4"));
     assert!(arrived != settled);
     assert!(settled == still);
+    Motion::get(&page.ui).set_allowed(false);
+    let (arrived, settled) = draw(Some("clip.mp4"));
+    assert!(arrived == still && settled == still);
 }
 
 #[test]
@@ -450,24 +382,6 @@ fn every_saved_clip_flashes_the_tracks_then_lets_them_go() {
         assert!(screen.after(60) != rest, "fade");
         assert!(screen.after(1000) == rest, "rest");
     }
-}
-
-#[test]
-fn only_a_new_or_changed_clip_has_its_thumbnail_read() {
-    let app = TestApp::new("page-read-clips");
-    let path = app.video_clip("clip").to_string_lossy().into_owned();
-    let read = |shown: &[(String, u64)]| {
-        let clips = read_clips(&app.core, shown).expect("clips");
-        assert_eq!(clips.len(), 1);
-        clips.into_iter().next().expect("clip")
-    };
-    let (clip, thumbnail) = read(&[]);
-    assert!(matches!(thumbnail, Thumbnail::Read(_)));
-    let modified = clip.modified_ms;
-    let (_, thumbnail) = read(&[(path.clone(), modified)]);
-    assert!(matches!(thumbnail, Thumbnail::Shown));
-    let (_, thumbnail) = read(&[(path, modified + 1)]);
-    assert!(matches!(thumbnail, Thumbnail::Read(_)));
 }
 
 #[test]
@@ -490,17 +404,47 @@ fn a_change_of_the_library_is_read_after_a_pause() {
 }
 
 #[test]
-fn a_thumbnail_is_read_or_left_empty() {
-    let app = TestApp::new("page-thumbnail");
-    let dir = Scratch::new("page-thumbnail-file");
+fn the_pictures_of_the_clips_come_after_the_clips_themselves() {
+    let app = TestApp::new("page-pictures");
+    let dir = Scratch::new("page-pictures-files");
     let file = dir.join("thumbnail.jpg");
     thumbnail_from_file(&app.video_clip("clip"), &file).expect("thumbnail");
-    let read = |file: &Path| thumbnail(file.to_str());
-    let pixels = read(&file).expect("pixels");
-    assert!(pixels.width() > 0 && pixels.height() > 0);
-    assert!(thumbnail(None).is_none());
-    let missing = dir.join("missing.jpg");
-    assert!(read(&missing).is_none());
-    std::fs::write(&file, b"not a picture").expect("write");
-    assert!(read(&file).is_none());
+    let opened = Opened::at(&app, Place::Status);
+    opened.work_done();
+    let clips = (0..10).map(|index| clip(&format!("{index}.mp4"), Some(&file)));
+    let without = clip("without.mp4", None);
+    let cards = || -> Vec<(bool, bool)> {
+        let cards = Status::get(opened.page.ui()).get_clips();
+        let state = |card: ClipCard| (card.waiting, card.thumbnail.size().width > 0);
+        cards.iter().map(state).collect()
+    };
+    let page = opened.page.status();
+    page.library_loaded(Ok(clips.chain([without]).collect()), None);
+    let mut expected = vec![(true, false); 10];
+    expected.push((false, false));
+    assert_eq!(cards(), expected);
+    opened.work_done();
+    opened.work_done();
+    expected[..10].fill((false, true));
+    assert_eq!(cards(), expected);
+}
+
+#[test]
+fn a_picture_that_could_not_be_read_is_tried_again_with_the_next_list() {
+    let app = TestApp::new("page-picture-again");
+    let dir = Scratch::new("page-picture-again-files");
+    let file = dir.join("thumbnail.jpg");
+    std::fs::write(&file, b"not a picture yet").expect("write");
+    let opened = Opened::at(&app, Place::Status);
+    opened.work_done();
+    let shown = || {
+        let clips = vec![clip("0.mp4", Some(&file))];
+        opened.page.status().library_loaded(Ok(clips), None);
+        opened.work_done();
+        let card = Status::get(opened.page.ui()).get_clips().row_data(0);
+        card.expect("card").thumbnail.size().width > 0
+    };
+    assert!(!shown());
+    thumbnail_from_file(&app.video_clip("clip"), &file).expect("thumbnail");
+    assert!(shown());
 }

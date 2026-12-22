@@ -20,6 +20,7 @@ import {
 import { useLibraryChanges } from "./library.ts";
 import { useLiveConfig } from "./useConfig.ts";
 import { errorText } from "./i18n.ts";
+import { endsLastCapture } from "./captureEnd.ts";
 import { clearLevels, pushLevels } from "./levels.ts";
 
 const RECENT_CLIPS = 12;
@@ -95,6 +96,7 @@ export function useEngine(): Engine {
     refreshHotkeys();
     const unlistenHotkeys = onHotkeysChanged(refreshHotkeys);
     const unlisten = onEngineEvent((event) => {
+      if (endsLastCapture(event)) clearLevels();
       switch (event.type) {
         case "audio_levels":
           pushLevels(event.levels);
@@ -119,7 +121,6 @@ export function useEngine(): Engine {
         case "state_changed":
           setPending(null);
           setRecordPending(false);
-          if (event.state === "idle") clearLevels();
           refreshState();
           break;
         case "alert":

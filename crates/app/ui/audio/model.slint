@@ -1,0 +1,80 @@
+import { TrackIcon } from "../model.slint";
+import { MenuRow } from "../menu.slint";
+
+export struct AudioTrack {
+    key: string,
+    name: string,
+    label: string,
+    number: string,
+    icon: TrackIcon,
+    picture: image,
+    color: int,
+    recorded: bool,
+    offset: int,
+    // The place of its level among the recorded tracks, -1 without one.
+    meter: int,
+    waits: bool,
+    detail: string,
+    name-error: string,
+    name-label: string,
+    offset-label: string,
+    action-label: string,
+}
+
+export struct AudioCandidate {
+    exe: string,
+    name: string,
+    label: string,
+    picture: image,
+    has-level: bool,
+    add-label: string,
+}
+
+export global Audio {
+    in property <[AudioTrack]> tracks;
+    in property <string> many-tracks;
+    in property <string> devices-error;
+
+    in property <bool> desktop;
+    in property <string> desktop-label;
+    in property <string> desktop-source;
+    in property <[MenuRow]> outputs;
+    in property <int> output;
+    in property <bool> own-sounds;
+    in property <[MenuRow]> inputs;
+    in property <int> input;
+    in property <int> gain;
+    in property <bool> microphone-in-mix;
+    in property <string> in-mix;
+    in property <string> in-mix-label;
+
+    in-out property <string> search;
+    in property <[AudioCandidate]> candidates;
+    in property <[float]> candidate-levels;
+    in property <string> no-candidate;
+    in property <string> apps-error;
+    in property <string> browse-error;
+
+    in property <string> error;
+    in property <string> warning;
+    in property <string> notice;
+    in property <int> list-requests;
+
+    callback set-recorded(string, bool);
+    callback remove(string);
+    // Answers the name the track has afterwards.
+    callback rename(string, string) -> string;
+    callback name-edited(string);
+    callback set-offset(string, int);
+    callback set-desktop(bool);
+    callback pick-output(int);
+    callback pick-input(int);
+    callback set-gain(int);
+    callback set-microphone-in-mix(bool);
+    callback searched();
+    callback add(string);
+    callback browse();
+    callback hold(string, bool);
+    callback apply();
+    callback discard();
+}

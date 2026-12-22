@@ -2,7 +2,8 @@ use std::ops::Range;
 
 use palaclips_engine::library::{Clip, ClipSort};
 
-use crate::view::gallery::{Calendar, GridRow, Step, grid_rows, neighbour};
+use crate::view::gallery::{Calendar, GridRow, grid_rows, neighbour};
+use crate::view::steps::Step;
 
 pub const INSET: f32 = 20.0;
 pub const GAP: f32 = 12.0;

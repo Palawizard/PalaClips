@@ -21,14 +21,13 @@ impl StatusPage {
     }
 
     pub(super) fn show_messages(&self, shown: &Status<'_>, state: &State, language: Language) {
-        let render = |told: &Option<Localized>| -> SharedString {
-            told.as_ref()
-                .map(|told| message(language, told))
+        let render = |told: Option<&Localized>| -> SharedString {
+            told.map(|told| message(language, told))
                 .unwrap_or_default()
                 .into()
         };
-        shown.set_action_error(render(&state.action_error));
-        shown.set_notice(render(&state.notice));
-        shown.set_clips_error(render(&state.clips_error));
+        shown.set_action_error(render(state.action_error.as_ref()));
+        shown.set_notice(render(state.notice.as_ref()));
+        shown.set_clips_error(render(state.clips.error()));
     }
 }

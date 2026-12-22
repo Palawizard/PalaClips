@@ -1,9 +1,10 @@
-use palaclips_app_core::i18n::{Language, phrase, text};
+use palaclips_app_core::i18n::{Language, text};
 use palaclips_app_core::status::{ActiveAlert, AppStatus};
 use palaclips_app_core::system::StorageStatus;
-use palaclips_app_core::view::alerts::{fixed_in, message};
-use palaclips_app_core::view::format::{UNKNOWN, bytes, clock, relative_time};
+use palaclips_app_core::view::alerts::{fix_label, message};
+use palaclips_app_core::view::format::{UNKNOWN, bytes, clock, relative_time, track_number};
 use palaclips_app_core::view::gallery::Calendar;
+use palaclips_app_core::view::labels::{recording_action_key, recording_title_key};
 use palaclips_app_core::view::performance::{
     Measures, capture_cells, encoder_name, engine_cell, lacks_encoder,
 };
@@ -13,14 +14,14 @@ use palaclips_app_core::view::status::{
 };
 use palaclips_app_core::view::tracks::{app_order, track_color};
 use palaclips_engine::EngineConfig;
-use palaclips_engine::events::{EngineState, Severity, TrackKind};
+use palaclips_engine::events::{EngineState, Severity};
 use palaclips_engine::library::ClipSummary;
-use slint::Image;
 
-use crate::tiles::{color_index, track_colors};
+use crate::pictures::Pictures;
+use crate::tiles::{color_index, icon_of, track_colors};
 use crate::ui::{
     AlertRow, ClipCard, DiskCell, Gravity, PerformanceCells, Quality, RecordingCell, ReplayCell,
-    SourceCell, TrackIcon, TrackRow, Witness,
+    SourceCell, TrackRow, Witness,
 };
 
 pub struct Scene<'a> {
@@ -28,11 +29,6 @@ pub struct Scene<'a> {
     pub status: &'a AppStatus,
     pub config: &'a EngineConfig,
     pub phase: ReplayPhase,
-}
-
-pub struct Picture {
-    pub clip: ClipSummary,
-    pub image: Image,
 }
 
 impl Scene<'_> {
@@ -63,9 +59,12 @@ impl Scene<'_> {
     }
 
     pub fn recording(&self, quality: Option<QualitySummary>, pending: bool) -> RecordingCell {
+        let running = self.status.state == EngineState::Recording;
         RecordingCell {
-            running: self.status.state == EngineState::Recording,
+            running,
             locked: pending || self.phase.busy(),
+            title: self.text(recording_title_key(running)),
+            action: self.text(recording_action_key(running)),
             elapsed: clock(self.status.recording_secs).into(),
             size: bytes(self.language, self.status.recording_bytes, 0).into(),
             quality: quality.map(Quality::from).unwrap_or_default(),
@@ -113,11 +112,7 @@ impl Scene<'_> {
                     Severity::Error => Gravity::Error,
                 },
                 text: message(self.language, &alert.text).into(),
-                fix: fixed_in(alert.text.code)
-                    .map(|destination| {
-                        let page = text(self.language, destination.name_key());
-                        phrase(self.language, "alerts.open", &[("page", page.into())])
-                    })
+                fix: fix_label(self.language, alert.text.code)
                     .unwrap_or_default()
                     .into(),
             })
@@ -131,15 +126,10 @@ impl Scene<'_> {
             .iter()
             .enumerate()
             .map(|(index, track)| TrackRow {
-                number: format!("{:02}", index + 1).into(),
+                number: track_number(index).into(),
                 title: track.title.as_str().into(),
                 source: track.source.as_deref().unwrap_or_default().into(),
-                icon: match track.kind {
-                    TrackKind::Mix => TrackIcon::Mix,
-                    TrackKind::Microphone => TrackIcon::Microphone,
-                    TrackKind::Game => TrackIcon::Game,
-                    TrackKind::Application => TrackIcon::Application,
-                },
+                icon: icon_of(track.kind),
                 color: color_index(track_color(track.kind, &track.title, &order)),
                 state: track
                     .state
@@ -151,14 +141,15 @@ impl Scene<'_> {
 
     pub fn clips(
         &self,
-        pictures: &[Picture],
+        clips: &[ClipSummary],
+        pictures: &Pictures,
         fresh: Option<&str>,
         calendar: &Calendar,
     ) -> Vec<ClipCard> {
         let audio = &self.config.audio;
-        pictures
-            .iter()
-            .map(|Picture { clip, image }| ClipCard {
+        let cards = clips.iter().map(|clip| {
+            let picture = pictures.of(&clip.into());
+            ClipCard {
                 path: clip.path.as_str().into(),
                 name: clip_name(self.language, clip).into(),
                 age: relative_time(
@@ -170,11 +161,13 @@ impl Scene<'_> {
                 .into(),
                 duration: clock(clip.duration_secs).into(),
                 description: clip_description(calendar, clip).into(),
-                thumbnail: image.clone(),
+                thumbnail: picture.image,
+                waiting: picture.waits,
                 tracks: track_colors(&clip.tracks, audio),
                 fresh: fresh == Some(clip.path.as_str()),
-            })
-            .collect()
+            }
+        });
+        cards.collect()
     }
 
     pub fn performance(&self, measures: Option<&Measures>) -> PerformanceCells {

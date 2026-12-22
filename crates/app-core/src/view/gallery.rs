@@ -6,6 +6,7 @@ use palaclips_engine::library::{Clip, ClipSort};
 use crate::i18n::{Language, phrase, text};
 use crate::status::unix_millis;
 use crate::view::format::{clock, day_and_month, time_of_day};
+use crate::view::steps::{Step, neighbour_in_rows};
 use crate::view::time::Zone;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -102,6 +103,11 @@ pub fn clip_title(language: Language, clip: &Clip) -> String {
     } else {
         clip.name.clone()
     }
+}
+
+pub fn new_name(typed: &str, clip: &Clip) -> Option<String> {
+    let typed = typed.trim();
+    (!typed.is_empty() && typed != clip.name).then(|| typed.to_owned())
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -233,14 +239,6 @@ pub enum GridRow {
     Cards(Range<usize>),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Step {
-    Left,
-    Right,
-    Up,
-    Down,
-}
-
 fn days_have_a_title(sort: ClipSort) -> bool {
     matches!(sort, ClipSort::Newest | ClipSort::Oldest)
 }
@@ -282,26 +280,17 @@ pub fn grid_rows(
 }
 
 pub fn neighbour(rows: &[GridRow], index: usize, step: Step) -> usize {
-    let cards: Vec<&Range<usize>> = rows
+    let cards: Vec<Range<usize>> = rows
         .iter()
         .filter_map(|row| match row {
-            GridRow::Cards(cards) => Some(cards),
+            GridRow::Cards(cards) => Some(cards.clone()),
             GridRow::Day { .. } => None,
         })
         .collect();
-    let last = cards.last().map_or(0, |cards| cards.end - 1);
-    let row = cards.iter().position(|cards| cards.contains(&index));
-    let target = match step {
-        Step::Left => return index.saturating_sub(1),
-        Step::Right => return last.min(index + 1),
-        Step::Up => row.and_then(|row| row.checked_sub(1)),
-        Step::Down => row.map(|row| row + 1),
-    };
-    match (row, target.and_then(|target| cards.get(target))) {
-        (Some(row), Some(target)) => (target.start + index - cards[row].start).min(target.end - 1),
-        _ => index,
-    }
+    neighbour_in_rows(&cards, index, step)
 }
+
+pub mod state;
 
 #[cfg(test)]
 mod tests;
