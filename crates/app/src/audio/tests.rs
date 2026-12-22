@@ -451,3 +451,19 @@ fn the_applications_are_listened_to_only_while_the_page_is_seen() {
     assert!(!audio.timer.running());
     assert!(!late(asked));
 }
+
+#[test]
+fn escape_in_a_number_brings_back_the_one_in_use() {
+    let app = recording("audio-offset-escape", &[]);
+    let opened = Opened::on_audio(&app, &[]);
+    opened.click_on(AccessibleRole::Spinbox, "Décalage de Micro");
+    let field = || opened.item(AccessibleRole::Spinbox, "Décalage de Micro");
+    let before = value(&field());
+    opened.type_over("75");
+    assert_eq!(value(&field()), "75");
+    opened.press(Key::Escape);
+    assert_eq!(value(&field()), before);
+    opened.press(Key::Tab);
+    opened.work_done();
+    assert_eq!(app.core.config().audio.microphone_sync_offset_ms, 0);
+}
