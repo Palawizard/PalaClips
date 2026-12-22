@@ -10,6 +10,7 @@ export struct HintWord {
 }
 
 export struct AlertRow {
+    key: string,
     code: string,
     gravity: Gravity,
     text: string,
@@ -132,7 +133,7 @@ export global Status {
     in property <[HintWord]> empty-words;
     in property <string> action-error;
     in property <string> notice;
-    // The code of an alert or the path of a clip: the line the focus is on, then the one that has to take it.
+    // The key of an alert or the path of a clip: the line the focus is on, then the one that has to take it.
     in-out property <string> held-line;
     in-out property <string> focus-asked;
     in-out property <bool> tracks-asked;

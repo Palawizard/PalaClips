@@ -194,6 +194,7 @@ mod tests {
             severity: Severity::Error,
             text,
             message: String::new(),
+            raised: 0,
         }
     }
 

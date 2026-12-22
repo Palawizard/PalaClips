@@ -231,11 +231,11 @@ impl StatusPage {
         let alerts = scene.alerts(&state.dismissed.visible(&status.alerts));
         self.keep_focus(
             &self.models.alerts,
-            |row| &row.code,
+            |row| &row.key,
             || {
                 self.models
                     .alerts
-                    .update(alerts, |row| row.code.clone(), AlertRow::eq);
+                    .update(alerts, |row| row.key.clone(), AlertRow::eq);
             },
         );
         self.meters.resize(status.tracks.len());
@@ -316,10 +316,10 @@ impl StatusPage {
         self.refresh();
     }
 
-    fn dismiss(self: &Rc<Self>, code: &str) {
+    fn dismiss(self: &Rc<Self>, key: &str) {
         if let Ok(status) = self.core.status() {
             let mut alerts = status.alerts.iter();
-            if let Some(alert) = alerts.find(|alert| alert.text.code == code) {
+            if let Some(alert) = alerts.find(|alert| alert.key() == key) {
                 self.state.borrow_mut().dismissed.dismiss(alert);
             }
         }
@@ -399,7 +399,7 @@ impl StatusPage {
             line.unwrap_or_default().into()
         });
         let page = Rc::downgrade(self);
-        status.on_dismiss(move |code| with(&page, |page| page.dismiss(&code)));
+        status.on_dismiss(move |key| with(&page, |page| page.dismiss(&key)));
     }
 }
 

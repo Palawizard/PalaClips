@@ -455,3 +455,17 @@ fn a_picture_that_could_not_be_read_is_tried_again_with_the_next_list() {
     thumbnail_from_file(&app.video_clip("clip"), &file).expect("thumbnail");
     assert!(shown());
 }
+
+#[test]
+fn a_failure_met_again_shows_the_alert_that_was_dismissed() {
+    let app = TestApp::new("page-alert-again");
+    let page = page(&app);
+    let shown = Status::get(&page.ui);
+    app.core.keep_failure(Localized::new("disk_full"));
+    page.refresh();
+    shown.invoke_dismiss("disk_full".into());
+    assert_eq!(shown.get_alerts().row_count(), 0);
+    app.core.keep_failure(Localized::new("disk_full"));
+    page.refresh();
+    assert_eq!(shown.get_alerts().row_count(), 1);
+}

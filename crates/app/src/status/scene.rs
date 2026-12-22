@@ -105,6 +105,7 @@ impl Scene<'_> {
         visible
             .iter()
             .map(|alert| AlertRow {
+                key: alert.key().into(),
                 code: alert.text.code.into(),
                 gravity: match alert.severity {
                     Severity::Info => Gravity::Info,

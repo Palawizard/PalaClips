@@ -9,7 +9,7 @@ use palaclips_engine::library::{Clip, ClipQuery, Library, QuotaOutcome, watch};
 use serde::Serialize;
 
 use crate::shell::AppEvent;
-use crate::status::alert;
+use crate::status::{AppStatus, alert};
 use crate::{AppCore, internal_error};
 
 const LIBRARY_LOADING: &str = "library_loading";
@@ -256,6 +256,14 @@ impl AppCore {
         Ok(())
     }
 
+    // It lasts, and it is met again at each change of the library: an alert that was closed would come back each time.
+    fn warn_once(&self, text: Localized) {
+        let said = |status: AppStatus| status.alerts.iter().any(|alert| alert.text == text);
+        if !self.status().is_ok_and(said) {
+            self.publish(alert(Severity::Warning, text));
+        }
+    }
+
     fn enforce_quota(&self) -> Vec<PathBuf> {
         let Some(quota) = self.config().storage.quota_bytes() else {
             self.clear_alert(QUOTA_NOT_MET);
@@ -268,7 +276,7 @@ impl AppCore {
             Err(error) => {
                 tracing::warn!(%error, "quota non appliqué");
                 let text = Localized::new(QUOTA_NOT_APPLIED).with("reason", error);
-                self.publish(alert(Severity::Warning, text));
+                self.warn_once(text);
                 return Vec::new();
             }
         };
@@ -282,7 +290,7 @@ impl AppCore {
         if refused.is_empty() {
             self.clear_alert(QUOTA_NOT_MET);
         } else {
-            self.publish(alert(Severity::Warning, report(QUOTA_NOT_MET, &refused)));
+            self.warn_once(report(QUOTA_NOT_MET, &refused));
         }
         if !deleted.is_empty() {
             self.publish(alert(Severity::Info, report("quota_deleted", &deleted)));
@@ -539,6 +547,9 @@ mod tests {
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].text.code, "quota_not_met");
         assert_eq!(alerts[0].text.params["count"], 1);
+        app.core.library_changed(&[]);
+        let again = app.core.status().expect("status").alerts;
+        assert_eq!(again[0].raised, alerts[0].raised, "said once");
         drop(open);
         app.core.library_changed(&[]);
         let alerts = app.core.status().expect("status").alerts;
