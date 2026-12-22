@@ -70,10 +70,10 @@ impl LevelRate {
 const CALIBRATION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
 const CALIBRATION_WARMUP: std::time::Duration = std::time::Duration::from_millis(800);
 const POST_ROLL_GRACE: Hns = Hns::from_millis(3_000);
-const RECOVERY_DELAYS: [std::time::Duration; 3] = [
-    std::time::Duration::from_secs(1),
-    std::time::Duration::from_secs(2),
-    std::time::Duration::from_secs(5),
+const RECOVERY_DELAYS: [Duration; 3] = [
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(5),
 ];
 
 enum Command {
@@ -483,7 +483,7 @@ impl Core {
                     Ok(command) => command.unwrap_or(Command::Shutdown),
                     Err(error) => {
                         tracing::error!(%error, "replay interrompu");
-                        if error.is_transient() && self.recover(&error) {
+                        if error.is_transient() && self.recover(&error, &RECOVERY_DELAYS) {
                             continue;
                         }
                         self.alert(Severity::Error, Localized::new("replay_stopped").with("reason", error.localized()), format!(
@@ -575,10 +575,7 @@ impl Core {
     }
 
     fn restart(&mut self) {
-        self.restart_pending = false;
-        if let Some(pipeline) = self.pipeline.take() {
-            pipeline.stop();
-        }
+        self.stop_capture();
         let armed = self.try_arm();
         self.restarted(armed);
     }
@@ -586,9 +583,7 @@ impl Core {
     // The replay is only said to be stopped when it could not start again: a pause is not the user's stop.
     fn restarted(&self, armed: Result<()>) {
         if let Err(error) = armed {
-            self.emit(EngineEvent::StateChanged {
-                state: EngineState::Idle,
-            });
+            self.changed_to(EngineState::Idle);
             self.arming_failed(&error);
         }
     }
@@ -609,9 +604,7 @@ impl Core {
         pipeline.set_level_interval(self.level_rate.interval());
         pipeline.set_performance(self.performance.is_some());
         self.pipeline = Some(pipeline);
-        self.emit(EngineEvent::StateChanged {
-            state: EngineState::ReplayArmed,
-        });
+        self.changed_to(EngineState::ReplayArmed);
         Ok(())
     }
 
@@ -643,7 +636,7 @@ impl Core {
         self.emit(event);
     }
 
-    fn recover(&mut self, error: &EngineError) -> bool {
+    fn recover(&mut self, error: &EngineError, delays: &[Duration]) -> bool {
         let recording = self
             .recording
             .as_ref()
@@ -653,9 +646,12 @@ impl Core {
             Localized::new("encoder_reset").with("reason", error.localized()),
             format!("La capture s'est interrompue ({error}) : PalaClips la relance. Un enregistrement en cours continue dans un nouveau fichier."),
         );
-        self.disarm();
-        for delay in RECOVERY_DELAYS {
-            std::thread::sleep(delay);
+        self.stop_capture();
+        if recording.is_some() {
+            self.changed_to(EngineState::ReplayArmed);
+        }
+        for delay in delays {
+            std::thread::sleep(*delay);
             match self.try_arm() {
                 Ok(()) => {
                     tracing::info!(?delay, "capture relancée après une interruption");
@@ -670,6 +666,7 @@ impl Core {
                 Err(retry) => tracing::warn!(%retry, ?delay, "relance de la capture impossible"),
             }
         }
+        self.changed_to(EngineState::Idle);
         false
     }
 
@@ -726,9 +723,7 @@ impl Core {
             return;
         }
         self.recording = Some(Recording { replay_was_armed });
-        self.emit(EngineEvent::StateChanged {
-            state: EngineState::Recording,
-        });
+        self.changed_to(EngineState::Recording);
     }
 
     fn stop_recording(&mut self) {
@@ -750,9 +745,7 @@ impl Core {
             self.restart();
             return;
         }
-        self.emit(EngineEvent::StateChanged {
-            state: EngineState::ReplayArmed,
-        });
+        self.changed_to(EngineState::ReplayArmed);
     }
 
     fn post_roll_running(&self) -> bool {
@@ -857,19 +850,24 @@ impl Core {
     }
 
     fn disarm(&mut self) {
+        if self.stop_capture() {
+            self.changed_to(EngineState::Idle);
+        }
+    }
+
+    // False when nothing was running.
+    fn stop_capture(&mut self) -> bool {
         self.recording = None;
         self.restart_pending = false;
         let Some(pipeline) = self.pipeline.take() else {
-            return;
+            return false;
         };
         let post_roll = pipeline.post_roll_running();
         pipeline.stop();
         if post_roll {
             self.emit(EngineEvent::PostRoll { ends_in_secs: None });
         }
-        self.emit(EngineEvent::StateChanged {
-            state: EngineState::Idle,
-        });
+        true
     }
 
     fn save_replay(&mut self) {
@@ -975,6 +973,10 @@ impl Core {
             text,
             message,
         });
+    }
+
+    fn changed_to(&self, state: EngineState) {
+        self.emit(EngineEvent::StateChanged { state });
     }
 
     fn emit(&self, event: EngineEvent) {

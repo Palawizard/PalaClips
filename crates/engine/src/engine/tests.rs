@@ -194,6 +194,60 @@ fn a_restart_only_says_that_the_replay_stopped_when_it_cannot_start_again() {
     assert_eq!(text.code, "replay_arm_failed");
 }
 
+fn said(received: &Receiver<EngineEvent>) -> Vec<String> {
+    let said = received.try_iter().map(|event| match event {
+        EngineEvent::StateChanged { state } => format!("{state:?}"),
+        EngineEvent::Alert { text, .. } => text.code.to_owned(),
+        EngineEvent::PostRoll { ends_in_secs } => format!("clip {ends_in_secs:?}"),
+        other => format!("{other:?}"),
+    });
+    said.collect()
+}
+
+fn without_its_window() -> EngineConfig {
+    EngineConfig {
+        capture: CaptureTarget::Window {
+            exe_name: "palaclips-never-started.exe".into(),
+            title_hint: None,
+        },
+        ..EngineConfig::default()
+    }
+}
+
+#[test]
+fn a_restart_that_waited_for_the_end_of_a_file_says_once_that_it_failed() {
+    let failed = ["Idle", "replay_arm_failed"];
+    let (mut core, received) = stopped_core(without_its_window());
+    core.restart_pending = true;
+    core.recording = Some(Recording {
+        replay_was_armed: true,
+    });
+    core.recording_ended();
+    assert_eq!(said(&received), failed);
+    assert!(!core.restart_pending);
+
+    core.restart_pending = true;
+    core.post_roll_ended();
+    assert_eq!(said(&received), ["clip None", failed[0], failed[1]]);
+    assert!(!core.restart_pending);
+}
+
+#[test]
+fn a_capture_that_breaks_is_only_said_to_be_stopped_once_every_try_failed() {
+    let tries = [Duration::ZERO; 2];
+    let (mut core, received) = stopped_core(without_its_window());
+    assert!(!core.recover(&EngineError::NoVideoEncoder, &tries));
+    assert_eq!(said(&received), ["encoder_reset", "Idle"]);
+
+    core.recording = Some(Recording {
+        replay_was_armed: true,
+    });
+    assert!(!core.recover(&EngineError::NoVideoEncoder, &tries));
+    let cut = ["encoder_reset", "ReplayArmed", "Idle"];
+    assert_eq!(said(&received), cut, "the file ends at the cut");
+    assert!(core.recording.is_none());
+}
+
 #[test]
 fn a_clip_without_a_game_follows_the_language_after_a_change() {
     let french = EngineConfig::default();
