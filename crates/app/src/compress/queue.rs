@@ -1,15 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
-use palaclips_app_core::compress::{CompressInput, CompressJob, PlanView, ProbeView, is_video};
+use palaclips_app_core::compress::{CompressJob, PlanView, Probed, is_video};
 use palaclips_app_core::view::alerts::NOTICE;
 use palaclips_app_core::view::compress::{height_choices, rate_choices};
-use palaclips_app_core::view::drafts::{
-    DraftMix, DraftRequest, PlanJob, ProbeJob, StartJob, stored_mix,
-};
-use palaclips_app_core::view::mix::CompressMix;
+use palaclips_app_core::view::drafts::{DraftRequest, PlanJob, ProbeJob};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{CompressPlan, SourceInfo};
 use slint::Global;
@@ -19,8 +15,6 @@ use crate::ui::Compress;
 use crate::wiring::{after, handler, on};
 use crate::worker::noted;
 use crate::{dialogs, window};
-
-type Probed = (ProbeView, Option<CompressMix>);
 
 impl CompressPage {
     pub fn add(&self, requests: Vec<DraftRequest>) {
@@ -69,10 +63,10 @@ impl CompressPage {
         }
     }
 
-    fn probe(&self, job: ProbeJob) {
+    pub(super) fn probe(&self, job: ProbeJob) {
         let ProbeJob { key, path, mix } = job;
         self.files.run(
-            move |core| noted(probed(core, &path, mix), &path),
+            move |core| noted(core.compress_draft(&path, mix), &path),
             move |answer| window::with_page(|page| page.compress().probe_answered(key, answer)),
         );
     }
@@ -141,7 +135,7 @@ impl CompressPage {
         let core = self.core.clone();
         self.files.act(
             paths,
-            move |_| noted(start(&core, jobs), "file de compression"),
+            move |_| noted(core.compress_start(jobs), "file de compression"),
             move |page, answer| page.compress().started(&keys, answer),
         );
     }
@@ -240,39 +234,4 @@ impl CompressPage {
             page.focus_the_queue();
         }));
     }
-}
-
-fn probed(core: &AppCore, path: &str, mix: DraftMix) -> Result<Probed, Localized> {
-    let probe = core.compress_probe(path)?;
-    let mix = match mix {
-        DraftMix::Chosen(mix) => mix,
-        DraftMix::Stored => {
-            // Any video can be compressed, but the tracks muted in a clip must not come back.
-            let own = core
-                .clips_root()
-                .is_ok_and(|root| Path::new(path).starts_with(root));
-            let stored = match core.clip_mix(path) {
-                Err(error) if own && error.code != "clip_unknown" => return Err(error),
-                mix => mix.unwrap_or_default(),
-            };
-            let titles = &probe.source.audio_tracks;
-            let mute = core.player().mute_full_mix;
-            stored_mix(stored, titles, Some(&core.config().audio), mute)
-        }
-    };
-    Ok((probe, mix))
-}
-
-fn start(core: &Arc<AppCore>, jobs: Vec<StartJob>) -> Result<Vec<CompressJob>, Localized> {
-    let inputs = jobs.into_iter().map(|job| {
-        let plan = match job.plan {
-            Some(plan) => plan,
-            None => core.compress_plan(&job.source)?.plan,
-        };
-        Ok(CompressInput {
-            source: job.source,
-            plan,
-        })
-    });
-    core.compress_add(inputs.collect::<Result<_, Localized>>()?)
 }

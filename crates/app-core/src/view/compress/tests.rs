@@ -196,7 +196,7 @@ fn a_job_says_its_target_then_its_result() {
         (done, true),
         (JobState::Cancelled, true),
     ] {
-        assert_eq!(is_finished(&job(state)), finished);
+        assert_eq!(job(state).is_finished(), finished);
     }
 }
 

@@ -19,6 +19,9 @@ use crate::rendering::{Told, guarded, told};
 use crate::shell::AppEvent;
 use crate::{AppCore, explorer, internal_error};
 
+mod drafted;
+pub use drafted::Probed;
+
 pub const VIDEO_EXTENSIONS: &[&str] = &[
     "mp4", "mkv", "mov", "webm", "avi", "m4v", "wmv", "flv", "ts",
 ];
@@ -69,6 +72,10 @@ pub struct CompressJob {
 }
 
 impl CompressJob {
+    pub fn is_finished(&self) -> bool {
+        !matches!(self.state, JobState::Queued | JobState::Running { .. })
+    }
+
     // What someone has to read when the queue is not there to show it.
     pub fn trouble(&self) -> Vec<Localized> {
         match &self.state {
@@ -144,8 +151,7 @@ pub fn preview(plan: CompressPlan, codec: CompressCodec, duration_secs: f64) -> 
     }
 }
 
-// The name is chosen as the file starts: two parts of one clip, or a new try, would otherwise
-// replace what another file of the queue has written since.
+// Named as it starts: a name chosen earlier may have been taken by another file of the queue.
 fn request_of(input: CompressInput) -> CompressRequest {
     let CompressInput {
         source: asked,
@@ -276,21 +282,18 @@ impl AppCore {
         if let Ok(mut queue) = self.compress.lock() {
             let CompressQueue { jobs, requests, .. } = &mut *queue;
             jobs.retain(|job| {
-                let keep = matches!(job.state, JobState::Queued | JobState::Running { .. });
-                if !keep {
+                if job.is_finished() {
                     requests.remove(&job.id);
                 }
-                keep
+                !job.is_finished()
             });
         }
     }
 
     pub fn compress_remove(&self, id: u32) {
         if let Ok(mut queue) = self.compress.lock() {
-            let finished = queue.jobs.iter().any(|job| {
-                job.id == id && !matches!(job.state, JobState::Queued | JobState::Running { .. })
-            });
-            if finished {
+            let mut jobs = queue.jobs.iter();
+            if jobs.any(|job| job.id == id && job.is_finished()) {
                 queue.jobs.retain(|job| job.id != id);
                 queue.requests.remove(&id);
             }
