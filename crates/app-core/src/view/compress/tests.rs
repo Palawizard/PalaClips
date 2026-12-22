@@ -216,7 +216,7 @@ fn a_screen_reader_hears_each_row_as_one_sentence() {
     let drafts = planned(DraftRequest::default(), source(1080, 60.0), plan(4000));
     let said = line(Language::En, &drafts).said(Language::En, "ace.mp4");
     assert!(said.ends_with(", Estimated quality: Low"), "{said}");
-    let late = Localized::new("compress_starts_late").with("seconds", "0.5");
+    let late = Localized::new("compress_starts_late").with("seconds", 0.5);
     let done = JobState::Done {
         path: "out.mp4".into(),
         bytes: 19 * 1024 * 1024,

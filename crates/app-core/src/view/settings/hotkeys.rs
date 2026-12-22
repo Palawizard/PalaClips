@@ -3,7 +3,7 @@ use serde_json::json;
 
 use crate::AppCore;
 use crate::hotkeys::{HotkeyAction, Hotkeys, Modifiers};
-use crate::i18n::{Language, phrase, render, text};
+use crate::i18n::{Language, phrase, render, shown_keys, text};
 
 pub const ACTIONS: [HotkeyAction; 3] = [
     HotkeyAction::SaveReplay,
@@ -75,13 +75,9 @@ impl Saved {
     fn keys(&self, language: Language, action: HotkeyAction) -> Vec<String> {
         let bindings = self.hotkeys.bindings();
         let keys = bindings.iter().find(|(other, _)| *other == action);
-        let keys = keys.map(|(_, keys)| keys.split('+'));
-        let shown = |name: &str| match name {
-            "Shift" => text(language, "keys.shift"),
-            "Super" => text(language, "keys.super"),
-            name => name.to_owned(),
-        };
-        keys.into_iter().flatten().map(shown).collect()
+        let keys = keys.map(|(_, keys)| shown_keys(language, keys));
+        let split = |keys: String| keys.split('+').map(str::to_owned).collect();
+        keys.map(split).unwrap_or_default()
     }
 }
 
