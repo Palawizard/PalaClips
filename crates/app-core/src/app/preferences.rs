@@ -104,14 +104,23 @@ impl AppCore {
         Ok(self.config())
     }
 
-    fn apply(self: &Arc<Self>, config: EngineConfig) -> Result<(), Localized> {
+    fn apply(self: &Arc<Self>, mut config: EngineConfig) -> Result<(), Localized> {
         config.validate()?;
+        let mut held = self.held_quota.lock().map_err(|_| internal_error())?;
         let previous = self.config().storage;
-        let storage = config.storage.clone();
+        let moved = previous.clips_dir != config.storage.clips_dir;
+        // Nobody agreed to what the quota would delete there: it waits for the folder to be read.
+        let quota = moved.then(|| config.storage.quota_gb.take()).flatten();
+        let resized = previous.quota_gb != config.storage.quota_gb;
         self.reconfigure(|settings| settings.engine = config)?;
-        if previous.clips_dir != storage.clips_dir {
+        if moved {
+            *held = quota.or(*held);
+            drop(held);
+            self.forget_the_quota_turned_off();
             self.reload_library_in_background();
-        } else if previous.quota_gb != storage.quota_gb {
+        } else if resized {
+            *held = None;
+            drop(held);
             self.library_changed(&[]);
         }
         Ok(())
@@ -181,6 +190,8 @@ impl AppCore {
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
     use super::*;
     use crate::actions::Action;
     use crate::app::AppPaths;
@@ -384,6 +395,58 @@ mod tests {
         assert_eq!(app.core.clip_games().expect("games"), ["Jeu"]);
     }
 
+    fn move_to(app: &TestApp, folder: &Path) {
+        app.core
+            .set_config(serde_json::json!({ "storage": { "clips_dir": folder } }))
+            .expect("folder");
+    }
+
+    fn small_folder(app: &TestApp, name: &str) -> PathBuf {
+        let folder = app.dir.join(name);
+        write_clip(&folder.join(name).join("clip.mp4"));
+        folder
+    }
+
+    fn quota_of(app: &TestApp) -> Option<u32> {
+        app.core.config().storage.quota_gb
+    }
+
+    fn alerts(app: &TestApp) -> Vec<&'static str> {
+        let status = app.core.status().expect("status");
+        status.alerts.iter().map(|alert| alert.text.code).collect()
+    }
+
+    #[test]
+    fn a_folder_already_over_the_quota_loses_nothing_and_turns_the_quota_off() {
+        let app = TestApp::with_engine("quota-folder-over");
+        let videos = app.large_clip("already-there", 2_000_000_000);
+        move_to(&app, &small_folder(&app, "small"));
+        wait_until(|| app.core.clip_games().is_ok_and(|games| games == ["small"]));
+        app.core
+            .set_config(serde_json::json!({ "storage": { "quota_gb": 1 } }))
+            .expect("quota");
+        move_to(&app, &app.clips_dir());
+        wait_until(|| alerts(&app) == ["quota_turned_off"]);
+        assert!(videos.exists());
+        assert_eq!(quota_of(&app), None);
+        app.core.library_changed(&[]);
+        assert!(videos.exists());
+        move_to(&app, &small_folder(&app, "other"));
+        wait_until(|| alerts(&app).is_empty());
+    }
+
+    #[test]
+    fn the_quota_follows_to_a_folder_where_it_deletes_nothing() {
+        let app = TestApp::with_engine("quota-folder-under");
+        app.core
+            .set_config(serde_json::json!({ "storage": { "quota_gb": 5 } }))
+            .expect("quota");
+        move_to(&app, &small_folder(&app, "small"));
+        wait_until(|| quota_of(&app) == Some(5));
+        assert_eq!(app.core.clip_games().expect("games"), ["small"]);
+        assert!(alerts(&app).is_empty());
+    }
+
     #[test]
     fn the_tracks_are_named_in_the_language_of_the_settings_before_any_change() {
         let app = TestApp::with_engine("language-at-start");
@@ -417,6 +480,32 @@ mod tests {
             settings::default_names(Language::En)
         );
         assert_eq!(app.shell.tray_language(), Some(Language::En));
+    }
+
+    #[test]
+    fn a_default_shortcut_held_by_another_app_does_not_stop_the_reset() {
+        let app = TestApp::with_engine("reset-shortcut-taken");
+        let kept = Hotkeys {
+            save_replay: Some("Ctrl+Shift+S".to_owned()),
+            toggle_replay: None,
+            toggle_recording: None,
+        };
+        app.core.set_hotkeys(&kept).expect("hotkeys");
+        app.core
+            .update(|settings| {
+                settings.theme = Theme::Light;
+                settings.engine.replay.duration_secs = 45;
+            })
+            .expect("settings");
+        app.core.set_autostart(true).expect("autostart");
+        app.shell.take_shortcut("Alt+F10");
+        assert!(app.core.reset().is_err(), "the shortcut is told");
+        let defaults = Settings::default();
+        assert_eq!(app.core.hotkeys(), kept);
+        assert_eq!(app.shell.registered(), ["Ctrl+Shift+S"]);
+        assert_eq!(app.core.theme(), defaults.theme);
+        assert_eq!(app.core.config().replay, defaults.engine.replay);
+        assert_eq!(app.core.autostart(), Ok(false));
     }
 
     #[test]

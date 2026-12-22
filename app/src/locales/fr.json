@@ -655,6 +655,8 @@
     "library_unreadable": "Index des clips illisible ({detail}) : la galerie ne peut rien afficher. Tes vidéos restent dans le dossier des clips.",
     "quota_not_met": "Quota dépassé : Windows refuse de supprimer des clips, peut-être ouverts dans une autre app : {count} ({size_mb} Mo). PalaClips réessaie au prochain changement du dossier.",
     "quota_not_applied": "Quota non appliqué : {reason}. PalaClips réessaie au prochain changement du dossier.",
+    "quota_turned_off": "Le nouveau dossier des clips dépasse déjà le quota de {quota_gb} Go. Pour ne rien supprimer sans ton accord, PalaClips a désactivé le quota : réactive-le dans les réglages de stockage.",
+    "quota_not_kept": "Quota désactivé au changement de dossier des clips : {reason}. Réactive-le dans les réglages de stockage.",
     "recordings_unreadable": "Liste des enregistrements en cours illisible ({reason}) : un enregistrement interrompu ne peut pas être récupéré.",
     "clip_inaccessible": "Windows refuse l'accès à ce clip ({detail}). Il reste dans la galerie.",
     "compress_file_refused": "« {name} » : {reason}",
