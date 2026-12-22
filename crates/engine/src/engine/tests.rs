@@ -299,6 +299,20 @@ fn a_replay_that_starts_again_loses_its_memory_without_a_stop() {
 }
 
 #[test]
+fn a_recording_that_goes_on_after_a_cut_leaves_what_ran_before_it() {
+    let mut config = without_its_window();
+    config.storage.clips_dir = Some(std::env::temp_dir());
+    for (replay_was_armed, left) in [(false, "Idle"), (true, "ReplayArmed")] {
+        let (mut core, received) = running_core(config.clone());
+        core.record_again(replay_was_armed);
+        let pipeline = core.pipeline.as_ref().expect("pipeline");
+        assert!(pipeline.pending_record.is_some(), "no new file");
+        core.recording_ended();
+        assert_eq!(said(&received), ["Recording", left]);
+    }
+}
+
+#[test]
 fn a_clip_without_a_game_follows_the_language_after_a_change() {
     let french = EngineConfig::default();
     let mut english = french.clone();

@@ -656,10 +656,7 @@ impl Core {
                 Ok(()) => {
                     tracing::info!(?delay, "capture relancée après une interruption");
                     if let Some(replay_was_armed) = recording {
-                        self.start_recording();
-                        if let Some(recording) = self.recording.as_mut() {
-                            recording.replay_was_armed = replay_was_armed;
-                        }
+                        self.record_again(replay_was_armed);
                     }
                     return true;
                 }
@@ -668,6 +665,14 @@ impl Core {
         }
         self.changed_to(EngineState::Idle);
         false
+    }
+
+    // What the user had started before the cut decides what is left running once the new file ends.
+    fn record_again(&mut self, replay_was_armed: bool) {
+        self.start_recording();
+        if let Some(recording) = self.recording.as_mut() {
+            recording.replay_was_armed = replay_was_armed;
+        }
     }
 
     fn start_recording(&mut self) {
