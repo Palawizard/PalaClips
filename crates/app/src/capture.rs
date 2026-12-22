@@ -11,7 +11,7 @@ use palaclips_app_core::view::capture::{
     Board, Card, CardKind, CardState, board, card_description, card_label, offers_preview,
     placeholder_key, preview_label, with_preview, with_target,
 };
-use palaclips_app_core::view::listed::Listed;
+use palaclips_app_core::view::last_list::LastList;
 use palaclips_app_core::view::steps::neighbour_in_rows;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::capture::TargetInfo;
@@ -38,7 +38,7 @@ const FIRST_FRAME: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
 struct State {
-    targets: Listed<TargetInfo>,
+    targets: LastList<TargetInfo>,
     live: Vec<String>,
     // No number yet while the preview starts.
     running: HashMap<String, Option<u32>>,

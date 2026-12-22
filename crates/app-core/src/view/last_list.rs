@@ -1,12 +1,12 @@
 use palaclips_engine::events::Localized;
 
 #[derive(Debug)]
-pub struct Listed<T> {
+pub struct LastList<T> {
     last: Option<Vec<T>>,
     error: Option<Localized>,
 }
 
-impl<T> Default for Listed<T> {
+impl<T> Default for LastList<T> {
     fn default() -> Self {
         Self {
             last: None,
@@ -15,11 +15,11 @@ impl<T> Default for Listed<T> {
     }
 }
 
-impl<T> Listed<T> {
+impl<T> LastList<T> {
     pub fn answered(&mut self, answer: Result<Vec<T>, Localized>) {
         match answer {
-            Ok(list) => {
-                self.last = Some(list);
+            Ok(items) => {
+                self.last = Some(items);
                 self.error = None;
             }
             Err(error) => self.error = Some(error),
@@ -46,16 +46,16 @@ mod tests {
 
     #[test]
     fn a_failure_keeps_the_last_list_and_the_next_answer_ends_it() {
-        let mut listed = Listed::default();
-        assert!(!listed.is_known());
-        listed.answered(Err(Localized::new("internal_error")));
-        assert!(!listed.is_known() && listed.error().is_some());
-        listed.answered(Ok(vec![1, 2]));
-        assert!(listed.is_known() && listed.error().is_none());
-        listed.answered(Err(Localized::new("internal_error")));
-        assert_eq!(listed.items(), [1, 2]);
-        assert!(listed.error().is_some());
-        listed.answered(Ok(Vec::new()));
-        assert!(listed.is_known() && listed.items().is_empty());
+        let mut list = LastList::default();
+        assert!(!list.is_known());
+        list.answered(Err(Localized::new("internal_error")));
+        assert!(!list.is_known() && list.error().is_some());
+        list.answered(Ok(vec![1, 2]));
+        assert!(list.is_known() && list.error().is_none());
+        list.answered(Err(Localized::new("internal_error")));
+        assert_eq!(list.items(), [1, 2]);
+        assert!(list.error().is_some());
+        list.answered(Ok(Vec::new()));
+        assert!(list.is_known() && list.items().is_empty());
     }
 }

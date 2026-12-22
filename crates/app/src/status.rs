@@ -140,7 +140,7 @@ impl StatusPage {
         {
             let mut state = self.state.borrow_mut();
             state.storage = storage;
-            state.clips_read(clips);
+            state.clips.answered(clips);
         }
         self.read_pictures();
         self.refresh();
@@ -273,7 +273,8 @@ impl StatusPage {
         );
         self.meters.resize(status.tracks.len());
         self.models.tracks.replace(scene.tracks());
-        if let Some(clips) = &state.clips {
+        if state.clips.is_known() {
+            let clips = state.clips.items();
             let pictures = self.pictures.borrow();
             let cards = scene.clips(clips, &pictures, state.fresh.as_deref(), &calendar);
             self.keep_focus(
@@ -286,7 +287,7 @@ impl StatusPage {
                 },
             );
         }
-        shown.set_clips_loaded(state.clips.is_some());
+        shown.set_clips_loaded(state.clips.is_known());
         self.show_messages(&shown, state, language);
         self.follow_countdown(status.clip_ends_at_ms.is_some());
     }

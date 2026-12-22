@@ -14,7 +14,7 @@ use super::{
 use crate::i18n::{Language, phrase, text};
 use crate::view::alerts::message;
 use crate::view::games::same_exe;
-use crate::view::listed::Listed;
+use crate::view::last_list::LastList;
 
 #[derive(Debug)]
 pub enum Refusal {
@@ -44,10 +44,10 @@ struct Signature {
 
 #[derive(Debug, Default)]
 pub struct AudioState {
-    pub outputs: Listed<AudioDevice>,
-    pub inputs: Listed<AudioDevice>,
-    pub sessions: Listed<AppSession>,
-    pub windows: Listed<TargetInfo>,
+    pub outputs: LastList<AudioDevice>,
+    pub inputs: LastList<AudioDevice>,
+    pub sessions: LastList<AppSession>,
+    pub windows: LastList<TargetInfo>,
     pub heard: Heard,
     signature: Option<Signature>,
     // By exe name, in the order of the list.

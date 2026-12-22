@@ -1,5 +1,6 @@
 use palaclips_app_core::system::StorageStatus;
 use palaclips_app_core::view::alerts::Dismissed;
+use palaclips_app_core::view::last_list::LastList;
 use palaclips_app_core::view::library::{PendingRefresh, brings_a_clip};
 use palaclips_app_core::view::performance::Measures;
 use palaclips_app_core::view::status::PendingActions;
@@ -22,8 +23,7 @@ pub struct State {
     pub pending: PendingActions,
     pub dismissed: Dismissed,
     pub measures: Option<Measures>,
-    pub clips: Option<Vec<ClipSummary>>,
-    pub clips_error: Option<Localized>,
+    pub clips: LastList<ClipSummary>,
     pub fresh: Option<String>,
     pub saved: i32,
     pub storage: Option<StorageStatus>,
@@ -60,15 +60,8 @@ impl State {
         }
     }
 
-    pub fn clips_read(&mut self, clips: Result<Vec<ClipSummary>, Localized>) {
-        match clips {
-            Ok(clips) => (self.clips, self.clips_error) = (Some(clips), None),
-            Err(error) => self.clips_error = Some(error),
-        }
-    }
-
     pub fn thumbnails(&self) -> Vec<Thumbnail> {
-        self.clips.iter().flatten().map(Thumbnail::from).collect()
+        self.clips.items().iter().map(Thumbnail::from).collect()
     }
 }
 
@@ -126,13 +119,11 @@ mod tests {
             tracks: Vec::new(),
             thumbnail: None,
         };
-        state.clips_read(Ok(vec![clip]));
+        state.clips.answered(Ok(vec![clip]));
         let error = Localized::new("clips_folder_unreachable");
-        state.clips_read(Err(error.clone()));
-        assert_eq!(state.clips_error, Some(error));
+        state.clips.answered(Err(error));
         assert_eq!(state.thumbnails().len(), 1);
-        state.clips_read(Ok(Vec::new()));
-        assert_eq!(state.clips_error, None);
+        state.clips.answered(Ok(Vec::new()));
         assert!(state.thumbnails().is_empty());
     }
 }
