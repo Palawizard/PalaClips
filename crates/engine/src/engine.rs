@@ -464,7 +464,6 @@ struct Recording {
 }
 
 impl Core {
-    #[expect(clippy::too_many_lines)]
     fn run(mut self, commands: &Receiver<Command>) {
         loop {
             let command = match self.pipeline.as_mut() {
@@ -482,14 +481,7 @@ impl Core {
                 Some(pipeline) => match pipeline.pump(commands, &self.events) {
                     Ok(command) => command.unwrap_or(Command::Shutdown),
                     Err(error) => {
-                        tracing::error!(%error, "replay interrompu");
-                        if error.is_transient() && self.recover(&error, &RECOVERY_DELAYS) {
-                            continue;
-                        }
-                        self.alert(Severity::Error, Localized::new("replay_stopped").with("reason", error.localized()), format!(
-                            "Le replay s'est arrêté : {error}. Réarme-le quand la source est de nouveau disponible."
-                        ));
-                        self.disarm();
+                        self.capture_broke(&error, &RECOVERY_DELAYS, Self::try_arm);
                         continue;
                     }
                 },
@@ -636,7 +628,35 @@ impl Core {
         self.emit(event);
     }
 
-    fn recover(&mut self, error: &EngineError, delays: &[Duration]) -> bool {
+    fn capture_broke(
+        &mut self,
+        error: &EngineError,
+        delays: &[Duration],
+        arm: impl FnMut(&mut Self) -> Result<()>,
+    ) {
+        tracing::error!(%error, "replay interrompu");
+        // A calibration fails at its end when it finds no capture. Arming here would start the replay in its place.
+        if self.calibration.is_some() {
+            self.stop_capture();
+            return;
+        }
+        if error.is_transient() && self.recover(error, delays, arm) {
+            return;
+        }
+        self.alert(
+            Severity::Error,
+            Localized::new("replay_stopped").with("reason", error.localized()),
+            format!("Le replay s'est arrêté : {error}. Réarme-le quand la source est de nouveau disponible."),
+        );
+        self.disarm();
+    }
+
+    fn recover(
+        &mut self,
+        error: &EngineError,
+        delays: &[Duration],
+        mut arm: impl FnMut(&mut Self) -> Result<()>,
+    ) -> bool {
         let recording = self
             .recording
             .as_ref()
@@ -652,7 +672,7 @@ impl Core {
         }
         for delay in delays {
             std::thread::sleep(*delay);
-            match self.try_arm() {
+            match arm(self) {
                 Ok(()) => {
                     tracing::info!(?delay, "capture relancée après une interruption");
                     if let Some(replay_was_armed) = recording {
@@ -670,8 +690,10 @@ impl Core {
     // What the user had started before the cut decides what is left running once the new file ends.
     fn record_again(&mut self, replay_was_armed: bool) {
         self.start_recording();
-        if let Some(recording) = self.recording.as_mut() {
-            recording.replay_was_armed = replay_was_armed;
+        match self.recording.as_mut() {
+            Some(recording) => recording.replay_was_armed = replay_was_armed,
+            None if !replay_was_armed => self.disarm(),
+            None => {}
         }
     }
 
