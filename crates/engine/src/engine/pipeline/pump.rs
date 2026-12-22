@@ -8,7 +8,7 @@ use super::Pipeline;
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::engine::Command;
 use crate::error::{EngineError, Result};
-use crate::events::{EngineEvent, Localized, Severity};
+use crate::events::{EngineEvent, Localized, Severity, tell};
 use crate::record::LivePacket;
 use crate::replay::{ReplayPacket, share_packet};
 
@@ -62,7 +62,7 @@ impl Pipeline {
                         Err(_) => return Ok(Some(self.second_encoder_lost(events))),
                     }
                 } else if let Ok(alert) = operation.recv(record_alerts) {
-                    events.try_send(alert).ok();
+                    tell(events, alert);
                 } else {
                     select.remove(index);
                 }
@@ -77,7 +77,7 @@ impl Pipeline {
             } else {
                 match operation.recv(&alerts[stream - receivers.len()]) {
                     Ok(alert) => {
-                        events.try_send(alert).ok();
+                        tell(events, alert);
                     }
                     Err(_) => select.remove(index),
                 }
@@ -106,14 +106,15 @@ impl Pipeline {
 
     fn second_encoder_lost(&mut self, events: &Sender<EngineEvent>) -> Command {
         tracing::error!("le 2e encodage s'est arrêté : fin de l'enregistrement");
-        events
-            .try_send(EngineEvent::Alert {
+        tell(
+            events,
+            EngineEvent::Alert {
                 severity: Severity::Error,
                 text: Localized::new("recording_failed")
                     .with("reason", EngineError::VideoCaptureStopped.localized()),
                 message: "Enregistrement arrêté : le 2e encodage s'est arrêté.".into(),
-            })
-            .ok();
+            },
+        );
         self.stop_recording();
         Command::RecordingEnded
     }

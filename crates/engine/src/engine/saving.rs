@@ -2,7 +2,7 @@ use super::control::Core;
 use super::pipeline::Pipeline;
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::error::EngineError;
-use crate::events::{EngineEvent, Localized, Severity};
+use crate::events::{EngineEvent, Localized, Severity, tell};
 use crate::games;
 
 impl Core {
@@ -24,11 +24,12 @@ impl Core {
             Some(pipeline) if after > Hns::ZERO => pipeline
                 .start_post_roll(requested + after, &game, &self.config, &self.events)
                 .map(|()| {
-                    self.events
-                        .try_send(EngineEvent::PostRoll {
+                    tell(
+                        &self.events,
+                        EngineEvent::PostRoll {
                             ends_in_secs: Some(after.as_secs_f64()),
-                        })
-                        .ok();
+                        },
+                    );
                 }),
             Some(pipeline) => pipeline.save(requested, &game, &self.config, &self.events),
             None => Err(EngineError::ReplayNotArmed),

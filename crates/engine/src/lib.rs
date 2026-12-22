@@ -41,6 +41,8 @@ pub mod replay;
 pub mod sources;
 #[cfg(windows)]
 pub mod taskbar;
+#[cfg(test)]
+mod test_log;
 
 pub use config::EngineConfig;
 pub use error::{EngineError, Result};

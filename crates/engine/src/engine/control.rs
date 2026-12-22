@@ -13,7 +13,7 @@ use super::{Command, LevelRate};
 use crate::clock::Hns;
 use crate::config::EngineConfig;
 use crate::error::{EngineError, Result};
-use crate::events::{EngineEvent, EngineState, Localized, Severity};
+use crate::events::{EngineEvent, EngineState, Localized, Severity, tell};
 use crate::paths;
 use crate::perf::ProcessUsage;
 
@@ -270,6 +270,6 @@ impl Core {
     }
 
     pub(super) fn emit(&self, event: EngineEvent) {
-        self.events.try_send(event).ok();
+        tell(&self.events, event);
     }
 }

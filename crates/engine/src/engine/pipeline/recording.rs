@@ -9,7 +9,7 @@ use crate::encode::pick_encoder;
 use crate::engine::AAC_PACKET;
 use crate::engine::tracks::titled;
 use crate::error::{EngineError, Result};
-use crate::events::{EngineEvent, Localized, Severity};
+use crate::events::{EngineEvent, Localized, Severity, tell};
 use crate::mux::MuxStream;
 use crate::record::{LivePacket, RecordLayout, RecordTarget, Recorder};
 use crate::replay::{ReplayPacket, TimedPacket, plan_clip};
@@ -34,15 +34,17 @@ impl Pipeline {
                 };
                 let encoder = pick_encoder(&self.encoders, cpu.codec, cpu.encoder)?;
                 let output = self.capture.add_output(&cpu, &encoder.name)?;
-                events
-                    .try_send(EngineEvent::Alert {
+                tell(
+                    events,
+                    EngineEvent::Alert {
                         severity: Severity::Warning,
-                        text: Localized::new("record_encoder_cpu").with("reason", error.localized()),
+                        text: Localized::new("record_encoder_cpu")
+                            .with("reason", error.localized()),
                         message: format!(
                             "La carte graphique a refusé un 2e encodage ({error}) : l'enregistrement est encodé par le processeur."
                         ),
-                    })
-                    .ok();
+                    },
+                );
                 output
             }
             Err(error) => return Err(error),

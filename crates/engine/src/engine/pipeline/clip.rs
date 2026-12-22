@@ -9,7 +9,7 @@ use crate::encode::write_thumbnail;
 use crate::engine::AAC_PACKET;
 use crate::engine::tracks::titled;
 use crate::error::{EngineError, Result};
-use crate::events::{EngineEvent, Localized, SaveOrigin, Severity};
+use crate::events::{EngineEvent, Localized, SaveOrigin, Severity, tell};
 use crate::library::ensure_free_space;
 use crate::mux::{Mp4Writer, MuxStream};
 use crate::paths;
@@ -48,7 +48,7 @@ impl Pipeline {
                         }
                     }
                 };
-                events.try_send(event).ok();
+                tell(&events, event);
             })?;
         Ok(())
     }

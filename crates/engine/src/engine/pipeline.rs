@@ -13,7 +13,7 @@ use crate::clock::Hns;
 use crate::config::{CaptureTarget, EngineConfig, ReplayStorage};
 use crate::encode::{EncoderInfo, pick_encoder, video_encoders};
 use crate::error::Result;
-use crate::events::{EngineEvent, Localized, SourceMode};
+use crate::events::{EngineEvent, Localized, SourceMode, tell};
 use crate::foreground::{CurrentGame, ForegroundWatch};
 use crate::mux::MuxStream;
 use crate::perf::{FrameHistory, ProcessUsage};
@@ -81,7 +81,7 @@ impl Pipeline {
         crate::capture::set_gpu_priority(config.video.gpu_priority);
         let capture = VideoCapture::start(&config.capture, &config.video, &encoder.name)?;
         if let Some(alert) = capture.alert() {
-            events.try_send(alert.clone()).ok();
+            tell(events, alert.clone());
         }
         let video = capture.stream().clone();
         let tracks = start_tracks(config, video.origin)?;
@@ -93,7 +93,7 @@ impl Pipeline {
         };
         let game = Arc::new(Mutex::new(current_game(config)));
         let foreground = follow_foreground(&game)?;
-        events.try_send(capture_started(config, &capture)).ok();
+        tell(events, capture_started(config, &capture));
         tracing::info!(
             encoder = %encoder.name,
             width = video.size.width,

@@ -1,3 +1,4 @@
+use crossbeam_channel::{Sender, TrySendError};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -176,6 +177,28 @@ pub enum EngineEvent {
     },
 }
 
+impl EngineEvent {
+    fn is_measure(&self) -> bool {
+        matches!(
+            self,
+            Self::AudioLevels { .. }
+                | Self::ReplayStats { .. }
+                | Self::PerformanceStats { .. }
+                | Self::RecordingStats { .. }
+        )
+    }
+}
+
+// The next measure replaces a lost one: only what is said once is worth a line.
+pub(crate) fn tell(events: &Sender<EngineEvent>, event: EngineEvent) {
+    if let Err(TrySendError::Full(lost)) = events.try_send(event)
+        && !lost.is_measure()
+    {
+        let lost = serde_json::to_string(&lost).unwrap_or_default();
+        tracing::warn!(%lost, "événement perdu : l'app ne vide plus la file du moteur");
+    }
+}
+
 pub const ALERT_RATE_LIMITED: &str = "capture_source_rate_limited";
 pub const ALERT_GPU_SATURATED: &str = "capture_gpu_saturated";
 pub const ALERT_CPU_ENCODER_OVERLOADED: &str = "cpu_encoder_overloaded";
@@ -186,3 +209,28 @@ pub const CAPTURE_ALERTS: &[&str] = &[
     ALERT_CPU_ENCODER_OVERLOADED,
     ALERT_EXCLUSIVE_FULLSCREEN,
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_log::logged;
+
+    #[test]
+    fn an_event_lost_in_a_full_queue_is_logged_unless_the_next_one_replaces_it() {
+        let (events, received) = crossbeam_channel::bounded(1);
+        let recording = || EngineEvent::StateChanged {
+            state: EngineState::Recording,
+        };
+        assert!(logged(|| tell(&events, recording())).is_empty());
+        let lost = logged(|| tell(&events, recording()));
+        assert_eq!(lost.len(), 1);
+        assert!(
+            lost[0].starts_with("WARN") && lost[0].contains("state_changed"),
+            "{lost:?}"
+        );
+        let measure = EngineEvent::AudioLevels { levels: vec![0.5] };
+        assert!(logged(|| tell(&events, measure)).is_empty());
+        drop(received);
+        assert!(logged(|| tell(&events, recording())).is_empty());
+    }
+}

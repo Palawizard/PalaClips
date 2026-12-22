@@ -4,7 +4,7 @@ use super::post_roll::POST_ROLL_GRACE;
 use super::{Pipeline, STATS_INTERVAL};
 use crate::audio::PeakMeter;
 use crate::clock::Hns;
-use crate::events::{CapturePerformance, EngineEvent};
+use crate::events::{CapturePerformance, EngineEvent, tell};
 use crate::paths;
 use crate::perf::{FrameHistory, ProcessUsage};
 use crate::replay::buffer_memory_bytes;
@@ -14,19 +14,19 @@ impl Pipeline {
         if now >= self.next_stats {
             self.next_stats = now + STATS_INTERVAL;
             self.recheck_game();
-            events.try_send(self.stats()).ok();
+            tell(events, self.stats());
             if let Some(recorder) = &self.recorder {
-                events.try_send(recorder.stats()).ok();
+                tell(events, recorder.stats());
             }
             if let Some(event) = self.performance() {
-                events.try_send(event).ok();
+                tell(events, event);
             }
         }
         if let Some(interval) = self.level_interval
             && now >= self.next_levels
         {
             self.next_levels = now + interval;
-            events.try_send(self.levels()).ok();
+            tell(events, self.levels());
         }
     }
 
