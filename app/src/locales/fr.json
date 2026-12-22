@@ -261,6 +261,8 @@
       "soundHelp": "Joué à chaque clip sauvegardé, même en jeu.",
       "muteFullMix": "Couper le Mix complet à la lecture",
       "muteFullMixHelp": "Dans le lecteur, quand le clip a des pistes séparées. Les exports et la compression gardent la piste 1.",
+      "playOnClick": "Lire un clip en un clic",
+      "playOnClickHelp": "Dans la galerie et les derniers clips. Sinon, un double-clic ouvre le clip, en pause.",
       "toast": "Notification de confirmation",
       "toastHelp": "Windows la retient pendant une partie en plein écran.",
       "theme": "Thème",

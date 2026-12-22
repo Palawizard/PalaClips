@@ -387,6 +387,9 @@ export component Segments inherits Rectangle {
     in property <string> label;
     in property <[MenuRow]> choices;
     in property <int> current;
+    // Reaches the control of the row above and of the one below, as a switch does.
+    in property <length> heading: 40px;
+    in property <length> below: 40px;
     property <int> picks-by-keys;
     // What is chosen may not be usable any more: the keyboard then enters by the next one that is.
     property <int> tab-stop: root.choices[root.current].disabled || root.current < 0
@@ -415,6 +418,8 @@ export component Segments inherits Rectangle {
             chosen: index == root.current;
             reached-by-tab: index == root.tab-stop;
             chosen-by-keys: root.picks-by-keys;
+            heading: root.heading;
+            below: root.below;
             clicked => { root.picked(index); }
             key(event) => {
                 if event.text == Key.LeftArrow || event.text == Key.UpArrow {

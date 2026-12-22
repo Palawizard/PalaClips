@@ -44,6 +44,7 @@ export global GeneralSettings {
     in property <bool> sound;
     in property <bool> toast;
     in property <bool> full-mix-muted;
+    in property <bool> play-on-click;
     in property <[MenuRow]> themes;
     in property <int> theme;
     in property <[MenuRow]> languages;
@@ -58,6 +59,7 @@ export global GeneralSettings {
     callback set-sound(bool);
     callback set-toast(bool);
     callback set-full-mix-muted(bool);
+    callback set-play-on-click(bool);
     callback choose-theme(int);
     callback choose-language(int);
     callback export-diagnostic();

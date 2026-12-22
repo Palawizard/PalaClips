@@ -23,15 +23,18 @@ component SwitchRow inherits SettingRow {
 }
 
 component DiagnosticRow inherits SettingRow {
+    in property <length> above;
     label: Texts.t("settings.general.diagnostic");
     help: GeneralSettings.diagnostic-help;
     HorizontalLayout {
         spacing: 8px;
         if GeneralSettings.exported: RowButton {
+            heading: root.above;
             text: Texts.t("settings.general.diagnosticOpen");
             clicked => { GeneralSettings.open-diagnostic(); }
         }
         RowButton {
+            heading: root.above;
             text: Texts.t("settings.general.diagnosticExport");
             enabled: !GeneralSettings.exporting;
             blocked-cursor: MouseCursor.progress;
@@ -117,6 +120,12 @@ export component GeneralSection inherits Scroller {
         checked: GeneralSettings.full-mix-muted;
         toggled(muted) => { GeneralSettings.set-full-mix-muted(muted); }
     }
+    SwitchRow {
+        label: Texts.t("settings.general.playOnClick");
+        help: Texts.t("settings.general.playOnClickHelp");
+        checked: GeneralSettings.play-on-click;
+        toggled(plays) => { GeneralSettings.set-play-on-click(plays); }
+    }
     SettingRow {
         label: Texts.t("settings.general.theme");
         Segments {
@@ -130,16 +139,18 @@ export component GeneralSection inherits Scroller {
         label: Texts.t("settings.general.language");
         Segments {
             label: Texts.t("settings.general.language");
+            // The row of the version in between has nothing to focus.
+            below: 40px + updates.height;
             choices: GeneralSettings.languages;
             current: GeneralSettings.language;
             picked(index) => { GeneralSettings.choose-language(index); }
         }
     }
-    SettingRow {
+    updates := SettingRow {
         label: Texts.t("settings.general.updates");
         help: GeneralSettings.version;
     }
-    DiagnosticRow { }
+    DiagnosticRow { above: 40px + updates.height; }
     ResetRow { }
     SettingRow {
         label: Texts.t("settings.general.toolkit");

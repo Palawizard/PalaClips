@@ -78,6 +78,9 @@ impl GeneralSection {
         on!(shown, section, on_set_full_mix_muted, |section, muted| {
             section.choose(Choice::FullMixMuted(muted));
         });
+        on!(shown, section, on_set_play_on_click, |section, plays| {
+            section.choose(Choice::PlayOnClick(plays));
+        });
         on!(shown, section, on_set_arm_on_startup, |section, arms| {
             section
                 .draft
@@ -248,6 +251,7 @@ impl GeneralSection {
         shown.set_sound(preferences.sound);
         shown.set_toast(preferences.toast);
         shown.set_full_mix_muted(preferences.full_mix_muted);
+        shown.set_play_on_click(preferences.play_on_click);
         let name = |key: &str| text(language, key);
         self.themes
             .replace(choices(THEMES.map(|(_, key)| name(key))));

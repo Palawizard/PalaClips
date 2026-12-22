@@ -23,6 +23,7 @@ pub enum Choice {
     Sound(bool),
     Toast(bool),
     FullMixMuted(bool),
+    PlayOnClick(bool),
     Theme(Theme),
     Language(LanguageSetting),
 }
@@ -34,6 +35,9 @@ impl Choice {
             Self::Sound(on) => core.update(|settings| settings.feedback.sound = on),
             Self::Toast(on) => core.update(|settings| settings.feedback.toast = on),
             Self::FullMixMuted(muted) => core.set_full_mix_muted(muted),
+            Self::PlayOnClick(plays) => {
+                core.update(|settings| settings.player.play_on_click = plays)
+            }
             Self::Theme(theme) => core.update(|settings| settings.theme = theme),
             Self::Language(language) => core.set_language(language).map(|_| ()),
         }
@@ -47,6 +51,7 @@ pub struct Preferences {
     pub sound: bool,
     pub toast: bool,
     pub full_mix_muted: bool,
+    pub play_on_click: bool,
     pub theme: Theme,
     pub language: LanguageSetting,
 }
@@ -54,11 +59,13 @@ pub struct Preferences {
 impl Preferences {
     pub fn saved(core: &AppCore, autostart: Option<bool>) -> Self {
         let feedback = core.feedback();
+        let player = core.player();
         Self {
             autostart,
             sound: feedback.sound,
             toast: feedback.toast,
-            full_mix_muted: core.player().mute_full_mix,
+            full_mix_muted: player.mute_full_mix,
+            play_on_click: player.play_on_click,
             theme: core.theme(),
             language: core.language_setting(),
         }
@@ -70,6 +77,7 @@ impl Preferences {
             Choice::Sound(on) => self.sound = on,
             Choice::Toast(on) => self.toast = on,
             Choice::FullMixMuted(muted) => self.full_mix_muted = muted,
+            Choice::PlayOnClick(plays) => self.play_on_click = plays,
             Choice::Theme(theme) => self.theme = theme,
             Choice::Language(language) => self.language = language,
         }
@@ -106,6 +114,7 @@ mod tests {
             Choice::Sound(!before.sound),
             Choice::Toast(!before.toast),
             Choice::FullMixMuted(!before.full_mix_muted),
+            Choice::PlayOnClick(!before.play_on_click),
             Choice::Theme(Theme::Light),
             Choice::Language(LanguageSetting::En),
         ];

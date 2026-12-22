@@ -31,7 +31,7 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
     let opened = Opened::on_settings(&app, Section::General);
     let core = &app.core;
     type Read<'a> = Box<dyn Fn() -> bool + 'a>;
-    let switches: [(&str, Read); 5] = [
+    let switches: [(&str, Read); 6] = [
         (
             "Démarrer avec Windows",
             Box::new(|| core.autostart().expect("autostart")),
@@ -43,6 +43,7 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
         ("Son de confirmation", Box::new(|| core.feedback().sound)),
         ("Notification", Box::new(|| core.feedback().toast)),
         ("Couper le Mix", Box::new(|| core.player().mute_full_mix)),
+        ("Lire un clip", Box::new(|| core.player().play_on_click)),
     ];
     for (name, saved) in switches {
         for _ in 0..2 {
@@ -56,6 +57,21 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
         }
     }
     assert_eq!(opened.footer().get_error(), "");
+}
+
+#[test]
+fn one_click_plays_a_clip_as_soon_as_it_is_chosen() {
+    let app = TestApp::new("general-one-click");
+    let opened = Opened::on_settings(&app, Section::General);
+    let shell = Shell::get(opened.page.ui());
+    let shown = || (shell.get_play_on_click(), shell.get_clip_hint());
+    let (plays, two_clicks) = shown();
+    assert!(!plays);
+    opened.click_on(AccessibleRole::Switch, "Lire un clip");
+    opened.work_done();
+    let (plays, one_click) = shown();
+    assert!(plays);
+    assert_ne!(one_click, two_clicks);
 }
 
 #[test]
@@ -80,7 +96,7 @@ fn the_start_with_windows_has_no_switch_while_windows_does_not_answer() {
     let opened = Opened::on_settings(&app, Section::General);
     let switches = opened.items(AccessibleRole::Switch);
     assert!(switches.iter().all(|item| !label(item).contains("Windows")));
-    assert_eq!(switches.len(), 4);
+    assert_eq!(switches.len(), 5);
     assert_ne!(opened.footer().get_error(), "");
 }
 
