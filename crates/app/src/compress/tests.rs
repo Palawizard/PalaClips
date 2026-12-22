@@ -257,6 +257,13 @@ fn a_clip_whose_muted_tracks_cannot_be_read_is_not_compressed_without_them() {
     opened.drop_file(&clip);
     assert!(opened.drafts()[0].error.contains("se charge encore"));
     assert!(!opened.start_button());
+    app.open_library();
+    let back = LibraryChange {
+        removed: Vec::new(),
+    };
+    opened.page.receive(AppEvent::LibraryChanged(back));
+    opened.planned();
+    assert!(opened.start_button(), "read again with its library");
     let elsewhere = app.dir.join("elsewhere.mp4");
     std::fs::copy(&clip, &elsewhere).expect("copy");
     opened.drop_file(&elsewhere);

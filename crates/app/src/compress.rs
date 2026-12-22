@@ -124,7 +124,9 @@ impl CompressPage {
     pub fn library_changed(&self, change: &LibraryChange) {
         let mut state = self.state.borrow_mut();
         state.drafts.mark_missing(&change.removed);
+        let jobs = state.drafts.read_again();
         drop(state);
+        jobs.into_iter().for_each(|job| self.probe(job));
         self.draw();
         self.picker.reload();
     }
