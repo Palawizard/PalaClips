@@ -28,6 +28,15 @@ fn found(rows: &ModelRc<MenuRow>, find: impl Fn(&[MenuEntry<'_>]) -> Option<usiz
     find(&entries).map_or(-1, |index| index as i32)
 }
 
+pub fn rows_of<T>(offers: &[Offer<T>]) -> Vec<MenuRow> {
+    let rows = offers.iter().map(|offer| MenuRow {
+        text: offer.text.as_str().into(),
+        disabled: offer.disabled,
+        ..MenuRow::default()
+    });
+    rows.collect()
+}
+
 // A list of answers: what is picked is what was shown at that place.
 pub struct Choices<T> {
     values: RefCell<Vec<T>>,
@@ -49,12 +58,7 @@ impl<T: Clone> Choices<T> {
     }
 
     pub fn offer(&self, offers: Vec<Offer<T>>) {
-        let row = |offer: &Offer<T>| MenuRow {
-            text: offer.text.as_str().into(),
-            disabled: offer.disabled,
-            ..MenuRow::default()
-        };
-        self.rows.replace(offers.iter().map(row).collect());
+        self.rows.replace(rows_of(&offers));
         *self.values.borrow_mut() = offers.into_iter().map(|offer| offer.value).collect();
     }
 

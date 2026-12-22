@@ -6,6 +6,7 @@ use palaclips_engine::events::EngineEvent;
 
 use crate::audio::AudioPage;
 use crate::capture::CapturePage;
+use crate::compress::CompressPage;
 use crate::gallery::GalleryPage;
 use crate::settings::SettingsPage;
 use crate::status::StatusPage;
@@ -105,6 +106,24 @@ impl Part for Rc<AudioPage> {
 
     fn set_rate(&self, rate: LevelRate) {
         AudioPage::set_rate(self, rate);
+    }
+}
+
+impl Part for Rc<CompressPage> {
+    fn view(&self) -> View {
+        View::Compress
+    }
+
+    fn show(&self) {
+        CompressPage::show(self);
+    }
+
+    fn hide(&self) {
+        CompressPage::hide(self);
+    }
+
+    fn refresh(&self) {
+        CompressPage::refresh(self);
     }
 }
 

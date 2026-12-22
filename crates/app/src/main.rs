@@ -6,6 +6,7 @@ mod app_icons;
 mod audio;
 mod autostart;
 mod capture;
+mod compress;
 mod desktop;
 mod dialogs;
 mod draft;

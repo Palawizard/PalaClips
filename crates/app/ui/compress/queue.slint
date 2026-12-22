@@ -1,0 +1,316 @@
+import { Theme, Icon, Prose, Rule, Hint } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Button, IconButton, ReadingStop } from "../controls.slint";
+import { NumberField, Select } from "../fields.slint";
+import { Progress } from "../progress.slint";
+import { Compress, DraftRow, JobRow, JobStage, QualityTone } from "model.slint";
+
+component Thumbnail inherits Rectangle {
+    in property <image> picture;
+    in property <bool> waiting;
+    width: 96px;
+    height: 54px;
+    border-radius: 4px;
+    background: Theme.meter-ground;
+    clip: true;
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.picture;
+        image-fit: cover;
+        accessible-role: none;
+    }
+    if root.picture.width == 0 && !root.waiting: Icon {
+        size: 20px;
+        source: @image-url("../icons/film.svg");
+        colorize: Theme.ink-3;
+    }
+}
+
+component Tag inherits Rectangle {
+    in property <string> text;
+    width: words.preferred-width + 10px;
+    height: 18px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: Theme.line-strong;
+    words := Text {
+        text: root.text;
+        color: Theme.ink-2;
+        font-size: 12px;
+        accessible-role: none;
+    }
+}
+
+component Small inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> tone: Theme.ink-2;
+    in property <bool> cuts;
+    Text {
+        min-width: root.cuts ? 0px : self.preferred-width;
+        text: root.text;
+        color: root.tone;
+        font-size: 13px;
+        overflow: elide;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
+component Figure inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> tone: Theme.ink;
+    in property <length> size: 15px;
+    in property <int> weight: 500;
+    Text {
+        text: root.text;
+        color: root.tone;
+        font-family: Theme.score-font;
+        font-size: root.size;
+        font-weight: root.weight;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
+// Its controls go under the name when there is no room beside it.
+component QueueRow inherits Rectangle {
+    in property <string> name;
+    in property <string> path;
+    in property <string> label;
+    in property <string> remove-label;
+    in property <image> thumbnail;
+    in property <bool> waiting;
+    in property <string> details;
+    in property <color> details-tone: Theme.ink-2;
+    in property <bool> hdr;
+    in property <string> range;
+    in property <string> message;
+    in property <length> above;
+    callback removed();
+
+    property <length> words-x: 132px;
+    property <length> room: root.width - root.words-x - 20px - (root.remove-label == "" ? 0px : 44px);
+    property <length> side-width: side.preferred-width;
+    out property <bool> beside: root.side-width == 0px || root.side-width + 256px <= root.room;
+    property <length> line: max(54px, words.height);
+
+    height: 25px + root.line + (root.beside ? 0px : 8px + side.height);
+    accessible-role: list-item;
+    accessible-label: root.label;
+
+    ReadingStop {
+        line-height: root.height;
+        heading: root.above;
+    }
+    Thumbnail {
+        x: 20px;
+        y: 12px;
+        picture: root.thumbnail;
+        waiting: root.waiting;
+    }
+    words := VerticalLayout {
+        x: root.words-x;
+        y: 12px + (root.line - self.height) / 2;
+        width: root.beside && root.side-width > 0px ? root.room - root.side-width - 16px : root.room;
+        height: self.preferred-height;
+        spacing: 2px;
+        Rectangle {
+            height: 20px;
+            Text {
+                width: 100%;
+                text: root.name;
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: 600;
+                overflow: elide;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            Tooltip { Hint { text: root.path; } }
+        }
+        if root.details != "": HorizontalLayout {
+            height: 18px;
+            alignment: start;
+            spacing: 8px;
+            Small { text: root.details; tone: root.details-tone; cuts: true; }
+            if root.hdr: Tag { text: Texts.t("compress.hdr"); }
+            if root.range != "": Small { text: root.range; }
+        }
+        if root.message != "": Prose {
+            text: root.message;
+            color: Theme.warn;
+            font-size: 13px;
+        }
+    }
+    side := HorizontalLayout {
+        x: root.beside ? root.words-x + root.room - self.width : root.words-x;
+        y: root.beside ? 12px + (root.line - self.height) / 2 : 20px + root.line;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        @children
+    }
+    if root.remove-label != "": remove := IconButton {
+        x: root.width - 56px;
+        y: 12px + (root.line - self.height) / 2;
+        side: 36px;
+        icon: @image-url("../icons/x.svg");
+        label: root.remove-label;
+        heading: root.above;
+        below: 40px;
+        clicked => { root.removed(); }
+        Tooltip { Hint { text: remove.label; } }
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+component Draft inherits QueueRow {
+    in property <DraftRow> draft;
+    property <color> quality-tone: root.draft.tone == QualityTone.good ? Theme.ink
+        : root.draft.tone == QualityTone.fair ? Theme.ink-2
+        : Theme.warn;
+    name: root.draft.name;
+    path: root.draft.path;
+    label: root.draft.label;
+    remove-label: root.draft.remove-label;
+    thumbnail: root.draft.thumbnail;
+    waiting: root.draft.waiting;
+    details: root.draft.details;
+    details-tone: root.draft.probing ? Theme.ink-3 : Theme.ink-2;
+    hdr: root.draft.hdr;
+    range: root.draft.range;
+    message: root.draft.error;
+    removed => { Compress.remove-draft(root.draft.key); }
+
+    if root.draft.copied != "": Small { text: Texts.t("compress.copyPlan"); }
+    if root.draft.copied != "": Figure { text: root.draft.copied; }
+    if root.draft.encoded: HorizontalLayout {
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Select {
+            width: 96px;
+            name: Texts.t("compress.resolution");
+            choices: root.draft.heights;
+            current: root.draft.height;
+            heading: root.above;
+            below: 40px;
+            picked(index) => { Compress.pick-height(root.draft.key, index); }
+        }
+        Select {
+            width: 96px;
+            name: Texts.t("compress.fps");
+            choices: root.draft.rates;
+            current: root.draft.rate;
+            heading: root.above;
+            below: 40px;
+            picked(index) => { Compress.pick-rate(root.draft.key, index); }
+        }
+        NumberField {
+            label: Texts.t("compress.bitrate");
+            unit: Texts.t("compress.kbps");
+            value: root.draft.kbps;
+            minimum: Compress.least-kbps;
+            maximum: Compress.most-kbps;
+            picked(kbps) => { Compress.pick-kbps(root.draft.key, kbps); }
+        }
+        Rectangle {
+            width: 160px;
+            height: 20px;
+            HorizontalLayout {
+                x: root.beside ? parent.width - self.width : 4px;
+                width: self.preferred-width;
+                height: 100%;
+                spacing: 8px;
+                if root.draft.over != "": Figure { text: root.draft.over; tone: Theme.warn; }
+                if root.draft.over == "": Figure { text: root.draft.estimate; }
+                if root.draft.over == "": Small { text: root.draft.quality; tone: root.quality-tone; }
+            }
+        }
+    }
+}
+
+component Job inherits QueueRow {
+    in property <JobRow> job;
+    property <JobStage> stage: root.job.stage;
+    property <bool> underway: root.stage == JobStage.waiting || root.stage == JobStage.running;
+    property <image> none;
+    name: root.job.name;
+    path: root.job.path;
+    label: root.job.label;
+    remove-label: root.job.remove-label;
+    thumbnail: root.job.thumbnail;
+    waiting: root.job.waiting;
+    details: root.job.plan;
+    message: root.job.message;
+    removed => { Compress.remove-job(root.job.id); }
+
+    if root.stage == JobStage.waiting: Small { text: Texts.t("compress.waiting"); }
+    if root.job.attempt != "": Small { text: root.job.attempt; }
+    if root.stage == JobStage.running: Progress {
+        done: root.job.done;
+        percent: root.job.percent;
+        label: root.job.name;
+        said: root.job.said;
+    }
+    if root.stage == JobStage.done: HorizontalLayout {
+        spacing: 6px;
+        cross-axis-alignment: center;
+        Icon {
+            source: @image-url("../icons/check.svg");
+            colorize: Theme.ink;
+        }
+        Small { text: Texts.t("compress.done"); }
+    }
+    if root.stage == JobStage.done: Figure { text: root.job.size; size: 17px; weight: 600; }
+    if root.stage == JobStage.cancelled: Small { text: Texts.t("compress.cancelled"); tone: Theme.ink-3; }
+    // One button for every stage: the focus stays on it when the job moves on.
+    Button {
+        text: root.underway ? Texts.t("compress.cancel")
+            : root.stage == JobStage.done ? Texts.t("compress.copy")
+            : Texts.t("compress.retry");
+        icon: root.underway ? root.none
+            : root.stage == JobStage.done ? @image-url("../icons/copy.svg")
+            : @image-url("../icons/rotate-ccw.svg");
+        heading: root.above;
+        below: 40px;
+        clicked => {
+            if root.underway {
+                Compress.cancel(root.job.id);
+            } else if root.stage == JobStage.done {
+                Compress.copy(root.job.id);
+            } else {
+                Compress.retry(root.job.id);
+            }
+        }
+    }
+    if root.stage == JobStage.done: Button {
+        text: Texts.t("compress.show");
+        icon: @image-url("../icons/folder-open.svg");
+        heading: root.above;
+        below: 40px;
+        clicked => { Compress.show(root.job.id); }
+    }
+}
+
+export component Queue inherits Rectangle {
+    // Up to the control above the title.
+    in property <length> above: 100px;
+    property <int> count: Compress.drafts.length;
+    accessible-role: list;
+    accessible-label: Texts.t("compress.queue");
+    accessible-item-count: root.count + Compress.jobs.length;
+    VerticalLayout {
+        for draft[index] in Compress.drafts: Draft {
+            draft: draft;
+            above: index == 0 ? root.above : 40px;
+            accessible-item-index: index;
+        }
+        for job[index] in Compress.jobs: Job {
+            job: job;
+            above: root.count + index == 0 ? root.above : 40px;
+            accessible-item-index: root.count + index;
+        }
+    }
+}

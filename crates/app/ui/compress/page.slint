@@ -1,0 +1,196 @@
+import { Theme, Icon, Prose, Rule } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Button, ButtonKind, BottomBar, ReadingStop, Scroller, TitleButton } from "../controls.slint";
+import { NumberField, Segments } from "../fields.slint";
+import { PageHead, SettingRow, Switch } from "../settings.slint";
+import { DashedLine } from "../empty.slint";
+import { Compress } from "model.slint";
+import { Queue } from "queue.slint";
+
+// The same buttons whatever its shape: the one with the focus stays when the first video comes.
+component DropZone inherits Rectangle {
+    in property <bool> busy;
+    property <int> pick-requests: Compress.pick-requests;
+    changed pick-requests => { clips.take-focus(); }
+
+    height: root.busy ? 56px : 170px;
+    border-radius: 6px;
+    background: Compress.dropping ? Theme.surface-2 : Theme.surface-2.with-alpha(0);
+    animate background { duration: Theme.quick; easing: Theme.ease-out; }
+
+    DashedLine { stroke: Compress.dropping ? Theme.ink : Theme.line-strong; }
+    if !root.busy: Icon {
+        y: 24px;
+        size: 22px;
+        source: @image-url("../icons/upload.svg");
+        colorize: Compress.dropping ? Theme.ink : Theme.ink-3;
+    }
+    Text {
+        x: root.busy ? 16px : (root.width - self.width) / 2;
+        y: root.busy ? (root.height - self.height) / 2 : 56px;
+        width: min(self.preferred-width, root.width - 32px);
+        height: 20px;
+        text: Compress.dropping ? Texts.t("compress.dropActive") : Texts.t("compress.drop");
+        color: Theme.ink;
+        font-size: 15px;
+        font-weight: 600;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    HorizontalLayout {
+        x: root.busy ? root.width - self.width - 10px : (root.width - self.width) / 2;
+        y: root.busy ? 10px : 86px;
+        width: self.preferred-width;
+        height: 36px;
+        spacing: 8px;
+        clips := Button {
+            text: Texts.t("compress.pickClips");
+            heading: 130px;
+            below: 80px;
+            clicked => { Compress.pick-clips(); }
+        }
+        Button {
+            text: Texts.t("compress.pick");
+            heading: 130px;
+            below: 80px;
+            clicked => { Compress.pick-files(); }
+        }
+    }
+    if !root.busy: Text {
+        y: 132px;
+        text: Texts.t("compress.formats");
+        color: Theme.ink-3;
+        font-size: 13px;
+    }
+}
+
+component QueueTitle inherits Rectangle {
+    property <int> requests: Compress.queue-requests;
+    changed requests => { stop.focus(); }
+    height: 37px;
+    accessible-role: text;
+    accessible-label: Texts.t("compress.queue");
+    stop := ReadingStop { line-height: root.height; }
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-bottom: 13px;
+        Text {
+            horizontal-stretch: 1;
+            text: Texts.t("compress.queue");
+            color: Theme.ink;
+            font-size: 17px;
+            font-weight: 600;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if Compress.clearable: TitleButton {
+            text: Texts.t("compress.clear");
+            clicked => { Compress.clear(); }
+        }
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+component StartBar inherits Rectangle {
+    background: Theme.surface-2;
+    changed height => { BottomBar.moves += 1; }
+    HorizontalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Rectangle {
+            horizontal-stretch: 1;
+            VerticalLayout {
+                alignment: center;
+                if Compress.error != "": Prose {
+                    text: Compress.error;
+                    color: Theme.warn;
+                    font-size: 13px;
+                    accessible-live-region: AccessibleLiveness.assertive;
+                }
+                if Compress.error == "" && Compress.copied: Prose {
+                    text: Texts.t("compress.copied");
+                    color: Theme.ink;
+                    font-size: 13px;
+                    accessible-live-region: AccessibleLiveness.polite;
+                }
+            }
+        }
+        Button {
+            kind: ButtonKind.primary;
+            text: Compress.start-label;
+            enabled: Compress.ready;
+            clicked => { Compress.start(); }
+        }
+    }
+    Rectangle {
+        width: 1px;
+        height: 1px;
+        accessible-role: text;
+        accessible-label: Compress.finished;
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+    Rule { y: 0px; }
+}
+
+export component CompressPage inherits Rectangle {
+    property <bool> busy: Compress.drafts.length + Compress.jobs.length > 0;
+    VerticalLayout {
+        PageHead { title: Texts.t("nav.compress"); }
+        Scroller {
+            vertical-stretch: 1;
+            SettingRow {
+                label: Texts.t("compress.target");
+                HorizontalLayout {
+                    spacing: 8px;
+                    Segments {
+                        label: Texts.t("compress.target");
+                        choices: Compress.presets;
+                        current: Compress.preset;
+                        picked(index) => { Compress.pick-preset(index); }
+                    }
+                    if Compress.free: NumberField {
+                        label: Texts.t("compress.targetFree");
+                        unit: Texts.t("units.mbUnit");
+                        value: Compress.free-mb;
+                        minimum: Compress.least-mb;
+                        maximum: Compress.most-mb;
+                        picked(megabytes) => { Compress.pick-free(megabytes); }
+                    }
+                }
+            }
+            SettingRow {
+                label: Texts.t("compress.codec");
+                help: Compress.codec-help;
+                Segments {
+                    label: Texts.t("compress.codec");
+                    choices: Compress.codecs;
+                    current: Compress.codec;
+                    picked(index) => { Compress.pick-codec(index); }
+                }
+            }
+            SettingRow {
+                label: Texts.t("compress.allTracks");
+                help: Texts.t("compress.allTracksHelp");
+                Switch {
+                    label: Texts.t("compress.allTracks");
+                    checked: Compress.all-tracks;
+                    toggled(kept) => { Compress.keep-tracks(kept); }
+                }
+            }
+            VerticalLayout {
+                padding: 20px;
+                padding-top: 16px;
+                padding-bottom: 16px;
+                DropZone { busy: root.busy; }
+            }
+            if root.busy: QueueTitle { }
+            if root.busy: Queue { }
+            Rectangle { vertical-stretch: 1; }
+        }
+        StartBar { }
+    }
+}

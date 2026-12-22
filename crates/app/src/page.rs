@@ -23,6 +23,7 @@ use self::part::Part;
 use crate::app_icons::AppIcons;
 use crate::audio::AudioPage;
 use crate::capture::CapturePage;
+use crate::compress::CompressPage;
 use crate::draft::{Owner, PageDraft};
 use crate::gallery::GalleryPage;
 use crate::icons::Pixels;
@@ -55,6 +56,7 @@ pub struct Page {
     player: Rc<PlayerPage>,
     capture: Rc<CapturePage>,
     audio: Rc<AudioPage>,
+    compress: Rc<CompressPage>,
     settings: Rc<SettingsPage>,
     exit: Cell<View>,
     // The last clip asked for: an answer to an older question is not played.
@@ -77,6 +79,7 @@ impl Page {
             player: PlayerPage::new(&ui, core, &worker),
             capture: CapturePage::new(&ui, core, &worker, &icons),
             audio: AudioPage::new(&ui, core, &worker, start()?, &icons, &meters),
+            compress: CompressPage::new(&ui, core, &worker, start()?),
             settings: SettingsPage::new(&ui, core, &worker, &icons),
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
@@ -130,6 +133,10 @@ impl Page {
         &self.audio
     }
 
+    pub fn compress(&self) -> &Rc<CompressPage> {
+        &self.compress
+    }
+
     pub fn settings(&self) -> &Rc<SettingsPage> {
         &self.settings
     }
@@ -142,12 +149,13 @@ impl Page {
         }
     }
 
-    fn parts(&self) -> [&dyn Part; 5] {
+    fn parts(&self) -> [&dyn Part; 6] {
         [
             &self.status,
             &self.gallery,
             &self.capture,
             &self.audio,
+            &self.compress,
             &self.settings,
         ]
     }
@@ -217,6 +225,7 @@ impl Page {
                 if self.player.shows(&change.removed) {
                     self.clip_gone();
                 }
+                self.compress.library_changed(&change);
                 self.gallery.library_changed(change.clone());
                 self.status.library_changed(change);
             }
@@ -224,7 +233,7 @@ impl Page {
             AppEvent::ExportFinished(finished) => {
                 self.fail_all(self.player.export_finished(finished));
             }
-            AppEvent::CompressChanged(_) => {}
+            AppEvent::CompressChanged(job) => self.compress.job_changed(&job),
         }
     }
 
@@ -345,6 +354,7 @@ impl Page {
         match failure_place(front) {
             FailurePlace::Player => self.player.tell(error),
             FailurePlace::Page(View::Gallery) => self.gallery.tell(error),
+            FailurePlace::Page(View::Compress) => self.compress.tell(error),
             FailurePlace::StatusNotice => {
                 self.status.notify(Some(error.clone()));
                 self.core.keep_failure(error);

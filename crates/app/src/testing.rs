@@ -312,7 +312,9 @@ impl Opened {
     // Waits for what the worker was given, then lets its answers reach the page.
     pub fn work_done(&self) {
         self.settle();
-        assert!(self.page.worker().wait(Duration::from_secs(20)));
+        for worker in [&*self.page.worker(), self.page.compress().files()] {
+            assert!(worker.wait(Duration::from_secs(20)));
+        }
         main_thread::run();
         self.settle();
     }

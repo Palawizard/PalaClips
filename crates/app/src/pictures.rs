@@ -35,6 +35,15 @@ impl From<&ClipSummary> for Thumbnail {
     }
 }
 
+impl Thumbnail {
+    pub fn of_video(path: &str, file: Option<String>) -> Self {
+        Self {
+            key: (path.to_owned(), 0),
+            file,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wanted {
     key: Key,

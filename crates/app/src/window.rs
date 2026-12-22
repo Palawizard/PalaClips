@@ -234,6 +234,7 @@ fn watch(page: &Rc<Page>) {
         if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
             app::on_main_thread(|| with_page(|page| page.player().rescale()));
         }
+        follow_files(event);
         let press = keyboard.read(event);
         if let (Some(press), Some(page)) = (press, watched.upgrade())
             && page.settings().hotkeys().takes(&press)
@@ -251,6 +252,23 @@ fn watch(page: &Rc<Page>) {
         }
         EventResult::Propagate
     });
+}
+
+// Windows says each file on its own, when it comes over the window then when it is dropped.
+fn follow_files(event: &WindowEvent) {
+    match event {
+        WindowEvent::HoveredFile(_) => {
+            app::on_main_thread(|| with_page(|page| page.compress().files_over(true)));
+        }
+        WindowEvent::HoveredFileCancelled => {
+            app::on_main_thread(|| with_page(|page| page.compress().files_over(false)));
+        }
+        WindowEvent::DroppedFile(path) => {
+            let path = path.clone();
+            app::on_main_thread(move || with_page(|page| page.compress().dropped(&path)));
+        }
+        _ => {}
+    }
 }
 
 pub fn follow_rate(page: &Page, rate: LevelRate) {

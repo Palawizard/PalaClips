@@ -3,11 +3,12 @@ use std::path::{Path, PathBuf};
 use palaclips_app_core::i18n::Language;
 use palaclips_engine::events::Localized;
 
-pub use self::shown::{pick_application, pick_folder, save_archive};
+pub use self::shown::{pick_application, pick_folder, pick_videos, save_archive};
 
 // Above the window, which waits for the answer.
 #[cfg(not(test))]
 mod shown {
+    use palaclips_app_core::compress::VIDEO_EXTENSIONS;
     use palaclips_app_core::i18n::text;
     use palaclips_app_core::internal_error;
     use rfd::{AsyncFileDialog, FileHandle};
@@ -24,6 +25,21 @@ mod shown {
             .set_title(text(language, "dialog.pickApp"))
             .add_filter(text(language, "dialog.applications"), &["exe"]);
         ask(above(window, dialog).pick_file(), done)
+    }
+
+    pub fn pick_videos(
+        window: &slint::Window,
+        language: Language,
+        done: impl FnOnce(Vec<PathBuf>) + 'static,
+    ) -> Result<(), Localized> {
+        let dialog = AsyncFileDialog::new()
+            .set_title(text(language, "dialog.compressFiles"))
+            .add_filter(text(language, "dialog.videos"), VIDEO_EXTENSIONS);
+        let answer = above(window, dialog).pick_files();
+        wait_for(async move {
+            let files = answer.await.unwrap_or_default();
+            done(files.iter().map(|file| file.path().to_owned()).collect());
+        })
     }
 
     pub fn pick_folder(
@@ -64,9 +80,13 @@ mod shown {
         answer: impl Future<Output = Option<FileHandle>> + 'static,
         done: impl FnOnce(Option<PathBuf>) + 'static,
     ) -> Result<(), Localized> {
-        let asked = slint::spawn_local(async move {
+        wait_for(async move {
             done(answer.await.map(|file| file.path().to_owned()));
-        });
+        })
+    }
+
+    fn wait_for(answer: impl Future<Output = ()> + 'static) -> Result<(), Localized> {
+        let asked = slint::spawn_local(answer);
         asked.map(|_| ()).map_err(|error| {
             tracing::warn!(%error, "sélecteur de fichier impossible à ouvrir");
             internal_error()
@@ -77,6 +97,7 @@ mod shown {
 #[cfg(test)]
 thread_local! {
     pub static PICKED: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    pub static PICKED_VIDEOS: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
     pub static REFUSED: std::cell::RefCell<Option<Localized>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -100,6 +121,16 @@ mod shown {
         done: impl FnOnce(Option<PathBuf>) + 'static,
     ) -> Result<(), Localized> {
         answer(done)
+    }
+
+    pub fn pick_videos(
+        _: &slint::Window,
+        _: Language,
+        done: impl FnOnce(Vec<PathBuf>) + 'static,
+    ) -> Result<(), Localized> {
+        REFUSED.take().map_or(Ok(()), Err)?;
+        done(PICKED_VIDEOS.take());
+        Ok(())
     }
 
     pub fn save_archive(
