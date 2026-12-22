@@ -145,8 +145,13 @@ impl StorageSection {
     }
 
     fn folder_picked(&self, folder: Option<PathBuf>) {
-        self.state.borrow_mut().picking = false;
+        let mut state = self.state.borrow_mut();
+        state.picking = false;
         if let Some(folder) = folder {
+            // What the quota would delete was read in the other folder.
+            state.asked += 1;
+            state.quota = None;
+            drop(state);
             self.draft
                 .edit(|config| config.storage.clips_dir = Some(folder));
             self.ask_the_disk();

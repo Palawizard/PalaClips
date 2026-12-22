@@ -188,6 +188,23 @@ fn a_quota_that_deletes_clips_waits_for_an_answer() {
 }
 
 #[test]
+fn another_folder_takes_back_the_question_of_the_quota() {
+    let (app, clips) = app_with_large_clips("storage-quota-moved");
+    let opened = Opened::on_storage(&app);
+    let shown = opened.storage_shown();
+    opened.click_on(AccessibleRole::Switch, "Quota");
+    opened.work_done();
+    opened.ask_quota("1");
+    assert_ne!(shown.get_quota_question(), "");
+    let other = app.dir.join("other");
+    std::fs::create_dir(&other).expect("dir");
+    opened.change_folder(Some(&other));
+    assert_eq!(shown.get_quota_question(), "");
+    assert_eq!(app.core.config().storage.quota_gb, Some(100));
+    assert!(clips.iter().all(|clip| clip.exists()));
+}
+
+#[test]
 fn only_the_last_quota_asked_for_is_answered() {
     let (app, _) = app_with_large_clips("storage-quota-late");
     let opened = Opened::on_storage(&app);
