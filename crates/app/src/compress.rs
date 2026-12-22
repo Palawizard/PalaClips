@@ -16,10 +16,9 @@ use palaclips_engine::library::CompressCodec;
 use slint::{ComponentHandle, Global, Timer};
 
 use crate::menus::Choices;
-use crate::pictures::{self, Pictures, Thumbnail};
+use crate::pictures::{Holder, Pictures, Thumbnail};
 use crate::rows::Rows;
 use crate::ui::{Compress, DraftRow, JobRow, MainWindow};
-use crate::window;
 use crate::wiring::{handler, on};
 use crate::worker::Worker;
 
@@ -56,7 +55,7 @@ pub struct CompressPage {
     picker: Rc<PickerBox>,
     shown: Cell<bool>,
     state: RefCell<State>,
-    pictures: RefCell<Pictures>,
+    pictures: Rc<Pictures>,
     models: Models,
     notice: Timer,
 }
@@ -67,16 +66,17 @@ impl CompressPage {
         core: &Arc<AppCore>,
         worker: &Rc<Worker>,
         files: Worker,
+        pictures: &Rc<Pictures>,
     ) -> Rc<Self> {
         let page = Rc::new(Self {
             ui: ui.clone_strong(),
             core: core.clone(),
             worker: worker.clone(),
             files,
-            picker: PickerBox::new(ui, core, worker),
+            picker: PickerBox::new(ui, core, worker, pictures),
             shown: Cell::new(false),
             state: RefCell::default(),
-            pictures: RefCell::default(),
+            pictures: pictures.clone(),
             models: Models::default(),
             notice: Timer::default(),
         });
@@ -97,7 +97,7 @@ impl CompressPage {
             self.picker.close();
             self.notice.stop();
             self.state.borrow_mut().copied = false;
-            self.pictures.borrow_mut().forget();
+            self.pictures.leave(Holder::Queue);
             let shown = Compress::get(&self.ui);
             shown.set_dropping(false);
             shown.set_finished(String::new().into());
@@ -190,8 +190,8 @@ impl CompressPage {
         let paths = paths.chain(jobs.iter().map(|job| job.source.as_str()));
         let thumbnails: Vec<Thumbnail> = paths.map(thumbnail).collect();
         let (of_drafts, of_jobs) = thumbnails.split_at(drafts.len());
-        let mut pictures = self.pictures.borrow_mut();
-        pictures.keep_only(&thumbnails);
+        self.pictures.show(Holder::Queue, &thumbnails);
+        let pictures = &self.pictures;
         let rows = drafts.iter().zip(of_drafts).map(|(draft, thumbnail)| {
             let picture = pictures.of(thumbnail);
             scene::draft_row(language, draft, target_bytes, picture)
@@ -208,17 +208,10 @@ impl CompressPage {
             .drafts
             .update(draft_rows, |row| row.key, scene::same_draft);
         Compress::get(&self.ui).set_clearable(jobs.iter().any(is_finished));
-        let batch = pictures.next_batch(&thumbnails);
-        if !batch.is_empty() {
-            self.worker.run(
-                move |_| pictures::read_batch(batch),
-                |read| window::with_page(|page| page.compress().pictures_read(read)),
-            );
-        }
     }
 
-    fn pictures_read(&self, read: pictures::Batch) {
-        self.pictures.borrow_mut().read(read);
+    pub fn pictures_read(&self) {
+        self.picker.pictures_read();
         if self.shown.get() {
             self.draw_queue();
         }

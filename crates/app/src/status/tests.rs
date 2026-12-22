@@ -11,6 +11,7 @@ use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
 use slint::Model;
 
 use super::*;
+use crate::pictures::Pictures;
 use crate::testing::{Opened, Screen, draw_without_a_screen};
 use crate::tiles::FIRST_APPLICATION_COLOR;
 use crate::ui::{Motion, Place, TrackPalette};
@@ -25,7 +26,13 @@ fn page_on_screen(app: &TestApp) -> (Rc<StatusPage>, Screen) {
     let screen = draw_without_a_screen();
     let ui = MainWindow::new().expect("window");
     let worker = Rc::new(Worker::start(&app.core).expect("worker"));
-    let page = StatusPage::new(&ui, &app.core, &worker, &LevelMeters::new(&ui, &app.core));
+    let page = StatusPage::new(
+        &ui,
+        &app.core,
+        &worker,
+        &LevelMeters::new(&ui, &app.core),
+        &Pictures::new(&worker),
+    );
     page.refresh();
     (page, screen)
 }

@@ -20,7 +20,7 @@ use palaclips_engine::library::{Clip, ClipKind, ClipSort};
 use slint::{ComponentHandle, Global, SharedString, Timer};
 
 use crate::menus::Choices;
-use crate::pictures::{self, Pictures, Thumbnail};
+use crate::pictures::{Holder, Pictures, Thumbnail};
 use crate::rows::Rows;
 use crate::ui::{Gallery, GalleryCard, GalleryDay, GalleryState, MainWindow, MenuRow};
 use crate::window;
@@ -62,20 +62,25 @@ pub struct GalleryPage {
     worker: Rc<Worker>,
     shown: Cell<bool>,
     state: RefCell<State>,
-    pictures: RefCell<Pictures>,
+    pictures: Rc<Pictures>,
     models: Models,
     timers: Timers,
 }
 
 impl GalleryPage {
-    pub fn new(ui: &MainWindow, core: &Arc<AppCore>, worker: &Rc<Worker>) -> Rc<Self> {
+    pub fn new(
+        ui: &MainWindow,
+        core: &Arc<AppCore>,
+        worker: &Rc<Worker>,
+        pictures: &Rc<Pictures>,
+    ) -> Rc<Self> {
         let page = Rc::new(Self {
             ui: ui.clone_strong(),
             core: core.clone(),
             worker: worker.clone(),
             shown: Cell::new(false),
             state: RefCell::default(),
-            pictures: RefCell::default(),
+            pictures: pictures.clone(),
             models: Models::default(),
             timers: Timers::default(),
         });
@@ -101,7 +106,7 @@ impl GalleryPage {
             self.timers.notice.stop();
             self.throw_waiting();
             self.state.borrow_mut().hidden();
-            self.pictures.borrow_mut().forget();
+            self.pictures.leave(Holder::Gallery);
             self.models
                 .cards
                 .update(Vec::new(), |_| (), scene::same_card);
@@ -270,12 +275,11 @@ impl GalleryPage {
             .filter_map(|card| clip_at(card.index))
             .collect();
         let thumbnails: Vec<Thumbnail> = near.iter().map(|clip| Thumbnail::from(*clip)).collect();
-        let mut pictures = self.pictures.borrow_mut();
-        pictures.keep_only(&thumbnails);
+        self.pictures.show(Holder::Gallery, &thumbnails);
         let cards = placed.iter().zip(&near).zip(&thumbnails);
         let cards = cards.map(|((place, clip), thumbnail)| {
             let selected = state.selection.has(&clip.path);
-            scene.card(clip, place, pictures.of(thumbnail), selected)
+            scene.card(clip, place, self.pictures.of(thumbnail), selected)
         });
         let cards: Vec<GalleryCard> = cards.collect();
         let days = state.grid.iter().flat_map(|grid| grid.days_in(state.view));
@@ -300,14 +304,9 @@ impl GalleryPage {
         self.models
             .cards
             .update(cards, |card| card.path.clone(), scene::same_card);
-        let batch = pictures.next_batch(&thumbnails);
-        if !batch.is_empty() {
-            self.ask(move |_| pictures::read_batch(batch), Self::pictures_read);
-        }
     }
 
-    fn pictures_read(self: &Rc<Self>, read: pictures::Batch) {
-        self.pictures.borrow_mut().read(read);
+    pub fn pictures_read(&self) {
         if self.shown.get() {
             self.draw_cards(&self.calendar());
         }

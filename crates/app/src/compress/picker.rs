@@ -19,7 +19,7 @@ use slint::{ComponentHandle, Global, Timer};
 
 use crate::keys::{arrow, is};
 use crate::menus::Choices;
-use crate::pictures::{self, Picture, Pictures, Thumbnail};
+use crate::pictures::{Holder, Picture, Pictures, Thumbnail};
 use crate::rows::Rows;
 use crate::ui::{ClipPicker, MainWindow, PickerCard};
 use crate::window;
@@ -37,14 +37,19 @@ pub struct PickerBox {
     // The focus is on a card.
     held: Cell<bool>,
     pub(super) state: RefCell<Picker>,
-    pictures: RefCell<Pictures>,
+    pictures: Rc<Pictures>,
     cards: Rows<PickerCard>,
     games: Choices<Option<String>>,
     search: Timer,
 }
 
 impl PickerBox {
-    pub fn new(ui: &MainWindow, core: &Arc<AppCore>, worker: &Rc<Worker>) -> Rc<Self> {
+    pub fn new(
+        ui: &MainWindow,
+        core: &Arc<AppCore>,
+        worker: &Rc<Worker>,
+        pictures: &Rc<Pictures>,
+    ) -> Rc<Self> {
         let picker = Rc::new(Self {
             ui: ui.clone_strong(),
             core: core.clone(),
@@ -52,7 +57,7 @@ impl PickerBox {
             open: Cell::default(),
             held: Cell::default(),
             state: RefCell::default(),
-            pictures: RefCell::default(),
+            pictures: pictures.clone(),
             cards: Rows::default(),
             games: Choices::default(),
             search: Timer::default(),
@@ -81,7 +86,7 @@ impl PickerBox {
         if self.open.replace(false) {
             self.held.set(false);
             self.search.stop();
-            self.pictures.borrow_mut().forget();
+            self.pictures.leave(Holder::Picker);
             self.cards.replace(Vec::new());
             ClipPicker::get(&self.ui).set_open(false);
         }
@@ -167,12 +172,11 @@ impl PickerBox {
             .filter_map(|place| Some((place, state.listed().get(place.index)?)));
         let near: Vec<(&PlacedCard, &Clip)> = near.collect();
         let thumbnails: Vec<Thumbnail> = near.iter().map(|(_, clip)| (*clip).into()).collect();
-        let mut pictures = self.pictures.borrow_mut();
-        pictures.keep_only(&thumbnails);
+        self.pictures.show(Holder::Picker, &thumbnails);
         let cards = near.iter().zip(&thumbnails);
         let cards = cards.map(|((place, clip), thumbnail)| {
             let picked = state.is_picked(clip);
-            card(calendar, clip, place, pictures.of(thumbnail), picked)
+            card(calendar, clip, place, self.pictures.of(thumbnail), picked)
         });
         let cards = cards.collect();
         if let Some(layout) = state.layout() {
@@ -186,17 +190,9 @@ impl PickerBox {
         shown.set_wants_focus(self.held.get());
         self.cards
             .update(cards, |card| card.path.clone(), PickerCard::eq);
-        let batch = pictures.next_batch(&thumbnails);
-        if !batch.is_empty() {
-            self.worker.run(
-                move |_| pictures::read_batch(batch),
-                |read| window::with_page(|page| page.compress().picker().pictures_read(read)),
-            );
-        }
     }
 
-    fn pictures_read(&self, read: pictures::Batch) {
-        self.pictures.borrow_mut().read(read);
+    pub fn pictures_read(&self) {
         if self.open.get() {
             self.draw_cards(&self.calendar());
         }

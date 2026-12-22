@@ -208,7 +208,7 @@ impl GalleryPage {
         match (renamed, named) {
             (Ok(new), named) => {
                 let typed = named.is_some();
-                self.pictures.borrow_mut().renamed(path, &new.path);
+                self.pictures.renamed(path, &new.path);
                 state.renamed(path, new);
                 drop(state);
                 if typed {

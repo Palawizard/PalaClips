@@ -29,6 +29,7 @@ use crate::draft::{Owner, PageDraft};
 use crate::gallery::GalleryPage;
 use crate::icons::Pixels;
 use crate::meters::LevelMeters;
+use crate::pictures::{Batch, Pictures};
 use crate::player::{ClipToPlay, PlayerPage};
 use crate::settings::{SettingsPage, section_of};
 use crate::status::StatusPage;
@@ -50,6 +51,7 @@ pub struct Page {
     worker: Rc<Worker>,
     meters: Rc<LevelMeters>,
     icons: Rc<AppIcons>,
+    pictures: Rc<Pictures>,
     navigation: RefCell<Navigation>,
     leaving: Leaving,
     status: Rc<StatusPage>,
@@ -73,19 +75,21 @@ impl Page {
         menus::connect(&ui);
         let meters = LevelMeters::new(&ui, core);
         let icons = AppIcons::new(&worker);
+        let pictures = Pictures::new(&worker);
         let page = Rc::new(Self {
             core: core.clone(),
-            status: StatusPage::new(&ui, core, &worker, &meters),
-            gallery: GalleryPage::new(&ui, core, &worker),
+            status: StatusPage::new(&ui, core, &worker, &meters, &pictures),
+            gallery: GalleryPage::new(&ui, core, &worker, &pictures),
             player: PlayerPage::new(&ui, core, &worker),
             capture: CapturePage::new(&ui, core, &worker, &icons),
             audio: AudioPage::new(&ui, core, &worker, start()?, &icons, &meters),
-            compress: CompressPage::new(&ui, core, &worker, start()?),
+            compress: CompressPage::new(&ui, core, &worker, start()?, &pictures),
             settings: SettingsPage::new(&ui, core, &worker, &icons),
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
             meters,
             icons,
+            pictures,
             worker,
             navigation: RefCell::default(),
             leaving: Leaving::default(),
@@ -252,6 +256,13 @@ impl Page {
         self.capture.refresh();
         self.audio.refresh();
         self.settings.refresh();
+    }
+
+    pub fn pictures_read(&self, read: Batch) {
+        self.pictures.read(read);
+        self.status.refresh();
+        self.gallery.pictures_read();
+        self.compress.pictures_read();
     }
 
     pub fn refresh(&self) {

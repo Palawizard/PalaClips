@@ -18,7 +18,7 @@ use slint::{ComponentHandle, Global, Model, SharedString, Timer, TimerMode};
 
 use crate::estimates::{Measured, measure};
 use crate::meters::LevelMeters;
-use crate::pictures::{self, Pictures};
+use crate::pictures::{Holder, Pictures};
 use crate::rows::Rows;
 use crate::ui::{AlertRow, ClipCard, HintWord, MainWindow, Status, TrackRow};
 use crate::window;
@@ -57,7 +57,7 @@ pub struct StatusPage {
     meters: Rc<LevelMeters>,
     shown: Cell<bool>,
     state: RefCell<State>,
-    pictures: RefCell<Pictures>,
+    pictures: Rc<Pictures>,
     models: Models,
     timers: Timers,
 }
@@ -68,6 +68,7 @@ impl StatusPage {
         core: &Arc<AppCore>,
         worker: &Rc<Worker>,
         meters: &Rc<LevelMeters>,
+        pictures: &Rc<Pictures>,
     ) -> Rc<Self> {
         let page = Rc::new(Self {
             ui: ui.clone_strong(),
@@ -76,7 +77,7 @@ impl StatusPage {
             meters: meters.clone(),
             shown: Cell::new(true),
             state: RefCell::default(),
-            pictures: RefCell::default(),
+            pictures: pictures.clone(),
             models: Models::default(),
             timers: Timers::default(),
         });
@@ -143,28 +144,10 @@ impl StatusPage {
             state.storage = storage;
             state.clips.answered(clips);
         }
-        self.pictures.borrow_mut().forget_the_unreadable();
-        self.read_pictures();
-        self.refresh();
-    }
-
-    // Even while the page is hidden, so that it comes back with its pictures.
-    fn read_pictures(&self) {
+        self.pictures.forget_the_unreadable();
+        // Even while the page is hidden, so that it comes back with its pictures.
         let thumbnails = self.state.borrow().thumbnails();
-        let mut pictures = self.pictures.borrow_mut();
-        pictures.keep_only(&thumbnails);
-        let batch = pictures.next_batch(&thumbnails);
-        if !batch.is_empty() {
-            self.worker.run(
-                move |_| pictures::read_batch(batch),
-                |read| window::with_page(|page| page.status().pictures_read(read)),
-            );
-        }
-    }
-
-    fn pictures_read(self: &Rc<Self>, read: pictures::Batch) {
-        self.pictures.borrow_mut().read(read);
-        self.read_pictures();
+        self.pictures.show(Holder::Status, &thumbnails);
         self.refresh();
     }
 
@@ -258,8 +241,7 @@ impl StatusPage {
         self.models.tracks.replace(scene.tracks());
         if state.clips.is_known() {
             let clips = state.clips.items();
-            let pictures = self.pictures.borrow();
-            let cards = scene.clips(clips, &pictures, state.fresh.as_deref(), &calendar);
+            let cards = scene.clips(clips, &self.pictures, state.fresh.as_deref(), &calendar);
             self.keep_focus(
                 &self.models.clips,
                 |card| &card.path,
