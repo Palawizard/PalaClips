@@ -105,6 +105,7 @@ struct PreviewHandler {
     sink: PreviewSink,
     scaler: Option<Scaler>,
     last: Option<Instant>,
+    failed: bool,
 }
 
 impl GraphicsCaptureApiHandler for PreviewHandler {
@@ -122,6 +123,7 @@ impl GraphicsCaptureApiHandler for PreviewHandler {
             sink: context.flags,
             scaler: None,
             last: None,
+            failed: false,
         })
     }
 
@@ -135,7 +137,11 @@ impl GraphicsCaptureApiHandler for PreviewHandler {
         self.last = Some(Instant::now());
         match self.snapshot(frame) {
             Ok(jpeg) => (self.sink)(jpeg),
-            Err(error) => tracing::debug!(%error, "aperçu non produit"),
+            Err(error) if self.failed => tracing::debug!(%error, "aperçu non produit"),
+            Err(error) => {
+                self.failed = true;
+                tracing::warn!(%error, "aperçu non produit");
+            }
         }
         Ok(())
     }
