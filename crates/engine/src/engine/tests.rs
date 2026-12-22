@@ -381,6 +381,58 @@ fn a_calibration_that_loses_its_capture_fails_without_starting_the_replay() {
     assert!(said(&received).is_empty(), "nothing was running before it");
 }
 
+fn core_ending_a_clip() -> (Core, Receiver<EngineEvent>) {
+    let (mut core, received) = running_core(without_its_window());
+    let pipeline = core.pipeline.as_mut().expect("pipeline");
+    pipeline.post_roll = Some(PostRoll {
+        recorder: Recorder::without_a_file(),
+        cut: PostRollCut::new(Hns::ZERO, Vec::new()),
+    });
+    (core, received)
+}
+
+#[test]
+fn a_new_source_waits_for_the_end_of_a_clip() {
+    let failed = ["levels []", "0 bytes", "Idle", "replay_arm_failed"];
+    let (mut core, received) = core_ending_a_clip();
+    core.configure(EngineConfig::default());
+    assert!(said(&received).is_empty(), "the clip goes on");
+    assert!(core.restart_pending && core.post_roll_running());
+    core.config = without_its_window();
+    core.pipeline.as_mut().expect("pipeline").post_roll = None;
+    core.post_roll_ended();
+    let after = said(&received);
+    assert_eq!(after[0], "clip None");
+    assert_eq!(after[1..], failed);
+}
+
+#[test]
+fn a_restart_waits_for_both_the_file_and_the_clip() {
+    let recording = || {
+        Some(Recording {
+            replay_was_armed: true,
+        })
+    };
+    let (mut core, received) = core_ending_a_clip();
+    core.restart_pending = true;
+    core.recording = recording();
+    core.recording_ended();
+    assert_eq!(said(&received), ["ReplayArmed"]);
+    assert!(core.restart_pending, "the clip goes on");
+
+    core.recording = recording();
+    core.post_roll_ended();
+    assert_eq!(said(&received), ["clip None"]);
+    assert!(core.restart_pending, "the file goes on");
+}
+
+#[test]
+fn a_replay_stopped_during_a_clip_says_that_the_clip_is_over() {
+    let (mut core, received) = core_ending_a_clip();
+    core.disarm();
+    assert_eq!(said(&received), ["clip None", "Idle"]);
+}
+
 #[test]
 fn a_new_source_restarts_the_replay_at_once_or_after_the_file() {
     let mut other = without_its_window();

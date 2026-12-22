@@ -656,6 +656,16 @@ impl Recorder {
         })
     }
 
+    #[cfg(test)]
+    pub(crate) fn without_a_file() -> Self {
+        Self {
+            packets: None,
+            thread: None,
+            started: std::time::Instant::now(),
+            bytes: Arc::default(),
+        }
+    }
+
     pub fn send(&self, packet: LivePacket) {
         if let Some(packets) = &self.packets {
             packets.send(packet).ok();
