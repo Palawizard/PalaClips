@@ -3,7 +3,7 @@ import { Texts } from "texts.slint";
 import { Pressable } from "controls.slint";
 import { Shell, Place } from "model.slint";
 
-component Mark inherits Rectangle {
+export component Mark inherits Rectangle {
     width: 32px;
     height: 32px;
     accessible-role: image;
@@ -20,7 +20,7 @@ component RailItem inherits Pressable {
     in property <string> text;
     in property <image> icon;
     in property <bool> current;
-    in property <int> focus-requests;
+    property <bool> asked: Shell.rail-asked && root.current;
     property <color> tone: root.current || root.hovered ? Theme.ink : Theme.ink-3;
     animate tone { duration: Theme.quick; easing: Theme.ease-out; }
     fill: root.current ? Theme.surface-2 : root.hovered ? Theme.surface : transparent;
@@ -30,9 +30,14 @@ component RailItem inherits Pressable {
     accessible-role: list-item;
     accessible-item-selectable: true;
     accessible-item-selected: root.current;
-    changed focus-requests => {
-        if root.current { root.take-focus(); }
+    function answer() {
+        if root.asked {
+            Shell.rail-asked = false;
+            root.take-focus();
+        }
     }
+    init => { root.answer(); }
+    changed asked => { root.answer(); }
     VerticalLayout {
         alignment: center;
         spacing: 4px;
@@ -72,10 +77,6 @@ export component Rail inherits Rectangle {
         if place == Place.compress { return @image-url("icons/shrink-current.svg"); }
         return @image-url("icons/sliders-horizontal-current.svg");
     }
-    property <int> focus-requests;
-    public function focus-current() {
-        root.focus-requests += 1;
-    }
     width: 84px;
     background: Theme.rail;
     accessible-role: navigation;
@@ -100,7 +101,6 @@ export component Rail inherits Rectangle {
                         text: Texts.t(row.name);
                         icon: Shell.view == row.place ? root.current-icon-of(row.place) : root.icon-of(row.place);
                         current: Shell.view == row.place;
-                        focus-requests: root.focus-requests;
                         accessible-item-index: index;
                         clicked => { Shell.open-view(row.place); }
                     }

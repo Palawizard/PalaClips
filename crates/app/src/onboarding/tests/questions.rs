@@ -1,0 +1,224 @@
+use std::path::Path;
+
+use palaclips_app_core::hotkeys::Modifiers;
+use palaclips_app_core::view::settings::hotkeys::KeyPress;
+use palaclips_engine::config::ReplayStorage;
+use slint::Model;
+
+use super::*;
+use crate::dialogs::{PICKED, REFUSED};
+use crate::testing::ask_focus;
+
+impl Opened {
+    fn answers(&self) -> Vec<AnswerRow> {
+        self.wizard().get_answers().iter().collect()
+    }
+
+    fn lit(&self) -> Vec<bool> {
+        self.answers().iter().map(|answer| answer.active).collect()
+    }
+
+    fn pick_a_folder(&self, picked: Option<&Path>) {
+        PICKED.set(picked.map(Into::into));
+        self.click_on(BUTTON, "Choisir un autre dossier");
+        self.answered();
+    }
+}
+
+// The screens are not those of the machine: the refusal proves that the choice went to the engine at once.
+#[test]
+fn a_screen_is_asked_of_the_engine_as_soon_as_it_is_picked() {
+    let app = TestApp::with_engine("first-launch-screen");
+    let opened = Opened::on_screens(&app);
+    let window = crate::testing::window_of("Jeu", 9);
+    let there = vec![screen("un", true), screen("deux", false), window];
+    opened.page.capture().believe_listed(Ok(there));
+    opened.work_done();
+    let shown = crate::ui::Capture::get(opened.page.ui());
+    let screens = shown.get_monitors().row_count();
+    assert_eq!((screens, shown.get_windows().row_count()), (2, 0));
+    opened.click_on(BUTTON, "Écran deux");
+    opened.work_done();
+    assert!(opened.footer_error().contains("deux"));
+    assert_eq!(opened.step_asked(), OnboardingStep::Screen);
+    assert!(shown.get_monitors().row_data(0).expect("first").selected);
+}
+
+#[test]
+fn an_answer_is_kept_at_once_and_seen_lit_before_the_next_question() {
+    let app = TestApp::with_engine("first-launch-lit");
+    let opened = Opened::at_question(&app, Question::Duration);
+    Motion::get(opened.page.ui()).set_allowed(true);
+    opened.click_on(BUTTON, "5 min");
+    opened.work_done();
+    assert_eq!(opened.lit(), [false, false, false, true]);
+    let replay = app.core.config().replay;
+    assert_eq!(
+        (replay.duration_secs, replay.storage),
+        (300, ReplayStorage::Disk)
+    );
+    opened.click_on(BUTTON, "1 min");
+    assert_eq!(
+        app.core.config().replay.duration_secs,
+        300,
+        "one answer a question"
+    );
+    opened.answered();
+    assert_eq!(
+        opened.step_asked(),
+        OnboardingStep::Summary,
+        "left from an edit"
+    );
+}
+
+#[test]
+fn going_back_forgets_the_card_that_was_about_to_leave() {
+    let app = TestApp::with_engine("first-launch-back");
+    let opened = Opened::on_screens(&app);
+    Motion::get(opened.page.ui()).set_allowed(true);
+    opened.forward();
+    opened.click_on(BUTTON, "Non");
+    opened.press(Key::Escape);
+    opened.answered();
+    assert_eq!(opened.step_asked(), OnboardingStep::Screen);
+}
+
+#[test]
+fn an_answer_that_is_refused_keeps_its_question_and_says_why() {
+    let app = TestApp::new("first-launch-refused");
+    let opened = Opened::at_question(&app, Question::Duration);
+    opened.click_on(BUTTON, "30 s");
+    opened.answered();
+    assert_eq!(opened.step_asked(), OnboardingStep::Answers);
+    assert_eq!(opened.lit(), [false; 4]);
+    assert_ne!(opened.footer_error(), "");
+    opened.press(Key::Escape);
+    assert_eq!(opened.footer_error(), "");
+}
+
+#[test]
+fn the_arrows_go_from_card_to_card_and_tab_goes_through_them_in_one_step() {
+    let app = TestApp::with_engine("first-launch-arrows");
+    let opened = Opened::at_question(&app, Question::Duration);
+    opened.assert_focus(BUTTON, "1 min");
+    opened.press(Key::RightArrow);
+    opened.assert_focus(BUTTON, "2 min");
+    opened.press(Key::DownArrow);
+    opened.press(Key::DownArrow);
+    opened.assert_focus(BUTTON, "30 s");
+    opened.press(Key::UpArrow);
+    opened.assert_focus(BUTTON, "5 min");
+    opened.press(Key::Tab);
+    opened.assert_focus(BUTTON, "Retour");
+    let advised = opened.item(BUTTON, "1 min");
+    let told = advised.accessible_string_property(
+        slint::private_unstable_api::re_exports::AccessibleStringProperty::Description,
+    );
+    assert!(told.expect("described").contains("Conseillé"));
+}
+
+#[test]
+fn a_microphone_is_chosen_under_its_card_when_there_are_several() {
+    let app = TestApp::with_engine("first-launch-microphone");
+    let opened = Opened::first_launch(&app);
+    opened.computer_says(
+        Ok(vec![encoder(true, true)]),
+        &["Micro façade", "Micro bureau"],
+    );
+    opened.forward();
+    opened.press(Key::Return);
+    opened.answered();
+    assert_eq!(opened.title(), "Enregistrer ton micro ?");
+    let first = &opened.answers()[0];
+    assert!(first.expanded && first.active);
+    let list = opened.item(AccessibleRole::Combobox, "Micro");
+    assert!(ask_focus(opened.window(), &list));
+    let desk = opened.page.onboarding().models.devices.place("desk");
+    opened.wizard().invoke_choose_device(desk);
+    opened.work_done();
+    let audio = app.core.config().audio;
+    assert_eq!(audio.microphone_device_id.as_deref(), Some("desk"));
+    opened.click_on(BUTTON, "Continuer");
+    assert!(opened.title().starts_with("Mettre aussi ta voix"));
+}
+
+#[test]
+fn without_a_microphone_the_voice_is_not_asked_about() {
+    let app = TestApp::with_engine("first-launch-silent");
+    let opened = Opened::on_screens(&app);
+    opened.forward();
+    opened.click_on(BUTTON, "Non");
+    opened.answered();
+    assert!(!app.core.config().audio.record_microphone);
+    assert!(opened.title().starts_with("Que mettre dans la piste"));
+    assert_eq!(opened.wizard().get_progress(), "3 sur 7");
+}
+
+#[test]
+fn a_folder_is_picked_and_a_closed_box_changes_nothing() {
+    let app = TestApp::with_engine("first-launch-folder");
+    let opened = Opened::at_question(&app, Question::Folder);
+    opened.pick_a_folder(None);
+    assert_eq!(opened.title(), "Où ranger les clips ?");
+    assert_eq!(opened.lit(), [false, false]);
+    REFUSED.set(Some(Localized::new("internal_error")));
+    opened.pick_a_folder(None);
+    assert_ne!(opened.footer_error(), "");
+    let folder = app.dir.join("elsewhere");
+    opened.pick_a_folder(Some(&folder));
+    assert_eq!(app.core.config().storage.clips_dir, Some(folder));
+    assert_eq!(opened.step_asked(), OnboardingStep::Summary);
+}
+
+#[test]
+fn a_shortcut_taken_by_another_app_asks_for_another_one() {
+    let app = TestApp::with_engine("first-launch-taken");
+    app.shell.take_shortcut("Alt+F10");
+    let saved = app
+        .core
+        .hotkeys()
+        .with(HotkeyAction::SaveReplay, Some("F8".into()));
+    app.core.set_hotkeys(&saved).expect("shortcut");
+    let opened = Opened::at_question(&app, Question::Hotkey);
+    opened.click_on(BUTTON, "Alt+F10");
+    opened.answered();
+    assert_eq!(app.core.hotkeys().save_replay.as_deref(), Some("F8"));
+    let shown = opened.wizard();
+    assert!(shown.get_keys_open());
+    assert_eq!(opened.lit(), [false, true]);
+    assert!(shown.get_keys_taken().starts_with("Alt+F10 est déjà pris"));
+
+    opened.click_on(BUTTON, "Sauvegarder le replay");
+    let press = KeyPress {
+        held: Modifiers {
+            ctrl: true,
+            shift: true,
+            alt: false,
+            windows: false,
+        },
+        code: "KeyS".into(),
+        repeated: false,
+    };
+    assert!(opened.page.settings().hotkeys().takes(&press));
+    opened.page.refresh();
+    opened.settle();
+    assert_eq!(
+        app.core.hotkeys().save_replay.as_deref(),
+        Some("Ctrl+Shift+S")
+    );
+    assert_eq!(opened.wizard().get_keys_taken(), "");
+    opened.click_on(BUTTON, "Continuer");
+    assert_eq!(opened.step_asked(), OnboardingStep::Summary);
+}
+
+#[test]
+fn leaving_a_shortcut_that_is_being_typed_gives_the_others_back() {
+    let app = TestApp::with_engine("first-launch-typing");
+    app.core.resume_hotkeys();
+    let opened = Opened::at_question(&app, Question::Hotkey);
+    opened.click_on(BUTTON, "Une autre combinaison");
+    opened.click_on(BUTTON, "Sauvegarder le replay");
+    assert!(app.shell.registered().is_empty());
+    opened.back();
+    assert_eq!(app.shell.registered().len(), 3);
+}

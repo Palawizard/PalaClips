@@ -103,6 +103,7 @@ pub fn open(core: &Arc<AppCore>) -> Result<(), PlatformError> {
         return Err(error);
     }
     page.status().start();
+    page.onboarding().start();
     set_rate(page.core(), LevelRate::Focused);
     Ok(())
 }

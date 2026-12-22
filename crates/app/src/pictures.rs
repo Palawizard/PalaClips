@@ -67,6 +67,7 @@ pub enum Holder {
     Gallery,
     Queue,
     Picker,
+    Onboarding,
 }
 
 pub struct Pictures {

@@ -65,6 +65,8 @@ pub struct CapturePage {
     worker: Rc<Worker>,
     icons: Rc<AppIcons>,
     shown: Cell<bool>,
+    // The first launch asks for a screen alone, and keeps each answer at once.
+    screens_only: Cell<bool>,
     draft: PageDraft,
     state: RefCell<State>,
     models: Models,
@@ -83,6 +85,7 @@ impl CapturePage {
             worker: worker.clone(),
             icons: icons.clone(),
             shown: Cell::default(),
+            screens_only: Cell::default(),
             draft: PageDraft::new(core, worker, Owner::Capture),
             state: RefCell::default(),
             models: Models::default(),
@@ -95,7 +98,21 @@ impl CapturePage {
         &self.draft
     }
 
+    pub fn show_the_screens(&self) {
+        self.screens_only.set(true);
+        self.open();
+    }
+
+    pub fn targets(&self) -> Vec<TargetInfo> {
+        self.state.borrow().targets.items().to_vec()
+    }
+
     pub fn show(&self) {
+        self.screens_only.set(false);
+        self.open();
+    }
+
+    fn open(&self) {
         if !self.shown.replace(true) {
             self.draft.forget_the_messages();
         }
@@ -153,12 +170,16 @@ impl CapturePage {
         let state = self.state.borrow();
         let status = self.core.status().unwrap_or_default();
         let captured = captured_target(self.draft.armed(), &status, &self.core.captured_config());
-        board(
+        let mut board = board(
             state.targets.items(),
             &self.draft.config(),
             captured.as_ref(),
             self.core.language(),
-        )
+        );
+        if self.screens_only.get() {
+            board.windows.clear();
+        }
+        board
     }
 
     fn choose(&self, key: &str) {
@@ -167,7 +188,12 @@ impl CapturePage {
             return;
         }
         if let Some(card) = board.card(key) {
-            self.draft.change(&with_target(&self.draft.config(), card));
+            let config = with_target(&self.draft.config(), card);
+            if self.screens_only.get() {
+                self.draft.commit(&config, |_| {});
+            } else {
+                self.draft.change(&config);
+            }
         }
     }
 
@@ -208,7 +234,12 @@ impl CapturePage {
         let request = self.state.borrow_mut().ask();
         self.worker.run(
             |_| noted(desktop::targets(), "écrans et fenêtres"),
-            move |answer| window::with_page(|page| page.capture().listed(request, answer)),
+            move |answer| {
+                window::with_page(|page| {
+                    page.capture().listed(request, answer);
+                    page.onboarding().refresh();
+                });
+            },
         );
     }
 
@@ -342,7 +373,9 @@ impl CapturePage {
         shown.set_cursor(config.video.capture_cursor);
         shown.set_border(config.video.draw_border);
         shown.set_recording(self.draft.recording());
-        self.draft.draw_footer(&self.ui);
+        if !self.screens_only.get() {
+            self.draft.draw_footer(&self.ui);
+        }
         let focus = board.focus_key(state.focused.as_deref());
         let tab_stop = focus.and_then(|key| board.index_of(&key)).unwrap_or(0);
         shown.set_tab_stop(tab_stop as i32);

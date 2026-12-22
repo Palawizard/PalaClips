@@ -29,6 +29,7 @@ use crate::draft::{Owner, PageDraft};
 use crate::gallery::GalleryPage;
 use crate::icons::Pixels;
 use crate::meters::LevelMeters;
+use crate::onboarding::OnboardingPage;
 use crate::pictures::{Batch, Pictures};
 use crate::player::{ClipToPlay, PlayerPage};
 use crate::settings::{SettingsPage, section_of};
@@ -61,6 +62,7 @@ pub struct Page {
     audio: Rc<AudioPage>,
     compress: Rc<CompressPage>,
     settings: Rc<SettingsPage>,
+    onboarding: Rc<OnboardingPage>,
     exit: Cell<View>,
     // The last clip asked for: an answer to an older question is not played.
     asked: Cell<u64>,
@@ -76,15 +78,19 @@ impl Page {
         let meters = LevelMeters::new(&ui, core);
         let icons = AppIcons::new(&worker);
         let pictures = Pictures::new(&worker);
+        let capture = CapturePage::new(&ui, core, &worker, &icons);
+        let settings = SettingsPage::new(&ui, core, &worker, &icons);
+        let asked_first = (&capture, &settings);
         let page = Rc::new(Self {
             core: core.clone(),
+            onboarding: OnboardingPage::new(&ui, core, &worker, &pictures, asked_first),
             status: StatusPage::new(&ui, core, &worker, &meters, &pictures),
             gallery: GalleryPage::new(&ui, core, &worker, &pictures),
             player: PlayerPage::new(&ui, core, &worker),
-            capture: CapturePage::new(&ui, core, &worker, &icons),
+            capture,
             audio: AudioPage::new(&ui, core, &worker, start()?, &icons, &meters),
             compress: CompressPage::new(&ui, core, &worker, start()?, &pictures),
-            settings: SettingsPage::new(&ui, core, &worker, &icons),
+            settings,
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
             meters,
@@ -98,6 +104,9 @@ impl Page {
         page.connect_links();
         page.connect_player();
         page.connect_shell();
+        if page.onboarding.is_open() {
+            page.show_only(None);
+        }
         page.refresh();
         Ok(page)
     }
@@ -146,11 +155,16 @@ impl Page {
         &self.settings
     }
 
+    pub fn onboarding(&self) -> &Rc<OnboardingPage> {
+        &self.onboarding
+    }
+
     fn draft_of(&self, owner: Owner) -> &PageDraft {
         match owner {
             Owner::Capture => self.capture.draft(),
             Owner::Audio => self.audio.draft(),
             Owner::Settings(_) => self.settings.draft(),
+            Owner::Onboarding => self.onboarding.draft(),
         }
     }
 
@@ -165,11 +179,12 @@ impl Page {
         ]
     }
 
-    fn drafts(&self) -> [&PageDraft; 3] {
+    fn drafts(&self) -> [&PageDraft; 4] {
         [
             self.capture.draft(),
             self.audio.draft(),
             self.settings.draft(),
+            self.onboarding.draft(),
         ]
     }
 
@@ -178,6 +193,9 @@ impl Page {
     }
 
     fn draft_in_front(&self) -> Option<Owner> {
+        if self.onboarding.is_open() {
+            return Some(Owner::Onboarding);
+        }
         let navigation = self.navigation.borrow();
         match navigation.view() {
             View::Capture => Some(Owner::Capture),
@@ -204,6 +222,9 @@ impl Page {
         if owner == Owner::Audio {
             self.audio.saved(save.number, well);
         }
+        if owner == Owner::Onboarding {
+            self.onboarding.saved(save.number, well);
+        }
         self.saved_before_leaving((owner, save.number), well);
     }
 
@@ -224,6 +245,7 @@ impl Page {
                 }
                 self.meters.receive(&event);
                 self.parts().iter().for_each(|part| part.receive(&event));
+                self.onboarding.receive(&event);
             }
             AppEvent::ConfigChanged(_) | AppEvent::HotkeysChanged => self.refresh(),
             AppEvent::LibraryChanged(change) => {
@@ -233,6 +255,7 @@ impl Page {
                 self.compress.library_changed(&change);
                 self.gallery.library_changed(change.clone());
                 self.status.library_changed(change);
+                self.onboarding.trial().library_changed();
             }
             AppEvent::ExportProgress(progress) => self.player.export_moved(&progress),
             AppEvent::ExportFinished(finished) => {
@@ -263,6 +286,7 @@ impl Page {
         self.status.refresh();
         self.gallery.pictures_read();
         self.compress.pictures_read();
+        self.onboarding.trial().draw();
     }
 
     pub fn refresh(&self) {
@@ -273,11 +297,17 @@ impl Page {
         shell.set_clip_hint(i18n::text(self.core.language(), clip_hint_key(plays)).into());
         self.parts().iter().for_each(|part| part.refresh());
         self.player.refresh();
+        self.onboarding.refresh();
     }
 
     fn open(&self, destination: Destination) {
         let leaves = self.navigation.borrow().leaves_page(&destination);
         self.leave(leaves, LeaveAction::Open(destination));
+    }
+
+    pub fn leave_the_onboarding(&self, destination: &Destination) {
+        self.go_to(destination);
+        Shell::get(&self.ui).set_rail_asked(true);
     }
 
     fn go_to(&self, destination: &Destination) {
@@ -359,6 +389,11 @@ impl Page {
     }
 
     pub fn fail(&self, error: Localized) {
+        if self.onboarding.is_open() {
+            self.onboarding.draft().fail(None, error.clone());
+            self.core.keep_failure(error);
+            return;
+        }
         let front = Front {
             view: self.navigation.borrow().view(),
             player_open: self.player.is_open(),

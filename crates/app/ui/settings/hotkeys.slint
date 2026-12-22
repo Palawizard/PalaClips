@@ -4,7 +4,7 @@ import { Pressable, Scroller, Typing } from "../controls.slint";
 import { SettingRow } from "../settings.slint";
 import { HotkeysSettings, HotkeyRow } from "model.slint";
 
-component KeyCap inherits Rectangle {
+export component KeyCap inherits Rectangle {
     in property <string> text;
     height: 26px;
     border-radius: 4px;
@@ -43,7 +43,7 @@ component ListeningRing inherits Rectangle {
     }
 }
 
-component HotkeyField inherits Pressable {
+export component HotkeyField inherits Pressable {
     in property <HotkeyRow> hotkey;
     in property <int> index;
     property <int> typing-ends: Typing.ends;

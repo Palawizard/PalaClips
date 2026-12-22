@@ -1,0 +1,168 @@
+import { Theme, Prose, Rule, Score } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Button, ButtonKind, Scroller, Typing, BottomBar } from "../controls.slint";
+import { LoadError, Footer } from "../settings.slint";
+import { Reading } from "../reading.slint";
+import { Mark } from "../rail.slint";
+import { Capture } from "../capture/model.slint";
+import { Cards } from "../capture/page.slint";
+import { Answers } from "answers.slint";
+import { Checks, Summary } from "lists.slint";
+import { Trial } from "trial.slint";
+import { Onboarding, OnboardingStep } from "model.slint";
+
+component Head inherits VerticalLayout {
+    HorizontalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 16px;
+        cross-axis-alignment: center;
+        Mark {
+            width: 28px;
+            height: 28px;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: Texts.t("onboarding.title");
+            color: Theme.ink;
+            font-size: 15px;
+            font-weight: 600;
+        }
+        if Onboarding.progress != "": Score {
+            text: Onboarding.progress;
+            color: Theme.ink-2;
+            font-size: 14px;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+        Button {
+            kind: ButtonKind.quiet;
+            text: Texts.t("onboarding.skip");
+            clicked => { Onboarding.skip(); }
+        }
+    }
+    Rule { }
+}
+
+component Heading inherits Reading {
+    property <int> arrivals: Onboarding.arrivals;
+
+    function arrive() {
+        if Onboarding.step != OnboardingStep.answers { root.take-focus(); }
+    }
+
+    init => { root.arrive(); }
+    changed arrivals => { root.arrive(); }
+    said: Onboarding.title;
+    steady: true;
+    accessible-role: text;
+    alignment: stretch;
+    Text {
+        text: Onboarding.title;
+        color: Theme.ink;
+        font-size: 28px;
+        font-weight: 600;
+        wrap: word-wrap;
+        accessible-role: none;
+    }
+}
+
+component Exits inherits VerticalLayout {
+    vertical-stretch: 0;
+    changed height => { BottomBar.moves += 1; }
+
+    if Footer.error != "": LoadError {
+        vertical-stretch: 0;
+        text: Footer.error;
+        rule-above: true;
+    }
+    Rule { }
+    HorizontalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 8px;
+        if Onboarding.back != "": Button {
+            text: Onboarding.back;
+            clicked => { Onboarding.go-back(); }
+        }
+        Rectangle { height: 36px; }
+        if Onboarding.aside != "": Button {
+            text: Onboarding.aside;
+            clicked => { Onboarding.go-aside(); }
+        }
+        if Onboarding.forward != "": Button {
+            kind: ButtonKind.primary;
+            text: Onboarding.forward;
+            clicked => { Onboarding.go-forward(); }
+        }
+    }
+}
+
+export component OnboardingPage inherits Rectangle {
+    property <int> arrivals: Onboarding.arrivals;
+    property <int> presses: Typing.ends;
+    background: Theme.ground;
+    accessible-role: main;
+    accessible-label: Texts.t("onboarding.title");
+
+    changed arrivals => { scroller.content-y = 0px; }
+    changed presses => { Onboarding.by-mouse = true; }
+
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            Onboarding.by-mouse = false;
+            return reject;
+        }
+        key-pressed(event) => {
+            if event.text != Key.Escape || Onboarding.back == "" { return reject; }
+            Onboarding.go-back();
+            return accept;
+        }
+        VerticalLayout {
+            Head { }
+            scroller := Scroller {
+                vertical-stretch: 1;
+                HorizontalLayout {
+                    alignment: center;
+                    VerticalLayout {
+                        width: min(760px, root.width);
+                        padding-top: 48px;
+                        padding-bottom: 40px;
+                        alignment: start;
+                        if Onboarding.step == OnboardingStep.loading: Text {
+                            text: Texts.t("onboarding.checks.pending");
+                            color: Theme.ink-2;
+                            horizontal-alignment: center;
+                            accessible-live-region: AccessibleLiveness.polite;
+                        }
+                        if Onboarding.title != "": VerticalLayout {
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            padding-bottom: Onboarding.step == OnboardingStep.screen ? 12px : 32px;
+                            spacing: 8px;
+                            Heading { }
+                            if Onboarding.hint != "": Prose { text: Onboarding.hint; }
+                        }
+                        if Onboarding.step == OnboardingStep.checks: Checks { }
+                        if Onboarding.step == OnboardingStep.screen && Capture.list-error != "": LoadError { text: Capture.list-error; }
+                        if Onboarding.step == OnboardingStep.screen && Capture.ready: Cards {
+                            title: Onboarding.title;
+                            titled: false;
+                            empty: Texts.t("settings.capture.noScreens");
+                            cards: Capture.monitors;
+                            columns: 2;
+                        }
+                        if Onboarding.step == OnboardingStep.answers: Answers { }
+                        if Onboarding.step == OnboardingStep.summary: Summary { }
+                        if Onboarding.step == OnboardingStep.trial: Trial { }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+            Exits { }
+        }
+    }
+}

@@ -160,6 +160,7 @@ export global Shell {
     in property <string> view-name;
     in property <[RailRow]> views;
     in property <LeaveRequest> leave;
+    in-out property <bool> rail-asked;
 
     callback open-view(Place);
     callback stay();

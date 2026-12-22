@@ -34,6 +34,13 @@ fn desktop(windows: u32) -> Vec<TargetInfo> {
     screens.into_iter().chain(windows).collect()
 }
 
+impl CapturePage {
+    pub fn believe_listed(&self, targets: Result<Vec<TargetInfo>, Localized>) {
+        let request = self.state.borrow_mut().ask();
+        self.listed(request, targets);
+    }
+}
+
 impl Opened {
     fn on_capture(app: &TestApp, targets: Vec<TargetInfo>) -> Self {
         let opened = Self::at(app, Place::Capture);
@@ -43,9 +50,7 @@ impl Opened {
     }
 
     fn list(&self, targets: Result<Vec<TargetInfo>, Localized>) {
-        let capture = self.page.capture();
-        let request = capture.state.borrow_mut().ask();
-        capture.listed(request, targets);
+        self.page.capture().believe_listed(targets);
         self.work_done();
     }
 

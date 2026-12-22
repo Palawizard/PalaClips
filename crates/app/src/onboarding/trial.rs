@@ -1,0 +1,236 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use palaclips_app_core::AppCore;
+use palaclips_app_core::actions::Action;
+use palaclips_app_core::hotkeys::HotkeyAction;
+use palaclips_app_core::view::alerts::message;
+use palaclips_app_core::view::gallery::Calendar;
+use palaclips_app_core::view::onboarding::trial::{Next, Stage, TestClip, stage, told};
+use palaclips_app_core::view::settings::hotkeys::Saved;
+use palaclips_app_core::view::status::{PendingActions, ReplayPhase};
+use palaclips_engine::events::{EngineEvent, Localized};
+use palaclips_engine::library::ClipSummary;
+use slint::{ComponentHandle, Global};
+
+use crate::pictures::{Holder, Pictures, Thumbnail};
+use crate::rows::Rows;
+use crate::status::scene::{Scene, same_card};
+use crate::ui::{ClipCard, HintWord, MainWindow, Onboarding};
+use crate::window;
+use crate::worker::{Worker, noted};
+
+// The clip that was just saved is among the last ones.
+const LAST_CLIPS: usize = 12;
+
+#[derive(Default)]
+struct State {
+    on: bool,
+    asked: bool,
+    pending: PendingActions,
+    // Where the clip is, then what the library says of it.
+    path: Option<String>,
+    clip: Option<ClipSummary>,
+    unreadable: bool,
+    error: Option<Localized>,
+}
+
+impl State {
+    fn test_clip(&self) -> TestClip {
+        match (&self.path, &self.clip) {
+            (None, _) => TestClip::None,
+            (Some(_), None) if !self.unreadable => TestClip::Written,
+            (Some(_), _) => TestClip::Shown,
+        }
+    }
+}
+
+pub struct Trial {
+    ui: MainWindow,
+    core: Arc<AppCore>,
+    worker: Rc<Worker>,
+    pictures: Rc<Pictures>,
+    state: RefCell<State>,
+    words: Rows<HintWord>,
+    clips: Rows<ClipCard>,
+}
+
+impl Trial {
+    pub fn new(
+        ui: &MainWindow,
+        core: &Arc<AppCore>,
+        worker: &Rc<Worker>,
+        pictures: &Rc<Pictures>,
+    ) -> Rc<Self> {
+        let trial = Rc::new(Self {
+            ui: ui.clone_strong(),
+            core: core.clone(),
+            worker: worker.clone(),
+            pictures: pictures.clone(),
+            state: RefCell::default(),
+            words: Rows::default(),
+            clips: Rows::default(),
+        });
+        let shown = Onboarding::get(ui);
+        shown.set_trial_words(trial.words.model());
+        shown.set_trial_clip(trial.clips.model());
+        trial
+    }
+
+    pub fn begin(&self) {
+        *self.state.borrow_mut() = State {
+            on: true,
+            ..State::default()
+        };
+        self.arm_if_idle();
+    }
+
+    pub fn end(&self) {
+        if std::mem::take(&mut *self.state.borrow_mut()).on {
+            self.pictures.leave(Holder::Onboarding);
+        }
+    }
+
+    fn phase(&self) -> ReplayPhase {
+        let status = self.core.status().unwrap_or_default();
+        self.state.borrow().pending.phase(&status)
+    }
+
+    fn arm_if_idle(&self) {
+        let waits = {
+            let state = self.state.borrow();
+            state.on && !state.asked && state.path.is_none()
+        };
+        if waits && self.phase() == ReplayPhase::Idle {
+            self.arm();
+        }
+    }
+
+    fn arm(&self) {
+        self.state.borrow_mut().asked = true;
+        self.run(Action::Arm);
+    }
+
+    fn run(&self, action: Action) {
+        let done = self.core.run(action);
+        let mut state = self.state.borrow_mut();
+        match &done {
+            Ok(()) => state.pending.started(action),
+            Err(_) => state.pending.refused(),
+        }
+        state.error = done.err().map(|error| error.localized());
+    }
+
+    fn stage(&self) -> Stage {
+        let phase = self.phase();
+        let buffered = self.core.status().unwrap_or_default().buffered_secs;
+        let state = self.state.borrow();
+        stage(phase, state.asked, buffered, state.test_clip())
+    }
+
+    // Whether the clip is asked for in the gallery.
+    pub fn go_on(&self) -> bool {
+        match self.stage().next() {
+            Some(Next::Save) => self.run(Action::Save),
+            Some(Next::Retry) => self.arm(),
+            Some(Next::Gallery) => return true,
+            None => {}
+        }
+        self.draw();
+        false
+    }
+
+    pub fn receive(&self, event: &EngineEvent) {
+        if !self.state.borrow().on || matches!(event, EngineEvent::AudioLevels { .. }) {
+            return;
+        }
+        self.state.borrow_mut().pending.apply(event);
+        if let EngineEvent::ClipSaved { path, .. } = event {
+            let mut state = self.state.borrow_mut();
+            state.path = Some(path.clone());
+            state.clip = None;
+            state.unreadable = false;
+            drop(state);
+            self.read_the_clip();
+        }
+        self.arm_if_idle();
+        self.draw();
+    }
+
+    // The thumbnail and the tracks may come after the clip.
+    pub fn library_changed(&self) {
+        let state = self.state.borrow();
+        let awaited = state.on && state.path.is_some();
+        drop(state);
+        if awaited {
+            self.read_the_clip();
+        }
+    }
+
+    fn read_the_clip(&self) {
+        self.worker.run(
+            |core| noted(core.recent_clips(LAST_CLIPS), "clip d'essai"),
+            |clips| window::with_page(|page| page.onboarding().trial().clips_read(clips)),
+        );
+    }
+
+    fn clips_read(&self, clips: Result<Vec<ClipSummary>, Localized>) {
+        {
+            let mut state = self.state.borrow_mut();
+            let Some(path) = state.path.clone() else {
+                return;
+            };
+            match clips {
+                Ok(clips) => {
+                    let found = clips.into_iter().find(|clip| clip.path == path);
+                    state.clip = found.or_else(|| state.clip.take());
+                }
+                Err(error) => {
+                    state.unreadable = true;
+                    state.error = Some(error);
+                }
+            }
+            if let Some(clip) = &state.clip {
+                self.pictures
+                    .show(Holder::Onboarding, &[Thumbnail::from(clip)]);
+            }
+        }
+        self.draw();
+    }
+
+    pub fn draw(&self) {
+        if !self.state.borrow().on {
+            return;
+        }
+        let language = self.core.language();
+        let status = self.core.status().unwrap_or_default();
+        let saved = Saved::read(&self.core);
+        let usable = !saved.unavailable.contains(&HotkeyAction::SaveReplay);
+        let keys = saved.keys(language, HotkeyAction::SaveReplay).join("+");
+        let keys = Some(keys).filter(|keys| usable && !keys.is_empty());
+        let stage = self.stage();
+        let told = told(language, stage, &status, keys.as_deref());
+        let state = self.state.borrow();
+        let scene = Scene {
+            language,
+            status: &status,
+            config: &self.core.config(),
+            phase: state.pending.phase(&status),
+        };
+        let clips = state.clip.as_slice();
+        let cards = scene.clips(clips, &self.pictures, None, &Calendar::now(language));
+        self.clips
+            .update(cards, |card| card.path.clone(), same_card);
+        let words = told.words.into_iter().map(Into::into).collect();
+        self.words.replace(words);
+        let error = state.error.as_ref().map(|error| message(language, error));
+        let next = stage.next().map(|next| next.label(language));
+        let shown = Onboarding::get(&self.ui);
+        shown.set_trial_said(told.said.into());
+        shown.set_trial_progress(told.progress.into());
+        shown.set_trial_failure(told.failure.into());
+        shown.set_trial_error(error.unwrap_or_default().into());
+        shown.set_trial_next(next.unwrap_or_default().into());
+    }
+}

@@ -19,6 +19,7 @@ mod keys;
 mod menus;
 mod meters;
 mod motion;
+mod onboarding;
 mod page;
 mod pictures;
 mod player;

@@ -27,7 +27,7 @@ use crate::wiring::with;
 use crate::worker::Worker;
 
 mod messages;
-mod scene;
+pub(crate) mod scene;
 mod state;
 
 use scene::Scene;
