@@ -34,6 +34,7 @@ mod texts;
 mod tiles;
 mod tray;
 mod ui;
+mod updates;
 mod window;
 mod wiring;
 mod worker;

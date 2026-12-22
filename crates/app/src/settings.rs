@@ -29,6 +29,7 @@ mod recording;
 mod storage;
 #[cfg(test)]
 mod tests;
+mod updates;
 
 pub struct SettingsPage {
     ui: MainWindow,

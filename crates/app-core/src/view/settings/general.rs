@@ -96,11 +96,6 @@ impl Preferences {
     }
 }
 
-pub fn version_text(language: Language, version: &str) -> String {
-    let named = [("current", json!(version))];
-    phrase(language, "settings.general.version", &named)
-}
-
 pub fn diagnostic_help(language: Language, exported: Option<&str>) -> String {
     match exported {
         Some(name) => {
@@ -165,6 +160,5 @@ mod tests {
         let help = |exported| diagnostic_help(Language::Fr, exported);
         assert_eq!(help(Some("a.zip")), "Enregistré : a.zip");
         assert!(help(None).starts_with("Un zip"));
-        assert_eq!(version_text(Language::En, "2.0.0"), "Version 2.0.0");
     }
 }

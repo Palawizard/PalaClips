@@ -13,6 +13,7 @@ mod hotkeys;
 mod quality;
 mod recording;
 mod storage;
+mod updates;
 
 impl Opened {
     fn on_settings(app: &TestApp, section: Section) -> Self {

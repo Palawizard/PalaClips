@@ -1,4 +1,6 @@
 pub const VERSION: &str = env!("PALACLIPS_APP_VERSION");
+// Empty for the official one.
+pub const UPDATE_KEY: &str = env!("PALACLIPS_APP_UPDATE_KEY");
 
 #[cfg(test)]
 mod tests {

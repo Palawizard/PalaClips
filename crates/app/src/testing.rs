@@ -271,6 +271,7 @@ pub struct Opened {
 
 impl Drop for Opened {
     fn drop(&mut self) {
+        crate::updates::set_in_a_test(None);
         crate::window::forget_in_a_test();
     }
 }
