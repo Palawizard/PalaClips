@@ -59,8 +59,8 @@ impl Opened {
 
     fn ids(&self) -> Vec<u32> {
         let state = self.page.capture().state.borrow();
-        let previews = state.running.values();
-        previews.filter_map(|preview| preview.id).collect()
+        let running = state.previews.running();
+        running.filter_map(|(_, id)| id).collect()
     }
 
     fn previews_that_run(&self) -> usize {
@@ -70,9 +70,22 @@ impl Opened {
         count.recv().expect("count")
     }
 
+    fn asked(&self, key: &str) -> Asked {
+        let state = self.page.capture().state.borrow();
+        let mut running = state.previews.running();
+        let found = running.find(|(asked, _)| asked.key == key);
+        found.expect("preview").0
+    }
+
+    fn show_a_picture(&self, asked: &Asked) {
+        let picture = Shown::Picture(SharedPixelBuffer::new(16, 9));
+        self.page.capture().previewed(asked, picture);
+    }
+
     fn running(&self) -> Vec<String> {
         let state = self.page.capture().state.borrow();
-        let mut keys: Vec<String> = state.running.keys().cloned().collect();
+        let running = state.previews.running();
+        let mut keys: Vec<String> = running.map(|(asked, _)| asked.key).collect();
         keys.sort();
         keys
     }

@@ -19,7 +19,16 @@ use crate::error::{EngineError, Result};
 pub const PREVIEW_BOX: Size = Size::new(384, 216);
 const PREVIEW_INTERVAL: Duration = Duration::from_millis(900);
 
-pub type PreviewSink = Box<dyn FnMut(Vec<u8>) + Send>;
+#[derive(Debug)]
+pub enum PreviewEvent {
+    Picture(Vec<u8>),
+    // The source goes on, without a picture that can be shown.
+    Unreadable,
+    // The window was closed or the screen unplugged: nothing comes any more.
+    Closed,
+}
+
+pub type PreviewSink = Box<dyn FnMut(PreviewEvent) + Send>;
 
 pub struct PreviewCapture {
     control: Option<CaptureControl<PreviewHandler, EngineError>>,
@@ -122,14 +131,23 @@ impl GraphicsCaptureApiHandler for PreviewHandler {
             return Ok(());
         }
         self.last = Some(Instant::now());
-        match self.snapshot(frame) {
-            Ok(jpeg) => (self.sink)(jpeg),
-            Err(error) if self.failed => tracing::debug!(%error, "aperçu non produit"),
+        let told = match self.snapshot(frame) {
+            Ok(jpeg) => PreviewEvent::Picture(jpeg),
             Err(error) => {
-                self.failed = true;
-                tracing::warn!(%error, "aperçu non produit");
+                if std::mem::replace(&mut self.failed, true) {
+                    tracing::debug!(%error, "aperçu non produit");
+                } else {
+                    tracing::warn!(%error, "aperçu non produit");
+                }
+                PreviewEvent::Unreadable
             }
-        }
+        };
+        (self.sink)(told);
+        Ok(())
+    }
+
+    fn on_closed(&mut self) -> Result<()> {
+        (self.sink)(PreviewEvent::Closed);
         Ok(())
     }
 }

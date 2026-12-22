@@ -973,7 +973,9 @@ fn audio_sources() -> Result<()> {
 
 #[cfg(windows)]
 fn preview(target: &CaptureTarget, seconds: u64, out: &std::path::Path) -> Result<()> {
-    use palaclips_engine::capture::{PreviewCapture, TargetInfo, app_icon, list_targets};
+    use palaclips_engine::capture::{
+        PreviewCapture, PreviewEvent, TargetInfo, app_icon, list_targets,
+    };
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     std::fs::create_dir_all(out)?;
@@ -1000,7 +1002,11 @@ fn preview(target: &CaptureTarget, seconds: u64, out: &std::path::Path) -> Resul
     let started = std::time::Instant::now();
     let capture = PreviewCapture::start(
         target,
-        Box::new(move |jpeg| {
+        Box::new(move |told| {
+            let PreviewEvent::Picture(jpeg) = told else {
+                println!("{:>5} ms  {told:?}", started.elapsed().as_millis());
+                return;
+            };
             let index = written.fetch_add(1, Ordering::Relaxed);
             let path = dir.join(format!("preview-{index}.jpg"));
             println!(

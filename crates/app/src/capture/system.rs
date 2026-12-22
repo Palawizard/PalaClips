@@ -5,7 +5,13 @@ use palaclips_engine::events::Localized;
 use crate::icons::Pixels;
 use crate::window;
 
-pub type Frames = Box<dyn FnMut(Pixels) + Send>;
+pub enum Shown {
+    Picture(Pixels),
+    Unreadable,
+    Closed,
+}
+
+pub type Frames = Box<dyn FnMut(Shown) + Send>;
 
 // The window may close before its preview starts, or while it does: nobody would stop it any more.
 pub fn start_for_the_window(
@@ -29,15 +35,23 @@ fn start_preview(
     target: &CaptureTarget,
     mut frames: Frames,
 ) -> Result<u32, Localized> {
-    use palaclips_engine::capture::PreviewCapture;
+    use palaclips_engine::capture::{PreviewCapture, PreviewEvent};
 
     let mut told = false;
-    let sink = Box::new(move |jpeg: Vec<u8>| {
-        if let Some(pixels) = crate::icons::decoded(&jpeg, "jpg") {
-            frames(pixels);
-        } else if !std::mem::replace(&mut told, true) {
-            tracing::warn!(bytes = jpeg.len(), "image d'aperçu illisible");
-        }
+    let sink = Box::new(move |event| {
+        frames(match event {
+            PreviewEvent::Closed => Shown::Closed,
+            PreviewEvent::Unreadable => Shown::Unreadable,
+            PreviewEvent::Picture(jpeg) => match crate::icons::decoded(&jpeg, "jpg") {
+                Some(pixels) => Shown::Picture(pixels),
+                None => {
+                    if !std::mem::replace(&mut told, true) {
+                        tracing::warn!(bytes = jpeg.len(), "image d'aperçu illisible");
+                    }
+                    Shown::Unreadable
+                }
+            },
+        });
     });
     core.add_preview(PreviewCapture::start(target, sink)?)
 }

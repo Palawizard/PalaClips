@@ -9,6 +9,8 @@ use crate::status::AppStatus;
 use crate::view::games::{app_name, known_name, same_exe};
 use crate::view::status::{fell_back, source_mode};
 
+pub mod previews;
+
 pub const LIVE_WINDOWS: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
