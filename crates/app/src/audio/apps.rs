@@ -7,8 +7,8 @@ use slint::Global;
 
 use super::AudioPage;
 use crate::draft::Owner;
+use crate::page::Page;
 use crate::ui::Audio;
-use crate::window;
 
 impl AudioPage {
     pub(super) fn candidates(&self) -> Vec<Candidate> {
@@ -79,7 +79,7 @@ impl AudioPage {
         }
     }
 
-    pub(super) fn picked(&self, answer: Result<PickedApp, Localized>) {
+    pub(super) fn picked(&self, page: &Page, answer: Result<PickedApp, Localized>) {
         let refusal = match answer {
             Ok(app) if is_tracked(&self.draft.config().audio, &app.exe_name) => {
                 Localized::new("app_already_tracked").with("name", app.app_name)
@@ -87,10 +87,10 @@ impl AudioPage {
             Ok(app) => return self.add_track(&app.exe_name, &app.app_name),
             Err(error) => error,
         };
-        if self.shown.get() {
+        if page.is_in_front(Owner::Audio) {
             self.refuse(refusal);
         } else {
-            window::with_page(|page| page.refused(Owner::Audio, refusal));
+            page.fail_from(Owner::Audio, refusal);
         }
     }
 

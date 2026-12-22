@@ -51,7 +51,7 @@ pub struct PageDraft {
     worker: Rc<Worker>,
     owner: Cell<Owner>,
     draft: RefCell<ConfigDraft>,
-    error: RefCell<Option<(Owner, Localized)>>,
+    error: RefCell<Option<(Option<Owner>, Localized)>>,
     armed: Cell<bool>,
 }
 
@@ -184,7 +184,7 @@ impl PageDraft {
             self.draft.borrow_mut().saved(save, &config);
             // The replay that stops saves by itself: a refusal nobody has read yet stays.
             if !save.after_disarming {
-                let own = |(from, _): &mut (Owner, Localized)| *from == self.owner.get();
+                let own = |(from, _): &mut (Option<Owner>, _)| *from == Some(self.owner.get());
                 self.error.borrow_mut().take_if(own);
             }
         });
@@ -195,7 +195,7 @@ impl PageDraft {
         answer
     }
 
-    pub fn fail(&self, from: Owner, error: Localized) {
+    pub fn fail(&self, from: Option<Owner>, error: Localized) {
         *self.error.borrow_mut() = Some((from, error));
         self.changed();
     }

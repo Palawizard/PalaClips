@@ -170,7 +170,7 @@ impl GamesSection {
         if page.is_in_front(OWNER) {
             self.refuse(refusal);
         } else {
-            page.refused(OWNER, refusal);
+            page.fail_from(OWNER, refusal);
         }
     }
 

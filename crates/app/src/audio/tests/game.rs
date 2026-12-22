@@ -105,10 +105,13 @@ fn the_game_the_engine_still_follows_is_not_taken_for_the_new_choice() {
     opened.work_done();
     assert_eq!(opened.detail("Jeu"), "Suit le jeu au premier plan");
     assert!(!opened.audio_shown().get_choosing_game());
-    audio.picked(Ok(PickedApp {
-        exe_name: "Zoom.exe".into(),
-        app_name: "Zoom".into(),
-    }));
+    audio.picked(
+        &opened.page,
+        Ok(PickedApp {
+            exe_name: "Zoom.exe".into(),
+            app_name: "Zoom".into(),
+        }),
+    );
     assert_eq!(opened.names().len(), 4, "a track again, not the game");
 }
 

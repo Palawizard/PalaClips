@@ -267,5 +267,5 @@ impl GeneralSection {
 }
 
 fn refused(page: &Page, error: Localized) {
-    page.refused(OWNER, error);
+    page.fail_from(OWNER, error);
 }

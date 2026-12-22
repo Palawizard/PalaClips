@@ -139,7 +139,7 @@ impl StorageSection {
         );
         if let Err(error) = asked {
             self.state.borrow_mut().picking = false;
-            window::with_page(|page| page.refused(OWNER, error));
+            window::with_page(|page| page.fail_from(OWNER, error));
         }
         self.redraw();
     }
@@ -161,7 +161,7 @@ impl StorageSection {
             |core| noted(core.open_clips_dir(), OWNER.id()),
             |page, answer| {
                 if let Err(error) = answer {
-                    page.refused(OWNER, error);
+                    page.fail_from(OWNER, error);
                 }
             },
         );
@@ -212,7 +212,7 @@ impl StorageSection {
             }
             Err(error) => {
                 self.state.borrow_mut().quota = None;
-                page.refused(OWNER, error);
+                page.fail_from(OWNER, error);
             }
         }
         self.redraw();

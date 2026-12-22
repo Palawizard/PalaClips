@@ -188,9 +188,9 @@ impl Page {
     }
 
     // A page that was left cannot say why its change was refused: the one in its place does.
-    pub fn refused(&self, from: Owner, error: Localized) {
+    pub fn fail_from(&self, from: Owner, error: Localized) {
         match self.draft_in_front() {
-            Some(owner) => self.draft_of(owner).fail(from, error),
+            Some(owner) => self.draft_of(owner).fail(Some(from), error),
             None => self.fail(error),
         }
     }
@@ -199,7 +199,7 @@ impl Page {
         let answer = self.draft_of(owner).answered(save, answer);
         let well = answer.is_ok();
         if let Err(error) = answer {
-            self.refused(owner, error);
+            self.fail_from(owner, error);
         }
         if owner == Owner::Audio {
             self.audio.saved(save.number, well);
@@ -211,7 +211,7 @@ impl Page {
         if let Err(error) = &answer
             && !self.is_in_front(Owner::Audio)
         {
-            self.refused(Owner::Audio, error.clone());
+            self.fail_from(Owner::Audio, error.clone());
         }
         self.audio.calibrated(answer);
     }
@@ -371,7 +371,10 @@ impl Page {
                 self.status.notify(Some(error.clone()));
                 self.core.keep_failure(error);
             }
-            FailurePlace::Page(_) | FailurePlace::Kept => {
+            FailurePlace::Page(_) | FailurePlace::Footer => {
+                if let Some(owner) = self.draft_in_front() {
+                    self.draft_of(owner).fail(None, error.clone());
+                }
                 self.core.keep_failure(error);
             }
         }

@@ -144,7 +144,7 @@ fn a_save_does_not_hide_why_the_other_page_was_refused() {
     let refused = || Localized::new("settings_read_only");
     for (from, stays) in [(Owner::Capture, true), (Owner::Audio, false)] {
         shown.invoke_set_gain(if stays { 3 } else { 6 });
-        opened.page.refused(from, refused());
+        opened.page.fail_from(from, refused());
         assert_ne!(opened.footer().get_error(), "");
         opened.work_done();
         assert_eq!(opened.footer().get_error() != "", stays, "{from:?}");
@@ -185,7 +185,11 @@ fn what_the_end_of_the_replay_saves_does_not_hide_an_earlier_refusal() {
     let shown = opened.audio_shown();
     shown.invoke_add("Spotify.exe".into());
     let refused = Localized::new("settings_read_only");
-    opened.page.audio().draft().fail(Owner::Audio, refused);
+    opened
+        .page
+        .audio()
+        .draft()
+        .fail(Some(Owner::Audio), refused);
     let why = opened.footer().get_error();
     assert_ne!(why, "");
     opened.receive(state_changed(EngineState::Idle));
@@ -194,4 +198,15 @@ fn what_the_end_of_the_replay_saves_does_not_hide_an_earlier_refusal() {
     assert_eq!(opened.footer().get_error(), why);
     shown.invoke_set_gain(3);
     assert_eq!(opened.footer().get_error(), "");
+}
+
+#[test]
+fn a_failure_from_elsewhere_is_said_by_the_footer_and_kept_for_the_status_page() {
+    let app = with_engine("audio-failure-elsewhere", &[]);
+    let opened = Opened::on_audio(&app, &[]);
+    crate::window::tell(vec![Localized::new("disk_full")]);
+    opened.settle();
+    assert_ne!(opened.footer().get_error(), "");
+    let kept = app.core.status().expect("status").alerts;
+    assert!(kept.iter().any(|alert| alert.text.code == "disk_full"));
 }

@@ -94,7 +94,7 @@ impl AudioPage {
             state: RefCell::default(),
             calibration: Panel::new(long_worker),
             browser: AppBrowser::new(ui, core, worker, |page, answer| {
-                page.audio().picked(answer);
+                page.audio().picked(page, answer);
             }),
             models: Models::default(),
             timer: Timer::default(),

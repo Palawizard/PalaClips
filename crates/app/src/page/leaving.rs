@@ -130,7 +130,7 @@ impl Page {
         if !self.is_in_front(owner)
             && let Some(refused) = take()
         {
-            self.refused(owner, refused);
+            self.fail_from(owner, refused);
         }
     }
 

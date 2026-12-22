@@ -168,8 +168,11 @@ export component SettingRow inherits VerticalLayout {
     Rule { }
 }
 
-export component LoadError inherits Rectangle {
+// What a page has to say, between two rules: a failure at once, anything else when the reader is free.
+component Message inherits Rectangle {
     in property <string> text;
+    in property <bool> failure: true;
+    in property <bool> rule-above;
     background: Theme.surface-2;
     VerticalLayout {
         padding: 20px;
@@ -178,12 +181,14 @@ export component LoadError inherits Rectangle {
         Prose {
             text: root.text;
             font-size: 13px;
-            color: Theme.warn;
-            accessible-live-region: AccessibleLiveness.assertive;
+            color: root.failure ? Theme.warn : Theme.ink;
+            accessible-live-region: root.failure ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
         }
     }
-    Rule { y: parent.height - 1px; }
+    Rule { y: root.rule-above ? 0px : parent.height - 1px; }
 }
+
+export component LoadError inherits Message { }
 
 // Only the page in front has one: a change that waits belongs to it.
 export global Footer {
@@ -198,20 +203,9 @@ export component ConfigFooter inherits VerticalLayout {
 
     changed height => { BottomBar.moves += 1; }
 
-    if Footer.error != "": Rectangle {
-        background: Theme.surface-2;
-        Rule { y: 0px; }
-        VerticalLayout {
-            padding: 20px;
-            padding-top: 12px;
-            padding-bottom: 12px;
-            Prose {
-                text: Footer.error;
-                font-size: 13px;
-                color: Theme.warn;
-                accessible-live-region: AccessibleLiveness.assertive;
-            }
-        }
+    if Footer.error != "": Message {
+        text: Footer.error;
+        rule-above: true;
     }
     if Footer.warning != "": Rule { }
     if Footer.warning != "": AskBar {
@@ -226,19 +220,9 @@ export component ConfigFooter inherits VerticalLayout {
             clicked => { Footer.apply(); }
         }
     }
-    if Footer.notice != "": Rectangle {
-        background: Theme.surface-2;
-        Rule { y: 0px; }
-        VerticalLayout {
-            padding: 20px;
-            padding-top: 12px;
-            padding-bottom: 12px;
-            Prose {
-                text: Footer.notice;
-                font-size: 13px;
-                color: Theme.ink;
-                accessible-live-region: AccessibleLiveness.polite;
-            }
-        }
+    if Footer.notice != "": Message {
+        text: Footer.notice;
+        failure: false;
+        rule-above: true;
     }
 }
