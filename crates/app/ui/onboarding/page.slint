@@ -55,6 +55,8 @@ component Heading inherits Reading {
     changed arrivals => { root.arrive(); }
     said: Onboarding.title;
     steady: true;
+    // The focus goes to the first card there: the question has to be told.
+    accessible-live-region: Onboarding.step == OnboardingStep.answers ? AccessibleLiveness.polite : AccessibleLiveness.off;
     accessible-role: text;
     alignment: stretch;
     Text {
