@@ -415,10 +415,11 @@ fn a_replay_back_without_its_recording_still_says_what_the_cut_lost() {
 }
 
 #[test]
-fn a_calibration_that_loses_its_capture_fails_without_starting_the_replay() {
-    for (was_armed, heard) in [
-        (false, vec!["Idle"]),
-        (true, vec!["Idle", "replay_arm_failed"]),
+fn a_calibration_that_loses_its_capture_fails_and_arms_only_a_replay_that_was_armed() {
+    for (was_armed, works_at, tries, heard) in [
+        (false, 1, 0, vec!["Idle"]),
+        (true, 2, 2, vec!["Idle", "ReplayArmed"]),
+        (true, 4, 3, vec!["Idle", "replay_arm_failed"]),
     ] {
         let (mut core, received) = running_core(without_its_window());
         let (reply, answer) = crossbeam_channel::bounded(1);
@@ -432,10 +433,22 @@ fn a_calibration_that_loses_its_capture_fails_without_starting_the_replay() {
         core.capture_broke(error, &[Duration::ZERO], |_| panic!("the replay started"));
         assert_eq!(said(&received), ["levels []", "0 bytes"]);
         assert!(core.pipeline.is_none());
-        core.finish_calibration(Ok(()));
-        let failed = answer.try_recv().expect("answer");
-        assert!(matches!(failed, Err(EngineError::VideoCaptureStopped)));
-        assert_eq!(said(&received), heard, "only what ran before is started");
+
+        let mut tried = 0;
+        core.end_calibration(Ok(()), &[Duration::ZERO; 3], |core| {
+            tried += 1;
+            if tried == 1 {
+                let failed = answer.try_recv().expect("the answer does not wait");
+                assert!(matches!(failed, Err(EngineError::VideoCaptureStopped)));
+            }
+            if tried < works_at {
+                return Err(EngineError::VideoCaptureStopped);
+            }
+            start_again(core)
+        });
+        assert_eq!(tried, tries);
+        assert_eq!(core.pipeline.is_some(), was_armed && tries >= works_at);
+        assert_eq!(said(&received), heard);
     }
 }
 

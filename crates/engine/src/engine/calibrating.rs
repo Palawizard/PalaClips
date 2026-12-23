@@ -5,6 +5,7 @@ use crossbeam_channel::Sender;
 use super::Command;
 use super::control::Core;
 use super::pipeline::Pipeline;
+use super::recovery::RECOVERY_DELAYS;
 use super::tracks::track_descriptors;
 use crate::calibrate::{
     Calibration, EMIT_SECONDS, TrackMeasurement, calibration_config, emit_flashes, measure_tracks,
@@ -78,9 +79,19 @@ impl Core {
     }
 
     pub(super) fn finish_calibration(&mut self, emitted: Result<()>) {
+        self.end_calibration(emitted, &RECOVERY_DELAYS, Self::start_replay);
+    }
+
+    pub(super) fn end_calibration(
+        &mut self,
+        emitted: Result<()>,
+        delays: &[Duration],
+        mut start: impl FnMut(&mut Self) -> Result<()>,
+    ) {
         let Some(pending) = self.calibration.take() else {
             return;
         };
+        let cut = pending.cut.is_some();
         let result = match pending.cut {
             Some(error) => Err(error),
             None => emitted.and_then(|()| self.measure_calibration(&pending.config)),
@@ -88,17 +99,25 @@ impl Core {
         if let Some(pipeline) = self.pipeline.take() {
             pipeline.stop();
         }
-        // The calibration announced its own capture: "idle" says that it is gone.
-        if pending.was_armed {
-            let armed = self.try_arm();
-            self.restarted(armed);
-        } else {
-            self.changed_to(EngineState::Idle);
-        }
         if let Ok(calibration) = &result {
             tracing::info!(?calibration, "calibrage terminé");
         }
+        // Arming again may take several tries: the answer does not wait for them.
         pending.reply.send(result).ok();
+        // The calibration announced its own capture: "idle" says that it is gone.
+        self.changed_to(EngineState::Idle);
+        if !pending.was_armed {
+            return;
+        }
+        let armed = if cut {
+            self.start_after(EngineError::CalibrationStopped, delays, start)
+        } else {
+            start(self)
+        };
+        match armed {
+            Ok(()) => self.changed_to(EngineState::ReplayArmed),
+            Err(error) => self.arming_failed(&error),
+        }
     }
 
     fn measure_calibration(&mut self, config: &EngineConfig) -> Result<Calibration> {

@@ -132,7 +132,7 @@ impl Core {
         }
     }
 
-    fn arming_failed(&self, error: &EngineError) {
+    pub(super) fn arming_failed(&self, error: &EngineError) {
         tracing::error!(%error, "armement du replay impossible");
         self.alert(
             Severity::Error,
@@ -156,7 +156,7 @@ impl Core {
         }
     }
 
-    pub(super) fn try_arm(&mut self) -> Result<()> {
+    fn try_arm(&mut self) -> Result<()> {
         self.start_replay()?;
         self.changed_to(EngineState::ReplayArmed);
         Ok(())
