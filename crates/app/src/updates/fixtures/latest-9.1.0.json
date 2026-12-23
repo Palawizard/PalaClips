@@ -1,0 +1,15 @@
+{
+  "version": "9.1.0",
+  "notes": "## Français\n\n- Galerie\n\n## English\n\n- Gallery",
+  "pub_date": "2026-12-23T16:01:31.592Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTGcwdFpURWl5RjJjYmNrRDlFM21VZ2tBanpzT1JaczI0SzZkalZTS1RXSlBDWHMzU1JTbENzQTdjd04vMlp5MUtrcTM3NUFsQkYrNFJ6WWdpQkRBSzRGcGFyWFYvNWdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTcyNTY0CWZpbGU6UGFsYUNsaXBzXzkuMS4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjo5LjEuMAo2NURqYXE3Zjd3WHovTTdUVnJFRFFEaWdyckFMUjVCRWxJWDI1MUxqRDZSVlVuRXdOb1RNYWZlT29FQ0tPY3FqU3plMVU4RmhvUURGc3VJT1B0c2tCZz09Cg==",
+      "url": "http://127.0.0.1:8765/PalaClips_9.1.0_x64-setup.exe"
+    },
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTGcwdFpURWl5RjJjYmNrRDlFM21VZ2tBanpzT1JaczI0SzZkalZTS1RXSlBDWHMzU1JTbENzQTdjd04vMlp5MUtrcTM3NUFsQkYrNFJ6WWdpQkRBSzRGcGFyWFYvNWdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTcyNTY0CWZpbGU6UGFsYUNsaXBzXzkuMS4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjo5LjEuMAo2NURqYXE3Zjd3WHovTTdUVnJFRFFEaWdyckFMUjVCRWxJWDI1MUxqRDZSVlVuRXdOb1RNYWZlT29FQ0tPY3FqU3plMVU4RmhvUURGc3VJT1B0c2tCZz09Cg==",
+      "url": "http://127.0.0.1:8765/PalaClips_9.1.0_x64-setup.exe"
+    }
+  }
+}

@@ -11,9 +11,9 @@ use super::signature::Key;
 use super::{Run, Updates};
 
 pub const VERSION: Version = Version::new(9, 1, 0);
-pub const INSTALLER: &[u8] = b"not a real installer";
+pub const INSTALLER: &[u8] = include_bytes!("fixtures/installer.txt");
 // Made with `tauri signer` and a key that was thrown away.
-pub const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE3QjI0ODRDNTk0QjgzMEIKUldRTGcwdFpURWl5RjBCUEtjQVI5TkhwOHlNNGxLZHZDdXVwNnkxZUJ5ekY4NllUckNvT0tTQW4K";
+pub const KEY: &str = include_str!("fixtures/throwaway.pub");
 pub const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTGcwdFpURWl5RjJjYmNrRDlFM21VZ2tBanpzT1JaczI0SzZkalZTS1RXSlBDWHMzU1JTbENzQTdjd04vMlp5MUtrcTM3NUFsQkYrNFJ6WWdpQkRBSzRGcGFyWFYvNWdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTcyNTY0CWZpbGU6UGFsYUNsaXBzXzkuMS4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjo5LjEuMAo2NURqYXE3Zjd3WHovTTdUVnJFRFFEaWdyckFMUjVCRWxJWDI1MUxqRDZSVlVuRXdOb1RNYWZlT29FQ0tPY3FqU3plMVU4RmhvUURGc3VJT1B0c2tCZz09Cg==";
 
 // Answers like the web site of the releases, on this computer only.

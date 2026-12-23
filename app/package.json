@@ -10,7 +10,7 @@
     "typecheck": "tsc -b --noEmit",
     "lint": "biome lint --error-on-warnings .",
     "knip": "knip",
-    "test": "node --test tests/i18n.test.mjs && vitest run",
+    "test": "node --test tests/i18n.test.mjs tests/update-manifest.test.mjs && vitest run",
     "verify:fast": "npm run typecheck && npm run lint && npm run knip",
     "verify:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
     "verify": "npm run verify:fast && npm run build && npm test && npm run verify:rust",

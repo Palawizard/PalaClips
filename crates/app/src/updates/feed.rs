@@ -139,6 +139,7 @@ fn read(feed: &str) -> Result<Release, Problem> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::testing::{SIGNATURE, VERSION};
     use super::*;
 
     const PUBLISHED: &str = include_str!("fixtures/latest-1.5.3.json");
@@ -164,6 +165,13 @@ mod tests {
                 .path()
                 .ends_with("/PalaClips_1.5.3_x64-setup.exe")
         );
+    }
+
+    #[test]
+    fn the_feed_written_for_a_release_is_understood() {
+        let release = read(include_str!("fixtures/latest-9.1.0.json")).expect("feed");
+        assert_eq!(release.version, VERSION);
+        assert_eq!(release.signature, SIGNATURE);
     }
 
     #[test]
