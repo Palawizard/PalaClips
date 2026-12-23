@@ -5,12 +5,14 @@ use std::time::Duration;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::checks::FirstLaunchChecks;
+use palaclips_app_core::hotkeys::HotkeyAction;
 use palaclips_app_core::view::destination::{Destination, View};
 use palaclips_app_core::view::format::UNKNOWN;
 use palaclips_app_core::view::last_list::LastList;
 use palaclips_app_core::view::onboarding::checks::Checks;
 use palaclips_app_core::view::onboarding::choices::{Answer, Choice, neighbour};
 use palaclips_app_core::view::onboarding::{Journey, Question, Step};
+use palaclips_app_core::view::settings::hotkeys::ACTIONS;
 use palaclips_app_core::view::settings::quality::encoders::{Encoders, Reading};
 use palaclips_app_core::view::settings::quality::source_height;
 use palaclips_engine::EngineConfig;
@@ -65,7 +67,6 @@ struct State {
     // The card that asks for a detail before the next question.
     detailed: Option<usize>,
     // The shortcut in place when the advised one was refused.
-    refused_over: Option<Option<String>>,
     picking: bool,
     folder_refused: bool,
     // Said once: the next time it is left all the same, and comes back at the next launch.
@@ -137,6 +138,10 @@ impl OnboardingPage {
         shown.set_answers(self.models.answers.model());
         shown.set_devices(self.models.devices.model());
         shown.set_summary(self.models.summary.model());
+        let asked = ACTIONS
+            .iter()
+            .position(|one| *one == HotkeyAction::SaveReplay);
+        shown.set_keys_row(asked.unwrap_or_default() as i32);
         shown.on_skip(handler(self, |page| page.finish(View::Status)));
         shown.on_go_back(handler(self, Self::go_back));
         shown.on_go_forward(handler(self, Self::go_forward));
@@ -225,7 +230,6 @@ impl OnboardingPage {
             let mut state = self.state.borrow_mut();
             state.picked = None;
             state.detailed = None;
-            state.refused_over = None;
         }
         self.draft.forget_the_messages();
         let step = self.step_shown();

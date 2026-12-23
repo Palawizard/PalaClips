@@ -1,5 +1,7 @@
 use std::path::Path;
 
+use palaclips_engine::clock::HNS_PER_SECOND;
+use palaclips_engine::replay::MIN_CLIP;
 use serde_json::Value;
 
 use crate::i18n::{Language, phrase, text};
@@ -7,7 +9,7 @@ use crate::status::{ActiveAlert, AppStatus, CLIP_NOT_LISTED, REPLAY_FAILURES};
 use crate::view::alerts::message;
 use crate::view::status::{HintWord, ReplayPhase, words_around_keys};
 
-const SHORTEST_CLIP: u32 = 3;
+const SHORTEST_CLIP: u32 = (MIN_CLIP.0 / HNS_PER_SECOND) as u32;
 pub const SAVE_FAILURES: [&str; 2] = ["clip_save_failed", "clip_too_short"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

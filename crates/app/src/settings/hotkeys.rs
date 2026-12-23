@@ -65,6 +65,10 @@ impl HotkeysSection {
         *self.state.borrow_mut() = State::default();
     }
 
+    pub fn refuse(&self, action: HotkeyAction, error: Localized) {
+        self.state.borrow_mut().refused.push((action, error));
+    }
+
     // Windows would keep for itself the shortcuts that are in place.
     fn listen(&self, action: HotkeyAction) {
         let mut state = self.state.borrow_mut();

@@ -8,7 +8,7 @@ use slint::Model;
 
 use super::*;
 use crate::dialogs::{PICKED, REFUSED};
-use crate::testing::ask_focus;
+use crate::testing::{ask_focus, label, read_in};
 
 impl Opened {
     fn answers(&self) -> Vec<AnswerRow> {
@@ -17,6 +17,11 @@ impl Opened {
 
     fn lit(&self) -> Vec<bool> {
         self.answers().iter().map(|answer| answer.active).collect()
+    }
+
+    fn shows(&self, start: &str) -> bool {
+        let mut shown = read_in(self.window()).into_iter();
+        shown.any(|item| label(&item).starts_with(start))
     }
 
     fn pick_a_folder(&self, picked: Option<&Path>) {
@@ -394,7 +399,7 @@ fn a_shortcut_taken_by_another_app_asks_for_another_one() {
     let shown = opened.wizard();
     assert!(shown.get_keys_open());
     assert_eq!(opened.lit(), [false, true]);
-    assert!(shown.get_keys_taken().starts_with("Alt+F10 est déjà pris"));
+    assert!(opened.shows("Alt+F10 déjà pris par une autre application"));
 
     opened.click_on(BUTTON, "Sauvegarder le replay");
     let press = KeyPress {
@@ -414,7 +419,7 @@ fn a_shortcut_taken_by_another_app_asks_for_another_one() {
         app.core.hotkeys().save_replay.as_deref(),
         Some("Ctrl+Shift+S")
     );
-    assert_eq!(opened.wizard().get_keys_taken(), "");
+    assert!(!opened.shows("Alt+F10 déjà pris par une autre application"));
     opened.click_on(BUTTON, "Continuer");
     assert_eq!(opened.step_asked(), OnboardingStep::Summary);
 }
@@ -449,7 +454,7 @@ fn the_advised_shortcut_already_in_place_is_not_kept_when_it_is_taken() {
     let shown = opened.wizard();
     assert!(shown.get_keys_open());
     assert_eq!(opened.lit(), [false, true]);
-    assert!(shown.get_keys_taken().starts_with("Alt+F10 est déjà pris"));
+    assert!(opened.shows("Déjà pris par une autre application : choisis"));
 }
 
 #[test]

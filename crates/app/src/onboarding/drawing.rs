@@ -1,10 +1,9 @@
 use palaclips_app_core::hotkeys::HotkeyAction;
-use palaclips_app_core::i18n::phrase;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::audio::{device_choices, microphone_choice, with_the_chosen};
 use palaclips_app_core::view::onboarding::checks::{CheckRow, CheckState};
 use palaclips_app_core::view::onboarding::choices::{
-    Answer, Choice, DEFAULT_SAVE_KEYS, Facts, first_stop, lists_microphones,
+    Answer, Choice, Facts, first_stop, lists_microphones,
 };
 use palaclips_app_core::view::onboarding::summary::{Shortcut, SummaryRow, rows};
 use palaclips_app_core::view::onboarding::{Exits, Question, Step};
@@ -121,10 +120,6 @@ impl OnboardingPage {
         if asks_keys {
             self.settings.hotkeys().draw();
         }
-        let still = state.refused_over == Some(self.core.hotkeys().save_replay);
-        let named = [("keys", DEFAULT_SAVE_KEYS.into())];
-        let taken = still.then(|| phrase(language, "onboarding.hotkey.taken", &named));
-        shown.set_keys_taken(taken.unwrap_or_default().into());
         shown.set_keys_open(asks_keys);
     }
 

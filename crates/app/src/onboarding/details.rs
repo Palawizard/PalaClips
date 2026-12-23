@@ -101,16 +101,15 @@ impl OnboardingPage {
     }
 
     pub(super) fn take_the_default_keys(self: &Rc<Self>, card: usize) {
-        let kept = self.core.hotkeys().save_replay;
-        let works = !self
-            .core
-            .unavailable_hotkeys()
-            .contains(&HotkeyAction::SaveReplay);
-        if works && kept.as_deref() == Some(DEFAULT_SAVE_KEYS) {
+        let action = HotkeyAction::SaveReplay;
+        let works = !self.core.unavailable_hotkeys().contains(&action);
+        let in_place = self.core.hotkeys().save_replay.as_deref() == Some(DEFAULT_SAVE_KEYS);
+        if works && in_place {
             return self.light(card, None);
         }
-        let wanted = Some(DEFAULT_SAVE_KEYS.to_owned());
-        let changed = self.core.set_hotkey(HotkeyAction::SaveReplay, wanted);
+        let changed = self
+            .core
+            .set_hotkey(action, Some(DEFAULT_SAVE_KEYS.to_owned()));
         match noted(changed, OWNER.id()) {
             Ok(()) => self.light(card, None),
             Err(error) if error.code == HOTKEYS_TAKEN => {
@@ -119,7 +118,10 @@ impl OnboardingPage {
                     .iter()
                     .position(|one| one.answer == Answer::OtherKeys);
                 self.ask_for_keys(other.unwrap_or(card));
-                self.state.borrow_mut().refused_over = Some(kept);
+                // The field already says that the shortcut in place is taken.
+                if !in_place {
+                    self.settings.hotkeys().refuse(action, error);
+                }
             }
             Err(error) => self.draft.fail(None, error),
         }

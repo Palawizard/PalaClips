@@ -3,7 +3,7 @@ import { Texts } from "../texts.slint";
 import { Pressable } from "../controls.slint";
 import { Select } from "../fields.slint";
 import { LoadError, SettingRow } from "../settings.slint";
-import { HotkeysSettings } from "../settings/model.slint";
+import { HotkeysSettings, HotkeyRow } from "../settings/model.slint";
 import { HotkeyField, KeyCap } from "../settings/hotkeys.slint";
 import { Onboarding, AnswerRow } from "model.slint";
 
@@ -164,12 +164,13 @@ export component Answers inherits VerticalLayout {
     if Onboarding.keys-open: Detail {
         Rule { }
         SettingRow {
-            label: HotkeysSettings.rows[0].name;
-            help: HotkeysSettings.rows[0].help;
-            error: HotkeysSettings.rows[0].error != "" ? HotkeysSettings.rows[0].error : Onboarding.keys-taken;
+            property <HotkeyRow> asked: HotkeysSettings.rows[Onboarding.keys-row];
+            label: self.asked.name;
+            help: self.asked.help;
+            error: self.asked.error;
             HotkeyField {
-                hotkey: HotkeysSettings.rows[0];
-                index: 0;
+                hotkey: HotkeysSettings.rows[Onboarding.keys-row];
+                index: Onboarding.keys-row;
             }
         }
     }
