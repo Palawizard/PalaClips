@@ -50,7 +50,18 @@ pub fn screen_name(language: Language, config: &EngineConfig, targets: &[TargetI
     }
 }
 
-pub fn rows(facts: &Facts<'_>, targets: &[TargetInfo], keys: &[String]) -> Vec<SummaryRow> {
+#[derive(Debug, Clone, Copy)]
+pub struct Shortcut<'a> {
+    pub keys: &'a [String],
+    // Kept, but another app has it.
+    pub taken: bool,
+}
+
+pub fn rows(
+    facts: &Facts<'_>,
+    targets: &[TargetInfo],
+    Shortcut { keys, taken }: Shortcut<'_>,
+) -> Vec<SummaryRow> {
     let (language, config) = (facts.language, facts.config);
     let (audio, replay) = (&config.audio, &config.replay);
     let words = |key| text(language, key);
@@ -95,6 +106,11 @@ pub fn rows(facts: &Facts<'_>, targets: &[TargetInfo], keys: &[String]) -> Vec<S
             Question::Hotkey if keys.is_empty() => {
                 ("onboarding.summary.hotkey", words("settings.hotkeys.none"))
             }
+            Question::Hotkey if taken => {
+                let named = [("keys", keys.join("+").into())];
+                let told = phrase(language, "onboarding.hotkey.taken", &named);
+                ("onboarding.summary.hotkey", told)
+            }
             Question::Hotkey => ("onboarding.summary.hotkey", keys.join("+")),
         };
         let label = phrase(language, label, &[("name", audio.full_mix_title().into())]);
@@ -103,7 +119,7 @@ pub fn rows(facts: &Facts<'_>, targets: &[TargetInfo], keys: &[String]) -> Vec<S
             question,
             edit_label: phrase(language, "onboarding.summary.editLabel", &edited),
             keys: match question {
-                Question::Hotkey => keys.to_vec(),
+                Question::Hotkey if !taken => keys.to_vec(),
                 _ => Vec::new(),
             },
             label,
@@ -129,7 +145,7 @@ mod tests {
         }
     }
 
-    fn shown(config: &EngineConfig, keys: &[String]) -> Vec<SummaryRow> {
+    fn shown(config: &EngineConfig, keys: &[String], taken: bool) -> Vec<SummaryRow> {
         let facts = Facts {
             language: Language::Fr,
             config,
@@ -138,7 +154,7 @@ mod tests {
             estimate: None,
         };
         let targets = [monitor("Milieu", "A", true), monitor("Droite", "B", false)];
-        rows(&facts, &targets, keys)
+        rows(&facts, &targets, Shortcut { keys, taken })
     }
 
     fn value(rows: &[SummaryRow], question: Question) -> &str {
@@ -154,7 +170,7 @@ mod tests {
         config.audio.desktop_in_full_mix = true;
         config.replay.duration_secs = 300;
         config.replay.storage = ReplayStorage::Disk;
-        let rows = shown(&config, &["Alt".into(), "F10".into()]);
+        let rows = shown(&config, &["Alt".into(), "F10".into()], false);
         let asked: Vec<Question> = rows.iter().map(|row| row.question).collect();
         assert_eq!(asked, questions(&config));
         for (question, expected) in [
@@ -180,11 +196,24 @@ mod tests {
     fn a_microphone_left_out_and_a_missing_shortcut_are_said() {
         let mut config = EngineConfig::default();
         config.audio.record_microphone = false;
-        let rows = shown(&config, &[]);
+        let rows = shown(&config, &[], false);
         assert!(rows.iter().all(|row| row.question != Question::Voice));
         assert_eq!(value(&rows, Question::Microphone), "Non");
         let none = text(Language::Fr, "settings.hotkeys.none");
         assert_eq!(value(&rows, Question::Hotkey), none);
+    }
+
+    #[test]
+    fn a_shortcut_that_another_app_has_is_not_shown_as_if_it_worked() {
+        let rows = shown(
+            &EngineConfig::default(),
+            &["Alt".into(), "F10".into()],
+            true,
+        );
+        let last = rows.last().expect("shortcut");
+        assert!(last.keys.is_empty());
+        assert!(last.value.starts_with("Alt+F10 est déjà pris"), "{last:?}");
+        assert!(last.said().contains(&last.value));
     }
 
     #[test]

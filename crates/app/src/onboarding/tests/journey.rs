@@ -207,6 +207,29 @@ fn a_line_of_the_summary_is_answered_again_then_left_for_the_summary() {
 }
 
 #[test]
+fn the_summary_says_when_the_shortcut_does_not_work_and_leaves_the_voice_out_without_a_microphone()
+{
+    let app = TestApp::with_engine("first-launch-warned");
+    app.shell.take_shortcut("Alt+F10");
+    app.core.resume_hotkeys();
+    let mut config = app.core.config();
+    config.audio.record_microphone = false;
+    let saved = app.core.update(|settings| settings.engine = config);
+    saved.expect("settings");
+    let opened = Opened::at_question(&app, Question::Hotkey);
+    opened.back();
+    let lines = opened.wizard().get_summary();
+    assert_eq!(lines.row_count(), 7);
+    let last = lines.row_data(6).expect("shortcut");
+    assert!(last.value.starts_with("Alt+F10 est déjà pris"), "{last:?}");
+    opened.click_on(BUTTON, "Modifier : Micro");
+    assert_eq!(opened.title(), "Enregistrer ton micro ?");
+    opened.back();
+    opened.click_on(BUTTON, "Modifier : Sauvegarder le replay");
+    assert!(opened.title().starts_with("Quel raccourci"));
+}
+
+#[test]
 fn setting_by_hand_ends_on_the_capture_page() {
     let app = TestApp::new("first-launch-by-hand");
     let opened = Opened::at_question(&app, Question::Hotkey);

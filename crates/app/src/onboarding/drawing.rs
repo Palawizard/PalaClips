@@ -5,7 +5,7 @@ use palaclips_app_core::view::onboarding::checks::{CheckRow, CheckState};
 use palaclips_app_core::view::onboarding::choices::{
     Answer, Choice, DEFAULT_SAVE_KEYS, Facts, first_stop,
 };
-use palaclips_app_core::view::onboarding::summary::{SummaryRow, rows};
+use palaclips_app_core::view::onboarding::summary::{Shortcut, SummaryRow, rows};
 use palaclips_app_core::view::onboarding::{Exits, Question, Step};
 use palaclips_app_core::view::settings::hotkeys::Saved;
 use palaclips_engine::EngineConfig;
@@ -130,8 +130,12 @@ impl OnboardingPage {
             inputs: &state.inputs,
             estimate: None,
         };
-        let keys = Saved::read(&self.core).keys(language, HotkeyAction::SaveReplay);
-        let lines = rows(&facts, &self.capture.targets(), &keys);
+        let saved = Saved::read(&self.core);
+        let shortcut = Shortcut {
+            keys: &saved.keys(language, HotkeyAction::SaveReplay),
+            taken: saved.unavailable.contains(&HotkeyAction::SaveReplay),
+        };
+        let lines = rows(&facts, &self.capture.targets(), shortcut);
         let lines: Vec<SummaryLine> = lines.into_iter().map(SummaryLine::from).collect();
         let same = |shown: &SummaryLine, wanted: &SummaryLine| {
             shown.said == wanted.said && shown.edit_label == wanted.edit_label
