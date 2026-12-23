@@ -5,16 +5,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [2.0.0] - 2026-12-24
+
 ### Ajouté
-- App native, Réglages → Replay & qualité : le débit de chaque préréglage s'affiche en Mb/s, à la
+- Réglages → Replay & qualité : le débit de chaque préréglage s'affiche en Mb/s, à la
   résolution et aux images par seconde choisies (ENC-02). Adapté du code de JosueMeserom (#160).
-- App native, Réglages → Replay & qualité → Commun : débit audio de chaque piste, de 64 à 320 kb/s,
+- Réglages → Replay & qualité → Commun : débit audio de chaque piste, de 64 à 320 kb/s,
   192 par défaut (STO-01). Adapté du code de JosueMeserom (#160).
-- App native, page Audio : la piste Jeu peut suivre une application choisie au lieu du jeu au premier
+- Page Audio : la piste Jeu peut suivre une application choisie au lieu du jeu au premier
   plan (AUD-06).
-- App native, page Audio : une application ajoutée dont le nom est déjà pris devient "Nom (2)".
-- App native, page Capture : un écran choisi puis débranché garde sa carte, qui dit qu'il est absent.
-- App native : premier lancement guidé (APP-06). Les vérifications ne s'affichent qu'en cas de problème,
+- Page Audio : une application ajoutée dont le nom est déjà pris devient "Nom (2)".
+- Page Capture : un écran choisi puis débranché garde sa carte, qui dit qu'il est absent.
+- Premier lancement guidé (APP-06). Les vérifications ne s'affichent qu'en cas de problème,
   puis viennent une question par écran, un récapitulatif modifiable et un clip de test. Chaque réponse
   est enregistrée tout de suite. Le récapitulatif signale un raccourci déjà pris, un micro ou un écran
   débranché et un dossier où PalaClips ne peut pas écrire.
@@ -45,7 +47,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Raccourcis : l'alerte "déjà pris par une autre application" disparaît dès que le raccourci est
   remplacé, ou libéré par l'autre application puis repris par PalaClips. Avant, elle restait affichée
   jusqu'à ce qu'on la ferme.
-- App native, Réglages → Raccourcis : un raccourci se change même quand un autre est pris par une autre
+- Réglages → Raccourcis : un raccourci se change même quand un autre est pris par une autre
   application.
 - Galerie : quand le dossier des clips disparaît (disque débranché), une alerte le dit en quelques
   secondes, et les clips reviennent dès qu'il est de nouveau là, sans relancer PalaClips. Ouvrir le
