@@ -332,6 +332,23 @@ mod tests {
     }
 
     #[test]
+    fn a_replay_that_stops_is_no_longer_said_to_go_on() {
+        let mut status = AppStatus::default();
+        status.apply(&alert(
+            Severity::Warning,
+            Localized::new("replay_restarted"),
+        ));
+        status.apply(&EngineEvent::StateChanged {
+            state: EngineState::ReplayArmed,
+        });
+        assert_eq!(status.alerts.len(), 1);
+        status.apply(&EngineEvent::StateChanged {
+            state: EngineState::Idle,
+        });
+        assert!(status.alerts.is_empty());
+    }
+
+    #[test]
     fn the_source_follows_the_screen_or_window_while_capturing() {
         let mut status = AppStatus::default();
         let resized = SourceMode {

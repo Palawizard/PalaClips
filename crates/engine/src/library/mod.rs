@@ -30,7 +30,7 @@ pub use compress::{
 pub use compress_audio::AudioSelection;
 pub use export::{ExportRequest, MIN_EXPORT_SECS, export_clip, partial_path};
 pub use index::{
-    Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, QuotaPlan, SyncReport,
+    Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, QuotaPlan, SyncReport, log_unseen,
 };
 pub use losses::Losses;
 pub use media::{TrackCache, TrackFile, copy_files_to_clipboard, thumbnail_from_file};
