@@ -626,15 +626,15 @@ impl Core {
             .recording
             .as_ref()
             .map(|recording| recording.replay_was_armed);
-        let clip_in_progress = self.post_roll_running();
-        if recording.is_some() || clip_in_progress || !self.slept_past_the_replay(error) {
+        let cuts_a_clip = self.pipeline.as_ref().is_some_and(Pipeline::cuts_a_clip);
+        if recording.is_some() || cuts_a_clip || !self.slept_past_the_replay(error) {
             self.alert(
                 Severity::Warning,
                 Localized::new("encoder_reset").with("reason", error.localized()),
                 format!("La capture s'est interrompue ({error}) : PalaClips la relance. Un enregistrement en cours continue dans un nouveau fichier."),
             );
         }
-        if clip_in_progress {
+        if cuts_a_clip {
             self.alert(
                 Severity::Error,
                 Localized::new("clip_cut_short").with("reason", error.localized()),
@@ -1018,6 +1018,13 @@ struct PostRoll {
     cut: PostRollCut,
 }
 
+impl PostRoll {
+    // A clip whose file already failed has said why by itself.
+    fn is_cut_now(&self) -> bool {
+        !self.cut.done() && self.recorder.is_running()
+    }
+}
+
 struct PendingRecord {
     target: RecordTarget,
     layout: RecordLayout,
@@ -1346,6 +1353,10 @@ impl Pipeline {
 
     fn post_roll_running(&self) -> bool {
         self.post_roll.is_some()
+    }
+
+    fn cuts_a_clip(&self) -> bool {
+        self.post_roll.as_ref().is_some_and(PostRoll::is_cut_now)
     }
 
     fn extend_post_roll(&mut self, until: Hns) -> Option<Hns> {
@@ -2066,6 +2077,17 @@ mod tests {
             recording: None,
             restart_pending: false,
         }
+    }
+
+    #[test]
+    fn a_clip_is_cut_unless_it_was_over_or_had_failed() {
+        let clip = |recorder, newest| PostRoll {
+            recorder,
+            cut: PostRollCut::new(Hns(1), vec![newest]),
+        };
+        assert!(clip(Recorder::without_a_file(), Hns(0)).is_cut_now());
+        assert!(!clip(Recorder::without_a_file(), Hns(1)).is_cut_now());
+        assert!(!clip(Recorder::that_failed(), Hns(0)).is_cut_now());
     }
 
     #[test]
