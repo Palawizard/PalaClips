@@ -19,6 +19,17 @@ pub struct QuotaOutcome {
     pub refused: Vec<Clip>,
 }
 
+const NAMED_IN_THE_LOG: usize = 20;
+
+pub fn log_unseen(clips: &[Clip], why: &str) {
+    if clips.is_empty() {
+        return;
+    }
+    let named = clips.iter().take(NAMED_IN_THE_LOG).map(|clip| &clip.path);
+    let named: Vec<_> = named.collect();
+    tracing::warn!(count = clips.len(), clips = ?named, "{why}");
+}
+
 // Refused to a reader that keeps writers away.
 fn is_being_written(path: &Path) -> bool {
     let opened = std::fs::File::options()
@@ -52,9 +63,11 @@ impl Library {
     pub fn apply_quota(&self, quota_bytes: u64, agreed_ms: u64) -> Result<Option<QuotaOutcome>> {
         let clips = self.oldest_on_disk()?;
         let uncounted = self.uncounted(agreed_ms)?;
-        let surprise = clips.iter().any(|clip| uncounted.contains(&clip.path));
+        let mut surprise = clips.clone();
+        surprise.retain(|clip| uncounted.contains(&clip.path));
         let victims = self.over_quota(clips, quota_bytes)?;
-        if surprise && !victims.is_empty() {
+        if !surprise.is_empty() && !victims.is_empty() {
+            log_unseen(&surprise, "clips jamais comptés par un aperçu du quota");
             return Ok(None);
         }
         let mut outcome = QuotaOutcome::default();

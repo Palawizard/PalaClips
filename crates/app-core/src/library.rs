@@ -6,7 +6,7 @@ use std::time::Duration;
 use palaclips_engine::EngineError;
 use palaclips_engine::config::quota_bytes;
 use palaclips_engine::events::{Localized, Severity};
-use palaclips_engine::library::{Clip, ClipQuery, Library, QuotaOutcome, watch};
+use palaclips_engine::library::{Clip, ClipQuery, Library, QuotaOutcome, log_unseen, watch};
 use serde::Serialize;
 
 use crate::shell::AppEvent;
@@ -332,6 +332,10 @@ impl AppCore {
                 tracing::info!("clip en cours d'écriture, quota pas encore appliqué");
                 return Ok((nothing, None));
             }
+            log_unseen(
+                &plan.deleted,
+                "clips à supprimer sans accord dans ce dossier",
+            );
             Ok((
                 nothing,
                 Some((library.root().to_path_buf(), plan.counted_ms)),
@@ -373,12 +377,13 @@ impl AppCore {
         // A clip saved since the preview may leave more of the older ones over the quota.
         let quota = quota_bytes(previewed.quota_gb);
         let plan = self.with_library(|library| library.plan_quota(quota));
-        let due = plan
+        let mut due = plan
             .inspect_err(|error| tracing::warn!(%error, "quota accepté non vérifié"))
             .ok()?
             .deleted;
-        due.iter()
-            .all(|clip| previewed.shown.contains(&clip.path))
+        due.retain(|clip| !previewed.shown.contains(&clip.path));
+        log_unseen(&due, "clips à supprimer absents de l'aperçu du quota");
+        due.is_empty()
             .then_some((previewed.root, previewed.counted_ms))
     }
 

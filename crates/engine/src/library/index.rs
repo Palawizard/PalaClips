@@ -14,7 +14,7 @@ use crate::record::Journal;
 
 mod quota;
 
-pub use quota::{QuotaOutcome, QuotaPlan};
+pub use quota::{QuotaOutcome, QuotaPlan, log_unseen};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS clips (
