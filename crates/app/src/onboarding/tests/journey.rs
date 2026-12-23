@@ -78,6 +78,28 @@ fn the_first_launch_starts_again_when_the_window_was_closed_on_it() {
     assert!(opened.wizard().get_open());
 }
 
+// What the computer answers changes with the machine, not that an answer comes.
+#[test]
+fn the_computer_is_asked_and_its_answer_ends_the_wait() {
+    let app = TestApp::new("first-launch-asked");
+    let opened = Opened::first_launch(&app);
+    assert_eq!(opened.step_asked(), OnboardingStep::Loading);
+    opened.page.onboarding().start();
+    opened.work_done();
+    assert_ne!(opened.step_asked(), OnboardingStep::Loading);
+}
+
+#[test]
+fn what_goes_wrong_elsewhere_is_said_under_the_question_and_kept_for_later() {
+    let app = TestApp::with_engine("first-launch-elsewhere");
+    let opened = Opened::at_question(&app, Question::Mix);
+    let error = Localized::new("internal_error");
+    opened.page.fail(error.clone());
+    assert_ne!(opened.footer_error(), "");
+    let alerts = app.core.status().expect("status").alerts;
+    assert!(alerts.iter().any(|alert| alert.text == error));
+}
+
 #[test]
 fn the_checks_are_shown_only_when_one_of_them_fails() {
     let app = TestApp::new("first-launch-checks");
@@ -272,12 +294,13 @@ fn setting_by_hand_ends_on_the_capture_page() {
     assert!(!app.core.onboarding_needed());
     let view = Shell::get(opened.page.ui()).get_view();
     assert_eq!(view, Place::Capture);
-    assert_eq!(
-        crate::ui::Capture::get(opened.page.ui())
-            .get_windows()
-            .row_count(),
-        0
-    );
+    let window = crate::testing::window_of("Jeu", 9);
+    let there = vec![screen("un", true), window];
+    opened.page.capture().believe_listed(Ok(there));
+    opened.work_done();
+    let shown = crate::ui::Capture::get(opened.page.ui());
+    let cards = (shown.get_monitors(), shown.get_windows());
+    assert_eq!((cards.0.row_count(), cards.1.row_count()), (1, 1));
 }
 
 #[test]

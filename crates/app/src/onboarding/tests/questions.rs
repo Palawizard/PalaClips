@@ -65,6 +65,20 @@ fn a_refused_screen_is_no_longer_blamed_once_a_choice_goes_well() {
 }
 
 #[test]
+fn a_screen_picked_while_the_replay_runs_is_not_left_to_be_applied() {
+    let app = TestApp::with_engine("first-launch-screen-armed");
+    let opened = Opened::on_screens(&app);
+    let capture = opened.page.capture();
+    capture.believe_listed(Ok(vec![screen("un", true), screen("deux", false)]));
+    opened.believe_armed();
+    assert!(capture.draft().armed());
+    opened.click_on(BUTTON, "Écran deux");
+    opened.work_done();
+    assert!(opened.footer_error().contains("deux"));
+    assert!(capture.draft().pending().is_none());
+}
+
+#[test]
 fn an_answer_is_kept_at_once_and_seen_lit_before_the_next_question() {
     let app = TestApp::with_engine("first-launch-lit");
     let opened = Opened::at_question(&app, Question::Duration);
@@ -310,6 +324,24 @@ fn a_shortcut_taken_by_another_app_asks_for_another_one() {
     assert_eq!(opened.wizard().get_keys_taken(), "");
     opened.click_on(BUTTON, "Continuer");
     assert_eq!(opened.step_asked(), OnboardingStep::Summary);
+}
+
+#[test]
+fn the_advised_shortcut_takes_the_place_of_the_one_in_use() {
+    let app = TestApp::with_engine("first-launch-advised-keys");
+    let other = app
+        .core
+        .hotkeys()
+        .with(HotkeyAction::SaveReplay, Some("F8".into()));
+    app.core.set_hotkeys(&other).expect("shortcut");
+    let opened = Opened::at_question(&app, Question::Hotkey);
+    opened.click_on(BUTTON, "Alt+F10");
+    opened.answered();
+    assert_eq!(opened.step_asked(), OnboardingStep::Summary);
+    assert_eq!(app.core.hotkeys().save_replay.as_deref(), Some("Alt+F10"));
+    let registered = app.shell.registered();
+    assert!(registered.iter().any(|keys| keys == "Alt+F10"));
+    assert!(registered.iter().all(|keys| keys != "F8"));
 }
 
 #[test]

@@ -1,6 +1,7 @@
 use palaclips_app_core::AppEvent;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::status::alert;
+use palaclips_engine::config::CaptureTarget;
 use palaclips_engine::events::{EngineEvent, SaveOrigin, Severity};
 use slint::Model;
 
@@ -184,6 +185,28 @@ fn a_replay_that_does_not_start_says_why_and_is_tried_again() {
     assert!(!shown.get_open());
     let view = Shell::get(opened.page.ui()).get_view();
     assert_eq!(view, Place::Status);
+}
+
+// The screen is not there: nothing of the machine is captured.
+#[test]
+fn trying_again_asks_the_engine_for_the_replay() {
+    let app = TestApp::new("trial-again");
+    let absent = CaptureTarget::Monitor {
+        device_name: "absent".into(),
+        monitor_path: None,
+    };
+    let saved = app.core.update(|settings| settings.engine.capture = absent);
+    saved.expect("settings");
+    let opened = Opened::on_trial(&app);
+    app.start_engine();
+    opened.click_on(BUTTON, "Réessayer");
+    let shown = opened.wizard();
+    assert_eq!(shown.get_trial_said(), "Le replay démarre…");
+    assert_eq!(shown.get_trial_error(), "");
+    app.shell.wait_for(|event| {
+        matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
+            if text.code == "replay_arm_failed")
+    });
 }
 
 #[test]

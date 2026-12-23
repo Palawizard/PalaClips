@@ -357,18 +357,87 @@ mod tests {
     }
 
     #[test]
+    fn each_card_gives_the_answer_it_says() {
+        let config = EngineConfig::default();
+        let facts = facts(&config, None);
+        let microphone = [Answer::Microphone(true), Answer::Microphone(false)];
+        let voice = [Answer::Voice(true), Answer::Voice(false)];
+        let mix = [Answer::WholeDesktop(false), Answer::WholeDesktop(true)];
+        let cards: [(Question, &[&str], &[Answer]); 7] = [
+            (Question::Microphone, &["Oui", "Non"], &microphone),
+            (Question::Voice, &["Oui", "Non"], &voice),
+            (
+                Question::Mix,
+                &["Les pistes enregistrées", "Tout le son du PC"],
+                &mix,
+            ),
+            (
+                Question::Duration,
+                &["30 s", "1 min", "2 min", "5 min"],
+                &[30, 60, 120, 300].map(Answer::Duration),
+            ),
+            (
+                Question::Storage,
+                &["En mémoire (RAM)", "Sur le disque"],
+                &[MEMORY, DISK],
+            ),
+            (
+                Question::Folder,
+                &["Garder ce dossier", "Choisir un autre dossier…"],
+                &[Answer::KeepFolder, Answer::PickFolder],
+            ),
+            (
+                Question::Hotkey,
+                &["Alt+F10", "Une autre combinaison"],
+                &[Answer::DefaultKeys, Answer::OtherKeys],
+            ),
+        ];
+        for (question, labels, answers) in cards {
+            let choices = facts.choices(question);
+            let shown: Vec<&str> = choices.iter().map(|card| card.label.as_str()).collect();
+            let given: Vec<Answer> = choices.iter().map(|card| card.answer).collect();
+            assert_eq!((shown.as_slice(), given.as_slice()), (labels, answers));
+        }
+    }
+
+    #[test]
     fn an_answer_changes_only_what_it_is_about() {
         let config = EngineConfig::default();
-        let over = |answer: Answer| answer.over(&config).expect("kept with the settings");
-        assert!(!over(Answer::Microphone(false)).audio.record_microphone);
-        assert!(!over(Answer::Voice(false)).audio.microphone_in_full_mix);
-        assert!(over(Answer::WholeDesktop(true)).audio.desktop_in_full_mix);
-        assert_eq!(over(DISK).replay.storage, ReplayStorage::Disk);
-        let mut back = over(Answer::Duration(30));
-        assert_eq!(back.replay.duration_secs, 30);
-        back.replay.duration_secs = config.replay.duration_secs;
-        assert_eq!(back, config);
-        for answer in [Answer::KeepFolder, Answer::PickFolder, Answer::OtherKeys] {
+        let answers: [(Answer, fn(&mut EngineConfig)); 5] = [
+            (Answer::Microphone(false), |config| {
+                assert!(!std::mem::replace(
+                    &mut config.audio.record_microphone,
+                    true
+                ));
+            }),
+            (Answer::Voice(false), |config| {
+                assert!(!std::mem::replace(
+                    &mut config.audio.microphone_in_full_mix,
+                    true
+                ));
+            }),
+            (Answer::WholeDesktop(true), |config| {
+                assert!(std::mem::take(&mut config.audio.desktop_in_full_mix));
+            }),
+            (Answer::Duration(30), |config| {
+                assert_eq!(std::mem::replace(&mut config.replay.duration_secs, 60), 30);
+            }),
+            (DISK, |config| {
+                let storage = std::mem::replace(&mut config.replay.storage, ReplayStorage::Ram);
+                assert_eq!(storage, ReplayStorage::Disk);
+            }),
+        ];
+        for (answer, put_back) in answers {
+            let mut next = answer.over(&config).expect("kept with the settings");
+            put_back(&mut next);
+            assert_eq!(next, config, "{answer:?}");
+        }
+        for answer in [
+            Answer::KeepFolder,
+            Answer::PickFolder,
+            Answer::DefaultKeys,
+            Answer::OtherKeys,
+        ] {
             assert_eq!(answer.over(&config), None);
         }
     }
