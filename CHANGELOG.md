@@ -87,7 +87,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   écrire. Au premier lancement, un dossier des clips non inscriptible donne la cause, sans le numéro
   d'erreur de Windows.
 - Une notification prévient aussi quand le replay ne s'arme pas ou s'arrête, et quand un
-  enregistrement ou un clip en cours est interrompu. Avant, seule la fenêtre le disait.
+  enregistrement ou un clip en cours est interrompu. Avant, seule la fenêtre le disait. Ce qui s'arrête dans
+  la même seconde tient dans une seule notification.
 - Enregistrement terminé alors que le journal des enregistrements est bloqué : la vidéo est annoncée
   comme sauvegardée au lieu de passer pour un échec.
 - Compression : si les encodeurs ne peuvent pas être lus, le fichier échoue avec la cause au lieu de
@@ -120,7 +121,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Capture coupée pendant un enregistrement et impossible à relancer : une alerte dit que l'enregistrement
   est arrêté. Avant, seul l'arrêt du replay était annoncé, même s'il n'était pas armé.
 - Calibrage : si la capture se coupe pendant la mesure, il échoue et dit pourquoi. Avant, PalaClips se
-  disait armé ensuite alors que rien ne tournait.
+  disait armé ensuite alors que rien ne tournait. S'il était armé avant, le replay est réarmé, en trois
+  essais au plus.
 - Page État : après un calibrage fait replay arrêté, elle n'affiche plus l'écran principal comme s'il
   était capturé.
 - Enregistrement repris après une coupure : si le nouveau fichier est refusé, un replay qui n'était pas
@@ -149,7 +151,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Page État : pendant un export ou une compression, le fichier en cours d'écriture ne prend plus la place
   d'un clip dans "Derniers clips", et le journal n'y ajoute plus une erreur toutes les deux secondes.
 - Capture coupée puis relancée : l'alerte disparaît dès que la capture est revenue, même si le nouveau
-  fichier d'un enregistrement est refusé. Avant, elle continuait d'annoncer une relance en cours.
+  fichier d'un enregistrement est refusé. Avant, elle continuait d'annoncer une relance en cours. Si seul le
+  replay reprend, une autre alerte dit que les secondes d'avant sont perdues.
 - Arrêter un enregistrement pendant que PalaClips relance la capture l'arrête vraiment. Avant, la
   demande était prise pour un démarrage et l'enregistrement continuait.
 - Capture qui retombe : arrêter puis réarmer le replay, ou changer de source, redonne les trois essais
@@ -165,6 +168,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   Pareil quand d'anciens clips arrivent dans le dossier, ou redeviennent lisibles, après cet accord. Un
   quota réglé avant cette version suit la même règle : au premier lancement, il continue s'il n'a rien à
   supprimer, sinon il est désactivé avec une alerte.
+- Quota : un clip enregistré pendant la confirmation ne fait plus supprimer de vidéos qu'elle n'avait pas
+  montrées. Dans un nouveau dossier, PalaClips attend la fin des copies en cours avant d'appliquer le quota.
 - Compression : deux parties d'une même vidéo à la même taille, ou deux vidéos de même nom, écrivent deux
   fichiers. Avant, la seconde remplaçait la première. Un nouvel essai ne remplace plus rien non plus.
 - Compression d'une partie de vidéo sans aucune image : elle échoue et le dit, au lieu de laisser un
