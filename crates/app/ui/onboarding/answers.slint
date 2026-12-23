@@ -51,6 +51,7 @@ component AnswerCard inherits Pressable {
     accessible-description: root.answer.description;
     accessible-expandable: root.answer.expandable;
     accessible-expanded: root.answer.expanded;
+    accessible-action-expand => { root.clicked(); }
 
     init => { root.arrive(); }
     changed arrivals => { root.arrive(); }

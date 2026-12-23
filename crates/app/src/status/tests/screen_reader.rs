@@ -1,7 +1,9 @@
 use std::cell::Cell;
 
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::private_unstable_api::re_exports::{AccessibleRole, ItemRc, WindowInner};
+use slint::private_unstable_api::re_exports::{
+    AccessibilityAction, AccessibleRole, ItemRc, WindowInner,
+};
 use slint::{LogicalPosition, ModelRc, VecModel};
 
 use super::*;
@@ -485,4 +487,14 @@ fn a_running_value_under_the_screen_reader_waits_until_it_is_left() {
     assert!(ask_focus(window, &row(window, "01 ")));
     runs("00:12");
     assert!(label(&buffer).starts_with("00:12"), "{}", label(&buffer));
+}
+
+#[test]
+fn a_screen_reader_can_reach_and_open_every_control() {
+    let app = TestApp::new("status-reach");
+    let opened = crate::testing::Opened::at(&app, crate::ui::Place::Status);
+    assert!(opened.reach_every_control() > 5);
+    let panel = opened.item(AccessibleRole::Button, "Performances");
+    panel.accessible_action(&AccessibilityAction::Expand);
+    assert!(app.core.performance_open());
 }
