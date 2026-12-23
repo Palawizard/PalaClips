@@ -42,6 +42,8 @@ struct State {
     quota: Option<AskedQuota>,
     // The last quota asked for: an answer about an older one is not used.
     asked: u64,
+    // The last folder chosen: only its refusal is told.
+    chosen: u64,
     games: Vec<String>,
     refused_names: Refusals<Localized>,
 }
@@ -145,16 +147,47 @@ impl StorageSection {
     }
 
     fn folder_picked(&self, folder: Option<PathBuf>) {
-        let mut state = self.state.borrow_mut();
-        state.picking = false;
+        self.state.borrow_mut().picking = false;
         if let Some(folder) = folder {
-            // What the quota would delete was read in the other folder.
+            self.move_to(folder);
+        }
+    }
+
+    // Saved by the worker too: the window may be closed before a slow disk answers.
+    fn move_to(&self, folder: PathBuf) {
+        let mut state = self.state.borrow_mut();
+        state.chosen += 1;
+        let (number, asked) = (state.chosen, state.asked);
+        drop(state);
+        let core = self.core.clone();
+        self.worker.act(
+            Vec::new(),
+            move |_| noted(core.move_clips_dir(&folder), OWNER.id()),
+            move |page, answer| {
+                let section = page.settings().storage();
+                match answer {
+                    Ok(()) => section.moved(asked),
+                    Err(error) => section.not_moved(page, number, error),
+                }
+            },
+        );
+    }
+
+    fn moved(&self, asked: u64) {
+        let mut state = self.state.borrow_mut();
+        // What this quota would delete was read in the other folder.
+        if state.asked == asked {
             state.asked += 1;
             state.quota = None;
-            drop(state);
-            self.draft
-                .edit(|config| config.storage.clips_dir = Some(folder));
-            self.ask_the_disk();
+        }
+        drop(state);
+        self.redraw();
+        self.ask_the_disk();
+    }
+
+    fn not_moved(&self, page: &Page, number: u64, error: Localized) {
+        if number >= self.state.borrow().chosen {
+            page.fail_from(OWNER, error);
         }
     }
 

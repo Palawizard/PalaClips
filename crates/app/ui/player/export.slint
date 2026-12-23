@@ -1,6 +1,6 @@
 import { Theme, Icon, Rule, Prose, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { Pressable, Button, ButtonKind } from "../controls.slint";
+import { Pressable, Button, ButtonKind, OwnId } from "../controls.slint";
 import { TextField, Segments } from "../fields.slint";
 import { Progress } from "../progress.slint";
 import { Player, PlayerTrack } from "model.slint";
@@ -81,9 +81,11 @@ component Options inherits VerticalLayout {
         alignment: start;
         spacing-horizontal: 8px;
         spacing-vertical: 8px;
-        for track[index] in Player.tracks: ExportedTrack {
-            track: track;
-            clicked => { Player.toggle-exported(index); }
+        for track[index] in Player.tracks: OwnId {
+            ExportedTrack {
+                track: track;
+                clicked => { Player.toggle-exported(index); }
+            }
         }
         if !Player.follows-mix: Button {
             kind: ButtonKind.quiet;

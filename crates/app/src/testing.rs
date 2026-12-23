@@ -21,6 +21,10 @@ use slint::{
 use crate::page::Page;
 use crate::ui::{Footer, Place, Shell};
 
+mod states;
+
+pub use states::{LostStates, has_its_own_id};
+
 pub const WIDTH: u32 = 1180;
 const ROUNDING: f32 = 0.01;
 const TALL: PhysicalSize = PhysicalSize {
@@ -478,6 +482,7 @@ impl Opened {
             assert!(ask_focus(self.window(), control), "{}", label(control));
             self.settle();
             assert!(is_whole(self.window(), control), "{}", label(control));
+            assert!(has_its_own_id(control), "{}", label(control));
         }
         controls.len()
     }

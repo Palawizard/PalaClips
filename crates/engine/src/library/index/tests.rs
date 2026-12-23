@@ -677,6 +677,26 @@ fn a_quota_deletes_nothing_once_an_old_clip_nobody_counted_shows_up() {
 }
 
 #[test]
+fn a_clip_still_being_copied_during_the_question_is_not_deleted_once_copied() {
+    let (dir, games, mut library, _) = agreed_library("quota-copied");
+    let source = dir.join("source.mp4");
+    write_clip(&source, 1, 1);
+    let whole = std::fs::read(&source).expect("read");
+    let copied = games.join("Jeu_copied_replay.mp4");
+    std::fs::write(&copied, &whole[..whole.len() / 2]).expect("half");
+    library.sync().expect("sync");
+    let plan = library.plan_quota(0).expect("plan");
+    assert_eq!(names(&plan.deleted), ["Jeu_known_replay"]);
+
+    std::fs::copy(&source, &copied).expect("copy");
+    library.sync().expect("sync");
+    let applied = library.apply_quota(0, plan.counted_ms).expect("apply");
+    assert!(applied.is_none());
+    assert!(copied.exists() && games.join("Jeu_known_replay.mp4").exists());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn a_quota_goes_on_with_the_clips_saved_since() {
     let (dir, games, mut library, agreed) = agreed_library("quota-since");
     write_clip(&games.join("Jeu_new_replay.mp4"), 1, 0);

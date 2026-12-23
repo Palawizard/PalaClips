@@ -1,6 +1,6 @@
 import { Theme, Title, Prose, Rule, TrackPalette, Hint } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { Button, IconButton, ReadingStop } from "../controls.slint";
+import { Button, IconButton, ReadingStop, OwnId } from "../controls.slint";
 import { NameField, NumberField, Numbers, Select } from "../fields.slint";
 import { Switch, LoadError } from "../settings.slint";
 import { Level, Levels, MeterBar } from "../meter.slint";
@@ -235,11 +235,15 @@ component Track inherits Rectangle {
                 Rectangle {
                     width: 44px;
                     height: 36px;
-                    if root.track.icon != TrackIcon.application: Switch {
-                        label: root.track.action-label;
-                        below: root.below;
-                        checked: root.track.recorded;
-                        toggled(checked) => { Audio.set-recorded(root.track.key, checked); }
+                    if root.track.icon != TrackIcon.application: OwnId {
+                        width: 44px;
+                        height: 24px;
+                        Switch {
+                            label: root.track.action-label;
+                            below: root.below;
+                            checked: root.track.recorded;
+                            toggled(checked) => { Audio.set-recorded(root.track.key, checked); }
+                        }
                     }
                     if root.track.icon == TrackIcon.application: remove := IconButton {
                         side: 36px;

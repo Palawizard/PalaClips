@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use palaclips_engine::diagnostic;
 use palaclips_engine::events::Localized;
 use palaclips_engine::paths;
+use serde_json::json;
 
 use crate::{AppCore, explorer, internal_error};
 
@@ -62,6 +64,13 @@ impl AppCore {
                 .with("path", root.display().to_string())
                 .with("detail", reason(&error))
         })
+    }
+
+    // Otherwise a folder that takes no file would only be found out by the first clip.
+    pub fn move_clips_dir(self: &Arc<Self>, folder: &Path) -> Result<(), Localized> {
+        self.check_clips_dir(Some(folder))?;
+        self.set_config(json!({ "storage": { "clips_dir": folder } }))
+            .map(|_| ())
     }
 
     pub fn finish_onboarding(&self) -> Result<(), Localized> {
@@ -182,5 +191,20 @@ mod tests {
         saved.expect("settings");
         assert!(app.core.check_clips_dir(None).is_err());
         app.core.check_clips_dir(Some(&app.dir)).expect("writable");
+    }
+
+    #[test]
+    fn the_clips_folder_only_moves_where_files_can_be_written() {
+        let app = TestApp::with_engine("clips-dir-move");
+        let root = || app.core.clips_root().expect("root");
+        let before = root();
+        let file = app.dir.join("file");
+        std::fs::write(&file, b"").expect("write");
+        let refused = app.core.move_clips_dir(&file).expect_err("a file");
+        assert_eq!(refused.code, "clips_dir_not_writable");
+        assert_eq!(root(), before);
+        let other = app.dir.join("other");
+        app.core.move_clips_dir(&other).expect("writable");
+        assert_eq!(root(), other);
     }
 }

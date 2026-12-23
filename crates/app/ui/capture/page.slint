@@ -1,6 +1,6 @@
 import { Theme, Icon, Title, Prose, Motion } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { Pressable, Button, Scroller } from "../controls.slint";
+import { Pressable, Button, Scroller, OwnId } from "../controls.slint";
 import { PageHead, Switch, SettingRow, LoadError, ConfigFooter } from "../settings.slint";
 import { Capture, CaptureCard } from "model.slint";
 
@@ -185,14 +185,16 @@ export component Cards inherits VerticalLayout {
     }
     if root.cards.length > 0: Rectangle {
         height: root.rows * (root.card-height + root.gap) - root.gap;
-        for card[place] in root.cards: Card {
+        for card[place] in root.cards: OwnId {
             x: Math.mod(place, root.columns) * (root.card-width + root.gap);
             y: Math.floor(place / root.columns) * (root.card-height + root.gap);
             width: root.card-width;
             height: root.card-height;
-            card: card;
-            columns: root.columns;
-            heading: place < root.columns ? 56px : 0px;
+            Card {
+                card: card;
+                columns: root.columns;
+                heading: place < root.columns ? 56px : 0px;
+            }
         }
     }
 }

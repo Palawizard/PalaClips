@@ -1,6 +1,6 @@
 import { AboutSlint } from "std-widgets.slint";
 import { Texts } from "../texts.slint";
-import { Scroller, ButtonKind } from "../controls.slint";
+import { Scroller, ButtonKind, OwnId } from "../controls.slint";
 import { SettingRow, Switch, RowButton, AnswerButton } from "../settings.slint";
 import { Segments } from "../fields.slint";
 import { GeneralSettings } from "model.slint";
@@ -10,10 +10,12 @@ component SwitchRow inherits SettingRow {
     in property <bool> known: true;
     in property <bool> checked;
     callback toggled(bool);
-    if root.known: Switch {
-        label: root.label;
-        checked: root.checked;
-        toggled(checked) => { root.toggled(checked); }
+    if root.known: OwnId {
+        Switch {
+            label: root.label;
+            checked: root.checked;
+            toggled(checked) => { root.toggled(checked); }
+        }
     }
 }
 

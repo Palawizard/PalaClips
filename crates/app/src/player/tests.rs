@@ -17,7 +17,7 @@ use slint::private_unstable_api::re_exports::AccessibleRole;
 use super::media::Playback;
 use super::*;
 use crate::testing::{
-    Opened as OnScreen, ask_focus, has_focus, inside, label, read_without_a_role,
+    LostStates, Opened as OnScreen, ask_focus, has_focus, inside, label, read_without_a_role,
 };
 use crate::ui::{Compress, CutSide, Gallery, Place, Shell};
 use palaclips_app_core::view::export::Export;
@@ -154,6 +154,26 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     opened.player_shown().set_options_open(true);
     opened.settle();
     assert_eq!(opened.reach_every_control(), 42);
+}
+
+#[test]
+fn no_card_of_the_gallery_is_taken_for_a_track_to_export() {
+    let app = TestApp::new("player-ids");
+    app.clip("known");
+    app.open_library();
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.work_done();
+    opened.play(clip());
+    opened.player_shown().set_options_open(true);
+    opened.settle();
+    let mut states = LostStates::watched_from(opened.window());
+    opened.click_on(AccessibleRole::Checkbox, "Micro");
+    opened.click_on(AccessibleRole::Button, "Retour à la galerie");
+    opened.work_done();
+    opened.item(AccessibleRole::ListItem, "app-core-known");
+    let taken = states.inherited(opened.window());
+    let card = taken.iter().find(|name| name.starts_with("app-core-known"));
+    assert_eq!(card, None);
 }
 
 #[test]

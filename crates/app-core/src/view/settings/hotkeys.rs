@@ -72,12 +72,34 @@ impl Saved {
         }
     }
 
-    pub fn keys(&self, language: Language, action: HotkeyAction) -> Vec<String> {
+    pub fn shortcut(&self, language: Language, action: HotkeyAction) -> Shortcut {
         let bindings = self.hotkeys.bindings();
         let keys = bindings.iter().find(|(other, _)| *other == action);
         let keys = keys.map(|(_, keys)| shown_keys(language, keys));
         let split = |keys: String| keys.split('+').map(str::to_owned).collect();
-        keys.map(split).unwrap_or_default()
+        Shortcut {
+            keys: keys.map(split).unwrap_or_default(),
+            taken: self.unavailable.contains(&action),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Shortcut {
+    // As they are written on a keyboard of the language.
+    pub keys: Vec<String>,
+    // Kept, but another app has it.
+    pub taken: bool,
+}
+
+impl Shortcut {
+    pub fn text(&self) -> String {
+        self.keys.join("+")
+    }
+
+    // What can be pressed: none, or one that another app has, is not to be announced.
+    pub fn working(&self) -> Option<String> {
+        (!self.taken && !self.keys.is_empty()).then(|| self.text())
     }
 }
 
@@ -98,14 +120,14 @@ pub fn field(
     refused: Option<&Localized>,
 ) -> HotkeyField {
     let name = render(language, &action.text());
-    let keys = saved.keys(language, action);
-    let joined = keys.join("+");
+    let shortcut = saved.shortcut(language, action);
+    let joined = shortcut.text();
     let hint = if listening {
         "settings.hotkeys.listeningHint"
     } else {
         "settings.hotkeys.edit"
     };
-    let told = if keys.is_empty() {
+    let told = if shortcut.keys.is_empty() {
         text(language, "settings.hotkeys.noneLower")
     } else {
         joined.clone()
@@ -123,13 +145,14 @@ pub fn field(
     } else {
         String::new()
     };
-    let taken = saved.unavailable.contains(&action);
-    let taken = taken.then(|| text(language, "settings.hotkeys.unavailable"));
+    let taken = shortcut
+        .taken
+        .then(|| text(language, "settings.hotkeys.unavailable"));
     let refused = refused.map(|refused| render(language, refused));
     HotkeyField {
         label: phrase(language, "settings.hotkeys.field", &named),
         name,
-        keys,
+        keys: shortcut.keys,
         help,
         error: refused.or(taken).unwrap_or_default(),
     }
@@ -252,6 +275,22 @@ mod tests {
     }
 
     #[test]
+    fn only_a_shortcut_that_works_is_announced_with_the_keys_of_the_language() {
+        let action = HotkeyAction::SaveReplay;
+        let working = |saved: &Saved, language| saved.shortcut(language, action).working();
+        let mut saved = save_replay(Some("Ctrl+Shift+S"));
+        assert_eq!(working(&saved, Language::Fr).as_deref(), Some("Ctrl+Maj+S"));
+        assert_eq!(
+            working(&saved, Language::En).as_deref(),
+            Some("Ctrl+Shift+S")
+        );
+        saved.unavailable = vec![action];
+        assert_eq!(working(&saved, Language::Fr), None);
+        assert_eq!(saved.shortcut(Language::Fr, action).text(), "Ctrl+Maj+S");
+        assert_eq!(working(&save_replay(None), Language::Fr), None);
+    }
+
+    #[test]
     fn what_is_saved_is_read_from_the_app() {
         let app = TestApp::new("hotkeys-read");
         app.core
@@ -262,9 +301,11 @@ mod tests {
         let saved = Saved::read(&app.core);
         assert_eq!(saved.kept_from_games, [HotkeyAction::SaveReplay]);
         assert_eq!(saved.unavailable, [HotkeyAction::ToggleRecording]);
-        assert_eq!(saved.keys(Language::Fr, HotkeyAction::SaveReplay), ["F8"]);
+        let working = |action| saved.shortcut(Language::Fr, action).working();
+        assert_eq!(working(HotkeyAction::SaveReplay).as_deref(), Some("F8"));
+        assert_eq!(working(HotkeyAction::ToggleRecording), None);
         for action in ACTIONS {
-            assert!(!saved.keys(Language::Fr, action).is_empty());
+            assert!(!saved.shortcut(Language::Fr, action).keys.is_empty());
         }
     }
 }
