@@ -1,4 +1,4 @@
-param([string]$Settings = '{}', [int]$Clips = 0, [hashtable]$Fixture = @{}, [string[]]$Link = @(), [string[]]$Copy = @(), [switch]$LeftScreen, [switch]$MainScreen, [switch]$RightScreen, [switch]$Tray, [switch]$Native, [string]$ClipsDir = '', [string]$Program = '')
+param([string]$Settings = '{}', [int]$Clips = 0, [hashtable]$Fixture = @{}, [string[]]$Link = @(), [string[]]$Copy = @(), [switch]$LeftScreen, [switch]$MainScreen, [switch]$RightScreen, [switch]$Tray, [string]$ClipsDir = '', [string]$Program = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $running = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -in @('palaclips-app', 'PalaClips') }
@@ -39,5 +39,5 @@ if ($LeftScreen -or $MainScreen -or $RightScreen) {
 $env:PALACLIPS_CONFIG_DIR = $dir
 $env:PATH = "$root\third_party\ffmpeg\bin;$env:PATH"
 $arguments = if ($Tray) { @{ ArgumentList = '--autostart' } } else { @{} }
-if (-not $Program) { $Program = Join-Path $root "target\release\$($Native ? 'palaclips' : 'palaclips-app').exe" }
+if (-not $Program) { $Program = Join-Path $root "target\release\palaclips.exe" }
 Start-Process $Program -PassThru @arguments
