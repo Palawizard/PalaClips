@@ -127,8 +127,6 @@
     "delete": "Supr",
     "escape": "Esc",
     "space": "Espacio",
-    "home": "Inicio",
-    "end": "Fin",
     "menu": "Mayús+F10",
     "arrows": "Flechas",
     "favorite": "F",
@@ -148,7 +146,6 @@
     "open": "Abrir {page}"
   },
   "status": {
-    "title": "Estado de PalaClips",
     "phase": {
       "armed": "Repetición activada",
       "idle": "Repetición desactivada",
@@ -324,8 +321,7 @@
       "roleOf": "{name}: juego o aplicación ignorada",
       "remove": "Quitar {name}",
       "markGameNamed": "Es un juego: {name}",
-      "ignoreNamed": "Ignorar {name}",
-      "alreadyListed": "{name} ya está en la lista."
+      "ignoreNamed": "Ignorar {name}"
     },
     "storage": {
       "folder": "Carpeta de los clips",
@@ -613,7 +609,6 @@
     "settings_dir_missing": "No se encuentra la carpeta de los ajustes: no se guardarán.",
     "autostart_unreadable": "No se ha podido leer el ajuste «Iniciar con Windows»: {detail}.",
     "autostart_not_changed": "No se ha podido cambiar «Iniciar con Windows»: {detail}.",
-    "folder_unreadable": "No se puede leer esta carpeta: {detail}.",
     "clips_dir_not_created": "No se puede crear la carpeta de los clips: {detail}.",
     "clips_dir_not_writable": "PalaClips no puede escribir en {path} ({detail}). Elige otra carpeta.",
     "explorer_failed": "No se puede abrir el Explorador: {detail}.",
@@ -621,9 +616,7 @@
     "app_already_tracked": "«{name}» ya tiene su pista.",
     "app_already_listed": "«{name}» ya está en la lista.",
     "track_name_taken": "«{name}» ya es el nombre de otra pista.",
-    "file_unreadable": "No se puede leer este archivo: {detail}.",
     "not_an_application": "Este archivo no es una aplicación.",
-    "icon_missing": "No se encuentra el icono.",
     "too_many_previews": "Hay demasiadas vistas previas abiertas.",
     "memory_unreadable": "No se ha podido leer la memoria disponible.",
     "hotkey_unrecognized": "«{keys}» no es un atajo reconocido.",
@@ -739,7 +732,6 @@
     "audio": "Pistas de audio",
     "separate": "Separadas",
     "mixed": "Mezcladas",
-    "tracks": "Pistas que conservar",
     "noTracks": "Ninguna pista: el recorte no tendrá sonido.",
     "name": "Nombre del archivo",
     "suffix": "recorte",
@@ -756,7 +748,6 @@
   },
   "shortcuts": {
     "title": "Atajos de teclado",
-    "withKey": "{label} ({key})",
     "move": "Moverse entre los clips",
     "open": "Abrir el clip",
     "favorite": "Añadir a favoritos o quitar",
@@ -797,8 +788,6 @@
       "encoderOk": "{codecs} en la tarjeta gráfica",
       "encoderMissing": "No ha funcionado ningún codificador, ni en la tarjeta gráfica ni en el procesador. Actualiza Windows y el controlador gráfico y reinicia PalaClips.",
       "encoderCpu": "La tarjeta gráfica no tiene codificador: el vídeo lo codificará el procesador ({codecs}). En el juego, cuenta con cerca de 1 núcleo en 1080p30, y el juego puede perder fps. Para codificar en la tarjeta gráfica, actualiza su controlador.",
-      "webview": "WebView2",
-      "webviewVersion": "Versión {version}",
       "folder": "Carpeta de los clips",
       "folderOk": "{path}",
       "folderReadOnly": "PalaClips no puede escribir en {path} ({detail}). Elige otra carpeta en la pregunta «¿Dónde van los clips?».",

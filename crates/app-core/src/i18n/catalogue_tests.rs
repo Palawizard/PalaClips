@@ -196,3 +196,26 @@ fn every_text_asked_exists() {
         );
     }
 }
+
+#[test]
+fn every_text_is_asked() {
+    let spoken = spoken(&["app/src", "app-core/src", "engine/src"]);
+    let composed = |group: &str, name: &str| {
+        spoken.contains(name)
+            && spoken.iter().any(|text| {
+                let after = text.strip_prefix(group);
+                after.is_some_and(|after| after.starts_with(".{"))
+            })
+    };
+    let asked = |key: &str| spoken.contains(key);
+    let known = texts(Language::Fr);
+    let unused: Vec<_> = known
+        .keys()
+        .filter(|key| {
+            let (group, name) = key.rsplit_once('.').expect("group");
+            let plural = matches!(name, "one" | "other") && asked(group);
+            !(asked(key) || plural || composed(group, name))
+        })
+        .collect();
+    assert!(unused.is_empty(), "{unused:#?}");
+}

@@ -127,8 +127,6 @@
     "delete": "Del",
     "escape": "Esc",
     "space": "Space",
-    "home": "Home",
-    "end": "End",
     "menu": "Shift+F10",
     "arrows": "Arrows",
     "favorite": "F",
@@ -148,7 +146,6 @@
     "open": "Open {page}"
   },
   "status": {
-    "title": "PalaClips status",
     "phase": {
       "armed": "Replay armed",
       "idle": "Replay disarmed",
@@ -324,8 +321,7 @@
       "roleOf": "{name}: game or ignored app",
       "remove": "Remove {name}",
       "markGameNamed": "It's a game: {name}",
-      "ignoreNamed": "Ignore {name}",
-      "alreadyListed": "{name} is already in the list."
+      "ignoreNamed": "Ignore {name}"
     },
     "storage": {
       "folder": "Clips folder",
@@ -613,7 +609,6 @@
     "settings_dir_missing": "Settings folder not found: settings won't be saved.",
     "autostart_unreadable": "Couldn't read the Start with Windows setting: {detail}.",
     "autostart_not_changed": "Couldn't change Start with Windows: {detail}.",
-    "folder_unreadable": "Can't read this folder: {detail}.",
     "clips_dir_not_created": "Can't create the clips folder: {detail}.",
     "clips_dir_not_writable": "PalaClips can't write to {path} ({detail}). Choose another folder.",
     "explorer_failed": "Can't open File Explorer: {detail}.",
@@ -621,9 +616,7 @@
     "app_already_tracked": "“{name}” already has a track.",
     "app_already_listed": "“{name}” is already in the list.",
     "track_name_taken": "“{name}” is already the name of another track.",
-    "file_unreadable": "Can't read this file: {detail}.",
     "not_an_application": "This file isn't an application.",
-    "icon_missing": "Icon not found.",
     "too_many_previews": "Too many previews open.",
     "memory_unreadable": "Couldn't read the available memory.",
     "hotkey_unrecognized": "“{keys}” isn't a recognized hotkey.",
@@ -739,7 +732,6 @@
     "audio": "Audio tracks",
     "separate": "Separate",
     "mixed": "Mixed",
-    "tracks": "Tracks to keep",
     "noTracks": "No track: the trimmed clip will be silent.",
     "name": "File name",
     "suffix": "trimmed",
@@ -756,7 +748,6 @@
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
-    "withKey": "{label} ({key})",
     "move": "Move between clips",
     "open": "Open the clip",
     "favorite": "Add to or remove from favorites",
@@ -797,8 +788,6 @@
       "encoderOk": "{codecs} on the graphics card",
       "encoderMissing": "No encoder worked, neither on the graphics card nor on the processor. Update Windows and your graphics driver, then restart PalaClips.",
       "encoderCpu": "No encoder on the graphics card: the processor will encode the video ({codecs}). In game, expect about 1 core at 1080p30, and the game may lose fps. To encode on the graphics card, update its driver.",
-      "webview": "WebView2",
-      "webviewVersion": "Version {version}",
       "folder": "Clips folder",
       "folderOk": "{path}",
       "folderReadOnly": "PalaClips can't write to {path} ({detail}). Pick another folder at the “Where should clips go?” question.",
