@@ -377,13 +377,16 @@ impl Opened {
     }
 
     // Waits for what the worker was given, then lets its answers reach the page.
+    // Twice: the answer to a first task may ask for another one, as when a quota is saved once checked.
     pub fn work_done(&self) {
         self.settle();
-        for worker in [&*self.page.worker(), self.page.compress().files()] {
-            assert!(worker.wait(Duration::from_secs(20)));
+        for _ in 0..2 {
+            for worker in [&*self.page.worker(), self.page.compress().files()] {
+                assert!(worker.wait(Duration::from_secs(20)));
+            }
+            main_thread::run();
+            self.settle();
         }
-        main_thread::run();
-        self.settle();
     }
 
     pub fn window(&self) -> &WindowInner {
