@@ -181,4 +181,5 @@ pub const CAPTURE_ALERTS: &[&str] = &[
     ALERT_GPU_SATURATED,
     ALERT_CPU_ENCODER_OVERLOADED,
     ALERT_EXCLUSIVE_FULLSCREEN,
+    "replay_restarted",
 ];

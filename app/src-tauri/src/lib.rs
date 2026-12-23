@@ -1568,6 +1568,21 @@ mod tests {
     }
 
     #[test]
+    fn a_replay_that_stops_is_no_longer_said_to_go_on() {
+        let mut status = AppStatus::default();
+        status.apply(&EngineEvent::Alert {
+            severity: Severity::Warning,
+            text: Localized::new("replay_restarted"),
+            message: String::new(),
+        });
+        assert_eq!(status.alerts.len(), 1);
+        status.apply(&EngineEvent::StateChanged {
+            state: EngineState::Idle,
+        });
+        assert!(status.alerts.is_empty());
+    }
+
+    #[test]
     fn an_alert_raised_again_is_not_the_one_that_was_closed() {
         let mut status = AppStatus::default();
         let mut raised = || {
