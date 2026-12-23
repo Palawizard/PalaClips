@@ -1,4 +1,6 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
 use palaclips_engine::chime::Sound;
 use palaclips_engine::events::{EngineEvent, EngineState, Localized, SaveOrigin, Severity};
@@ -13,17 +15,22 @@ use crate::view::format::clock;
 fn failure_title(code: &str) -> Option<&'static str> {
     match code {
         "clip_save_failed" => Some("toast.clipNotSaved"),
-        "clip_cut_short" => Some("toast.clipCutShort"),
-        "recording_failed" => Some("toast.recordingStopped"),
-        "replay_stopped" => Some("toast.replayStopped"),
-        "encoder_reset" => Some("toast.captureInterrupted"),
         "replay_arm_failed" => Some("toast.actionFailed"),
         _ => None,
     }
 }
 
+// What a cut of the capture says at once, from the worst to the least.
+const CUT: [(&str, &str); 4] = [
+    ("recording_failed", "toast.recordingStopped"),
+    ("replay_stopped", "toast.replayStopped"),
+    ("clip_cut_short", "toast.clipCutShort"),
+    ("encoder_reset", "toast.captureInterrupted"),
+];
+const ONE_CUT: Duration = Duration::from_secs(1);
+
 impl AppCore {
-    pub(crate) fn react(&self, event: &EngineEvent) {
+    pub(crate) fn react(self: &Arc<Self>, event: &EngineEvent) {
         match event {
             EngineEvent::StateChanged { state } => self.state_changed(*state),
             EngineEvent::PostRoll { ends_in_secs } => self.post_roll_changed(*ends_in_secs),
@@ -34,6 +41,9 @@ impl AppCore {
                 origin,
                 ..
             } => self.clip_saved(Path::new(path), *duration_secs, *origin),
+            EngineEvent::Alert { text, .. } if CUT.iter().any(|(code, _)| *code == text.code) => {
+                self.part_of_a_cut(text);
+            }
             EngineEvent::Alert { text, .. } => {
                 if let Some(title) = failure_title(text.code) {
                     self.toast(title, &i18n::render(self.language(), text));
@@ -41,6 +51,47 @@ impl AppCore {
             }
             _ => {}
         }
+    }
+
+    fn part_of_a_cut(self: &Arc<Self>, text: &Localized) {
+        let first = self.cut.lock().is_ok_and(|mut cut| {
+            cut.push(text.clone());
+            cut.len() == 1
+        });
+        if !first {
+            return;
+        }
+        let core = Arc::downgrade(self);
+        let waiting = std::thread::Builder::new()
+            .name("palaclips-cut".into())
+            .spawn(move || {
+                std::thread::sleep(ONE_CUT);
+                if let Some(core) = core.upgrade() {
+                    core.tell_the_cut();
+                }
+            });
+        if waiting.is_err() {
+            self.tell_the_cut();
+        }
+    }
+
+    pub(crate) fn tell_the_cut(&self) {
+        let Ok(cut) = self.cut.lock().map(|mut cut| std::mem::take(&mut *cut)) else {
+            return;
+        };
+        let language = self.language();
+        let told: Vec<(&str, String)> = CUT
+            .iter()
+            .filter_map(|(code, title)| {
+                let text = cut.iter().find(|text| text.code == *code)?;
+                Some((*title, i18n::render(language, text)))
+            })
+            .collect();
+        let Some((title, _)) = told.first() else {
+            return;
+        };
+        let bodies: Vec<&str> = told.iter().map(|(_, body)| body.as_str()).collect();
+        self.toast(title, &bodies.join("\n"));
     }
 
     fn state_changed(&self, state: EngineState) {
@@ -151,7 +202,7 @@ impl AppCore {
 mod tests {
     use super::*;
     use crate::settings::Feedback;
-    use crate::testing::TestApp;
+    use crate::testing::{TestApp, wait_until};
 
     fn state(state: EngineState) -> EngineEvent {
         EngineEvent::StateChanged { state }
@@ -306,37 +357,69 @@ mod tests {
         assert!(app.shell.toasts().is_empty());
     }
 
+    fn fails(app: &TestApp, code: &'static str) {
+        let text = Localized::new(code).with("reason", Localized::new("disk_full"));
+        app.core.receive(alert(Severity::Error, text));
+    }
+
     #[test]
     fn a_failure_that_comes_after_the_action_is_announced() {
-        let app = TestApp::new("late-failure");
-        for code in [
-            "clip_save_failed",
-            "clip_cut_short",
-            "recording_failed",
-            "replay_stopped",
-            "replay_arm_failed",
-            "encoder_reset",
-            "disk_almost_full",
+        for (code, title) in [
+            ("clip_save_failed", "Clip non sauvegardé"),
+            ("replay_arm_failed", "Action impossible"),
+            ("clip_cut_short", "Clip interrompu"),
+            ("recording_failed", "Enregistrement arrêté"),
+            ("replay_stopped", "Replay arrêté"),
+            ("encoder_reset", "Capture interrompue"),
         ] {
-            let text = Localized::new(code).with("reason", Localized::new("disk_full"));
-            app.core.receive(alert(Severity::Error, text));
-        }
-        let toasts = app.shell.toasts();
-        let titles: Vec<&str> = toasts.iter().map(|(title, _)| title.as_str()).collect();
-        assert_eq!(
-            titles,
-            [
-                "Clip non sauvegardé",
-                "Clip interrompu",
-                "Enregistrement arrêté",
-                "Replay arrêté",
-                "Action impossible",
-                "Capture interrompue"
-            ]
-        );
-        for (_, body) in toasts {
+            let app = TestApp::new(&format!("late-failure-{code}"));
+            fails(&app, "disk_almost_full");
+            fails(&app, code);
+            app.core.tell_the_cut();
+            let [(said, body)] = &app.shell.toasts()[..] else {
+                panic!("{code}: {:?}", app.shell.toasts());
+            };
+            assert_eq!(said, title);
             assert!(body.contains("le disque des clips est plein"), "{body}");
         }
+    }
+
+    #[test]
+    fn a_cut_is_announced_once_whatever_it_ended() {
+        let app = TestApp::new("one-cut");
+        let cut = [
+            "encoder_reset",
+            "clip_cut_short",
+            "replay_stopped",
+            "recording_failed",
+        ];
+        for code in cut {
+            fails(&app, code);
+        }
+        wait_until(|| !app.shell.toasts().is_empty());
+        app.core.tell_the_cut();
+        let [(title, body)] = &app.shell.toasts()[..] else {
+            panic!("{:?}", app.shell.toasts());
+        };
+        assert_eq!(title, "Enregistrement arrêté");
+        let told: Vec<&str> = body.lines().collect();
+        assert_eq!(told.len(), 4, "{body}");
+        assert!(told[0].starts_with("Enregistrement arrêté"));
+        assert!(told[1].starts_with("Le replay s'est arrêté"));
+        assert!(told[2].starts_with("Clip arrêté avant la fin"));
+        assert!(told[3].starts_with("La capture s'est interrompue"));
+
+        fails(&app, "replay_stopped");
+        wait_until(|| app.shell.toasts().len() == 2);
+        assert_eq!(app.shell.toasts()[1].0, "Replay arrêté");
+    }
+
+    #[test]
+    fn a_failure_met_while_quitting_is_still_announced() {
+        let app = TestApp::new("failure-quitting");
+        fails(&app, "recording_failed");
+        app.core.shutdown();
+        assert_eq!(app.shell.toasts().len(), 1);
     }
 
     #[test]
