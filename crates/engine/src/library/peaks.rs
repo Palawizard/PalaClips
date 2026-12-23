@@ -27,6 +27,14 @@ pub fn track_peaks(track: &Path) -> Result<Vec<u8>> {
 
 // Nothing when the clip has no such track, or when the reading is cancelled.
 pub fn clip_peaks(clip: &Path, track: usize, cancel: &AtomicBool) -> Result<Option<Vec<u8>>> {
+    read_peaks(clip, track, || cancel.load(Ordering::Relaxed))
+}
+
+fn read_peaks(
+    clip: &Path,
+    track: usize,
+    mut cancelled: impl FnMut() -> bool,
+) -> Result<Option<Vec<u8>>> {
     let mut input = open_input(clip)?;
     let Some(sound) = Streams::of(&input).sounds.into_iter().nth(track) else {
         return Ok(None);
@@ -35,7 +43,7 @@ pub fn clip_peaks(clip: &Path, track: usize, cancel: &AtomicBool) -> Result<Opti
     let mut decoder = decoder(&sound.parameters, sound.time_base)?;
     let mut peaks = Peaks::over(length_secs(&input, sound.index));
     while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
-        if cancel.load(Ordering::Relaxed) {
+        if cancelled() {
             return Ok(None);
         }
         if packet.stream_index as usize == sound.index {

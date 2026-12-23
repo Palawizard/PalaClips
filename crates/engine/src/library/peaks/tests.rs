@@ -146,6 +146,24 @@ fn a_cancelled_reading_stops_and_lets_go_of_the_clip() -> Result<()> {
 }
 
 #[test]
+fn a_reading_already_started_stops_at_the_next_packet() -> Result<()> {
+    const PACKETS: u32 = 5;
+    let dir = scratch("cancel-started");
+    let clip = dir.join("clip.mp4");
+    three_tracks().write(&clip);
+    let mut asked = 0;
+    let read = read_peaks(&clip, 0, || {
+        asked += 1;
+        asked > PACKETS
+    })?;
+    assert!(read.is_none(), "read to its end");
+    assert_eq!(asked, PACKETS + 1);
+    std::fs::remove_file(&clip)?;
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
 fn a_damaged_track_is_an_error_and_leaves_the_others_readable() -> Result<()> {
     let dir = scratch("damaged");
     let clip = dir.join("clip.mp4");
