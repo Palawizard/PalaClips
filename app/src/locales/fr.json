@@ -873,6 +873,7 @@
       "saveNow": "Sauvegarder maintenant",
       "saving": "Enregistrement du clip…",
       "saved": "Clip enregistré",
+      "unlisted": "Ce clip n'apparaît pas dans la galerie.",
       "gallery": "Voir dans la galerie",
       "buffered": "{value} / {total} s"
     }

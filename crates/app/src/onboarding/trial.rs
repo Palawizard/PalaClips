@@ -5,9 +5,12 @@ use std::sync::Arc;
 use palaclips_app_core::AppCore;
 use palaclips_app_core::actions::Action;
 use palaclips_app_core::hotkeys::HotkeyAction;
+use palaclips_app_core::status::AppStatus;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::gallery::Calendar;
-use palaclips_app_core::view::onboarding::trial::{Next, Stage, TestClip, stage, told};
+use palaclips_app_core::view::onboarding::trial::{
+    Next, SAVE_FAILURES, Stage, TestClip, is_left_out, stage, told,
+};
 use palaclips_app_core::view::settings::hotkeys::Saved;
 use palaclips_app_core::view::status::{PendingActions, ReplayPhase};
 use palaclips_engine::events::{EngineEvent, Localized};
@@ -29,6 +32,10 @@ struct State {
     on: bool,
     asked: bool,
     pending: PendingActions,
+    // The last alert raised before the save that is under way.
+    since: u64,
+    // Asked for with the button, and not answered yet.
+    saving: bool,
     // Where the clip is, then what the library says of it.
     path: Option<String>,
     clip: Option<ClipSummary>,
@@ -37,9 +44,10 @@ struct State {
 }
 
 impl State {
-    fn test_clip(&self) -> TestClip {
+    fn test_clip(&self, status: &AppStatus) -> TestClip {
         match (&self.path, &self.clip) {
             (None, _) => TestClip::None,
+            (Some(path), None) if is_left_out(status, self.since, path) => TestClip::Unlisted,
             (Some(_), None) if !self.unreadable => TestClip::Written,
             (Some(_), _) => TestClip::Shown,
         }
@@ -81,6 +89,7 @@ impl Trial {
     pub fn begin(&self) {
         *self.state.borrow_mut() = State {
             on: true,
+            since: self.status().raised,
             ..State::default()
         };
         self.arm_if_idle();
@@ -92,9 +101,12 @@ impl Trial {
         }
     }
 
+    fn status(&self) -> AppStatus {
+        self.core.status().unwrap_or_default()
+    }
+
     fn phase(&self) -> ReplayPhase {
-        let status = self.core.status().unwrap_or_default();
-        self.state.borrow().pending.phase(&status)
+        self.state.borrow().pending.phase(&self.status())
     }
 
     fn arm_if_idle(&self) {
@@ -122,20 +134,34 @@ impl Trial {
         state.error = done.err().map(|error| error.localized());
     }
 
+    fn save(&self) {
+        self.state.borrow_mut().since = self.status().raised;
+        self.run(Action::Save);
+        let mut state = self.state.borrow_mut();
+        state.saving = state.error.is_none();
+    }
+
+    fn start_over(&self) {
+        let mut state = self.state.borrow_mut();
+        state.since = self.status().raised;
+        state.path = None;
+    }
+
     fn stage(&self) -> Stage {
-        let phase = self.phase();
-        let buffered = self.core.status().unwrap_or_default().buffered_secs;
+        let status = self.status();
         let state = self.state.borrow();
-        stage(phase, state.asked, buffered, state.test_clip())
+        let phase = state.pending.phase(&status);
+        let clip = state.test_clip(&status);
+        stage(phase, state.asked, status.buffered_secs, clip)
     }
 
     // Whether the clip is asked for in the gallery.
     pub fn go_on(&self) -> bool {
         match self.stage().next() {
-            Some(Next::Save) => self.run(Action::Save),
-            Some(Next::Retry) => self.arm(),
-            Some(Next::Gallery) => return true,
-            None => {}
+            Next::Save => self.save(),
+            Next::Retry => self.arm(),
+            Next::Again => self.start_over(),
+            Next::Gallery => return true,
         }
         self.draw();
         false
@@ -146,13 +172,23 @@ impl Trial {
             return;
         }
         self.state.borrow_mut().pending.apply(event);
-        if let EngineEvent::ClipSaved { path, .. } = event {
-            let mut state = self.state.borrow_mut();
-            state.path = Some(path.clone());
-            state.clip = None;
-            state.unreadable = false;
-            drop(state);
-            self.read_the_clip();
+        match event {
+            EngineEvent::ClipSaved { path, .. } => {
+                {
+                    let mut state = self.state.borrow_mut();
+                    state.path = Some(path.clone());
+                    state.clip = None;
+                    state.unreadable = false;
+                    state.saving = false;
+                    state.error = None;
+                }
+                self.read_the_clip();
+            }
+            EngineEvent::Alert { text, .. } if SAVE_FAILURES.contains(&text.code) => {
+                self.state.borrow_mut().saving = false;
+            }
+            EngineEvent::StateChanged { .. } => self.state.borrow_mut().saving = false,
+            _ => {}
         }
         self.arm_if_idle();
         self.draw();
@@ -175,7 +211,7 @@ impl Trial {
         );
     }
 
-    fn clips_read(&self, clips: Result<Vec<ClipSummary>, Localized>) {
+    pub(super) fn clips_read(&self, clips: Result<Vec<ClipSummary>, Localized>) {
         {
             let mut state = self.state.borrow_mut();
             let Some(path) = state.path.clone() else {
@@ -185,6 +221,8 @@ impl Trial {
                 Ok(clips) => {
                     let found = clips.into_iter().find(|clip| clip.path == path);
                     state.clip = found.or_else(|| state.clip.take());
+                    state.unreadable = false;
+                    state.error = None;
                 }
                 Err(error) => {
                     state.unreadable = true;
@@ -204,14 +242,14 @@ impl Trial {
             return;
         }
         let language = self.core.language();
-        let status = self.core.status().unwrap_or_default();
+        let status = self.status();
         let saved = Saved::read(&self.core);
         let usable = !saved.unavailable.contains(&HotkeyAction::SaveReplay);
         let keys = saved.keys(language, HotkeyAction::SaveReplay).join("+");
         let keys = Some(keys).filter(|keys| usable && !keys.is_empty());
         let stage = self.stage();
-        let told = told(language, stage, &status, keys.as_deref());
         let state = self.state.borrow();
+        let told = told(language, stage, (&status, state.since), keys.as_deref());
         let scene = Scene {
             language,
             status: &status,
@@ -225,12 +263,12 @@ impl Trial {
         let words = told.words.into_iter().map(Into::into).collect();
         self.words.replace(words);
         let error = state.error.as_ref().map(|error| message(language, error));
-        let next = stage.next().map(|next| next.label(language));
         let shown = Onboarding::get(&self.ui);
         shown.set_trial_said(told.said.into());
         shown.set_trial_progress(told.progress.into());
         shown.set_trial_failure(told.failure.into());
         shown.set_trial_error(error.unwrap_or_default().into());
-        shown.set_trial_next(next.unwrap_or_default().into());
+        shown.set_trial_next(stage.next().label(language).into());
+        shown.set_trial_busy(stage.is_busy(state.saving));
     }
 }

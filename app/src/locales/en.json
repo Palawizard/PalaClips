@@ -873,6 +873,7 @@
       "saveNow": "Save now",
       "saving": "Saving the clip…",
       "saved": "Clip saved",
+      "unlisted": "This clip doesn't show in the gallery.",
       "gallery": "Open in gallery",
       "buffered": "{value} / {total} s"
     }

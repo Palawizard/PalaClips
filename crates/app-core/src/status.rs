@@ -8,6 +8,7 @@ use crate::actions::{CLIP_FAILED, CLIP_INCOMPLETE, CLIPS_FAILED};
 use crate::i18n::{self, Language};
 
 pub const REPLAY_FAILURES: [&str; 2] = ["replay_arm_failed", "replay_stopped"];
+pub const CLIP_NOT_LISTED: &str = "clip_not_listed";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ActiveAlert {
