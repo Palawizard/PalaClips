@@ -137,11 +137,11 @@ function Start-Installed([string]$Exe, [string]$Feed) {
 }
 
 function Find-Element([int]$ProcessId, [string]$Text) {
-    $process = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $ProcessId)
-    foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $process)) {
-        foreach ($element in $window.FindAll("Descendants", [System.Windows.Automation.Condition]::TrueCondition)) {
-            if ($element.Current.Name -like $Text) { return $element }
-        }
+    $handle = (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue).MainWindowHandle
+    if (-not $handle -or $handle -eq [IntPtr]::Zero) { return }
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+    foreach ($element in $window.FindAll("Descendants", [System.Windows.Automation.Condition]::TrueCondition)) {
+        if ($element.Current.Name -like $Text) { return $element }
     }
 }
 
