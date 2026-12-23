@@ -24,7 +24,7 @@ macro_rules! icons {
     };
     ($theme:literal, $side:literal) => {
         include_bytes!(concat!(
-            "../../../app/src-tauri/icons/theme/",
+            "../icons/theme/",
             $theme,
             "-",
             $side,

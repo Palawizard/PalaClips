@@ -2,7 +2,7 @@ use std::path::Path;
 
 use tauri_winres::{VersionInfo, WindowsResource};
 
-const ICON: &str = "../../app/src-tauri/icons/icon.ico";
+const ICON: &str = "icons/icon.ico";
 const MANIFEST: &str = "palaclips.manifest";
 const VERSION_ENV: &str = "PALACLIPS_BUILD_VERSION";
 const UPDATE_KEY_ENV: &str = "PALACLIPS_BUILD_UPDATE_KEY";

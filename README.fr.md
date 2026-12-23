@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/src-tauri/icons/app-icon.svg" width="112" height="112" alt="Logo de PalaClips">
+  <img src="crates/app/icons/app-icon.svg" width="112" height="112" alt="Logo de PalaClips">
 </p>
 
 <h1 align="center">PalaClips</h1>

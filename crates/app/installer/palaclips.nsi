@@ -10,8 +10,8 @@ SetCompressor /SOLID "lzma"
 RequestExecutionLevel user
 
 !define ROOT "${__FILEDIR__}\..\..\.."
-!define TEXTS "${ROOT}\app\src-tauri\nsis"
-!define LICENSES "${ROOT}\app\src-tauri\licenses"
+!define TEXTS "${__FILEDIR__}\texts"
+!define LICENSES "${__FILEDIR__}\licenses"
 !define LIBRARIES "${ROOT}\third_party\ffmpeg\bin"
 
 !define PRODUCTNAME "PalaClips"
@@ -84,7 +84,7 @@ VIAddVersionKey "LegalCopyright" ""
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 
-!define MUI_ICON "${ROOT}\app\src-tauri\icons\icon.ico"
+!define MUI_ICON "${__FILEDIR__}\..\icons\icon.ico"
 !define MUI_LANGDLL_REGISTRY_ROOT "HKCU"
 !define MUI_LANGDLL_REGISTRY_KEY "${MANUPRODUCTKEY}"
 !define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"

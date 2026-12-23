@@ -32,7 +32,7 @@ $journalDir = Join-Path $root "target\journals"
 New-Item -ItemType Directory -Force $journalDir | Out-Null
 $journal = Join-Path $journalDir "$name-$(Get-Date -Format "yyyy-MM-dd_HH-mm").txt"
 $failures = [System.Collections.Generic.List[string]]::new()
-$texts = (Get-Content (Join-Path $root "app\src\locales\fr.json") -Raw | ConvertFrom-Json).settings
+$texts = (Get-Content (Join-Path $root "crates\app-core\locales\fr.json") -Raw | ConvertFrom-Json).settings
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 
