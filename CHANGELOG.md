@@ -17,19 +17,24 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   arrêté, et pourquoi. Avant, elle continuait d'annoncer un nouveau fichier.
 - Clip en cours coupé par une panne de la capture ou par la veille : une alerte dit qu'il s'arrête avant la
   fin et que son début est gardé. Avant, il finissait plus tôt sans le dire.
-- Replay arrêté, enregistrement arrêté ou clip coupé : une notification Windows le dit aussi, si les
-  notifications de PalaClips sont actives. Une coupure qui arrête tout à la fois n'en envoie qu'une.
+- Enregistrement en cours qui ne repart pas après une panne alors que le replay repart : une alerte dit que
+  les secondes en mémoire sont perdues, sans annoncer un nouveau fichier.
+- Replay arrêté ou impossible à armer, enregistrement arrêté ou clip coupé : une notification Windows le dit
+  aussi, si les notifications de PalaClips sont actives. Ce qui s'arrête au même moment tient dans une seule
+  notification. Si la capture ne revient pas après plusieurs essais, l'arrêt est annoncé après le clip coupé.
+- Alerte fermée : elle revient si le même problème se reproduit. Avant, elle restait masquée.
 - Calibrage du son lancé avec le replay désarmé : si la capture se coupe, PalaClips n'affiche plus un replay
-  armé alors que rien n'est capturé. Le calibrage échoue et dit pourquoi.
+  armé alors que rien n'est capturé. Le calibrage échoue et dit pourquoi. Si le replay était armé, PalaClips
+  essaie trois fois de le réarmer.
 - Quota de stockage : choisir un dossier des clips qui contient déjà plus que le quota ne supprime plus de
-  clips sans demander. PalaClips désactive le quota et le dit ; il se réactive dans Réglages, Stockage,
-  qui montre le nombre de clips à supprimer et leur taille totale. Une confirmation restée ouverte ne
+  clips sans demander, ni un dossier où une vidéo est encore en cours de copie. PalaClips désactive le quota
+  et le dit ; il se réactive dans Réglages, Stockage, qui montre le nombre de clips à supprimer et leur taille totale. Une confirmation restée ouverte ne
   s'applique plus au dossier choisi ensuite, ni à des clips qu'elle n'a pas comptés.
 - Quota de stockage : la valeur reste modifiable pendant la confirmation. Avant, une réactivation ne
-  proposait que 100 Go.
+  proposait que 100 Go. Si l'enregistrement du réglage échoue, l'interrupteur revient à la valeur en place.
 - Quota de stockage : avec un dossier des clips introuvable (disque débranché) ou impossible à lire en
-  entier, ou avec une vidéo encore en cours de copie, PalaClips le dit au lieu d'accepter un quota sans montrer
-  ce qu'il supprimerait.
+  entier, PalaClips le dit au lieu d'accepter un quota sans montrer ce qu'il supprimerait. Si c'est une vidéo
+  encore en cours de copie ou verrouillée, il donne son nom.
 
 ## [1.5.3] - 2026-12-22
 
