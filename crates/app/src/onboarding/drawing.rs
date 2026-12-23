@@ -78,6 +78,7 @@ impl OnboardingPage {
             clips_dir,
             inputs: &state.inputs,
             estimate: state.estimates.replay.as_ref(),
+            folder_refused: state.folder_refused,
         };
         state.choices = facts.choices(question);
         let lit = state.picked.map(|picked| picked.card).or(state.detailed);
@@ -129,6 +130,7 @@ impl OnboardingPage {
             clips_dir,
             inputs: &state.inputs,
             estimate: None,
+            folder_refused: state.folder_refused,
         };
         let saved = Saved::read(&self.core);
         let shortcut = Shortcut {

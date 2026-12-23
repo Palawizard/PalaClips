@@ -171,6 +171,53 @@ fn a_folder_is_picked_and_a_closed_box_changes_nothing() {
 }
 
 #[test]
+fn a_folder_that_takes_no_file_keeps_its_question_until_another_one_is_picked() {
+    let app = TestApp::with_engine("first-launch-locked");
+    let file = app.dir.join("locked");
+    std::fs::write(&file, b"").expect("write");
+    let locked = file.clone();
+    let saved = app
+        .core
+        .update(|settings| settings.engine.storage.clips_dir = Some(locked));
+    saved.expect("settings");
+    let opened = Opened::at_question(&app, Question::Folder);
+    opened.click_on(BUTTON, "Garder ce dossier");
+    opened.answered();
+    assert_eq!(opened.title(), "Où ranger les clips ?");
+    assert_eq!(opened.lit(), [false, false]);
+    let told = opened.footer_error();
+    assert!(told.contains(&file.display().to_string()), "{told}");
+    let advised = |opened: &Opened| -> Vec<bool> {
+        let answers = opened.answers().into_iter();
+        answers.map(|answer| answer.recommended).collect()
+    };
+    assert_eq!(advised(&opened), [false, true]);
+    opened.pick_a_folder(Some(&file));
+    assert_eq!(opened.step_asked(), OnboardingStep::Answers);
+    let folder = app.dir.join("elsewhere");
+    opened.pick_a_folder(Some(&folder));
+    assert_eq!(opened.step_asked(), OnboardingStep::Summary);
+    assert_eq!(app.core.config().storage.clips_dir, Some(folder));
+    opened.click_on(BUTTON, "Modifier : Dossier des clips");
+    assert_eq!(advised(&opened), [true, false]);
+}
+
+#[test]
+fn a_folder_answer_that_comes_after_its_question_was_left_is_dropped() {
+    let app = TestApp::with_engine("first-launch-late-folder");
+    let opened = Opened::at_question(&app, Question::Folder);
+    let before = app.core.config().storage.clips_dir;
+    let folder = app.dir.join("elsewhere");
+    PICKED.set(Some(folder));
+    opened.wizard().invoke_pick(1);
+    opened.wizard().invoke_go_back();
+    let arrivals = opened.wizard().get_arrivals();
+    opened.answered();
+    assert_eq!(app.core.config().storage.clips_dir, before);
+    assert_eq!(opened.wizard().get_arrivals(), arrivals);
+}
+
+#[test]
 fn a_shortcut_taken_by_another_app_asks_for_another_one() {
     let app = TestApp::with_engine("first-launch-taken");
     app.shell.take_shortcut("Alt+F10");

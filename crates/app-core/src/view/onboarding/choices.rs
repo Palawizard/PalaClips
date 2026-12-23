@@ -118,6 +118,8 @@ pub struct Facts<'a> {
     pub inputs: &'a [AudioDevice],
     // Of the screen being captured: what it weighs follows from its size.
     pub estimate: Option<&'a ReplayEstimate>,
+    // The clips folder could not be written to.
+    pub folder_refused: bool,
 }
 
 impl Facts<'_> {
@@ -211,9 +213,12 @@ impl Facts<'_> {
                 answer: Answer::KeepFolder,
                 label: text(self.language, "onboarding.folder.keep"),
                 detail: self.clips_dir.to_owned(),
-                recommended: true,
+                recommended: !self.folder_refused,
             },
-            self.choice(Answer::PickFolder, pick[0], pick[1]),
+            Choice {
+                recommended: self.folder_refused,
+                ..self.choice(Answer::PickFolder, pick[0], pick[1])
+            },
         ]
     }
 
@@ -285,6 +290,7 @@ mod tests {
             clips_dir: r"D:\Clips",
             inputs: &[],
             estimate,
+            folder_refused: false,
         }
     }
 
@@ -323,6 +329,17 @@ mod tests {
         ] {
             assert_eq!(advised(&facts.choices(question)), expected);
         }
+    }
+
+    #[test]
+    fn a_folder_that_takes_no_file_is_not_the_advised_one() {
+        let config = EngineConfig::default();
+        let facts = Facts {
+            folder_refused: true,
+            ..facts(&config, None)
+        };
+        let choices = facts.choices(Question::Folder);
+        assert_eq!(advised(&choices), Answer::PickFolder);
     }
 
     #[test]

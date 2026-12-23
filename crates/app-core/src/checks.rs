@@ -41,6 +41,16 @@ impl AppCore {
         })
     }
 
+    // The folder already kept when none was picked.
+    pub fn check_clips_dir(&self, picked: Option<&Path>) -> Result<(), Localized> {
+        let root = picked.map_or_else(|| self.clips_root(), |dir| Ok(dir.to_owned()))?;
+        check_writable(&root).map_err(|error| {
+            Localized::new("clips_dir_not_writable")
+                .with("path", root.display().to_string())
+                .with("detail", error.to_string())
+        })
+    }
+
     pub fn finish_onboarding(&self) -> Result<(), Localized> {
         self.update(|settings| settings.onboarded = true)
     }
@@ -74,7 +84,7 @@ impl AppCore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::Scratch;
+    use crate::testing::{Scratch, TestApp};
 
     #[test]
     fn a_clips_folder_is_created_and_left_empty_by_the_write_check() {
@@ -90,5 +100,22 @@ mod tests {
         let file = scratch.join("clips");
         std::fs::write(&file, b"").expect("write");
         assert!(check_writable(&file).is_err());
+    }
+
+    #[test]
+    fn the_folder_that_is_checked_is_the_picked_one_or_else_the_kept_one() {
+        let app = TestApp::new("clips-dir-check");
+        let file = app.dir.join("file");
+        std::fs::write(&file, b"").expect("write");
+        app.core.check_clips_dir(None).expect("writable");
+        let refused = app.core.check_clips_dir(Some(&file)).expect_err("a file");
+        assert_eq!(refused.code, "clips_dir_not_writable");
+        assert_eq!(refused.params["path"], file.display().to_string());
+        let saved = app
+            .core
+            .update(|settings| settings.engine.storage.clips_dir = Some(file));
+        saved.expect("settings");
+        assert!(app.core.check_clips_dir(None).is_err());
+        app.core.check_clips_dir(Some(&app.dir)).expect("writable");
     }
 }

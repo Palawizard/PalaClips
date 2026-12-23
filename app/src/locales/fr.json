@@ -613,6 +613,7 @@
     "autostart_not_changed": "Démarrage avec Windows non modifié : {detail}.",
     "folder_unreadable": "Dossier illisible : {detail}.",
     "clips_dir_not_created": "Dossier des clips impossible à créer : {detail}.",
+    "clips_dir_not_writable": "PalaClips ne peut pas écrire dans {path} ({detail}). Choisis un autre dossier.",
     "explorer_failed": "Explorateur impossible à ouvrir : {detail}.",
     "calibration_failed": "Calibrage impossible : {reason}.",
     "app_already_tracked": "« {name} » a déjà sa piste.",

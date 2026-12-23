@@ -152,6 +152,7 @@ mod tests {
             clips_dir: r"D:\Clips",
             inputs: &[],
             estimate: None,
+            folder_refused: false,
         };
         let targets = [monitor("Milieu", "A", true), monitor("Droite", "B", false)];
         rows(&facts, &targets, Shortcut { keys, taken })

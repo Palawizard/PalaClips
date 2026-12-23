@@ -71,6 +71,7 @@ struct State {
     // The shortcut in place when the advised one was refused.
     refused_over: Option<Option<String>>,
     picking: bool,
+    folder_refused: bool,
     // Said once: the next time it is left all the same, and comes back at the next launch.
     end_refused: bool,
 }
@@ -187,6 +188,8 @@ impl OnboardingPage {
         }
         {
             let mut state = self.state.borrow_mut();
+            let folder = checks.as_ref().map(|checks| &checks.clips_dir_problem);
+            state.folder_refused = !matches!(folder, Ok(None));
             state.checks = Some(checks);
             state.encoders.answered(encoders);
             state.inputs = inputs.unwrap_or_default();
@@ -320,7 +323,7 @@ impl OnboardingPage {
         self.draft.forget_the_messages();
         self.state.borrow_mut().detailed = None;
         match answer {
-            Answer::KeepFolder => self.light(card, None),
+            Answer::KeepFolder => self.try_folder(card, None),
             Answer::PickFolder => self.pick_folder(card),
             Answer::DefaultKeys => self.take_the_default_keys(card),
             Answer::OtherKeys => self.ask_for_keys(card),
@@ -395,11 +398,55 @@ impl OnboardingPage {
         if !self.is_open() || self.step_shown() != Step::Question(Question::Folder) {
             return;
         }
-        if let Some(folder) = folder {
-            let mut config = self.draft.config();
-            config.storage.clips_dir = Some(folder);
-            let save = self.draft.commit(&config, |_| {});
-            self.light(card, save);
+        if folder.is_some() {
+            self.try_folder(card, folder);
+        }
+        self.refresh();
+    }
+
+    // Otherwise the first clip would be the one to find out.
+    fn try_folder(&self, card: usize, folder: Option<PathBuf>) {
+        self.state.borrow_mut().picked = Some(Picked { card, save: None });
+        self.worker.run(
+            move |core| {
+                let answer = core.check_clips_dir(folder.as_deref());
+                (folder, noted(answer, OWNER.id()))
+            },
+            move |(folder, answer)| {
+                window::with_page(|page| page.onboarding().folder_tried(card, folder, answer));
+            },
+        );
+    }
+
+    fn folder_tried(
+        self: &Rc<Self>,
+        card: usize,
+        folder: Option<PathBuf>,
+        answer: Result<(), Localized>,
+    ) {
+        let waits = self.state.borrow().picked.map(|picked| picked.card) == Some(card);
+        // The question may have been left before the disk answered.
+        if !waits || self.step_shown() != Step::Question(Question::Folder) {
+            return;
+        }
+        match answer {
+            Ok(()) => {
+                self.state.borrow_mut().folder_refused = false;
+                let save = folder.and_then(|folder| {
+                    let mut config = self.draft.config();
+                    config.storage.clips_dir = Some(folder);
+                    self.draft.commit(&config, |_| {})
+                });
+                self.light(card, save);
+            }
+            Err(error) => {
+                {
+                    let mut state = self.state.borrow_mut();
+                    state.picked = None;
+                    state.folder_refused |= folder.is_none();
+                }
+                self.draft.fail(None, error);
+            }
         }
         self.refresh();
     }
