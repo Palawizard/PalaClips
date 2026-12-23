@@ -1,6 +1,6 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use palaclips_app_core::testing::TestApp;
 use semver::Version;
@@ -19,6 +19,12 @@ pub const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJ
 // Answers like the web site of the releases, on this computer only.
 pub struct Server {
     base: Url,
+    asked: Arc<Asked>,
+}
+
+#[derive(Default)]
+struct Asked {
+    held: Mutex<()>,
 }
 
 impl Server {
@@ -26,14 +32,21 @@ impl Server {
         let listener = TcpListener::bind("127.0.0.1:0").expect("port");
         let address = listener.local_addr().expect("address");
         let base = Url::parse(&format!("http://{address}/")).expect("url");
-        let served = base.clone();
+        let asked = Arc::<Asked>::default();
+        let (served, state) = (base.clone(), asked.clone());
         std::thread::spawn(move || {
-            for asked in listener.incoming().flatten() {
+            for client in listener.incoming().flatten() {
+                drop(state.held.lock());
                 // A client may leave before the end of its answer.
-                let _ = answer(asked, &served);
+                let _ = answer(client, &served);
             }
         });
-        Self { base }
+        Self { base, asked }
+    }
+
+    // Nothing is answered until this is dropped.
+    pub fn hold(&self) -> MutexGuard<'_, ()> {
+        self.asked.held.lock().expect("held")
     }
 
     pub fn url(&self, path: &str) -> Url {

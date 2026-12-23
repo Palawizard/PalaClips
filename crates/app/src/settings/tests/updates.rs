@@ -21,7 +21,8 @@ fn an_update_is_searched_then_installed_from_the_general_section() {
     let opened = Opened::on_settings(&app, Section::General);
     let (release, held) = mpsc::channel::<()>();
     let held = Mutex::new(held);
-    let updates = Server::start().updates(
+    let server = Server::start();
+    let updates = server.updates(
         &app,
         Box::new(move |_| {
             held.lock().expect("held").recv().expect("released");
@@ -33,10 +34,12 @@ fn an_update_is_searched_then_installed_from_the_general_section() {
     opened.settle();
     assert_eq!(updates_row(&opened).notes, "");
 
+    let answers = server.hold();
     opened.click_on(AccessibleRole::Button, "Rechercher");
     assert!(!is_enabled(
         &opened.item(AccessibleRole::Button, "Rechercher")
     ));
+    drop(answers);
     done(&opened, &updates);
     let row = updates_row(&opened);
     assert!(row.help.contains("9.1.0"), "{}", row.help);
