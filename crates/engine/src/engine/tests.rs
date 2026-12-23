@@ -257,6 +257,21 @@ fn a_clip_cut_by_a_sleep_is_told_unless_it_was_over_or_had_failed() {
     assert_eq!(failed[0], "clip None");
 }
 
+#[test]
+fn a_clip_cut_by_a_capture_that_is_given_up_is_told_once() {
+    let told = |error, delays: &[Duration]| {
+        let (mut core, received) = core_ending_a_clip();
+        core.capture_broke(error, delays, |_| Err(EngineError::VideoCaptureStopped));
+        said(&received)
+            .iter()
+            .filter(|code| *code == "clip_cut_short")
+            .count()
+    };
+    assert_eq!(told(EngineError::NoVideoEncoder, &[Duration::ZERO]), 1);
+    assert_eq!(told(EngineError::VideoCaptureStopped, &[]), 1);
+    assert_eq!(told(EngineError::VideoCaptureStopped, &[Duration::ZERO]), 1);
+}
+
 fn pipeline_that_slept() -> Pipeline {
     let mut pipeline = running_pipeline(&without_its_window());
     pipeline.awake = AwakeWatch::new(Hns::now() - Hns::from_millis(60_000));
