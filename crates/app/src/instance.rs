@@ -425,11 +425,8 @@ mod tests {
     }
 
     #[test]
-    fn the_names_are_those_of_the_tauri_version() {
-        let config = include_str!("../../../app/src-tauri/tauri.conf.json");
-        let identifier = crate::shell::APP_ID;
-        assert!(config.contains(&format!("\"identifier\": \"{identifier}\"")));
-        let names = Names::of(identifier);
+    fn the_names_are_those_of_the_versions_built_with_tauri() {
+        let names = Names::of(crate::shell::APP_ID);
         assert_eq!(names.mutex, "com.palawi.palaclips-sim");
         assert_eq!(names.class, "com.palawi.palaclips-sic");
         assert_eq!(names.window, "com.palawi.palaclips-siw");

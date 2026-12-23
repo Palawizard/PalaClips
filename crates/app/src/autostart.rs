@@ -239,11 +239,10 @@ mod tests {
     }
 
     #[test]
-    fn the_entry_is_the_one_of_the_tauri_version() {
-        let config = include_str!("../../../app/src-tauri/tauri.conf.json");
+    fn the_entry_is_the_one_of_the_versions_built_with_tauri() {
         // SAFETY: `VALUE` is a static string that ends with a zero.
         let name = unsafe { VALUE.to_string() }.expect("name");
-        assert!(config.contains(&format!("\"productName\": \"{name}\"")));
+        assert_eq!(name, "PalaClips");
     }
 
     #[test]

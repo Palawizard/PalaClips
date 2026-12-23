@@ -75,14 +75,50 @@ mod tests {
         }
     }
 
+    // An update replaces these in place: under another name it would leave the old ones behind.
     #[test]
-    fn the_installer_carries_the_files_of_the_one_built_with_tauri() {
-        let config = include_str!("../../../app/src-tauri/tauri.conf.json");
-        let config: serde_json::Value = serde_json::from_str(config).expect("tauri.conf.json");
-        let files = config["bundle"]["resources"].as_object().expect("files");
-        assert!(!files.is_empty());
-        for file in files.values() {
-            let name = file.as_str().expect("name").replace('/', "\\");
+    fn the_installer_finds_what_the_versions_built_with_tauri_left() {
+        for (name, value) in [
+            ("PRODUCTNAME", "PalaClips"),
+            ("MANUFACTURER", "palawi"),
+            ("BUNDLEID", "com.palawi.palaclips"),
+            ("PREVIOUSBINARYNAME", "palaclips-app"),
+            ("MANUKEY", r"Software\${MANUFACTURER}"),
+            ("MANUPRODUCTKEY", r"${MANUKEY}\${PRODUCTNAME}"),
+            (
+                "UNINSTKEY",
+                r"Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCTNAME}",
+            ),
+            ("RUNKEY", r"Software\Microsoft\Windows\CurrentVersion\Run"),
+        ] {
+            let line = format!("!define {name} \"{value}\"\n");
+            assert!(INSTALLER.contains(&line), "{name}");
+        }
+        for shortcut in [
+            r"$SMPROGRAMS\${PRODUCTNAME}.lnk",
+            r"$DESKTOP\${PRODUCTNAME}.lnk",
+        ] {
+            assert!(INSTALLER.contains(shortcut), "{shortcut}");
+        }
+    }
+
+    #[test]
+    fn the_installer_carries_the_libraries_and_every_license() {
+        for name in [
+            "avcodec-62.dll",
+            "avdevice-62.dll",
+            "avfilter-11.dll",
+            "avformat-62.dll",
+            "avutil-60.dll",
+            "swresample-6.dll",
+            "swscale-9.dll",
+            r"licenses\THIRD-PARTY.txt",
+            r"licenses\Barlow-OFL.txt",
+            r"licenses\Lucide-ISC.txt",
+            r"licenses\FFmpeg-LGPL-3.0.txt",
+            r"licenses\GPL-3.0.txt",
+            r"licenses\PalaClips-MIT.txt",
+        ] {
             let line = format!("\" \"{name}\"\n");
             assert!(INSTALLER.contains(&line), "{name}");
         }

@@ -97,6 +97,9 @@ mod tests {
     use super::super::testing::{INSTALLER, KEY, SIGNATURE, VERSION};
     use super::*;
 
+    // Built into every version since the first one: with another key they would refuse all updates.
+    const KEY_OF_THE_INSTALLED_VERSIONS: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQwRTA2RTIxNUJEQUI0NTYKUldSV3ROcGJJVzdnMEQ5Sm1aK1R2WXZMdUpCQUprTzMwZzVoWmVhNjZ1S0ZqMzE2K0NwdWt5RDIK";
+
     fn check(
         app: &TestApp,
         bytes: &[u8],
@@ -111,10 +114,7 @@ mod tests {
 
     #[test]
     fn the_official_key_is_the_one_of_the_installed_versions() {
-        let config: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../app/src-tauri/tauri.conf.json"))
-                .expect("tauri.conf.json");
-        assert_eq!(config["plugins"]["updater"]["pubkey"], OFFICIAL_KEY.trim());
+        assert_eq!(OFFICIAL_KEY.trim_end(), KEY_OF_THE_INSTALLED_VERSIONS);
         assert_eq!(program::UPDATE_KEY, "", "built for a test of the updates");
     }
 
