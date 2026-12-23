@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use thiserror::Error;
 
 use crate::clock::Hns;
@@ -108,6 +110,9 @@ pub enum EngineError {
 
     #[error("un enregistrement est en cours")]
     RecordingRunning,
+
+    #[error("dossier des clips inaccessible : {}", .0.display())]
+    ClipsFolderUnreachable(PathBuf),
 
     #[error("le disque des clips est plein")]
     DiskFull,
@@ -224,6 +229,9 @@ impl EngineError {
             Self::Io(error) => Localized::new("disk_error").with("detail", error.to_string()),
             Self::CalibrationBusy => Localized::new("calibration_busy"),
             Self::RecordingRunning => Localized::new("recording_running"),
+            Self::ClipsFolderUnreachable(dir) => {
+                Localized::new("clips_folder_unreachable").with("dir", dir.display().to_string())
+            }
             Self::DiskFull => Localized::new("disk_full"),
             Self::ExportTooShort => Localized::new("export_too_short"),
             Self::ExportCancelled => Localized::new("export_cancelled"),

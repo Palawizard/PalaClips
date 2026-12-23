@@ -212,6 +212,7 @@ export function StorageSection({ folderOnly = false }: { folderOnly?: boolean })
       {!folderOnly && (
         <>
           <QuotaRow
+            key={config.storage.clips_dir}
             quota={config.storage.quota_gb}
             onApply={(quota_gb) => saveConfig({ storage: { quota_gb } }).then(refreshStatus)}
           />

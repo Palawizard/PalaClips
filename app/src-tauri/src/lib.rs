@@ -18,6 +18,7 @@ use palaclips_engine::events::{
     CAPTURE_ALERTS, EngineEvent, EngineState, Localized, SaveOrigin, Severity, SourceMode,
     TrackDescriptor, TrackKind, TrackState,
 };
+use palaclips_engine::library::{QuotaFit, quota_fit};
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -213,6 +214,7 @@ pub struct EngineSlot {
     engine: Mutex<Option<Engine>>,
     handle: EngineHandle,
     status: Arc<Mutex<AppStatus>>,
+    previewed_quota: Mutex<Option<clips::PreviewedQuota>>,
     library: Mutex<Option<palaclips_engine::library::Library>>,
     library_watch: Mutex<Option<palaclips_engine::library::LibraryWatch>>,
     track_cache: Mutex<Option<palaclips_engine::library::TrackCache>>,
@@ -275,6 +277,7 @@ impl EngineSlot {
             engine: Mutex::new(Some(engine)),
             handle,
             status,
+            previewed_quota: Mutex::new(None),
             library: Mutex::new(None),
             library_watch: Mutex::new(None),
             track_cache: Mutex::new(None),
@@ -361,15 +364,15 @@ impl EngineSlot {
         config.audio.default_names = settings::default_names(self.language());
         config.validate()?;
         let previous = self.config().storage;
-        let turned_off = match quota_too_small_for(&previous, &config.storage)? {
-            true => config.storage.quota_gb.take(),
-            false => None,
+        let refused = {
+            let previewed = self.previewed_quota.lock().map_err(|_| internal_error())?;
+            refuse_unseen_deletions(&previous, &mut config.storage, previewed.as_ref())?
         };
         self.update(|settings| settings.engine = config.clone())?;
         let storage = config.storage.clone();
-        if let Some(quota_gb) = turned_off {
-            tracing::warn!(folder = ?storage.clips_dir, quota_gb, "quota désactivé");
-            self.publish(app, quota_turned_off_alert(quota_gb));
+        if let Some(refused) = refused {
+            tracing::warn!(folder = %refused.folder.display(), quota_gb = refused.quota_gb, cause = ?refused.cause, "quota désactivé");
+            self.publish(app, quota_turned_off_alert(refused.quota_gb));
         } else if storage.quota_gb.is_some() && previous.quota_gb.is_none() {
             let code = QUOTA_TURNED_OFF;
             self.publish(app, EngineEvent::AlertCleared { code });
@@ -1160,46 +1163,119 @@ fn clips_root(storage: &StorageSettings) -> palaclips_engine::Result<std::path::
     }
 }
 
-// Only the clips of the previous folder were shown before the quota was accepted.
-fn quota_too_small_for(
+struct QuotaRefusal {
+    quota_gb: u32,
+    folder: std::path::PathBuf,
+    cause: QuotaFit,
+}
+
+// A quota is only agreed to for the clips that its preview showed, in the folder they were in.
+fn refuse_unseen_deletions(
     previous: &StorageSettings,
-    next: &StorageSettings,
-) -> palaclips_engine::Result<bool> {
-    match next.quota_bytes() {
-        Some(quota) if previous.clips_dir != next.clips_dir => Ok(
-            !palaclips_engine::library::fits_quota(&clips_root(next)?, quota),
-        ),
-        _ => Ok(false),
+    next: &mut StorageSettings,
+    previewed: Option<&clips::PreviewedQuota>,
+) -> palaclips_engine::Result<Option<QuotaRefusal>> {
+    let (Some(quota_gb), Some(quota)) = (next.quota_gb, next.quota_bytes()) else {
+        return Ok(None);
+    };
+    let folder = clips_root(next)?;
+    let agreed = previous.quota_gb == next.quota_gb
+        || previewed.is_some_and(|seen| seen.folder == folder && seen.quota_gb == quota_gb);
+    if previous.clips_dir == next.clips_dir && agreed {
+        return Ok(None);
     }
+    let cause = quota_fit(&folder, quota);
+    if cause == QuotaFit::Fits {
+        return Ok(None);
+    }
+    next.quota_gb = None;
+    Ok(Some(QuotaRefusal {
+        quota_gb,
+        folder,
+        cause,
+    }))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
     use super::*;
+
+    fn storage(clips_dir: &Path, quota_gb: Option<u32>) -> StorageSettings {
+        StorageSettings {
+            clips_dir: Some(clips_dir.to_path_buf()),
+            quota_gb,
+            ..StorageSettings::default()
+        }
+    }
+
+    // The quota saved, and the code and the cause of the alert.
+    fn saved(
+        previous: &StorageSettings,
+        asked: &StorageSettings,
+        previewed: Option<&clips::PreviewedQuota>,
+    ) -> (Option<u32>, Option<(&'static str, QuotaFit)>) {
+        let mut next = asked.clone();
+        let refused = refuse_unseen_deletions(previous, &mut next, previewed).expect("root");
+        assert_eq!(next.clips_dir, asked.clips_dir, "the folder is kept");
+        let alert = refused.map(|refused| {
+            assert_eq!(Some(&refused.folder), asked.clips_dir.as_ref());
+            assert_eq!(Some(refused.quota_gb), asked.quota_gb);
+            match quota_turned_off_alert(refused.quota_gb) {
+                EngineEvent::Alert { text, .. } => {
+                    assert_eq!(text.params["quota_gb"], refused.quota_gb);
+                    (text.code, refused.cause)
+                }
+                event => panic!("{event:?}"),
+            }
+        });
+        (next.quota_gb, alert)
+    }
+
+    fn folders(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let dir =
+            std::env::temp_dir().join(format!("palaclips-quota-{name}-{}", std::process::id()));
+        let (full, empty) = (dir.join("full"), dir.join("empty"));
+        std::fs::create_dir_all(&full).expect("full");
+        std::fs::create_dir_all(&empty).expect("empty");
+        std::fs::write(full.join("a.mp4"), b"clip").expect("clip");
+        (dir, full, empty)
+    }
+
+    const REFUSED: Option<(&str, QuotaFit)> =
+        Some((QUOTA_TURNED_OFF, QuotaFit::Over { total_bytes: 4 }));
 
     #[test]
     fn a_new_folder_over_the_quota_turns_it_off_and_a_known_one_does_not() {
-        let dir = std::env::temp_dir().join(format!("palaclips-quota-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
-        let storage = |clips_dir: Option<&str>, quota_gb| StorageSettings {
-            clips_dir: clips_dir.map(|name| dir.join(name)),
-            quota_gb,
-            ..StorageSettings::default()
-        };
-        std::fs::create_dir_all(dir.join("full")).expect("full");
-        std::fs::create_dir_all(dir.join("empty")).expect("empty");
-        let clip = std::fs::File::create(dir.join("full").join("a.mp4")).expect("clip");
-        clip.set_len(1_000_000_001).expect("size");
-        drop(clip);
+        let (dir, full, empty) = folders("folder");
+        let before = storage(&dir.join("before"), Some(0));
+        let after = |folder: &Path, quota| saved(&before, &storage(folder, quota), None);
+        assert_eq!(after(&full, Some(0)), (None, REFUSED));
+        let unreadable = Some((QUOTA_TURNED_OFF, QuotaFit::Unreadable));
+        assert_eq!(after(&dir.join("missing"), Some(1)), (None, unreadable));
+        assert_eq!(after(&full, Some(1)), (Some(1), None));
+        assert_eq!(after(&full, None), (None, None));
+        assert_eq!(after(&empty, Some(0)), (Some(0), None));
+        assert_eq!(after(&dir.join("before"), Some(0)), (Some(0), None));
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
-        let before = storage(Some("before"), Some(1));
-        let refused = |next: &StorageSettings| quota_too_small_for(&before, next).expect("root");
-        assert!(refused(&storage(Some("full"), Some(1))));
-        assert!(refused(&storage(Some("missing"), Some(1))));
-        assert!(!refused(&storage(Some("full"), Some(2))));
-        assert!(!refused(&storage(Some("full"), None)));
-        assert!(!refused(&storage(Some("empty"), Some(1))));
-        assert!(!refused(&storage(Some("before"), Some(1))));
+    #[test]
+    fn a_quota_agreed_to_for_a_folder_does_not_hold_for_the_next_one() {
+        let (dir, full, empty) = folders("agreed");
+        let seen = |folder: &Path, quota_gb| clips::PreviewedQuota {
+            folder: folder.to_path_buf(),
+            quota_gb,
+        };
+        let before = storage(&full, None);
+        let after = |seen: Option<clips::PreviewedQuota>| {
+            saved(&before, &storage(&full, Some(0)), seen.as_ref())
+        };
+        assert_eq!(after(Some(seen(&full, 0))), (Some(0), None));
+        assert_eq!(after(Some(seen(&empty, 0))), (None, REFUSED));
+        assert_eq!(after(Some(seen(&full, 1))), (None, REFUSED));
+        assert_eq!(after(None), (None, REFUSED));
         std::fs::remove_dir_all(&dir).ok();
     }
 
