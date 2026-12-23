@@ -2,12 +2,11 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rsmpeg::avformat::AVFormatContextInput;
-use rsmpeg::avutil::{AVChannelLayout, AVFrame};
+use rsmpeg::avutil::AVFrame;
 use rsmpeg::ffi;
-use rsmpeg::swresample::SwrContext;
 
 use super::streams::Streams;
-use crate::decode::{decoder, ffmpeg_error, frames, open_input, seconds};
+use crate::decode::{Resampler, decoder, ffmpeg_error, frames, open_input, planar, seconds};
 use crate::error::Result;
 
 pub const PEAK_BINS: usize = 1_600;
@@ -72,7 +71,7 @@ fn length_secs(input: &AVFormatContextInput, index: usize) -> f64 {
 struct Peaks {
     bins: Vec<f32>,
     length_secs: f64,
-    converter: Option<SwrContext>,
+    resampler: Option<Resampler>,
 }
 
 impl Peaks {
@@ -80,13 +79,13 @@ impl Peaks {
         Self {
             bins: vec![0.0; PEAK_BINS],
             length_secs,
-            converter: None,
+            resampler: None,
         }
     }
 
     fn raise(&mut self, frame: &AVFrame, start_secs: f64) -> Result<()> {
         if frame.format != ffi::AV_SAMPLE_FMT_FLTP {
-            let converted = as_planes(frame, &mut self.converter)?;
+            let converted = planar(frame, &mut self.resampler)?;
             return self.raise(&converted, start_secs);
         }
         let rate = f64::from(frame.sample_rate.max(1));
@@ -114,29 +113,6 @@ impl Peaks {
         let level = |peak: f32| (peak.clamp(0.0, 1.0) * 255.0).round() as u8;
         self.bins.into_iter().map(level).collect()
     }
-}
-
-// The same channels at the same rate: PCM or FLAC draws the wave that AAC would.
-fn as_planes(frame: &AVFrame, converter: &mut Option<SwrContext>) -> Result<AVFrame> {
-    let (layout, rate) = (&frame.ch_layout, frame.sample_rate);
-    let converter = match converter {
-        Some(converter) => converter,
-        none => {
-            let planes = ffi::AV_SAMPLE_FMT_FLTP;
-            let mut context = SwrContext::new(layout, planes, rate, layout, frame.format, rate)
-                .map_err(ffmpeg_error)?;
-            context.init().map_err(ffmpeg_error)?;
-            none.insert(context)
-        }
-    };
-    let mut converted = AVFrame::new();
-    converted.set_ch_layout(AVChannelLayout::clone(&frame.ch_layout()).into_inner());
-    converted.set_format(ffi::AV_SAMPLE_FMT_FLTP);
-    converted.set_sample_rate(rate);
-    converter
-        .convert_frame(Some(frame), &mut converted)
-        .map_err(ffmpeg_error)?;
-    Ok(converted)
 }
 
 #[cfg(test)]

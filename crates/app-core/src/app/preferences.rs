@@ -110,7 +110,9 @@ impl AppCore {
         let previous = self.config().storage;
         let storage = config.storage.clone();
         let resized = previous.quota_gb != storage.quota_gb;
-        let agreed = resized.then(|| self.agreed_by_preview(storage.quota_gb));
+        let agreed = resized
+            .then(|| self.agreed_by_preview(storage.quota_gb))
+            .transpose()?;
         self.reconfigure(|settings| {
             if let Some(agreed) = agreed {
                 let (folder, counted_ms) = agreed.unzip();
@@ -538,6 +540,24 @@ mod tests {
         set_quota(&app, 1);
         assert_eq!(alerts(&app), ["quota_deleted"]);
         assert!(!videos.exists());
+    }
+
+    #[test]
+    fn a_clip_copied_during_the_question_refuses_the_quota_and_says_why() {
+        let app = TestApp::with_engine("quota-copied-meanwhile");
+        let videos = app.large_clip("shown", 2_000_000_000);
+        app.open_library();
+        app.core.quota_preview(1).expect("preview");
+        let copied = app.clip("copied");
+        let mut alone = std::fs::OpenOptions::new();
+        let lock = alone.read(true).share_mode(0).open(&copied).expect("lock");
+        let quota = serde_json::json!({ "storage": { "quota_gb": 1 } });
+        let refused = app.core.set_config(quota).expect_err("being copied");
+        assert_eq!(refused.code, "clip_busy");
+        assert_eq!(quota_of(&app), None);
+        assert_eq!(alerts(&app), Vec::<&str>::new());
+        drop(lock);
+        assert!(videos.exists());
     }
 
     // The settings and the index are those that 1.5 leaves: neither says what the quota was agreed to for.

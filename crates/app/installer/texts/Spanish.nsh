@@ -8,6 +8,7 @@ LangString choowHowToInstall ${LANG_SPANISH} "Elija cómo quiere instalar ${PROD
 LangString createDesktop ${LANG_SPANISH} "Crear un acceso directo en el escritorio"
 LangString dontUninstall ${LANG_SPANISH} "No desinstalar"
 LangString failedToKillApp ${LANG_SPANISH} "No se ha podido cerrar ${PRODUCTNAME}. Ciérrelo e inténtelo de nuevo."
+LangString failedToDeleteApp ${LANG_SPANISH} "No se ha podido eliminar ${PRODUCTNAME}. Puede que otro programa lo esté usando: inténtelo de nuevo en un momento."
 LangString newerVersionInstalled ${LANG_SPANISH} "Ya hay instalada una versión más nueva de ${PRODUCTNAME}. No se recomienda instalar una anterior. Si aun así quiere hacerlo, es mejor desinstalar antes la actual. Elija qué quiere hacer y presione Siguiente para continuar."
 LangString older ${LANG_SPANISH} "anterior"
 LangString olderOrUnknownVersionInstalled ${LANG_SPANISH} "Hay instalada una versión $R4 de ${PRODUCTNAME}. Se recomienda desinstalarla antes de continuar. Elija qué quiere hacer y presione Siguiente para continuar."

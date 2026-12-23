@@ -7,7 +7,7 @@ use palaclips_engine::EngineError;
 use palaclips_engine::config::quota_bytes;
 use palaclips_engine::events::{Localized, Severity};
 use palaclips_engine::library::{
-    Clip, ClipQuery, Library, QuotaOutcome, SyncReport, log_unseen, watch,
+    Clip, ClipQuery, Library, QuotaOutcome, QuotaPlan, SyncReport, log_unseen, watch,
 };
 use serde::Serialize;
 
@@ -54,7 +54,7 @@ pub(crate) struct PreviewedQuota {
 }
 
 pub(crate) fn folder_unreachable(root: &Path) -> Localized {
-    Localized::new(FOLDER_UNREACHABLE).with("dir", root.display().to_string())
+    EngineError::ClipsFolderUnreachable(root.to_path_buf()).localized()
 }
 
 impl AppCore {
@@ -314,44 +314,55 @@ impl AppCore {
             .collect()
     }
 
-    pub(crate) fn agreed_by_preview(&self, quota_gb: Option<u32>) -> Option<(PathBuf, u64)> {
-        let previewed = self.previewed_quota.lock().ok()?.take()?;
+    pub(crate) fn agreed_by_preview(
+        &self,
+        quota_gb: Option<u32>,
+    ) -> Result<Option<(PathBuf, u64)>, Localized> {
+        let previewed = self
+            .previewed_quota
+            .lock()
+            .map_err(|_| internal_error())?
+            .take();
+        let Some(previewed) = previewed else {
+            return Ok(None);
+        };
         if Some(previewed.quota_gb) != quota_gb {
-            return None;
+            return Ok(None);
         }
         // A clip saved since the preview may leave more of the older ones over the quota.
-        let quota = quota_bytes(previewed.quota_gb);
-        let may_be_new = self.has_the_default_folder();
-        let plan = self.with_library(|library| {
-            library.sync_whole(may_be_new)?;
-            library.plan_quota(quota)
-        });
-        let mut due = plan
-            .inspect_err(|error| tracing::warn!(%error, "quota accepté non vérifié"))
-            .ok()?
-            .deleted;
-        due.retain(|clip| !previewed.shown.contains(&clip.path));
-        log_unseen(&due, "clips à supprimer absents de l'aperçu du quota");
-        due.is_empty()
-            .then_some((previewed.root, previewed.counted_ms))
+        let (_, mut due) = self.plan_whole(previewed.quota_gb)?;
+        due.deleted
+            .retain(|clip| !previewed.shown.contains(&clip.path));
+        log_unseen(
+            &due.deleted,
+            "clips à supprimer absents de l'aperçu du quota",
+        );
+        let agreed = due.deleted.is_empty();
+        Ok(agreed.then_some((previewed.root, previewed.counted_ms)))
     }
 
-    // PalaClips makes this one itself: it may not be there yet.
-    fn has_the_default_folder(&self) -> bool {
-        self.config().storage.clips_dir.is_none()
+    fn plan_whole(&self, quota_gb: u32) -> Result<(PathBuf, QuotaPlan), Localized> {
+        // PalaClips makes the default folder itself: it may not be there yet.
+        let may_be_new = self.config().storage.clips_dir.is_none();
+        let (changed, planned) = self.with_library(|library| {
+            let synced = library.sync_whole(may_be_new);
+            let changed = !matches!(&synced, Ok(report) if *report == SyncReport::default());
+            let planned = synced.and_then(|_| library.plan_quota(quota_bytes(quota_gb)));
+            Ok((
+                changed,
+                planned.map(|plan| (library.root().to_path_buf(), plan)),
+            ))
+        })?;
+        // A reading that stops halfway has already changed the index.
+        if changed {
+            self.emit_library(&[]);
+        }
+        Ok(planned?)
     }
 
     pub fn quota_preview(&self, quota_gb: u32) -> Result<QuotaPreview, Localized> {
         self.check_folder(&self.clips_root()?)?;
-        let may_be_new = self.has_the_default_folder();
-        let (synced, plan, root) = self.with_library(|library| {
-            let synced = library.sync_whole(may_be_new)?;
-            let plan = library.plan_quota(quota_bytes(quota_gb))?;
-            Ok((synced, plan, library.root().to_path_buf()))
-        })?;
-        if synced != SyncReport::default() {
-            self.emit_library(&[]);
-        }
+        let (root, plan) = self.plan_whole(quota_gb)?;
         let mut previewed = self.previewed_quota.lock().map_err(|_| internal_error())?;
         *previewed = Some(PreviewedQuota {
             root,

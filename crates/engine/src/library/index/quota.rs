@@ -1,7 +1,6 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use windows::Win32::Foundation::ERROR_SHARING_VIOLATION;
-
+use super::scan::is_being_written;
 use super::*;
 
 #[derive(Debug)]
@@ -28,16 +27,13 @@ pub fn log_unseen(clips: &[Clip], why: &str) {
     tracing::warn!(count = clips.len(), clips = ?named, "{why}");
 }
 
-fn is_being_written(path: &Path) -> bool {
-    let error = hold(path).err().and_then(|error| error.raw_os_error());
-    error == Some(ERROR_SHARING_VIOLATION.0 as i32)
-}
-
 impl Library {
     // The size and the date of such a clip are not known yet.
     pub fn is_being_filled(&self) -> Result<bool> {
         let scan = Scan::of(&self.root)?;
-        Ok(scan.files.iter().any(|file| is_being_written(&file.path)))
+        let ours = self.in_progress_if_known();
+        let mut others = scan.files.iter().filter(|file| !ours.contains(&file.path));
+        Ok(others.any(|file| is_being_written(&file.path)))
     }
 
     pub fn plan_quota(&self, quota_bytes: u64) -> Result<QuotaPlan> {
@@ -64,6 +60,10 @@ impl Library {
             return Ok(None);
         }
         let mut outcome = QuotaOutcome::default();
+        if !victims.is_empty() && self.is_being_filled()? {
+            tracing::info!("clip en cours d'écriture, quota pas encore appliqué");
+            return Ok(Some(outcome));
+        }
         for clip in victims {
             let path = PathBuf::from(&clip.path);
             match std::fs::remove_file(&path) {

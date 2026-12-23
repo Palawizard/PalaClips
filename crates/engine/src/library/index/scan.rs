@@ -4,6 +4,7 @@ use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use windows::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION};
 use windows::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_SHARE_DELETE, FILE_SHARE_READ,
 };
@@ -28,7 +29,8 @@ pub(super) struct Scan {
     unreadable: Vec<PathBuf>,
     // Only at the root of a drive, "WindowsApps" for one: this account has no right to read them.
     pub(super) denied: Vec<PathBuf>,
-    pub(super) partial: bool,
+    // The first file or folder that hides clips from a quota.
+    pub(super) hidden: Option<PathBuf>,
 }
 
 impl Scan {
@@ -46,7 +48,7 @@ impl Scan {
                     if is_a_drive && error.kind() == ErrorKind::PermissionDenied {
                         scan.denied.push(folder.path());
                     } else {
-                        scan.partial = true;
+                        scan.hidden.get_or_insert(folder.path());
                     }
                 }
                 scan.skip(folder.path(), &error);
@@ -71,7 +73,7 @@ impl Scan {
                     }),
                     Err(error) if error.kind() == ErrorKind::NotFound => {}
                     Err(error) => {
-                        self.partial = true;
+                        self.hidden.get_or_insert(path.clone());
                         self.skip(path, &error);
                     }
                 }
@@ -102,11 +104,20 @@ fn is_protected_by_windows(folder: &DirEntry) -> bool {
 }
 
 // Keeps writers away: a file that opens this way has nobody left to finish it.
-pub(super) fn hold(path: &Path) -> std::io::Result<(File, Scanned)> {
-    let mut file = File::options()
+fn open_alone(path: &Path) -> std::io::Result<File> {
+    File::options()
         .read(true)
         .share_mode((FILE_SHARE_READ | FILE_SHARE_DELETE).0)
-        .open(path)?;
+        .open(path)
+}
+
+// Nothing is read: a clip that OneDrive keeps online would be downloaded.
+pub(super) fn is_being_written(path: &Path) -> bool {
+    open_alone(path).is_err_and(|error| is_used_by_another(&error))
+}
+
+pub(super) fn hold(path: &Path) -> std::io::Result<(File, Scanned)> {
+    let mut file = open_alone(path)?;
     std::io::copy(&mut file.by_ref().take(1), &mut std::io::sink())?;
     let metadata = file.metadata()?;
     let scanned = Scanned {
@@ -115,6 +126,12 @@ pub(super) fn hold(path: &Path) -> std::io::Result<(File, Scanned)> {
         path: path.to_path_buf(),
     };
     Ok((file, scanned))
+}
+
+pub(super) fn is_used_by_another(error: &std::io::Error) -> bool {
+    [ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION]
+        .iter()
+        .any(|code| error.raw_os_error() == Some(code.0 as i32))
 }
 
 pub(super) fn modified_ms(metadata: &std::fs::Metadata) -> u64 {

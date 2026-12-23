@@ -129,6 +129,9 @@ pub enum EngineError {
     #[error("clip en cours de copie ou illisible : {0}")]
     ClipBusy(String),
 
+    #[error("clips impossibles à lire : {}", .0.display())]
+    ClipsUnreadable(PathBuf),
+
     #[error("le disque des clips est plein")]
     DiskFull,
 
@@ -249,6 +252,9 @@ impl EngineError {
                 Localized::new("clips_folder_unreachable").with("dir", dir.display().to_string())
             }
             Self::ClipBusy(name) => Localized::new("clip_busy").with("name", name),
+            Self::ClipsUnreadable(path) => {
+                Localized::new("clips_unreadable").with("path", path.display().to_string())
+            }
             Self::DiskFull => Localized::new("disk_full"),
             Self::ExportTooShort => Localized::new("export_too_short"),
             Self::ExportEmpty => Localized::new("export_empty"),

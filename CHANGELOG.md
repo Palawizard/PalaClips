@@ -149,6 +149,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Quota : quand d'anciens clips arrivent dans le dossier après l'accord, ou redeviennent lisibles, il est
   désactivé avec une alerte au lieu de les supprimer. Un quota réglé avant cette version suit la même
   règle : au premier lancement, il continue s'il n'a rien à supprimer.
+- Quota : il ne supprime plus rien pendant qu'une vidéo est copiée dans le dossier, sa taille et sa date
+  n'étant pas encore connues. Il s'applique à la fin de la copie.
+- Quota : quand un sous-dossier ou une vidéo est impossible à lire, le message nomme son chemin.
 - Quota : le changer pendant que PalaClips compte les clips ne vaut plus accord pour la nouvelle valeur.
 - Compression : deux parties d'une même vidéo à la même taille, ou deux vidéos de même nom, écrivent deux
   fichiers. Avant, la seconde remplaçait la première. Un nouvel essai ne remplace plus rien non plus.
@@ -163,6 +166,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   fichier n'a pas pu être remplacé.
 - Mise à jour : une erreur du serveur n'est plus annoncée comme une coupure d'Internet, un installeur
   bloqué, par exemple par un antivirus, comme un manque de place, ni "à jour" après une recherche ratée.
+- Désinstallation : quand le programme ne peut pas être supprimé, elle s'arrête, le dit et peut être
+  relancée. Avant, elle se disait réussie et retirait son entrée de la liste des applications.
+- Installeur : fautes corrigées dans les textes en français.
 - Démarrage avec Windows activé depuis une version 1.x lancée en administrateur : la mise à jour le garde.
   L'interrupteur ne s'affiche plus activé quand le programme inscrit n'existe plus.
 - Lecteur : une piste absente du fichier est signalée au lieu de rester en préparation, et un son en PCM ou

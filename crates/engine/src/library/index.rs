@@ -16,7 +16,7 @@ mod scan;
 
 pub use quota::{QuotaOutcome, QuotaPlan, log_unseen};
 pub(super) use scan::is_clip;
-use scan::{Scan, Scanned, hold, modified_ms};
+use scan::{Scan, Scanned, hold, is_used_by_another, modified_ms};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS clips (
@@ -305,12 +305,14 @@ impl Library {
     }
 
     fn follow_whole(&self, scan: &Scan) -> Result<SyncReport> {
-        let hides_a_clip = |path: &String| {
-            let path = Path::new(path);
-            scan.denied.iter().any(|folder| path.starts_with(folder))
+        let known = self.known()?;
+        let hides_a_clip = |folder: &&PathBuf| {
+            let mut paths = known.keys().map(Path::new);
+            paths.any(|path| path.starts_with(folder))
         };
-        if scan.partial || self.known()?.keys().any(hides_a_clip) {
-            return Err(self.unreachable());
+        let denied = || scan.denied.iter().find(hides_a_clip);
+        if let Some(path) = scan.hidden.as_ref().or_else(denied) {
+            return Err(EngineError::ClipsUnreadable(path.clone()));
         }
         self.follow(scan, |file| self.index_held(&file.path))
     }
@@ -322,6 +324,9 @@ impl Library {
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
             Err(error) => {
                 tracing::warn!(%error, path = %path.display(), "clip en cours d'écriture ou illisible, quota refusé");
+                if !is_used_by_another(&error) {
+                    return Err(EngineError::ClipsUnreadable(path.to_path_buf()));
+                }
                 let name = path.file_name().unwrap_or_default();
                 Err(EngineError::ClipBusy(name.to_string_lossy().into_owned()))
             }
@@ -351,10 +356,7 @@ impl Library {
         if self.root.is_dir() {
             return Ok(());
         }
-        Err(EngineError::Library(format!(
-            "{} : dossier introuvable",
-            self.root.display()
-        )))
+        Err(self.unreachable())
     }
 
     fn forget_missing<'a>(

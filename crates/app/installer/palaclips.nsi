@@ -407,8 +407,10 @@ Section Uninstall
 
   ; Without its uninstaller and its key, an app that stays could no longer be removed.
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  Delete "$INSTDIR\${PREVIOUSBINARYNAME}.exe"
   ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
-    Abort "$(failedToKillApp)"
+  ${OrIf} ${FileExists} "$INSTDIR\${PREVIOUSBINARYNAME}.exe"
+    Abort "$(failedToDeleteApp)"
   ${EndIf}
 
   !insertmacro EachFile DeleteFile
