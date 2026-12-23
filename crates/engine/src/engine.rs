@@ -460,8 +460,33 @@ struct Recording {
     replay_was_armed: bool,
 }
 
+fn cut_alerts(error: &EngineError, replay: Hns, recording: bool, clip: bool) -> Vec<EngineEvent> {
+    // The seconds from before such a sleep would have left the memory anyway.
+    let slept_past_the_replay =
+        matches!(error, EngineError::PcWasAsleep(pause) if *pause >= replay);
+    let mut alerts = Vec::new();
+    if recording || clip || !slept_past_the_replay {
+        alerts.push(EngineEvent::Alert {
+            severity: Severity::Warning,
+            text: Localized::new("encoder_reset").with("reason", error.localized()),
+            message: format!("La capture s'est interrompue ({error}) : PalaClips la relance, les secondes en mémoire sont perdues. Un enregistrement en cours continue dans un nouveau fichier."),
+        });
+    }
+    if clip {
+        alerts.push(clip_cut_short(error));
+    }
+    alerts
+}
+
+fn clip_cut_short(error: &EngineError) -> EngineEvent {
+    EngineEvent::Alert {
+        severity: Severity::Error,
+        text: Localized::new("clip_cut_short").with("reason", error.localized()),
+        message: format!("Clip arrêté avant la fin : {error}. Le début est gardé."),
+    }
+}
+
 impl Core {
-    #[expect(clippy::too_many_lines)]
     fn run(mut self, commands: &Receiver<Command>) {
         loop {
             let command = match self.pipeline.as_mut() {
@@ -479,15 +504,7 @@ impl Core {
                 Some(pipeline) => match pipeline.pump(commands, &self.events) {
                     Ok(command) => command.unwrap_or(Command::Shutdown),
                     Err(error) => {
-                        tracing::error!(%error, "replay interrompu");
-                        if error.is_transient() && self.recover(&error) {
-                            continue;
-                        }
-                        self.alert(Severity::Error, Localized::new("replay_stopped").with("reason", error.localized()), format!(
-                            "Le replay s'est arrêté : {error}. Réarme-le quand la source est de nouveau disponible."
-                        ));
-                        self.say_the_clip_is_cut(&error);
-                        self.disarm();
+                        self.capture_broke(error, &RECOVERY_DELAYS, Self::try_arm);
                         continue;
                     }
                 },
@@ -622,57 +639,108 @@ impl Core {
         self.emit(event);
     }
 
-    fn recover(&mut self, error: &EngineError) -> bool {
+    fn capture_broke(
+        &mut self,
+        error: EngineError,
+        delays: &[Duration],
+        start: impl FnMut(&mut Self) -> Result<()>,
+    ) {
+        tracing::error!(%error, "capture interrompue");
         let recording = self
             .recording
             .as_ref()
             .map(|recording| recording.replay_was_armed);
-        if recording.is_some() || self.cuts_a_clip() || !self.slept_past_the_replay(error) {
+        let last = if error.is_transient() {
+            self.recover(error, recording, delays, start)
+        } else {
+            Err(error)
+        };
+        if let Err(error) = last {
+            self.give_up(&error, recording);
+        }
+    }
+
+    // Only what the user had started is said to be over.
+    fn give_up(&mut self, error: &EngineError, recording: Option<bool>) {
+        tracing::error!(%error, ?recording, "capture abandonnée");
+        self.no_longer_restarting();
+        if recording.is_some() {
+            self.recording_failed(error);
+        }
+        if recording != Some(false) {
             self.alert(
-                Severity::Warning,
-                Localized::new("encoder_reset").with("reason", error.localized()),
-                format!("La capture s'est interrompue ({error}) : PalaClips la relance. Un enregistrement en cours continue dans un nouveau fichier."),
+                Severity::Error,
+                Localized::new("replay_stopped").with("reason", error.localized()),
+                format!("Le replay s'est arrêté : {error}. Réarme-le quand la source est de nouveau disponible."),
             );
         }
-        self.say_the_clip_is_cut(error);
+        if self.cuts_a_clip() {
+            self.emit(clip_cut_short(error));
+        }
         self.disarm();
-        for delay in RECOVERY_DELAYS {
-            std::thread::sleep(delay);
-            match self.try_arm() {
+    }
+
+    fn recover(
+        &mut self,
+        error: EngineError,
+        recording: Option<bool>,
+        delays: &[Duration],
+        mut start: impl FnMut(&mut Self) -> Result<()>,
+    ) -> Result<()> {
+        let replay = Hns(i64::from(self.config.replay.duration_secs) * HNS_PER_SECOND);
+        for alert in cut_alerts(&error, replay, recording.is_some(), self.cuts_a_clip()) {
+            self.emit(alert);
+        }
+        self.disarm();
+        let mut last = error;
+        for delay in delays {
+            std::thread::sleep(*delay);
+            match start(self) {
                 Ok(()) => {
                     tracing::info!(?delay, "capture relancée après une interruption");
                     if let Some(replay_was_armed) = recording {
-                        self.start_recording();
-                        if let Some(recording) = self.recording.as_mut() {
-                            recording.replay_was_armed = replay_was_armed;
-                        }
+                        self.record_again(replay_was_armed);
                     }
-                    return true;
+                    return Ok(());
                 }
-                Err(retry) => tracing::warn!(%retry, ?delay, "relance de la capture impossible"),
+                Err(retry) => {
+                    tracing::warn!(%retry, ?delay, "relance de la capture impossible");
+                    last = retry;
+                }
             }
         }
-        false
+        Err(last)
     }
 
-    fn say_the_clip_is_cut(&mut self, error: &EngineError) {
-        if self.cuts_a_clip() {
-            self.alert(
-                Severity::Error,
-                Localized::new("clip_cut_short").with("reason", error.localized()),
-                format!("Clip arrêté avant la fin : {error}. Le début est gardé."),
-            );
+    fn record_again(&mut self, replay_was_armed: bool) {
+        self.start_recording();
+        match self.recording.as_mut() {
+            Some(recording) => recording.replay_was_armed = replay_was_armed,
+            None => {
+                self.no_longer_restarting();
+                if !replay_was_armed {
+                    self.disarm();
+                }
+            }
         }
+    }
+
+    fn no_longer_restarting(&self) {
+        self.emit(EngineEvent::AlertCleared {
+            code: "encoder_reset",
+        });
+    }
+
+    fn recording_failed(&self, error: &EngineError) {
+        self.alert(
+            Severity::Error,
+            Localized::new("recording_failed").with("reason", error.localized()),
+            format!("Enregistrement arrêté : {error}."),
+        );
     }
 
     fn cuts_a_clip(&self) -> bool {
         self.pipeline.as_ref().is_some_and(Pipeline::cuts_a_clip)
-    }
-
-    // The seconds from before such a sleep would have left the memory anyway.
-    fn slept_past_the_replay(&self, error: &EngineError) -> bool {
-        let replay = Hns(i64::from(self.config.replay.duration_secs) * HNS_PER_SECOND);
-        matches!(error, EngineError::PcWasAsleep(pause) if *pause >= replay)
     }
 
     fn start_recording(&mut self) {
@@ -717,11 +785,7 @@ impl Core {
         };
         if let Err(error) = result {
             tracing::error!(%error, "enregistrement impossible");
-            self.alert(
-                Severity::Error,
-                Localized::new("recording_failed").with("reason", error.localized()),
-                format!("Enregistrement arrêté : {error}."),
-            );
+            self.recording_failed(&error);
             if !replay_was_armed {
                 self.disarm();
             }
@@ -1534,30 +1598,16 @@ impl Pipeline {
         }
     }
 
-    // After a sleep, the streams may end before the loop has seen it.
     fn second_encoder_lost(&mut self, events: &Sender<EngineEvent>) -> Result<Command> {
-        self.awake.check(Hns::now())?;
+        let alert = second_encoder_alert(&mut self.awake, Hns::now())?;
         tracing::error!("le 2e encodage s'est arrêté : fin de l'enregistrement");
-        events
-            .try_send(EngineEvent::Alert {
-                severity: Severity::Error,
-                text: Localized::new("recording_failed")
-                    .with("reason", EngineError::VideoCaptureStopped.localized()),
-                message: "Enregistrement arrêté : le 2e encodage s'est arrêté.".into(),
-            })
-            .ok();
+        events.try_send(alert).ok();
         self.stop_recording();
         Ok(Command::RecordingEnded)
     }
 
     fn stream_lost(&mut self, stream: usize) -> EngineError {
-        if let Err(asleep) = self.awake.check(Hns::now()) {
-            asleep
-        } else if stream == 0 {
-            EngineError::VideoCaptureStopped
-        } else {
-            EngineError::TrackStopped(self.specs[stream].title.clone().unwrap_or_default())
-        }
+        lost_stream(&mut self.awake, Hns::now(), &self.specs, stream)
     }
 
     fn store(&mut self, stream: usize, packet: AVPacket) -> Result<()> {
@@ -1837,6 +1887,32 @@ impl Pipeline {
     }
 }
 
+// After a sleep, the streams may end before the loop has seen it.
+fn second_encoder_alert(awake: &mut AwakeWatch, now: Hns) -> Result<EngineEvent> {
+    awake.check(now)?;
+    Ok(EngineEvent::Alert {
+        severity: Severity::Error,
+        text: Localized::new("recording_failed")
+            .with("reason", EngineError::VideoCaptureStopped.localized()),
+        message: "Enregistrement arrêté : le 2e encodage s'est arrêté.".into(),
+    })
+}
+
+fn lost_stream(
+    awake: &mut AwakeWatch,
+    now: Hns,
+    specs: &[MuxStream],
+    stream: usize,
+) -> EngineError {
+    if let Err(asleep) = awake.check(now) {
+        asleep
+    } else if stream == 0 {
+        EngineError::VideoCaptureStopped
+    } else {
+        EngineError::TrackStopped(specs[stream].title.clone().unwrap_or_default())
+    }
+}
+
 struct SaveJob {
     path: PathBuf,
     specs: Vec<MuxStream>,
@@ -2072,9 +2148,13 @@ mod tests {
     }
 
     fn stopped_core(config: EngineConfig) -> Core {
-        let (events, _events) = bounded(EVENT_QUEUE);
+        heard_core(config).0
+    }
+
+    fn heard_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
+        let (events, heard) = bounded(EVENT_QUEUE);
         let (commands, _commands) = bounded(COMMAND_QUEUE);
-        Core {
+        let core = Core {
             config,
             events,
             pipeline: None,
@@ -2084,7 +2164,19 @@ mod tests {
             calibration: None,
             recording: None,
             restart_pending: false,
-        }
+        };
+        (core, heard)
+    }
+
+    fn codes(events: impl IntoIterator<Item = EngineEvent>) -> Vec<String> {
+        events
+            .into_iter()
+            .map(|event| match event {
+                EngineEvent::Alert { text, .. } => text.code.to_owned(),
+                EngineEvent::AlertCleared { code } => format!("no more {code}"),
+                event => panic!("{event:?}"),
+            })
+            .collect()
     }
 
     #[test]
@@ -2099,12 +2191,77 @@ mod tests {
     }
 
     #[test]
-    fn only_a_sleep_longer_than_the_replay_loses_nothing() {
-        let core = stopped_core(EngineConfig::default());
-        let replay = Hns(i64::from(core.config.replay.duration_secs) * HNS_PER_SECOND);
-        assert!(core.slept_past_the_replay(&EngineError::PcWasAsleep(replay)));
-        assert!(!core.slept_past_the_replay(&EngineError::PcWasAsleep(replay - Hns(1))));
-        assert!(!core.slept_past_the_replay(&EngineError::VideoCaptureStopped));
+    fn a_cut_is_told_unless_a_sleep_longer_than_the_replay_took_nothing() {
+        let replay = Hns(30 * HNS_PER_SECOND);
+        let told = |error, recording, clip| codes(cut_alerts(&error, replay, recording, clip));
+        let asleep = || EngineError::PcWasAsleep(replay);
+        assert!(told(asleep(), false, false).is_empty());
+        let shorter = EngineError::PcWasAsleep(replay - Hns(1));
+        assert_eq!(told(shorter, false, false), ["encoder_reset"]);
+        let broken = EngineError::VideoCaptureStopped;
+        assert_eq!(told(broken, false, false), ["encoder_reset"]);
+        assert_eq!(told(asleep(), true, false), ["encoder_reset"]);
+        let clip = ["encoder_reset", "clip_cut_short"];
+        assert_eq!(told(asleep(), false, true), clip);
+        assert_eq!(told(asleep(), true, true), clip);
+    }
+
+    #[test]
+    fn a_capture_given_up_says_what_is_over_and_no_longer_that_it_goes_on() {
+        let over = "no more encoder_reset";
+        for (recording, stopped) in [
+            (None, vec!["replay_stopped"]),
+            (Some(true), vec!["recording_failed", "replay_stopped"]),
+            (Some(false), vec!["recording_failed"]),
+        ] {
+            for (error, tries, said) in [
+                (EngineError::VideoCaptureStopped, 2, Some("encoder_reset")),
+                (EngineError::CapturedWindowClosed, 0, None),
+            ] {
+                let (mut core, heard) = heard_core(EngineConfig::default());
+                core.recording = recording.map(|replay_was_armed| Recording { replay_was_armed });
+                let mut tried = 0;
+                core.capture_broke(error, &[Duration::ZERO; 2], |_| {
+                    tried += 1;
+                    Err(EngineError::VideoCaptureStopped)
+                });
+                assert_eq!(tried, tries);
+                let expected = said.into_iter().chain([over]).chain(stopped.clone());
+                assert_eq!(codes(heard.try_iter()), expected.collect::<Vec<_>>());
+                assert!(core.recording.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn a_capture_given_up_gives_the_reason_of_the_last_try() {
+        let (mut core, heard) = heard_core(EngineConfig::default());
+        let broken = EngineError::VideoCaptureStopped;
+        core.capture_broke(broken, &[Duration::ZERO], |_| {
+            Err(EngineError::NoVideoEncoder)
+        });
+        let Some(EngineEvent::Alert { text, .. }) = heard.try_iter().last() else {
+            panic!("no alert");
+        };
+        let expected = Localized::new("replay_stopped")
+            .with("reason", EngineError::NoVideoEncoder.localized());
+        assert_eq!(text, expected);
+    }
+
+    #[test]
+    fn a_stream_lost_during_a_sleep_is_told_as_a_sleep() {
+        let slept = Hns(3_600 * HNS_PER_SECOND);
+        let mut awake = AwakeWatch::new(Hns::ZERO);
+        let lost = lost_stream(&mut awake, slept, &[], 0);
+        assert!(matches!(lost, EngineError::PcWasAsleep(pause) if pause == slept));
+        let lost = lost_stream(&mut awake, slept, &[], 0);
+        assert!(matches!(lost, EngineError::VideoCaptureStopped));
+
+        let mut awake = AwakeWatch::new(Hns::ZERO);
+        let lost = second_encoder_alert(&mut awake, slept);
+        assert!(matches!(lost, Err(EngineError::PcWasAsleep(_))));
+        let alert = second_encoder_alert(&mut awake, slept).expect("awake");
+        assert_eq!(codes([alert]), ["recording_failed"]);
     }
 
     #[test]
