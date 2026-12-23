@@ -69,6 +69,8 @@ struct State {
     // The shortcut in place when the advised one was refused.
     refused_over: Option<Option<String>>,
     picking: bool,
+    // Said once: the next time it is left all the same, and comes back at the next launch.
+    end_refused: bool,
 }
 
 #[derive(Default)]
@@ -178,6 +180,9 @@ impl OnboardingPage {
         encoders: Result<Vec<EncoderInfo>, Localized>,
         inputs: Result<Vec<AudioDevice>, Localized>,
     ) {
+        if !self.is_open() {
+            return;
+        }
         {
             let mut state = self.state.borrow_mut();
             state.checks = Some(checks);
@@ -385,7 +390,7 @@ impl OnboardingPage {
     fn folder_picked(self: &Rc<Self>, card: usize, folder: Option<PathBuf>) {
         self.state.borrow_mut().picking = false;
         // The question may have been left while the box was open.
-        if self.step_shown() != Step::Question(Question::Folder) {
+        if !self.is_open() || self.step_shown() != Step::Question(Question::Folder) {
             return;
         }
         if let Some(folder) = folder {
@@ -429,7 +434,9 @@ impl OnboardingPage {
     }
 
     fn finish(&self, view: View) {
-        if let Err(error) = noted(self.core.finish_onboarding(), OWNER.id()) {
+        if let Err(error) = noted(self.core.finish_onboarding(), OWNER.id())
+            && !std::mem::replace(&mut self.state.borrow_mut().end_refused, true)
+        {
             self.draft.fail(None, error);
             return;
         }
@@ -437,7 +444,11 @@ impl OnboardingPage {
         self.settings.hotkeys().give_up();
         self.capture.hide();
         self.trial.end();
-        self.state.borrow_mut().open = false;
+        {
+            let mut state = self.state.borrow_mut();
+            state.open = false;
+            state.picked = None;
+        }
         Onboarding::get(&self.ui).set_open(false);
         window::with_page(|page| page.leave_the_onboarding(&Destination::page(view)));
     }

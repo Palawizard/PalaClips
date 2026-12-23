@@ -23,6 +23,50 @@ fn nothing_of_the_app_is_shown_before_the_first_launch_is_over() {
 }
 
 #[test]
+fn what_is_answered_after_the_first_launch_was_skipped_changes_nothing() {
+    let app = TestApp::with_engine("first-launch-skipped");
+    let opened = Opened::first_launch(&app);
+    opened.click_on(BUTTON, "Passer");
+    let arrivals = opened.wizard().get_arrivals();
+    opened.computer_says(Ok(vec![encoder(true, false)]), &["Micro façade"]);
+    assert_eq!(opened.wizard().get_arrivals(), arrivals);
+    assert!(!opened.wizard().get_open());
+    opened.assert_focus(AccessibleRole::ListItem, "État");
+}
+
+#[test]
+fn an_answer_kept_after_the_first_launch_was_skipped_leads_nowhere() {
+    let app = TestApp::with_engine("first-launch-left");
+    let opened = Opened::at_question(&app, Question::Duration);
+    opened.wizard().invoke_pick(3);
+    opened.wizard().invoke_skip();
+    let arrivals = opened.wizard().get_arrivals();
+    opened.answered();
+    assert_eq!(app.core.config().replay.duration_secs, 300);
+    assert_eq!(opened.wizard().get_arrivals(), arrivals);
+    assert!(!opened.wizard().get_open());
+}
+
+#[test]
+fn an_end_that_cannot_be_saved_is_said_then_left_all_the_same() {
+    let app = TestApp::new("first-launch-stuck");
+    let opened = Opened::on_screens(&app);
+    let blocked = app.dir.join("settings.json.tmp");
+    std::fs::create_dir(&blocked).expect("block the writing");
+    opened.click_on(BUTTON, "Passer");
+    assert!(opened.wizard().get_open());
+    assert_ne!(opened.footer_error(), "");
+    opened.click_on(BUTTON, "Passer");
+    opened.work_done();
+    assert!(!opened.wizard().get_open());
+    assert!(
+        app.core.onboarding_needed(),
+        "asked again at the next launch"
+    );
+    opened.assert_focus(AccessibleRole::ListItem, "État");
+}
+
+#[test]
 fn the_first_launch_starts_again_when_the_window_was_closed_on_it() {
     let app = TestApp::new("first-launch-closed");
     let mut opened = Opened::on_screens(&app);
