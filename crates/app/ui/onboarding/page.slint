@@ -78,25 +78,28 @@ component Exits inherits VerticalLayout {
         text: Footer.error;
         rule-above: true;
     }
-    Rule { }
-    HorizontalLayout {
-        padding: 20px;
-        padding-top: 12px;
-        padding-bottom: 12px;
-        spacing: 8px;
-        if Onboarding.back != "": Button {
-            text: Onboarding.back;
-            clicked => { Onboarding.go-back(); }
-        }
-        Rectangle { height: 36px; }
-        if Onboarding.aside != "": Button {
-            text: Onboarding.aside;
-            clicked => { Onboarding.go-aside(); }
-        }
-        if Onboarding.forward != "": Button {
-            kind: ButtonKind.primary;
-            text: Onboarding.forward;
-            clicked => { Onboarding.go-forward(); }
+    if Onboarding.back != "" || Onboarding.aside != "" || Onboarding.forward != "": VerticalLayout {
+        Rule { }
+        HorizontalLayout {
+            padding: 20px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            spacing: 8px;
+            if Onboarding.back != "": Button {
+                text: Onboarding.back;
+                clicked => { Onboarding.go-back(); }
+            }
+            Rectangle { height: 36px; }
+            if Onboarding.aside != "": Button {
+                text: Onboarding.aside;
+                clicked => { Onboarding.go-aside(); }
+            }
+            if Onboarding.forward != "": Button {
+                // There, the button of the trial comes first until it has a clip.
+                kind: Onboarding.step == OnboardingStep.trial && !Onboarding.trial-done ? ButtonKind.secondary : ButtonKind.primary;
+                text: Onboarding.forward;
+                clicked => { Onboarding.go-forward(); }
+            }
         }
     }
 }
@@ -108,6 +111,8 @@ export component OnboardingPage inherits Rectangle {
     accessible-role: main;
     accessible-label: Texts.t("onboarding.title");
 
+    // The summary holds in the smallest window.
+    property <bool> low: root.height < 700px;
     property <float> entry: 1;
     property <duration> entry-time;
     property <length> drop: (Onboarding.backward ? -12px : 12px) * (1 - root.entry);
@@ -146,20 +151,22 @@ export component OnboardingPage inherits Rectangle {
                     alignment: center;
                     VerticalLayout {
                         width: min(760px, root.width);
-                        padding-top: 48px + root.drop;
-                        padding-bottom: 40px - root.drop;
+                        padding-top: (root.low ? 16px : 48px) + root.drop;
+                        padding-bottom: (root.low ? 12px : 40px) - root.drop;
                         opacity: root.entry;
                         alignment: start;
-                        if Onboarding.step == OnboardingStep.loading: Text {
-                            text: Texts.t("onboarding.checks.pending");
-                            color: Theme.ink-2;
-                            horizontal-alignment: center;
-                            accessible-live-region: AccessibleLiveness.polite;
+                        if Onboarding.step == OnboardingStep.loading: HorizontalLayout {
+                            padding-left: 20px;
+                            Text {
+                                text: Texts.t("onboarding.checks.pending");
+                                color: Theme.ink-2;
+                                accessible-live-region: AccessibleLiveness.polite;
+                            }
                         }
                         if Onboarding.title != "": VerticalLayout {
                             padding-left: 20px;
                             padding-right: 20px;
-                            padding-bottom: Onboarding.step == OnboardingStep.screen ? 12px : 32px;
+                            padding-bottom: Onboarding.step == OnboardingStep.screen ? 12px : root.low ? 16px : 32px;
                             spacing: 8px;
                             Heading { }
                             if Onboarding.hint != "": Prose { text: Onboarding.hint; }

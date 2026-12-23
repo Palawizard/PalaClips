@@ -7,10 +7,11 @@ use palaclips_app_core::view::audio::device_id;
 use palaclips_app_core::view::onboarding::choices::{Answer, DEFAULT_SAVE_KEYS};
 use palaclips_app_core::view::onboarding::{Question, Step};
 use palaclips_engine::events::Localized;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Global};
 
 use super::{OWNER, OnboardingPage, Picked};
 use crate::audio::system::devices;
+use crate::ui::Onboarding;
 use crate::worker::noted;
 use crate::{dialogs, window};
 
@@ -130,6 +131,15 @@ impl OnboardingPage {
     pub(super) fn ask_for_keys(&self, card: usize) {
         self.settings.hotkeys().open();
         self.state.borrow_mut().detailed = Some(card);
+        let shown = Onboarding::get(&self.ui);
+        shown.set_keys_asked(shown.get_keys_asked().wrapping_add(1));
+    }
+
+    // Of the shortcut in place, when no other app has it.
+    pub(super) fn working_keys(&self) -> Option<String> {
+        let taken = self.core.unavailable_hotkeys();
+        let keys = self.core.hotkeys().save_replay;
+        keys.filter(|_| !taken.contains(&HotkeyAction::SaveReplay))
     }
 
     pub(super) fn list_microphones(&self) {

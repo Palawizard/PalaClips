@@ -56,7 +56,8 @@ export component Checks inherits VerticalLayout {
             Rule { }
         }
     }
-    if Onboarding.blocked: DiagnosticRow { above: 80px; }
+    // Under the words of the checks, past their icons.
+    if Onboarding.blocked: DiagnosticRow { above: 80px; indent: 32px; }
 }
 
 export component Summary inherits VerticalLayout {
@@ -95,14 +96,24 @@ export component Summary inherits VerticalLayout {
                         spacing: 4px;
                         for key in line.keys: KeyCap { text: key; }
                     }
-                    if line.keys.length == 0: Text {
+                    if line.keys.length == 0: HorizontalLayout {
                         horizontal-stretch: 1;
-                        text: line.value;
-                        color: Theme.ink;
-                        font-weight: 600;
-                        wrap: word-wrap;
-                        vertical-alignment: center;
-                        accessible-role: none;
+                        spacing: 8px;
+                        cross-axis-alignment: center;
+                        if line.trouble: Icon {
+                            size: 20px;
+                            source: @image-url("../icons/triangle-alert.svg");
+                            colorize: Theme.warn;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: line.value;
+                            color: line.trouble ? Theme.warn : Theme.ink;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
                     }
                 }
             }

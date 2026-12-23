@@ -8,6 +8,7 @@ use palaclips_app_core::hotkeys::HotkeyAction;
 use palaclips_app_core::status::AppStatus;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::gallery::Calendar;
+use palaclips_app_core::view::onboarding::summary::Shortcut;
 use palaclips_app_core::view::onboarding::trial::{
     Next, SAVE_FAILURES, Stage, TestClip, is_left_out, stage, told,
 };
@@ -249,12 +250,13 @@ impl Trial {
         let language = self.core.language();
         let status = self.status();
         let saved = Saved::read(&self.core);
-        let usable = !saved.unavailable.contains(&HotkeyAction::SaveReplay);
-        let keys = saved.keys(language, HotkeyAction::SaveReplay).join("+");
-        let keys = Some(keys).filter(|keys| usable && !keys.is_empty());
+        let shortcut = Shortcut {
+            keys: &saved.keys(language, HotkeyAction::SaveReplay),
+            taken: saved.unavailable.contains(&HotkeyAction::SaveReplay),
+        };
         let stage = self.stage();
         let state = self.state.borrow();
-        let told = told(language, stage, (&status, state.since), keys.as_deref());
+        let told = told(language, stage, (&status, state.since), shortcut);
         let scene = Scene {
             language,
             status: &status,
@@ -276,5 +278,6 @@ impl Trial {
         shown.set_trial_error(error.unwrap_or_default().into());
         shown.set_trial_next(stage.next().label(language).into());
         shown.set_trial_busy(stage.is_busy(state.saving));
+        shown.set_trial_done(stage.is_done());
     }
 }

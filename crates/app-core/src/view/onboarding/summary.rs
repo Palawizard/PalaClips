@@ -5,6 +5,7 @@ use palaclips_engine::config::{CaptureTarget, ReplayStorage};
 use super::choices::{Facts, microphone_name};
 use super::{Question, questions};
 use crate::i18n::{Language, phrase, text};
+use crate::view::audio::is_unplugged;
 use crate::view::capture::{CardState, board};
 use crate::view::games::app_name;
 use crate::view::settings::quality::duration;
@@ -16,6 +17,8 @@ pub struct SummaryRow {
     pub value: String,
     // Only for a shortcut, which is drawn key by key.
     pub keys: Vec<String>,
+    // The answer is kept, but does not work.
+    pub trouble: bool,
     pub edit_label: String,
 }
 
@@ -122,6 +125,13 @@ pub fn rows(
                 Question::Hotkey if !taken => keys.to_vec(),
                 _ => Vec::new(),
             },
+            trouble: match question {
+                Question::Hotkey => taken && !keys.is_empty(),
+                Question::Microphone => {
+                    audio.record_microphone && is_unplugged(audio, facts.inputs)
+                }
+                _ => false,
+            },
             label,
             value,
         }
@@ -131,6 +141,8 @@ pub fn rows(
 
 #[cfg(test)]
 mod tests {
+    use palaclips_engine::sources::AudioDevice;
+
     use super::*;
     use crate::view::last_list::LastList;
 
@@ -146,15 +158,21 @@ mod tests {
         }
     }
 
-    fn shown(config: &EngineConfig, keys: &[String], taken: bool) -> Vec<SummaryRow> {
-        let facts = Facts {
+    static UNREAD: LastList<AudioDevice> = LastList::unread();
+
+    fn facts(config: &EngineConfig) -> Facts<'_> {
+        Facts {
             language: Language::Fr,
             config,
             clips_dir: r"D:\Clips",
-            inputs: &LastList::unread(),
+            inputs: &UNREAD,
             estimate: None,
             folder_refused: false,
-        };
+        }
+    }
+
+    fn shown(config: &EngineConfig, keys: &[String], taken: bool) -> Vec<SummaryRow> {
+        let facts = facts(config);
         let targets = [monitor("Milieu", "A", true), monitor("Droite", "B", false)];
         rows(&facts, &targets, Shortcut { keys, taken })
     }
@@ -191,6 +209,7 @@ mod tests {
             assert!(!row.label.contains('{'), "{row:?}");
             let shortcut = row.question == Question::Hotkey;
             assert_eq!(row.keys.is_empty(), !shortcut, "{row:?}");
+            assert!(!row.trouble, "{row:?}");
         }
     }
 
@@ -206,6 +225,37 @@ mod tests {
     }
 
     #[test]
+    fn a_chosen_microphone_that_is_unplugged_is_a_trouble_only_while_it_is_recorded() {
+        let mut config = EngineConfig::default();
+        config.audio.microphone_device_id = Some("gone".into());
+        let mut inputs = LastList::unread();
+        inputs.answered(Ok(Vec::new()));
+        for records in [true, false] {
+            config.audio.record_microphone = records;
+            let facts = Facts {
+                inputs: &inputs,
+                ..facts(&config)
+            };
+            let shortcut = Shortcut {
+                keys: &[],
+                taken: false,
+            };
+            let rows = rows(&facts, &[], shortcut);
+            let troubled: Vec<Question> = rows
+                .iter()
+                .filter(|row| row.trouble)
+                .map(|row| row.question)
+                .collect();
+            let expected = if records {
+                &[Question::Microphone][..]
+            } else {
+                &[]
+            };
+            assert_eq!(troubled, expected);
+        }
+    }
+
+    #[test]
     fn a_shortcut_that_another_app_has_is_not_shown_as_if_it_worked() {
         let rows = shown(
             &EngineConfig::default(),
@@ -213,7 +263,7 @@ mod tests {
             true,
         );
         let last = rows.last().expect("shortcut");
-        assert!(last.keys.is_empty());
+        assert!(last.trouble && last.keys.is_empty());
         assert!(last.value.starts_with("Alt+F10 est déjà pris"), "{last:?}");
         assert!(last.said().contains(&last.value));
     }

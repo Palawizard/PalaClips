@@ -4,6 +4,7 @@ use palaclips_engine::clock::HNS_PER_SECOND;
 use palaclips_engine::replay::MIN_CLIP;
 use serde_json::Value;
 
+use super::summary::Shortcut;
 use crate::i18n::{Language, phrase, text};
 use crate::status::{ActiveAlert, AppStatus, CLIP_NOT_LISTED, REPLAY_FAILURES};
 use crate::view::alerts::message;
@@ -78,12 +79,13 @@ pub enum Next {
 }
 
 impl Stage {
-    fn text_key(self, has_keys: bool) -> &'static str {
+    fn text_key(self, shortcut: Shortcut<'_>) -> &'static str {
         match self {
             Self::Arming => "onboarding.test.arming",
             Self::Filling(_) => "onboarding.test.filling",
-            Self::Ready if has_keys => "onboarding.test.pressKeys",
-            Self::Ready => "onboarding.test.noKeys",
+            Self::Ready if shortcut.keys.is_empty() => "onboarding.test.noKeys",
+            Self::Ready if shortcut.taken => "onboarding.test.takenKeys",
+            Self::Ready => "onboarding.test.pressKeys",
             Self::Saving => "onboarding.test.saving",
             Self::Saved => "onboarding.test.saved",
             Self::Unlisted => "onboarding.test.unlisted",
@@ -98,6 +100,11 @@ impl Stage {
             Self::Unlisted => Next::Again,
             Self::Saving | Self::Saved => Next::Gallery,
         }
+    }
+
+    // Once the clip is written, what is left is to end the first launch.
+    pub fn is_done(self) -> bool {
+        self.next() == Next::Gallery
     }
 
     // The button stays there while there is nothing to press it for, with the focus it may have.
@@ -134,9 +141,10 @@ pub fn told(
     language: Language,
     stage: Stage,
     (status, since): (&AppStatus, u64),
-    keys: Option<&str>,
+    shortcut: Shortcut<'_>,
 ) -> Told {
-    let sentence = text(language, stage.text_key(keys.is_some()));
+    let sentence = text(language, stage.text_key(shortcut));
+    let keys = shortcut.keys.join("+");
     let progress = match stage {
         Stage::Filling(seconds) => {
             let named = [
@@ -156,8 +164,11 @@ pub fn told(
     };
     let failure = raised_after(status, since, codes).next_back();
     Told {
-        said: sentence.replace("{keys}", keys.unwrap_or_default()),
-        words: words_around_keys(&sentence, keys),
+        said: sentence.replace("{keys}", &keys),
+        words: words_around_keys(
+            &sentence,
+            Some(keys.as_str()).filter(|keys| !keys.is_empty()),
+        ),
         progress,
         failure: failure.map_or_else(String::new, |alert| message(language, &alert.text)),
     }
@@ -169,6 +180,11 @@ mod tests {
 
     use super::*;
     use crate::status::alert;
+
+    const NO_KEYS: Shortcut<'_> = Shortcut {
+        keys: &[],
+        taken: false,
+    };
 
     #[test]
     fn a_trial_goes_from_the_arming_to_the_saved_clip() {
@@ -210,7 +226,7 @@ mod tests {
         let raised: EngineEvent = alert(Severity::Error, reason);
         status.apply(&raised);
         let failure = |status: &AppStatus, since, stage| {
-            told(Language::En, stage, (status, since), None).failure
+            told(Language::En, stage, (status, since), NO_KEYS).failure
         };
         let failed = failure(&status, status.raised, Stage::Failed);
         assert!(failed.contains("no screen"), "{failed}");
@@ -241,7 +257,7 @@ mod tests {
             status.raised,
             r"D:\Clips\Jeu\essai.mp4"
         ));
-        let told = told(Language::En, Stage::Unlisted, (&status, 0), None);
+        let told = told(Language::En, Stage::Unlisted, (&status, 0), NO_KEYS);
         assert!(told.failure.contains("no video"), "{}", told.failure);
         assert_eq!(Stage::Unlisted.next(), Next::Again);
     }
@@ -259,23 +275,39 @@ mod tests {
             assert_eq!(stage.is_busy(saving), busy, "{stage:?} {saving}");
         }
         assert_eq!(Stage::Filling(2).next(), Next::Save);
+        for (stage, done) in [
+            (Stage::Ready, false),
+            (Stage::Unlisted, false),
+            (Stage::Failed, false),
+            (Stage::Saving, true),
+            (Stage::Saved, true),
+        ] {
+            assert_eq!(stage.is_done(), done, "{stage:?}");
+        }
     }
 
     #[test]
     fn the_shortcut_is_said_in_its_sentence_and_the_button_alone_without_one() {
         let status = AppStatus::default();
         for language in [Language::Fr, Language::En] {
-            let ready = told(language, Stage::Ready, (&status, 0), Some("Alt+F10"));
-            assert!(ready.said.contains("Alt+F10") && !ready.said.contains('{'));
-            let keys: Vec<&HintWord> = ready.words.iter().filter(|word| word.key).collect();
-            assert_eq!(keys.len(), 1);
-            assert_eq!(keys[0].text, "Alt+F10");
-            let none = told(language, Stage::Ready, (&status, 0), None);
+            let keys = ["Alt".to_owned(), "F10".to_owned()];
+            let ready = |taken| {
+                let shortcut = Shortcut { keys: &keys, taken };
+                told(language, Stage::Ready, (&status, 0), shortcut)
+            };
+            for told in [ready(false), ready(true)] {
+                assert!(told.said.contains("Alt+F10") && !told.said.contains('{'));
+                let keys: Vec<&HintWord> = told.words.iter().filter(|word| word.key).collect();
+                assert_eq!(keys.len(), 1);
+                assert_eq!(keys[0].text, "Alt+F10");
+            }
+            assert_ne!(ready(false).said, ready(true).said, "taken by another app");
+            let none = told(language, Stage::Ready, (&status, 0), NO_KEYS);
             assert_eq!(none.said, text(language, "onboarding.test.noKeys"));
             assert!(none.words.iter().all(|word| !word.key));
         }
         assert_eq!(
-            told(Language::Fr, Stage::Filling(2), (&status, 0), None).progress,
+            told(Language::Fr, Stage::Filling(2), (&status, 0), NO_KEYS).progress,
             "2 / 3 s"
         );
     }

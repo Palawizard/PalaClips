@@ -106,6 +106,30 @@ fn an_answer_is_kept_at_once_and_seen_lit_before_the_next_question() {
 }
 
 #[test]
+fn a_question_asked_again_shows_the_answer_to_change() {
+    let app = TestApp::with_engine("first-launch-given");
+    let mut config = app.core.config();
+    config.audio.microphone_in_full_mix = false;
+    let saved = app.core.update(|settings| settings.engine = config);
+    saved.expect("settings");
+    let opened = Opened::on_screens(&app);
+    opened.forward();
+    opened.click_on(BUTTON, "Oui");
+    opened.answered();
+    assert_eq!(opened.title().split(' ').next(), Some("Mettre"));
+    assert_eq!(opened.lit(), [false, false], "not answered yet");
+    opened.assert_focus(BUTTON, "Oui");
+
+    opened.ask_again(Question::Voice);
+    assert_eq!(opened.lit(), [false, true]);
+    opened.assert_focus(BUTTON, "Non");
+    let told = &opened.answers()[1].description;
+    assert!(told.starts_with("Réponse actuelle. "), "{told}");
+    opened.click_on(BUTTON, "Oui");
+    assert_eq!(opened.lit(), [true, false]);
+}
+
+#[test]
 fn going_back_forgets_the_card_that_was_about_to_leave() {
     let app = TestApp::with_engine("first-launch-back");
     let opened = Opened::on_screens(&app);
@@ -124,7 +148,7 @@ fn an_answer_that_is_refused_keeps_its_question_and_says_why() {
     opened.click_on(BUTTON, "30 s");
     opened.answered();
     assert_eq!(opened.step_asked(), OnboardingStep::Answers);
-    assert_eq!(opened.lit(), [false; 4]);
+    assert_eq!(opened.lit(), [false, true, false, false], "still 1 min");
     assert_ne!(opened.footer_error(), "");
     opened.press(Key::Escape);
     assert_eq!(opened.footer_error(), "");
@@ -268,7 +292,7 @@ fn a_folder_is_picked_and_a_closed_box_changes_nothing() {
     let opened = Opened::at_question(&app, Question::Folder);
     opened.pick_a_folder(None);
     assert_eq!(opened.title(), "Où ranger les clips ?");
-    assert_eq!(opened.lit(), [false, false]);
+    assert_eq!(opened.lit(), [true, false], "the folder in place");
     REFUSED.set(Some(Localized::new("internal_error")));
     opened.pick_a_folder(None);
     assert_ne!(opened.footer_error(), "");
@@ -391,6 +415,11 @@ fn a_shortcut_taken_by_another_app_asks_for_another_one() {
     assert!(shown.get_keys_open());
     assert_eq!(opened.lit(), [false, true]);
     assert!(opened.shows("Alt+F10 déjà pris par une autre application"));
+    opened.assert_focus(BUTTON, "Sauvegarder le replay");
+    opened.press(Key::UpArrow);
+    opened.click_on(BUTTON, "Alt+F10");
+    opened.answered();
+    opened.assert_focus(BUTTON, "Sauvegarder le replay");
 
     opened.click_on(BUTTON, "Sauvegarder le replay");
     let press = KeyPress {
@@ -446,6 +475,7 @@ fn the_advised_shortcut_already_in_place_is_not_kept_when_it_is_taken() {
     assert!(shown.get_keys_open());
     assert_eq!(opened.lit(), [false, true]);
     assert!(opened.shows("Déjà pris par une autre application : choisis"));
+    assert!(opened.shows("Clique sur le champ"));
 }
 
 #[test]

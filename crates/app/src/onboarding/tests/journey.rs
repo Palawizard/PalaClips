@@ -5,7 +5,7 @@ use slint::private_unstable_api::re_exports::AccessibleStringProperty;
 
 use super::*;
 use crate::dialogs::PICKED;
-use crate::testing::read_without_a_role;
+use crate::testing::{is_whole, read_without_a_role};
 use crate::ui::{GeneralSettings, Motion};
 
 #[test]
@@ -298,15 +298,7 @@ fn each_question_slides_in_only_when_windows_allows_motion() {
 #[test]
 fn a_line_of_the_summary_is_answered_again_then_left_for_the_summary() {
     let app = TestApp::with_engine("first-launch-summary");
-    let opened = Opened::on_screens(&app);
-    opened
-        .page
-        .onboarding()
-        .state
-        .borrow_mut()
-        .journey
-        .edit(Question::Mix);
-    opened.page.onboarding().arrive();
+    let opened = Opened::at_question(&app, Question::Mix);
     opened.back();
     assert_eq!(opened.step_asked(), OnboardingStep::Summary);
     let lines = opened.wizard().get_summary();
@@ -346,11 +338,34 @@ fn the_summary_says_when_the_shortcut_does_not_work_and_leaves_the_voice_out_wit
     assert_eq!(lines.row_count(), 7);
     let last = lines.row_data(6).expect("shortcut");
     assert!(last.value.starts_with("Alt+F10 est déjà pris"), "{last:?}");
+    assert!(last.trouble);
     opened.click_on(BUTTON, "Modifier : Micro");
     assert_eq!(opened.title(), "Enregistrer ton micro ?");
     opened.back();
     opened.click_on(BUTTON, "Modifier : Sauvegarder le replay");
     assert!(opened.title().starts_with("Quel raccourci"));
+}
+
+#[test]
+fn the_whole_summary_holds_in_the_smallest_window_with_a_shortcut_that_does_not_work() {
+    let app = TestApp::with_engine("first-launch-low");
+    app.shell.take_shortcut("Alt+F10");
+    app.core.resume_hotkeys();
+    let opened = Opened::on_screens(&app);
+    opened.resize(900, 600);
+    for (language, last) in [
+        (LanguageSetting::Fr, "Modifier : Sauvegarder le replay"),
+        (LanguageSetting::En, "Edit: Save replay"),
+    ] {
+        let saved = app.core.update(|settings| settings.language = language);
+        saved.expect("language");
+        opened.ask_again(Question::Hotkey);
+        opened.back();
+        let list = opened.items(AccessibleRole::List);
+        assert_eq!(list.len(), 1);
+        assert!(is_whole(opened.window(), &list[0]), "{last}");
+        assert!(is_whole(opened.window(), &opened.item(BUTTON, last)));
+    }
 }
 
 #[test]

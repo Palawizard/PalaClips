@@ -775,6 +775,7 @@
     "next": "Continue",
     "finish": "Finish",
     "recommended": "Recommended",
+    "given": "Current answer",
     "progress": "{step} of {total}",
     "checks": {
       "title": "Before you start",
@@ -792,7 +793,8 @@
       "webviewVersion": "Version {version}",
       "folder": "Clips folder",
       "folderOk": "{path}",
-      "folderReadOnly": "PalaClips can't write to {path} ({detail}). Pick another folder at the “Where should clips go?” question."
+      "folderReadOnly": "PalaClips can't write to {path} ({detail}). Pick another folder at the “Where should clips go?” question.",
+      "folderRefused": "PalaClips can't write to {path} ({detail})."
     },
     "screen": {
       "question": "Which screen should be captured?",
@@ -845,7 +847,8 @@
       "defaultDetail": "Same as ShadowPlay",
       "custom": "Another combination",
       "customDetail": "Press the keys of your choice",
-      "taken": "{keys} is already taken by another app. Pick another combination."
+      "fieldHelp": "Click the field or press Enter, then press your combination.",
+      "taken": "{keys} is already used by another application. Pick another combination."
     },
     "summary": {
       "title": "Summary",
@@ -874,6 +877,7 @@
       "filling": "A few more seconds in memory…",
       "pressKeys": "Press {keys} to save the last seconds.",
       "noKeys": "No save hotkey: use the button.",
+      "takenKeys": "{keys} is already used by another application: use the button.",
       "saveNow": "Save now",
       "saving": "Saving the clip…",
       "saved": "Clip saved",

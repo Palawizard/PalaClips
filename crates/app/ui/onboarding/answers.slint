@@ -67,6 +67,8 @@ component AnswerCard inherits Pressable {
         spacing: 6px;
         alignment: start;
         HorizontalLayout {
+            // As high as a key: the cards of a row stay level.
+            min-height: 26px;
             spacing: 12px;
             cross-axis-alignment: center;
             if root.answer.keys.length > 0: HorizontalLayout {
@@ -152,13 +154,12 @@ export component Answers inherits VerticalLayout {
             Select {
                 name: Texts.t("onboarding.mic.device");
                 min-width: 320px;
-                max-width: 320px;
+                horizontal-stretch: 1;
                 heading: 120px;
                 choices: Onboarding.devices;
                 current: Onboarding.device;
                 picked(index) => { Onboarding.choose-device(index); }
             }
-            Rectangle { }
         }
     }
     if Onboarding.keys-open: Detail {
@@ -166,11 +167,14 @@ export component Answers inherits VerticalLayout {
         SettingRow {
             property <HotkeyRow> asked: HotkeysSettings.rows[Onboarding.keys-row];
             label: self.asked.name;
-            help: self.asked.help;
+            help: self.asked.help != "" ? self.asked.help : Texts.t("onboarding.hotkey.fieldHelp");
             error: self.asked.error;
             HotkeyField {
                 hotkey: HotkeysSettings.rows[Onboarding.keys-row];
                 index: Onboarding.keys-row;
+                property <int> asked-for: Onboarding.keys-asked;
+                init => { self.take-focus(); }
+                changed asked-for => { self.take-focus(); }
             }
         }
     }

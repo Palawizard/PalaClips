@@ -88,11 +88,13 @@ fn a_trial_saves_a_clip_shows_it_and_opens_the_gallery() {
     assert_eq!(shown.get_trial_said(), press);
     assert!(is_enabled(&opened.item(BUTTON, SAVE)));
     opened.item(BUTTON, "Terminer");
+    assert!(!shown.get_trial_done());
 
     let path = app.clip("essai");
     opened.engine_says(&app, saved(&path.display().to_string()));
     assert_eq!(shown.get_trial_said(), "Clip enregistré");
     assert_eq!(shown.get_trial_clip().row_count(), 1);
+    assert!(shown.get_trial_done());
     opened.reach_every_control();
     opened.click_on(BUTTON, "Voir dans la galerie");
     opened.work_done();
@@ -289,6 +291,14 @@ fn a_shortcut_that_does_not_work_is_not_asked_for() {
     app.core.resume_hotkeys();
     let opened = Opened::on_trial(&app);
     opened.engine_says(&app, buffered(9.0));
+    let said = opened.wizard().get_trial_said();
+    assert!(said.starts_with("Alt+F10 est déjà pris"), "{said}");
+
+    let saved = app.core.update(|settings| {
+        settings.hotkeys.save_replay = None;
+    });
+    saved.expect("settings");
+    opened.page.refresh();
     let none = opened.said(&app, "onboarding.test.noKeys");
     assert_eq!(opened.wizard().get_trial_said(), none);
 }

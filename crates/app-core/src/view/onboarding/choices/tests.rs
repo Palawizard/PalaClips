@@ -29,7 +29,7 @@ fn facts<'a>(config: &'a EngineConfig, estimate: Option<&'a ReplayEstimate>) -> 
 fn advised(choices: &[Choice]) -> Answer {
     let advised: Vec<&Choice> = choices.iter().filter(|c| c.recommended).collect();
     assert_eq!(advised.len(), 1, "{choices:?}");
-    assert_eq!(&choices[first_stop(choices)], advised[0]);
+    assert_eq!(&choices[first_stop(choices, None)], advised[0]);
     advised[0].answer
 }
 
@@ -43,6 +43,41 @@ fn the_arrows_go_round_the_cards() {
     ] {
         assert_eq!(neighbour(4, from, step), expected);
     }
+}
+
+#[test]
+fn a_question_asked_again_starts_from_the_answer_in_place() {
+    let mut config = EngineConfig::default();
+    config.audio.record_microphone = false;
+    config.audio.microphone_in_full_mix = false;
+    config.audio.desktop_in_full_mix = true;
+    config.replay.duration_secs = 300;
+    config.replay.storage = ReplayStorage::Ram;
+    let mut facts = facts(&config, None);
+    let given = |facts: &Facts<'_>, question, keys| {
+        let choices = facts.choices(question);
+        let given = facts.given(&choices, keys);
+        if let Some(given) = given {
+            assert_eq!(first_stop(&choices, Some(given)), given);
+        }
+        given.map(|given| choices[given].answer)
+    };
+    for (question, expected) in [
+        (Question::Microphone, Answer::Microphone(false)),
+        (Question::Voice, Answer::Voice(false)),
+        (Question::Mix, Answer::WholeDesktop(true)),
+        (Question::Duration, Answer::Duration(300)),
+        (Question::Storage, MEMORY),
+        (Question::Folder, Answer::KeepFolder),
+    ] {
+        assert_eq!(given(&facts, question, None), Some(expected));
+    }
+    let of_keys = |keys| given(&facts, Question::Hotkey, keys);
+    assert_eq!(of_keys(Some("Alt+F10")), Some(Answer::DefaultKeys));
+    assert_eq!(of_keys(Some("F8")), Some(Answer::OtherKeys));
+    assert_eq!(of_keys(None), None, "none, or one that does not work");
+    facts.folder_refused = true;
+    assert_eq!(given(&facts, Question::Folder, None), None);
 }
 
 #[test]

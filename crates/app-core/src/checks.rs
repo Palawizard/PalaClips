@@ -22,6 +22,13 @@ fn check_writable(dir: &Path) -> std::io::Result<()> {
         .and_then(|()| std::fs::remove_file(&probe))
 }
 
+// Said between brackets: without the final stop of Windows, nor the number that std adds.
+fn reason(error: &std::io::Error) -> String {
+    let told = error.to_string();
+    let told = told.split(" (os error").next().unwrap_or_default();
+    told.trim_end_matches('.').to_owned()
+}
+
 pub fn diagnostic_file_name() -> String {
     format!("PalaClips-diagnostic-{}.zip", paths::local_timestamp())
 }
@@ -42,7 +49,7 @@ impl AppCore {
                     tracing::warn!(%error, dir = %root.display(), "dossier des clips refusé");
                 })
                 .err()
-                .map(|error| error.to_string()),
+                .map(|error| reason(&error)),
         })
     }
 
@@ -52,7 +59,7 @@ impl AppCore {
         check_writable(&root).map_err(|error| {
             Localized::new("clips_dir_not_writable")
                 .with("path", root.display().to_string())
-                .with("detail", error.to_string())
+                .with("detail", reason(&error))
         })
     }
 
@@ -124,6 +131,15 @@ mod tests {
         saved.expect("settings");
         let checks = app.core.first_launch_checks().expect("checks");
         assert!(checks.clips_dir_problem.is_some());
+    }
+
+    #[test]
+    fn a_refusal_of_windows_is_told_without_its_number() {
+        const ACCESS_DENIED: i32 = 5;
+        let error = std::io::Error::from_raw_os_error(ACCESS_DENIED);
+        let told = reason(&error);
+        assert!(error.to_string().starts_with(&told) && !told.is_empty());
+        assert!(!told.contains("os error") && !told.ends_with('.'), "{told}");
     }
 
     #[test]

@@ -71,10 +71,11 @@ impl Checks<'_> {
     }
 
     fn folder(&self, checks: &FirstLaunchChecks) -> Verdict {
-        let (state, key) = if checks.clips_dir_problem.is_none() {
-            (CheckState::Passed, "onboarding.checks.folderOk")
-        } else {
-            (CheckState::Trouble, "onboarding.checks.folderReadOnly")
+        let (state, key) = match &checks.clips_dir_problem {
+            None => (CheckState::Passed, "onboarding.checks.folderOk"),
+            // The question about the folder will not be asked.
+            Some(_) if self.blocked() => (CheckState::Trouble, "onboarding.checks.folderRefused"),
+            Some(_) => (CheckState::Trouble, "onboarding.checks.folderReadOnly"),
         };
         let detail = checks.clips_dir_problem.as_deref().unwrap_or_default();
         let named = [("path", self.clips_dir), ("detail", detail)];
@@ -220,6 +221,11 @@ mod tests {
             let checks = checks(Some(&healthy), &encoders);
             assert_eq!(checks.trouble(), Some(true));
             assert_eq!(checks.blocked(), blocked);
+            let locked = Ok(computer(Some(26100), true, Some("denied")));
+            let told = &super::tests::checks(Some(&locked), &encoders).rows()[2].detail;
+            assert!(told.contains("denied"), "{told}");
+            let another = told.contains("Pick another folder");
+            assert_eq!(another, !blocked, "the question comes only later: {told}");
         }
     }
 

@@ -1,4 +1,5 @@
 use palaclips_app_core::hotkeys::HotkeyAction;
+use palaclips_app_core::i18n::{Language, text};
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::audio::{microphone_choice, microphone_offers};
 use palaclips_app_core::view::onboarding::checks::{CheckRow, CheckState};
@@ -78,14 +79,20 @@ impl OnboardingPage {
             estimate: state.estimates.replay.as_ref(),
             folder_refused: state.folder_refused,
         };
-        state.choices = facts.choices(question);
+        let choices = facts.choices(question);
+        let editing = state.journey.is_editing();
+        let keys = self.working_keys();
+        let given = editing.then(|| facts.given(&choices, keys.as_deref()));
+        let given = given.flatten();
+        state.choices = choices;
         let lit = state.picked.map(|picked| picked.card).or(state.detailed);
+        let lit = lit.or(given);
         let rows = state
             .choices
             .iter()
             .enumerate()
             .map(|(index, choice)| AnswerRow {
-                description: choice.description(language).into(),
+                description: described(choice, given == Some(index), language).into(),
                 active: lit == Some(index),
                 expandable: asks_more(choice.answer, config, &state.inputs),
                 expanded: state.detailed == Some(index),
@@ -95,7 +102,7 @@ impl OnboardingPage {
             .answers
             .update(rows.collect(), |_| (), same_answer);
         let shown = Onboarding::get(&self.ui);
-        shown.set_tab_stop(first_stop(&state.choices) as i32);
+        shown.set_tab_stop(first_stop(&state.choices, given) as i32);
         let detailed = state.detailed.is_some();
         let (asks_device, asks_keys) = (
             detailed && question == Question::Microphone,
@@ -147,6 +154,15 @@ impl OnboardingPage {
     }
 }
 
+fn described(choice: &Choice, given: bool, language: Language) -> String {
+    let described = choice.description(language);
+    if given {
+        format!("{}. {described}", text(language, "onboarding.given"))
+    } else {
+        described
+    }
+}
+
 fn row(choice: &Choice) -> AnswerRow {
     let keys: Vec<SharedString> = match choice.answer {
         Answer::DefaultKeys => choice.label.split('+').map(Into::into).collect(),
@@ -192,6 +208,7 @@ impl From<SummaryRow> for SummaryLine {
             label: row.label.into(),
             value: row.value.into(),
             keys: keys.as_slice().into(),
+            trouble: row.trouble,
             edit_label: row.edit_label.into(),
         }
     }

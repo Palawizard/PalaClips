@@ -137,16 +137,15 @@ impl Opened {
 
     fn at_question(app: &TestApp, question: Question) -> Self {
         let opened = Self::on_screens(app);
+        opened.ask_again(question);
         opened
-            .page
-            .onboarding()
-            .state
-            .borrow_mut()
-            .journey
-            .edit(question);
-        opened.page.onboarding().arrive();
-        opened.work_done();
-        opened
+    }
+
+    fn ask_again(&self, question: Question) {
+        let page = self.page.onboarding();
+        page.state.borrow_mut().journey.edit(question);
+        page.arrive();
+        self.work_done();
     }
 
     fn footer_error(&self) -> String {

@@ -116,6 +116,11 @@ impl Journey {
         self.step
     }
 
+    // Asked again from the summary: an answer is already there.
+    pub fn is_editing(self) -> bool {
+        self.editing
+    }
+
     pub fn checked(&mut self, trouble: bool) {
         if self.step == Step::Loading {
             self.step = if trouble {

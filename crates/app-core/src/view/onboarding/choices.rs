@@ -73,10 +73,10 @@ impl Choice {
     }
 }
 
-// The keyboard enters a question by its recommended answer.
-pub fn first_stop(choices: &[Choice]) -> usize {
-    let recommended = choices.iter().position(|choice| choice.recommended);
-    recommended.unwrap_or_default()
+// The keyboard enters a question by its recommended answer, or by the one to change.
+pub fn first_stop(choices: &[Choice], given: Option<usize>) -> usize {
+    let recommended = || choices.iter().position(|choice| choice.recommended);
+    given.or_else(recommended).unwrap_or_default()
 }
 
 // The arrows go round the cards.
@@ -257,6 +257,22 @@ impl Facts<'_> {
             },
             self.choice(Answer::OtherKeys, other[0], other[1]),
         ]
+    }
+
+    // The answer in place, for a question asked again. The keys are the ones that work.
+    pub fn given(&self, choices: &[Choice], keys: Option<&str>) -> Option<usize> {
+        let (audio, replay) = (&self.config.audio, &self.config.replay);
+        choices.iter().position(|choice| match choice.answer {
+            Answer::Microphone(records) => audio.record_microphone == records,
+            Answer::Voice(mixed) => audio.microphone_in_full_mix == mixed,
+            Answer::WholeDesktop(mixed) => audio.desktop_in_full_mix == mixed,
+            Answer::Duration(seconds) => replay.duration_secs == seconds,
+            Answer::Storage(storage) => replay.storage == storage,
+            Answer::KeepFolder => !self.folder_refused,
+            Answer::PickFolder => false,
+            Answer::DefaultKeys => keys == Some(DEFAULT_SAVE_KEYS),
+            Answer::OtherKeys => keys.is_some_and(|keys| keys != DEFAULT_SAVE_KEYS),
+        })
     }
 
     // The screens have their own cards, with what they show.

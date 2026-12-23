@@ -775,6 +775,7 @@
     "next": "Continuer",
     "finish": "Terminer",
     "recommended": "Conseillé",
+    "given": "Réponse actuelle",
     "progress": "{step} sur {total}",
     "checks": {
       "title": "Avant de commencer",
@@ -792,7 +793,8 @@
       "webviewVersion": "Version {version}",
       "folder": "Dossier des clips",
       "folderOk": "{path}",
-      "folderReadOnly": "PalaClips ne peut pas écrire dans {path} ({detail}). Choisis un autre dossier à la question « Où ranger les clips ? »."
+      "folderReadOnly": "PalaClips ne peut pas écrire dans {path} ({detail}). Choisis un autre dossier à la question « Où ranger les clips ? ».",
+      "folderRefused": "PalaClips ne peut pas écrire dans {path} ({detail})."
     },
     "screen": {
       "question": "Quel écran capturer ?",
@@ -845,7 +847,8 @@
       "defaultDetail": "Le même que ShadowPlay",
       "custom": "Une autre combinaison",
       "customDetail": "Tu appuies sur les touches de ton choix",
-      "taken": "{keys} est déjà pris par une autre appli. Choisis une autre combinaison."
+      "fieldHelp": "Clique sur le champ ou appuie sur Entrée, puis appuie sur ta combinaison.",
+      "taken": "{keys} est déjà pris par une autre application. Choisis une autre combinaison."
     },
     "summary": {
       "title": "Récapitulatif",
@@ -874,6 +877,7 @@
       "filling": "Encore quelques secondes en mémoire…",
       "pressKeys": "Appuie sur {keys} pour sauvegarder les dernières secondes.",
       "noKeys": "Aucun raccourci de sauvegarde : utilise le bouton.",
+      "takenKeys": "{keys} est déjà pris par une autre application : utilise le bouton.",
       "saveNow": "Sauvegarder maintenant",
       "saving": "Enregistrement du clip…",
       "saved": "Clip enregistré",

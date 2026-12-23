@@ -1,5 +1,5 @@
 import { Theme, Score, Prose } from "../theme.slint";
-import { Button } from "../controls.slint";
+import { Button, ButtonKind } from "../controls.slint";
 import { ClipTile, TrackPills } from "../clip-tile.slint";
 import { ClipCard } from "../model.slint";
 import { Onboarding } from "model.slint";
@@ -76,6 +76,7 @@ export component Trial inherits VerticalLayout {
     HorizontalLayout {
         alignment: start;
         Button {
+            kind: Onboarding.trial-done ? ButtonKind.secondary : ButtonKind.primary;
             text: Onboarding.trial-next;
             enabled: !Onboarding.trial-busy;
             blocked-cursor: MouseCursor.progress;
