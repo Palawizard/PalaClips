@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use palaclips_engine::events::{EngineEvent, Localized, Severity};
@@ -94,6 +95,7 @@ pub struct QuotaPreview {
 pub struct PreviewedQuota {
     pub folder: PathBuf,
     pub quota_gb: u32,
+    pub shown: HashSet<String>,
 }
 
 impl EngineSlot {
@@ -433,9 +435,22 @@ impl EngineSlot {
         if synced != SyncReport::default() {
             emit_library(&self.app, &[]);
         }
+        let shown = preview.deleted.iter().map(|clip| clip.path.clone());
         let mut previewed = self.previewed_quota.lock().map_err(|_| internal_error())?;
-        *previewed = Some(PreviewedQuota { folder, quota_gb });
+        *previewed = Some(PreviewedQuota {
+            folder,
+            quota_gb,
+            shown: shown.collect(),
+        });
         Ok(preview)
+    }
+
+    pub(crate) fn due_to_quota(&self, quota_bytes: u64) -> Result<Vec<String>, Localized> {
+        let due = self.with_library(|library| {
+            library.sync_whole(self.config().storage.clips_dir.is_none())?;
+            library.over_quota(quota_bytes)
+        })?;
+        Ok(due.into_iter().map(|clip| clip.path).collect())
     }
 }
 

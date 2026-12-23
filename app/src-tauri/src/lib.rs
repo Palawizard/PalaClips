@@ -364,9 +364,11 @@ impl EngineSlot {
         config.audio.default_names = settings::default_names(self.language());
         config.validate()?;
         let previous = self.config().storage;
-        let refused = {
+        let (config, refused) = {
             let previewed = self.previewed_quota.lock().map_err(|_| internal_error())?;
-            refuse_unseen_deletions(&previous, &mut config.storage, previewed.as_ref())?
+            without_unseen_deletions(&previous, config, previewed.as_ref(), |quota| {
+                self.due_to_quota(quota)
+            })?
         };
         self.update(|settings| settings.engine = config.clone())?;
         let storage = config.storage.clone();
@@ -1148,7 +1150,7 @@ fn set_level_rate(app: &tauri::AppHandle, rate: LevelRate) {
 const QUOTA_TURNED_OFF: &str = "quota_turned_off";
 
 fn quota_turned_off_alert(quota_gb: u32) -> EngineEvent {
-    let text = Localized::new(QUOTA_TURNED_OFF).with("quota_gb", quota_gb);
+    let text = Localized::new("quota_turned_off").with("quota_gb", quota_gb);
     EngineEvent::Alert {
         severity: Severity::Warning,
         message: i18n::render(i18n::Language::Fr, &text),
@@ -1170,34 +1172,49 @@ struct QuotaRefusal {
 }
 
 // A quota is only agreed to for the clips that its preview showed, in the folder they were in.
-fn refuse_unseen_deletions(
+fn without_unseen_deletions(
     previous: &StorageSettings,
-    next: &mut StorageSettings,
+    mut config: EngineConfig,
     previewed: Option<&clips::PreviewedQuota>,
-) -> palaclips_engine::Result<Option<QuotaRefusal>> {
+    due: impl FnOnce(u64) -> Result<Vec<String>, Localized>,
+) -> palaclips_engine::Result<(EngineConfig, Option<QuotaRefusal>)> {
+    let next = &config.storage;
     let (Some(quota_gb), Some(quota)) = (next.quota_gb, next.quota_bytes()) else {
-        return Ok(None);
+        return Ok((config, None));
     };
     let folder = clips_root(next)?;
-    let agreed = previous.quota_gb == next.quota_gb
-        || previewed.is_some_and(|seen| seen.folder == folder && seen.quota_gb == quota_gb);
-    if previous.clips_dir == next.clips_dir && agreed {
-        return Ok(None);
-    }
-    let cause = quota_fit(&folder, quota);
+    let shows_all = |seen: &clips::PreviewedQuota| match due(quota) {
+        Ok(due) => due.iter().all(|path| seen.shown.contains(path)),
+        Err(error) => {
+            tracing::warn!(?error, "clips du quota non relus avant l'accord");
+            false
+        }
+    };
+    let agreed = previous.clips_dir == next.clips_dir
+        && (previous.quota_gb == next.quota_gb
+            || previewed
+                .filter(|seen| seen.folder == folder && seen.quota_gb == quota_gb)
+                .is_some_and(shows_all));
+    let cause = if agreed {
+        QuotaFit::Fits
+    } else {
+        quota_fit(&folder, quota)
+    };
     if cause == QuotaFit::Fits {
-        return Ok(None);
+        return Ok((config, None));
     }
-    next.quota_gb = None;
-    Ok(Some(QuotaRefusal {
+    config.storage.quota_gb = None;
+    let refusal = QuotaRefusal {
         quota_gb,
         folder,
         cause,
-    }))
+    };
+    Ok((config, Some(refusal)))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
     use std::path::{Path, PathBuf};
 
     use super::*;
@@ -1210,14 +1227,23 @@ mod tests {
         }
     }
 
-    // The quota saved, and the code and the cause of the alert.
-    fn saved(
+    // The quota kept, and the code and the cause of the alert.
+    fn kept(
         previous: &StorageSettings,
         asked: &StorageSettings,
         previewed: Option<&clips::PreviewedQuota>,
+        due: Result<&[&str], &'static str>,
     ) -> (Option<u32>, Option<(&'static str, QuotaFit)>) {
-        let mut next = asked.clone();
-        let refused = refuse_unseen_deletions(previous, &mut next, previewed).expect("root");
+        let config = EngineConfig {
+            storage: asked.clone(),
+            ..EngineConfig::default()
+        };
+        let due = due
+            .map(|paths| paths.iter().map(|path| (*path).to_owned()).collect())
+            .map_err(Localized::new);
+        let (config, refused) =
+            without_unseen_deletions(previous, config, previewed, |_| due).expect("root");
+        let next = config.storage;
         assert_eq!(next.clips_dir, asked.clips_dir, "the folder is kept");
         let alert = refused.map(|refused| {
             assert_eq!(Some(&refused.folder), asked.clips_dir.as_ref());
@@ -1250,7 +1276,7 @@ mod tests {
     fn a_new_folder_over_the_quota_turns_it_off_and_a_known_one_does_not() {
         let (dir, full, empty) = folders("folder");
         let before = storage(&dir.join("before"), Some(0));
-        let after = |folder: &Path, quota| saved(&before, &storage(folder, quota), None);
+        let after = |folder: &Path, quota| kept(&before, &storage(folder, quota), None, Ok(&[]));
         assert_eq!(after(&full, Some(0)), (None, REFUSED));
         let unreadable = Some((QUOTA_TURNED_OFF, QuotaFit::Unreadable));
         assert_eq!(after(&dir.join("missing"), Some(1)), (None, unreadable));
@@ -1267,15 +1293,56 @@ mod tests {
         let seen = |folder: &Path, quota_gb| clips::PreviewedQuota {
             folder: folder.to_path_buf(),
             quota_gb,
+            shown: HashSet::from(["a.mp4".to_owned()]),
         };
         let before = storage(&full, None);
         let after = |seen: Option<clips::PreviewedQuota>| {
-            saved(&before, &storage(&full, Some(0)), seen.as_ref())
+            let asked = storage(&full, Some(0));
+            kept(&before, &asked, seen.as_ref(), Ok(&["a.mp4"]))
         };
         assert_eq!(after(Some(seen(&full, 0))), (Some(0), None));
         assert_eq!(after(Some(seen(&empty, 0))), (None, REFUSED));
         assert_eq!(after(Some(seen(&full, 1))), (None, REFUSED));
         assert_eq!(after(None), (None, REFUSED));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_quota_agreed_to_only_deletes_the_clips_that_were_shown() {
+        let (dir, full, _) = folders("shown");
+        let seen = clips::PreviewedQuota {
+            folder: full.clone(),
+            quota_gb: 0,
+            shown: HashSet::from(["a.mp4".to_owned(), "b.mp4".to_owned()]),
+        };
+        let before = storage(&full, Some(5));
+        let after = |due| kept(&before, &storage(&full, Some(0)), Some(&seen), due);
+        assert_eq!(after(Ok(&["b.mp4", "a.mp4"])), (Some(0), None));
+        assert_eq!(after(Ok(&["a.mp4"])), (Some(0), None), "one was deleted");
+        assert_eq!(after(Ok(&["a.mp4", "c.mp4"])), (None, REFUSED));
+        assert_eq!(after(Err("library_loading")), (None, REFUSED));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_settings_file_gets_the_quota_that_was_turned_off() {
+        let (dir, full, _) = folders("settings");
+        let path = dir.join("settings.json");
+        let engine = EngineConfig {
+            storage: storage(&full, Some(0)),
+            ..EngineConfig::default()
+        };
+        let before = storage(&dir, Some(0));
+        let (engine, refused) =
+            without_unseen_deletions(&before, engine, None, |_| Ok(Vec::new())).expect("root");
+        assert!(refused.is_some());
+        let asked = settings::Settings {
+            engine,
+            ..settings::Settings::default()
+        };
+        settings::save(&path, &asked).expect("save");
+        let saved = settings::load(&path).settings.engine.storage;
+        assert_eq!(saved, storage(&full, None));
         std::fs::remove_dir_all(&dir).ok();
     }
 
