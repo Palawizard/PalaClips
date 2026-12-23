@@ -6,6 +6,9 @@ use serde_json::{Map, Value};
 
 use crate::view::format::number as decimal;
 
+#[cfg(test)]
+mod catalogue_tests;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LanguageSetting {
