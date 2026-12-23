@@ -480,7 +480,7 @@ d'une erreur système.
 | `add_preview` / `stop_preview` / `stop_previews` | aperçu en direct d'une cible : session WGC à part, sans curseur ni bordure, ~1 image/s, réduite sur le GPU (≤ 384×216) puis JPEG ; 12 au plus ; toutes arrêtées à la destruction de la fenêtre. Jamais utilisé pour la capture réelle |
 | `set_performance_panel` | panneau de performances (APP-12) ouvert ou fermé : le moteur n'envoie `performance_stats` que si le panneau est ouvert **et** la fenêtre visible (coupé à la réduction et à la destruction de la fenêtre) |
 | `onboarding_needed` / `first_launch_checks` / `finish_onboarding` | premier lancement guidé (APP-06) : `onboarding_needed` vaut vrai seulement si `settings.json` n'existait pas (`onboarded` absent d'un fichier existant = déjà fait) ; `first_launch_checks` renvoie `{ windows_build, windows_supported (≥ 20348), clips_dir_problem }` (le dossier des clips est créé et testé par un fichier vide aussitôt supprimé) ; `finish_onboarding` écrit `onboarded: true` ("Passer" et "Terminer") ; une réinitialisation des réglages garde `onboarded` |
-| `export_diagnostic` / `open_diagnostic` | `diagnostic::entries` + `write_archive` vers le zip choisi : `system.txt` (version, Windows, processeur, mémoire, cartes graphiques et pilotes, HAGS, écrans et HDR, encodeurs, périphériques audio), `settings.json` et `logs/*.log` ; chemin du profil remplacé par `%USERPROFILE%` et nom du PC par `[pc]` partout ; nom d'utilisateur et mots du nom complet du compte (`NetUserGetInfo` niveau 10) remplacés par `[user]` dans les noms de périphériques, les réglages et les journaux (pas dans le reste de `system.txt`, où "RTX 4070 SUPER" se ferait masquer) ; titre de fenêtre capturée masqué ; `system.txt` donne aussi le fuseau horaire (les journaux sont en UTC) ; erreur `diagnostic_failed { detail }`. Même contenu par `palaclips-cli diagnostic --out` ; `open_diagnostic` ouvre dans l'Explorateur le dernier zip exporté pendant la session |
+| `export_diagnostic` / `open_diagnostic` | `diagnostic::entries` + `write_archive` vers le zip choisi : `system.txt` (version, Windows, processeur, mémoire, cartes graphiques et pilotes, HAGS, écrans et HDR, encodeurs, périphériques audio), `settings.json` et `logs/*.log` ; chemin du profil remplacé par `%USERPROFILE%` et nom du PC par `[pc]` partout ; nom d'utilisateur et mots du nom complet du compte (`NetUserGetInfo` niveau 10) remplacés par `[user]` dans les noms de périphériques, les réglages et les journaux (pas dans le reste de `system.txt`, où "RTX 4070 SUPER" se ferait masquer) ; titre de fenêtre capturée masqué ; `system.txt` donne aussi le fuseau horaire (les journaux sont en UTC) et, sous "Fichiers omis", chaque fichier illisible avec sa cause ; erreur `diagnostic_failed { detail }`. Même contenu par `palaclips-cli diagnostic --out` ; `open_diagnostic` ouvre dans l'Explorateur le dernier zip exporté pendant la session |
 | `open_clips_dir` | crée le dossier des clips au besoin et l'ouvre dans l'Explorateur ; s'il a disparu alors que la bibliothèque contient des clips, ne crée rien et répond `clips_folder_unreachable` |
 | `encoders` | encodeurs matériels et CPU (`{ name, description, codec, hardware, failure }`) détectés par encodage de test (ENC-01), mis en cache pour la session ; un codec sans encodeur pour le choix courant est grisé dans Réglages |
 | `list_clips` / `clip_games` | clips de la bibliothèque (index SQLite) : filtres `game`, `kind` (`replay` / `recording`, d'après le nom), `favorites`, `since_ms`, `search` (nom ou jeu), tri `newest` / `oldest` / `largest` / `longest` / `name`, `limit` ; seuls les clips du dossier courant (racine + un niveau). Chaque clip : `path`, `name`, `game`, `kind`, `modified_ms`, `size_bytes`, `duration_secs`, `fps` (cadence vidéo moyenne, pas d'image du lecteur), `tracks` (titres), `thumbnail`, `favorite` |
@@ -496,7 +496,10 @@ d'une erreur système.
 Mises à jour (`crates/app/src/updates.rs`) : recherche au démarrage puis toutes les 6 h. Une version nouvelle
 lève l'alerte `update_available { version }` (info). Installer télécharge l'installeur, vérifie sa
 signature minisign puis le lance (`/P /UPDATE`) : c'est lui qui ferme l'app. S'il ne démarre pas ou
-s'arrête, l'app continue et le dit. Erreurs : `update_failed`, `update_while_recording`, `update_none`.
+s'arrête, l'app continue et le dit. Erreurs : `update_failed { detail }`, `update_while_recording`, `update_none`.
+`detail` est un code traduit (`updates/problem.rs`) : `update_unreachable`, `update_server_error`,
+`update_unreadable`, `update_refused`, `update_not_written` (disque plein), `update_blocked` (fichier refusé par
+Windows, par exemple à cause d'un antivirus), `update_not_started`, `update_stopped`.
 
 ### Événements : `AppEvent` et `EngineEvent`
 
@@ -561,8 +564,12 @@ tient `AppStatus.clip_ends_at_ms`, heure de fin en ms Unix), `alert { severity, 
 affiché, `message` en français pour les journaux et la CLI), `alert_cleared { code }` (la
 condition d'une alerte a disparu : l'app la retire de `AppStatus.alerts`). Alertes de capture
 (`events::CAPTURE_ALERTS` : `capture_source_rate_limited`, `capture_gpu_saturated`,
-`cpu_encoder_overloaded`, `capture_exclusive_fullscreen`) : retirées par `alert_cleared` après 5 s de retour à la normale,
-et à chaque démarrage ou arrêt de capture.
+`cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `replay_restarted`) : retirées à chaque démarrage ou
+arrêt de capture, et par `alert_cleared` après 5 s de retour à la normale, sauf `replay_restarted`.
+
+Une coupure de la capture peut lever plusieurs alertes à la suite (`recording_failed`, `replay_stopped`,
+`clip_cut_short`, `encoder_reset`). `react.rs` les regroupe pendant une seconde en une seule notification,
+titrée d'après la plus grave.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `no_hardware_encoder`, `no_video_encoder`,
@@ -645,9 +652,10 @@ Raccourci global : `global-hotkey` 0.11 ; `Alt+F10` →
 | Buffer de replay sur disque | `%LOCALAPPDATA%\com.palawi.palaclips\replay\` (ou `<dossier>\local\replay\`) |
 | Migration (premier lancement après le passage des données sous l'identifiant de l'app, à chaque démarrage tant qu'il reste quelque chose à déplacer) | `settings.json`, `.bak`, `library.db` (+ `-wal`, `-shm`), `recordings.txt` de `%APPDATA%\PalaClips\`, puis `cache\` et `replay\` de `%LOCALAPPDATA%\PalaClips\`, déplacés vers les dossiers ci-dessus (`migrate::migrate_data`) ; un fichier déjà présent à l'arrivée n'est jamais écrasé ; chemins des miniatures réécrits dans `library.db` ; seuls ces fichiers et sous-dossiers bougent : un fichier inconnu reste en place, `%APPDATA%\PalaClips` est supprimé seulement s'il est vide, et `%LOCALAPPDATA%\PalaClips` (dossier d'installation) n'est jamais supprimé ni renommé. Jamais en mode isolé |
 | Données des versions 1.x (`EBWebView\`, `cache\tracks\`) | supprimées au démarrage de `%LOCALAPPDATA%\com.palawi.palaclips\` (`migrate::remove_web_data`) |
+| Installeur téléchargé par une mise à jour | `updates\` du dossier de cache ci-dessus |
 | Clips | `Vidéos\PalaClips\<Jeu>\` (réglable) |
 | Enregistrements en cours (`recordings.txt` : `PID<tab>chemin`, une ligne par fichier ouvert ; au démarrage, ceux d'un processus mort sont remuxés en MP4 classique) | à côté de `settings.json` |
-| Programme (installateur NSIS par utilisateur) | `%LOCALAPPDATA%\PalaClips\` : `palaclips.exe` (remplace le `palaclips-app.exe` des versions 1.x), les 7 DLL FFmpeg (LGPL) à côté, `licenses\` (MIT de PalaClips, LGPL v3 et GPL v3 de FFmpeg, `THIRD-PARTY.txt` : version, compilation BtbN, liens vers le code source, DLL remplaçables). Page de licence = MIT + notice tiers. Désinstallation : retire le programme et l'entrée `Run` ; la case "Supprimer aussi les réglages, l'historique et les favoris de la galerie (jamais les clips)" efface `%APPDATA%\com.palawi.palaclips` et `%LOCALAPPDATA%\com.palawi.palaclips` (textes dans `crates/app/installer/texts/*.nsh`) ; le dossier des clips n'est jamais touché |
+| Programme (installateur NSIS par utilisateur) | `%LOCALAPPDATA%\PalaClips\` : `palaclips.exe` (remplace le `palaclips-app.exe` des versions 1.x), les 7 DLL FFmpeg (LGPL) à côté, `licenses\` (MIT de PalaClips, LGPL v3 et GPL v3 de FFmpeg, `THIRD-PARTY.txt` : version, compilation BtbN, liens vers le code source, DLL remplaçables). Page de licence = MIT + notice tiers. Un fichier impossible à remplacer arrête l'installation avec un message, et l'app est rouverte si elle tournait. L'entrée `Run` de `HKLM` laissée par une 1.x lancée en administrateur est reprise une fois dans `HKCU`, sauf si le Gestionnaire des tâches l'a désactivée. Désinstallation : retire le programme et l'entrée `Run` ; la case "Supprimer aussi les réglages, l'historique et les favoris de la galerie (jamais les clips)" efface `%APPDATA%\com.palawi.palaclips` et `%LOCALAPPDATA%\com.palawi.palaclips` (textes dans `crates/app/installer/texts/*.nsh`) ; le dossier des clips n'est jamais touché |
 
 ## 8. Légèreté
 
