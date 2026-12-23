@@ -252,6 +252,7 @@ impl OnboardingPage {
     fn advance(&self) {
         let config = self.draft.config();
         self.state.borrow_mut().journey.advance(&config);
+        Onboarding::get(&self.ui).set_backward(false);
         self.arrive();
     }
 
@@ -259,6 +260,7 @@ impl OnboardingPage {
         let config = self.draft.config();
         let went = self.state.borrow_mut().journey.back(&config);
         if went {
+            Onboarding::get(&self.ui).set_backward(true);
             self.arrive();
         }
     }
@@ -267,6 +269,7 @@ impl OnboardingPage {
         let asked = palaclips_app_core::view::onboarding::questions(&self.draft.config());
         if let Some(question) = asked.get(line) {
             self.state.borrow_mut().journey.edit(*question);
+            Onboarding::get(&self.ui).set_backward(false);
             self.arrive();
         }
     }

@@ -1,4 +1,4 @@
-import { Theme, Prose, Rule, Score } from "../theme.slint";
+import { Theme, Motion, Prose, Rule, Score } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Button, ButtonKind, Scroller, Typing, BottomBar } from "../controls.slint";
 import { LoadError, Footer } from "../settings.slint";
@@ -108,7 +108,22 @@ export component OnboardingPage inherits Rectangle {
     accessible-role: main;
     accessible-label: Texts.t("onboarding.title");
 
-    changed arrivals => { scroller.content-y = 0px; }
+    property <float> entry: 1;
+    property <duration> entry-time;
+    property <length> drop: (Onboarding.backward ? -12px : 12px) * (1 - root.entry);
+    animate entry { duration: root.entry-time; easing: Theme.ease-out; }
+
+    function enter() {
+        root.entry-time = 0ms;
+        root.entry = Motion.allowed ? 0 : 1;
+        root.entry-time = 220ms;
+        root.entry = 1;
+    }
+
+    changed arrivals => {
+        scroller.content-y = 0px;
+        root.enter();
+    }
     changed presses => { Onboarding.by-mouse = true; }
 
     FocusScope {
@@ -131,8 +146,9 @@ export component OnboardingPage inherits Rectangle {
                     alignment: center;
                     VerticalLayout {
                         width: min(760px, root.width);
-                        padding-top: 48px;
-                        padding-bottom: 40px;
+                        padding-top: 48px + root.drop;
+                        padding-bottom: 40px - root.drop;
+                        opacity: root.entry;
                         alignment: start;
                         if Onboarding.step == OnboardingStep.loading: Text {
                             text: Texts.t("onboarding.checks.pending");

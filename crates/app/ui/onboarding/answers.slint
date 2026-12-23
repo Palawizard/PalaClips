@@ -1,4 +1,4 @@
-import { Theme, Prose, Rule, Score } from "../theme.slint";
+import { Theme, Motion, Prose, Rule, Score } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable } from "../controls.slint";
 import { Select } from "../fields.slint";
@@ -108,6 +108,17 @@ component AnswerCard inherits Pressable {
     }
 }
 
+component Detail inherits VerticalLayout {
+    property <float> arrival: 0;
+    property <length> drop: 8px * (1 - root.arrival);
+    init => { self.arrival = 1; }
+    animate arrival { duration: Motion.allowed ? 200ms : 0ms; easing: Theme.ease-out; }
+    padding-top: 20px + root.drop;
+    padding-bottom: 20px - root.drop;
+    opacity: root.arrival;
+    @children
+}
+
 export component Answers inherits VerticalLayout {
     VerticalLayout {
         padding-left: 20px;
@@ -124,31 +135,33 @@ export component Answers inherits VerticalLayout {
         }
     }
     if Onboarding.devices-error != "": LoadError { text: Onboarding.devices-error; }
-    if Onboarding.devices-open: HorizontalLayout {
-        padding: 20px;
-        spacing: 12px;
-        cross-axis-alignment: center;
-        Text {
-            text: Texts.t("onboarding.mic.device");
-            color: Theme.ink;
-            font-size: 15px;
-            font-weight: 600;
-            vertical-alignment: center;
-            accessible-role: none;
+    if Onboarding.devices-open: Detail {
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 12px;
+            cross-axis-alignment: center;
+            Text {
+                text: Texts.t("onboarding.mic.device");
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: 600;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            Select {
+                name: Texts.t("onboarding.mic.device");
+                min-width: 320px;
+                max-width: 320px;
+                heading: 120px;
+                choices: Onboarding.devices;
+                current: Onboarding.device;
+                picked(index) => { Onboarding.choose-device(index); }
+            }
+            Rectangle { }
         }
-        Select {
-            name: Texts.t("onboarding.mic.device");
-            min-width: 320px;
-            max-width: 320px;
-            heading: 120px;
-            choices: Onboarding.devices;
-            current: Onboarding.device;
-            picked(index) => { Onboarding.choose-device(index); }
-        }
-        Rectangle { }
     }
-    if Onboarding.keys-open: VerticalLayout {
-        padding-top: 20px;
+    if Onboarding.keys-open: Detail {
         Rule { }
         SettingRow {
             label: HotkeysSettings.rows[0].name;

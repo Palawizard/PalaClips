@@ -4,7 +4,7 @@ use slint::Model;
 use super::*;
 use crate::dialogs::PICKED;
 use crate::testing::read_without_a_role;
-use crate::ui::GeneralSettings;
+use crate::ui::{GeneralSettings, Motion};
 
 #[test]
 fn nothing_of_the_app_is_shown_before_the_first_launch_is_over() {
@@ -184,6 +184,25 @@ fn the_keyboard_alone_goes_from_the_screen_to_the_summary_and_back() {
         OnboardingStep::Screen,
         "nothing before it"
     );
+}
+
+#[test]
+fn each_question_slides_in_only_when_windows_allows_motion() {
+    let app = TestApp::with_engine("first-launch-motion");
+    let opened = Opened::at_question(&app, Question::Mix);
+    let settled = [true, false].map(|allowed| {
+        Motion::get(opened.page.ui()).set_allowed(allowed);
+        [Onboarding::invoke_go_forward, Onboarding::invoke_go_back].map(|go| {
+            let before = opened.title();
+            go(&opened.wizard());
+            let arrived = opened.screen.after(0);
+            assert_ne!(opened.title(), before);
+            let settled = opened.screen.after(1000);
+            assert_eq!(settled != arrived, allowed);
+            settled
+        })
+    });
+    assert!(settled[0] == settled[1], "it ends in its place");
 }
 
 #[test]
