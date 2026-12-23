@@ -123,11 +123,11 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | APP-03 | **Instance unique** : relancer l'app ouvre la fenêtre existante. |
 | APP-04 | **Démarrage avec Windows** (option), directement en zone de notification. |
 | APP-05 | Raccourcis globaux **personnalisables**, avec détection des conflits et touches réservées refusées. |
-| APP-06 | **Premier lancement guidé** : vérifications (Windows, encodeur, dossier, et WebView2 dans l'app Tauri), choix des sources (dont le micro, "Aussi dans Mix complet" et "Audio du bureau"), du dossier des clips, du replay et des raccourcis, test de sauvegarde. |
+| APP-06 | **Premier lancement guidé** : vérifications (Windows, encodeur, dossier), affichées seulement en cas de problème, puis une question par écran : sources (dont le micro, "Aussi dans Mix complet" et "Audio du bureau"), dossier des clips, replay et raccourcis ; récapitulatif modifiable et clip de test. |
 | APP-07 | Réglages persistants, versionnés avec migration, bouton "Réinitialiser". |
-| APP-08 | Interface en **français et en anglais** (langue du système par défaut). |
+| APP-08 | Interface en **français, en anglais et en espagnol** (langue du système par défaut). |
 | APP-09 | Journaux avec rotation ; **Exporter un diagnostic** (zip : logs, réglages anonymisés, infos système). |
-| APP-10 | **Mises à jour automatiques** depuis GitHub Releases (signature Tauri vérifiée), avec notes de version. |
+| APP-10 | **Mises à jour automatiques** depuis GitHub Releases (signature minisign vérifiée avant l'installation), avec notes de version et progression du téléchargement. |
 | APP-11 | Installeur Windows (NSIS, par utilisateur, sans droits admin) ; la désinstallation conserve les clips. |
 | APP-12 | Panneau de performances : RAM/CPU du moteur, taille du buffer, images perdues, encodeur utilisé. |
 | APP-13 | Accessibilité : navigation clavier complète, contrastes conformes, `prefers-reduced-motion` respecté. |
