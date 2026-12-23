@@ -33,19 +33,24 @@ impl Facts<'_> {
     }
 
     fn duration(&self, seconds: u32) -> String {
-        let (minutes, rest) = (seconds / 60, seconds % 60);
-        if minutes == 0 {
-            return self.unit("units.seconds", rest);
-        }
-        if rest == 0 {
-            return self.unit("units.minutes", minutes);
-        }
-        let params = [
-            ("minutes", minutes.to_string().into()),
-            ("seconds", rest.to_string().into()),
-        ];
-        phrase(self.language, "units.minutesSeconds", &params)
+        duration(self.language, seconds)
     }
+}
+
+pub fn duration(language: Language, seconds: u32) -> String {
+    let (minutes, rest) = (seconds / 60, seconds % 60);
+    let key = match (minutes, rest) {
+        (0, _) => "units.seconds",
+        (_, 0) => "units.minutes",
+        _ => "units.minutesSeconds",
+    };
+    let value = if minutes == 0 { rest } else { minutes };
+    let params = [
+        ("value", value.to_string().into()),
+        ("minutes", minutes.to_string().into()),
+        ("seconds", rest.to_string().into()),
+    ];
+    phrase(language, key, &params)
 }
 
 // Nothing is measured yet, or the captured window is closed: every height may be asked.

@@ -1,7 +1,7 @@
 use super::tests::svt;
 use super::*;
 use crate::decode::{ffmpeg_error, seconds};
-use crate::library::{Source, scratch};
+use crate::library::{Source, scratch, scratch_dir};
 
 const REENCODED: u64 = 200_000;
 const COPIED: u64 = 100_000_000;
@@ -103,6 +103,20 @@ fn images_that_stop_before_the_chosen_end_are_told_only_when_an_end_was_chosen()
         let whole = written(&source, file, (0.0, None), target)?;
         assert_eq!(whole.done.losses, Losses::default(), "{file}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_part_after_the_last_image_is_refused_and_leaves_no_file() -> Result<()> {
+    let source = Source {
+        image_seconds: Some(1),
+        ..Source::lasting(4)
+    };
+    let refused = written(&source, "no-image.mp4", (2.0, Some(3.5)), REENCODED);
+    assert!(matches!(refused, Err(EngineError::ExportEmpty)));
+    let dir = scratch_dir("compress", "losses-no-image.mp4");
+    assert_eq!(std::fs::read_dir(&dir)?.count(), 1, "only the source stays");
+    std::fs::remove_dir_all(&dir).ok();
     Ok(())
 }
 

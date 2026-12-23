@@ -9,14 +9,14 @@ use slint::Global;
 use super::general::OWNER;
 use crate::draft::PageDraft;
 use crate::ui::{MainWindow, UpdateRow, Updates};
+use crate::wiring::handler;
 use crate::{program, updates, window};
 
 type Ask = fn(&Arc<updates::Updates>) -> Result<(), Localized>;
 
 pub fn connect(ui: &MainWindow, draft: &Rc<PageDraft>) {
     let asked = |ask: Ask| {
-        let draft = draft.clone();
-        move || {
+        handler(draft, move |draft| {
             draft.forget_the_messages();
             let refused = updates::current().and_then(|updates| ask(&updates).err());
             window::with_page(|page| {
@@ -25,7 +25,7 @@ pub fn connect(ui: &MainWindow, draft: &Rc<PageDraft>) {
                 }
                 page.settings().refresh();
             });
-        }
+        })
     };
     let shown = Updates::get(ui);
     shown.on_check(asked(|updates| {

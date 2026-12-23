@@ -47,7 +47,7 @@ fn a_job_shows_where_it_is_and_what_can_be_done_with_it() {
     assert!(row.attempt.contains('2') && row.said.contains("50"));
     assert_eq!(row.label, said, "its progress is read on its own");
     assert!(!opened.queue().get_clearable());
-    let late = Localized::new("compress_starts_late").with("seconds", "0.5");
+    let late = Localized::new("compress_starts_late").with("seconds", 0.5);
     let row = opened.moves(&app, id, done(vec![late]));
     assert_eq!((row.stage, row.attempt.as_str()), (JobStage::Done, ""));
     assert!(row.size.contains("9") && !row.message.is_empty());

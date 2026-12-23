@@ -677,7 +677,11 @@ fn main() -> Result<()> {
         Command::ProbeFullscreen { seconds } => probe::probe_fullscreen(seconds)?,
         #[cfg(windows)]
         Command::Diagnostic { out } => {
-            let entries = palaclips_engine::diagnostic::entries(&[])?;
+            let (settings, logs) = (
+                palaclips_engine::paths::settings_path()?,
+                palaclips_engine::paths::log_dir()?,
+            );
+            let entries = palaclips_engine::diagnostic::entries(&[], &settings, &logs);
             palaclips_engine::diagnostic::write_archive(&out, &entries)?;
             for entry in &entries {
                 println!("{} ({} octets)", entry.name, entry.contents.len());

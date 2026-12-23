@@ -2,7 +2,7 @@ use palaclips_app_core::compress::{CompressJob, JobState};
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::view::choices::Offer;
 use palaclips_app_core::view::compress::{
-    DraftPlan, Estimate, draft_line, height_choices, is_finished, job_line, progress, quality_text,
+    DraftPlan, Estimate, draft_line, height_choices, job_line, progress, quality_text,
     rate_choices, remove_label,
 };
 use palaclips_app_core::view::drafts::{Draft, file_name};
@@ -97,11 +97,12 @@ pub fn job_row(language: Language, job: &CompressJob, picture: Picture) -> JobRo
         waiting: picture.waits,
         plan: line.plan.into(),
         stage: stage_of(&job.state),
+        underway: !job.is_finished(),
         size: line.size.into(),
         message: line.message.into(),
         ..JobRow::default()
     };
-    if is_finished(job) {
+    if job.is_finished() {
         row.remove_label = remove_label(language, name).into();
     }
     if let JobState::Running { attempt, fraction } = job.state {

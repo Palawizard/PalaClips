@@ -182,6 +182,27 @@ fn the_default_device_is_named_and_an_unplugged_one_is_not_replaced() {
 }
 
 #[test]
+fn the_microphones_are_offered_once_they_are_known_with_the_chosen_one() {
+    let mut settings = audio(&[]);
+    settings.microphone_device_id = Some("gone".into());
+    let mut inputs = LastList::default();
+    assert!(microphone_offers(Language::Fr, &settings, &inputs).is_empty());
+    assert!(!is_unplugged(&settings, &inputs), "not known yet");
+    inputs.answered(Ok(vec![AudioDevice {
+        id: "webcam".into(),
+        name: "Webcam".into(),
+        default: false,
+    }]));
+    let offers = microphone_offers(Language::Fr, &settings, &inputs);
+    let offers: Vec<_> = offers.iter().map(|offer| offer.value.as_str()).collect();
+    assert_eq!(offers, ["", "webcam", "gone"]);
+    assert!(is_unplugged(&settings, &inputs));
+    settings.microphone_device_id = None;
+    assert_eq!(microphone_offers(Language::Fr, &settings, &inputs).len(), 2);
+    assert!(!is_unplugged(&settings, &inputs));
+}
+
+#[test]
 fn the_applications_heard_a_moment_ago_come_first_and_the_tracked_ones_are_left_out() {
     let sessions = [
         session("Zoom.exe", 0.5),

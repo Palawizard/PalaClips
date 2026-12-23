@@ -8,14 +8,18 @@ pub struct LastList<T> {
 
 impl<T> Default for LastList<T> {
     fn default() -> Self {
+        Self::unread()
+    }
+}
+
+impl<T> LastList<T> {
+    pub const fn unread() -> Self {
         Self {
             last: None,
             error: None,
         }
     }
-}
 
-impl<T> LastList<T> {
     pub fn answered(&mut self, answer: Result<Vec<T>, Localized>) {
         match answer {
             Ok(items) => {

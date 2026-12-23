@@ -23,6 +23,11 @@ pub fn dimensions(width: u32, height: u32) -> String {
     format!("{width}×{height}")
 }
 
+// A line may end at a space and after a slash: a number would lose its unit, or half of it.
+pub fn unbroken(measure: &str) -> String {
+    measure.replace(' ', "\u{a0}").replace('/', "/\u{2060}")
+}
+
 pub fn clock(total_seconds: f64) -> String {
     let seconds = total_seconds.max(0.0) as u64;
     let (hours, minutes, rest) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);

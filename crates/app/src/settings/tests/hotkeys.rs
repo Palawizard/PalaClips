@@ -1,6 +1,6 @@
 use palaclips_app_core::hotkeys::{HotkeyAction, Hotkeys, Modifiers};
 use palaclips_app_core::view::settings::hotkeys::KeyPress;
-use slint::platform::Key;
+use slint::platform::{Key, WindowEvent};
 
 use super::*;
 use crate::ui::HotkeysSettings;
@@ -104,7 +104,7 @@ fn the_shortcuts_come_back_however_the_typing_is_left() {
     let opened = Opened::on_hotkeys(&app);
     let shell = Shell::get(opened.page.ui());
     type Leave<'a> = Box<dyn Fn() + 'a>;
-    let ways: [(&str, Leave); 5] = [
+    let ways: [(&str, Leave); 6] = [
         (
             "Escape",
             Box::new(|| opened.strike(NONE, "Escape", Key::Escape)),
@@ -123,6 +123,14 @@ fn the_shortcuts_come_back_however_the_typing_is_left() {
             Box::new(|| {
                 shell.invoke_open_view(Place::Audio);
                 shell.invoke_open_view(Place::Settings);
+            }),
+        ),
+        (
+            "another app",
+            Box::new(|| {
+                opened.screen.send(WindowEvent::WindowActiveChanged(false));
+                opened.settle();
+                opened.screen.send(WindowEvent::WindowActiveChanged(true));
             }),
         ),
         ("the window", Box::new(|| opened.page.settings().close())),
@@ -191,6 +199,21 @@ fn a_conflict_with_another_application_is_shown() {
 }
 
 #[test]
+fn a_shortcut_is_changed_while_another_one_is_in_conflict() {
+    let app = TestApp::new("hotkeys-other-conflict");
+    let opened = Opened::on_hotkeys(&app);
+    app.shell.take_shortcut("Alt+F10");
+    app.core.resume_hotkeys();
+    opened.listen(&app, ARM);
+    opened.strike(CTRL_SHIFT, "KeyS", Key::Return);
+    assert_eq!(opened.error(1), "");
+    assert!(opened.error(0).starts_with("Déjà pris"));
+    let hotkeys = app.core.hotkeys();
+    assert_eq!(hotkeys.toggle_replay.as_deref(), Some("Ctrl+Shift+S"));
+    assert_eq!(hotkeys.save_replay.as_deref(), Some("Alt+F10"));
+}
+
+#[test]
 fn every_shortcut_can_be_reached_in_a_small_window() {
     let app = TestApp::new("hotkeys-reach");
     let alone = Hotkeys::default().with(HotkeyAction::SaveReplay, Some("F8".into()));
@@ -198,4 +221,26 @@ fn every_shortcut_can_be_reached_in_a_small_window() {
     let opened = Opened::on_settings(&app, Section::Hotkeys);
     opened.resize(900, 600);
     assert!(opened.reach_every_control() >= 9);
+}
+
+#[test]
+fn saved_shortcuts_that_became_invalid_show_and_change_the_ones_in_use() {
+    let app = TestApp::new("hotkeys-became-invalid");
+    let invalid = Hotkeys {
+        save_replay: Some("G".to_owned()),
+        toggle_replay: Some("H".to_owned()),
+        toggle_recording: None,
+    };
+    app.core
+        .update(|settings| settings.hotkeys = invalid)
+        .expect("settings");
+    let opened = Opened::on_hotkeys(&app);
+    assert!(opened.told(SAVE).contains("Alt+F10"));
+    opened.listen(&app, SAVE);
+    opened.strike(CTRL_SHIFT, "KeyS", Key::Shift);
+    assert_eq!(opened.error(0), "");
+    assert_eq!(
+        app.shell.registered(),
+        ["Ctrl+Shift+S", DEFAULTS[1], DEFAULTS[2]]
+    );
 }

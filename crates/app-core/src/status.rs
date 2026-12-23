@@ -8,6 +8,9 @@ use crate::actions::{CLIP_FAILED, CLIP_INCOMPLETE, CLIPS_FAILED};
 use crate::i18n::{self, Language};
 
 pub const REPLAY_FAILURES: [&str; 2] = ["replay_arm_failed", "replay_stopped"];
+pub const CLIP_NOT_LISTED: &str = "clip_not_listed";
+pub(crate) const HOTKEY_UNAVAILABLE: &str = "hotkey_unavailable";
+pub const HOTKEYS_TAKEN: &str = "hotkeys_taken";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ActiveAlert {
@@ -212,7 +215,7 @@ pub fn alert(severity: Severity, text: Localized) -> EngineEvent {
 pub(crate) fn hotkey_unavailable(keys: &str) -> EngineEvent {
     alert(
         Severity::Warning,
-        Localized::new("hotkey_unavailable").with("keys", keys),
+        Localized::new(HOTKEY_UNAVAILABLE).with("keys", keys),
     )
 }
 

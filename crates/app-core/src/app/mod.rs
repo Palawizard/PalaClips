@@ -19,7 +19,7 @@ use palaclips_engine::{EngineConfig, EngineError, diagnostic, migrate, paths};
 
 use crate::compress::CompressQueue;
 use crate::hotkeys::{HotkeyAction, Shortcut};
-use crate::library::LibraryState;
+use crate::library::{LibraryState, PreviewedQuota};
 use crate::settings::{self, Settings};
 use crate::shell::{AppEvent, Shell, TrayState};
 use crate::status::{AppStatus, TrackInfo, alert};
@@ -36,11 +36,19 @@ pub(crate) enum AppPaths {
 }
 
 impl AppPaths {
-    fn settings(&self) -> palaclips_engine::Result<PathBuf> {
+    pub(crate) fn settings(&self) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => paths::settings_path(),
             #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Ok(dir.join("settings.json")),
+        }
+    }
+
+    pub(crate) fn logs(&self) -> palaclips_engine::Result<PathBuf> {
+        match self {
+            Self::Installed => paths::log_dir(),
+            #[cfg(any(test, feature = "testing"))]
+            Self::Inside(dir) => Ok(dir.join("logs")),
         }
     }
 
@@ -110,6 +118,7 @@ pub struct AppCore {
     pub(crate) library_state: Mutex<LibraryState>,
     pub(crate) library_opening: Mutex<()>,
     pub(crate) library_watch: Mutex<Option<LibraryWatch>>,
+    pub(crate) previewed_quota: Mutex<Option<PreviewedQuota>>,
     pub(crate) track_cache: Mutex<Option<TrackCache>>,
     pub(crate) extracting: Mutex<()>,
     pub(crate) exports: Mutex<HashMap<u32, crate::export::Running>>,
@@ -186,6 +195,7 @@ impl AppCore {
             library_state: Mutex::default(),
             library_opening: Mutex::default(),
             library_watch: Mutex::default(),
+            previewed_quota: Mutex::default(),
             track_cache: Mutex::default(),
             extracting: Mutex::default(),
             exports: Mutex::default(),
@@ -337,7 +347,7 @@ impl AppCore {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn encoders_cache(&self) -> std::sync::MutexGuard<'_, Option<Vec<EncoderInfo>>> {
         self.encoders.lock().expect("encoders")
     }

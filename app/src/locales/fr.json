@@ -278,7 +278,7 @@
         "fr": "Français",
         "en": "English"
       },
-      "toolkit": "Boîte à outils de l'interface",
+      "toolkit": "Interface réalisée avec",
       "diagnostic": "Diagnostic",
       "diagnosticHelp": "Un zip avec les journaux, les réglages anonymisés et les infos système.",
       "diagnosticExport": "Exporter…",
@@ -533,7 +533,7 @@
   "toast": {
     "clipSaved": "Clip sauvegardé",
     "actionFailed": "Action impossible",
-    "exportIncomplete": "Extrait incomplet",
+    "videoIncomplete": "Vidéo incomplète",
     "clipNotSaved": "Clip non sauvegardé",
     "clipCutShort": "Clip interrompu",
     "recordingStopped": "Enregistrement arrêté",
@@ -613,6 +613,7 @@
     "autostart_not_changed": "Démarrage avec Windows non modifié : {detail}.",
     "folder_unreadable": "Dossier illisible : {detail}.",
     "clips_dir_not_created": "Dossier des clips impossible à créer : {detail}.",
+    "clips_dir_not_writable": "PalaClips ne peut pas écrire dans {path} ({detail}). Choisis un autre dossier.",
     "explorer_failed": "Explorateur impossible à ouvrir : {detail}.",
     "calibration_failed": "Calibrage impossible : {reason}.",
     "app_already_tracked": "« {name} » a déjà sa piste.",
@@ -637,7 +638,7 @@
     "clip_failed": "{clip} : {reason}",
     "clip_incomplete": "{clip} : {reason}",
     "clips_failed": "{clip} et {others} de plus : {reason}",
-    "hotkey_unavailable": "{keys} est déjà pris par une autre application, souvent l'overlay NVIDIA (Alt+F10 et Alt+Shift+F10 y servent au replay). Désactive ce raccourci dans l'overlay (Alt+Z → Paramètres → Raccourcis clavier) ou choisis-en un autre dans Réglages → Raccourcis.",
+    "hotkey_unavailable": "{keys} est déjà pris par une autre application, souvent l'overlay NVIDIA (Alt+F10 et Alt+Maj+F10 y servent au replay). Désactive ce raccourci dans l'overlay (Alt+Z → Paramètres → Raccourcis clavier) ou choisis-en un autre dans Réglages → Raccourcis.",
     "action_save_replay": "Sauvegarder le replay",
     "action_toggle_replay": "Armer ou désarmer le replay",
     "recording_failed": "Enregistrement arrêté : {reason}.",
@@ -655,8 +656,10 @@
     "library_unreadable": "Index des clips illisible ({detail}) : la galerie ne peut rien afficher. Tes vidéos restent dans le dossier des clips.",
     "quota_not_met": "Quota dépassé : Windows refuse de supprimer des clips, peut-être ouverts dans une autre app : {count} ({size_mb} Mo). PalaClips réessaie au prochain changement du dossier.",
     "quota_not_applied": "Quota non appliqué : {reason}. PalaClips réessaie au prochain changement du dossier.",
+    "quota_turned_off": "Le dossier des clips dépasse le quota de {quota_gb} Go et contient des clips que PalaClips n'avait pas encore comptés. Pour ne rien supprimer sans ton accord, il a désactivé le quota : réactive-le dans les réglages de stockage.",
     "recordings_unreadable": "Liste des enregistrements en cours illisible ({reason}) : un enregistrement interrompu ne peut pas être récupéré.",
     "clip_inaccessible": "Windows refuse l'accès à ce clip ({detail}). Il reste dans la galerie.",
+    "compress_not_a_video": "« {name} » n'est pas une vidéo que PalaClips sait compresser.",
     "compress_file_refused": "« {name} » : {reason}",
     "library_failed": "bibliothèque des clips : {detail}",
     "name_empty": "Le nom ne peut pas être vide.",
@@ -778,6 +781,7 @@
     "next": "Continuer",
     "finish": "Terminer",
     "recommended": "Conseillé",
+    "given": "Réponse actuelle",
     "progress": "{step} sur {total}",
     "checks": {
       "title": "Avant de commencer",
@@ -795,7 +799,8 @@
       "webviewVersion": "Version {version}",
       "folder": "Dossier des clips",
       "folderOk": "{path}",
-      "folderReadOnly": "PalaClips ne peut pas écrire dans {path} ({detail}). Choisis un autre dossier à la question « Où ranger les clips ? »."
+      "folderReadOnly": "PalaClips ne peut pas écrire dans {path} ({detail}). Choisis un autre dossier à la question « Où ranger les clips ? ».",
+      "folderRefused": "PalaClips ne peut pas écrire dans {path} ({detail})."
     },
     "screen": {
       "question": "Quel écran capturer ?",
@@ -807,6 +812,7 @@
       "yesDetail": "Ta voix sur sa propre piste ({device})",
       "no": "Non",
       "noDetail": "Aucun son du micro dans les clips",
+      "none": "Aucun micro trouvé",
       "device": "Micro"
     },
     "voice": {
@@ -831,8 +837,10 @@
       "question": "Où garder le replay ?",
       "ram": "En mémoire (RAM)",
       "ramDetail": "Environ {size} de RAM occupés pendant que tu joues",
+      "ramNoSize": "La mémoire occupée dépend de la qualité et de la durée",
       "disk": "Sur le disque",
-      "diskDetail": "Un fichier temporaire d'environ {size}, la RAM reste libre"
+      "diskDetail": "Un fichier temporaire d'environ {size}, la RAM reste libre",
+      "diskNoSize": "Un fichier temporaire, la RAM reste libre"
     },
     "folder": {
       "question": "Où ranger les clips ?",
@@ -845,7 +853,8 @@
       "defaultDetail": "Le même que ShadowPlay",
       "custom": "Une autre combinaison",
       "customDetail": "Tu appuies sur les touches de ton choix",
-      "taken": "{keys} est déjà pris par une autre appli. Choisis une autre combinaison."
+      "fieldHelp": "Clique sur le champ ou appuie sur Entrée, puis appuie sur ta combinaison.",
+      "taken": "{keys} est déjà pris par une autre application. Choisis une autre combinaison."
     },
     "summary": {
       "title": "Récapitulatif",
@@ -859,6 +868,8 @@
       "storage": "Replay gardé",
       "folder": "Dossier des clips",
       "hotkey": "Sauvegarder le replay",
+      "screenAbsent": "L'écran choisi n'est pas branché.",
+      "folderRefused": "{path} : PalaClips ne peut pas y écrire.",
       "yes": "Oui",
       "no": "Non",
       "edit": "Modifier",
@@ -874,9 +885,11 @@
       "filling": "Encore quelques secondes en mémoire…",
       "pressKeys": "Appuie sur {keys} pour sauvegarder les dernières secondes.",
       "noKeys": "Aucun raccourci de sauvegarde : utilise le bouton.",
+      "takenKeys": "{keys} est déjà pris par une autre application : utilise le bouton.",
       "saveNow": "Sauvegarder maintenant",
       "saving": "Enregistrement du clip…",
       "saved": "Clip enregistré",
+      "unlisted": "Ce clip n'apparaît pas dans la galerie.",
       "gallery": "Voir dans la galerie",
       "buffered": "{value} / {total} s"
     }

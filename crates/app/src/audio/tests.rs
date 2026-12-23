@@ -120,12 +120,6 @@ impl Opened {
         candidates.iter().map(|found| found.name.into()).collect()
     }
 
-    fn pick(&self, list: &str, choice: &str) {
-        self.click_on(AccessibleRole::Combobox, list);
-        let row = self.item(AccessibleRole::ListItem, choice);
-        self.click(inside(&row, 0.5, 0.5), PointerEventButton::Left);
-    }
-
     fn assert_on_the_tracks(&self) {
         let focused = self.window().focus_item.borrow().upgrade();
         let focused = focused.expect("focus");
@@ -165,7 +159,7 @@ fn every_control_of_a_long_list_is_reached_in_a_small_window() {
 
 #[test]
 fn a_track_that_is_off_has_no_number_and_the_next_ones_move_up() {
-    let app = recording("audio-off", &["Discord"]);
+    let app = with_engine("audio-off", &["Discord"]);
     let opened = Opened::on_audio(&app, &[]);
     opened.click_on(AccessibleRole::Switch, "Enregistrer Micro");
     opened.work_done();
@@ -177,7 +171,7 @@ fn a_track_that_is_off_has_no_number_and_the_next_ones_move_up() {
 
 #[test]
 fn an_offset_follows_the_arrows_and_stays_within_a_second() {
-    let app = recording("audio-offset", &["Discord"]);
+    let app = with_engine("audio-offset", &["Discord"]);
     let opened = Opened::on_audio(&app, &[]);
     let offset = || app.core.config().audio.microphone_sync_offset_ms;
     opened.click_on(AccessibleRole::Spinbox, "Décalage de Micro");
@@ -202,7 +196,7 @@ fn an_offset_follows_the_arrows_and_stays_within_a_second() {
 
 #[test]
 fn the_devices_are_chosen_and_an_unplugged_one_is_still_shown() {
-    let app = recording("audio-devices", &[]);
+    let app = with_engine("audio-devices", &[]);
     app.core
         .update(|settings| {
             settings.engine.audio.desktop_in_full_mix = true;
@@ -298,7 +292,7 @@ fn a_list_opens_on_its_choice_with_its_rows_already_in_place() {
     };
     let stays = |name: &str| {
         let at_first = row(name);
-        opened.screen.after(1000);
+        opened.screen.pass(1000);
         assert_eq!(at_first, row(name), "{name}");
         at_first
     };

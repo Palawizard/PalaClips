@@ -306,6 +306,7 @@ export component NumberField inherits HorizontalLayout {
     }
     Text {
         text: root.unit;
+        min-width: root.unit == "" ? 0px : 32px;
         color: Theme.ink-2;
         font-size: 13px;
         vertical-alignment: center;

@@ -21,21 +21,26 @@ pub enum Owner {
     Capture,
     Audio,
     Settings(Section),
+    Onboarding,
 }
 
 impl Owner {
-    pub fn view(self) -> View {
+    // The page of the rail it is on: the first launch comes before them.
+    pub fn view(self) -> Option<View> {
         match self {
-            Self::Capture => View::Capture,
-            Self::Audio => View::Audio,
-            Self::Settings(_) => View::Settings,
+            Self::Capture => Some(View::Capture),
+            Self::Audio => Some(View::Audio),
+            Self::Settings(_) => Some(View::Settings),
+            Self::Onboarding => None,
         }
     }
 
     pub fn id(self) -> &'static str {
         match self {
+            Self::Capture => View::Capture.name_key(),
+            Self::Audio => View::Audio.name_key(),
             Self::Settings(section) => section.name_key(),
-            page => page.view().name_key(),
+            Self::Onboarding => "onboarding.title",
         }
     }
 
@@ -200,9 +205,21 @@ impl PageDraft {
         self.changed();
     }
 
+    // What went wrong there went well since.
+    pub fn over(&self, from: Owner) {
+        let its_own = |(said, _): &mut (Option<Owner>, _)| *said == Some(from);
+        if self.error.borrow_mut().take_if(its_own).is_some() {
+            self.changed();
+        }
+    }
+
     // The page opens again: what it said before it was left is over.
     pub fn forget_the_messages(&self) {
         *self.error.borrow_mut() = None;
+        self.forget_the_notice();
+    }
+
+    pub fn forget_the_notice(&self) {
         self.draft.borrow_mut().forget_the_notice();
     }
 

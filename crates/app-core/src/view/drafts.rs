@@ -82,6 +82,13 @@ impl DraftRequest {
     }
 }
 
+const LIBRARY_PROBLEMS: [&str; 4] = [
+    "library_loading",
+    "library_failed",
+    "library_unreadable",
+    "clips_folder_unreachable",
+];
+
 #[derive(Debug, Clone)]
 pub struct Draft {
     pub key: u32,
@@ -91,6 +98,7 @@ pub struct Draft {
     pub end_secs: Option<f64>,
     pub source: Option<SourceInfo>,
     pub mix: Option<CompressMix>,
+    asked_mix: DraftMix,
     pub view: Option<PlanView>,
     pub error: Option<Localized>,
     // The plan shown is for older options.
@@ -205,6 +213,7 @@ impl Drafts {
                     end_secs: request.end_secs,
                     source: None,
                     mix: None,
+                    asked_mix: request.mix.clone(),
                     view: None,
                     error: None,
                     planning: false,
@@ -214,6 +223,25 @@ impl Drafts {
                     key: self.last_key,
                     path: request.path,
                     mix: request.mix,
+                }
+            })
+            .collect()
+    }
+
+    // The mix of a clip could not be read while its library was out of reach.
+    pub fn read_again(&mut self) -> Vec<ProbeJob> {
+        let refused = |draft: &&mut Draft| {
+            let error = draft.error.as_ref().map(|error| error.code);
+            error.is_some_and(|code| LIBRARY_PROBLEMS.contains(&code))
+        };
+        let refused = self.drafts.iter_mut().filter(refused);
+        refused
+            .map(|draft| {
+                draft.error = None;
+                ProbeJob {
+                    key: draft.key,
+                    path: draft.path.clone(),
+                    mix: draft.asked_mix.clone(),
                 }
             })
             .collect()
@@ -423,6 +451,25 @@ mod tests {
         assert!(drafts.probed(key, failure).is_none());
         assert_eq!(error_code(&drafts), Some("file_missing"));
         assert!(drafts.set_options(CompressOptions::default()).is_empty());
+    }
+
+    #[test]
+    fn a_clip_is_read_again_once_its_library_is_back() {
+        let mut drafts = Drafts::default();
+        let chosen = DraftRequest {
+            mix: DraftMix::Chosen(None),
+            ..request()
+        };
+        let jobs = drafts.add(vec![chosen, request()]);
+        let keys = [jobs[0].key, jobs[1].key];
+        drafts.probed(keys[0], Err(Localized::new("library_loading")));
+        drafts.probed(keys[1], Err(Localized::new("file_missing")));
+        let again = drafts.read_again();
+        assert_eq!(again.len(), 1);
+        assert_eq!(again[0].key, keys[0]);
+        assert_eq!(again[0].mix, DraftMix::Chosen(None), "as it was asked");
+        assert_eq!(error_code(&drafts), None);
+        assert!(drafts.read_again().is_empty(), "it is under way");
     }
 
     #[test]

@@ -32,6 +32,8 @@ pub struct Picker {
     clips: Option<Vec<Clip>>,
     selection: Selection,
     focus: usize,
+    // The clip under the focus, once it had it.
+    focused: Option<String>,
     grid: Option<Grid>,
     width: f32,
     request: u64,
@@ -57,23 +59,49 @@ impl Picker {
     pub fn change_filters(&mut self, change: impl FnOnce(&mut Filters)) -> u64 {
         change(&mut self.filters);
         self.focus = 0;
+        self.focused = None;
         self.view.top = 0.0;
         self.ask()
     }
 
-    pub fn loaded(&mut self, request: u64, answer: Result<Listing, Localized>) {
+    // Whether the clip under the focus has another place.
+    pub fn loaded(&mut self, request: u64, answer: Result<Listing, Localized>) -> bool {
         if request != self.request {
-            return;
+            return false;
         }
         match answer {
             Ok(listing) => {
-                self.focus = self.focus.min(listing.clips.len().saturating_sub(1));
                 self.games = listing.games;
                 self.clips = Some(listing.clips);
                 self.error = None;
                 self.arrange();
+                self.follow_focus()
             }
-            Err(error) => self.error = Some(error),
+            Err(error) => {
+                self.error = Some(error);
+                false
+            }
+        }
+    }
+
+    // The clip that had the focus may have moved in the list, or left it.
+    fn follow_focus(&mut self) -> bool {
+        let clips = self.listed();
+        let path = self.focused.as_ref();
+        let found = path.and_then(|path| clips.iter().position(|clip| clip.path == *path));
+        let index = found.unwrap_or_else(|| self.focus.min(clips.len().saturating_sub(1)));
+        let moved = index != self.focus;
+        if self.focused.is_none() {
+            self.focus = index;
+            return false;
+        }
+        self.took_focus(index);
+        moved
+    }
+
+    pub fn show_focus(&mut self) {
+        if let Some(grid) = &self.grid {
+            self.view.top = grid.top_showing(self.focus, self.view);
         }
     }
 
@@ -108,6 +136,7 @@ impl Picker {
 
     pub fn took_focus(&mut self, index: usize) {
         self.focus = index;
+        self.focused = self.listed().get(index).map(|clip| clip.path.clone());
     }
 
     pub fn toggle(&mut self, index: usize, whole_range: bool) {
@@ -117,7 +146,7 @@ impl Picker {
         } else {
             self.selection.pick(clips, index, Pick::Toggle);
         }
-        self.focus = index;
+        self.took_focus(index);
     }
 
     pub fn pick_all(&mut self) {
@@ -127,12 +156,13 @@ impl Picker {
 
     pub fn go(&mut self, to: Move) {
         let Some(grid) = &self.grid else { return };
-        self.focus = match to {
+        let index = match to {
             Move::Step(step) => grid.neighbour(self.focus, step),
             Move::First => 0,
             Move::Last => self.listed().len().saturating_sub(1),
         };
-        self.view.top = grid.top_showing(self.focus, self.view);
+        self.took_focus(index);
+        self.show_focus();
     }
 
     // A clip picked under other filters is not added without being seen.
@@ -306,6 +336,22 @@ mod tests {
         let request = picker.ask();
         picker.loaded(request, Err(Localized::new("internal_error")));
         assert!(!picker.finds_nothing() && picker.error.is_some());
+    }
+
+    #[test]
+    fn the_focus_follows_its_clip_when_others_arrive_or_leave() {
+        let mut picker = shown("abcdefghijk");
+        picker.took_focus(1);
+        let mut focus_in = |names: &str| {
+            let request = picker.ask();
+            picker.loaded(request, Ok(listing(names)));
+            let clip = picker.listed().get(picker.focus());
+            clip.map(|clip| clip.name.clone()).unwrap_or_default()
+        };
+        assert_eq!(focus_in("xabcdefghijk"), "b");
+        assert_eq!(focus_in("bcdefghijk"), "b");
+        assert_eq!(focus_in("cdefghijk"), "c", "the clip at its place");
+        assert_eq!(focus_in("abcdefghijk"), "c", "followed in turn");
     }
 
     #[test]

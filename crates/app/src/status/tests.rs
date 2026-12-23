@@ -18,10 +18,6 @@ use crate::ui::{Motion, Place, TrackPalette};
 
 mod screen_reader;
 
-fn page(app: &TestApp) -> Rc<StatusPage> {
-    page_on_screen(app).0
-}
-
 fn page_on_screen(app: &TestApp) -> (Rc<StatusPage>, Screen) {
     let screen = draw_without_a_screen();
     let ui = MainWindow::new().expect("window");
@@ -126,7 +122,7 @@ fn every_event() -> Vec<EngineEvent> {
 #[test]
 fn the_open_page_follows_every_event_of_the_engine() {
     let app = TestApp::new("page-events");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     for event in every_event() {
         receive(&app, &page, event);
     }
@@ -148,7 +144,7 @@ fn the_open_page_follows_every_event_of_the_engine() {
 #[test]
 fn every_button_answers_even_without_an_engine() {
     let app = TestApp::new("page-buttons");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let status = Status::get(&page.ui);
     let actions: [&dyn Fn(); 4] = [
         &|| status.invoke_save(),
@@ -172,7 +168,7 @@ fn every_button_answers_even_without_an_engine() {
 #[test]
 fn every_button_asks_the_engine_for_its_own_action() {
     let app = TestApp::with_engine("page-button-actions");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let status = Status::get(&page.ui);
     let announced = || -> Vec<&str> {
         let alerts = app.core.status().expect("status").alerts;
@@ -216,7 +212,7 @@ fn every_button_asks_the_engine_for_its_own_action() {
 #[test]
 fn each_estimate_is_shown_on_its_own_cell() {
     let app = TestApp::new("page-estimates");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let estimate = |height| ReplayEstimate {
         source_width: 2560,
         source_height: 1440,
@@ -239,7 +235,7 @@ fn each_estimate_is_shown_on_its_own_cell() {
 #[test]
 fn the_countdown_only_runs_while_a_clip_ends_on_a_page_that_is_shown() {
     let app = TestApp::new("page-countdown");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let post_roll = |ends_in_secs| EngineEvent::PostRoll { ends_in_secs };
     page.show();
     assert!(!page.timers.countdown.running());
@@ -256,7 +252,7 @@ fn the_countdown_only_runs_while_a_clip_ends_on_a_page_that_is_shown() {
 #[test]
 fn a_hidden_page_shows_what_it_missed_once_it_is_back() {
     let app = TestApp::new("page-hidden");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let shown = Status::get(&page.ui);
     page.hide();
     for event in every_event() {
@@ -273,7 +269,7 @@ fn a_hidden_page_shows_what_it_missed_once_it_is_back() {
 #[test]
 fn a_dismissed_alert_that_comes_back_while_the_page_is_hidden_is_shown() {
     let app = TestApp::new("page-alert-back");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let shown = Status::get(&page.ui);
     receive(&app, &page, alert("disk_almost_full"));
     shown.invoke_dismiss("disk_almost_full".into());
@@ -293,7 +289,7 @@ fn a_dismissed_alert_that_comes_back_while_the_page_is_hidden_is_shown() {
 #[test]
 fn a_clip_saved_while_the_page_is_hidden_stays_new_until_it_is_shown() {
     let app = TestApp::new("page-fresh");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let saved = every_event()
         .into_iter()
         .find(|event| matches!(event, EngineEvent::ClipSaved { .. }))
@@ -310,7 +306,7 @@ fn a_clip_saved_while_the_page_is_hidden_stays_new_until_it_is_shown() {
 #[test]
 fn every_track_has_a_color_of_its_own_in_both_themes() {
     let app = TestApp::new("page-colors");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let known = FIRST_APPLICATION_COLOR as usize + APP_COLORS as usize;
     for theme in [Theme::Dark, Theme::Light] {
         window::apply_theme(&page.ui, theme);
@@ -323,7 +319,7 @@ fn every_track_has_a_color_of_its_own_in_both_themes() {
 #[test]
 fn an_unreachable_folder_is_not_shown_as_an_empty_one() {
     let app = TestApp::new("page-unreachable");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     page.library_loaded(Err(Localized::new("internal_error")), None);
     let status = Status::get(&page.ui);
     assert_ne!(status.get_clips_error(), "");
@@ -347,7 +343,7 @@ fn an_alert_slides_in_only_when_windows_allows_motion() {
             code: "disk_almost_full",
         };
         receive(&app, &page, cleared);
-        screen.after(0);
+        screen.pass(0);
     }
 }
 
@@ -359,7 +355,7 @@ fn a_new_clip_slides_into_its_place() {
     let draw = |fresh: Option<&str>| {
         page.state.borrow_mut().fresh = fresh.map(Into::into);
         page.library_loaded(Ok(Vec::new()), None);
-        screen.after(0);
+        screen.pass(0);
         let card = clip("clip.mp4", None);
         page.library_loaded(Ok(vec![card]), None);
         (screen.after(0), screen.after(1000))
@@ -384,7 +380,7 @@ fn every_saved_clip_flashes_the_tracks_then_lets_them_go() {
     for _ in 0..2 {
         let rest = screen.after(1000);
         status.set_saved_count(status.get_saved_count() + 1);
-        screen.after(0);
+        screen.pass(0);
         assert!(screen.after(40) != rest, "flash");
         assert!(screen.after(60) != rest, "fade");
         assert!(screen.after(1000) == rest, "rest");
@@ -402,11 +398,11 @@ fn a_change_of_the_library_is_read_after_a_pause() {
     };
     page.library_changed(change("a.mp4"));
     page.library_changed(change("b.mp4"));
-    screen.after(0);
+    screen.pass(0);
     assert!(waiting(), "read before the pause");
     let due_at = page.state.borrow().library.due_at().expect("due");
     std::thread::sleep(due_at.saturating_duration_since(Instant::now()));
-    screen.after(1000);
+    screen.pass(1000);
     assert!(!waiting(), "never read");
 }
 
@@ -459,7 +455,7 @@ fn a_picture_that_could_not_be_read_is_tried_again_with_the_next_list() {
 #[test]
 fn a_failure_met_again_shows_the_alert_that_was_dismissed() {
     let app = TestApp::new("page-alert-again");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let shown = Status::get(&page.ui);
     app.core.keep_failure(Localized::new("disk_full"));
     page.refresh();

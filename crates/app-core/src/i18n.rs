@@ -4,6 +4,8 @@ use palaclips_engine::events::Localized;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::view::format::number as decimal;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LanguageSetting {
@@ -120,7 +122,11 @@ fn fill<'a>(
         rest = &rest[start..];
         let shown = rest.find('}').and_then(|end| {
             let value = param(&rest[1..end]).filter(|value| !value.is_null())?;
-            Some((end, shown(language, value)))
+            let shown = match value {
+                Value::String(keys) if &rest[1..end] == "keys" => shown_keys(language, keys),
+                value => shown(language, value),
+            };
+            Some((end, shown))
         });
         let consumed = if let Some((end, shown)) = shown {
             filled.push_str(&shown);
@@ -135,6 +141,17 @@ fn fill<'a>(
     filled
 }
 
+// Hotkeys are kept with the names of their parser, whatever the language.
+pub fn shown_keys(language: Language, keys: &str) -> String {
+    let shown = |name: &str| match name {
+        "Shift" => text(language, "keys.shift"),
+        "Super" => text(language, "keys.super"),
+        name => name.to_owned(),
+    };
+    let one = |keys: &str| keys.split('+').map(shown).collect::<Vec<_>>().join("+");
+    keys.split(", ").map(one).collect::<Vec<_>>().join(", ")
+}
+
 fn shown(language: Language, value: &Value) -> String {
     match value {
         Value::String(value) => value.clone(),
@@ -147,7 +164,7 @@ fn shown(language: Language, value: &Value) -> String {
         },
         Value::Number(number) if number.is_f64() => number
             .as_f64()
-            .map_or_else(|| number.to_string(), |number| number.to_string()),
+            .map_or_else(|| number.to_string(), |value| decimal(language, value, 1)),
         other => other.to_string(),
     }
 }
@@ -155,6 +172,23 @@ fn shown(language: Language, value: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_decimal_is_written_in_the_language_of_the_app() {
+        let late = Localized::new("compress_starts_late").with("seconds", 1.5);
+        assert!(render(Language::Fr, &late).contains("1,5 s"));
+        assert!(render(Language::En, &late).contains("1.5 s"));
+    }
+
+    #[test]
+    fn the_keys_of_a_hotkey_are_named_as_on_the_keyboard() {
+        let keys = |language| {
+            let taken = Localized::new("hotkeys_taken").with("keys", "Ctrl+Shift+S, Super+F9");
+            render(language, &taken)
+        };
+        assert!(keys(Language::Fr).starts_with("Ctrl+Maj+S, Win+F9 "));
+        assert!(keys(Language::En).starts_with("Ctrl+Shift+S, Win+F9 "));
+    }
 
     #[test]
     fn both_dictionaries_parse() {

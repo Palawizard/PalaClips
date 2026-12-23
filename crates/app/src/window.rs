@@ -45,6 +45,7 @@ pub fn is_open() -> bool {
 #[cfg(test)]
 pub fn forget_in_a_test() {
     WINDOW.set(None);
+    LAST_WORKER.set(None);
 }
 
 fn current() -> Option<Rc<Page>> {
@@ -102,9 +103,14 @@ pub fn open(core: &Arc<AppCore>) -> Result<(), PlatformError> {
         close();
         return Err(error);
     }
-    page.status().start();
+    begin(&page);
     set_rate(page.core(), LevelRate::Focused);
     Ok(())
+}
+
+pub fn begin(page: &Page) {
+    page.status().start();
+    page.onboarding().start();
 }
 
 // The engine may have changed while the page was being made: nobody was there to receive it.
@@ -155,11 +161,12 @@ pub fn tell(errors: Vec<Localized>) {
     }
 }
 
-// An export may end after the window: its trouble is the only news that still has to be told.
+// An export or a compression may end after the window: its trouble is the only news still to tell.
 pub fn receive(event: AppEvent) {
     match (page(), event) {
         (Some(page), event) => page.receive(event),
         (None, AppEvent::ExportFinished(finished)) => tell(finished.trouble()),
+        (None, AppEvent::CompressChanged(job)) => tell(job.trouble()),
         (None, _) => {}
     }
 }

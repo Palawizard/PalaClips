@@ -52,7 +52,7 @@ fn the_mix_of_a_clip_is_written_however_the_clip_is_left() {
         opened.player_shown().invoke_set_volume(0, volume);
     };
     change(50.0);
-    opened.screen.after(500);
+    opened.screen.pass(500);
     wait_until(|| kept_volume(&app, &name) == Some(0.5));
     opened.player_shown().invoke_set_volume(0, 40.0);
     page.close();

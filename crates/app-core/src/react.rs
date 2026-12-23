@@ -6,7 +6,7 @@ use palaclips_engine::events::{EngineEvent, EngineState, Localized, SaveOrigin, 
 use crate::AppCore;
 use crate::i18n;
 use crate::shell::TrayState;
-use crate::status::alert;
+use crate::status::{CLIP_NOT_LISTED, alert};
 use crate::view::format::clock;
 
 // These failures come after the action was accepted, often while a game hides the window.
@@ -98,7 +98,7 @@ impl AppCore {
     fn clip_saved(&self, path: &Path, duration_secs: f64, origin: SaveOrigin) {
         if let Some(reason) = self.why_not_listed(path) {
             let name = path.file_name().map(|name| name.to_string_lossy());
-            let text = Localized::new("clip_not_listed")
+            let text = Localized::new(CLIP_NOT_LISTED)
                 .with("name", name)
                 .with("reason", reason);
             self.publish(alert(Severity::Warning, text));
@@ -229,7 +229,7 @@ mod tests {
     fn a_saved_clip_that_stays_out_of_the_library_is_announced() {
         let app = TestApp::new("left-out");
         app.core.open_library().expect("library");
-        *app.core.library_watch.lock().expect("watch") = None;
+        app.stop_watching();
         let clip = app.clip("left-out");
         std::fs::write(&clip, b"not a video").expect("write");
         app.core.receive(saved(&clip, SaveOrigin::Replay));

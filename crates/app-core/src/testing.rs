@@ -1,23 +1,26 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::chime::Sound;
-use palaclips_engine::encode::AacEncoder;
+use palaclips_engine::encode::{AacEncoder, EncoderInfo, video_encoders};
 use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind};
-use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan, CompressRequest};
+use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan};
 use palaclips_engine::mux::{Mp4Writer, MuxStream};
 
 use crate::app::AppPaths;
-use crate::compress::{CompressJob, JobState};
+use crate::compress::{CompressInput, CompressJob, JobState, PlanInput};
 use crate::hotkeys::{self, Shortcut};
 use crate::i18n::{Language, LanguageSetting};
 use crate::{AppCore, AppEvent, Shell, TrayState};
 
 const PATIENCE: Duration = Duration::from_secs(20);
+
+// Every encoder is really opened to know if it works: once is enough for all the tests.
+static ENCODERS: LazyLock<Option<Vec<EncoderInfo>>> = LazyLock::new(|| video_encoders().ok());
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir()
@@ -207,6 +210,10 @@ impl FakeShell {
         self.with(|seen| seen.taken.push(keys.to_owned()));
     }
 
+    pub fn give_back_shortcuts(&self) {
+        self.with(|seen| seen.taken.clear());
+    }
+
     pub fn refuse_recycle(&self) {
         self.with(|seen| seen.recycle_refused = true);
     }
@@ -316,10 +323,8 @@ impl Drop for TestApp {
     fn drop(&mut self) {
         self.core.shutdown();
         let deadline = Instant::now() + PATIENCE;
-        while Arc::strong_count(&self.core) > 1
-            && !std::thread::panicking()
-            && Instant::now() < deadline
-        {
+        while Arc::strong_count(&self.core) > 1 && !std::thread::panicking() {
+            assert!(Instant::now() < deadline, "the app is still held");
             std::thread::sleep(Duration::from_millis(1));
         }
     }
@@ -332,6 +337,7 @@ impl TestApp {
         let (core, problem) =
             AppCore::load(Box::new(shell.clone()), AppPaths::Inside(dir.to_path_buf()));
         assert!(problem.is_none());
+        core.encoders_cache().clone_from(&ENCODERS);
         core.update(|settings| {
             settings.language = LanguageSetting::Fr;
             settings.engine.storage.clips_dir = Some(dir.join("clips"));
@@ -375,8 +381,18 @@ impl TestApp {
             .expect("break the library");
     }
 
+    // The changes still waiting are delivered by another thread, which holds the app weakly until it ends.
+    pub fn stop_watching(&self) {
+        let holders = Arc::weak_count(&self.core);
+        let watch = self.core.library_watch.lock().expect("watch").take();
+        if watch.is_some() {
+            drop(watch);
+            wait_until(|| Arc::weak_count(&self.core) < holders);
+        }
+    }
+
     pub fn lose_clips_dir(&self) {
-        *self.core.library_watch.lock().expect("watch") = None;
+        self.stop_watching();
         std::fs::rename(self.clips_dir(), self.dir.join("away")).expect("move away");
     }
 
@@ -424,15 +440,16 @@ impl TestApp {
             },
             state,
         };
-        let request = CompressRequest {
-            source: self.dir.join(source),
-            output: self.dir.join(format!("{}.mp4", job.id)),
-            target_bytes: job.target_bytes,
-            codec: job.codec,
-            all_tracks: false,
-            audio: None,
-            start_secs: 0.0,
-            end_secs: None,
+        let request = CompressInput {
+            source: PlanInput {
+                path: self.dir.join(source).to_string_lossy().into_owned(),
+                target_bytes: job.target_bytes,
+                codec: job.codec,
+                all_tracks: false,
+                audio: None,
+                start_secs: 0.0,
+                end_secs: None,
+            },
             plan: job.plan.clone(),
         };
         queue.requests.insert(job.id, request);

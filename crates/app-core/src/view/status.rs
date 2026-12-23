@@ -176,7 +176,7 @@ pub fn empty_hint(language: Language, keys: Option<&str>) -> String {
 }
 
 // The shortcut has its own font, and the line may break between any two words.
-pub fn empty_hint_words(language: Language, keys: Option<&str>) -> Vec<HintWord> {
+pub fn words_around_keys(sentence: &str, keys: Option<&str>) -> Vec<HintWord> {
     let words = |part: &str| -> Vec<HintWord> {
         let plain = |word: &str| HintWord {
             text: word.to_owned(),
@@ -187,8 +187,7 @@ pub fn empty_hint_words(language: Language, keys: Option<&str>) -> Vec<HintWord>
             .map(plain)
             .collect()
     };
-    let hint = text(language, "clips.emptyWithKeys");
-    match (keys, hint.split_once("{keys}")) {
+    match (keys, sentence.split_once("{keys}")) {
         (Some(keys), Some((before, after))) => {
             let shortcut = HintWord {
                 text: keys.to_owned(),
@@ -196,8 +195,16 @@ pub fn empty_hint_words(language: Language, keys: Option<&str>) -> Vec<HintWord>
             };
             [words(before), vec![shortcut], words(after)].concat()
         }
-        _ => words(&empty_hint(language, keys)),
+        _ => words(sentence),
     }
+}
+
+pub fn empty_hint_words(language: Language, keys: Option<&str>) -> Vec<HintWord> {
+    let sentence = match keys {
+        None => "clips.emptyNoKeys",
+        Some(_) => "clips.emptyWithKeys",
+    };
+    words_around_keys(&text(language, sentence), keys)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

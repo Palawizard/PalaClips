@@ -7,8 +7,7 @@ use palaclips_app_core::compress::CompressJob;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::compress::{
-    FREE_MB, VIDEO_KBPS, codec_choices, codec_help, finished_text, is_finished, preset_choices,
-    start_label,
+    FREE_MB, VIDEO_KBPS, codec_choices, codec_help, finished_text, preset_choices, start_label,
 };
 use palaclips_app_core::view::drafts::{CompressOptions, Drafts, Preset};
 use palaclips_engine::events::Localized;
@@ -125,19 +124,23 @@ impl CompressPage {
     pub fn library_changed(&self, change: &LibraryChange) {
         let mut state = self.state.borrow_mut();
         state.drafts.mark_missing(&change.removed);
+        let jobs = state.drafts.read_again();
         drop(state);
+        jobs.into_iter().for_each(|job| self.probe(job));
         self.draw();
-        self.picker.reload();
+        self.picker.library_changed(change.clone());
     }
 
-    pub fn job_changed(&self, job: &CompressJob) {
+    // Gives back the trouble of a file nobody sees in the queue: someone else has to tell it.
+    pub fn job_changed(&self, job: &CompressJob) -> Vec<Localized> {
         if !self.shown.get() {
-            return;
+            return job.trouble();
         }
         if let Some(finished) = finished_text(self.core.language(), job) {
             Compress::get(&self.ui).set_finished(finished.into());
         }
         self.draw();
+        Vec::new()
     }
 
     pub fn tell(&self, error: Localized) {
@@ -207,7 +210,7 @@ impl CompressPage {
         self.models
             .drafts
             .update(draft_rows, |row| row.key, scene::same_draft);
-        Compress::get(&self.ui).set_clearable(jobs.iter().any(is_finished));
+        Compress::get(&self.ui).set_clearable(jobs.iter().any(CompressJob::is_finished));
     }
 
     pub fn pictures_read(&self) {

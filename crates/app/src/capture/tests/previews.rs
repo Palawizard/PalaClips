@@ -62,6 +62,22 @@ fn the_previews_stop_in_the_background_and_on_another_page() {
 }
 
 #[test]
+fn the_screens_of_the_first_launch_stay_live_until_the_window_is_minimized() {
+    let app = TestApp::new("capture-first-launch");
+    let opened = Opened::on_capture(&app, desktop(2));
+    let capture = opened.page.capture();
+    capture.show_the_screens();
+    opened.list(Ok(desktop(2)));
+    assert_eq!(opened.running().len(), 2);
+    crate::window::follow_rate(&opened.page, LevelRate::Background);
+    opened.work_done();
+    assert_eq!(opened.running().len(), 2);
+    crate::window::follow_rate(&opened.page, LevelRate::Off);
+    opened.work_done();
+    assert!(opened.running().is_empty());
+}
+
+#[test]
 fn a_preview_that_starts_once_nobody_waits_for_it_is_stopped() {
     let app = TestApp::new("capture-late-start");
     let opened = Opened::on_capture(&app, desktop(1));
@@ -132,9 +148,9 @@ fn a_preview_without_any_picture_says_so_until_one_comes() {
     let app = TestApp::new("capture-no-frame");
     let opened = Opened::on_capture(&app, desktop(2));
     opened.show_a_picture(&opened.asked("window:1:app0"));
-    opened.screen.after(2900);
+    opened.screen.pass(2900);
     assert_eq!(opened.windows()[1].placeholder, "");
-    opened.screen.after(200);
+    opened.screen.pass(200);
     opened.settle();
     assert!(opened.windows()[0].live);
     assert_eq!(opened.windows()[1].placeholder, "Aperçu indisponible");
@@ -148,15 +164,15 @@ fn the_wait_of_an_older_preview_says_nothing_of_the_new_one() {
     let app = TestApp::new("capture-older-wait");
     let opened = Opened::on_capture(&app, desktop(1));
     let capture = opened.page.capture();
-    opened.screen.after(2000);
+    opened.screen.pass(2000);
     capture.set_rate(LevelRate::Background);
     capture.set_rate(LevelRate::Focused);
     opened.work_done();
     opened.list(Ok(desktop(1)));
-    opened.screen.after(1500);
+    opened.screen.pass(1500);
     opened.settle();
     assert_eq!(opened.windows()[0].placeholder, "");
-    opened.screen.after(1600);
+    opened.screen.pass(1600);
     opened.settle();
     assert_eq!(opened.windows()[0].placeholder, "Aperçu indisponible");
 }
@@ -177,7 +193,7 @@ fn a_preview_that_does_not_start_again_does_not_pass_off_its_old_picture_as_live
         "the old one stays during the wait"
     );
     opened.show_a_picture(&opened.asked("window:2:app1"));
-    opened.screen.after(3100);
+    opened.screen.pass(3100);
     opened.settle();
     let cards = opened.windows();
     assert!(!cards[0].live && cards[1].live);

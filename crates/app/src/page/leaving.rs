@@ -63,8 +63,11 @@ impl Page {
         }
         drop(guard);
         let mut parts = self.parts().into_iter();
-        if let Some(part) = parts.find(|part| part.view() == owner.view()) {
+        if let Some(part) = parts.find(|part| Some(part.view()) == owner.view()) {
             part.refresh();
+        }
+        if owner == Owner::Onboarding {
+            self.onboarding.refresh();
         }
     }
 
@@ -82,6 +85,7 @@ impl Page {
             Owner::Capture => self.capture.draft_ended(),
             Owner::Audio => self.audio.draft_ended(),
             Owner::Settings(_) => self.settings.draft_ended(),
+            Owner::Onboarding => {}
         }
     }
 

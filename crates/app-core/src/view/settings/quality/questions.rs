@@ -12,7 +12,7 @@ use super::sizes::mbps_text;
 use super::{Facts, MOST_HEIGHT, Scope, source_height};
 use crate::i18n::phrase;
 use crate::view::choices::{Offer, named};
-use crate::view::format::{dimensions, number};
+use crate::view::format::{dimensions, number, unbroken};
 use crate::view::quality_tabs::QualityTab;
 
 const DURATIONS: [u32; 16] = [
@@ -329,11 +329,11 @@ impl Facts<'_> {
         let settings = video.over(&self.config.video);
         let bitrate = |quality| {
             let kbps = settings.preset_kbps(quality, width, height);
-            mbps_text(self.language, kbps).into()
+            unbroken(&mbps_text(self.language, kbps)).into()
         };
         let params = [
             ("size", dimensions(width, height).into()),
-            ("fps", self.unit("units.fps", video.fps).into()),
+            ("fps", unbroken(&self.unit("units.fps", video.fps)).into()),
             ("quality", bitrate(VideoQuality::Quality)),
             ("balanced", bitrate(VideoQuality::Balanced)),
             ("light", bitrate(VideoQuality::Light)),
@@ -652,8 +652,11 @@ mod tests {
         let help = |tab| question(&config, tab, "Qualité").help.text;
         let expected = "Règle le débit de la vidéo. En 2560×1440 à 60 i/s : \
             Qualité 66,4 Mb/s, Équilibré 39,8 Mb/s, Léger 17,7 Mb/s.";
-        assert_eq!(help(QualityTab::Replay), expected);
-        let recording = help(QualityTab::Recording);
+        let spoken = |help: String| help.replace('\u{a0}', " ").replace('\u{2060}', "");
+        let replay = help(QualityTab::Replay);
+        assert!(replay.contains("66,4\u{a0}Mb/\u{2060}s"), "{replay}");
+        assert_eq!(spoken(replay), expected);
+        let recording = spoken(help(QualityTab::Recording));
         assert!(recording.contains("30 i/s : Qualité 33,2 Mb/s"));
         let unknown = asked(&config, None, QualityTab::Replay);
         assert_eq!(unknown[4].help, Help::default());

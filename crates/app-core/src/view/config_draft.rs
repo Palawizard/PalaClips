@@ -104,15 +104,15 @@ impl ConfigDraft {
         if self.saving > 0 {
             return;
         }
+        let agreed = self.agreed(config);
+        // What was not kept is not sent again: only what was changed since the last save waits.
+        self.patch = change_between(&agreed, &self.draft(config));
         self.sending = None;
-        self.patch = change_between(config, &self.draft(config));
-        // What was just refused in silence would be sent again without end.
-        if self.patch.as_ref() == Some(&save.patch) {
+        if change_between(config, &agreed).is_some() {
             tracing::warn!(
                 number = save.number,
                 "changement non repris par les réglages"
             );
-            self.patch = None;
         }
     }
 

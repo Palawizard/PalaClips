@@ -126,11 +126,19 @@ pub fn measure_tracks(signals: &ClipSignals) -> Vec<Option<Measurement>> {
     signals
         .tracks
         .iter()
-        .map(|track| {
-            measure(&pair_offsets_ms(
-                &flashes,
-                &beep_times(&track.samples, track.start_s, track.rate),
-            ))
+        .enumerate()
+        .map(|(track, signal)| {
+            let beeps = beep_times(&signal.samples, signal.start_s, signal.rate);
+            let measurement = measure(&pair_offsets_ms(&flashes, &beeps));
+            tracing::info!(
+                track,
+                flashes = flashes.len(),
+                beeps = beeps.len(),
+                peak = measure::peak_of(&signal.samples),
+                ?measurement,
+                "piste mesurée au calibrage"
+            );
+            measurement
         })
         .collect()
 }

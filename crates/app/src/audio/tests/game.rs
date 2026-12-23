@@ -30,7 +30,7 @@ impl Opened {
 
 #[test]
 fn the_game_track_keeps_the_chosen_application_until_it_follows_the_game_again() {
-    let app = recording("audio-game", &["Discord"]);
+    let app = with_engine("audio-game", &["Discord"]);
     let opened = Opened::on_audio(&app, &[session("Zoom", 0.4), session("Steam", 0.0)]);
     assert_eq!(opened.detail("Jeu"), "Suit le jeu au premier plan");
     assert!(!opened.offers_the_automatic_choice());
@@ -56,7 +56,7 @@ fn the_game_track_keeps_the_chosen_application_until_it_follows_the_game_again()
 
 #[test]
 fn an_application_that_is_not_running_is_chosen_from_its_file_for_the_game_track() {
-    let app = recording("audio-game-file", &["Discord"]);
+    let app = with_engine("audio-game-file", &["Discord"]);
     let opened = Opened::on_audio(&app, &[session("Zoom", 0.4)]);
     opened.choose_for_the_game();
     browse(&opened, Some("C:/Apps/discord.exe"));
@@ -72,7 +72,7 @@ fn an_application_that_is_not_running_is_chosen_from_its_file_for_the_game_track
 
 #[test]
 fn a_choice_that_is_left_changes_nothing_and_the_list_adds_tracks_again() {
-    let app = recording("audio-game-left", &[]);
+    let app = with_engine("audio-game-left", &[]);
     let opened = Opened::on_audio(&app, &[session("Zoom", 0.4)]);
     opened.choose_for_the_game();
     opened.click_on(AccessibleRole::Button, "Annuler");

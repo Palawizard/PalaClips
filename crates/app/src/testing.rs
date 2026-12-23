@@ -7,7 +7,9 @@ use palaclips_app_core::testing::TestApp;
 use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::events::{EngineEvent, EngineState};
 use palaclips_engine::sources::AppSession;
-use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+use slint::platform::software_renderer::{
+    LineBufferProvider, MinimalSoftwareWindow, RepaintBufferType, SoftwareRenderer,
+};
 use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::private_unstable_api::re_exports::{
     AccessibleRole, AccessibleStringProperty, FocusReason, ItemRc, WindowInner,
@@ -83,6 +85,20 @@ impl Platform for Headless {
     }
 }
 
+struct Unpainted;
+
+impl LineBufferProvider for Unpainted {
+    type TargetPixel = Rgb8Pixel;
+
+    fn process_line(
+        &mut self,
+        _line: usize,
+        _range: std::ops::Range<usize>,
+        _paint: impl FnOnce(&mut [Rgb8Pixel]),
+    ) {
+    }
+}
+
 pub struct Screen {
     window: Rc<MinimalSoftwareWindow>,
     clock: Rc<Cell<Duration>>,
@@ -96,27 +112,57 @@ impl Screen {
 
     pub fn resize(&self, width: u32, height: u32) {
         self.size.set(PhysicalSize::new(width, height));
-        self.after(1000);
+        self.pass(1000);
     }
 
     pub fn after(&self, ms: u64) -> Vec<Rgb8Pixel> {
-        self.clock.set(self.clock.get() + Duration::from_millis(ms));
-        self.picture()
+        self.advance(ms);
+        self.paint()
     }
 
-    fn picture(&self) -> Vec<Rgb8Pixel> {
+    // Painting is most of the cost of a drawing, and only some tests look at the pixels.
+    pub fn pass(&self, ms: u64) {
+        self.advance(ms);
+        self.draw(|renderer| {
+            renderer.render_by_line(Unpainted);
+        });
+    }
+
+    fn paint(&self) -> Vec<Rgb8Pixel> {
+        let size = self.size.get();
+        let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
+        self.draw(|renderer| {
+            renderer.render(&mut pixels, size.width as usize);
+        });
+        pixels
+    }
+
+    fn advance(&self, ms: u64) {
+        self.clock.set(self.clock.get() + Duration::from_millis(ms));
         let size = self.size.get();
         if self.window.size() != size {
             self.window.set_size(size);
         }
         slint::platform::update_timers_and_animations();
+    }
+
+    fn draw(&self, render: impl FnOnce(&SoftwareRenderer)) {
         self.window.request_redraw();
-        let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
-        let drawn = self.window.draw_if_needed(|renderer| {
-            renderer.render(&mut pixels, size.width as usize);
-        });
-        assert!(drawn, "window not shown");
-        pixels
+        assert!(self.window.draw_if_needed(render), "window not shown");
+    }
+
+    // The page is painted as the test leaves it: one that can not be painted fails its tests.
+    fn leave(&self) {
+        let shown = WindowInner::from_pub(self.window.window()).try_component();
+        if shown.is_some() && !std::thread::panicking() {
+            self.paint();
+        }
+    }
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        self.leave();
     }
 }
 
@@ -269,8 +315,10 @@ pub struct Opened {
     pub screen: Screen,
 }
 
+// The page goes away before the screen does.
 impl Drop for Opened {
     fn drop(&mut self) {
+        self.screen.leave();
         crate::updates::set_in_a_test(None);
         crate::window::forget_in_a_test();
     }
@@ -278,11 +326,19 @@ impl Drop for Opened {
 
 impl Opened {
     pub fn at(app: &TestApp, place: Place) -> Self {
+        app.core.finish_onboarding().expect("onboarded");
+        let opened = Self::first_launch(app);
+        Shell::get(opened.page.ui()).invoke_open_view(place);
+        opened.resize(WIDTH, 760);
+        opened
+    }
+
+    // What the window opens on, the assistant when it was never finished.
+    pub fn first_launch(app: &TestApp) -> Self {
         let screen = draw_without_a_screen();
         let page = Page::new(&app.core).expect("page");
         crate::window::listen(&page);
         page.ui().show().expect("show");
-        Shell::get(page.ui()).invoke_open_view(place);
         let opened = Self { page, screen };
         opened.resize(WIDTH, 760);
         opened
@@ -290,12 +346,17 @@ impl Opened {
 
     // Another window of the same app, once this one is closed.
     pub fn reopen(&mut self, app: &TestApp, place: Place) {
+        self.start_again(app);
+        Shell::get(self.page.ui()).invoke_open_view(place);
+        self.work_done();
+    }
+
+    pub fn start_again(&mut self, app: &TestApp) {
         crate::window::forget_in_a_test();
         self.page = Page::new(&app.core).expect("page");
         crate::window::listen(&self.page);
         self.page.ui().show().expect("show");
-        Shell::get(self.page.ui()).invoke_open_view(place);
-        self.work_done();
+        self.settle();
     }
 
     pub fn resize(&self, width: u32, height: u32) {
@@ -306,7 +367,7 @@ impl Opened {
     // What changed after a drawing is only drawn by the next one.
     pub fn settle(&self) {
         for _ in 0..3 {
-            self.screen.after(1);
+            self.screen.pass(1);
         }
     }
 
@@ -428,6 +489,12 @@ impl Opened {
         self.settle();
         let place = inside(&self.item(role, start), 0.5, 0.5);
         self.click(place, PointerEventButton::Left);
+    }
+
+    pub fn pick(&self, list: &str, choice: &str) {
+        self.click_on(AccessibleRole::Combobox, list);
+        let row = self.item(AccessibleRole::ListItem, choice);
+        self.click(inside(&row, 0.5, 0.5), PointerEventButton::Left);
     }
 
     #[track_caller]

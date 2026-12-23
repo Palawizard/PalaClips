@@ -3,7 +3,7 @@ use serde::Serialize;
 use crate::capture::target_size;
 use crate::clock::Hns;
 use crate::config::EngineConfig;
-use crate::encode::{Size, output_size};
+use crate::encode::{EncoderInfo, Size, output_size, try_output};
 use crate::error::Result;
 use crate::replay::{buffer_window, estimate_buffer_bytes, estimate_file_bytes};
 
@@ -45,6 +45,18 @@ pub(super) fn ring_window(config: &EngineConfig) -> Hns {
     buffer_window(
         config.replay.duration_secs,
         config.video.keyframe_interval_secs,
+    )
+}
+
+pub fn try_video_output(config: &EngineConfig, encoders: &[EncoderInfo]) -> Result<()> {
+    let (width, height) = target_size(&config.capture)?;
+    let size = output_size(Size::new(width, height), config.video.resolution);
+    try_output(
+        encoders,
+        config.video.codec,
+        config.video.encoder,
+        size,
+        config.video.fps,
     )
 }
 

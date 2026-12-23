@@ -57,7 +57,7 @@ fn an_action_that_succeeds_leaves_the_error_of_another_one() {
     });
     assert!(shown.get_copied());
     assert_ne!(shown.get_export_error(), "", "still said");
-    opened.screen.after(7000);
+    opened.screen.pass(7000);
     assert!(!shown.get_copied());
     page.answered(id, Ok(()), |page, opened, copied| {
         page.show_copied(opened, CopyOf::Clip, copied);
@@ -295,5 +295,5 @@ fn the_warnings_of_one_export_do_not_write_over_each_other() {
     let kept: Vec<&str> = alerts.iter().map(|alert| alert.text.code).collect();
     assert_eq!(kept, ["export_shorter"]);
     let said = gallery.get_error();
-    assert!(said.contains("1.5"), "the first one is on the page: {said}");
+    assert!(said.contains("1,5"), "the first one is on the page: {said}");
 }

@@ -12,6 +12,10 @@ use crate::error::{EngineError, Result};
 use crate::paths;
 use crate::record::Journal;
 
+mod quota;
+
+pub use quota::{QuotaOutcome, QuotaPlan};
+
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS clips (
     path TEXT PRIMARY KEY,
@@ -25,7 +29,8 @@ CREATE TABLE IF NOT EXISTS clips (
     tracks TEXT NOT NULL,
     thumbnail TEXT,
     favorite INTEGER NOT NULL DEFAULT 0,
-    mix TEXT
+    mix TEXT,
+    counted_ms INTEGER
 );
 CREATE INDEX IF NOT EXISTS clips_by_date ON clips(modified_ms);
 CREATE TABLE IF NOT EXISTS missing_clips (
@@ -143,12 +148,6 @@ pub struct SyncReport {
     pub removed: usize,
 }
 
-#[derive(Debug, Default)]
-pub struct QuotaOutcome {
-    pub deleted: Vec<Clip>,
-    pub refused: Vec<Clip>,
-}
-
 pub struct Library {
     conn: Connection,
     root: PathBuf,
@@ -174,7 +173,7 @@ struct Scanned {
     size_bytes: u64,
 }
 
-fn is_clip(path: &Path) -> bool {
+pub(super) fn is_clip(path: &Path) -> bool {
     path.extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("mp4"))
         && !path
@@ -262,7 +261,11 @@ impl Library {
         conn.pragma_update(None, "journal_mode", "WAL")
             .map_err(db_error)?;
         conn.execute_batch(SCHEMA).map_err(db_error)?;
-        for (column, definition) in [("fps", "REAL NOT NULL DEFAULT -1"), ("mix", "TEXT")] {
+        for (column, definition) in [
+            ("fps", "REAL NOT NULL DEFAULT -1"),
+            ("mix", "TEXT"),
+            ("counted_ms", "INTEGER"),
+        ] {
             let exists = conn
                 .prepare("SELECT 1 FROM pragma_table_info('clips') WHERE name = ?1")
                 .and_then(|mut statement| statement.exists([column]))
@@ -397,6 +400,9 @@ impl Library {
         }
         let in_progress = self.in_progress_if_known();
         let mut report = SyncReport::default();
+        // A renamed clip is found again under its new name before the old one is forgotten.
+        let mut paths: Vec<&PathBuf> = paths.iter().collect();
+        paths.sort_by_key(|path| !path.exists());
         for path in paths {
             if in_progress.contains(path) || !self.under_root(path) {
                 continue;
@@ -454,13 +460,15 @@ impl Library {
         let thumbnail = shown.then(|| key(&thumbnail));
         let tracks = serde_json::to_string(&info.tracks)
             .map_err(|error| EngineError::Library(error.to_string()))?;
+        let counted_ms = self.counted_as(file)?;
         let change = self.conn.unchecked_transaction().map_err(db_error)?;
         self.conn
             .execute(
-                "INSERT INTO clips (path, name, game, kind, modified_ms, size_bytes, duration_secs, tracks, thumbnail, fps)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                "INSERT INTO clips (path, name, game, kind, modified_ms, size_bytes, duration_secs, tracks, thumbnail, fps, counted_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                  ON CONFLICT(path) DO UPDATE SET name = ?2, game = ?3, kind = ?4, modified_ms = ?5,
-                     size_bytes = ?6, duration_secs = ?7, tracks = ?8, thumbnail = ?9, fps = ?10",
+                     size_bytes = ?6, duration_secs = ?7, tracks = ?8, thumbnail = ?9, fps = ?10,
+                     counted_ms = ?11",
                 params![
                     key(&file.path),
                     name,
@@ -472,6 +480,7 @@ impl Library {
                     tracks,
                     thumbnail,
                     info.fps,
+                    counted_ms,
                 ],
             )
             .map_err(db_error)?;
@@ -666,66 +675,6 @@ impl Library {
         std::fs::remove_file(paths::thumbnail_in(&self.thumbnails, path)).ok();
         self.drop_set_aside(path)?;
         self.forget(path).map(|_| ())
-    }
-
-    fn oldest_on_disk(&self) -> Result<Vec<Clip>> {
-        let mut clips = self.query(&ClipQuery {
-            sort: ClipSort::Oldest,
-            ..ClipQuery::default()
-        })?;
-        clips.retain(|clip| !matches!(Path::new(&clip.path).try_exists(), Ok(false)));
-        Ok(clips)
-    }
-
-    pub fn total_bytes(&self) -> Result<u64> {
-        let clips = self.oldest_on_disk()?;
-        Ok(clips.iter().map(|clip| clip.size_bytes).sum())
-    }
-
-    pub fn over_quota(&self, quota_bytes: u64) -> Result<Vec<Clip>> {
-        let oldest = self.oldest_on_disk()?;
-        let total: u64 = oldest.iter().map(|clip| clip.size_bytes).sum();
-        let mut excess = total.saturating_sub(quota_bytes);
-        let mut victims = Vec::new();
-        if excess == 0 {
-            return Ok(victims);
-        }
-        let in_progress = self.in_progress()?;
-        for clip in oldest {
-            if excess == 0 {
-                break;
-            }
-            if clip.favorite || in_progress.contains(Path::new(&clip.path)) {
-                continue;
-            }
-            excess = excess.saturating_sub(clip.size_bytes);
-            victims.push(clip);
-        }
-        Ok(victims)
-    }
-
-    pub fn apply_quota(&self, quota_bytes: u64) -> Result<QuotaOutcome> {
-        let victims = self.over_quota(quota_bytes)?;
-        let mut outcome = QuotaOutcome::default();
-        for clip in victims {
-            let path = PathBuf::from(&clip.path);
-            match std::fs::remove_file(&path) {
-                Ok(()) => {
-                    tracing::info!(path = %path.display(), "clip supprimé par le quota");
-                    if let Err(error) = self.forget_deleted(&path) {
-                        tracing::warn!(%error, path = %path.display(), "clip supprimé encore dans l'index");
-                    }
-                    outcome.deleted.push(clip);
-                }
-                Err(error) => {
-                    tracing::warn!(%error, path = %path.display(), "clip du quota non supprimé");
-                    if error.kind() != ErrorKind::NotFound {
-                        outcome.refused.push(clip);
-                    }
-                }
-            }
-        }
-        Ok(outcome)
     }
 
     pub fn contains(&self, path: &Path) -> Result<bool> {

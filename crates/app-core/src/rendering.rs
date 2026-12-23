@@ -149,7 +149,7 @@ mod tests {
         assert_eq!(
             texts(&crate::export::TOLD),
             [
-                "L'extrait commence plus tard que demandé : la première image lisible du clip arrive 1.5 s après le début de la découpe.",
+                "L'extrait commence plus tard que demandé : la première image lisible du clip arrive 1,5 s après le début de la découpe.",
                 "L'extrait est plus court que demandé : le clip s'arrête 2 s avant la fin de la découpe.",
                 "Du son manque dans l'extrait : il arrive trop tard dans le fichier (pistes : 2, 4).",
             ]
@@ -157,7 +157,7 @@ mod tests {
         assert_eq!(
             texts(&crate::compress::TOLD),
             [
-                "Le fichier compressé commence plus tard que demandé : la première image lisible du clip arrive 1.5 s après le début choisi.",
+                "Le fichier compressé commence plus tard que demandé : la première image lisible du clip arrive 1,5 s après le début choisi.",
                 "Le fichier compressé est plus court que demandé : le clip s'arrête 2 s avant la fin choisie.",
                 "Du son manque dans le fichier compressé : il arrive trop tard dans le clip (pistes : 2, 4).",
             ]

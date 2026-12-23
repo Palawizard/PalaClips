@@ -139,8 +139,8 @@ impl GeneralSection {
         self.state.borrow_mut().picked = Some(picked);
         self.save(
             move |core| choice.save(core),
-            move |section| {
-                if let Choice::Autostart(enabled) = choice {
+            move |section, done| {
+                if let (Choice::Autostart(enabled), true) = (choice, done) {
                     section.state.borrow_mut().autostart = Some(enabled);
                 }
             },
@@ -150,7 +150,7 @@ impl GeneralSection {
     fn save(
         &self,
         work: impl FnOnce(&AppCore) -> Result<(), Localized> + Send + 'static,
-        saved: impl FnOnce(&Self) + Send + 'static,
+        done: impl FnOnce(&Self, bool) + Send + 'static,
     ) {
         self.state.borrow_mut().saving += 1;
         self.draft.forget_the_messages();
@@ -160,9 +160,9 @@ impl GeneralSection {
             move |core| noted(work(core), OWNER.id()),
             |page, answer| {
                 let section = page.settings().general();
-                match answer {
-                    Ok(()) => saved(section),
-                    Err(error) => refused(page, error),
+                done(section, answer.is_ok());
+                if let Err(error) = answer {
+                    refused(page, error);
                 }
                 section.saved(page);
             },
@@ -184,7 +184,8 @@ impl GeneralSection {
 
     fn reset(&self) {
         let core = self.core.clone();
-        self.save(move |_| core.reset(), Self::ask_windows);
+        // Even when a step failed, the others are done.
+        self.save(move |_| core.reset(), |section, _| section.ask_windows());
     }
 
     fn export(&self) {
@@ -218,7 +219,10 @@ impl GeneralSection {
                 let section = page.settings().general();
                 section.state.borrow_mut().exporting = false;
                 match answer {
-                    Ok(name) => section.state.borrow_mut().exported = name,
+                    Ok(name) => {
+                        section.state.borrow_mut().exported = name;
+                        page.went_well(OWNER);
+                    }
                     Err(error) => refused(page, error),
                 }
                 section.redraw();
@@ -232,16 +236,18 @@ impl GeneralSection {
         self.worker.act(
             Vec::new(),
             |core| noted(core.open_diagnostic(), OWNER.id()),
-            |page, answer| {
-                if let Err(error) = answer {
-                    refused(page, error);
-                }
+            |page, answer| match answer {
+                Ok(()) => page.went_well(OWNER),
+                Err(error) => refused(page, error),
             },
         );
     }
 
     fn redraw(&self) {
-        window::with_page(|page| page.settings().refresh());
+        window::with_page(|page| {
+            page.settings().refresh();
+            page.onboarding().refresh();
+        });
     }
 
     pub fn draw(&self) {
