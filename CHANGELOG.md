@@ -23,6 +23,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Logo : triangle plus grand et liseré, lisible aussi à 16 pixels. Quand la barre des tâches est
   claire, l'icône de la zone de notification et celle de la fenêtre passent en version claire.
   Adapté de la proposition de JosueMeserom (#161).
+- Interface et installeur en espagnol. Réglages → Général → Langue propose "Español", et un Windows
+  en espagnol le choisit tout seul. Les notes de version y restent en anglais. Textes repris en grande
+  partie du travail de JosueMeserom (#160, #161).
+- Mise à jour : la progression du téléchargement s'affiche.
+
+### Modifié
+- L'interface est réécrite en natif : PalaClips n'utilise plus WebView2. Sur le même PC portable, replay
+  désarmé, la page État passe de 130 à 23 Mo de mémoire au plus, et la galerie avec 500 clips de 160 à
+  31 Mo. La mise à jour depuis une version 1.5 garde les réglages, les clips, les raccourcis du menu
+  Démarrer et du bureau, et le démarrage avec Windows.
+- Lecteur : les formes d'onde sont lues directement dans le clip. PalaClips n'extrait plus les pistes
+  audio dans son cache, qui pouvait prendre jusqu'à 2 Go.
+- Premier lancement après la mise à jour : les données de l'ancienne interface et ce cache de pistes
+  audio sont supprimés. Rien d'autre ne l'est.
+- L'installeur n'a plus besoin du runtime Visual C++ sur le PC.
 
 ### Corrigé
 - Mise en veille du PC avec le replay armé : au réveil, PalaClips ne prend plus des gigaoctets de mémoire
@@ -147,8 +162,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   réglages. Avant, il restait enregistré et revenait au lancement suivant.
 - Quota : choisir un autre dossier des clips, déjà plus gros que le quota, ne supprime plus les vidéos
   qui s'y trouvent. Le quota est désactivé avec une alerte, et le réactiver demande d'abord l'accord.
-  Pareil quand d'anciens clips arrivent dans le dossier, ou redeviennent lisibles, après cet accord. Dans
-  ce second cas, un quota réglé avant cette version supprime encore, jusqu'à ce qu'il soit réglé de nouveau.
+  Pareil quand d'anciens clips arrivent dans le dossier, ou redeviennent lisibles, après cet accord. Un
+  quota réglé avant cette version suit la même règle : au premier lancement, il continue s'il n'a rien à
+  supprimer, sinon il est désactivé avec une alerte.
 - Compression : deux parties d'une même vidéo à la même taille, ou deux vidéos de même nom, écrivent deux
   fichiers. Avant, la seconde remplaçait la première. Un nouvel essai ne remplace plus rien non plus.
 - Compression d'une partie de vidéo sans aucune image : elle échoue et le dit, au lieu de laisser un
@@ -157,6 +173,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   remettre le reste à zéro.
 - Compression : une erreur interne sur un fichier le marque en échec et passe au suivant. Avant, la
   file restait bloquée jusqu'à la relance de PalaClips.
+- Mise à jour : quand l'installeur ne se lance pas ou s'arrête, PalaClips le dit et se rouvre. Avant,
+  l'app restait ouverte sans pouvoir enregistrer.
+- Réglages → Stockage : un dossier des clips où PalaClips ne peut rien écrire est refusé avec la cause.
+  Avant, il était accepté et l'échec n'apparaissait qu'à la première sauvegarde.
+- Raccourci de sauvegarde : l'assistant, la page État et la galerie vide l'annoncent de la même façon, et
+  seulement s'il marche.
+- Diagnostic : un journal ou des réglages illisibles sont nommés dans le rapport, avec la cause. Avant,
+  ils manquaient dans le fichier sans que rien ne le dise.
 
 ## [1.5.3] - 2026-12-22
 
