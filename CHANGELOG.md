@@ -127,7 +127,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   réglages. Avant, il restait enregistré et revenait au lancement suivant.
 - Quota : choisir un autre dossier des clips, déjà plus gros que le quota, ne supprime plus les vidéos
   qui s'y trouvent. Le quota est désactivé avec une alerte, et le réactiver demande d'abord l'accord.
-  Pareil quand d'anciens clips arrivent dans le dossier, ou redeviennent lisibles, après cet accord.
+  Pareil quand d'anciens clips arrivent dans le dossier, ou redeviennent lisibles, après cet accord. Dans
+  ce second cas, un quota réglé avant cette version supprime encore, jusqu'à ce qu'il soit réglé de nouveau.
 - Compression : deux parties d'une même vidéo à la même taille, ou deux vidéos de même nom, écrivent deux
   fichiers. Avant, la seconde remplaçait la première. Un nouvel essai ne remplace plus rien non plus.
 - Compression d'une partie de vidéo sans aucune image : elle échoue et le dit, au lieu de laisser un

@@ -560,6 +560,8 @@ quota ne supprime rien : il y est accepté s'il n'a rien à supprimer, désactiv
 la date de cet accord et la colonne `counted_ms` de l'index celle où un aperçu a compté le clip pour la
 première fois. Un clip écrit avant l'accord mais compté après (illisible à ce moment-là, copié depuis,
 revenu) n'a été annoncé à personne : tant qu'il y en a un, dépasser le quota le désactive sans rien supprimer.
+`quota_agreed_ms` vaut 0 pour un quota réglé avant que cette date existe : aucun clip n'y est tenu pour non
+compté, et le quota supprime comme avant, jusqu'au prochain accord.
 
 `performance_stats { cpu_percent, cpu_max_percent, engine_bytes, buffer_bytes, buffered_secs,
 capture: { encoder, width, height, fps, repeated_percent, late_total, late_last_minute,

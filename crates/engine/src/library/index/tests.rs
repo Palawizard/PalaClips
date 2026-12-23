@@ -687,6 +687,19 @@ fn a_quota_goes_on_with_the_clips_saved_since() {
 }
 
 #[test]
+fn a_quota_can_be_agreed_to_again_after_the_clock_went_back() {
+    let (dir, _, library, _) = agreed_library("quota-clock");
+    library
+        .conn
+        .execute("UPDATE clips SET counted_ms = counted_ms + 7200000", [])
+        .expect("counted two hours ahead");
+    let plan = library.plan_quota(0).expect("plan");
+    let outcome = library.apply_quota(0, plan.counted_ms).expect("apply");
+    assert_eq!(outcome.expect("agreed to").deleted.len(), 1);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn a_clip_renamed_in_the_explorer_is_still_counted() {
     let (dir, games, mut library, agreed) = agreed_library("quota-renamed");
     let old = games.join("Jeu_known_replay.mp4");

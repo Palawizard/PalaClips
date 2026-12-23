@@ -89,7 +89,7 @@ impl Library {
         Ok(victims)
     }
 
-    // The first plan that counted a clip is kept, unless a later one missed the clip.
+    // The first plan that counted a clip is kept, unless a later one missed the clip or the clock went back.
     fn count(&self, on_disk: &[Clip], now_ms: u64) -> Result<()> {
         let on_disk: HashSet<&str> = on_disk.iter().map(|clip| clip.path.as_str()).collect();
         let change = self.conn.unchecked_transaction().map_err(db_error)?;
@@ -98,7 +98,7 @@ impl Library {
             self.conn
                 .execute(
                     "UPDATE clips SET counted_ms = CASE WHEN ?2 IS NOT NULL
-                         THEN COALESCE(counted_ms, ?2) END WHERE path = ?1",
+                         THEN MIN(COALESCE(counted_ms, ?2), ?2) END WHERE path = ?1",
                     params![path, counted_ms],
                 )
                 .map_err(db_error)?;
