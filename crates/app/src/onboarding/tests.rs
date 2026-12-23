@@ -9,7 +9,7 @@ use slint::platform::Key;
 use slint::private_unstable_api::re_exports::AccessibleRole;
 
 use super::*;
-use crate::testing::{Opened, label, state_changed};
+use crate::testing::{Opened, label, read_in, state_changed};
 use crate::ui::{AnswerRow, Footer, OnboardingStep, Place, Shell};
 
 mod journey;
@@ -71,6 +71,11 @@ impl Opened {
 
     fn said(&self, app: &TestApp, key: &str) -> String {
         text(app.core.language(), key)
+    }
+
+    fn shows(&self, start: &str) -> bool {
+        let mut shown = read_in(self.window()).into_iter();
+        shown.any(|item| label(&item).starts_with(start))
     }
 
     // As if the computer had answered: a test never looks for the encoders of its machine.

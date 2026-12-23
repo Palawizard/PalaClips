@@ -216,6 +216,10 @@ impl PageDraft {
     // The page opens again: what it said before it was left is over.
     pub fn forget_the_messages(&self) {
         *self.error.borrow_mut() = None;
+        self.forget_the_notice();
+    }
+
+    pub fn forget_the_notice(&self) {
         self.draft.borrow_mut().forget_the_notice();
     }
 

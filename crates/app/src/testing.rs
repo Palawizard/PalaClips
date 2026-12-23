@@ -478,6 +478,12 @@ impl Opened {
         self.click(place, PointerEventButton::Left);
     }
 
+    pub fn pick(&self, list: &str, choice: &str) {
+        self.click_on(AccessibleRole::Combobox, list);
+        let row = self.item(AccessibleRole::ListItem, choice);
+        self.click(inside(&row, 0.5, 0.5), PointerEventButton::Left);
+    }
+
     #[track_caller]
     pub fn assert_focus(&self, role: AccessibleRole, start: &str) {
         let control = self.item(role, start);

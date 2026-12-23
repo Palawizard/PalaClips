@@ -111,6 +111,10 @@ pub fn microphone_name(
     if is_unplugged(&config.audio, inputs) {
         return text(language, "settings.audio.missingDevice");
     }
+    // The list could not be read: the chosen one has no name to give.
+    if !inputs.is_known() && !chosen.is_empty() {
+        return UNKNOWN.to_owned();
+    }
     let found = devices.iter().find(|device| device.id == chosen);
     let found = found.or_else(|| devices.iter().find(|device| device.default));
     let unnamed = if inputs.is_known() && devices.is_empty() {

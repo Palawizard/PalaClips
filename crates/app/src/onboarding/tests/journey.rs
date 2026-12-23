@@ -86,7 +86,7 @@ fn the_computer_is_asked_and_its_answer_ends_the_wait() {
     let app = TestApp::new("first-launch-asked");
     let opened = Opened::first_launch(&app);
     assert_eq!(opened.step_asked(), OnboardingStep::Loading);
-    opened.page.onboarding().start();
+    crate::window::begin(&opened.page);
     opened.work_done();
     assert_ne!(opened.step_asked(), OnboardingStep::Loading);
 }
@@ -100,6 +100,34 @@ fn what_goes_wrong_elsewhere_is_said_under_the_question_and_kept_for_later() {
     assert_ne!(opened.footer_error(), "");
     let alerts = app.core.status().expect("status").alerts;
     assert!(alerts.iter().any(|alert| alert.text == error));
+}
+
+#[test]
+fn a_screen_refused_while_the_next_answer_is_kept_is_still_said() {
+    let app = TestApp::with_engine("first-launch-late-refusal");
+    let opened = Opened::on_screens(&app);
+    opened.forward();
+    opened.click_on(BUTTON, "Oui");
+    let refused = Localized::new("internal_error");
+    opened.page.fail_from(Owner::Capture, refused);
+    opened.answered();
+    assert!(opened.title().starts_with("Mettre aussi ta voix"));
+    assert_ne!(opened.footer_error(), "");
+    opened.back();
+    assert_eq!(opened.footer_error(), "", "it was there to be read");
+}
+
+#[test]
+fn screens_that_cannot_be_listed_say_why_and_do_not_stop_the_journey() {
+    let app = TestApp::with_engine("first-launch-no-list");
+    let opened = Opened::on_screens(&app);
+    let unread = Err(Localized::new("internal_error"));
+    opened.page.capture().believe_listed(unread);
+    opened.settle();
+    assert!(opened.shows("Erreur interne de PalaClips"));
+    opened.click_on(BUTTON, "Continuer");
+    opened.work_done();
+    assert_eq!(opened.title(), "Enregistrer ton micro ?");
 }
 
 #[test]

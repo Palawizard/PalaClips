@@ -47,7 +47,8 @@ impl State {
     fn test_clip(&self, status: &AppStatus) -> TestClip {
         match (&self.path, &self.clip) {
             (None, _) => TestClip::None,
-            (Some(path), None) if is_left_out(status, self.since, path) => TestClip::Unlisted,
+            // Its file may be read all the same.
+            (Some(path), _) if is_left_out(status, self.since, path) => TestClip::Unlisted,
             (Some(_), None) if !self.unreadable => TestClip::Written,
             (Some(_), _) => TestClip::Shown,
         }
@@ -92,7 +93,10 @@ impl Trial {
             since: self.status().raised,
             ..State::default()
         };
-        self.arm_if_idle();
+        // What stopped the replay may have been settled since.
+        if matches!(self.phase(), ReplayPhase::Idle | ReplayPhase::Error) {
+            self.arm();
+        }
     }
 
     pub fn end(&self) {
@@ -145,6 +149,7 @@ impl Trial {
         let mut state = self.state.borrow_mut();
         state.since = self.status().raised;
         state.path = None;
+        state.clip = None;
     }
 
     fn stage(&self) -> Stage {
@@ -256,7 +261,8 @@ impl Trial {
             config: &self.core.config(),
             phase: state.pending.phase(&status),
         };
-        let clips = state.clip.as_slice();
+        let there = state.clip.as_ref().filter(|_| stage == Stage::Saved);
+        let clips = there.map_or(&[][..], std::slice::from_ref);
         let cards = scene.clips(clips, &self.pictures, None, &Calendar::now(language));
         self.clips
             .update(cards, |card| card.path.clone(), same_card);

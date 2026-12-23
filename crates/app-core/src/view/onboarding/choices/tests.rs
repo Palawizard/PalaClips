@@ -212,7 +212,9 @@ fn the_microphone_that_will_be_recorded_is_named() {
     let default = text(Language::En, "settings.audio.defaultDevice");
     let mut unread = LastList::default();
     unread.answered(Err(Localized::new("internal_error")));
-    assert_eq!(name(&config, &unread), default, "nothing is said missing");
+    assert_eq!(name(&config, &unread), UNKNOWN, "nothing is said missing");
+    config.audio.microphone_device_id = None;
+    assert_eq!(name(&config, &unread), default);
     config.audio.microphone_device_id = None;
     let none = text(Language::En, "onboarding.mic.none");
     assert_eq!(name(&config, &empty), none);

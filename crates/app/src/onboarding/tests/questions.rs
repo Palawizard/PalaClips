@@ -8,7 +8,6 @@ use slint::Model;
 
 use super::*;
 use crate::dialogs::{PICKED, REFUSED};
-use crate::testing::{ask_focus, label, read_in};
 
 impl Opened {
     fn answers(&self) -> Vec<AnswerRow> {
@@ -17,11 +16,6 @@ impl Opened {
 
     fn lit(&self) -> Vec<bool> {
         self.answers().iter().map(|answer| answer.active).collect()
-    }
-
-    fn shows(&self, start: &str) -> bool {
-        let mut shown = read_in(self.window()).into_iter();
-        shown.any(|item| label(&item).starts_with(start))
     }
 
     fn pick_a_folder(&self, picked: Option<&Path>) {
@@ -171,10 +165,7 @@ fn a_microphone_is_chosen_under_its_card_when_there_are_several() {
     assert_eq!(opened.title(), "Enregistrer ton micro ?");
     let first = &opened.answers()[0];
     assert!(first.expanded && first.active);
-    let list = opened.item(AccessibleRole::Combobox, "Micro");
-    assert!(ask_focus(opened.window(), &list));
-    let desk = opened.page.onboarding().models.devices.place("desk");
-    opened.wizard().invoke_choose_device(desk);
+    opened.pick("Micro", "Micro bureau");
     opened.work_done();
     let audio = app.core.config().audio;
     assert_eq!(audio.microphone_device_id.as_deref(), Some("desk"));

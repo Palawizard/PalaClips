@@ -222,7 +222,7 @@ impl OnboardingPage {
         self.state.borrow().journey.step()
     }
 
-    // A new screen: what the last one left open is over.
+    // A new screen: what the last one left open is over. An error nobody could read yet stays under it.
     fn arrive(&self) {
         self.next.stop();
         self.settings.hotkeys().give_up();
@@ -231,7 +231,7 @@ impl OnboardingPage {
             state.picked = None;
             state.detailed = None;
         }
-        self.draft.forget_the_messages();
+        self.draft.forget_the_notice();
         let step = self.step_shown();
         if step == Step::Question(Question::Screen) {
             self.capture.show_the_screens();
@@ -267,6 +267,7 @@ impl OnboardingPage {
         let config = self.draft.config();
         let went = self.state.borrow_mut().journey.back(&config);
         if went {
+            self.draft.forget_the_messages();
             Onboarding::get(&self.ui).set_backward(true);
             self.arrive();
         }
@@ -276,12 +277,14 @@ impl OnboardingPage {
         let asked = palaclips_app_core::view::onboarding::questions(&self.draft.config());
         if let Some(question) = asked.get(line) {
             self.state.borrow_mut().journey.edit(*question);
+            self.draft.forget_the_messages();
             Onboarding::get(&self.ui).set_backward(true);
             self.arrive();
         }
     }
 
     fn go_forward(self: &Rc<Self>) {
+        self.draft.forget_the_messages();
         match self.step_shown() {
             Step::Trial => self.finish(View::Status),
             Step::Checks => {

@@ -7,7 +7,8 @@ pub mod choices;
 pub mod summary;
 pub mod trial;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+// In the order they are asked in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Question {
     Screen,
     Microphone,
@@ -103,6 +104,7 @@ impl Exits {
 }
 
 // Where the assistant is. A question reopened from the summary leads back to it.
+// The one shown may no longer be asked: the microphone it follows from was refused since.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Journey {
     step: Step,
@@ -128,10 +130,9 @@ impl Journey {
         let next = match self.step {
             _ if self.editing => Step::Summary,
             Step::Question(question) => {
-                let questions = questions(config);
-                let mut rest = questions.iter().skip_while(|other| **other != question);
-                rest.nth(1)
-                    .map_or(Step::Summary, |next| Step::Question(*next))
+                let mut asked = questions(config).into_iter();
+                let next = asked.find(|other| *other > question);
+                next.map_or(Step::Summary, Step::Question)
             }
             Step::Checks => Step::Question(Question::Screen),
             Step::Summary => Step::Trial,
@@ -144,15 +145,11 @@ impl Journey {
         if self.editing {
             return Some(Step::Summary);
         }
-        let questions = questions(config);
+        let mut asked = questions(config).into_iter();
         match self.step {
             Step::Loading | Step::Checks => None,
-            Step::Question(question) => {
-                let place = questions.iter().position(|other| *other == question)?;
-                let place = place.checked_sub(1)?;
-                Some(Step::Question(questions[place]))
-            }
-            Step::Summary => questions.last().map(|last| Step::Question(*last)),
+            Step::Question(question) => asked.rfind(|other| *other < question).map(Step::Question),
+            Step::Summary => asked.next_back().map(Step::Question),
             Step::Trial => Some(Step::Summary),
         }
     }
@@ -194,9 +191,9 @@ impl Journey {
             return None;
         };
         let questions = questions(config);
-        let place = questions.iter().position(|other| *other == question)?;
+        let place = questions.iter().filter(|other| **other <= question);
         let named = [
-            ("step", (place + 1).to_string().into()),
+            ("step", place.count().to_string().into()),
             ("total", questions.len().to_string().into()),
         ];
         Some(phrase(language, "onboarding.progress", &named))
@@ -290,6 +287,21 @@ mod tests {
         assert_eq!(seen, expected);
         assert_eq!(journey.back_label(Language::Fr, &config), None);
         assert!(!at(Step::Checks).back(&config));
+    }
+
+    #[test]
+    fn a_question_that_is_no_longer_asked_leads_both_ways() {
+        let config = config(false);
+        let voice = at(Step::Question(Question::Voice));
+        let progress = voice.progress(Language::Fr, &config);
+        assert_eq!(progress.as_deref(), Some("2 sur 7"));
+        assert!(voice.back_label(Language::Fr, &config).is_some());
+        let mut journey = voice;
+        journey.advance(&config);
+        assert_eq!(journey.step(), Step::Question(Question::Mix));
+        let mut journey = voice;
+        assert!(journey.back(&config));
+        assert_eq!(journey.step(), Step::Question(Question::Microphone));
     }
 
     #[test]
