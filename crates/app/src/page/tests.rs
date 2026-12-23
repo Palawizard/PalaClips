@@ -15,10 +15,6 @@ use crate::testing::{
 };
 use crate::ui::{Levels, Motion};
 
-fn page(app: &TestApp) -> Rc<Page> {
-    page_on_screen(app).0
-}
-
 fn page_on_screen(app: &TestApp) -> (Rc<Page>, Screen) {
     app.core.finish_onboarding().expect("onboarded");
     let screen = draw_without_a_screen();
@@ -43,7 +39,7 @@ fn changed_size(before: &[Rgb8Pixel], after: &[Rgb8Pixel]) -> (usize, usize) {
 #[test]
 fn the_status_page_is_drawn_again_when_it_is_reopened() {
     let app = TestApp::new("page-reopened");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
     let receive = |state| {
         let event = EngineEvent::StateChanged { state };
@@ -74,7 +70,7 @@ fn a_replay_that_starts_while_the_window_is_made_is_not_missed() {
 #[test]
 fn every_link_opens_its_page() {
     let app = TestApp::new("page-links");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
     let capture = Capture::get(page.ui());
     let links: [(&dyn Fn(), Place); 6] = [
@@ -99,7 +95,7 @@ fn every_link_opens_its_page() {
 #[test]
 fn the_rail_opens_every_page_under_its_name() {
     let app = TestApp::new("page-rail");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let shell = Shell::get(page.ui());
     let rows: Vec<RailRow> = shell.get_views().iter().collect();
     assert_eq!(rows.len(), View::ALL.len());
@@ -118,7 +114,7 @@ fn the_rail_opens_every_page_under_its_name() {
 #[test]
 fn a_clip_opens_or_says_why_it_does_not() {
     let app = TestApp::new("page-clip");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
     page.clip_found(Err(Localized::new("file_missing")));
     assert_ne!(status.get_notice(), "");
@@ -140,7 +136,7 @@ fn a_second_click_does_not_open_the_played_clip_again() {
         .core
         .update(|settings| settings.player.play_on_click = true);
     kept.expect("settings");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     assert!(Shell::get(page.ui()).get_play_on_click());
     let found = |plays| {
         Ok(ClipToPlay {
@@ -159,7 +155,7 @@ fn a_second_click_does_not_open_the_played_clip_again() {
 #[test]
 fn the_window_follows_windows_except_while_a_theme_is_chosen() {
     let app = TestApp::new("page-theme");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     window::listen(&page);
     let palette = crate::ui::Palette::get(page.ui());
     for (theme, light_apps, expected) in [
@@ -244,7 +240,7 @@ fn a_pressed_small_button_shrinks_on_its_four_sides() {
 #[test]
 fn unsaved_changes_keep_the_page_until_a_choice() {
     let app = TestApp::new("page-guard");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let shell = Shell::get(page.ui());
     shell.invoke_open_view(Place::Gallery);
     let change = PendingChange {
@@ -306,7 +302,7 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
     for control in &controls {
         assert!(ask_focus(window, control), "before the dialog");
         shell.invoke_open_view(Place::Gallery);
-        screen.pass(0);
+        screen.after(0);
         assert!(shell.get_leave().open);
         assert_eq!(read_without_a_role(window), Vec::<String>::new());
         ask_focus(window, control);
