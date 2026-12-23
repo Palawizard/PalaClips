@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use palaclips_app_core::hotkeys::{HotkeyAction, Hotkeys};
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::{
     SCREEN, Scratch, TestApp, capture_started, descriptors, wait_until,
@@ -314,6 +315,34 @@ fn every_track_has_a_color_of_its_own_in_both_themes() {
         let different: HashSet<u32> = colors.iter().map(|color| color.as_argb_encoded()).collect();
         assert_eq!((colors.row_count(), different.len()), (known, known));
     }
+}
+
+#[test]
+fn only_a_shortcut_that_works_is_announced_with_the_keys_of_the_language() {
+    let app = TestApp::new("page-shortcuts");
+    let keys = Hotkeys::default()
+        .with(HotkeyAction::SaveReplay, Some("Ctrl+Shift+S".into()))
+        .with(HotkeyAction::ToggleRecording, Some("Shift+F9".into()));
+    app.core.set_hotkeys(&keys).expect("free");
+    let opened = Opened::at(&app, Place::Status);
+    let shown = Status::get(opened.page.ui());
+    let announced = || {
+        let words = shown.get_empty_words();
+        let keys = words.iter().filter(|word| word.key).map(|word| word.text);
+        (keys.collect::<Vec<_>>(), shown.get_save_keys())
+    };
+    let french = SharedString::from("Ctrl+Maj+S");
+    assert_eq!(announced(), (vec![french.clone()], french.clone()));
+    assert!(shown.get_empty_hint().contains(french.as_str()));
+    assert_eq!(shown.get_record_keys(), "Maj+F9");
+
+    app.shell.take_shortcut("Ctrl+Shift+S");
+    app.core.resume_hotkeys();
+    opened.page.refresh();
+    assert_eq!(announced(), (Vec::new(), SharedString::new()));
+    let hint = i18n::text(app.core.language(), "clips.emptyNoKeys");
+    assert_eq!(shown.get_empty_hint(), hint);
+    assert_eq!(shown.get_record_keys(), "Maj+F9");
 }
 
 #[test]

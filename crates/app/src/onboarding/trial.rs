@@ -8,7 +8,6 @@ use palaclips_app_core::hotkeys::HotkeyAction;
 use palaclips_app_core::status::AppStatus;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::gallery::Calendar;
-use palaclips_app_core::view::onboarding::summary::Shortcut;
 use palaclips_app_core::view::onboarding::trial::{
     Next, SAVE_FAILURES, Stage, TestClip, is_left_out, stage, told,
 };
@@ -250,14 +249,10 @@ impl Trial {
         }
         let language = self.core.language();
         let status = self.status();
-        let saved = Saved::read(&self.core);
-        let shortcut = Shortcut {
-            keys: &saved.keys(language, HotkeyAction::SaveReplay),
-            taken: saved.unavailable.contains(&HotkeyAction::SaveReplay),
-        };
+        let shortcut = Saved::read(&self.core).shortcut(language, HotkeyAction::SaveReplay);
         let stage = self.stage();
         let state = self.state.borrow();
-        let told = told(language, stage, (&status, state.since), shortcut);
+        let told = told(language, stage, (&status, state.since), &shortcut);
         let scene = Scene {
             language,
             status: &status,

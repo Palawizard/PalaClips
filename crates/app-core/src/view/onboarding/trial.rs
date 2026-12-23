@@ -4,10 +4,10 @@ use palaclips_engine::clock::HNS_PER_SECOND;
 use palaclips_engine::replay::MIN_CLIP;
 use serde_json::Value;
 
-use super::summary::Shortcut;
 use crate::i18n::{Language, phrase, text};
 use crate::status::{ActiveAlert, AppStatus, CLIP_NOT_LISTED, REPLAY_FAILURES};
 use crate::view::alerts::message;
+use crate::view::settings::hotkeys::Shortcut;
 use crate::view::status::{HintWord, ReplayPhase, words_around_keys};
 
 const SHORTEST_CLIP: u32 = (MIN_CLIP.0 / HNS_PER_SECOND) as u32;
@@ -79,7 +79,7 @@ pub enum Next {
 }
 
 impl Stage {
-    fn text_key(self, shortcut: Shortcut<'_>) -> &'static str {
+    fn text_key(self, shortcut: &Shortcut) -> &'static str {
         match self {
             Self::Arming => "onboarding.test.arming",
             Self::Filling(_) => "onboarding.test.filling",
@@ -141,10 +141,10 @@ pub fn told(
     language: Language,
     stage: Stage,
     (status, since): (&AppStatus, u64),
-    shortcut: Shortcut<'_>,
+    shortcut: &Shortcut,
 ) -> Told {
     let sentence = text(language, stage.text_key(shortcut));
-    let keys = shortcut.keys.join("+");
+    let keys = shortcut.text();
     let progress = match stage {
         Stage::Filling(seconds) => {
             let named = [
@@ -181,8 +181,8 @@ mod tests {
     use super::*;
     use crate::status::alert;
 
-    const NO_KEYS: Shortcut<'_> = Shortcut {
-        keys: &[],
+    const NO_KEYS: &Shortcut = &Shortcut {
+        keys: Vec::new(),
         taken: false,
     };
 
@@ -292,8 +292,9 @@ mod tests {
         for language in [Language::Fr, Language::En] {
             let keys = ["Alt".to_owned(), "F10".to_owned()];
             let ready = |taken| {
-                let shortcut = Shortcut { keys: &keys, taken };
-                told(language, Stage::Ready, (&status, 0), shortcut)
+                let keys = keys.to_vec();
+                let shortcut = Shortcut { keys, taken };
+                told(language, Stage::Ready, (&status, 0), &shortcut)
             };
             for told in [ready(false), ready(true)] {
                 assert!(told.said.contains("Alt+F10") && !told.said.contains('{'));

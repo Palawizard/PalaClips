@@ -8,6 +8,7 @@ use crate::i18n::{Language, phrase, text};
 use crate::view::audio::nothing_to_record;
 use crate::view::capture::{CardKind, CardState, board};
 use crate::view::games::app_name;
+use crate::view::settings::hotkeys::Shortcut;
 use crate::view::settings::quality::duration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,18 +63,11 @@ fn is_absent(language: Language, config: &EngineConfig, targets: &[TargetInfo]) 
     !targets.is_empty() && absent.is_some()
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct Shortcut<'a> {
-    pub keys: &'a [String],
-    // Kept, but another app has it.
-    pub taken: bool,
-}
-
 // Why an answer does not work, said in its place.
 fn trouble(
     facts: &Facts<'_>,
     targets: &[TargetInfo],
-    Shortcut { keys, taken }: Shortcut<'_>,
+    shortcut: &Shortcut,
     question: Question,
 ) -> Option<String> {
     let (language, config) = (facts.language, facts.config);
@@ -87,16 +81,16 @@ fn trouble(
             let named = [("path", facts.clips_dir.into())];
             phrase(language, "onboarding.summary.folderRefused", &named)
         }),
-        Question::Hotkey => (taken && !keys.is_empty()).then(|| {
-            let named = [("keys", keys.join("+").into())];
+        Question::Hotkey => (shortcut.taken && !shortcut.keys.is_empty()).then(|| {
+            let named = [("keys", shortcut.text().into())];
             phrase(language, "onboarding.hotkey.taken", &named)
         }),
         _ => None,
     }
 }
 
-pub fn rows(facts: &Facts<'_>, targets: &[TargetInfo], shortcut: Shortcut<'_>) -> Vec<SummaryRow> {
-    let (language, config, keys) = (facts.language, facts.config, shortcut.keys);
+pub fn rows(facts: &Facts<'_>, targets: &[TargetInfo], shortcut: &Shortcut) -> Vec<SummaryRow> {
+    let (language, config, keys) = (facts.language, facts.config, &shortcut.keys);
     let (audio, replay) = (&config.audio, &config.replay);
     let words = |key| text(language, key);
     let yes_no = |yes| {
@@ -140,7 +134,7 @@ pub fn rows(facts: &Facts<'_>, targets: &[TargetInfo], shortcut: Shortcut<'_>) -
             Question::Hotkey if keys.is_empty() => {
                 ("onboarding.summary.hotkey", words("settings.hotkeys.none"))
             }
-            Question::Hotkey => ("onboarding.summary.hotkey", keys.join("+")),
+            Question::Hotkey => ("onboarding.summary.hotkey", shortcut.text()),
         };
         let label = phrase(language, label, &[("name", audio.full_mix_title().into())]);
         let edited = [("name", label.as_str().into())];
@@ -149,7 +143,7 @@ pub fn rows(facts: &Facts<'_>, targets: &[TargetInfo], shortcut: Shortcut<'_>) -
             question,
             edit_label: phrase(language, "onboarding.summary.editLabel", &edited),
             keys: match question {
-                Question::Hotkey if trouble.is_none() => keys.to_vec(),
+                Question::Hotkey if trouble.is_none() => keys.clone(),
                 _ => Vec::new(),
             },
             trouble: trouble.is_some(),
@@ -196,7 +190,8 @@ mod tests {
     fn shown(config: &EngineConfig, keys: &[String], taken: bool) -> Vec<SummaryRow> {
         let facts = facts(config);
         let targets = [monitor("Milieu", "A", true), monitor("Droite", "B", false)];
-        rows(&facts, &targets, Shortcut { keys, taken })
+        let keys = keys.to_vec();
+        rows(&facts, &targets, &Shortcut { keys, taken })
     }
 
     fn value(rows: &[SummaryRow], question: Question) -> &str {
@@ -258,11 +253,7 @@ mod tests {
                 inputs: &inputs,
                 ..facts(&config)
             };
-            let shortcut = Shortcut {
-                keys: &[],
-                taken: false,
-            };
-            let rows = rows(&facts, &[], shortcut);
+            let rows = rows(&facts, &[], &Shortcut::default());
             let troubled: Vec<Question> = rows
                 .iter()
                 .filter(|row| row.trouble)
@@ -288,16 +279,12 @@ mod tests {
         config.audio.record_microphone = true;
         let mut inputs = LastList::unread();
         inputs.answered(Err(Localized::new("internal_error")));
-        let keys = Shortcut {
-            keys: &[],
-            taken: false,
-        };
         let told = |inputs: &LastList<AudioDevice>| {
             let facts = Facts {
                 inputs,
                 ..facts(&config)
             };
-            rows(&facts, &[], keys)
+            rows(&facts, &[], &Shortcut::default())
         };
         assert_eq!(troubled(&told(&inputs)), [], "nobody knows");
         inputs.answered(Ok(Vec::new()));
@@ -318,14 +305,14 @@ mod tests {
         let keys = ["F8".to_owned()];
         assert_eq!(troubled(&shown(&config, &keys, false)), [absent]);
         let shortcut = Shortcut {
-            keys: &keys,
+            keys: keys.to_vec(),
             taken: false,
         };
         let refused = Facts {
             folder_refused: true,
             ..facts(&config)
         };
-        let unlisted = rows(&refused, &[], shortcut);
+        let unlisted = rows(&refused, &[], &shortcut);
         let folder = r"D:\Clips : PalaClips ne peut pas y écrire.";
         assert_eq!(troubled(&unlisted), [(Question::Folder, folder)]);
 
