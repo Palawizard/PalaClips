@@ -298,7 +298,7 @@ fn a_list_opens_on_its_choice_with_its_rows_already_in_place() {
     };
     let stays = |name: &str| {
         let at_first = row(name);
-        opened.screen.after(1000);
+        opened.screen.pass(1000);
         assert_eq!(at_first, row(name), "{name}");
         at_first
     };

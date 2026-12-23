@@ -269,7 +269,7 @@ fn a_change_of_the_mix_is_heard_and_kept() {
         opened.as_ref().map(|opened| opened.mix_unsaved)
     };
     assert_eq!(unsaved(), Some(true));
-    opened.screen.after(500);
+    opened.screen.pass(500);
     assert_eq!(unsaved(), Some(false));
 }
 

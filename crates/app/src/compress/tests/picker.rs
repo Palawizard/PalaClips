@@ -168,7 +168,7 @@ fn the_filters_say_when_nothing_is_left() {
     opened.work_done();
     assert_eq!(opened.offered().len(), 2);
     opened.type_over("clu");
-    opened.screen.after(200);
+    opened.screen.pass(200);
     opened.work_done();
     let titles: Vec<_> = opened
         .offered()

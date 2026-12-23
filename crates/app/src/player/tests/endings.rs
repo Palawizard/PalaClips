@@ -57,7 +57,7 @@ fn an_action_that_succeeds_leaves_the_error_of_another_one() {
     });
     assert!(shown.get_copied());
     assert_ne!(shown.get_export_error(), "", "still said");
-    opened.screen.after(7000);
+    opened.screen.pass(7000);
     assert!(!shown.get_copied());
     page.answered(id, Ok(()), |page, opened, copied| {
         page.show_copied(opened, CopyOf::Clip, copied);

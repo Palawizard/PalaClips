@@ -347,7 +347,7 @@ fn an_alert_slides_in_only_when_windows_allows_motion() {
             code: "disk_almost_full",
         };
         receive(&app, &page, cleared);
-        screen.after(0);
+        screen.pass(0);
     }
 }
 
@@ -359,7 +359,7 @@ fn a_new_clip_slides_into_its_place() {
     let draw = |fresh: Option<&str>| {
         page.state.borrow_mut().fresh = fresh.map(Into::into);
         page.library_loaded(Ok(Vec::new()), None);
-        screen.after(0);
+        screen.pass(0);
         let card = clip("clip.mp4", None);
         page.library_loaded(Ok(vec![card]), None);
         (screen.after(0), screen.after(1000))
@@ -384,7 +384,7 @@ fn every_saved_clip_flashes_the_tracks_then_lets_them_go() {
     for _ in 0..2 {
         let rest = screen.after(1000);
         status.set_saved_count(status.get_saved_count() + 1);
-        screen.after(0);
+        screen.pass(0);
         assert!(screen.after(40) != rest, "flash");
         assert!(screen.after(60) != rest, "fade");
         assert!(screen.after(1000) == rest, "rest");
@@ -402,11 +402,11 @@ fn a_change_of_the_library_is_read_after_a_pause() {
     };
     page.library_changed(change("a.mp4"));
     page.library_changed(change("b.mp4"));
-    screen.after(0);
+    screen.pass(0);
     assert!(waiting(), "read before the pause");
     let due_at = page.state.borrow().library.due_at().expect("due");
     std::thread::sleep(due_at.saturating_duration_since(Instant::now()));
-    screen.after(1000);
+    screen.pass(1000);
     assert!(!waiting(), "never read");
 }
 

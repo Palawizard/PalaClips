@@ -39,7 +39,7 @@ fn a_trashed_clip_reaches_the_recycle_bin_once_the_time_to_undo_is_over() {
     assert_eq!(app.shell.recycled(), Vec::<PathBuf>::new());
     assert!(shown[0].exists());
     assert_eq!(left(&app).len(), 3);
-    opened.screen.after(1000);
+    opened.screen.pass(1000);
     opened.work_done();
     assert_eq!(app.shell.recycled(), [shown[0].clone()]);
     let left = left(&app);
