@@ -453,8 +453,7 @@ mod tests {
     }
 
     fn alerts(app: &TestApp) -> Vec<&'static str> {
-        let status = app.core.status().expect("status");
-        status.alerts.iter().map(|alert| alert.text.code).collect()
+        told(&app.core)
     }
 
     #[test]
@@ -544,6 +543,56 @@ mod tests {
         set_quota(&app, 1);
         assert_eq!(alerts(&app), ["quota_deleted"]);
         assert!(!videos.exists());
+    }
+
+    // The settings and the index are those that 1.5 leaves: neither says what the quota was agreed to for.
+    fn updated_from_1_5(app: &TestApp) -> Arc<AppCore> {
+        let old = serde_json::json!({
+            "schema_version": 3,
+            "engine": { "storage": { "clips_dir": app.clips_dir(), "quota_gb": 1 } },
+        });
+        std::fs::write(app.dir.join("settings.json"), old.to_string()).expect("write");
+        let paths = AppPaths::Inside(app.dir.to_path_buf());
+        AppCore::load(Box::new(app.shell.clone()), paths).0
+    }
+
+    fn told(core: &AppCore) -> Vec<&'static str> {
+        let status = core.status().expect("status");
+        status.alerts.iter().map(|alert| alert.text.code).collect()
+    }
+
+    #[test]
+    fn a_quota_from_1_5_deletes_no_clip_that_was_away_during_the_update() {
+        let app = TestApp::new("quota-1-5-away");
+        let videos = app.large_clip("away", 2_000_000_000);
+        app.open_library();
+        app.lose_clips_dir();
+        let core = updated_from_1_5(&app);
+        core.reload_library();
+        assert_eq!(told(&core), ["clips_folder_unreachable"]);
+        app.find_clips_dir();
+        core.check_clips_folder();
+        assert!(videos.exists());
+        assert_eq!(told(&core), ["quota_turned_off"]);
+        assert_eq!(core.config().storage.quota_gb, None);
+        core.shutdown();
+    }
+
+    #[test]
+    fn a_quota_from_1_5_that_is_met_goes_on_with_the_next_clips() {
+        let app = TestApp::new("quota-1-5-met");
+        app.clip("old");
+        app.open_library();
+        app.stop_watching();
+        let core = updated_from_1_5(&app);
+        core.reload_library();
+        assert_eq!(told(&core), Vec::<&str>::new());
+        let videos = app.large_clip("new", 2_000_000_000);
+        core.library_changed(std::slice::from_ref(&videos));
+        assert_eq!(told(&core), ["quota_deleted"]);
+        assert!(!videos.exists());
+        assert_eq!(core.config().storage.quota_gb, Some(1));
+        core.shutdown();
     }
 
     #[test]
