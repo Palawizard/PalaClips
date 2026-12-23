@@ -4926,6 +4926,7 @@ dependencies = [
  "serde_json",
  "slint",
  "slint-build",
+ "static_vcruntime",
  "tauri-winres",
  "tauri-winrt-notification",
  "thiserror 2.0.21",

@@ -63,6 +63,7 @@ if (-not $NoBuild) {
 if (-not (Test-Path $binary)) { throw "$binary introuvable" }
 $built = (Get-Item $binary).VersionInfo.ProductVersion
 if ($built -ne $Version) { throw "$binary est en version $built, pas $Version" }
+if ([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($binary)) -match "VCRUNTIME140") { throw "$binary a besoin de vcruntime140.dll, absent d'un Windows neuf" }
 
 $tool = Get-Nsis
 New-Item -ItemType Directory -Force $Output | Out-Null

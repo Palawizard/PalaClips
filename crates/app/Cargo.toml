@@ -53,6 +53,7 @@ windows = { workspace = true, features = ["Win32_System_SystemServices"] }
 
 [build-dependencies]
 slint-build = "=1.19.1"
+static_vcruntime = "3.0.0"
 tauri-winres = "0.3.6"
 
 [lints]

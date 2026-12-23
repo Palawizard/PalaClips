@@ -14,6 +14,10 @@ fn main() {
     let key = setting(UPDATE_KEY_ENV).unwrap_or_default();
     println!("cargo:rustc-env=PALACLIPS_APP_UPDATE_KEY={key}");
     describe_the_program(&version);
+    // A new Windows does not have vcruntime140.dll: https://docs.rs/static_vcruntime
+    if std::env::var("PROFILE").as_deref() == Ok("release") {
+        static_vcruntime::metabuild();
+    }
 }
 
 // Only the update test sets them: it needs an older program, and a key it can sign with.
