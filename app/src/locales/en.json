@@ -576,6 +576,7 @@
     "track_stopped": "audio capture failed: the “{track}” track stopped",
     "captured_window_closed": "the capture source is gone: the captured window was closed",
     "video_capture_stopped": "the capture source is gone: video capture stopped",
+    "pc_was_asleep": "the PC was asleep or frozen",
     "disk_error": "disk error: {detail}",
     "calibration_busy": "a calibration is already running",
     "calibration_stopped": "the calibration stopped",
