@@ -12,13 +12,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   (#171). Avant, il fabriquait le son et les images de toute la durée de la veille, et gardait cette
   mémoire jusqu'à sa fermeture. Le replay repart maintenant de zéro au réveil, et un enregistrement en
   cours continue dans un nouveau fichier. Si la veille a coupé des secondes encore utiles, une alerte le dit.
+  Si l'écran ne revient pas après le réveil, le replay s'arrête et une alerte le dit.
+- Enregistrement en cours quand la capture ne peut pas repartir après une panne : l'alerte dit qu'il est
+  arrêté, et pourquoi. Avant, elle continuait d'annoncer un nouveau fichier.
 - Clip en cours coupé par une panne de la capture ou par la veille : une alerte dit qu'il s'arrête avant la
   fin et que son début est gardé. Avant, il finissait plus tôt sans le dire.
 - Quota de stockage : choisir un dossier des clips qui contient déjà plus que le quota ne supprime plus de
   clips sans demander. PalaClips désactive le quota et le dit ; il se réactive dans Réglages, Stockage,
-  avec la liste des clips concernés.
-- Quota de stockage : avec un dossier des clips introuvable (disque débranché), PalaClips le dit au lieu
-  d'accepter un quota sans montrer ce qu'il supprimerait.
+  qui montre le nombre de clips à supprimer et leur taille totale. Une confirmation restée ouverte ne
+  s'applique plus au dossier choisi ensuite.
+- Quota de stockage : avec un dossier des clips introuvable (disque débranché) ou impossible à lire en
+  entier, PalaClips le dit au lieu d'accepter un quota sans montrer ce qu'il supprimerait.
 
 ## [1.5.3] - 2026-12-22
 
