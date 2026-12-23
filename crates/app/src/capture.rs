@@ -43,6 +43,7 @@ struct State {
     previews: Previews<Image>,
     focused: Option<String>,
     in_background: bool,
+    minimized: bool,
     request: u64,
 }
 
@@ -130,7 +131,11 @@ impl CapturePage {
 
     pub fn set_rate(&self, rate: LevelRate) {
         let focused = rate == LevelRate::Focused;
-        self.state.borrow_mut().in_background = !focused;
+        {
+            let mut state = self.state.borrow_mut();
+            state.in_background = !focused;
+            state.minimized = rate == LevelRate::Off;
+        }
         if !self.shown.get() {
             return;
         }
@@ -266,7 +271,9 @@ impl CapturePage {
     fn watch(&self) {
         let board = self.board();
         let mut state = self.state.borrow_mut();
-        let looked_at = self.shown.get() && !state.in_background;
+        // The first launch stays open next to the screens it asks about.
+        let seen = !state.in_background || (self.screens_only.get() && !state.minimized);
+        let looked_at = self.shown.get() && seen;
         let moves = state.previews.follow(&board, looked_at);
         drop(state);
         moves.stop.into_iter().for_each(|id| self.stop(id));
