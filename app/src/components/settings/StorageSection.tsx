@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { bytes } from "../../lib/format.ts";
 import { errorText, localeCompare, useT } from "../../lib/i18n.ts";
 import {
@@ -73,34 +73,54 @@ const DEFAULT_QUOTA_GB = 100;
 
 function QuotaRow({ quota, onApply }: { quota: number | null; onApply: (quota: number | null) => Promise<void> }) {
   const t = useT();
-  const [pending, setPending] = useState<{ quota: number; preview: QuotaPreview } | null>(null);
+  const [asked, setAsked] = useState<number | null>(null);
+  const [pending, setPending] = useState<QuotaPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const apply = (next: number | null) =>
+  const turn = useRef(0);
+  const shown = asked ?? quota;
+  const cancel = () => {
+    turn.current += 1;
+    setAsked(null);
+    setPending(null);
+  };
+  const apply = (next: number | null) => {
+    const mine = turn.current;
     onApply(next).then(
-      () => setPending(null),
+      () => mine === turn.current && cancel(),
       (failure) => setError(errorText(failure)),
     );
+  };
   const request = (next: number | null) => {
+    cancel();
     setError(null);
-    setPending(null);
     if (next === null) {
       apply(null);
       return;
     }
+    const mine = turn.current;
+    setAsked(next);
     quotaPreview(next).then(
-      (preview) => (preview.deleted.length > 0 ? setPending({ quota: next, preview }) : apply(next)),
-      (failure) => setError(errorText(failure)),
+      (preview) => {
+        if (mine !== turn.current) return;
+        if (preview.deleted.length > 0) setPending(preview);
+        else apply(next);
+      },
+      (failure) => {
+        if (mine !== turn.current) return;
+        cancel();
+        setError(errorText(failure));
+      },
     );
   };
-  const freed = pending?.preview.deleted.reduce((sum, clip) => sum + clip.size_bytes, 0) ?? 0;
+  const freed = pending?.deleted.reduce((sum, clip) => sum + clip.size_bytes, 0) ?? 0;
 
   return (
     <>
       <SettingRow label={t("settings.storage.quota")} help={t("settings.storage.quotaHelp")} error={error}>
         <span className="flex items-center gap-3">
-          {quota !== null && (
+          {shown !== null && (
             <NumberField
-              value={quota}
+              value={shown}
               min={1}
               max={100_000}
               unit={t("units.gbUnit")}
@@ -109,7 +129,7 @@ function QuotaRow({ quota, onApply }: { quota: number | null; onApply: (quota: n
             />
           )}
           <Switch
-            checked={quota !== null || pending !== null}
+            checked={shown !== null}
             label={t("settings.storage.quota")}
             onChange={(on) => request(on ? DEFAULT_QUOTA_GB : null)}
           />
@@ -118,16 +138,17 @@ function QuotaRow({ quota, onApply }: { quota: number | null; onApply: (quota: n
       {pending && (
         <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-line bg-surface-2 px-5 py-4">
           <p className="flex-1 text-[14px] text-ink">
-            {t("settings.storage.quotaConfirm", { count: pending.preview.deleted.length, size: bytes(freed) })}
+            {t("settings.storage.quotaConfirm", { count: pending.deleted.length, size: bytes(freed) })}
           </p>
           <button
             type="button"
-            onClick={() => apply(pending.quota)}
+            onClick={() => apply(asked)}
             className="pressable h-9 rounded-md bg-ink px-3.5 font-semibold text-ground hover:bg-ink/90"
           >
             {t("settings.storage.quotaApply")}
           </button>
-          <button type="button" onClick={() => setPending(null)} className={BUTTON}>
+          {/* Without this, leaving an edited field would ask about its value instead of cancelling. */}
+          <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={cancel} className={BUTTON}>
             {t("settings.cancel")}
           </button>
         </div>
