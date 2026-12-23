@@ -1,8 +1,9 @@
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{Clip, ClipQuery, TrackCache, TrackFile, track_peaks};
+use palaclips_engine::library::{Clip, ClipQuery, TrackCache, TrackFile, clip_peaks, track_peaks};
 use serde::{Deserialize, Serialize};
 
 use crate::library::folder_unreachable;
@@ -186,6 +187,16 @@ impl AppCore {
         Ok(track_peaks(&path)?)
     }
 
+    pub fn clip_peaks(
+        &self,
+        path: &str,
+        track: usize,
+        cancel: &AtomicBool,
+    ) -> Result<Option<Vec<u8>>, Localized> {
+        let path = self.known_clip(path)?;
+        Ok(clip_peaks(&path, track, cancel)?)
+    }
+
     pub fn copy_clip(&self, path: &str) -> Result<(), Localized> {
         self.copy_clips(&[path.to_owned()])
     }
@@ -359,6 +370,26 @@ mod tests {
         assert_eq!(code(app.core.track_peaks(&text(&climbing))), "clip_unknown");
         assert!(!app.core.may_serve(&climbing));
         assert!(app.core.may_serve(&cache.join("track.m4a")));
+    }
+
+    #[test]
+    fn the_sound_of_a_clip_is_read_in_place_and_only_in_the_library() {
+        let app = TestApp::new("clip-peaks");
+        let clip = app.clip("clip-peaks");
+        let stranger = app.dir.join("stranger.mp4");
+        write_clip(&stranger);
+        app.core.open_library().expect("library");
+        let read = |path: &Path, track| {
+            app.core
+                .clip_peaks(&text(path), track, &AtomicBool::new(false))
+        };
+        let peaks = read(&clip, 0).expect("peaks").expect("track");
+        assert!(peaks.iter().any(|peak| *peak > 0));
+        assert_eq!(read(&clip, 1), Ok(None), "the clip has one track");
+        assert_eq!(code(read(&stranger, 0)), "clip_unknown");
+        assert!(!app.dir.join("tracks").exists());
+        std::fs::remove_file(&clip).expect("remove");
+        assert_eq!(code(read(&clip, 0)), "file_missing");
     }
 
     #[test]

@@ -14,7 +14,7 @@ use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::menu::player_shortcuts;
 use palaclips_app_core::{AppCore, settings};
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{Clip, TrackFile};
+use palaclips_engine::library::Clip;
 use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
 
 use crate::menus::{self, Choices};
@@ -28,12 +28,14 @@ mod extract;
 mod keys;
 mod media;
 mod playback;
+mod reading;
 mod scene;
 mod stage;
 mod state;
 mod surface;
 mod waves;
 
+use reading::Reading;
 use scene::Scene;
 use stage::end;
 pub use state::ClipToPlay;
@@ -66,8 +68,7 @@ pub struct PlayerPage {
     ui: MainWindow,
     core: Arc<AppCore>,
     worker: Rc<Worker>,
-    // Reading the sound of a long recording must not delay what someone asks in the meantime.
-    waves: RefCell<Option<Worker>>,
+    reading: RefCell<Option<Reading>>,
     wave_width: Cell<f32>,
     opened: RefCell<Option<Opened>>,
     closing: RefCell<Vec<(u64, Surface)>>,
@@ -85,7 +86,7 @@ impl PlayerPage {
             ui: ui.clone_strong(),
             core: core.clone(),
             worker: worker.clone(),
-            waves: RefCell::default(),
+            reading: RefCell::default(),
             wave_width: Cell::default(),
             opened: RefCell::default(),
             closing: RefCell::default(),
@@ -132,7 +133,7 @@ impl PlayerPage {
     pub fn discard(&self) -> Option<Clip> {
         self.timers.mix.stop();
         let mut opened = self.opened.take()?;
-        self.waves.take();
+        self.reading.take();
         self.area.take();
         self.timers.time.stop();
         Shown::get(&self.ui).set_open(false);
@@ -145,6 +146,7 @@ impl PlayerPage {
         let Some(mut opened) = self.opened.take() else {
             return;
         };
+        self.reading.take();
         self.timers.time.stop();
         if opened.mix_unsaved {
             let path = &opened.clip.path;
@@ -369,76 +371,6 @@ impl PlayerPage {
             }
         }
         self.draw_later();
-    }
-
-    fn read_waves(&self) {
-        let opened = self.opened.borrow();
-        let Some((id, path)) = opened
-            .as_ref()
-            .filter(|opened| !opened.kinds.is_empty())
-            .map(|opened| (opened.id, opened.clip.path.clone()))
-        else {
-            return;
-        };
-        drop(opened);
-        match Worker::start(&self.core) {
-            Ok(worker) => {
-                worker.run(
-                    move |core| noted(core.prepare_player(&path), &path),
-                    move |files| on_player(id, |page| page.waves_ready(files)),
-                );
-                self.waves.replace(Some(worker));
-            }
-            Err(error) => {
-                tracing::error!(%error, "formes d'onde non lues");
-                self.waves_failed(Localized::new("internal_error"));
-            }
-        }
-    }
-
-    fn waves_ready(&self, files: Result<Vec<TrackFile>, Localized>) {
-        match files {
-            Ok(files) => self.read_wave(0, files.into()),
-            Err(error) => self.waves_failed(error),
-        }
-    }
-
-    fn waves_failed(&self, error: Localized) {
-        self.change(|opened| opened.waves_error = Some(error));
-    }
-
-    // One track at a time: the reading stops there when the clip is closed.
-    fn read_wave(&self, index: usize, files: Arc<[TrackFile]>) {
-        let id = self.opened.borrow().as_ref().map(|opened| opened.id);
-        let waves = self.waves.borrow();
-        let (Some(id), Some(waves)) = (id, &*waves) else {
-            return;
-        };
-        if index >= files.len() {
-            return;
-        }
-        let asked = files.clone();
-        waves.run(
-            move |core| noted(core.track_peaks(&asked[index].path), &asked[index].path),
-            move |peaks| {
-                on_player(id, |page| {
-                    page.wave_read(index, peaks);
-                    page.read_wave(index + 1, files);
-                });
-            },
-        );
-    }
-
-    fn wave_read(&self, index: usize, peaks: Result<Vec<u8>, Localized>) {
-        self.change(|opened| match peaks {
-            Ok(peaks) => {
-                if let Some(wave) = opened.waves.get_mut(index) {
-                    let picture = self.picture(&peaks);
-                    *wave = Wave::Read { peaks, picture };
-                }
-            }
-            Err(error) => opened.waves_error = Some(error),
-        });
     }
 
     fn connect_models(&self) {

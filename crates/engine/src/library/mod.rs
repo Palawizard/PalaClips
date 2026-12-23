@@ -16,6 +16,7 @@ mod index;
 mod losses;
 mod media;
 mod mixer;
+mod peaks;
 mod sounds;
 mod streams;
 #[cfg(test)]
@@ -32,9 +33,8 @@ pub use index::{
     Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, QuotaPlan, SyncReport,
 };
 pub use losses::Losses;
-pub use media::{
-    PEAK_BINS, TrackCache, TrackFile, copy_files_to_clipboard, thumbnail_from_file, track_peaks,
-};
+pub use media::{TrackCache, TrackFile, copy_files_to_clipboard, thumbnail_from_file};
+pub use peaks::{PEAK_BINS, clip_peaks, track_peaks};
 pub use streams::UNKNOWN_FPS;
 pub(crate) use streams::{Stream, Streams, title_of};
 #[cfg(test)]
