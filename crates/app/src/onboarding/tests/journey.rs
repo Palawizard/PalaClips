@@ -2,7 +2,9 @@ use palaclips_app_core::i18n::LanguageSetting;
 use slint::Model;
 
 use super::*;
+use crate::dialogs::PICKED;
 use crate::testing::read_without_a_role;
+use crate::ui::GeneralSettings;
 
 #[test]
 fn nothing_of_the_app_is_shown_before_the_first_launch_is_over() {
@@ -115,9 +117,21 @@ fn no_encoder_at_all_offers_a_diagnostic_and_no_way_on() {
     opened.computer_says(Ok(vec![encoder(true, false), encoder(false, false)]), &[]);
     assert!(opened.wizard().get_blocked());
     assert_eq!(opened.wizard().get_forward(), "");
-    let diagnostic = opened.said(&app, "settings.general.diagnosticExport");
-    opened.item(BUTTON, &diagnostic);
     opened.item(BUTTON, "Passer la configuration");
+
+    let diagnostic = opened.said(&app, "settings.general.diagnosticExport");
+    let help = || GeneralSettings::get(opened.page.ui()).get_diagnostic_help();
+    let before = help();
+    let export = |to: std::path::PathBuf| {
+        PICKED.set(Some(to));
+        opened.click_on(BUTTON, &diagnostic);
+        opened.work_done();
+        opened.footer_error()
+    };
+    assert_eq!(export(app.dir.to_path_buf()), "");
+    assert_ne!(help(), before, "where the file is");
+    assert_ne!(export(app.dir.join("absent").join("folder")), "");
+    assert_eq!(export(app.dir.to_path_buf()), "");
 }
 
 #[test]

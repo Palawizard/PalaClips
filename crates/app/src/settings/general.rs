@@ -217,7 +217,10 @@ impl GeneralSection {
                 let section = page.settings().general();
                 section.state.borrow_mut().exporting = false;
                 match answer {
-                    Ok(name) => section.state.borrow_mut().exported = name,
+                    Ok(name) => {
+                        section.state.borrow_mut().exported = name;
+                        page.went_well(OWNER);
+                    }
                     Err(error) => refused(page, error),
                 }
                 section.redraw();
@@ -240,7 +243,10 @@ impl GeneralSection {
     }
 
     fn redraw(&self) {
-        window::with_page(|page| page.settings().refresh());
+        window::with_page(|page| {
+            page.settings().refresh();
+            page.onboarding().refresh();
+        });
     }
 
     pub fn draw(&self) {

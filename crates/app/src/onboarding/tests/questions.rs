@@ -47,6 +47,24 @@ fn a_screen_is_asked_of_the_engine_as_soon_as_it_is_picked() {
 }
 
 #[test]
+fn a_refused_screen_is_no_longer_blamed_once_a_choice_goes_well() {
+    let app = TestApp::with_engine("first-launch-screen-retry");
+    let opened = Opened::on_screens(&app);
+    let capture = opened.page.capture();
+    capture.believe_listed(Ok(vec![screen("un", true), screen("deux", false)]));
+    opened.work_done();
+    opened.click_on(BUTTON, "Écran deux");
+    opened.work_done();
+    assert!(opened.footer_error().contains("deux"));
+    capture
+        .draft()
+        .edit(|config| config.video.capture_cursor = false);
+    opened.work_done();
+    assert!(!app.core.config().video.capture_cursor);
+    assert_eq!(opened.footer_error(), "");
+}
+
+#[test]
 fn an_answer_is_kept_at_once_and_seen_lit_before_the_next_question() {
     let app = TestApp::with_engine("first-launch-lit");
     let opened = Opened::at_question(&app, Question::Duration);

@@ -213,11 +213,20 @@ impl Page {
         }
     }
 
+    // The first launch shows parts of other pages, and says in their place why they were refused.
+    pub fn went_well(&self, from: Owner) {
+        if self.onboarding.is_open() {
+            self.onboarding.draft().over(from);
+        }
+    }
+
     pub fn config_saved(&self, owner: Owner, save: &Save, answer: Result<EngineConfig, Localized>) {
         let answer = self.draft_of(owner).answered(save, answer);
         let well = answer.is_ok();
         if let Err(error) = answer {
             self.fail_from(owner, error);
+        } else {
+            self.went_well(owner);
         }
         if owner == Owner::Audio {
             self.audio.saved(save.number, well);

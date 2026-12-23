@@ -205,6 +205,14 @@ impl PageDraft {
         self.changed();
     }
 
+    // What went wrong there went well since.
+    pub fn over(&self, from: Owner) {
+        let its_own = |(said, _): &mut (Option<Owner>, _)| *said == Some(from);
+        if self.error.borrow_mut().take_if(its_own).is_some() {
+            self.changed();
+        }
+    }
+
     // The page opens again: what it said before it was left is over.
     pub fn forget_the_messages(&self) {
         *self.error.borrow_mut() = None;
