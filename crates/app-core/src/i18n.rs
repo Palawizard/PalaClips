@@ -13,6 +13,7 @@ pub enum LanguageSetting {
     System,
     Fr,
     En,
+    Es,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -20,6 +21,11 @@ pub enum LanguageSetting {
 pub enum Language {
     Fr,
     En,
+    Es,
+}
+
+impl Language {
+    pub const ALL: [Self; 3] = [Self::Fr, Self::En, Self::Es];
 }
 
 impl LanguageSetting {
@@ -28,20 +34,25 @@ impl LanguageSetting {
             Self::System => system_language(),
             Self::Fr => Language::Fr,
             Self::En => Language::En,
+            Self::Es => Language::Es,
         }
     }
 }
 
 const PRIMARY_LANGUAGE_MASK: u16 = 0x3ff;
 const LANG_FRENCH: u16 = 0x0c;
+const LANG_SPANISH: u16 = 0x0a;
 
 pub fn system_language() -> Language {
     // SAFETY: GetUserDefaultUILanguage takes no argument and only reads the user's profile.
-    let id = unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() };
-    if id & PRIMARY_LANGUAGE_MASK == LANG_FRENCH {
-        Language::Fr
-    } else {
-        Language::En
+    language_of(unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() })
+}
+
+fn language_of(windows_id: u16) -> Language {
+    match windows_id & PRIMARY_LANGUAGE_MASK {
+        LANG_FRENCH => Language::Fr,
+        LANG_SPANISH => Language::Es,
+        _ => Language::En,
     }
 }
 
@@ -49,6 +60,8 @@ static FR: LazyLock<Value> =
     LazyLock::new(|| parse(include_str!("../../../app/src/locales/fr.json")));
 static EN: LazyLock<Value> =
     LazyLock::new(|| parse(include_str!("../../../app/src/locales/en.json")));
+static ES: LazyLock<Value> =
+    LazyLock::new(|| parse(include_str!("../../../app/src/locales/es.json")));
 
 fn parse(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or(Value::Null)
@@ -58,6 +71,7 @@ fn lookup(language: Language, key: &str) -> Option<&'static Value> {
     let dictionary: &'static Value = match language {
         Language::Fr => &FR,
         Language::En => &EN,
+        Language::Es => &ES,
     };
     key.split('.')
         .try_fold(dictionary, |node, part| node.get(part))
@@ -97,7 +111,7 @@ pub fn phrase(language: Language, key: &str, params: &[(&str, Value)]) -> String
 fn is_one(language: Language, count: f64) -> bool {
     match language {
         Language::Fr => count.abs() < 2.0,
-        Language::En => count.abs() == 1.0,
+        Language::En | Language::Es => count.abs() == 1.0,
     }
 }
 
@@ -178,6 +192,7 @@ mod tests {
         let late = Localized::new("compress_starts_late").with("seconds", 1.5);
         assert!(render(Language::Fr, &late).contains("1,5 s"));
         assert!(render(Language::En, &late).contains("1.5 s"));
+        assert!(render(Language::Es, &late).contains("1,5 s"));
     }
 
     #[test]
@@ -188,12 +203,29 @@ mod tests {
         };
         assert!(keys(Language::Fr).starts_with("Ctrl+Maj+S, Win+F9 "));
         assert!(keys(Language::En).starts_with("Ctrl+Shift+S, Win+F9 "));
+        assert!(keys(Language::Es).starts_with("Ctrl+Mayús+S, Win+F9 "));
     }
 
     #[test]
-    fn both_dictionaries_parse() {
-        assert!(FR.is_object());
-        assert!(EN.is_object());
+    fn every_dictionary_parses() {
+        let status = Language::ALL.map(|language| text(language, "nav.status"));
+        assert_eq!(status, ["État", "Status", "Estado"]);
+    }
+
+    #[test]
+    fn the_main_language_of_windows_chooses_the_one_of_the_app() {
+        let (france, canada) = (0x040c, 0x0c0c);
+        let (spain, mexico, united_states) = (0x0c0a, 0x080a, 0x540a);
+        let (english, german, catalan) = (0x0409, 0x0407, 0x0403);
+        for id in [france, canada] {
+            assert_eq!(language_of(id), Language::Fr, "{id:#06x}");
+        }
+        for id in [spain, mexico, united_states] {
+            assert_eq!(language_of(id), Language::Es, "{id:#06x}");
+        }
+        for id in [english, german, catalan] {
+            assert_eq!(language_of(id), Language::En, "{id:#06x}");
+        }
     }
 
     #[test]
@@ -250,7 +282,7 @@ mod tests {
     }
 
     #[test]
-    fn zero_is_singular_in_french_and_plural_in_english() {
+    fn zero_is_singular_in_french_only() {
         let count =
             |language, count: u32| phrase(language, "gallery.count", &[("count", count.into())]);
         assert_eq!(count(Language::Fr, 0), "0 clip");
@@ -259,5 +291,8 @@ mod tests {
         assert_eq!(count(Language::En, 0), "0 clips");
         assert_eq!(count(Language::En, 1), "1 clip");
         assert_eq!(count(Language::En, 2), "2 clips");
+        assert_eq!(count(Language::Es, 0), "0 clips");
+        assert_eq!(count(Language::Es, 1), "1 clip");
+        assert_eq!(count(Language::Es, 2), "2 clips");
     }
 }

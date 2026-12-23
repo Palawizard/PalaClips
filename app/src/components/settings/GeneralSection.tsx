@@ -26,10 +26,10 @@ import { applyTheme } from "../../lib/theme.ts";
 import { Segmented, SettingRow, Switch } from "./controls.tsx";
 
 const THEMES: Theme[] = ["system", "dark", "light"];
-const LANGUAGES: LanguageSetting[] = ["system", "fr", "en"];
+const LANGUAGES: LanguageSetting[] = ["system", "fr", "en", "es"];
 
 function notesInLanguage(notes: string): string {
-  const heading = translate(`settings.general.languages.${currentLanguage()}`);
+  const heading = translate(`settings.general.languages.${currentLanguage() === "fr" ? "fr" : "en"}`);
   const block = notes.split(/^## /m).find((part) => part.split(/\r?\n/, 1)[0]?.trim() === heading);
   return block ? block.slice(block.indexOf("\n") + 1).trim() : notes;
 }

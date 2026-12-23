@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn the_shortcut_is_said_in_its_sentence_and_the_button_alone_without_one() {
         let status = AppStatus::default();
-        for language in [Language::Fr, Language::En] {
+        for language in Language::ALL {
             let keys = ["Alt".to_owned(), "F10".to_owned()];
             let ready = |taken| {
                 let shortcut = Shortcut { keys: &keys, taken };

@@ -107,8 +107,7 @@ function placeholders(text) {
   return [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 }
 
-const fr = JSON.parse(readFileSync(join(src, "locales", "fr.json"), "utf8"));
-const en = JSON.parse(readFileSync(join(src, "locales", "en.json"), "utf8"));
+const [fr, en, es] = ["fr", "en", "es"].map((name) => JSON.parse(readFileSync(join(src, "locales", `${name}.json`), "utf8")));
 
 test("no visible string is written in a component", () => {
   const found = files(src, [".ts", ".tsx"])
@@ -117,16 +116,27 @@ test("no visible string is written in a component", () => {
   assert.deepEqual(found, [], `chaînes visibles en dur (à mettre dans locales/*.json) :\n${found.join("\n")}`);
 });
 
-test("french and english have the same keys and placeholders", () => {
+test("every language has the same keys and placeholders, and no empty text", () => {
   const french = new Map(leaves(fr));
-  const english = new Map(leaves(en));
-  assert.deepEqual([...english.keys()].sort(), [...french.keys()].sort());
-  for (const [key, text] of french) {
-    assert.deepEqual(placeholders(english.get(key)), placeholders(text), key);
+  assert.deepEqual([...french].filter(([, text]) => !text.trim()), []);
+  for (const [name, catalogue] of Object.entries({ en, es })) {
+    const texts = new Map(leaves(catalogue));
+    assert.deepEqual([...texts.keys()].sort(), [...french.keys()].sort(), name);
+    for (const [key, text] of french) {
+      assert.deepEqual(placeholders(texts.get(key)), placeholders(text), `${name} ${key}`);
+      assert.ok(texts.get(key).trim(), `${name} ${key}`);
+    }
   }
 });
 
-test("every code sent by rust has a text in both languages", () => {
+test("a spanish question or exclamation is opened and closed", () => {
+  const count = (text, mark) => text.split(mark).length - 1;
+  const forbidden = "messages.name_forbidden_characters";
+  const wrong = leaves(es).filter(([key, text]) => key !== forbidden && (count(text, "¿") !== count(text, "?") || count(text, "¡") !== count(text, "!")));
+  assert.deepEqual(wrong, []);
+});
+
+test("every code sent by rust has a text in every language", () => {
   const codes = new Set(
     files(join(repo, "crates"), [".rs"])
       .concat(files(join(app, "src-tauri", "src"), [".rs"]))
@@ -134,7 +144,7 @@ test("every code sent by rust has a text in both languages", () => {
       .map((match) => match[1]),
   );
   assert.ok(codes.size > 40, `${codes.size} codes`);
-  const missing = [...codes].filter((code) => typeof fr.messages[code] !== "string" || typeof en.messages[code] !== "string");
+  const missing = [...codes].filter((code) => [fr, en, es].some((catalogue) => typeof catalogue.messages[code] !== "string"));
   assert.deepEqual(missing, []);
 });
 

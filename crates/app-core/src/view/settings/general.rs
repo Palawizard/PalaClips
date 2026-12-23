@@ -6,10 +6,11 @@ use crate::i18n::{Language, LanguageSetting, phrase, text};
 use crate::settings::Theme;
 
 pub const THEMES: [Theme; 3] = [Theme::System, Theme::Dark, Theme::Light];
-pub const LANGUAGES: [LanguageSetting; 3] = [
+pub const LANGUAGES: [LanguageSetting; 4] = [
     LanguageSetting::System,
     LanguageSetting::Fr,
     LanguageSetting::En,
+    LanguageSetting::Es,
 ];
 
 pub fn theme_key(theme: Theme) -> &'static str {
@@ -25,6 +26,7 @@ pub fn language_key(language: LanguageSetting) -> &'static str {
         LanguageSetting::System => "settings.general.languages.system",
         LanguageSetting::Fr => "settings.general.languages.fr",
         LanguageSetting::En => "settings.general.languages.en",
+        LanguageSetting::Es => "settings.general.languages.es",
     }
 }
 
@@ -123,6 +125,7 @@ mod tests {
             Choice::PlayOnClick(!before.play_on_click),
             Choice::Theme(Theme::Light),
             Choice::Language(LanguageSetting::En),
+            Choice::Language(LanguageSetting::Es),
         ];
         let mut wanted = before;
         for choice in choices {
@@ -140,19 +143,18 @@ mod tests {
         let names = |language| {
             let themes = THEMES.map(|theme| text(language, theme_key(theme)));
             let languages = LANGUAGES.map(|known| text(language, language_key(known)));
-            [themes, languages].concat()
+            (themes, languages)
         };
-        let french = [
-            "Système",
-            "Sombre",
-            "Clair",
-            "Système",
-            "Français",
-            "English",
-        ];
+        let expected = |themes: [&str; 3], system: &str| {
+            let languages = [system, "Français", "English", "Español"];
+            (themes.map(str::to_owned), languages.map(str::to_owned))
+        };
+        let french = expected(["Système", "Sombre", "Clair"], "Système");
         assert_eq!(names(Language::Fr), french);
-        let english = ["System", "Dark", "Light", "System", "Français", "English"];
+        let english = expected(["System", "Dark", "Light"], "System");
         assert_eq!(names(Language::En), english);
+        let spanish = expected(["Sistema", "Oscuro", "Claro"], "Sistema");
+        assert_eq!(names(Language::Es), spanish);
     }
 
     #[test]

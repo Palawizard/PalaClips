@@ -547,6 +547,11 @@ mod tests {
         assert_eq!(english.microphone, "Mic");
         assert_eq!(english.game, "Game");
         assert_eq!(english.desktop, "Desktop");
+        let spanish = default_names(Language::Es);
+        assert_eq!(spanish.mix, "Mezcla completa");
+        assert_eq!(spanish.microphone, "Micro");
+        assert_eq!(spanish.game, "Juego");
+        assert_eq!(spanish.desktop, "Escritorio");
     }
 
     #[test]
