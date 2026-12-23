@@ -39,6 +39,7 @@ const LOG_FILTER: &str = "warn,palaclips_engine=info,palaclips_app_lib=info";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ActiveAlert {
+    pub id: u64,
     pub severity: Severity,
     #[serde(flatten)]
     pub text: Localized,
@@ -84,6 +85,8 @@ pub struct AppStatus {
     pub capture: Option<CaptureInfo>,
     pub tracks: Vec<TrackInfo>,
     pub alerts: Vec<ActiveAlert>,
+    #[serde(skip)]
+    alerts_raised: u64,
 }
 
 impl AppStatus {
@@ -180,7 +183,9 @@ impl AppStatus {
                 message,
             } => {
                 self.alerts.retain(|alert| alert.text.code != text.code);
+                self.alerts_raised += 1;
                 self.alerts.push(ActiveAlert {
+                    id: self.alerts_raised,
                     severity: *severity,
                     text: text.clone(),
                     message: message.clone(),
@@ -1560,6 +1565,16 @@ mod tests {
             code: "capture_source_rate_limited",
         });
         assert!(status.alerts.is_empty());
+    }
+
+    #[test]
+    fn an_alert_raised_again_is_not_the_one_that_was_closed() {
+        let mut status = AppStatus::default();
+        let mut raised = || {
+            status.apply(&rate_limited_alert());
+            status.alerts[0].id
+        };
+        assert_ne!(raised(), raised());
     }
 
     #[test]

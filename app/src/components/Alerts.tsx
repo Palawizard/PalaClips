@@ -37,12 +37,12 @@ function destinationName(destination: Destination): Key {
 
 export function Alerts({ alerts, onOpen }: { alerts: ActiveAlert[]; onOpen: (destination: Destination) => void }) {
   const t = useT();
-  const [dismissed, setDismissed] = useState<Record<string, string>>({});
+  const [dismissed, setDismissed] = useState<Record<string, number>>({});
   const list = useRef<HTMLUListElement>(null);
-  const visible = alerts.filter((alert) => dismissed[alert.code] !== alert.message);
+  const visible = alerts.filter((alert) => dismissed[alert.code] !== alert.id);
 
   const dismiss = (alert: ActiveAlert, index: number) => {
-    setDismissed((current) => ({ ...current, [alert.code]: alert.message }));
+    setDismissed((current) => ({ ...current, [alert.code]: alert.id }));
     const buttons = list.current?.querySelectorAll<HTMLButtonElement>("button[data-dismiss]");
     const next = buttons?.[index + 1] ?? buttons?.[index - 1] ?? document.getElementById(FOCUS_FALLBACK);
     next?.focus();
