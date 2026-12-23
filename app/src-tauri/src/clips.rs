@@ -177,12 +177,7 @@ impl EngineSlot {
         let applied = self.with_library(|library| {
             // Read once the library is held: a quota agreed to for a new folder must not reach the old one.
             let storage = self.config().storage;
-            match storage.quota_bytes() {
-                Some(quota) if clips_root(&storage)? == library.root() => {
-                    library.apply_quota(quota)
-                }
-                _ => Ok(Vec::new()),
-            }
+            library.apply_quota_of(&clips_root(&storage)?, storage.quota_bytes())
         });
         let deleted = match applied {
             Ok(deleted) => deleted,

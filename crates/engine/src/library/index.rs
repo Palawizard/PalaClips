@@ -813,6 +813,14 @@ impl Library {
         Ok(victims)
     }
 
+    // The settings may already name another folder, whose quota says nothing about the clips of this one.
+    pub fn apply_quota_of(&self, folder: &Path, quota_bytes: Option<u64>) -> Result<Vec<Clip>> {
+        match quota_bytes {
+            Some(quota) if folder == self.root => self.apply_quota(quota),
+            _ => Ok(Vec::new()),
+        }
+    }
+
     pub fn apply_quota(&self, quota_bytes: u64) -> Result<Vec<Clip>> {
         let victims = self.over_quota(quota_bytes)?;
         let mut deleted = Vec::new();
@@ -1487,6 +1495,24 @@ mod tests {
         assert_eq!(library.sync_whole(false).expect("copied").indexed, 1);
         assert_eq!(library.total_bytes().expect("total"), whole.len() as u64);
         assert!(damaged.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_quota_only_reaches_the_clips_of_its_own_folder() {
+        let dir = scratch("quota-of-a-folder");
+        let clips = dir.join("clips");
+        let clip = clips.join("Jeu").join("Jeu_a.mp4");
+        write_clip(&clip, 1, 5);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        let deleted = |folder: &Path, quota| {
+            let deleted = library.apply_quota_of(folder, quota).expect("apply");
+            (deleted.len(), clip.exists())
+        };
+        assert_eq!(deleted(&dir.join("next"), Some(0)), (0, true));
+        assert_eq!(deleted(&clips, None), (0, true));
+        assert_eq!(deleted(&clips, Some(0)), (1, false));
         std::fs::remove_dir_all(&dir).ok();
     }
 
