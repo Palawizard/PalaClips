@@ -14,6 +14,7 @@ use windows::Win32::System::Threading::{
 };
 
 use crate::error::{EngineError, Result};
+use crate::readable::readable;
 
 const SNAPSHOT_MAX_AGE: Duration = Duration::from_millis(500);
 const SESSION_OWNERS_MAX_AGE: Duration = Duration::from_secs(5);
@@ -182,17 +183,20 @@ pub fn audio_sessions(processes: &[Process]) -> Result<Vec<AudioSession>> {
         .get_device_collection(&Direction::Render)
         .map_err(audio_error)?
     {
-        let Ok(device) = device else { continue };
-        let Ok(name) = device.get_friendlyname() else {
+        let Some(device) = readable("sortie audio", device) else {
             continue;
         };
-        let Ok(manager) = device.get_iaudiosessionmanager() else {
+        let Some(name) = readable("nom d'une sortie audio", device.get_friendlyname()) else {
             continue;
         };
-        let Ok(list) = manager.get_audiosessionenumerator() else {
+        let list = device
+            .get_iaudiosessionmanager()
+            .and_then(|manager| manager.get_audiosessionenumerator())
+            .and_then(|list| Ok((list.get_count()?, list)));
+        let Some((count, list)) = readable(&format!("sessions de la sortie {name}"), list) else {
             continue;
         };
-        for index in 0..list.get_count().unwrap_or(0) {
+        for index in 0..count {
             let Ok(control) = list.get_session(index) else {
                 continue;
             };
@@ -267,13 +271,13 @@ pub fn audio_devices(input: bool) -> Result<Vec<AudioDevice>> {
         .get_device_collection(&direction)
         .map_err(audio_error)?
     {
-        let read = device.and_then(|device| Ok((device.get_id()?, device.get_friendlyname()?)));
-        let (id, name) = match read {
-            Ok(read) => read,
-            Err(error) => {
-                tracing::warn!(%error, "périphérique audio illisible, absent de la liste");
-                continue;
-            }
+        let read = device.and_then(|device| Ok((device.get_id()?, device)));
+        let Some((id, device)) = readable("périphérique audio", read) else {
+            continue;
+        };
+        let what = format!("nom du périphérique audio {id}");
+        let Some(name) = readable(&what, device.get_friendlyname()) else {
+            continue;
         };
         devices.push(AudioDevice {
             default: default.as_deref() == Some(id.as_str()),

@@ -1,162 +1,19 @@
+use std::sync::Arc;
+
+use parking_lot::Mutex;
+
+use super::calibrating::PendingCalibration;
+use super::control::Recording;
+use super::pipeline::{Pipeline, PostRoll};
+use super::recovery::RECOVERY_DELAYS;
+use super::tracks::current_game;
 use super::*;
-use crate::config::{AppTrack, GameSettings};
-use crate::foreground::ForegroundWindow;
-
-#[test]
-fn the_game_track_follows_the_sorted_apps() {
-    let config = EngineConfig {
-        games: GameSettings {
-            always: vec!["DeltaForceClient-Win64-Shipping.exe".into()],
-            ignored: vec!["Tools3000.exe".into()],
-        },
-        ..EngineConfig::default()
-    };
-    let mut game = audio_sources(&config)
-        .into_iter()
-        .find_map(|(source, ..)| match source {
-            AudioSource::Game(game) => Some(game),
-            _ => None,
-        })
-        .expect("game track");
-    let window = |exe_name: &str, has_caption| ForegroundWindow {
-        pid: 4242,
-        exe_name: exe_name.into(),
-        covers_monitor: true,
-        has_caption,
-        overlay: false,
-    };
-    assert!(!game.on_foreground(&window("Tools3000.exe", false), |_| true));
-    assert!(
-        game.on_foreground(&window("DeltaForceClient-Win64-Shipping.exe", true), |_| {
-            true
-        })
-    );
-}
-
-#[test]
-fn tracks_follow_the_mix_mic_apps_game_order() {
-    let mut config = EngineConfig::default();
-    config.audio.app_tracks = vec![
-        AppTrack {
-            exe_name: "Discord.exe".into(),
-            label: "Discord".into(),
-            enabled: true,
-            sync_offset_ms: 0,
-        },
-        AppTrack {
-            exe_name: "chrome.exe".into(),
-            label: "Navigateur".into(),
-            enabled: false,
-            sync_offset_ms: 0,
-        },
-    ];
-    config.audio.desktop_in_full_mix = true;
-    config.audio.full_mix_sync_offset_ms = -120;
-    let titles: Vec<(String, i32)> = audio_sources(&config)
-        .into_iter()
-        .map(|(_, title, offset)| (title, offset))
-        .collect();
-    assert_eq!(
-        titles,
-        [
-            ("Mix complet".to_owned(), -120),
-            ("Micro".to_owned(), 0),
-            ("Discord".to_owned(), 0),
-            ("Jeu".to_owned(), 0),
-        ]
-    );
-}
-
-fn plan(config: &EngineConfig) -> Vec<&'static str> {
-    mixdowns(&config.audio, &audio_sources(config))
-        .iter()
-        .map(|mixdown| match mixdown {
-            Mixdown::None => "seule",
-            Mixdown::Feed { .. } => "dans la piste 1",
-            Mixdown::Mix { buses, .. } if buses.len() == 2 => "somme de 2",
-            Mixdown::Mix { .. } => "somme",
-        })
-        .collect()
-}
-
-#[test]
-fn the_full_mix_waits_for_the_latest_track_it_adds() {
-    let mut config = EngineConfig::default();
-    config.audio.microphone_sync_offset_ms = -450;
-    config.audio.game_sync_offset_ms = 80;
-    let plan = mixdowns(&config.audio, &audio_sources(&config));
-    assert!(matches!(plan[0], Mixdown::Mix { lag_ms: 600, .. }));
-    config.audio.microphone_in_full_mix = false;
-    let plan = mixdowns(&config.audio, &audio_sources(&config));
-    assert!(matches!(plan[0], Mixdown::Mix { lag_ms: 200, .. }));
-}
-
-#[test]
-fn a_game_also_chosen_as_an_app_track_is_added_once() {
-    let mut config = EngineConfig::default();
-    config.audio.game_exe = Some("FortniteClient-Win64-Shipping.exe".into());
-    config.audio.app_tracks = vec![AppTrack {
-        exe_name: "fortniteclient-win64-shipping.exe".into(),
-        label: "Fortnite".into(),
-        enabled: true,
-        sync_offset_ms: 0,
-    }];
-    let sources = audio_sources(&config);
-    let plan = mixdowns(&config.audio, &sources);
-    let Mixdown::Feed { duplicates, .. } = &plan[3] else {
-        panic!("la piste Jeu doit alimenter la piste 1");
-    };
-    assert!(sources[3].0.is_one_of(duplicates));
-    let Mixdown::Feed { duplicates, .. } = &plan[2] else {
-        panic!("la piste d'appli doit alimenter la piste 1");
-    };
-    assert!(!sources[2].0.is_one_of(duplicates));
-    config.audio.game_exe = Some("Discord.exe".into());
-    let sources = audio_sources(&config);
-    let Mixdown::Feed { duplicates, .. } = &mixdowns(&config.audio, &sources)[3] else {
-        panic!("la piste Jeu doit alimenter la piste 1");
-    };
-    assert!(!sources[3].0.is_one_of(duplicates));
-}
-
-#[test]
-fn the_full_mix_adds_up_the_chosen_tracks_unless_it_takes_the_desktop() {
-    let mut config = EngineConfig::default();
-    assert!(matches!(
-        audio_sources(&config)[0].0,
-        AudioSource::TracksMix
-    ));
-    assert_eq!(
-        plan(&config),
-        ["somme de 2", "dans la piste 1", "dans la piste 1"]
-    );
-    config.audio.desktop_in_full_mix = true;
-    assert!(matches!(
-        audio_sources(&config)[0].0,
-        AudioSource::DesktopExceptPalaClips
-    ));
-    assert_eq!(plan(&config), ["somme", "dans la piste 1", "seule"]);
-    config.audio.desktop_excludes_palaclips = false;
-    assert!(matches!(
-        audio_sources(&config)[0].0,
-        AudioSource::SystemMix { .. }
-    ));
-    assert_eq!(plan(&config), ["somme", "dans la piste 1", "seule"]);
-    config.audio.microphone_in_full_mix = false;
-    assert_eq!(plan(&config), ["seule", "seule", "seule"]);
-}
-
-#[test]
-fn a_translated_default_name_renames_the_track_without_restarting() {
-    let french = EngineConfig::default();
-    let mut english = french.clone();
-    english.audio.default_names.mix = "Full mix".into();
-    assert!(!needs_restart(&french, &english));
-    assert_eq!(track_descriptors(&english)[0].title, "Full mix");
-    let mut renamed = french.clone();
-    renamed.audio.game_label = Some("Partie".into());
-    assert!(!needs_restart(&french, &renamed));
-}
+use crate::capture::VideoCapture;
+use crate::config::{CaptureTarget, VideoCodec};
+use crate::encode::EncoderInfo;
+use crate::events::EngineState;
+use crate::record::Recorder;
+use crate::replay::PostRollCut;
 
 fn stopped_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
     let (events, received) = bounded(EVENT_QUEUE);
@@ -217,8 +74,13 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
         pending_record: None,
         record_output: None,
         post_roll: None,
-        encoder: String::new(),
-        encoders: Vec::new(),
+        encoder: EncoderInfo {
+            name: "h264_mf".into(),
+            description: String::new(),
+            codec: VideoCodec::H264,
+            hardware: false,
+            failure: None,
+        },
         performance: None,
     }
 }
@@ -306,9 +168,9 @@ fn a_capture_that_breaks_is_only_said_to_be_stopped_once_every_try_failed() {
     core.recording = Some(Recording {
         replay_was_armed: true,
     });
-    let given_up = core.recover(EngineError::NoVideoEncoder, &tries, Core::try_arm);
+    let given_up = core.recover(EngineError::NoVideoEncoder, &tries, Core::start_replay);
     assert!(given_up.is_err());
-    let cut = ["encoder_reset", "ReplayArmed", "Idle"];
+    let cut = ["encoder_reset", "Idle"];
     assert_eq!(said(&received), cut, "the file ends at the cut");
     assert!(core.recording.is_none());
 }
@@ -325,7 +187,7 @@ fn a_replay_that_starts_again_loses_its_memory_without_a_stop() {
     let given_up = core.recover(
         EngineError::NoVideoEncoder,
         &[Duration::ZERO],
-        Core::try_arm,
+        Core::start_replay,
     );
     assert!(given_up.is_err());
     let cut = ["encoder_reset", lost[0], lost[1], "Idle"];
@@ -341,6 +203,7 @@ fn a_recording_goes_on_after_a_cut_and_leaves_what_ran_before_it() {
     let mut config = without_its_window();
     config.storage.clips_dir = Some(std::env::temp_dir());
     let lost = ["levels []", "0 bytes"];
+    let over = "no more encoder_reset";
     for (recording, left) in [
         (None, ""),
         (Some(false), "Idle"),
@@ -362,19 +225,47 @@ fn a_recording_goes_on_after_a_cut_and_leaves_what_ran_before_it() {
         assert_eq!(pipeline.pending_record.is_some(), recording.is_some());
         let heard = said(&received);
         if recording.is_none() {
-            assert_eq!(heard, ["encoder_reset", lost[0], lost[1]]);
+            let replay = ["encoder_reset", lost[0], lost[1], over, "ReplayArmed"];
+            assert_eq!(heard, replay);
             continue;
         }
-        let cut = [
-            "encoder_reset",
-            lost[0],
-            lost[1],
-            "ReplayArmed",
-            "Recording",
-        ];
+        let cut = ["encoder_reset", lost[0], lost[1], over, "Recording"];
         assert_eq!(heard, cut);
         core.recording_ended();
         assert_eq!(said(&received), [left]);
+    }
+}
+
+#[test]
+fn a_recording_stopped_during_a_cut_does_not_start_again() {
+    let mut config = without_its_window();
+    config.storage.clips_dir = Some(std::env::temp_dir());
+    for (replay_was_armed, left) in [(false, "Idle"), (true, "ReplayArmed")] {
+        let (mut core, received) = running_core(config.clone());
+        core.recording = Some(Recording { replay_was_armed });
+        let mut during = Vec::new();
+        core.recover(
+            EngineError::VideoCaptureStopped,
+            &[Duration::ZERO],
+            |core| {
+                during = said(&received);
+                start_again(core)
+            },
+        )
+        .expect("back");
+        let shown = during
+            .iter()
+            .any(|said| said == "ReplayArmed" || said == "Idle");
+        assert!(!shown, "still recording for the app: {during:?}");
+
+        core.stop_recording();
+        assert_eq!(said(&received).last().map(String::as_str), Some(left));
+        let unfinished = core
+            .pipeline
+            .as_ref()
+            .map(|now| now.pending_record.is_some());
+        assert_eq!(unfinished, replay_was_armed.then_some(false));
+        assert!(core.recording.is_none());
     }
 }
 
@@ -384,13 +275,35 @@ fn a_recording_refused_after_a_cut_leaves_no_replay_that_nobody_started() {
     config.storage.clips_dir = Some("palaclips-never-there".into());
     for (replay_was_armed, heard) in [
         (false, vec!["recording_failed", "Idle"]),
-        (true, vec!["recording_failed"]),
+        (true, vec!["recording_failed", "ReplayArmed"]),
     ] {
         let (mut core, received) = running_core(config.clone());
         core.record_again(replay_was_armed);
         assert_eq!(said(&received), heard);
         assert_eq!(core.pipeline.is_some(), replay_was_armed);
     }
+}
+
+#[test]
+fn a_cut_is_over_once_the_capture_is_back_even_when_the_new_file_is_refused() {
+    let mut config = without_its_window();
+    config.storage.clips_dir = Some("palaclips-never-there".into());
+    let (mut core, received) = running_core(config);
+    core.recording = Some(Recording {
+        replay_was_armed: true,
+    });
+    core.capture_broke(
+        EngineError::VideoCaptureStopped,
+        &[Duration::ZERO],
+        start_again,
+    );
+    let mut heard = said(&received);
+    let refused = heard.split_off(heard.len() - 3);
+    assert_eq!(
+        refused,
+        ["no more encoder_reset", "recording_failed", "ReplayArmed"]
+    );
+    assert!(core.pipeline.is_some());
 }
 
 #[test]
@@ -446,12 +359,13 @@ fn a_cut_only_stops_the_replay_when_it_cannot_start_again() {
     let cut = ["encoder_reset", "levels []", "0 bytes"];
     let (mut core, received) = running_core(without_its_window());
     core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);
-    assert_eq!(said(&received), cut);
+    let over = "no more encoder_reset";
+    let back = [cut[0], cut[1], cut[2], over, "ReplayArmed"];
+    assert_eq!(said(&received), back);
     assert!(core.pipeline.is_some());
 
     let (mut core, received) = running_core(without_its_window());
-    core.capture_broke(EngineError::VideoCaptureStopped, &tries, Core::try_arm);
-    let over = "no more encoder_reset";
+    core.capture_broke(EngineError::VideoCaptureStopped, &tries, Core::start_replay);
     let stopped = [cut[0], cut[1], cut[2], "Idle", over, "replay_stopped"];
     assert_eq!(said(&received), stopped);
 
@@ -480,14 +394,8 @@ fn a_recording_that_cannot_go_on_after_a_cut_is_said_to_be_over() {
         let (mut core, received) = running_core(without_its_window());
         core.recording = Some(Recording { replay_was_armed });
         let tries = [Duration::ZERO; 2];
-        core.capture_broke(EngineError::VideoCaptureStopped, &tries, Core::try_arm);
-        let cut = [
-            "encoder_reset",
-            "levels []",
-            "0 bytes",
-            "ReplayArmed",
-            "Idle",
-        ];
+        core.capture_broke(EngineError::VideoCaptureStopped, &tries, Core::start_replay);
+        let cut = ["encoder_reset", "levels []", "0 bytes", "Idle"];
         let told = &heard[..heard.len() - 1];
         assert_eq!(said(&received), [&cut[..], told].concat());
     }
@@ -560,16 +468,39 @@ fn the_engine_tries_to_start_again_after_a_cut() {
 #[test]
 fn a_capture_that_falls_after_every_start_ends_up_stopped() {
     let (mut core, received) = running_core(without_its_window());
+    let back = [
+        "encoder_reset",
+        "levels []",
+        "0 bytes",
+        "no more encoder_reset",
+        "ReplayArmed",
+    ];
     for _ in 0..2 {
         let tries = [Duration::ZERO; 2];
         core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);
-        assert_eq!(said(&received), ["encoder_reset", "levels []", "0 bytes"]);
+        assert_eq!(said(&received), back);
     }
     let tries = [Duration::ZERO; 2];
     core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);
     let over = ["no more encoder_reset", "replay_stopped", "Idle"];
     assert_eq!(said(&received), over);
     assert!(core.pipeline.is_none());
+}
+
+#[test]
+fn a_stop_or_a_new_source_from_the_user_gives_every_try_back() {
+    let tries = [Duration::ZERO; 1];
+    let asked: [fn(&mut Core); 2] = [Core::disarm, |core| core.configure(on_another_window())];
+    for ask in asked {
+        let (mut core, received) = running_core(without_its_window());
+        core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);
+        assert!(core.pipeline.is_some());
+        ask(&mut core);
+        core.pipeline = Some(running_pipeline(&core.config));
+        said(&received);
+        core.capture_broke(EngineError::VideoCaptureStopped, &tries, start_again);
+        assert!(core.pipeline.is_some(), "{:?}", said(&received));
+    }
 }
 
 fn core_ending_a_clip() -> (Core, Receiver<EngineEvent>) {
@@ -670,58 +601,4 @@ fn a_clip_without_a_game_follows_the_language_after_a_change() {
     assert_eq!(core.game_name(None), "Desktop");
     core.configure(french);
     assert_eq!(core.game_name(None), "Bureau");
-}
-
-#[test]
-fn renamed_tracks_keep_their_order_and_offsets() {
-    let mut config = EngineConfig::default();
-    config.audio.full_mix_label = Some("Tout".into());
-    config.audio.microphone_label = Some("Voix".into());
-    config.audio.game_label = Some("Partie".into());
-    config.audio.game_sync_offset_ms = 40;
-    let titles: Vec<(String, i32)> = audio_sources(&config)
-        .into_iter()
-        .map(|(_, title, offset)| (title, offset))
-        .collect();
-    assert_eq!(
-        titles,
-        [
-            ("Tout".to_owned(), 0),
-            ("Voix".to_owned(), 0),
-            ("Partie".to_owned(), 40),
-        ]
-    );
-}
-
-#[test]
-fn capture_label_names_the_window_or_its_fallback_screen() {
-    let window = CaptureTarget::Window {
-        exe_name: "FortniteClient-Win64-Shipping.exe".into(),
-        title_hint: None,
-    };
-    let direct = capture_label(&window, false);
-    assert_eq!(direct.code, "source_window");
-    assert_eq!(direct.params["exe"], "FortniteClient-Win64-Shipping.exe");
-    assert_eq!(capture_label(&window, true).code, "source_window_fallback");
-    assert_eq!(
-        capture_label(&CaptureTarget::PrimaryMonitor, false).code,
-        "source_primary_screen"
-    );
-}
-
-#[test]
-fn only_capture_or_source_changes_restart_the_replay() {
-    let old = EngineConfig::default();
-    let mut longer = old.clone();
-    longer.replay.duration_secs = 120;
-    assert!(!needs_restart(&old, &longer));
-    let mut other_fps = old.clone();
-    other_fps.video.fps = 120;
-    assert!(needs_restart(&old, &other_fps));
-    let mut no_mic = old.clone();
-    no_mic.audio.record_microphone = false;
-    assert!(needs_restart(&old, &no_mic));
-    let mut on_disk = old.clone();
-    on_disk.replay.storage = ReplayStorage::Disk;
-    assert!(needs_restart(&old, &on_disk));
 }

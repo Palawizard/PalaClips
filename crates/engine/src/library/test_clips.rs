@@ -178,10 +178,14 @@ pub(crate) fn first_luma(path: &Path) -> Result<u8> {
     }
 }
 
-pub(crate) fn scratch(group: &str, name: &str) -> PathBuf {
-    let dir = std::env::temp_dir()
+pub(crate) fn scratch_dir(group: &str, name: &str) -> PathBuf {
+    std::env::temp_dir()
         .join(format!("palaclips-{group}-tests"))
-        .join(format!("{name}-{}", std::process::id()));
+        .join(format!("{name}-{}", std::process::id()))
+}
+
+pub(crate) fn scratch(group: &str, name: &str) -> PathBuf {
+    let dir = scratch_dir(group, name);
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).expect("scratch");
     dir

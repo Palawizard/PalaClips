@@ -234,7 +234,6 @@ component Draft inherits QueueRow {
 component Job inherits QueueRow {
     in property <JobRow> job;
     property <JobStage> stage: root.job.stage;
-    property <bool> underway: root.stage == JobStage.waiting || root.stage == JobStage.running;
     property <image> none;
     name: root.job.name;
     path: root.job.path;
@@ -267,16 +266,16 @@ component Job inherits QueueRow {
     if root.stage == JobStage.cancelled: Small { text: Texts.t("compress.cancelled"); tone: Theme.ink-3; }
     // One button for every stage: the focus stays on it when the job moves on.
     Button {
-        text: root.underway ? Texts.t("compress.cancel")
+        text: root.job.underway ? Texts.t("compress.cancel")
             : root.stage == JobStage.done ? Texts.t("compress.copy")
             : Texts.t("compress.retry");
-        icon: root.underway ? root.none
+        icon: root.job.underway ? root.none
             : root.stage == JobStage.done ? @image-url("../icons/copy.svg")
             : @image-url("../icons/rotate-ccw.svg");
         heading: root.above;
         below: 40px;
         clicked => {
-            if root.underway {
+            if root.job.underway {
                 Compress.cancel(root.job.id);
             } else if root.stage == JobStage.done {
                 Compress.copy(root.job.id);

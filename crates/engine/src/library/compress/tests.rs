@@ -166,6 +166,12 @@ fn the_output_sits_next_to_the_source_with_the_target_size() {
         compressed_name(&source, 20_000_000),
         dir.join("Fortnite_2026-10-23_12-00-00_replay_20MB_2.mp4")
     );
+    let exported = dir.join("Fortnite_2026-10-23_12-00-00_replay_20MB_2.part.mp4");
+    std::fs::write(&exported, b"x").expect("write");
+    assert_eq!(
+        compressed_name(&source, 20_000_000),
+        dir.join("Fortnite_2026-10-23_12-00-00_replay_20MB_3.mp4")
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -367,4 +373,57 @@ fn a_file_without_video_is_refused_clearly() {
     std::fs::write(&text, b"pas une video").expect("write");
     assert!(matches!(probe_source(&text), Err(EngineError::NotAVideo)));
     std::fs::remove_dir_all(&dir).ok();
+}
+
+fn over_the_first_try(
+    name: &str,
+    target: fn(u64) -> u64,
+    copied: bool,
+) -> Result<(CompressRequest, PathBuf)> {
+    let dir = crate::library::scratch("compress", name);
+    let source = dir.join("source.mp4");
+    crate::library::write_source(&source, 4);
+    let info = probe_source(&source)?;
+    let target = target(info.size_bytes);
+    let mut plan = plan(&info, 200_000, CompressCodec::Av1, false, None, 4.0)?;
+    plan.copy_bytes = copied.then_some(info.size_bytes);
+    let request = CompressRequest {
+        output: compressed_name(&source, target),
+        source,
+        target_bytes: target,
+        codec: CompressCodec::Av1,
+        all_tracks: copied,
+        audio: None,
+        start_secs: 0.0,
+        end_secs: None,
+        plan,
+    };
+    Ok((request, dir))
+}
+
+#[test]
+fn a_target_no_try_reaches_is_refused_and_leaves_no_file() -> Result<()> {
+    let (request, dir) = over_the_first_try("unreachable", |_| 1_000, false)?;
+    let refused = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false));
+    assert!(
+        matches!(refused, Err(EngineError::OverTarget)),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read_dir(&dir)?.count(), 1, "only the source stays");
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
+fn a_copy_above_the_target_is_encoded_again() -> Result<()> {
+    let (request, dir) = over_the_first_try("copy-too-large", |size| size * 3 / 4, true)?;
+    let result = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false))?;
+    let target = request.target_bytes;
+    assert!(
+        result.attempts >= 1 && result.bytes <= target,
+        "{result:?} for {target}"
+    );
+    assert_eq!(std::fs::read_dir(&dir)?.count(), 2);
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
 }

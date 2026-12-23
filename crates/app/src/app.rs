@@ -200,15 +200,18 @@ fn theme_of_windows_changed() {
 mod tests {
     use palaclips_app_core::AppEvent;
     use palaclips_app_core::actions::Action;
+    use palaclips_app_core::compress::JobState;
     use palaclips_app_core::export::ExportFinished;
     use palaclips_app_core::testing::TestApp;
 
     use super::*;
 
     #[test]
-    fn an_export_that_fails_after_the_window_is_told_with_its_clip() {
+    fn an_export_or_a_compression_that_fails_after_the_window_is_told_with_its_clip() {
         let app = TestApp::new("export-after-window");
         let kept = app.core.clone();
+        let error = Localized::new("over_target");
+        let compressed = app.held_job("Manche.mp4", JobState::Failed { error });
         std::thread::spawn(move || {
             CORE.with(|slot| slot.set(kept)).ok();
             let ended = |id, error| {
@@ -222,16 +225,25 @@ mod tests {
             };
             window::receive(ended(1, "disk_full"));
             window::receive(ended(2, "export_cancelled"));
+            window::receive(AppEvent::CompressChanged(compressed));
             window::receive(AppEvent::HotkeysChanged);
         })
         .join()
         .expect("events");
-        assert_eq!(app.shell.toasts().len(), 1);
+        assert_eq!(app.shell.toasts().len(), 2);
         let alerts = app.core.status().expect("status").alerts;
-        assert_eq!(alerts.len(), 1);
-        assert_eq!(alerts[0].text.code, "clip_failed");
-        assert_eq!(alerts[0].text.params["clip"], "Victoire.mp4");
-        assert_eq!(alerts[0].text.params["reason"]["code"], "disk_full");
+        let told = alerts.iter().map(|alert| {
+            assert_eq!(alert.text.code, "clip_failed");
+            let params = &alert.text.params;
+            (&params["clip"], &params["reason"]["code"])
+        });
+        assert_eq!(
+            told.collect::<Vec<_>>(),
+            [
+                (&"Victoire.mp4".into(), &"disk_full".into()),
+                (&"Manche.mp4".into(), &"over_target".into()),
+            ]
+        );
     }
 
     #[test]

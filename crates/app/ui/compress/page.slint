@@ -59,7 +59,7 @@ component DropZone inherits Rectangle {
     if !root.busy: Text {
         y: 132px;
         text: Texts.t("compress.formats");
-        color: Theme.ink-3;
+        color: Compress.dropping ? Theme.ink-2 : Theme.ink-3;
         font-size: 13px;
     }
 }

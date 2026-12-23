@@ -278,7 +278,7 @@
         "fr": "Français",
         "en": "English"
       },
-      "toolkit": "Interface toolkit",
+      "toolkit": "Interface made with",
       "diagnostic": "Diagnostics",
       "diagnosticHelp": "A zip with the logs, anonymized settings and system info.",
       "diagnosticExport": "Export…",
@@ -533,7 +533,7 @@
   "toast": {
     "clipSaved": "Clip saved",
     "actionFailed": "Action failed",
-    "exportIncomplete": "Incomplete export",
+    "videoIncomplete": "Incomplete video",
     "clipNotSaved": "Clip not saved",
     "clipCutShort": "Clip interrupted",
     "recordingStopped": "Recording stopped",
@@ -655,8 +655,10 @@
     "library_unreadable": "The clip index can't be read ({detail}), so the gallery has nothing to show. Your videos are still in the clips folder.",
     "quota_not_met": "Over quota: Windows refuses to delete some clips, maybe open in another app: {count} ({size_mb} MB). PalaClips tries again at the next change in the folder.",
     "quota_not_applied": "Quota not applied: {reason}. PalaClips tries again at the next change in the folder.",
+    "quota_turned_off": "The clips folder is over the {quota_gb} GB quota and holds clips that PalaClips had not counted yet. It turned the quota off so that nothing is deleted without your agreement: turn it back on in the storage settings.",
     "recordings_unreadable": "The list of recordings in progress can't be read ({reason}): an interrupted recording can't be recovered.",
     "clip_inaccessible": "Windows denies access to this clip ({detail}). It stays in the gallery.",
+    "compress_not_a_video": "“{name}” is not a video PalaClips can compress.",
     "compress_file_refused": "“{name}”: {reason}",
     "library_failed": "clip library: {detail}",
     "name_empty": "The name can't be empty.",

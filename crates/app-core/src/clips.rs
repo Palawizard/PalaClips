@@ -385,7 +385,7 @@ mod tests {
         let app = TestApp::new("vanished");
         let clip = app.clip("vanished");
         app.core.open_library().expect("library");
-        *app.core.library_watch.lock().expect("watch") = None;
+        app.stop_watching();
         std::fs::remove_file(&clip).expect("remove");
         app.shell.clear();
         assert_eq!(code(app.core.get_clip(&text(&clip))), "file_missing");

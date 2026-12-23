@@ -128,7 +128,7 @@ Modules du moteur (`crates/engine/src/`) :
 | `library` | Index des clips (SQLite), miniatures, surveillance du dossier, quota | 6 |
 | `decode` | Ouverture d'un fichier et décodage FFmpeg communs à `library` et à `player` | v2.0 (fait) |
 | `player` | Lecteur de clips natif (`Player`) : image par D3D11VA ou par le processeur, toutes les pistes mélangées, déplacement exact ; utilisé par la CLI et par l'app native | v2.0 (fait) |
-| `engine` | `Engine` / `EngineHandle` : orchestration, threads, cycle de vie | 4 (fait) / 5 |
+| `engine` | `Engine` / `EngineHandle` : orchestration, threads, cycle de vie. `control` (commandes, armement), `recovery` (relance après une coupure), `recording`, `saving`, `calibrating`, `tracks`, `changes`, `estimate`, `tries`, et `pipeline/` (capture, tampons, fichiers) | 4 (fait) / 5 |
 
 Les modules non marqués "fait" n'existent pas encore : ils sont créés dans leur phase. Leur cahier des
 charges :
@@ -214,7 +214,9 @@ charges :
   Windows, `hw_encoding=0`, CBR) et `libsvtav1` (`rtc=1:rc=2:lp=2`, M10 jusqu'à 720p30, M12
   au-delà), tous détectés par un encodage de test réel (`video_encoders`, `EncoderInfo.hardware`).
   Choix `video.encoder` = `auto` (matériel si un encodeur matériel marche, sinon CPU),
-  `hardware` ou `cpu` (`pick_encoder`) ; HEVC n'existe qu'en matériel.
+  `hardware` ou `cpu` (`pick_encoder`) ; HEVC n'existe qu'en matériel. Au démarrage du replay,
+  `working_encoder` n'essaie que les encodeurs du codec et du type choisis, et tous seulement si
+  aucun de ceux-là ne marche.
 - Encodeur CPU : BGRA → NV12 par le Video Processor dans une texture NV12, une seule relecture
   par texture de staging, puis swscale vers le format de l'encodeur (NV12, ou yuv420p pour
   SVT-AV1). Sans Video Processor (création ou `VideoProcessorBlt` en échec, VM, WARP) :
@@ -475,7 +477,7 @@ d'une erreur système.
 | `pick_app_exe` | 5 (fait) | sélecteur de fichier .exe pour une appli non lancée ; renvoie le nom d'exe et le nom d'appli lu dans ses métadonnées |
 | `compress_probe { path }` / `compress_pick_files` | v1.2 (fait) | CMP-01 : source (taille, cadence, durée, HDR, pistes, octets) et miniature ; sélecteur de fichiers vidéo |
 | `compress_plan { input }` / `compress_preview { plan, codec, durationSecs }` | v1.2 (fait) | plan de compression ou plan modifié → `{ plan, quality, estimated_bytes, duration_secs }` ; `input.audio` facultatif `{ tracks, gains }` : pistes gardées et volumes d'après le lecteur (mixées en une piste sans `all_tracks`), et plus de copie sans réencodage |
-| `compress_add { inputs }` / `compress_jobs` / `compress_cancel { id }` / `compress_clear` | v1.2 (fait) | file de compression dans le shell, un fil en priorité basse, continue fenêtre fermée ; événement `compress-changed` (tâche : `queued`, `running { attempt, fraction }`, `done { path, bytes, attempts, warnings }`, `failed { error }`, `cancelled`) |
+| `compress_add { inputs }` / `compress_jobs` / `compress_cancel { id }` / `compress_clear` | v1.2 (fait) | file de compression dans le shell, un fil en priorité basse, continue fenêtre fermée ; le nom du fichier est choisi quand sa compression démarre ; événement `compress-changed` (tâche : `queued`, `running { attempt, fraction }`, `done { path, bytes, attempts, warnings }`, `failed { error }`, `cancelled`) |
 | `compress_copy { id }` / `compress_reveal { id }` | v1.2 (fait) | copie du fichier compressé dans le presse-papiers, Explorateur ; seulement pour une tâche terminée |
 | `replay_arm` / `replay_disarm` / `replay_save` | 5 (fait) | contrôle du replay (erreur = `Localized`) ; avec `replay.after_secs` > 0 (RPL-10, v1.2), `replay_save` écrit le tampon dans un MP4 hybride et y ajoute le direct jusqu'à la fin de la durée après l'appui ; pendant ce temps, un nouvel appui prolonge le même clip |
 | `replay_finish_clip` | v1.2 (fait) | termine tout de suite le clip en cours (aussi dans le menu de la zone de notification, entrée visible seulement pendant le "après") |
@@ -510,6 +512,9 @@ d'une erreur système.
 | `export_diagnostics` | 8 | archive zip |
 
 ### Événements (app → front) : `EngineEvent`
+
+Un événement perdu parce que la file est pleine est écrit dans le journal, sauf les mesures périodiques,
+que la suivante remplace.
 
 Émis tels quels sur l'événement Tauri `engine-event` par le fil `palaclips-events`, qui tient
 aussi l'`AppStatus` renvoyé par `get_state`.
@@ -549,7 +554,14 @@ refuse l'accès au fichier, c'est `clip_inaccessible { detail }`, et il reste au
 clips est vérifié toutes les 5 s : sa disparition publie `clips_folder_unreachable`, et une
 bibliothèque en échec est rechargée tant que le dossier est là. Tant que l'index n'a pas pu s'ouvrir, les commandes de la bibliothèque
 répondent la cause de l'échec, et `library_loading` seulement pendant le chargement. Le quota ne
-compte que les clips dont le fichier est présent.
+compte que les clips dont le fichier est présent. `quota_folder` (réglages) est le dossier pour lequel la
+suppression a été acceptée : celui du dernier `quota_preview` du même quota. Dans un autre dossier, le
+quota ne supprime rien : il y est accepté s'il n'a rien à supprimer, désactivé sinon. `quota_agreed_ms` est
+la date de cet accord et la colonne `counted_ms` de l'index celle où un aperçu a compté le clip pour la
+première fois. Un clip écrit avant l'accord mais compté après (illisible à ce moment-là, copié depuis,
+revenu) n'a été annoncé à personne : tant qu'il y en a un, dépasser le quota le désactive sans rien supprimer.
+`quota_agreed_ms` vaut 0 pour un quota réglé avant que cette date existe : aucun clip n'y est tenu pour non
+compté, et le quota supprime comme avant, jusqu'au prochain accord.
 
 `performance_stats { cpu_percent, cpu_max_percent, engine_bytes, buffer_bytes, buffered_secs,
 capture: { encoder, width, height, fps, repeated_percent, late_total, late_last_minute,
@@ -587,7 +599,9 @@ sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_un
 `quota_deleted { count, size_mb }` (clips supprimés définitivement par le quota),
 `quota_not_met { count, size_mb }` (clips du quota que Windows refuse de supprimer ; retirée dès
 que le quota est tenu), `quota_not_applied { reason }` (journal des enregistrements ou index illisible :
-aucun clip supprimé ; retirée dès que le quota s'applique), `recordings_unreadable { reason }` (journal des enregistrements en cours
+aucun clip supprimé ; retirée dès que le quota s'applique), `quota_turned_off { quota_gb }` (le dossier
+des clips dépasse le quota avec des clips jamais comptés : il est désactivé, rien n'est supprimé ; retirée quand le quota
+est réactivé ou le dossier changé de nouveau), `recordings_unreadable { reason }` (journal des enregistrements en cours
 illisible au démarrage), `clip_not_listed { name, reason }` (clip enregistré mais absent de la
 galerie ; rien si la bibliothèque charge ou a déjà sa propre alerte), `hotkeys_invalid { reason }`
 (raccourcis enregistrés non valables, ceux par défaut les remplacent ; retirée quand de nouveaux sont
@@ -609,10 +623,12 @@ exemple ; le début déjà écrit reste lisible) ;
 `clip_too_short { seconds }` ; `capture_fallback_monitor { title }` ;
 `encoder_reset { reason }` (avertissement : capture, encodage ou piste en panne, par exemple
 après un redémarrage du pilote graphique ; le moteur ferme la capture puis la relance seul après 1, 2 puis
-5 s, tampon de replay vide, et un enregistrement en cours reprend dans un nouveau fichier ; après
-trois essais, l'alerte est retirée et remplacée par `recording_failed` si un enregistrement tournait, et
-par `replay_stopped` si le replay était armé. Une capture qui retombe moins de 10 s après sa relance ne retrouve pas
-les essais déjà pris) ;
+5 s, tampon de replay vide, et un enregistrement en cours reprend dans un nouveau fichier. L'état reste
+`recording` pendant la relance : un arrêt demandé à ce moment est traité juste après. L'alerte est retirée dès
+que la capture est revenue, même si le nouveau fichier est refusé ; après trois essais, elle est remplacée par
+`recording_failed` si un enregistrement tournait, et par `replay_stopped` si le replay était armé. Une capture
+qui retombe moins de 10 s après sa relance ne retrouve pas les essais déjà pris, sauf si l'utilisateur a arrêté
+le replay ou changé de source entre-temps) ;
 `capture_source_rate_limited { rate, fps }` (cadence de composition DWM sous le fps demandé
 pendant 5 s, vérifiée chaque seconde par le fil d'encodage vidéo ; seules comptent les secondes
 où Windows livre de nouvelles images, un écran immobile ne déclenche jamais l'alerte) ;

@@ -39,7 +39,7 @@ impl AppCore {
     }
 
     pub fn hotkeys_kept_from_games(&self) -> Vec<HotkeyAction> {
-        self.hotkeys()
+        self.hotkeys_in_use()
             .bindings()
             .into_iter()
             .filter(|(_, keys)| {

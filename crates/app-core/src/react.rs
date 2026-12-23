@@ -229,7 +229,7 @@ mod tests {
     fn a_saved_clip_that_stays_out_of_the_library_is_announced() {
         let app = TestApp::new("left-out");
         app.core.open_library().expect("library");
-        *app.core.library_watch.lock().expect("watch") = None;
+        app.stop_watching();
         let clip = app.clip("left-out");
         std::fs::write(&clip, b"not a video").expect("write");
         app.core.receive(saved(&clip, SaveOrigin::Replay));

@@ -289,10 +289,6 @@ pub fn progress(language: Language, attempt: u32, fraction: f64) -> Progress {
     }
 }
 
-pub fn is_finished(job: &CompressJob) -> bool {
-    !matches!(job.state, JobState::Queued | JobState::Running { .. })
-}
-
 // What a screen reader says when a file is ready.
 pub fn finished_text(language: Language, job: &CompressJob) -> Option<String> {
     let JobState::Done { bytes: size, .. } = &job.state else {

@@ -11,12 +11,21 @@ use crate::{app, autostart, shortcuts, window};
 
 pub const APP_ID: &str = "com.palawi.palaclips";
 
+// What is told even when no window is left to show it.
+fn is_owed(event: &AppEvent) -> bool {
+    match event {
+        AppEvent::ExportFinished(_) => true,
+        AppEvent::CompressChanged(job) => !job.trouble().is_empty(),
+        _ => false,
+    }
+}
+
 #[derive(Debug)]
 pub struct NativeShell;
 
 impl Shell for NativeShell {
     fn emit(&self, event: &AppEvent) {
-        if let AppEvent::ExportFinished(_) = event {
+        if is_owed(event) {
             let event = event.clone();
             return app::before_leaving(move || window::receive(event));
         }
@@ -82,5 +91,23 @@ fn app_id() -> &'static str {
         Toast::POWERSHELL_APP_ID
     } else {
         APP_ID
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use palaclips_app_core::compress::JobState;
+    use palaclips_app_core::testing::TestApp;
+    use palaclips_engine::events::Localized;
+
+    use super::*;
+
+    #[test]
+    fn only_a_compression_in_trouble_is_told_without_a_window() {
+        let app = TestApp::new("shell-owed");
+        let owed = |state| is_owed(&AppEvent::CompressChanged(app.held_job("ace.mp4", state)));
+        assert!(!owed(JobState::Queued) && !owed(JobState::Cancelled));
+        let error = Localized::new("file_missing");
+        assert!(owed(JobState::Failed { error }));
     }
 }

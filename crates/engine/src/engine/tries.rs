@@ -31,7 +31,7 @@ impl Tries {
 mod tests {
     use super::*;
 
-    const DELAYS: [Duration; 3] = super::super::RECOVERY_DELAYS;
+    const DELAYS: [Duration; 3] = crate::engine::recovery::RECOVERY_DELAYS;
 
     fn back_after(tries: &mut Tries, used: usize) {
         (0..used).for_each(|_| tries.one_more());

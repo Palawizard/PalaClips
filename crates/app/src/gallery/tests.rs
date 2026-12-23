@@ -398,7 +398,7 @@ fn the_time_to_undo_ends_with_its_notice() {
     let undo = opened.item(AccessibleRole::Button, "Annuler");
     assert!(crate::testing::ask_focus(opened.window(), &undo));
     opened.settle();
-    opened.screen.after(7000);
+    opened.screen.pass(7000);
     opened.settle();
     assert_eq!(opened.shown().get_trash_notice(), "");
     opened.assert_card_focus("clip 1,");
@@ -462,7 +462,7 @@ fn a_filter_starts_again_from_the_top() {
     shown.set_search(" but ".into());
     shown.invoke_searched();
     assert_eq!(query(opened.gallery()).search.as_deref(), None);
-    opened.screen.after(200);
+    opened.screen.pass(200);
     assert_eq!(query(opened.gallery()).search.as_deref(), Some("but"));
     opened.answer(Ok(Vec::new()));
     shown.invoke_clear_filters();
@@ -508,7 +508,7 @@ fn the_page_reads_its_clips_again_once_they_stop_changing() {
     };
     opened.page.receive(AppEvent::LibraryChanged(change));
     std::thread::sleep(Duration::from_millis(300));
-    opened.screen.after(300);
+    opened.screen.pass(300);
     assert_eq!(opened.gallery().state.borrow_mut().ask(), before + 2);
 }
 

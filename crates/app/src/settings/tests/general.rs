@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use palaclips_app_core::i18n::LanguageSetting;
+use palaclips_app_core::hotkeys::Hotkeys;
+use palaclips_app_core::i18n::{LanguageSetting, text};
 use palaclips_app_core::settings::Theme;
 use palaclips_engine::events::Localized;
 use slint::language::ColorScheme;
@@ -13,6 +14,11 @@ use crate::ui::{GeneralSettings, Palette};
 fn checked(opened: &Opened, name: &str) -> bool {
     let switch = opened.item(AccessibleRole::Switch, name);
     is(&switch, AccessibleStringProperty::Checked)
+}
+
+// A reset gives back the language of Windows, which is the one of the machine of the test.
+fn said(app: &TestApp, key: &str) -> String {
+    text(app.core.language(), &format!("settings.general.{key}"))
 }
 
 fn chosen(opened: &Opened, group: &str) -> String {
@@ -102,7 +108,7 @@ fn the_start_with_windows_has_no_switch_while_windows_does_not_answer() {
 
 #[test]
 fn a_language_is_chosen_without_a_restart() {
-    let app = TestApp::new("general-language");
+    let app = TestApp::with_engine("general-language");
     let opened = Opened::on_settings(&app, Section::General);
     opened.click_on(AccessibleRole::RadioButton, "English");
     opened.work_done();
@@ -217,9 +223,30 @@ fn a_reset_is_confirmed_and_the_focus_never_gets_lost() {
     opened.work_done();
     assert_eq!(app.core.theme(), Theme::System);
     assert!(app.core.feedback().sound);
-    assert!(checked(&opened, "Son de confirmation"));
-    assert_eq!(chosen(&opened, "Thème"), "Système");
+    assert_eq!(app.core.language_setting(), LanguageSetting::System);
+    assert!(checked(&opened, &said(&app, "sound")));
+    let system = said(&app, "themes.system");
+    assert_eq!(chosen(&opened, &said(&app, "theme")), system);
     assert_eq!(opened.footer().get_error(), "");
+}
+
+#[test]
+fn a_reset_that_fails_in_part_shows_what_it_changed() {
+    let app = TestApp::with_engine("general-reset-part");
+    let kept = Hotkeys {
+        save_replay: Some("Ctrl+Shift+S".to_owned()),
+        ..Hotkeys::default()
+    };
+    app.core.set_hotkeys(&kept).expect("hotkeys");
+    app.core.set_autostart(true).expect("autostart");
+    app.shell.take_shortcut("Alt+F10");
+    let opened = Opened::on_settings(&app, Section::General);
+    assert!(checked(&opened, "Démarrer avec Windows"));
+    opened.click_on(AccessibleRole::Button, "Réinitialiser…");
+    opened.click_on(AccessibleRole::Button, "Réinitialiser");
+    opened.work_done();
+    assert_ne!(opened.footer().get_error(), "");
+    assert!(!checked(&opened, &said(&app, "autostart")));
 }
 
 #[test]

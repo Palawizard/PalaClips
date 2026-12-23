@@ -140,9 +140,15 @@ export component GeneralSection inherits Scroller {
     ResetRow { }
     SettingRow {
         label: Texts.t("settings.general.toolkit");
-        AboutSlint {
-            width: 138px;
+        // The logo keeps 12px of its own on each side.
+        Rectangle {
+            width: 126px;
             height: 108px;
+            AboutSlint {
+                x: 0;
+                width: 138px;
+                height: 108px;
+            }
         }
     }
     Rectangle { vertical-stretch: 1; }

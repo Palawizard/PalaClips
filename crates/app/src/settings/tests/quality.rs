@@ -230,7 +230,9 @@ fn a_change_that_waits_is_marked_on_its_tab() {
 fn the_processor_takes_what_it_can_and_the_graphics_card_gives_it_back() {
     let app = TestApp::with_engine("quality-encoder");
     let opened = Opened::on_quality(&app, "Commun");
-    let config = || app.core.config();
+    // A save tries the encoders of the machine: an armed replay keeps the choices on the page.
+    opened.believe_armed();
+    let config = || opened.page.settings().draft().config();
     let quality = opened.page.settings().quality();
     let processor = vec![encoder(VideoCodec::H264, false)];
     let mut both = processor.clone();

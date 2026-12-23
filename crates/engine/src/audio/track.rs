@@ -22,7 +22,7 @@ use super::{AudioSource, CHANNELS, PeakMeter, SAMPLE_RATE};
 use crate::clock::Hns;
 use crate::encode::AacEncoder;
 use crate::error::{EngineError, Result};
-use crate::events::{EngineEvent, Localized, Severity, TrackState};
+use crate::events::{EngineEvent, Localized, Severity, TrackState, tell};
 use crate::foreground::{ForegroundWatch, ForegroundWindow};
 use crate::sources;
 
@@ -682,14 +682,15 @@ impl Worker {
             return;
         }
         self.reported = reported;
-        self.alerts
-            .try_send(EngineEvent::TrackChanged {
+        tell(
+            &self.alerts,
+            EngineEvent::TrackChanged {
                 track: self.index,
                 title: self.title.clone(),
                 state,
                 source,
-            })
-            .ok();
+            },
+        );
     }
 
     fn on_packet(&mut self, input: usize, qpc: Hns, data: &mut [f32]) -> Result<()> {
@@ -804,13 +805,14 @@ impl Worker {
     }
 
     fn alert(&self, severity: Severity, text: Localized, message: String) {
-        self.alerts
-            .try_send(EngineEvent::Alert {
+        tell(
+            &self.alerts,
+            EngineEvent::Alert {
                 severity,
                 text,
                 message,
-            })
-            .ok();
+            },
+        );
     }
 }
 
