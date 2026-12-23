@@ -305,7 +305,7 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
     for control in &controls {
         assert!(ask_focus(window, control), "before the dialog");
         shell.invoke_open_view(Place::Gallery);
-        screen.pass(0);
+        screen.after(0);
         assert!(shell.get_leave().open);
         assert_eq!(read_without_a_role(window), Vec::<String>::new());
         ask_focus(window, control);

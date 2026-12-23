@@ -150,6 +150,20 @@ impl Screen {
         self.window.request_redraw();
         assert!(self.window.draw_if_needed(render), "window not shown");
     }
+
+    // The page is painted as the test leaves it: one that can not be painted fails its tests.
+    fn leave(&self) {
+        let shown = WindowInner::from_pub(self.window.window()).try_component();
+        if shown.is_some() && !std::thread::panicking() {
+            self.paint();
+        }
+    }
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        self.leave();
+    }
 }
 
 pub fn draw_without_a_screen() -> Screen {
@@ -301,12 +315,10 @@ pub struct Opened {
     pub screen: Screen,
 }
 
-// The page is painted as the test leaves it: a page that can not be painted fails its tests.
+// The page goes away before the screen does.
 impl Drop for Opened {
     fn drop(&mut self) {
-        if !std::thread::panicking() {
-            self.screen.paint();
-        }
+        self.screen.leave();
         crate::window::forget_in_a_test();
     }
 }
