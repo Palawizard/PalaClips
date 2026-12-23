@@ -90,7 +90,10 @@ function Get-Target([string]$Shortcut) {
 function Invoke-Signer([string[]]$Arguments) {
     Push-Location (Join-Path $PSScriptRoot "signer")
     try {
-        if (-not (Test-Path "node_modules")) { npm ci --ignore-scripts | Out-Null }
+        if (-not (Test-Path "node_modules")) {
+            npm ci --ignore-scripts | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "npm ci a échoué dans scripts\signer ($LASTEXITCODE)" }
+        }
         npx --no-install tauri signer @Arguments | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "tauri signer $($Arguments[0]) a échoué ($LASTEXITCODE)" }
     }
@@ -298,9 +301,10 @@ finally {
     }
     if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
     Remove-Item Env:PALACLIPS_UPDATE_URL, Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, Env:PALACLIPS_CONFIG_DIR, Env:PALACLIPS_TEST_WINDOW -ErrorAction SilentlyContinue
-    if ($installed) {
+    if ($installed -and -not $failures.Count) {
         Remove-Item $work, $config -Recurse -Force -ErrorAction SilentlyContinue
     }
+    elseif ($installed) { Write-Journal "gardés pour chercher la cause : $work et $config" }
     if ($before) {
         $after = Get-DataFingerprint
         $changed = @($before.Keys | Where-Object { $after[$_] -ne $before[$_] }) + @($after.Keys | Where-Object { -not $before.Contains($_) })
