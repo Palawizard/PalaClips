@@ -5,6 +5,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+### Corrigé
+- Mise en veille du PC avec le replay armé : au réveil, PalaClips ne prend plus des gigaoctets de mémoire
+  (#171). Avant, il fabriquait le son et les images de toute la durée de la veille, et gardait cette
+  mémoire jusqu'à sa fermeture. Le replay repart maintenant de zéro au réveil, et un enregistrement en
+  cours continue dans un nouveau fichier. Si la veille a coupé des secondes encore utiles, une alerte le dit.
+- Clip en cours coupé par une panne de la capture ou par la veille : une alerte dit qu'il s'arrête avant la
+  fin et que son début est gardé. Avant, il finissait plus tôt sans le dire.
+- Quota de stockage : choisir un dossier des clips qui contient déjà plus que le quota ne supprime plus de
+  clips sans demander. PalaClips désactive le quota et le dit ; il se réactive dans Réglages, Stockage,
+  avec la liste des clips concernés.
+- Quota de stockage : avec un dossier des clips introuvable (disque débranché), PalaClips le dit au lieu
+  d'accepter un quota sans montrer ce qu'il supprimerait.
+
 ## [1.5.3] - 2026-12-22
 
 ### Corrigé

@@ -584,6 +584,8 @@
     "clip_name_taken": "A clip is already named “{name}”.",
     "clip_unknown": "This clip is no longer in the library.",
     "quota_deleted": "Quota reached: the oldest clips were permanently deleted ({count}, {size_mb} MB freed).",
+    "quota_turned_off": "The new clips folder is already over the {quota_gb} GB quota, or couldn't be fully read. PalaClips turned the quota off so that nothing is deleted without your agreement: turn it back on in Settings → Storage.",
+    "clips_folder_unreachable": "The clips folder can't be reached: {dir}. Reconnect the drive or put the folder back, then set the quota.",
     "export_too_short": "the trimmed clip must be at least half a second long",
     "export_cancelled": "export cancelled",
     "update_available": "PalaClips {version} is available: install it in Settings → General → Updates.",

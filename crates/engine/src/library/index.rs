@@ -230,6 +230,21 @@ impl Scan {
     }
 }
 
+// A folder that can't be fully read may hold anything: it never fits.
+pub fn fits_quota(folder: &Path, quota_bytes: u64) -> bool {
+    match Scan::of(folder) {
+        Ok(scan) if scan.unreadable.is_empty() => {
+            let total: u64 = scan.files.iter().map(|file| file.size_bytes).sum();
+            total <= quota_bytes
+        }
+        Ok(_) => false,
+        Err(error) => {
+            tracing::warn!(%error, folder = %folder.display(), "nouveau dossier des clips illisible");
+            false
+        }
+    }
+}
+
 fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
     metadata
         .modified()
@@ -662,6 +677,10 @@ impl Library {
         })?;
         clips.retain(|clip| !matches!(Path::new(&clip.path).try_exists(), Ok(false)));
         Ok(clips)
+    }
+
+    pub fn is_out_of_reach(&self) -> Result<bool> {
+        Ok(!self.root.is_dir() && !self.query(&ClipQuery::default())?.is_empty())
     }
 
     pub fn total_bytes(&self) -> Result<u64> {
@@ -1208,6 +1227,34 @@ mod tests {
         assert!(!clips.join("Jeu").join("Jeu_b_replay.mp4").exists());
         assert!(clips.join("Jeu").join("Jeu_a_replay.mp4").exists());
         assert!(library.total_bytes().expect("total") <= quota);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_folder_fits_a_quota_only_when_it_is_read_and_small_enough() {
+        let dir = scratch("quota-fits");
+        let clips = dir.join("clips");
+        std::fs::create_dir_all(clips.join("Jeu")).expect("dir");
+        std::fs::write(clips.join("a.mp4"), [0; 600]).expect("clip");
+        std::fs::write(clips.join("Jeu").join("b.mp4"), [0; 400]).expect("clip");
+        std::fs::write(clips.join("notes.txt"), [0; 5_000]).expect("other file");
+        assert!(fits_quota(&clips, 1_000));
+        assert!(!fits_quota(&clips, 999));
+        assert!(!fits_quota(&dir.join("missing"), 1_000));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_missing_folder_is_out_of_reach_only_when_clips_are_known_in_it() {
+        let dir = scratch("out-of-reach");
+        let clips = dir.join("clips");
+        let mut library = library(&dir);
+        assert!(!library.is_out_of_reach().expect("new folder"));
+        write_clip(&clips.join("Jeu").join("Jeu_a.mp4"), 1, 5);
+        library.sync().expect("sync");
+        assert!(!library.is_out_of_reach().expect("present"));
+        std::fs::rename(&clips, dir.join("away")).expect("move away");
+        assert!(library.is_out_of_reach().expect("away"));
         std::fs::remove_dir_all(&dir).ok();
     }
 

@@ -584,6 +584,8 @@
     "clip_name_taken": "Un clip porte déjà le nom « {name} ».",
     "clip_unknown": "Ce clip n'est plus dans la bibliothèque.",
     "quota_deleted": "Quota atteint : clips les plus anciens supprimés définitivement : {count} ({size_mb} Mo libérés).",
+    "quota_turned_off": "Le nouveau dossier des clips dépasse déjà le quota de {quota_gb} Go, ou n'a pas pu être lu en entier. Pour ne rien supprimer sans ton accord, PalaClips a désactivé le quota : réactive-le dans Réglages → Stockage.",
+    "clips_folder_unreachable": "Dossier des clips inaccessible : {dir}. Rebranche le disque ou remets le dossier à sa place, puis règle le quota.",
     "export_too_short": "la découpe doit durer au moins une demi-seconde",
     "export_cancelled": "export annulé",
     "update_available": "PalaClips {version} est disponible : installe-la dans Réglages → Général → Mises à jour.",

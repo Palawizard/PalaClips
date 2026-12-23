@@ -412,6 +412,12 @@ impl EngineSlot {
     }
 
     pub fn quota_preview(&self, quota_gb: u32) -> Result<QuotaPreview, Localized> {
+        if self.with_library(|library| library.is_out_of_reach())? {
+            let dir = self.clips_root()?;
+            return Err(
+                Localized::new("clips_folder_unreachable").with("dir", dir.display().to_string())
+            );
+        }
         let quota = u64::from(quota_gb) * 1_000_000_000;
         self.with_library(|library| {
             Ok(QuotaPreview {

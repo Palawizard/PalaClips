@@ -132,6 +132,11 @@ charges :
   paquet, la piste se réveille et comble jusqu'à `maintenant + décalage − 100 ms`, puis
   encode. Elle produit donc des paquets en continu ; aucun réveil quand les données arrivent.
   Même chose pendant l'attente d'un périphérique indisponible.
+- Veille du PC : l'horloge QPC continue de tourner pendant que les fils sont arrêtés. `AwakeWatch`
+  (`awake.rs`) mesure le temps écoulé entre deux tours de chaque piste, de l'encodage vidéo et de la boucle
+  du moteur ; au-delà de 30 s, ils s'arrêtent sur `pc_was_asleep` au lieu de rattraper (384 ko de silence par
+  seconde et par piste, plus une image répétée par période). Le moteur relance alors la capture comme après
+  une panne (`encoder_reset`). Un fil bloqué aussi longtemps par autre chose est traité de la même façon.
 - Décalage de synchro par piste (AUD-11), positif = son retardé.
 
 **`encode`**
@@ -358,7 +363,7 @@ d'une erreur système.
 | `get_clip { path }` | v1.4.1 | un clip de la bibliothèque (même forme que `list_clips`) ; fichier disparu → `file_missing` et retrait de la bibliothèque (`library-changed { removed }`) si le dossier des clips est accessible, chemin inconnu → `clip_unknown`. Sert à ouvrir le lecteur depuis "Derniers clips" |
 | `clip_mix { path }` / `set_clip_mix { path, mix }` | v1.4 | GAL-04 : état du lecteur par clip, `{ tracks: [{ volume, mute, solo }], full_mix_chosen }` (colonne `mix` de la bibliothèque, suit le renommage ; volume borné à 0-1) ; `null` = jamais réglé. `full_mix_chosen` = la piste 1 a été coupée ou réactivée à la main, sinon le réglage `mute_full_mix` s'applique par-dessus |
 | `set_clip_favorite { path, favorite }` / `rename_clip { path, name }` / `trash_clip { path }` / `reveal_clip { path }` | 6 (fait) | GAL-05 : favori ; renommer le fichier (mêmes règles de nom que les dossiers de jeux, miniature renommée, favori gardé) ; Corbeille (`SHFileOperationW` + `FOF_ALLOWUNDO`) ; Explorateur sur le fichier. Un chemin absent de la bibliothèque est refusé (`clip_unknown`) |
-| `quota_preview { quotaGb }` | 6 (fait) | STO-04 : taille totale et clips qui seraient supprimés (plus anciens, jamais un favori ni un enregistrement en cours) |
+| `quota_preview { quotaGb }` | 6 (fait) | STO-04 : taille totale et clips qui seraient supprimés (plus anciens, jamais un favori ni un enregistrement en cours) ; refusé (`clips_folder_unreachable { dir }`) si le dossier des clips a disparu alors que la bibliothèque y connaît des clips |
 | `prepare_player { path }` | 6 (fait) | pistes audio du clip copiées (sans réencodage) en `.m4a`, une par piste, en une seule lecture du fichier ; cache `%LOCALAPPDATA%\com.palawi.palaclips\cache\tracks\` limité à 2 Go (les moins récemment utilisées sont supprimées, les `.part` nettoyés au démarrage) ; renvoie `[{ title, path }]` |
 | `track_peaks { path }` | 6 (fait) | forme d'onde d'une piste du cache : 1 600 pics (0-255, octets bruts), calculés en décodant le `.m4a` une fois puis gardés à côté (`.peaks`) ; chemin hors du cache refusé |
 | `copy_clip { path }` | 6 (fait) | GAL-05 : copie le fichier dans le presse-papiers (`CF_HDROP`) pour le coller dans Discord ou l'Explorateur |
@@ -436,17 +441,22 @@ moins de 3 s à sauvegarder, aucun clip ; pas de notification), `calibration_run
 sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_unreadable` /
 `settings_unreadable_kept` (réglages illisibles, mis de côté en `settings.json.bak`),
 `settings_newer` (version plus récente, fichier laissé intact), `settings_dir_missing`,
-`quota_deleted { count, size_mb }` (clips supprimés définitivement par le quota).
+`quota_deleted { count, size_mb }` (clips supprimés définitivement par le quota),
+`quota_turned_off { quota_gb }` (nouveau dossier des clips déjà plus gros que le quota, ou illisible même en
+partie : le quota est désactivé avant d'enregistrer les réglages, donc rien n'est supprimé ; alerte retirée
+quand le quota est réactivé).
 Erreurs de compression (v1.2) : `not_a_video`, `target_too_small { min_mb }`, `over_target`,
 `compress_cancelled`.
 Paramètres : `replay_stopped`, `replay_arm_failed`, `clip_save_failed { reason }`,
 `clip_cut_short { reason }` (v1.2 : écriture d'un clip en cours interrompue, disque plein par
-exemple ; le début déjà écrit reste lisible) ;
+exemple, ou capture tombée en panne pendant le clip ; le début déjà écrit reste lisible) ;
 `clip_too_short { seconds }` ; `capture_fallback_monitor { title }` ;
 `encoder_reset { reason }` (avertissement : capture, encodage ou piste en panne, par exemple
 après un redémarrage du pilote graphique ; le moteur désarme puis réarme seul après 1, 2 puis
 5 s, tampon de replay vide, et un enregistrement en cours reprend dans un nouveau fichier ; après
-trois échecs, `replay_stopped`) ;
+trois échecs, `replay_stopped`. Après une veille du PC (`pc_was_asleep`) plus longue que le replay,
+l'alerte ne part que si un enregistrement ou un clip en cours a été coupé : les secondes d'avant
+auraient quitté la mémoire de toute façon) ;
 `capture_source_rate_limited { rate, fps }` (cadence de composition DWM sous le fps demandé
 pendant 5 s, vérifiée chaque seconde par le fil d'encodage vidéo ; seules comptent les secondes
 où Windows livre de nouvelles images, un écran immobile ne déclenche jamais l'alerte) ;

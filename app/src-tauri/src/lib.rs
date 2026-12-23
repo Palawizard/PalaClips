@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use palaclips_engine::EngineConfig;
+use palaclips_engine::config::StorageSettings;
 use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptors};
 use palaclips_engine::events::{
     CAPTURE_ALERTS, EngineEvent, EngineState, Localized, SaveOrigin, Severity, SourceMode,
@@ -360,9 +361,19 @@ impl EngineSlot {
         config.audio.default_names = settings::default_names(self.language());
         config.validate()?;
         let previous = self.config().storage;
+        let turned_off = match quota_too_small_for(&previous, &config.storage)? {
+            true => config.storage.quota_gb.take(),
+            false => None,
+        };
         self.update(|settings| settings.engine = config.clone())?;
         let storage = config.storage.clone();
         self.handle.configure(config)?;
+        if let Some(quota_gb) = turned_off {
+            self.publish(app, quota_turned_off_alert(quota_gb));
+        } else if storage.quota_gb.is_some() && previous.quota_gb.is_none() {
+            let code = QUOTA_TURNED_OFF;
+            self.publish(app, EngineEvent::AlertCleared { code });
+        }
         if previous.clips_dir != storage.clips_dir {
             clips::start_library(app);
         } else if previous.quota_gb != storage.quota_gb {
@@ -660,10 +671,7 @@ impl EngineSlot {
     }
 
     fn clips_root(&self) -> palaclips_engine::Result<std::path::PathBuf> {
-        match self.config().storage.clips_dir {
-            Some(dir) => Ok(dir),
-            None => palaclips_engine::paths::default_clips_dir(),
-        }
+        clips_root(&self.config().storage)
     }
 
     fn publish(&self, app: &tauri::AppHandle, event: EngineEvent) {
@@ -1133,9 +1141,66 @@ fn set_level_rate(app: &tauri::AppHandle, rate: LevelRate) {
     }
 }
 
+const QUOTA_TURNED_OFF: &str = "quota_turned_off";
+
+fn quota_turned_off_alert(quota_gb: u32) -> EngineEvent {
+    let text = Localized::new(QUOTA_TURNED_OFF).with("quota_gb", quota_gb);
+    EngineEvent::Alert {
+        severity: Severity::Warning,
+        message: i18n::render(i18n::Language::Fr, &text),
+        text,
+    }
+}
+
+fn clips_root(storage: &StorageSettings) -> palaclips_engine::Result<std::path::PathBuf> {
+    match &storage.clips_dir {
+        Some(dir) => Ok(dir.clone()),
+        None => palaclips_engine::paths::default_clips_dir(),
+    }
+}
+
+// Only the clips of the previous folder were shown before the quota was accepted.
+fn quota_too_small_for(
+    previous: &StorageSettings,
+    next: &StorageSettings,
+) -> palaclips_engine::Result<bool> {
+    match next.quota_bytes() {
+        Some(quota) if previous.clips_dir != next.clips_dir => Ok(
+            !palaclips_engine::library::fits_quota(&clips_root(next)?, quota),
+        ),
+        _ => Ok(false),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_folder_over_the_quota_turns_it_off_and_a_known_one_does_not() {
+        let dir = std::env::temp_dir().join(format!("palaclips-quota-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let storage = |clips_dir: Option<&str>, quota_gb| StorageSettings {
+            clips_dir: clips_dir.map(|name| dir.join(name)),
+            quota_gb,
+            ..StorageSettings::default()
+        };
+        std::fs::create_dir_all(dir.join("full")).expect("full");
+        std::fs::create_dir_all(dir.join("empty")).expect("empty");
+        let clip = std::fs::File::create(dir.join("full").join("a.mp4")).expect("clip");
+        clip.set_len(1_000_000_001).expect("size");
+        drop(clip);
+
+        let before = storage(Some("before"), Some(1));
+        let refused = |next: &StorageSettings| quota_too_small_for(&before, next).expect("root");
+        assert!(refused(&storage(Some("full"), Some(1))));
+        assert!(refused(&storage(Some("missing"), Some(1))));
+        assert!(!refused(&storage(Some("full"), Some(2))));
+        assert!(!refused(&storage(Some("full"), None)));
+        assert!(!refused(&storage(Some("empty"), Some(1))));
+        assert!(!refused(&storage(Some("before"), Some(1))));
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn status_follows_replay_stats_and_clears_when_disarmed() {
