@@ -716,11 +716,10 @@ impl Core {
         self.start_recording();
         match self.recording.as_mut() {
             Some(recording) => recording.replay_was_armed = replay_was_armed,
+            None if replay_was_armed => {}
             None => {
                 self.no_longer_restarting();
-                if !replay_was_armed {
-                    self.disarm();
-                }
+                self.disarm();
             }
         }
     }
