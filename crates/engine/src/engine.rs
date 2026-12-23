@@ -486,6 +486,7 @@ impl Core {
                         self.alert(Severity::Error, Localized::new("replay_stopped").with("reason", error.localized()), format!(
                             "Le replay s'est arrêté : {error}. Réarme-le quand la source est de nouveau disponible."
                         ));
+                        self.say_the_clip_is_cut(&error);
                         self.disarm();
                         continue;
                     }
@@ -626,21 +627,14 @@ impl Core {
             .recording
             .as_ref()
             .map(|recording| recording.replay_was_armed);
-        let cuts_a_clip = self.pipeline.as_ref().is_some_and(Pipeline::cuts_a_clip);
-        if recording.is_some() || cuts_a_clip || !self.slept_past_the_replay(error) {
+        if recording.is_some() || self.cuts_a_clip() || !self.slept_past_the_replay(error) {
             self.alert(
                 Severity::Warning,
                 Localized::new("encoder_reset").with("reason", error.localized()),
                 format!("La capture s'est interrompue ({error}) : PalaClips la relance. Un enregistrement en cours continue dans un nouveau fichier."),
             );
         }
-        if cuts_a_clip {
-            self.alert(
-                Severity::Error,
-                Localized::new("clip_cut_short").with("reason", error.localized()),
-                format!("Clip arrêté avant la fin : {error}. Le début est gardé."),
-            );
-        }
+        self.say_the_clip_is_cut(error);
         self.disarm();
         for delay in RECOVERY_DELAYS {
             std::thread::sleep(delay);
@@ -659,6 +653,20 @@ impl Core {
             }
         }
         false
+    }
+
+    fn say_the_clip_is_cut(&mut self, error: &EngineError) {
+        if self.cuts_a_clip() {
+            self.alert(
+                Severity::Error,
+                Localized::new("clip_cut_short").with("reason", error.localized()),
+                format!("Clip arrêté avant la fin : {error}. Le début est gardé."),
+            );
+        }
+    }
+
+    fn cuts_a_clip(&self) -> bool {
+        self.pipeline.as_ref().is_some_and(Pipeline::cuts_a_clip)
     }
 
     // The seconds from before such a sleep would have left the memory anyway.
