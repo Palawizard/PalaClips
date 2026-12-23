@@ -96,7 +96,7 @@ mod tests {
         let refused = download(&source, &release, INSTALLER.len() as u64 - 1, |_, _| {});
         assert!(matches!(
             refused,
-            Err(Problem::Unreachable(ureq::Error::BodyExceedsLimit(_)))
+            Err(Problem::Answered(ureq::Error::BodyExceedsLimit(_)))
         ));
     }
 
@@ -110,13 +110,13 @@ mod tests {
         let refused = installer(&source, &release, |_, _| {});
         assert!(matches!(
             refused,
-            Err(Problem::Unreachable(ureq::Error::StatusCode(302)))
+            Err(Problem::Answered(ureq::Error::StatusCode(302)))
         ));
         release.installer = server.url("missing");
         let refused = installer(&source, &release, |_, _| {});
         assert!(matches!(
             refused,
-            Err(Problem::Unreachable(ureq::Error::StatusCode(404)))
+            Err(Problem::Answered(ureq::Error::StatusCode(404)))
         ));
     }
 }

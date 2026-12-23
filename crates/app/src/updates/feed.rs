@@ -14,7 +14,7 @@ use super::signature::Key;
 
 const FEED: &str = "https://github.com/Palawizard/PalaClips/releases/latest/download/latest.json";
 const PLATFORMS: [&str; 2] = ["windows-x86_64-nsis", "windows-x86_64"];
-const LARGEST_FEED: u64 = 1024 * 1024;
+pub const LARGEST_FEED: u64 = 1024 * 1024;
 const PATIENCE: Duration = Duration::from_secs(30);
 const REDIRECTS: u32 = 5;
 

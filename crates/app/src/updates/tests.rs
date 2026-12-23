@@ -5,6 +5,7 @@ use palaclips_app_core::actions::Action;
 use palaclips_app_core::testing::TestApp;
 use palaclips_engine::EngineError;
 use palaclips_engine::events::EngineState;
+use url::Url;
 
 use super::testing::Server;
 use super::*;
@@ -68,6 +69,25 @@ fn the_same_version_or_an_older_one_is_not_offered() {
         assert!(shown.checked && shown.available.is_none());
         assert_eq!(updates.install().expect_err("none").code, "update_none");
     }
+}
+
+#[test]
+fn an_answer_that_is_not_the_one_expected_is_not_told_as_a_lost_connection() {
+    let app = TestApp::new("updates-answers");
+    let server = Server::start();
+    let reason = |feed: Url| {
+        let mut source = server.source(&app);
+        source.feed = feed;
+        let told = source.newer().expect_err("no feed").localized();
+        assert_eq!(told.code, "update_failed");
+        told.params["detail"]["code"].as_str().map(str::to_owned)
+    };
+    for path in ["missing", "elsewhere", "endless.json"] {
+        let reason = reason(server.url(path));
+        assert_eq!(reason.as_deref(), Some("update_server_error"), "{path}");
+    }
+    let closed = Url::parse("http://127.0.0.1:9/latest.json").expect("url");
+    assert_eq!(reason(closed).as_deref(), Some("update_unreachable"));
 }
 
 #[test]

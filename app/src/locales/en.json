@@ -685,6 +685,7 @@
     "update_while_recording": "a recording is in progress: stop it before installing the update",
     "update_none": "no update to install: check again",
     "update_unreachable": "the server doesn't answer, check your internet connection",
+    "update_server_error": "the update server returned an error, try again later",
     "update_unreadable": "the announcement of the new version can't be read",
     "update_refused": "the installer received isn't the one published by PalaClips, it wasn't started",
     "update_not_written": "couldn't save the installer, check the free space on the disk",

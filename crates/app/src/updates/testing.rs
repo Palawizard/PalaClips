@@ -6,7 +6,7 @@ use palaclips_app_core::testing::TestApp;
 use semver::Version;
 use url::Url;
 
-use super::feed::Source;
+use super::feed::{LARGEST_FEED, Source};
 use super::signature::Key;
 use super::{Run, Updates};
 
@@ -65,6 +65,7 @@ fn answer(asked: TcpStream, base: &Url) -> std::io::Result<()> {
     let (status, body) = match first.split(' ').nth(1).unwrap_or_default() {
         "/latest.json" => ("200 OK", feed(base).into_bytes()),
         "/setup.exe" => ("200 OK", INSTALLER.to_vec()),
+        "/endless.json" => ("200 OK", vec![b' '; LARGEST_FEED as usize + 1]),
         "/elsewhere" => ("302 Found\r\nLocation: /setup.exe", Vec::new()),
         _ => ("404 Not Found", Vec::new()),
     };

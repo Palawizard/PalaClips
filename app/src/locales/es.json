@@ -685,6 +685,7 @@
     "update_while_recording": "hay una grabación en curso: detenla antes de instalar la actualización",
     "update_none": "no hay ninguna actualización que instalar: vuelve a buscar",
     "update_unreachable": "el servidor no responde, comprueba la conexión a Internet",
+    "update_server_error": "el servidor de actualizaciones ha devuelto un error, vuelve a intentarlo más tarde",
     "update_unreadable": "no se puede leer el anuncio de la nueva versión",
     "update_refused": "el instalador recibido no es el que publica PalaClips, no se ha iniciado",
     "update_not_written": "no se ha podido guardar el instalador, comprueba el espacio en el disco",
