@@ -103,12 +103,15 @@ impl Core {
                 Ok(()) => {
                     self.tries.is_back();
                     tracing::info!(?delay, "capture relancée après une interruption");
-                    self.emit(EngineEvent::AlertCleared {
-                        code: "encoder_reset",
-                    });
                     match recording {
                         Some(replay_was_armed) => self.record_again(replay_was_armed),
                         None => self.changed_to(EngineState::ReplayArmed),
+                    }
+                    // Only this alert says that the replay left alone lost its seconds in memory.
+                    if recording != Some(true) || self.recording.is_some() {
+                        self.emit(EngineEvent::AlertCleared {
+                            code: "encoder_reset",
+                        });
                     }
                     return Ok(());
                 }
