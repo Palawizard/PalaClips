@@ -464,7 +464,8 @@ impl Library {
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
             Err(error) => {
                 tracing::warn!(%error, path = %path.display(), "clip en cours d'écriture ou illisible, quota refusé");
-                Err(self.unreachable())
+                let name = path.file_name().unwrap_or_default();
+                Err(EngineError::ClipBusy(name.to_string_lossy().into_owned()))
             }
         }
     }
@@ -1492,7 +1493,7 @@ mod tests {
             options.open(&copy).expect("open")
         };
 
-        let busy = EngineError::ClipsFolderUnreachable(clips.clone()).localized();
+        let busy = crate::events::Localized::new("clip_busy").with("name", "copy.mp4");
         let mut stops_a_quota = || {
             let refused = library.sync_whole(false).expect_err("busy");
             assert_eq!(refused.localized(), busy);
