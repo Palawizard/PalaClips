@@ -482,6 +482,9 @@
   },
   "toast": {
     "clipSaved": "Clip sauvegardé",
+    "recordingStopped": "Enregistrement arrêté",
+    "replayStopped": "Replay arrêté",
+    "clipCutShort": "Clip interrompu",
     "clipNotSaved": "Clip non sauvegardé",
     "clipInProgress": "Clip en cours",
     "clipInProgressBody": "+{seconds} s"

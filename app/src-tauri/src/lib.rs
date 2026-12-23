@@ -215,6 +215,7 @@ pub struct EngineSlot {
     handle: EngineHandle,
     status: Arc<Mutex<AppStatus>>,
     previewed_quota: Mutex<Option<clips::PreviewedQuota>>,
+    failures: feedback::Failures,
     library: Mutex<Option<palaclips_engine::library::Library>>,
     library_watch: Mutex<Option<palaclips_engine::library::LibraryWatch>>,
     track_cache: Mutex<Option<palaclips_engine::library::TrackCache>>,
@@ -278,6 +279,7 @@ impl EngineSlot {
             handle,
             status,
             previewed_quota: Mutex::new(None),
+            failures: feedback::Failures::default(),
             library: Mutex::new(None),
             library_watch: Mutex::new(None),
             track_cache: Mutex::new(None),
@@ -641,7 +643,36 @@ impl EngineSlot {
                     &i18n::render(language, text),
                 );
             }
+            EngineEvent::Alert { text, .. }
+                if feedback::Failures::include(text) && self.feedback().toast =>
+            {
+                self.tell_failure(app, text);
+            }
             _ => {}
+        }
+    }
+
+    fn tell_failure(&self, app: &tauri::AppHandle, text: &Localized) {
+        if !self.failures.is_first(text) {
+            return;
+        }
+        let owner = app.clone();
+        let waiting = std::thread::Builder::new()
+            .name("palaclips-notice".into())
+            .spawn(move || {
+                std::thread::sleep(feedback::ONE_CUT);
+                if let Some(slot) = owner.try_state::<EngineSlot>() {
+                    slot.show_failures(&owner);
+                }
+            });
+        if waiting.is_err() {
+            self.show_failures(app);
+        }
+    }
+
+    fn show_failures(&self, app: &tauri::AppHandle) {
+        if let Some((title, body)) = self.failures.notice(self.language()) {
+            feedback::toast(app, &title, &body);
         }
     }
 
