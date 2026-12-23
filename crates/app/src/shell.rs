@@ -9,7 +9,7 @@ use tauri_winrt_notification::Toast;
 
 use crate::{app, autostart, shortcuts, window};
 
-pub const APP_ID: &str = "com.palawi.palaclips";
+pub use palaclips_engine::paths::APP_ID;
 
 // What is told even when no window is left to show it.
 fn is_owed(event: &AppEvent) -> bool {

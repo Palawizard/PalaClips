@@ -27,10 +27,6 @@ impl AvailableUpdate {
     }
 }
 
-pub fn update_failed(error: impl std::fmt::Display) -> Localized {
-    Localized::new("update_failed").with("detail", error.to_string())
-}
-
 pub fn should_announce(found: Option<&str>, known: Option<&str>) -> bool {
     found.is_some() && found != known
 }
