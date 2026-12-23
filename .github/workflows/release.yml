@@ -1,8 +1,8 @@
-name: Release native
+name: Release
 
 on:
   push:
-    tags: ["v2.*", "test-v2.*"]
+    tags: ["v*", "!v1.*", "test-v*", "!test-v1.*"]
 
 permissions: {}
 
@@ -120,8 +120,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY *> $null
+          $found = gh release view $env:TAG --repo $env:GITHUB_REPOSITORY 2>&1 | Out-String
           if ($LASTEXITCODE -eq 0) { throw "une release $env:TAG existe déjà" }
+          if ($found -notmatch "release not found") { throw "impossible de savoir si la release $env:TAG existe : $found" }
           $title = if ($env:TAG.StartsWith("test-")) { "TEST - PalaClips v$env:VERSION (à supprimer)" } else { "PalaClips v$env:VERSION" }
           $installer = "target/installer/PalaClips_$($env:VERSION)_x64-setup.exe"
           gh release create $env:TAG $installer "$installer.sig" target/installer/latest.json --repo $env:GITHUB_REPOSITORY --draft --verify-tag --title $title --notes-file target/installer/notes.md
