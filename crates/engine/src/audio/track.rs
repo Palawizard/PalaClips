@@ -1116,6 +1116,58 @@ mod tests {
     }
 
     #[test]
+    fn a_packet_from_after_a_sleep_ends_the_track_before_it_is_written() {
+        let (packets, written) = crossbeam_channel::unbounded();
+        let (alerts, _told) = bounded(ALERT_QUEUE);
+        let mut worker = Worker {
+            index: 1,
+            meter: PeakMeter::default(),
+            source: AudioSource::DesktopExceptPalaClips,
+            title: "Desktop".into(),
+            awake: AwakeWatch::new(ORIGIN),
+            filler: GapFiller::new(ORIGIN),
+            sum: StreamSum::new(ORIGIN),
+            summed: Vec::new(),
+            next_root_scan: Hns::ZERO,
+            sync_offset: Hns::ZERO,
+            stats: AudioTrackStats::default(),
+            filled: Vec::new(),
+            mixing: Mixing::None,
+            encoder: AacEncoder::open(SAMPLE_RATE, CHANNELS, 128).expect("encoder"),
+            packets,
+            alerts,
+            stop: Arc::new(Waitable::event().expect("event")),
+            end: Arc::new(AtomicI64::new(i64::MIN)),
+            app: None,
+            foreground: None,
+            silence: SilenceWatch::default(),
+            reported: None,
+        };
+        worker.sum.reset(1, 0);
+        let heard = |worker: &mut Worker, at: Hns| {
+            worker.on_packet(0, at, &mut [0.5; PACKET_FRAMES as usize * CHANNELS])
+        };
+        for tick in 0..200 {
+            let at = ORIGIN + Hns::from_millis(tick * 10);
+            heard(&mut worker, at).expect("awake");
+        }
+        let before = (worker.stats.packets, worker.filler.written_frames());
+        let sent = written.try_iter().count();
+        assert!(before.1 > 0 && sent > 0, "{before:?}, {sent} sent");
+
+        let after = ORIGIN + Hns::from_millis(60_000);
+        let slept = heard(&mut worker, after);
+        assert!(
+            matches!(slept, Err(EngineError::PcWasAsleep(_))),
+            "{slept:?}"
+        );
+        let left = (worker.stats.packets, worker.filler.written_frames());
+        assert_eq!(left, before);
+        assert!(worker.filled.is_empty());
+        assert_eq!(written.try_iter().count(), 0);
+    }
+
+    #[test]
     fn the_desktop_without_palaclips_shows_no_source_name() {
         let device = AudioSource::SystemMix { device_id: None };
         assert_eq!(
