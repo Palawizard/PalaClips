@@ -367,13 +367,14 @@ impl EngineSlot {
         };
         self.update(|settings| settings.engine = config.clone())?;
         let storage = config.storage.clone();
-        self.handle.configure(config)?;
         if let Some(quota_gb) = turned_off {
+            tracing::warn!(folder = ?storage.clips_dir, quota_gb, "quota désactivé");
             self.publish(app, quota_turned_off_alert(quota_gb));
         } else if storage.quota_gb.is_some() && previous.quota_gb.is_none() {
             let code = QUOTA_TURNED_OFF;
             self.publish(app, EngineEvent::AlertCleared { code });
         }
+        self.handle.configure(config)?;
         if previous.clips_dir != storage.clips_dir {
             clips::start_library(app);
         } else if previous.quota_gb != storage.quota_gb {
