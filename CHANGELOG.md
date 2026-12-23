@@ -25,6 +25,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   Adapté de la proposition de JosueMeserom (#161).
 
 ### Corrigé
+- Mise en veille du PC avec le replay armé : au réveil, PalaClips ne prend plus des gigaoctets de mémoire
+  (#171). Avant, il fabriquait le son et les images de toute la durée de la veille, et gardait cette
+  mémoire jusqu'à sa fermeture. Le replay repart maintenant seul au réveil, et un enregistrement en
+  cours continue dans un nouveau fichier.
 - Raccourcis : quand la combinaison choisie est refusée, les raccourcis en place marchent de nouveau
   tout de suite. Avant, ils restaient coupés jusqu'à la sortie des réglages.
 - Raccourcis : l'alerte "déjà pris par une autre application" disparaît dès que le raccourci est

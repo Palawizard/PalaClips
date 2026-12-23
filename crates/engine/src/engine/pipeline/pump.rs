@@ -5,6 +5,7 @@ use rsmpeg::avcodec::AVPacket;
 use rsmpeg::ffi::AV_PKT_FLAG_KEY;
 
 use super::Pipeline;
+use crate::awake::AwakeWatch;
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::engine::Command;
 use crate::error::{EngineError, Result};
@@ -39,8 +40,10 @@ impl Pipeline {
             select.recv(packets);
             select.recv(record_alerts);
         }
+        let mut awake = AwakeWatch::new(Hns::now());
         loop {
             let now = Hns::now();
+            awake.check(now)?;
             if let Some(ended) = self.just_ended(now) {
                 return Ok(Some(ended));
             }
@@ -72,7 +75,10 @@ impl Pipeline {
             if let Some(receiver) = receivers.get(stream) {
                 match operation.recv(receiver) {
                     Ok(packet) => self.store(stream, packet)?,
-                    Err(_) => return Err(self.stream_lost(stream)),
+                    Err(_) => {
+                        awake.check(Hns::now())?;
+                        return Err(self.stream_lost(stream));
+                    }
                 }
             } else {
                 match operation.recv(&alerts[stream - receivers.len()]) {

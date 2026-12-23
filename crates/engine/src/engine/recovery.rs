@@ -68,11 +68,14 @@ impl Core {
             .recording
             .as_ref()
             .map(|recording| recording.replay_was_armed);
-        self.alert(
-            Severity::Warning,
-            Localized::new("encoder_reset").with("reason", error.localized()),
-            format!("La capture s'est interrompue ({error}) : PalaClips la relance, les secondes en mémoire sont perdues. Un enregistrement en cours continue dans un nouveau fichier."),
-        );
+        // The seconds from before a sleep would have left the memory anyway.
+        if recording.is_some() || !matches!(error, EngineError::PcWasAsleep) {
+            self.alert(
+                Severity::Warning,
+                Localized::new("encoder_reset").with("reason", error.localized()),
+                format!("La capture s'est interrompue ({error}) : PalaClips la relance, les secondes en mémoire sont perdues. Un enregistrement en cours continue dans un nouveau fichier."),
+            );
+        }
         // The state stays "recording" through the cut: a stop asked meanwhile must not be a start.
         self.pause_capture();
         let mut last = error;

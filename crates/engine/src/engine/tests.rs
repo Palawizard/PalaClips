@@ -199,6 +199,32 @@ fn a_replay_that_starts_again_loses_its_memory_without_a_stop() {
 }
 
 #[test]
+fn a_replay_back_from_a_sleep_is_silent_and_a_cut_recording_is_told() {
+    let lost = ["levels []", "0 bytes"];
+    let over = "no more encoder_reset";
+    let mut config = without_its_window();
+    config.storage.clips_dir = Some(std::env::temp_dir());
+    for recording in [false, true] {
+        let (mut core, received) = running_core(config.clone());
+        core.recording = recording.then_some(Recording {
+            replay_was_armed: true,
+        });
+        let back = core.recover(EngineError::PcWasAsleep, &[Duration::ZERO], |core| {
+            core.pipeline = Some(running_pipeline(&core.config));
+            Ok(())
+        });
+        assert!(back.is_ok());
+        let heard = said(&received);
+        if recording {
+            let cut = ["encoder_reset", lost[0], lost[1], over, "Recording"];
+            assert_eq!(heard, cut);
+        } else {
+            assert_eq!(heard, [lost[0], lost[1], over, "ReplayArmed"]);
+        }
+    }
+}
+
+#[test]
 fn a_recording_goes_on_after_a_cut_and_leaves_what_ran_before_it() {
     let mut config = without_its_window();
     config.storage.clips_dir = Some(std::env::temp_dir());

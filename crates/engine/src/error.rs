@@ -108,6 +108,9 @@ pub enum EngineError {
     #[error("la source de capture n'est plus disponible : la capture vidéo s'est arrêtée")]
     VideoCaptureStopped,
 
+    #[error("le PC était en veille")]
+    PcWasAsleep,
+
     #[error("erreur disque : {0}")]
     Io(#[from] std::io::Error),
 
@@ -173,6 +176,7 @@ impl EngineError {
                 | Self::Audio(_)
                 | Self::TrackStopped(_)
                 | Self::VideoCaptureStopped
+                | Self::PcWasAsleep
         )
     }
 
@@ -236,6 +240,7 @@ impl EngineError {
             Self::TrackStopped(track) => Localized::new("track_stopped").with("track", track),
             Self::CapturedWindowClosed => Localized::new("captured_window_closed"),
             Self::VideoCaptureStopped => Localized::new("video_capture_stopped"),
+            Self::PcWasAsleep => Localized::new("pc_was_asleep"),
             Self::Io(error) => Localized::new("disk_error").with("detail", error.to_string()),
             Self::CalibrationBusy => Localized::new("calibration_busy"),
             Self::RecordingRunning => Localized::new("recording_running"),
@@ -277,6 +282,7 @@ mod tests {
         assert!(EngineError::Capture("lost".into()).is_transient());
         assert!(EngineError::VideoCaptureStopped.is_transient());
         assert!(EngineError::TrackStopped("Micro".into()).is_transient());
+        assert!(EngineError::PcWasAsleep.is_transient());
         assert!(!EngineError::CapturedWindowClosed.is_transient());
         assert!(!EngineError::DiskFull.is_transient());
         assert!(!EngineError::NoHardwareEncoder.is_transient());

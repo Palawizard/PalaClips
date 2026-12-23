@@ -24,6 +24,7 @@ use super::rate::{
     FreezeWatch, RateWatch, SaturationWatch, composition_rate, exclusive_fullscreen,
 };
 use super::targets::{ResolvedTarget, resolve_target};
+use crate::awake::AwakeWatch;
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::config::{CaptureTarget, VideoSettings};
 use crate::encode::{
@@ -630,6 +631,7 @@ fn run_encoder(
         (fps as usize / 2).max(2)
     };
     let mut freeze_watch = FreezeWatch::default();
+    let mut awake = AwakeWatch::new(Hns::now());
     let mut next_rate_check = Hns::now() + RATE_CHECK;
     let mut frames_at_check = 0;
     let mut emitted_at_check = (0, 0);
@@ -649,6 +651,10 @@ fn run_encoder(
             }
         }
         let now = Hns::now();
+        if let Err(asleep) = awake.check(now) {
+            encoder.finish(&mut send)?;
+            return Err(asleep);
+        }
         if now >= next_rate_check {
             next_rate_check = now + RATE_CHECK;
             if let Some((screen, hdr)) = &hdr_watch
