@@ -487,7 +487,7 @@ d'une erreur système.
 | `get_language` / `set_language { language }` | 5 (fait) | APP-08 : `system` / `fr` / `en` ; `get_language` renvoie `{ setting, resolved }` (`system` = langue d'affichage de Windows, français si elle est française, anglais sinon), `set_language` renvoie la langue retenue et retraduit le menu de la zone de notification |
 | `suspend_hotkeys` / `resume_hotkeys` | 5 (fait) | pendant la saisie d'un raccourci : sinon `RegisterHotKey` intercepte la combinaison avant la fenêtre |
 | `list_capture_targets` | 5 | écrans + fenêtres + miniatures |
-| `calibrate_audio` | 5 (fait) | assistant de calibrage (AUD-11) : capture temporaire de l'écran principal, flash + bip 10 s, mesure par piste, replay réarmé ; renvoie mesures et décalages proposés (rien n'est appliqué) |
+| `calibrate_audio` | 5 (fait) | assistant de calibrage (AUD-11) : capture temporaire de l'écran principal, flash + bip 10 s, mesure par piste ; l'état passe par `idle` à la fin, puis le replay qui était armé est réarmé (après une capture coupée, la réponse part d'abord, puis trois essais après 1, 2 et 5 s, et `replay_arm_failed` s'ils échouent) ; renvoie mesures et décalages proposés (rien n'est appliqué) |
 | `list_audio_devices { input }` | 5 (fait) | sorties ou entrées actives (id, nom, par défaut) pour le Mix et le Micro |
 | `list_app_sessions` | 5 (fait) | applis qui ont une session audio, regroupées par exe (PID racine, nom d'appli, crête) ; interrogé ~10 fois/s seulement pendant que la section Audio est visible |
 | `pick_app_exe` | 5 (fait) | sélecteur de fichier .exe pour une appli non lancée ; renvoie le nom d'exe et le nom d'appli lu dans ses métadonnées |
@@ -572,12 +572,15 @@ bibliothèque en échec est rechargée tant que le dossier est là. Tant que l'i
 répondent la cause de l'échec, et `library_loading` seulement pendant le chargement. Le quota ne
 compte que les clips dont le fichier est présent. `quota_folder` (réglages) est le dossier pour lequel la
 suppression a été acceptée : celui du dernier `quota_preview` du même quota. Dans un autre dossier, le
-quota ne supprime rien : il y est accepté s'il n'a rien à supprimer, désactivé sinon. `quota_agreed_ms` est
+quota ne supprime rien : il y est accepté s'il n'a rien à supprimer et si aucun `.mp4` n'y est ouvert en
+écriture (sinon l'accord attend le prochain changement du dossier), désactivé s'il dépasse. L'accord ne vaut que
+pour les clips montrés par l'aperçu : la liste est refaite à l'acceptation, et un clip en plus désactive le quota
+sans rien supprimer. `quota_agreed_ms` est
 la date de cet accord et la colonne `counted_ms` de l'index celle où un aperçu a compté le clip pour la
 première fois. Un clip écrit avant l'accord mais compté après (illisible à ce moment-là, copié depuis,
 revenu) n'a été annoncé à personne : tant qu'il y en a un, dépasser le quota le désactive sans rien supprimer.
-`quota_agreed_ms` vaut 0 pour un quota réglé avant que cette date existe : aucun clip n'y est tenu pour non
-compté, et le quota supprime comme avant, jusqu'au prochain accord.
+`quota_agreed_ms` vaut 0 pour un quota réglé avant que cette date existe : `quota_folder` est alors ignoré
+au chargement, et le quota est traité comme dans un autre dossier.
 
 `performance_stats { cpu_percent, cpu_max_percent, engine_bytes, buffer_bytes, buffered_secs,
 capture: { encoder, width, height, fps, repeated_percent, late_total, late_last_minute,
@@ -599,7 +602,7 @@ condition d'une alerte a disparu : l'app la retire de `AppStatus.alerts`). Alert
 et à chaque démarrage ou arrêt de capture.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
-`audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `no_hardware_encoder`, `no_video_encoder`,
+`audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `no_hardware_encoder`, `no_video_encoder`,
 `hotkey_unavailable` (raccourci global déjà pris ; cite l'overlay NVIDIA), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
@@ -616,7 +619,7 @@ sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_un
 `quota_not_met { count, size_mb }` (clips du quota que Windows refuse de supprimer ; retirée dès
 que le quota est tenu), `quota_not_applied { reason }` (journal des enregistrements ou index illisible :
 aucun clip supprimé ; retirée dès que le quota s'applique), `quota_turned_off { quota_gb }` (le dossier
-des clips dépasse le quota avec des clips jamais comptés : il est désactivé, rien n'est supprimé ; retirée quand le quota
+des clips dépasse le quota avec des clips jamais comptés ou absents de l'aperçu : il est désactivé, rien n'est supprimé ; retirée quand le quota
 est réactivé ou le dossier changé de nouveau), `recordings_unreadable { reason }` (journal des enregistrements en cours
 illisible au démarrage), `clip_not_listed { name, reason }` (clip enregistré mais absent de la
 galerie ; rien si la bibliothèque charge ou a déjà sa propre alerte), `hotkeys_invalid { reason }`
@@ -647,6 +650,8 @@ qui retombe moins de 10 s après sa relance ne retrouve pas les essais déjà pr
 le replay ou changé de source entre-temps. Après une veille du PC (`pc_was_asleep`) plus longue que
 le replay, l'alerte ne part que si un enregistrement ou un clip en cours a été coupé : les secondes d'avant
 auraient quitté la mémoire de toute façon) ;
+`replay_restarted` (avertissement : la capture est revenue et le replay continue sans les secondes d'avant, mais
+l'enregistrement n'a pas pu reprendre ; retirée quand la capture s'arrête ou redémarre) ;
 `capture_source_rate_limited { rate, fps }` (cadence de composition DWM sous le fps demandé
 pendant 5 s, vérifiée chaque seconde par le fil d'encodage vidéo ; seules comptent les secondes
 où Windows livre de nouvelles images, un écran immobile ne déclenche jamais l'alerte) ;

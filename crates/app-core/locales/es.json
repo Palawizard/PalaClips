@@ -583,6 +583,7 @@
     "clip_too_short": "No hay nada nuevo que guardar: menos de {seconds} s más en memoria.",
     "replay_stopped": "La repetición se ha detenido: {reason}. Vuelve a activarla cuando el origen esté disponible de nuevo.",
     "replay_arm_failed": "No se puede activar la repetición: {reason}.",
+    "replay_restarted": "La captura ha vuelto tras una interrupción: la repetición sigue, pero se han perdido los segundos anteriores.",
     "encoder_reset": "La captura se ha interrumpido ({reason}): PalaClips la reinicia y se pierden los segundos en memoria. Si hay una grabación en curso, sigue en un archivo nuevo.",
     "calibration_running": "Calibrando: no se guarda nada.",
     "clip_save_failed": "Clip no guardado: {reason}.",

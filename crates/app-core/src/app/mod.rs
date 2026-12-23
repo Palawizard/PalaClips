@@ -117,6 +117,7 @@ pub struct AppCore {
     pub(crate) writers: Arc<()>,
     pub(crate) last_diagnostic: Mutex<Option<PathBuf>>,
     calibration: Mutex<LastCalibration>,
+    pub(crate) cut: Mutex<Vec<Localized>>,
 }
 
 #[derive(Debug, Default)]
@@ -192,6 +193,7 @@ impl AppCore {
             writers: Arc::default(),
             last_diagnostic: Mutex::default(),
             calibration: Mutex::default(),
+            cut: Mutex::default(),
         };
         (Arc::new(core), loaded.problem)
     }
@@ -234,10 +236,11 @@ impl AppCore {
     pub fn shutdown(&self) {
         let engine = self.engine.lock().ok().and_then(|mut engine| engine.take());
         drop(engine);
+        self.tell_the_cut();
         self.stop_writing(LAST_WRITES);
     }
 
-    pub(crate) fn receive(&self, event: EngineEvent) {
+    pub(crate) fn receive(self: &Arc<Self>, event: EngineEvent) {
         if let EngineEvent::CaptureStarted { config, .. } = &event
             && let Ok(mut captured) = self.captured.lock()
         {

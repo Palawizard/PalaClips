@@ -663,7 +663,14 @@ fn a_quota_deletes_nothing_once_an_old_clip_nobody_counted_shows_up() {
     let (dir, games, mut library, agreed) = agreed_library("quota-uncounted");
     write_clip(&games.join("Jeu_unseen_replay.mp4"), 1, 1);
     library.sync().expect("sync");
-    assert!(library.apply_quota(0, agreed).expect("apply").is_none());
+    let lines = crate::test_log::logged(|| {
+        assert!(library.apply_quota(0, agreed).expect("apply").is_none());
+    });
+    let [line] = &lines[..] else {
+        panic!("{lines:?}");
+    };
+    assert!(line.contains("count=1") && line.contains("Jeu_unseen_replay.mp4"));
+    assert!(!line.contains("Jeu_known_replay.mp4"), "{line}");
     let under = library.apply_quota(u64::MAX, agreed).expect("apply");
     assert!(under.expect("under the quota").deleted.is_empty());
     assert_eq!(std::fs::read_dir(&games).expect("folder").count(), 2);
