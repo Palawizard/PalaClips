@@ -11,7 +11,9 @@ use palaclips_app_core::view::audio::device_id;
 use palaclips_app_core::view::destination::{Destination, View};
 use palaclips_app_core::view::format::UNKNOWN;
 use palaclips_app_core::view::onboarding::checks::Checks;
-use palaclips_app_core::view::onboarding::choices::{Answer, Choice, DEFAULT_SAVE_KEYS, neighbour};
+use palaclips_app_core::view::onboarding::choices::{
+    Answer, Choice, DEFAULT_SAVE_KEYS, default_keys_taken, neighbour,
+};
 use palaclips_app_core::view::onboarding::{Journey, Question, Step};
 use palaclips_app_core::view::settings::quality::encoders::{Encoders, Reading};
 use palaclips_app_core::view::settings::quality::source_height;
@@ -405,10 +407,17 @@ impl OnboardingPage {
     fn take_the_default_keys(self: &Rc<Self>, card: usize) {
         let before = self.core.hotkeys();
         let kept = before.save_replay.clone();
+        let works = !self
+            .core
+            .unavailable_hotkeys()
+            .contains(&HotkeyAction::SaveReplay);
+        if works && kept.as_deref() == Some(DEFAULT_SAVE_KEYS) {
+            return self.light(card, None);
+        }
         let wanted = before.with(HotkeyAction::SaveReplay, Some(DEFAULT_SAVE_KEYS.to_owned()));
         match noted(self.core.set_hotkeys(&wanted), OWNER.id()) {
             Ok(()) => self.light(card, None),
-            Err(error) if error.code == "hotkeys_taken" => {
+            Err(error) if default_keys_taken(&error) => {
                 let choices = self.state.borrow().choices.clone();
                 let other = choices
                     .iter()

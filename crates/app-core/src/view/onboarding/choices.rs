@@ -2,7 +2,9 @@ use palaclips_engine::EngineConfig;
 use palaclips_engine::config::ReplayStorage;
 use palaclips_engine::encode::Size;
 use palaclips_engine::engine::{ReplayEstimate, estimate_replay_of};
+use palaclips_engine::events::Localized;
 use palaclips_engine::sources::AudioDevice;
+use serde_json::Value;
 
 use super::Question;
 use crate::i18n::{Language, phrase, text};
@@ -70,6 +72,13 @@ impl Choice {
         let badge = text(language, "onboarding.recommended");
         format!("{badge}. {}", self.detail)
     }
+}
+
+// Every shortcut is registered again at once: the one refused may be another one.
+pub fn default_keys_taken(refused: &Localized) -> bool {
+    let keys = refused.params.get("keys").and_then(Value::as_str);
+    refused.code == "hotkeys_taken"
+        && keys.is_some_and(|keys| keys.split(", ").any(|keys| keys == DEFAULT_SAVE_KEYS))
 }
 
 // The keyboard enters a question by its recommended answer.
@@ -392,6 +401,20 @@ mod tests {
         assert_eq!(said, format!("Conseillé. {}", yes.detail));
         let no = &facts.choices(Question::Microphone)[1];
         assert_eq!(no.description(Language::Fr), no.detail);
+    }
+
+    #[test]
+    fn a_refusal_is_about_the_default_shortcut_only_when_it_names_it() {
+        let taken = |keys: &str| Localized::new("hotkeys_taken").with("keys", keys);
+        for (refused, expected) in [
+            (taken("Alt+F10"), true),
+            (taken("Ctrl+F9, Alt+F10"), true),
+            (taken("Alt+F9"), false),
+            (taken("Ctrl+Alt+F10"), false),
+            (Localized::new("settings_not_saved"), false),
+        ] {
+            assert_eq!(default_keys_taken(&refused), expected, "{refused:?}");
+        }
     }
 
     #[test]

@@ -212,6 +212,32 @@ fn a_shortcut_taken_by_another_app_asks_for_another_one() {
 }
 
 #[test]
+fn the_advised_shortcut_is_not_blamed_for_another_one_that_is_taken() {
+    let app = TestApp::with_engine("first-launch-other-taken");
+    let hotkeys = app.core.hotkeys();
+    let other = hotkeys.toggle_recording.expect("another shortcut");
+    app.shell.take_shortcut(&other);
+    app.core.resume_hotkeys();
+    let opened = Opened::at_question(&app, Question::Hotkey);
+    opened.click_on(BUTTON, "Alt+F10");
+    opened.answered();
+    assert_eq!(opened.step_asked(), OnboardingStep::Summary, "it works");
+
+    let saved = app.core.update(|settings| {
+        settings.hotkeys.save_replay = Some("F8".into());
+    });
+    saved.expect("settings");
+    app.core.suspend_hotkeys();
+    app.core.resume_hotkeys();
+    opened.click_on(BUTTON, "Modifier : Sauvegarder le replay");
+    opened.click_on(BUTTON, "Alt+F10");
+    opened.answered();
+    assert!(!opened.wizard().get_keys_open());
+    assert_eq!(opened.lit(), [false, false]);
+    assert!(opened.footer_error().contains(&other), "{other}");
+}
+
+#[test]
 fn leaving_a_shortcut_that_is_being_typed_gives_the_others_back() {
     let app = TestApp::with_engine("first-launch-typing");
     app.core.resume_hotkeys();
