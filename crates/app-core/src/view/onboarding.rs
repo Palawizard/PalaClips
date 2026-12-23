@@ -103,8 +103,7 @@ impl Exits {
     }
 }
 
-// Where the assistant is. A question reopened from the summary leads back to it.
-// The one shown may no longer be asked: the microphone it follows from was refused since.
+// A question reopened from the summary leads back to it. The one shown may no longer be asked.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Journey {
     step: Step,
