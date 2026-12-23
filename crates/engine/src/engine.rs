@@ -10,6 +10,7 @@ use rsmpeg::avutil::AVRational;
 use rsmpeg::ffi::AV_PKT_FLAG_KEY;
 
 use crate::audio::{AudioSource, AudioTrack, MixBus, Mixdown, PeakMeter, SAMPLE_RATE, mix_lag_ms};
+use crate::awake::AwakeWatch;
 use crate::calibrate::{
     Calibration, EMIT_SECONDS, TrackMeasurement, calibration_config, emit_flashes, measure_tracks,
     proposals, read_signals,
@@ -625,11 +626,21 @@ impl Core {
             .recording
             .as_ref()
             .map(|recording| recording.replay_was_armed);
-        self.alert(
-            Severity::Warning,
-            Localized::new("encoder_reset").with("reason", error.localized()),
-            format!("La capture s'est interrompue ({error}) : PalaClips la relance. Un enregistrement en cours continue dans un nouveau fichier."),
-        );
+        let clip_in_progress = self.post_roll_running();
+        if recording.is_some() || clip_in_progress || !self.slept_past_the_replay(error) {
+            self.alert(
+                Severity::Warning,
+                Localized::new("encoder_reset").with("reason", error.localized()),
+                format!("La capture s'est interrompue ({error}) : PalaClips la relance. Un enregistrement en cours continue dans un nouveau fichier."),
+            );
+        }
+        if clip_in_progress {
+            self.alert(
+                Severity::Error,
+                Localized::new("clip_cut_short").with("reason", error.localized()),
+                format!("Clip arrêté avant la fin : {error}. Le début est gardé."),
+            );
+        }
         self.disarm();
         for delay in RECOVERY_DELAYS {
             std::thread::sleep(delay);
@@ -648,6 +659,12 @@ impl Core {
             }
         }
         false
+    }
+
+    // The seconds from before such a sleep would have left the memory anyway.
+    fn slept_past_the_replay(&self, error: &EngineError) -> bool {
+        let replay = Hns(i64::from(self.config.replay.duration_secs) * HNS_PER_SECOND);
+        matches!(error, EngineError::PcWasAsleep(pause) if *pause >= replay)
     }
 
     fn start_recording(&mut self) {
@@ -980,6 +997,7 @@ struct Pipeline {
     game: Arc<Mutex<CurrentGame>>,
     _foreground: Option<ForegroundWatch>,
     next_stats: Hns,
+    awake: AwakeWatch,
     recorder: Option<Recorder>,
     pending_record: Option<PendingRecord>,
     record_output: Option<RecordOutput>,
@@ -1115,6 +1133,7 @@ impl Pipeline {
             game,
             _foreground: foreground,
             next_stats: Hns::now() + STATS_INTERVAL,
+            awake: AwakeWatch::new(Hns::now()),
             recorder: None,
             pending_record: None,
             record_output: None,
@@ -1411,7 +1430,6 @@ impl Pipeline {
         }
     }
 
-    #[expect(clippy::too_many_lines)]
     fn pump(
         &mut self,
         commands: &Receiver<Command>,
@@ -1439,6 +1457,8 @@ impl Pipeline {
             select.recv(record_alerts);
         }
         loop {
+            let now = Hns::now();
+            self.awake.check(now)?;
             if self
                 .recorder
                 .as_ref()
@@ -1450,7 +1470,6 @@ impl Pipeline {
                 self.record_output = None;
                 return Ok(Some(Command::RecordingEnded));
             }
-            let now = Hns::now();
             if self.post_roll_over(now) {
                 self.end_post_roll();
                 return Ok(Some(Command::PostRollEnded));
@@ -1470,24 +1489,7 @@ impl Pipeline {
                 if index == record_index {
                     match operation.recv(packets) {
                         Ok(packet) => self.store_record(packet)?,
-                        Err(_) => {
-                            tracing::error!(
-                                "le 2e encodage s'est arrêté : fin de l'enregistrement"
-                            );
-                            events
-                                .try_send(EngineEvent::Alert {
-                                    severity: Severity::Error,
-                                    text: Localized::new("recording_failed").with(
-                                        "reason",
-                                        EngineError::VideoCaptureStopped.localized(),
-                                    ),
-                                    message: "Enregistrement arrêté : le 2e encodage s'est arrêté."
-                                        .into(),
-                                })
-                                .ok();
-                            self.stop_recording();
-                            return Ok(Some(Command::RecordingEnded));
-                        }
+                        Err(_) => return self.second_encoder_lost(events).map(Some),
                     }
                 } else if let Ok(alert) = operation.recv(record_alerts) {
                     events.try_send(alert).ok();
@@ -1500,15 +1502,7 @@ impl Pipeline {
             if let Some(receiver) = receivers.get(stream) {
                 match operation.recv(receiver) {
                     Ok(packet) => self.store(stream, packet)?,
-                    Err(_) => {
-                        return Err(if stream == 0 {
-                            EngineError::VideoCaptureStopped
-                        } else {
-                            EngineError::TrackStopped(
-                                self.specs[stream].title.clone().unwrap_or_default(),
-                            )
-                        });
-                    }
+                    Err(_) => return Err(self.stream_lost(stream)),
                 }
             } else {
                 match operation.recv(&alerts[stream - receivers.len()]) {
@@ -1518,6 +1512,32 @@ impl Pipeline {
                     Err(_) => select.remove(index),
                 }
             }
+        }
+    }
+
+    // After a sleep, the streams may end before the loop has seen it.
+    fn second_encoder_lost(&mut self, events: &Sender<EngineEvent>) -> Result<Command> {
+        self.awake.check(Hns::now())?;
+        tracing::error!("le 2e encodage s'est arrêté : fin de l'enregistrement");
+        events
+            .try_send(EngineEvent::Alert {
+                severity: Severity::Error,
+                text: Localized::new("recording_failed")
+                    .with("reason", EngineError::VideoCaptureStopped.localized()),
+                message: "Enregistrement arrêté : le 2e encodage s'est arrêté.".into(),
+            })
+            .ok();
+        self.stop_recording();
+        Ok(Command::RecordingEnded)
+    }
+
+    fn stream_lost(&mut self, stream: usize) -> EngineError {
+        if let Err(asleep) = self.awake.check(Hns::now()) {
+            asleep
+        } else if stream == 0 {
+            EngineError::VideoCaptureStopped
+        } else {
+            EngineError::TrackStopped(self.specs[stream].title.clone().unwrap_or_default())
         }
     }
 
@@ -2032,15 +2052,11 @@ mod tests {
         assert!(!needs_restart(&french, &renamed));
     }
 
-    #[test]
-    fn a_clip_without_a_game_follows_the_language_after_a_change() {
+    fn stopped_core(config: EngineConfig) -> Core {
         let (events, _events) = bounded(EVENT_QUEUE);
         let (commands, _commands) = bounded(COMMAND_QUEUE);
-        let french = EngineConfig::default();
-        let mut english = french.clone();
-        english.audio.default_names.desktop = "Desktop".into();
-        let mut core = Core {
-            config: french.clone(),
+        Core {
+            config,
             events,
             pipeline: None,
             level_rate: LevelRate::Off,
@@ -2049,7 +2065,24 @@ mod tests {
             calibration: None,
             recording: None,
             restart_pending: false,
-        };
+        }
+    }
+
+    #[test]
+    fn only_a_sleep_longer_than_the_replay_loses_nothing() {
+        let core = stopped_core(EngineConfig::default());
+        let replay = Hns(i64::from(core.config.replay.duration_secs) * HNS_PER_SECOND);
+        assert!(core.slept_past_the_replay(&EngineError::PcWasAsleep(replay)));
+        assert!(!core.slept_past_the_replay(&EngineError::PcWasAsleep(replay - Hns(1))));
+        assert!(!core.slept_past_the_replay(&EngineError::VideoCaptureStopped));
+    }
+
+    #[test]
+    fn a_clip_without_a_game_follows_the_language_after_a_change() {
+        let french = EngineConfig::default();
+        let mut english = french.clone();
+        english.audio.default_names.desktop = "Desktop".into();
+        let mut core = stopped_core(french.clone());
         assert_eq!(core.game_name(None), "Bureau");
         core.configure(english);
         assert_eq!(core.game_name(None), "Desktop");

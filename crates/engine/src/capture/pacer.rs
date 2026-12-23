@@ -1,6 +1,8 @@
 use std::ops::Range;
 
+use crate::awake::AwakeWatch;
 use crate::clock::{HNS_PER_SECOND, Hns};
+use crate::error;
 
 #[derive(Debug, Clone)]
 pub struct CfrClock {
@@ -50,7 +52,17 @@ impl CfrClock {
     }
 }
 
-pub fn bounded_due(due: Range<i64>, keep: usize) -> (Range<i64>, u64) {
+pub fn due_since_awake(
+    clock: &mut CfrClock,
+    awake: &mut AwakeWatch,
+    now: Hns,
+    keep: usize,
+) -> error::Result<(Range<i64>, u64)> {
+    awake.check(now)?;
+    Ok(bounded_due(clock.take_due(now), keep))
+}
+
+fn bounded_due(due: Range<i64>, keep: usize) -> (Range<i64>, u64) {
     let len = (due.end - due.start).max(0) as u64;
     match len.checked_sub(keep as u64) {
         Some(dropped) if dropped > 0 => (due.end - keep as i64..due.end, dropped),
@@ -86,6 +98,18 @@ mod tests {
     fn a_long_backlog_keeps_only_the_newest_ticks() {
         assert_eq!(bounded_due(0..100, 30), (70..100, 70));
         assert_eq!(bounded_due(0..100, usize::MAX), (0..100, 0));
+    }
+
+    #[test]
+    fn a_sleep_makes_no_tick_due() {
+        let mut clock = CfrClock::new(ORIGIN, 60);
+        let mut awake = AwakeWatch::new(ORIGIN);
+        let busy = ORIGIN + Hns(30 * HNS_PER_SECOND);
+        let due = due_since_awake(&mut clock, &mut awake, busy, usize::MAX);
+        assert_eq!(due.expect("awake"), (0..1_801, 0));
+        let slept = busy + Hns(31 * HNS_PER_SECOND);
+        assert!(due_since_awake(&mut clock, &mut awake, slept, usize::MAX).is_err());
+        assert_eq!(clock.emitted(), 1_801);
     }
 
     #[test]

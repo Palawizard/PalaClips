@@ -7,6 +7,7 @@ use windows_capture::window::Window;
 
 use crate::config::CaptureTarget;
 use crate::error::{EngineError, MissingTarget, Result};
+use crate::events::{EngineEvent, Localized, Severity};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -206,6 +207,16 @@ fn exe_name(process_id: u32) -> Option<String> {
 
 fn windows_error(error: impl std::fmt::Display) -> EngineError {
     EngineError::Capture(error.to_string())
+}
+
+pub(super) fn fallback_alert(title: &str) -> EngineEvent {
+    EngineEvent::Alert {
+        severity: Severity::Warning,
+        text: Localized::new("capture_fallback_monitor").with("title", title),
+        message: format!(
+            "La fenêtre « {title} » ne peut pas être capturée : PalaClips capture son écran à la place."
+        ),
+    }
 }
 
 #[cfg(test)]
