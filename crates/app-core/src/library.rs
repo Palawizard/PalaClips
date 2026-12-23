@@ -416,7 +416,7 @@ mod tests {
         app.core.open_library().expect("library");
         let root = app.core.clips_root().expect("root");
         let away = app.dir.join("away");
-        *app.core.library_watch.lock().expect("watch") = None;
+        app.stop_watching();
         std::fs::rename(&root, &away).expect("move away");
         std::fs::write(&root, b"").expect("block the folder");
         app.shell.clear();
@@ -507,7 +507,7 @@ mod tests {
         let app = TestApp::new("change-unread");
         let clip = app.clip("changed");
         app.core.open_library().expect("library");
-        *app.core.library_watch.lock().expect("watch") = None;
+        app.stop_watching();
         let codes = || -> Vec<&str> {
             let status = app.core.status().expect("status");
             status.alerts.iter().map(|alert| alert.text.code).collect()
@@ -612,7 +612,7 @@ mod tests {
         let app = TestApp::new("quota-not-met");
         let clip = app.clip("locked");
         app.core.open_library().expect("library");
-        *app.core.library_watch.lock().expect("watch") = None;
+        app.stop_watching();
         delete_all(&app);
         let open = std::fs::File::options()
             .read(true)
@@ -639,7 +639,7 @@ mod tests {
         let app = TestApp::new("quota-not-applied");
         let clip = app.clip("kept");
         app.core.open_library().expect("library");
-        *app.core.library_watch.lock().expect("watch") = None;
+        app.stop_watching();
         delete_all(&app);
         let codes = || -> Vec<&str> {
             let status = app.core.status().expect("status");
@@ -661,7 +661,7 @@ mod tests {
         let favorite = app.clip("favorite");
         let old = app.clip("old");
         app.core.open_library().expect("library");
-        *app.core.library_watch.lock().expect("watch") = None;
+        app.stop_watching();
         app.core
             .set_clip_favorite(&text(&favorite), true)
             .expect("favorite");

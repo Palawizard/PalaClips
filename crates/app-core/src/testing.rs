@@ -375,8 +375,18 @@ impl TestApp {
             .expect("break the library");
     }
 
+    // The changes still waiting are delivered by another thread, which holds the app weakly until it ends.
+    pub fn stop_watching(&self) {
+        let holders = Arc::weak_count(&self.core);
+        let watch = self.core.library_watch.lock().expect("watch").take();
+        if watch.is_some() {
+            drop(watch);
+            wait_until(|| Arc::weak_count(&self.core) < holders);
+        }
+    }
+
     pub fn lose_clips_dir(&self) {
-        *self.core.library_watch.lock().expect("watch") = None;
+        self.stop_watching();
         std::fs::rename(self.clips_dir(), self.dir.join("away")).expect("move away");
     }
 
