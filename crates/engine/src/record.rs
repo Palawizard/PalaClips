@@ -658,6 +658,16 @@ impl Recorder {
 
     #[cfg(test)]
     pub(crate) fn without_a_file() -> Self {
+        let (packets, live) = unbounded();
+        Self {
+            packets: Some(packets),
+            thread: Some(std::thread::spawn(move || live.iter().for_each(drop))),
+            ..Self::that_failed()
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn that_failed() -> Self {
         Self {
             packets: None,
             thread: None,

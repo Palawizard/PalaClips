@@ -231,17 +231,30 @@ fn a_replay_back_from_a_long_sleep_is_silent_and_what_a_sleep_cut_is_told() {
     }
 }
 
-#[test]
-fn a_clip_in_progress_cut_by_a_sleep_is_told() {
-    let (mut core, received) = core_ending_a_clip();
+fn said_after_a_day_asleep(during: PostRoll) -> Vec<String> {
+    let (mut core, received) = running_core(without_its_window());
+    core.pipeline.as_mut().expect("pipeline").post_roll = Some(during);
     let a_day = Hns(86_400 * HNS_PER_SECOND);
     let back = core.recover(EngineError::PcWasAsleep(a_day), &[Duration::ZERO], |core| {
         core.pipeline = Some(running_pipeline(&core.config));
         Ok(())
     });
     assert!(back.is_ok());
-    let heard = said(&received);
-    assert_eq!(heard[..3], ["encoder_reset", "clip_cut_short", "clip None"]);
+    said(&received)
+}
+
+#[test]
+fn a_clip_cut_by_a_sleep_is_told_unless_it_was_over_or_had_failed() {
+    let clip = |recorder, newest| PostRoll {
+        recorder,
+        cut: PostRollCut::new(Hns(1), vec![newest]),
+    };
+    let told = said_after_a_day_asleep(clip(Recorder::without_a_file(), Hns::ZERO));
+    assert_eq!(told[..3], ["encoder_reset", "clip_cut_short", "clip None"]);
+    let over = said_after_a_day_asleep(clip(Recorder::without_a_file(), Hns(1)));
+    assert_eq!(over[0], "clip None");
+    let failed = said_after_a_day_asleep(clip(Recorder::that_failed(), Hns::ZERO));
+    assert_eq!(failed[0], "clip None");
 }
 
 fn pipeline_that_slept() -> Pipeline {
@@ -584,7 +597,7 @@ fn core_ending_a_clip() -> (Core, Receiver<EngineEvent>) {
     let pipeline = core.pipeline.as_mut().expect("pipeline");
     pipeline.post_roll = Some(PostRoll {
         recorder: Recorder::without_a_file(),
-        cut: PostRollCut::new(Hns::ZERO, Vec::new()),
+        cut: PostRollCut::new(Hns(1), vec![Hns::ZERO]),
     });
     (core, received)
 }

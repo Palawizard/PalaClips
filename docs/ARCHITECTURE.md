@@ -635,7 +635,7 @@ Erreurs de lecture d'une vidéo (lecteur, export, compression, calibrage, ondes)
 interne).
 Paramètres : `replay_stopped`, `replay_arm_failed`, `clip_save_failed { reason }`,
 `clip_cut_short { reason }` (v1.2 : écriture d'un clip en cours interrompue, disque plein par
-exemple ; le début déjà écrit reste lisible) ;
+exemple, ou capture tombée en panne pendant le clip ; le début déjà écrit reste lisible) ;
 `clip_too_short { seconds }` ; `capture_fallback_monitor { title }` ;
 `encoder_reset { reason }` (avertissement : capture, encodage ou piste en panne, par exemple
 après un redémarrage du pilote graphique ; le moteur ferme la capture puis la relance seul après 1, 2 puis

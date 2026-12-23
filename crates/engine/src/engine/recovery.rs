@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use super::control::Core;
+use super::pipeline::Pipeline;
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, EngineState, Localized, Severity};
@@ -69,15 +70,15 @@ impl Core {
             .recording
             .as_ref()
             .map(|recording| recording.replay_was_armed);
-        let clip_in_progress = self.post_roll_running();
-        if recording.is_some() || clip_in_progress || !self.slept_past_the_replay(&error) {
+        let cuts_a_clip = self.pipeline.as_ref().is_some_and(Pipeline::cuts_a_clip);
+        if recording.is_some() || cuts_a_clip || !self.slept_past_the_replay(&error) {
             self.alert(
                 Severity::Warning,
                 Localized::new("encoder_reset").with("reason", error.localized()),
                 format!("La capture s'est interrompue ({error}) : PalaClips la relance, les secondes en mémoire sont perdues. Un enregistrement en cours continue dans un nouveau fichier."),
             );
         }
-        if clip_in_progress {
+        if cuts_a_clip {
             self.alert(
                 Severity::Error,
                 Localized::new("clip_cut_short").with("reason", error.localized()),

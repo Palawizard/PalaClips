@@ -58,6 +58,13 @@ impl Pipeline {
         self.post_roll.is_some()
     }
 
+    // A clip whose file already failed has said why by itself.
+    pub(in crate::engine) fn cuts_a_clip(&self) -> bool {
+        self.post_roll
+            .as_ref()
+            .is_some_and(|post_roll| !post_roll.cut.done() && post_roll.recorder.is_running())
+    }
+
     pub(in crate::engine) fn extend_post_roll(&mut self, until: Hns) -> Option<Hns> {
         let post_roll = self.post_roll.as_mut()?;
         post_roll.cut.extend_to(until - self.video.origin);
