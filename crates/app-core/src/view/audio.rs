@@ -7,6 +7,7 @@ use crate::i18n::{Language, phrase, text};
 use crate::view::choices::Offer;
 use crate::view::format::typed_name;
 use crate::view::games::same_exe;
+use crate::view::last_list::LastList;
 use crate::view::tracks::chosen_name;
 
 pub mod candidates;
@@ -254,6 +255,24 @@ pub fn desktop_choice(audio: &AudioSettings) -> &str {
 
 pub fn microphone_choice(audio: &AudioSettings) -> &str {
     audio.microphone_device_id.as_deref().unwrap_or_default()
+}
+
+pub fn is_unplugged(audio: &AudioSettings, inputs: &LastList<AudioDevice>) -> bool {
+    let chosen = microphone_choice(audio);
+    let there = inputs.items().iter().any(|device| device.id == chosen);
+    inputs.is_known() && !chosen.is_empty() && !there
+}
+
+pub fn microphone_offers(
+    language: Language,
+    audio: &AudioSettings,
+    inputs: &LastList<AudioDevice>,
+) -> Vec<Offer<String>> {
+    if !inputs.is_known() {
+        return Vec::new();
+    }
+    let choices = device_choices(language, inputs.items());
+    with_the_chosen(language, choices, microphone_choice(audio))
 }
 
 // The desktop then holds what PalaClips plays: its clips and its confirmation sound.

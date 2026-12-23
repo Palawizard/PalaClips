@@ -1,10 +1,8 @@
 use palaclips_app_core::hotkeys::HotkeyAction;
 use palaclips_app_core::view::alerts::message;
-use palaclips_app_core::view::audio::{device_choices, microphone_choice, with_the_chosen};
+use palaclips_app_core::view::audio::{microphone_choice, microphone_offers};
 use palaclips_app_core::view::onboarding::checks::{CheckRow, CheckState};
-use palaclips_app_core::view::onboarding::choices::{
-    Answer, Choice, Facts, first_stop, lists_microphones,
-};
+use palaclips_app_core::view::onboarding::choices::{Answer, Choice, Facts, asks_more, first_stop};
 use palaclips_app_core::view::onboarding::summary::{Shortcut, SummaryRow, rows};
 use palaclips_app_core::view::onboarding::{Exits, Question, Step};
 use palaclips_app_core::view::settings::hotkeys::Saved;
@@ -82,7 +80,6 @@ impl OnboardingPage {
         };
         state.choices = facts.choices(question);
         let lit = state.picked.map(|picked| picked.card).or(state.detailed);
-        let several = lists_microphones(config, &state.inputs);
         let rows = state
             .choices
             .iter()
@@ -90,7 +87,7 @@ impl OnboardingPage {
             .map(|(index, choice)| AnswerRow {
                 description: choice.description(language).into(),
                 active: lit == Some(index),
-                expandable: asks_more(choice.answer, several),
+                expandable: asks_more(choice.answer, config, &state.inputs),
                 expanded: state.detailed == Some(index),
                 ..row(choice)
             });
@@ -106,10 +103,8 @@ impl OnboardingPage {
         );
         if asks_device {
             let chosen = microphone_choice(&config.audio);
-            let offers = device_choices(language, state.inputs.items());
-            self.models
-                .devices
-                .offer(with_the_chosen(language, offers, chosen));
+            let offers = microphone_offers(language, &config.audio, &state.inputs);
+            self.models.devices.offer(offers);
             shown.set_device(self.models.devices.place(chosen));
         }
         shown.set_devices_open(asks_device);
@@ -124,8 +119,7 @@ impl OnboardingPage {
     }
 
     pub(super) fn asks_more(&self, answer: Answer) -> bool {
-        let several = lists_microphones(&self.draft.config(), &self.state.borrow().inputs);
-        asks_more(answer, several)
+        asks_more(answer, &self.draft.config(), &self.state.borrow().inputs)
     }
 
     fn draw_summary(&self, config: &EngineConfig, clips_dir: &str) {
@@ -150,14 +144,6 @@ impl OnboardingPage {
             shown.said == wanted.said && shown.edit_label == wanted.edit_label
         };
         self.models.summary.update(lines, |_| (), same);
-    }
-}
-
-// The answers that ask for a detail before the next question.
-fn asks_more(answer: Answer, several_inputs: bool) -> bool {
-    match answer {
-        Answer::Microphone(records) => records && several_inputs,
-        answer => answer == Answer::OtherKeys,
     }
 }
 
