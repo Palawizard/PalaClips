@@ -27,7 +27,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Raccourcis : quand la combinaison choisie est refusée, les raccourcis en place marchent de nouveau
   tout de suite. Avant, ils restaient coupés jusqu'à la sortie des réglages.
 - Raccourcis : l'alerte "déjà pris par une autre application" disparaît dès que le raccourci est
-  remplacé. Avant, elle restait affichée jusqu'à ce qu'on la ferme.
+  remplacé, ou libéré par l'autre application puis repris par PalaClips. Avant, elle restait affichée
+  jusqu'à ce qu'on la ferme.
 - App native, Réglages → Raccourcis : un raccourci se change même quand un autre est pris par une autre
   application.
 - Galerie : quand le dossier des clips disparaît (disque débranché), une alerte le dit en quelques

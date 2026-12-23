@@ -29,7 +29,15 @@ impl AppCore {
         self.say_unavailable(&self.register_hotkeys(&self.usable_hotkeys()));
     }
 
+    // An alert that still holds is left as it is: raised again, it would come back once closed.
     fn say_unavailable(&self, failed: &[(HotkeyAction, Shortcut)]) {
+        let last = failed.last().map(|(_, keys)| hotkeys::canonical(keys));
+        let mut alerts = self.status().unwrap_or_default().alerts.into_iter();
+        let said = alerts.find(|alert| alert.text.code == HOTKEY_UNAVAILABLE);
+        let said = said.map(|alert| alert.text.params["keys"].clone());
+        if said == last.map(Into::into) {
+            return;
+        }
         self.clear_alert(HOTKEY_UNAVAILABLE);
         for (_, shortcut) in failed {
             self.publish(hotkey_unavailable(&hotkeys::canonical(shortcut)));
@@ -107,7 +115,7 @@ impl AppCore {
 
     pub fn resume_hotkeys(&self) {
         self.suspend_hotkeys();
-        self.register_hotkeys(&self.usable_hotkeys());
+        self.say_unavailable(&self.register_hotkeys(&self.usable_hotkeys()));
     }
 
     pub fn set_hotkeys(&self, wanted: &Hotkeys) -> Result<(), Localized> {
@@ -353,6 +361,31 @@ mod tests {
         assert_eq!(reported(), ["Ctrl+Alt+F9"], "still taken");
         replace(HotkeyAction::ToggleRecording, "F7").expect("free");
         assert!(reported().is_empty());
+    }
+
+    #[test]
+    fn a_taken_shortcut_is_reported_once_and_no_longer_once_the_other_app_lets_it_go() {
+        let app = TestApp::new("taken-then-given-back");
+        app.shell.take_shortcut("Ctrl+Alt+F9");
+        app.core.start_hotkeys();
+        let raised = || -> Vec<u64> {
+            let alerts = app.core.status().expect("status").alerts;
+            alerts.iter().map(|alert| alert.raised).collect()
+        };
+        let first = raised();
+        assert_eq!(first.len(), 1);
+        let replaced = app
+            .core
+            .set_hotkey(HotkeyAction::SaveReplay, Some("F8".into()));
+        replaced.expect("free");
+        app.core.resume_hotkeys();
+        assert_eq!(raised(), first, "closed, it stays closed");
+        app.shell.give_back_shortcuts();
+        app.core.resume_hotkeys();
+        assert!(raised().is_empty());
+        app.shell.take_shortcut("F8");
+        app.core.resume_hotkeys();
+        assert_eq!(raised().len(), 1);
     }
 
     #[test]
