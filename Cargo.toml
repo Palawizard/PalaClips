@@ -5,7 +5,6 @@ members = [
     "crates/app-core",
     "crates/app",
     "crates/cli",
-    "app/src-tauri",
 ]
 default-members = ["crates/engine", "crates/app-core", "crates/cli"]
 exclude = ["third_party"]
