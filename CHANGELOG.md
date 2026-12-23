@@ -5,6 +5,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [1.5.4] - 2026-12-23
+
 ### Corrigé
 - Mise en veille du PC avec le replay armé : au réveil, PalaClips ne prend plus des gigaoctets de mémoire
   (#171). Avant, il fabriquait le son et les images de toute la durée de la veille, et gardait cette
