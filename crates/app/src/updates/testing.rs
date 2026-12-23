@@ -16,6 +16,9 @@ pub const INSTALLER: &[u8] = include_bytes!("fixtures/installer.txt");
 // Made with `tauri signer` and a key that was thrown away.
 pub const KEY: &str = include_str!("fixtures/throwaway.pub");
 pub const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRTGcwdFpURWl5RjJjYmNrRDlFM21VZ2tBanpzT1JaczI0SzZkalZTS1RXSlBDWHMzU1JTbENzQTdjd04vMlp5MUtrcTM3NUFsQkYrNFJ6WWdpQkRBSzRGcGFyWFYvNWdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTcyNTY0CWZpbGU6UGFsYUNsaXBzXzkuMS4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjo5LjEuMAo2NURqYXE3Zjd3WHovTTdUVnJFRFFEaWdyckFMUjVCRWxJWDI1MUxqRDZSVlVuRXdOb1RNYWZlT29FQ0tPY3FqU3plMVU4RmhvUURGc3VJT1B0c2tCZz09Cg==";
+// Made with another key that was thrown away: the signed comment names no version.
+pub const UNNAMED_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXkKUldSZUgzNVRWLzg2NVNCUnl4N2RiNVRjRDd6MWRUU2JnQXFNTkZZQUtkLzUvbjQxN2tQNTJLMzQK";
+pub const UNNAMED_SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZQpSVVJlSDM1VFYvODY1WWduRng2Y2QwZEg5M3NzQ1pVdjR1QmJkNVpVQ3ZKRDVEa0J4YlFYU0l4RDJZNjNrVzJRQmVKN0lQS0VZQjJCYmo4M2dYUXNKUmtGeFYxUVNoSkF2UXc9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTc5NzI1NjQJZmlsZTpzZXR1cC5leGUKVEJteVZPYkZXVHR4alZ0aU5MU1k1bEd2K3JUOWRnQ0dNN0wxV0swalRkMW1YSGNMR3Fvd3IvK3lqanh5c3ZpV01KUEFRMGhPVnJpWXpSVnpyQUZUQWc9PQo=";
 
 // Answers like the web site of the releases, on this computer only.
 pub struct Server {

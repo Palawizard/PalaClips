@@ -94,7 +94,9 @@ mod tests {
 
     use palaclips_app_core::testing::TestApp;
 
-    use super::super::testing::{INSTALLER, KEY, SIGNATURE, VERSION};
+    use super::super::testing::{
+        INSTALLER, KEY, SIGNATURE, UNNAMED_KEY, UNNAMED_SIGNATURE, VERSION,
+    };
     use super::*;
 
     fn check(
@@ -145,6 +147,20 @@ mod tests {
         let text = unwrapped(SIGNATURE).expect("text");
         let renamed = BASE64_STANDARD.encode(text.replace("version:9.1.0", "version:9.2.0"));
         assert!(refusal(INSTALLER, &renamed, &Version::new(9, 2, 0)));
+    }
+
+    #[test]
+    fn an_installer_signed_without_its_version_is_refused() {
+        let app = TestApp::new("signature-unnamed");
+        let path = app.dir.join("setup.exe");
+        fs::create_dir_all(&*app.dir).expect("folder");
+        fs::write(&path, INSTALLER).expect("installer");
+        let key = Key::read(UNNAMED_KEY).expect("key");
+        let answer = verified(path, UNNAMED_SIGNATURE, &VERSION, &key);
+        let Err(Problem::Refused(reason)) = answer else {
+            panic!("{answer:?}");
+        };
+        assert_eq!(reason, "signé pour la version None");
     }
 
     #[test]
