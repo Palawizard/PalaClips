@@ -323,9 +323,8 @@ mod tests {
 
     #[test]
     fn restart_cases_match_the_engine() {
-        let cases: Value =
-            serde_json::from_str(include_str!("../fixtures/restart-cases.json"))
-                .expect("restart cases");
+        let cases: Value = serde_json::from_str(include_str!("../fixtures/restart-cases.json"))
+            .expect("restart cases");
         let defaults = serde_json::to_value(EngineConfig::default()).expect("json");
         assert_eq!(
             cases["base"], defaults,

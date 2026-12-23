@@ -59,12 +59,9 @@ fn language_of(windows_id: u16) -> Language {
     }
 }
 
-static FR: LazyLock<Value> =
-    LazyLock::new(|| parse(include_str!("../locales/fr.json")));
-static EN: LazyLock<Value> =
-    LazyLock::new(|| parse(include_str!("../locales/en.json")));
-static ES: LazyLock<Value> =
-    LazyLock::new(|| parse(include_str!("../locales/es.json")));
+static FR: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../locales/fr.json")));
+static EN: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../locales/en.json")));
+static ES: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../locales/es.json")));
 
 fn parse(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or(Value::Null)

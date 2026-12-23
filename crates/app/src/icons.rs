@@ -23,13 +23,7 @@ macro_rules! icons {
         }
     };
     ($theme:literal, $side:literal) => {
-        include_bytes!(concat!(
-            "../icons/theme/",
-            $theme,
-            "-",
-            $side,
-            ".png"
-        ))
+        include_bytes!(concat!("../icons/theme/", $theme, "-", $side, ".png"))
     };
 }
 
