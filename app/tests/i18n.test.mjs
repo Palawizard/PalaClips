@@ -126,13 +126,16 @@ test("french and english have the same keys and placeholders", () => {
   }
 });
 
+const RUST_CODES = /Localized::new\(\s*"([a-z0-9_]+)"\s*\)|const [A-Z_]+: &str =\s*"([a-z0-9]+_[a-z0-9_]+)"/g;
+
 test("every code sent by rust has a text in both languages", () => {
   const codes = new Set(
     files(join(repo, "crates"), [".rs"])
       .concat(files(join(app, "src-tauri", "src"), [".rs"]))
-      .flatMap((path) => [...readFileSync(path, "utf8").matchAll(/Localized::new\(\s*"([a-z0-9_]+)"\s*\)/g)])
-      .map((match) => match[1]),
+      .flatMap((path) => [...readFileSync(path, "utf8").matchAll(RUST_CODES)])
+      .map((match) => match[1] ?? match[2]),
   );
+  assert.ok(codes.has("quota_turned_off"), "the codes named by a constant");
   assert.ok(codes.size > 40, `${codes.size} codes`);
   const missing = [...codes].filter((code) => typeof fr.messages[code] !== "string" || typeof en.messages[code] !== "string");
   assert.deepEqual(missing, []);
