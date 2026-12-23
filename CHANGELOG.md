@@ -31,6 +31,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   dossier ne le recrée plus vide.
 - Galerie : un index illisible est annoncé comme tel au lieu de "se charge encore", et un clip
   auquel Windows refuse l'accès n'est plus annoncé comme supprimé.
+- Galerie : quand le dossier des clips change ou se recharge, l'arrêt de la surveillance en place ne peut
+  plus bloquer une autre lecture de dossier de PalaClips. Vu seulement dans les tests, sous forte charge.
 - Quota : une alerte prévient quand Windows refuse de supprimer des clips, par exemple ouverts dans
   une autre app.
 - Quota : tant que le dossier des clips est inaccessible, le réglage est refusé avec un message. Avant, il
