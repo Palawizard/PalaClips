@@ -283,7 +283,7 @@ charges :
 | `rsmpeg` | 0.18 (FFmpeg 8.x) | encode, mux | 0-1 |
 | `wasapi` | 0.26 | audio, sources | 2 |
 | `rusqlite` (feature `bundled`) | 0.40 | library | 6 (fait) |
-| `notify` | 8.2 (9 encore en RC) | library (surveillance du dossier, GAL-08) | 6 (fait) |
+| `notify` | 8.2.2 au moins (avant, l'arrêt d'une surveillance peut bloquer un autre fil) | library (surveillance du dossier, GAL-08) | 6 (fait) |
 | `tauri-plugin-*` | voir `app/src-tauri/Cargo.toml` | app | 5-8 |
 
 ## 3. Threads et flux de données
