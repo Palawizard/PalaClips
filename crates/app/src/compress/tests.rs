@@ -114,7 +114,7 @@ fn a_dropped_video_is_read_planned_then_compressed() {
     assert!(opened.queue().get_copied());
     let copied = app.shell.copied().concat();
     assert!(copied.len() == 1 && copied[0].is_file() && copied[0] != video);
-    opened.screen.after(20_000);
+    opened.screen.pass(20_000);
     assert!(!opened.queue().get_copied(), "said for a moment only");
 }
 

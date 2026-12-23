@@ -53,7 +53,7 @@ fn a_hidden_gallery_is_not_drawn_again() {
     assert_eq!(opened.cards(), []);
     opened.gallery().notify(Notice::Copied(1));
     opened.gallery().tell(Localized::new("disk_full"));
-    opened.screen.after(7000);
+    opened.screen.pass(7000);
     opened.settle();
     assert_eq!(opened.cards(), []);
 }

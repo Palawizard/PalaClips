@@ -36,7 +36,7 @@ fn page_with(app: &TestApp, track_count: usize, clip_count: usize) -> (Rc<Status
     let cards = (0..clip_count).map(|index| clip(&format!("clip-{index}.mp4"), None));
     page.library_loaded(Ok(cards.collect()), None);
     screen.send(WindowEvent::WindowActiveChanged(true));
-    screen.after(1000);
+    screen.pass(1000);
     (page, screen)
 }
 
@@ -50,7 +50,7 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     }
     let card = clip("clip.mp4", None);
     page.library_loaded(Ok(vec![card]), None);
-    screen.after(1000);
+    screen.pass(1000);
 
     let window = WindowInner::from_pub(page.ui.window());
     let items = with_role(window, AccessibleRole::ListItem);
@@ -94,7 +94,7 @@ fn a_button_answers_the_keys_once_and_only_while_it_is_enabled() {
     let app = TestApp::new("page-keys");
     let (page, screen) = page_on_screen(&app);
     page.ui.show().expect("show");
-    screen.after(0);
+    screen.pass(0);
     let window = WindowInner::from_pub(page.ui.window());
     let save = with_role(window, AccessibleRole::Button)
         .into_iter()
@@ -115,7 +115,7 @@ fn a_button_answers_the_keys_once_and_only_while_it_is_enabled() {
         state: EngineState::ReplayArmed,
     };
     receive(&app, &page, armed);
-    screen.after(0);
+    screen.pass(0);
     assert!(is_enabled(&save) && has_focus(window, &save));
     press(Key::Return);
     assert_eq!(saves.get(), 1);
@@ -134,10 +134,10 @@ fn closing_alerts_with_the_keys_leads_to_the_next_one_then_to_the_tracks() {
     for code in ["disk_almost_full", "clip_too_short"] {
         receive(&app, &page, alert(code));
     }
-    screen.after(1000);
+    screen.pass(1000);
     let window = WindowInner::from_pub(page.ui.window());
     Texts::get(&page.ui).on_find(|key, _| key);
-    screen.after(0);
+    screen.pass(0);
     let named = |name: &str| {
         let buttons = with_role(window, AccessibleRole::Button).into_iter();
         buttons
@@ -148,7 +148,7 @@ fn closing_alerts_with_the_keys_leads_to_the_next_one_then_to_the_tracks() {
         let text: SharedString = Key::Return.into();
         screen.send(WindowEvent::KeyPressed { text: text.clone() });
         screen.send(WindowEvent::KeyReleased { text });
-        screen.after(1000);
+        screen.pass(1000);
     };
     assert_eq!(named("alerts.dismiss").len(), 2);
     assert!(ask_focus(window, &named("alerts.dismiss")[0]));
@@ -192,7 +192,7 @@ fn tab_stops_on_every_enabled_control_and_never_on_a_line_to_read() {
     for code in ALERTS {
         receive(&app, &page, alert(code));
     }
-    screen.after(1000);
+    screen.pass(1000);
     let window = WindowInner::from_pub(page.ui.window());
     let tab = || {
         screen.send(WindowEvent::KeyPressed {
@@ -239,7 +239,7 @@ fn a_track_says_its_state_and_where_its_sound_comes_from() {
             source: Some("USB microphone".into()),
         };
         receive(&app, &page, changed);
-        screen.after(0);
+        screen.pass(0);
         let status = Status::get(&page.ui);
         let shown = status.get_tracks().row_data(1).expect("microphone");
         let peak = Levels::get(&page.ui).get_peaks().row_data(1).expect("peak");
@@ -261,7 +261,7 @@ fn a_track_under_the_screen_reader_keeps_its_peak_until_it_leaves() {
     let peak_is = |peak: &str| {
         let peaks: Vec<SharedString> = vec![peak.into(); 2];
         Levels::get(&page.ui).set_spoken_peaks(ModelRc::new(VecModel::from(peaks)));
-        screen.after(0);
+        screen.pass(0);
     };
     let window = WindowInner::from_pub(page.ui.window());
     peak_is("-10 dB");
@@ -275,7 +275,7 @@ fn a_track_under_the_screen_reader_keeps_its_peak_until_it_leaves() {
     assert!(other.contains("-20 dB"), "{other}");
 
     assert!(ask_focus(window, &microphone));
-    screen.after(0);
+    screen.pass(0);
     assert!(label(&mix).contains("-20 dB"), "{}", label(&mix));
 
     let tracks = Status::get(&page.ui).get_tracks();
@@ -283,7 +283,7 @@ fn a_track_under_the_screen_reader_keeps_its_peak_until_it_leaves() {
     renamed.title = "Discord".into();
     peak_is("-30 dB");
     tracks.set_row_data(1, renamed);
-    screen.after(0);
+    screen.pass(0);
     let other = label(&microphone);
     assert!(
         other.contains("Discord") && other.contains("-30 dB"),
@@ -302,7 +302,7 @@ fn walk(window: &WindowInner, screen: &Screen) -> usize {
     for (step, stop) in there_and_back.enumerate() {
         let name = label(stop);
         assert!(ask_focus(window, stop), "step {step}: {name} is refused");
-        screen.after(30);
+        screen.pass(30);
         assert!(is_whole(window, stop), "step {step}: {name} is cut");
     }
     stops.len()
@@ -400,10 +400,10 @@ fn an_alert_that_goes_away_alone_gives_its_focus_to_the_next_one() {
     for code in ["disk_almost_full", "clip_too_short"] {
         receive(&app, &page, alert(code));
     }
-    screen.after(1000);
+    screen.pass(1000);
     let window = WindowInner::from_pub(page.ui.window());
     Texts::get(&page.ui).on_find(|key, _| key);
-    screen.after(0);
+    screen.pass(0);
     let lines = || {
         let codes = Status::get(&page.ui).get_alerts();
         let texts: Vec<SharedString> = codes.iter().map(|row| row.text).collect();
@@ -414,7 +414,7 @@ fn an_alert_that_goes_away_alone_gives_its_focus_to_the_next_one() {
     };
     let clear = |code| {
         receive(&app, &page, EngineEvent::AlertCleared { code });
-        screen.after(1000);
+        screen.pass(1000);
     };
     let close = |at: usize| {
         let buttons = read_below(&lines()[at]).into_iter();
@@ -422,19 +422,19 @@ fn an_alert_that_goes_away_alone_gives_its_focus_to_the_next_one() {
         buttons.next_back().expect("close button")
     };
     assert!(ask_focus(window, &lines()[0]));
-    screen.after(1);
+    screen.pass(1);
     screen.send(WindowEvent::WindowActiveChanged(false));
-    screen.after(1);
+    screen.pass(1);
     clear("disk_almost_full");
     screen.send(WindowEvent::WindowActiveChanged(true));
-    screen.after(1);
+    screen.pass(1);
     assert_eq!(lines().len(), 1);
     assert!(has_focus(window, &close(0)), "the alert left");
     clear("clip_too_short");
     assert!(has_focus(window, &row(window, "roster.edit")), "the tracks");
 
     receive(&app, &page, alert("disk_almost_full"));
-    screen.after(1000);
+    screen.pass(1000);
     clear("disk_almost_full");
     assert!(
         has_focus(window, &row(window, "roster.edit")),
@@ -454,14 +454,14 @@ fn a_clip_that_goes_away_gives_its_focus_to_the_next_one() {
             .collect::<Vec<_>>()
     };
     assert!(ask_focus(window, &cards()[2]));
-    screen.after(1);
+    screen.pass(1);
     let left = ["clip-0.mp4", "clip-1.mp4"].map(|path| clip(path, None));
     page.library_loaded(Ok(left.into()), None);
-    screen.after(1000);
+    screen.pass(1000);
     assert_eq!(cards().len(), 2);
     assert!(has_focus(window, &cards()[1]));
     page.focus_clip("clip-0.mp4");
-    screen.after(1);
+    screen.pass(1);
     assert!(has_focus(window, &cards()[0]));
 }
 
@@ -475,7 +475,7 @@ fn a_running_value_under_the_screen_reader_waits_until_it_is_left() {
         let mut replay = status.get_replay();
         replay.buffered = buffered.into();
         status.set_replay(replay);
-        screen.after(1);
+        screen.pass(1);
     };
     runs("00:10");
     let buffer = row(window, "00:10 /");

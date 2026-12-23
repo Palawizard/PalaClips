@@ -15,10 +15,6 @@ use crate::testing::{
 };
 use crate::ui::{Levels, Motion};
 
-fn page(app: &TestApp) -> Rc<Page> {
-    page_on_screen(app).0
-}
-
 fn page_on_screen(app: &TestApp) -> (Rc<Page>, Screen) {
     let screen = draw_without_a_screen();
     let page = Page::new(&app.core).expect("page");
@@ -42,7 +38,7 @@ fn changed_size(before: &[Rgb8Pixel], after: &[Rgb8Pixel]) -> (usize, usize) {
 #[test]
 fn the_status_page_is_drawn_again_when_it_is_reopened() {
     let app = TestApp::new("page-reopened");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
     let receive = |state| {
         let event = EngineEvent::StateChanged { state };
@@ -73,7 +69,7 @@ fn a_replay_that_starts_while_the_window_is_made_is_not_missed() {
 #[test]
 fn every_link_opens_its_page() {
     let app = TestApp::new("page-links");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
     let capture = Capture::get(page.ui());
     let links: [(&dyn Fn(), Place); 6] = [
@@ -98,7 +94,7 @@ fn every_link_opens_its_page() {
 #[test]
 fn the_rail_opens_every_page_under_its_name() {
     let app = TestApp::new("page-rail");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let shell = Shell::get(page.ui());
     let rows: Vec<RailRow> = shell.get_views().iter().collect();
     assert_eq!(rows.len(), View::ALL.len());
@@ -117,7 +113,7 @@ fn the_rail_opens_every_page_under_its_name() {
 #[test]
 fn a_clip_opens_or_says_why_it_does_not() {
     let app = TestApp::new("page-clip");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let (status, shell) = (Status::get(page.ui()), Shell::get(page.ui()));
     page.clip_found(Err(Localized::new("file_missing")));
     assert_ne!(status.get_notice(), "");
@@ -139,7 +135,7 @@ fn a_second_click_does_not_open_the_played_clip_again() {
         .core
         .update(|settings| settings.player.play_on_click = true);
     kept.expect("settings");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     assert!(Shell::get(page.ui()).get_play_on_click());
     let found = |plays| {
         Ok(ClipToPlay {
@@ -158,7 +154,7 @@ fn a_second_click_does_not_open_the_played_clip_again() {
 #[test]
 fn the_window_follows_windows_except_while_a_theme_is_chosen() {
     let app = TestApp::new("page-theme");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     window::listen(&page);
     let palette = crate::ui::Palette::get(page.ui());
     for (theme, light_apps, expected) in [
@@ -174,6 +170,7 @@ fn the_window_follows_windows_except_while_a_theme_is_chosen() {
         window::theme_of_windows_changed();
         assert_eq!(palette.get_color_scheme(), expected, "{theme:?}");
     }
+    window::forget_in_a_test();
 }
 
 #[test]
@@ -199,12 +196,12 @@ fn a_hovered_button_fades_to_its_new_colors() {
     let rest = screen.after(1000);
     let position = LogicalPosition::new(42.0, 150.0);
     screen.send(WindowEvent::PointerMoved { position });
-    screen.after(0);
+    screen.pass(0);
     let halfway = screen.after(40);
     let settled = screen.after(1000);
     assert!(halfway != rest && halfway != settled && settled != rest);
     screen.send(WindowEvent::PointerExited);
-    screen.after(0);
+    screen.pass(0);
     assert!(screen.after(1000) == rest);
 }
 
@@ -226,10 +223,10 @@ fn a_pressed_small_button_shrinks_on_its_four_sides() {
     let (_page, screen) = page_on_screen(&app);
     let (position, button) = (LogicalPosition::new(790.0, 184.0), PointerEventButton::Left);
     screen.send(WindowEvent::PointerMoved { position });
-    screen.after(0);
+    screen.pass(0);
     let hovered = screen.after(1000);
     screen.send(WindowEvent::PointerPressed { position, button });
-    screen.after(0);
+    screen.pass(0);
     let pressed = screen.after(1000);
     let (width, height) = changed_size(&hovered, &pressed);
     assert!(width > 60 && height == 32, "{width} x {height}");
@@ -242,7 +239,7 @@ fn a_pressed_small_button_shrinks_on_its_four_sides() {
 #[test]
 fn unsaved_changes_keep_the_page_until_a_choice() {
     let app = TestApp::new("page-guard");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let shell = Shell::get(page.ui());
     shell.invoke_open_view(Place::Gallery);
     let change = PendingChange {
@@ -281,7 +278,7 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
     };
     app.receive(alert.clone());
     page.receive(AppEvent::Engine(alert));
-    screen.after(1000);
+    screen.pass(1000);
     let window = WindowInner::from_pub(page.ui().window());
     let controls: Vec<ItemRc> = read_below(&ItemRc::new_root(window.component()))
         .into_iter()
@@ -320,7 +317,7 @@ fn a_screen_reader_cannot_take_the_keys_away_from_the_dialog() {
             text: Key::Escape.into(),
         });
         assert!(!shell.get_leave().open, "Escape is lost");
-        screen.after(0);
+        screen.pass(0);
     }
 }
 
@@ -331,7 +328,7 @@ fn the_focus_goes_to_the_shown_page_when_the_dialog_closes() {
     let shell = Shell::get(page.ui());
     let window = WindowInner::from_pub(page.ui().window());
     let focused = || {
-        screen.after(0);
+        screen.pass(0);
         let read = read_in(window);
         read.iter()
             .find(|item| has_focus(window, item))
@@ -385,7 +382,7 @@ fn a_track_says_its_last_peak_after_a_visit_to_the_gallery() {
     page.receive(AppEvent::Engine(capture));
     let window = WindowInner::from_pub(page.ui().window());
     let track = || {
-        screen.after(1000);
+        screen.pass(1000);
         let mut read = read_in(window)
             .iter()
             .map(label)
@@ -422,7 +419,7 @@ fn the_meters_only_run_on_the_pages_that_show_them() {
         page.meters().resize(1);
         let levels = vec![0.5];
         page.receive(AppEvent::Engine(EngineEvent::AudioLevels { levels }));
-        screen.after(100);
+        screen.pass(100);
         assert_eq!(page.meters().is_running(), runs, "{place:?}");
     }
 }

@@ -208,6 +208,8 @@ mod tests {
     use std::os::windows::fs::OpenOptionsExt;
     use std::path::{Path, PathBuf};
 
+    use palaclips_engine::encode::EncoderInfo;
+
     use super::*;
     use crate::actions::Action;
     use crate::app::AppPaths;
@@ -285,6 +287,20 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&path).expect("saved"), saved);
         }
         assert!(app.shell.events().is_empty());
+    }
+
+    #[test]
+    fn the_encoders_are_tried_for_the_first_reader_then_kept() {
+        let app = TestApp::new("first-encoders");
+        let names = |encoders: &[EncoderInfo]| -> Vec<(String, bool)> {
+            let name = |encoder: &EncoderInfo| (encoder.name.clone(), encoder.is_available());
+            encoders.iter().map(name).collect()
+        };
+        let known = app.core.encoders_cache().take().expect("encoders");
+        let read = app.core.encoders().expect("encoders");
+        assert!(!read.is_empty());
+        assert_eq!(names(&read), names(&known));
+        assert_eq!(app.core.encoders_cache().as_ref(), Some(&read));
     }
 
     #[test]
