@@ -6,10 +6,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ## [Non publié]
 
 ### Ajouté
-- Réglages → Replay & qualité : le débit de chaque préréglage s'affiche en Mb/s, à la résolution et aux
-  images par seconde choisies (ENC-02). Adapté du code de JosueMeserom (#160).
-- Réglages → Replay & qualité → Commun : débit audio de chaque piste, de 64 à 320 kb/s, 192 par défaut
-  (STO-01). Adapté du code de JosueMeserom (#160).
+- App native, Réglages → Replay & qualité : le débit de chaque préréglage s'affiche en Mb/s, à la
+  résolution et aux images par seconde choisies (ENC-02). Adapté du code de JosueMeserom (#160).
+- App native, Réglages → Replay & qualité → Commun : débit audio de chaque piste, de 64 à 320 kb/s,
+  192 par défaut (STO-01). Adapté du code de JosueMeserom (#160).
 - App native, page Audio : la piste Jeu peut suivre une application choisie au lieu du jeu au premier
   plan (AUD-06).
 - App native, page Audio : une application ajoutée dont le nom est déjà pris devient "Nom (2)".
