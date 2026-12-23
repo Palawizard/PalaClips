@@ -90,8 +90,9 @@ redémarre la capture attend la fin du fichier. Les vumètres et le badge "En ca
 `onboarding_needed` est vrai. Ses règles sont dans `view/onboarding` : ordre des écrans, vérifications,
 réponses et leur effet sur les réglages, récapitulatif, étapes du clip de test. Les encodeurs, le dossier des
 clips et les micros sont lus hors du fil principal, et une lecture en échec n'est pas annoncée comme une
-absence. Chaque réponse est enregistrée tout de suite (`PageDraft::commit`), même si le replay tourne, et la
-question suivante attend que l'enregistrement ait réussi. Un dossier n'est gardé qu'après un essai d'écriture.
+absence. Chaque réponse est enregistrée tout de suite (`PageDraft::commit`), même si le replay tourne. La
+question suivante attend que la réponse d'une carte soit enregistrée. "Continuer" n'attend pas : un écran ou un
+micro refusé se dit alors sous la question suivante. Un dossier n'est gardé qu'après un essai d'écriture.
 Le clip de test (`onboarding/trial.rs`) arme le replay, puis attend que la bibliothèque connaisse le clip.
 Si la fenêtre est fermée avant la fin, les réponses restent et l'assistant recommence à l'ouverture suivante.
 
