@@ -5,10 +5,10 @@ use std::process::Command;
 use palaclips_app_core::testing::Scratch;
 use serde_json::Value;
 
-use super::testing::{INSTALLER, KEY, SIGNATURE};
+use super::super::testing::{INSTALLER, KEY, SIGNATURE};
 
-const WRITTEN: &str = include_str!("fixtures/latest-9.1.0.json");
-const PUBLISHED: &str = include_str!("fixtures/latest-1.5.3.json");
+const WRITTEN: &str = include_str!("../fixtures/latest-9.1.0.json");
+const PUBLISHED: &str = include_str!("../fixtures/latest-1.5.3.json");
 const SCRIPT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../scripts/update-manifest.mjs"
@@ -72,7 +72,7 @@ fn the_manifest_of_a_release_is_the_one_the_apps_are_tested_with() {
 fn no_manifest_is_written_for_an_installer_that_an_app_would_refuse() {
     let mut changed = INSTALLER.to_vec();
     changed[0] ^= 1;
-    let official = include_str!("../../update-key.pub");
+    let official = include_str!("../../../update-key.pub");
     for (bytes, version, key, reason) in [
         (&*changed, "9.1.0", KEY, "signature refusée"),
         (

@@ -10,6 +10,8 @@ use super::testing::Server;
 use super::*;
 use crate::testing::state_changed;
 
+mod manifest;
+
 fn never() -> Run {
     Box::new(|_| panic!("nothing should be installed"))
 }
