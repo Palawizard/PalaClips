@@ -39,6 +39,10 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: Script de l'installeur
+        shell: pwsh
+        run: ./scripts/installer.ps1 -CheckOnly
+
   unit:
     name: Rust - tests
     runs-on: windows-latest

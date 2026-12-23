@@ -2,7 +2,8 @@ param(
     [string]$Version,
     [string]$Output,
     [string]$UpdateKey,
-    [switch]$NoBuild
+    [switch]$NoBuild,
+    [switch]$CheckOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -48,8 +49,8 @@ if (-not $Version) {
 }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "version invalide : $Version" }
 
-$binary = Join-Path $root "target\release\palaclips.exe"
-if (-not $NoBuild) {
+$binary = Join-Path $root $(if ($CheckOnly) { "LICENSE" } else { "target\release\palaclips.exe" })
+if (-not ($NoBuild -or $CheckOnly)) {
     $env:PALACLIPS_BUILD_VERSION = $Version
     $env:PALACLIPS_BUILD_UPDATE_KEY = $UpdateKey
     try {
@@ -62,14 +63,15 @@ if (-not $NoBuild) {
 }
 if (-not (Test-Path $binary)) { throw "$binary introuvable" }
 $built = (Get-Item $binary).VersionInfo.ProductVersion
-if ($built -ne $Version) { throw "$binary est en version $built, pas $Version" }
+if (-not $CheckOnly -and $built -ne $Version) { throw "$binary est en version $built, pas $Version" }
 if ([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($binary)) -match "VCRUNTIME140") { throw "$binary a besoin de vcruntime140.dll, absent d'un Windows neuf" }
 
 $tool = Get-Nsis
 New-Item -ItemType Directory -Force $Output | Out-Null
-$installer = Join-Path (Resolve-Path $Output).Path "PalaClips_${Version}_x64-setup.exe"
+$installer = Join-Path (Resolve-Path $Output).Path $(if ($CheckOnly) { "check.exe" } else { "PalaClips_${Version}_x64-setup.exe" })
 Remove-Item Env:NSISDIR -ErrorAction SilentlyContinue
 & $tool.Compiler /V2 /WX /NOCONFIG /INPUTCHARSET UTF8 "/DVERSION=$Version" "/DBINARY=$binary" "/DPLUGINS=$($tool.Plugins)" "/DOUTFILE=$installer" (Join-Path $root "crates\app\installer\palaclips.nsi") | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "makensis a échoué ($LASTEXITCODE)" }
+if ($CheckOnly) { Remove-Item $installer; return }
 
 $installer
