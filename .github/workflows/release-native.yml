@@ -80,7 +80,7 @@ jobs:
           node-version: 22
 
       - name: Outil de signature
-        working-directory: app
+        working-directory: scripts/signer
         run: npm ci --ignore-scripts
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -89,7 +89,7 @@ jobs:
           path: target/installer
 
       - name: Signature
-        working-directory: app
+        working-directory: scripts/signer
         shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -97,7 +97,7 @@ jobs:
         run: |
           if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw "secret TAURI_SIGNING_PRIVATE_KEY vide" }
           if (-not $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) { throw "secret TAURI_SIGNING_PRIVATE_KEY_PASSWORD vide" }
-          npx --no-install tauri signer sign --app-version $env:VERSION "../target/installer/PalaClips_$($env:VERSION)_x64-setup.exe"
+          npx --no-install tauri signer sign --app-version $env:VERSION "../../target/installer/PalaClips_$($env:VERSION)_x64-setup.exe"
           if ($LASTEXITCODE -ne 0) { throw "signature impossible" }
 
       - name: Notes et latest.json

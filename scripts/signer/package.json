@@ -1,0 +1,8 @@
+{
+  "name": "palaclips-signer",
+  "private": true,
+  "license": "MIT",
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.3"
+  }
+}
