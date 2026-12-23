@@ -50,6 +50,8 @@ pub enum Wave {
         peaks: Vec<u8>,
         picture: Image,
     },
+    // The clip was listed with a track that its file does not have.
+    Missing,
 }
 
 #[derive(Debug, Clone, Copy)]

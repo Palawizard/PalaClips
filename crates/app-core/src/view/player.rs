@@ -82,10 +82,12 @@ pub enum TrackState {
     Damaged,
     TooLate,
     Unreadable,
+    Missing,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct TrackFindings {
+    pub missing: bool,
     pub unreadable: bool,
     pub too_late: bool,
     pub damaged: bool,
@@ -95,7 +97,9 @@ pub struct TrackFindings {
 impl TrackFindings {
     // The one that explains most of what is not heard.
     pub fn state(self) -> TrackState {
-        if self.unreadable {
+        if self.missing {
+            TrackState::Missing
+        } else if self.unreadable {
             TrackState::Unreadable
         } else if self.too_late {
             TrackState::TooLate
@@ -121,6 +125,7 @@ impl TrackState {
             Self::Damaged => "player.trackDamaged",
             Self::TooLate => "player.trackTooLate",
             Self::Unreadable => "player.trackUnreadable",
+            Self::Missing => "player.trackMissing",
         };
         text(language, key)
     }
@@ -133,14 +138,19 @@ mod tests {
     #[test]
     fn a_track_says_only_the_worst_of_what_is_found() {
         let all = TrackFindings {
+            missing: true,
             unreadable: true,
             too_late: true,
             damaged: true,
             preparing: true,
         };
+        let there = TrackFindings {
+            missing: false,
+            ..all
+        };
         let readable = TrackFindings {
             unreadable: false,
-            ..all
+            ..there
         };
         let in_time = TrackFindings {
             too_late: false,
@@ -151,7 +161,8 @@ mod tests {
             ..in_time
         };
         for (found, state) in [
-            (all, TrackState::Unreadable),
+            (all, TrackState::Missing),
+            (there, TrackState::Unreadable),
             (readable, TrackState::TooLate),
             (in_time, TrackState::Damaged),
             (whole, TrackState::Preparing),
@@ -233,6 +244,7 @@ mod tests {
                 "Piste trop décalée dans le fichier : lue sans son",
             ),
             (TrackState::Unreadable, "Format audio non pris en charge"),
+            (TrackState::Missing, "Cette piste n'est pas dans le fichier"),
         ] {
             assert_eq!(state.message(Language::Fr), told);
             assert!(state.warns());

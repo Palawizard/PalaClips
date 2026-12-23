@@ -729,6 +729,7 @@
     "unreadableImage": "No se puede leer la imagen en este punto del clip.",
     "incomplete": "Archivo incompleto: la reproducción se ha detenido antes del final.",
     "trackUnreadable": "Formato de audio no compatible",
+    "trackMissing": "Esta pista no está en el archivo",
     "trackTooLate": "Pista demasiado desfasada en el archivo: se reproduce sin sonido",
     "trackDamaged": "Sonido dañado en algunos puntos: sustituido por silencio"
   },
