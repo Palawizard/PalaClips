@@ -27,6 +27,7 @@ const FIXED_IN: Record<string, Destination> = {
   codec_unavailable: REPLAY,
   hotkey_unavailable: { view: "settings", section: "hotkeys" },
   hotkeys_taken: { view: "settings", section: "hotkeys" },
+  quota_turned_off: { view: "settings", section: "storage" },
   update_available: { view: "settings", section: "general" },
 };
 
