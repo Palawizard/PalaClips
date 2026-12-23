@@ -1215,7 +1215,13 @@ fn without_unseen_deletions(
     };
     let folder = clips_root(next)?;
     let shows_all = |seen: &clips::PreviewedQuota| match due(quota) {
-        Ok(due) => due.iter().all(|path| seen.shown.contains(path)),
+        Ok(mut due) => {
+            due.retain(|path| !seen.shown.contains(path));
+            if !due.is_empty() {
+                tracing::warn!(count = due.len(), clips = ?due, "clips à supprimer absents de l'aperçu du quota");
+            }
+            due.is_empty()
+        }
         Err(error) => {
             tracing::warn!(?error, "clips du quota non relus avant l'accord");
             false
