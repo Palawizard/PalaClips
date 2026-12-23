@@ -283,23 +283,35 @@ pub enum QuotaFit {
     Unreadable,
 }
 
-// A folder that can't be fully read may hold anything: it never fits.
+// A folder that can't be fully read may hold anything, and a copy in progress may still grow: it never fits.
 pub fn quota_fit(folder: &Path, quota_bytes: u64) -> QuotaFit {
     match Scan::of(folder) {
-        Ok(scan) if !scan.partial && scan.denied.is_empty() => {
-            let total_bytes = scan.files.iter().map(|file| file.size_bytes).sum();
-            if total_bytes <= quota_bytes {
-                QuotaFit::Fits
-            } else {
-                QuotaFit::Over { total_bytes }
-            }
-        }
+        Ok(scan) if !scan.partial && scan.denied.is_empty() => match held_bytes(&scan.files) {
+            Some(total_bytes) if total_bytes <= quota_bytes => QuotaFit::Fits,
+            Some(total_bytes) => QuotaFit::Over { total_bytes },
+            None => QuotaFit::Unreadable,
+        },
         Ok(_) => QuotaFit::Unreadable,
         Err(error) => {
             tracing::warn!(%error, folder = %folder.display(), "nouveau dossier des clips illisible");
             QuotaFit::Unreadable
         }
     }
+}
+
+fn held_bytes(files: &[Scanned]) -> Option<u64> {
+    let mut total_bytes = 0;
+    for file in files {
+        match hold(&file.path) {
+            Ok((_held, now)) => total_bytes += now.size_bytes,
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => {
+                tracing::warn!(%error, path = %file.path.display(), "clip en cours d'écriture ou illisible dans le nouveau dossier");
+                return None;
+            }
+        }
+    }
+    Some(total_bytes)
 }
 
 fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
@@ -1480,18 +1492,25 @@ mod tests {
             options.open(&copy).expect("open")
         };
 
+        let busy = EngineError::ClipsFolderUnreachable(clips.clone()).localized();
+        let mut stops_a_quota = || {
+            let refused = library.sync_whole(false).expect_err("busy");
+            assert_eq!(refused.localized(), busy);
+            assert_eq!(quota_fit(&clips, u64::MAX), QuotaFit::Unreadable);
+        };
         let copying = opened(true, FILE_SHARE_READ.0);
         assert!(probe_clip(&copy).is_ok(), "FFmpeg reads what is there");
-        assert_eq!(refusal(&mut library, false), "clips_folder_unreachable");
+        stops_a_quota();
         copying.set_len(whole.len() as u64 / 2).expect("cut");
         assert!(probe_clip(&copy).is_err());
-        assert_eq!(refusal(&mut library, false), "clips_folder_unreachable");
+        stops_a_quota();
         drop(copying);
         std::fs::write(&copy, &whole).expect("copied");
         let locked = opened(false, 0);
-        assert_eq!(refusal(&mut library, false), "clips_folder_unreachable");
+        stops_a_quota();
         drop(locked);
 
+        assert_eq!(quota_fit(&clips, u64::MAX), QuotaFit::Fits);
         assert_eq!(library.sync_whole(false).expect("copied").indexed, 1);
         assert_eq!(library.total_bytes().expect("total"), whole.len() as u64);
         assert!(damaged.exists());
