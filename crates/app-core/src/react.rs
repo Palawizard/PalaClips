@@ -42,7 +42,7 @@ impl AppCore {
                 ..
             } => self.clip_saved(Path::new(path), *duration_secs, *origin),
             EngineEvent::Alert { text, .. } if CUT.iter().any(|(code, _)| *code == text.code) => {
-                self.part_of_a_cut(text);
+                self.part_of_a_cut(text, ONE_CUT);
             }
             EngineEvent::Alert { text, .. } => {
                 if let Some(title) = failure_title(text.code) {
@@ -53,7 +53,7 @@ impl AppCore {
         }
     }
 
-    fn part_of_a_cut(self: &Arc<Self>, text: &Localized) {
+    fn part_of_a_cut(self: &Arc<Self>, text: &Localized, wait: Duration) {
         let first = self.cut.lock().is_ok_and(|mut cut| {
             cut.push(text.clone());
             cut.len() == 1
@@ -65,7 +65,7 @@ impl AppCore {
         let waiting = std::thread::Builder::new()
             .name("palaclips-cut".into())
             .spawn(move || {
-                std::thread::sleep(ONE_CUT);
+                std::thread::sleep(wait);
                 if let Some(core) = core.upgrade() {
                     core.tell_the_cut();
                 }
@@ -384,6 +384,9 @@ mod tests {
         }
     }
 
+    // Longer than any test: only what the test asks for tells the cut.
+    const NEVER: Duration = Duration::from_secs(3_600);
+
     #[test]
     fn a_cut_is_announced_once_whatever_it_ended() {
         let app = TestApp::new("one-cut");
@@ -393,10 +396,13 @@ mod tests {
             "replay_stopped",
             "recording_failed",
         ];
+        let ends = |code, wait| {
+            let text = Localized::new(code).with("reason", Localized::new("disk_full"));
+            app.core.part_of_a_cut(&text, wait);
+        };
         for code in cut {
-            fails(&app, code);
+            ends(code, NEVER);
         }
-        wait_until(|| !app.shell.toasts().is_empty());
         app.core.tell_the_cut();
         let [(title, body)] = &app.shell.toasts()[..] else {
             panic!("{:?}", app.shell.toasts());
@@ -409,7 +415,7 @@ mod tests {
         assert!(told[2].starts_with("Clip arrêté avant la fin"));
         assert!(told[3].starts_with("La capture s'est interrompue"));
 
-        fails(&app, "replay_stopped");
+        ends("replay_stopped", Duration::ZERO);
         wait_until(|| app.shell.toasts().len() == 2);
         assert_eq!(app.shell.toasts()[1].0, "Replay arrêté");
     }
