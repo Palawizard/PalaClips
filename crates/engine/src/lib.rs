@@ -1,5 +1,7 @@
 #[cfg(windows)]
 pub mod audio;
+#[cfg(windows)]
+mod awake;
 pub mod calibrate;
 #[cfg(windows)]
 pub mod capture;

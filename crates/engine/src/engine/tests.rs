@@ -8,6 +8,7 @@ use super::pipeline::{Pipeline, PostRoll};
 use super::recovery::RECOVERY_DELAYS;
 use super::tracks::current_game;
 use super::*;
+use crate::awake::AwakeWatch;
 use crate::capture::VideoCapture;
 use crate::config::{CaptureTarget, VideoCodec};
 use crate::encode::EncoderInfo;
@@ -70,6 +71,7 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
         game: Arc::new(Mutex::new(current_game(config))),
         _foreground: None,
         next_stats: Hns::ZERO,
+        awake: AwakeWatch::new(Hns::now()),
         recorder: None,
         pending_record: None,
         record_output: None,
@@ -196,6 +198,108 @@ fn a_replay_that_starts_again_loses_its_memory_without_a_stop() {
     let (mut core, received) = running_core(without_its_window());
     core.disarm();
     assert_eq!(said(&received), ["Idle"]);
+}
+
+#[test]
+fn a_replay_back_from_a_long_sleep_is_silent_and_what_a_sleep_cut_is_told() {
+    let lost = ["levels []", "0 bytes", "no more encoder_reset"];
+    let mut config = without_its_window();
+    config.storage.clips_dir = Some(std::env::temp_dir());
+    let replay = Hns(i64::from(config.replay.duration_secs) * HNS_PER_SECOND);
+    for (pause, recording, told) in [
+        (replay, false, None),
+        (replay - Hns(1), false, Some("encoder_reset")),
+        (replay, true, Some("encoder_reset")),
+    ] {
+        let (mut core, received) = running_core(config.clone());
+        core.recording = recording.then_some(Recording {
+            replay_was_armed: true,
+        });
+        let asleep = EngineError::PcWasAsleep(pause);
+        let back = core.recover(asleep, &[Duration::ZERO], |core| {
+            core.pipeline = Some(running_pipeline(&core.config));
+            Ok(())
+        });
+        assert!(back.is_ok());
+        let state = if recording {
+            "Recording"
+        } else {
+            "ReplayArmed"
+        };
+        let expected = told.into_iter().chain(lost).chain([state]);
+        assert_eq!(said(&received), expected.collect::<Vec<_>>());
+    }
+}
+
+fn said_after_a_day_asleep(during: PostRoll) -> Vec<String> {
+    let (mut core, received) = running_core(without_its_window());
+    core.pipeline.as_mut().expect("pipeline").post_roll = Some(during);
+    let a_day = Hns(86_400 * HNS_PER_SECOND);
+    let back = core.recover(EngineError::PcWasAsleep(a_day), &[Duration::ZERO], |core| {
+        core.pipeline = Some(running_pipeline(&core.config));
+        Ok(())
+    });
+    assert!(back.is_ok());
+    said(&received)
+}
+
+#[test]
+fn a_clip_cut_by_a_sleep_is_told_unless_it_was_over_or_had_failed() {
+    let clip = |recorder, newest| PostRoll {
+        recorder,
+        cut: PostRollCut::new(Hns(1), vec![newest]),
+    };
+    let told = said_after_a_day_asleep(clip(Recorder::without_a_file(), Hns::ZERO));
+    assert_eq!(told[..3], ["encoder_reset", "clip_cut_short", "clip None"]);
+    let over = said_after_a_day_asleep(clip(Recorder::without_a_file(), Hns(1)));
+    assert_eq!(over[0], "clip None");
+    let failed = said_after_a_day_asleep(clip(Recorder::that_failed(), Hns::ZERO));
+    assert_eq!(failed[0], "clip None");
+}
+
+#[test]
+fn a_clip_cut_by_a_capture_that_is_given_up_is_told_once() {
+    let told = |error, delays: &[Duration]| {
+        let (mut core, received) = core_ending_a_clip();
+        core.capture_broke(error, delays, |_| Err(EngineError::VideoCaptureStopped));
+        said(&received)
+            .iter()
+            .filter(|code| *code == "clip_cut_short")
+            .count()
+    };
+    assert_eq!(told(EngineError::NoVideoEncoder, &[Duration::ZERO]), 1);
+    assert_eq!(told(EngineError::VideoCaptureStopped, &[]), 1);
+    assert_eq!(told(EngineError::VideoCaptureStopped, &[Duration::ZERO]), 1);
+}
+
+fn pipeline_that_slept() -> Pipeline {
+    let mut pipeline = running_pipeline(&without_its_window());
+    pipeline.awake = AwakeWatch::new(Hns::now() - Hns::from_millis(60_000));
+    pipeline
+}
+
+#[test]
+fn the_loop_stops_after_a_sleep_whatever_it_sees_first() {
+    let (events, received) = bounded(EVENT_QUEUE);
+    let (_commands, commands) = bounded(COMMAND_QUEUE);
+    let asleep = |error: Option<EngineError>| matches!(error, Some(EngineError::PcWasAsleep(_)));
+    let mut pipeline = pipeline_that_slept();
+    assert!(asleep(pipeline.pump(&commands, &events).err()));
+    assert!(asleep(Some(pipeline_that_slept().stream_lost(0))));
+    let second = pipeline_that_slept().second_encoder_lost(&events);
+    assert!(asleep(second.err()));
+    assert!(received.is_empty(), "the recording goes on in a new file");
+}
+
+#[test]
+fn a_stream_lost_by_an_awake_pc_is_said_as_such() {
+    let (events, received) = bounded(EVENT_QUEUE);
+    let mut pipeline = running_pipeline(&without_its_window());
+    let lost = pipeline.stream_lost(0);
+    assert!(matches!(lost, EngineError::VideoCaptureStopped));
+    let ended = pipeline.second_encoder_lost(&events);
+    assert!(matches!(ended, Ok(Command::RecordingEnded)));
+    assert_eq!(said(&received), ["recording_failed"]);
 }
 
 #[test]
@@ -508,7 +612,7 @@ fn core_ending_a_clip() -> (Core, Receiver<EngineEvent>) {
     let pipeline = core.pipeline.as_mut().expect("pipeline");
     pipeline.post_roll = Some(PostRoll {
         recorder: Recorder::without_a_file(),
-        cut: PostRollCut::new(Hns::ZERO, Vec::new()),
+        cut: PostRollCut::new(Hns(1), vec![Hns::ZERO]),
     });
     (core, received)
 }

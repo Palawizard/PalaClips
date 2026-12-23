@@ -19,6 +19,7 @@ use super::filler::{FillStats, GapFiller};
 use super::mixdown::{MixBus, MixIn, Mixdown};
 use super::sum::StreamSum;
 use super::{AudioSource, CHANNELS, PeakMeter, SAMPLE_RATE};
+use crate::awake::AwakeWatch;
 use crate::clock::Hns;
 use crate::encode::AacEncoder;
 use crate::error::{EngineError, Result};
@@ -108,6 +109,7 @@ impl AudioTrack {
             meter: meter.clone(),
             source,
             title,
+            awake: AwakeWatch::new(origin),
             filler: GapFiller::new(origin),
             sum: StreamSum::new(origin),
             summed: Vec::new(),
@@ -199,6 +201,7 @@ struct Worker {
     meter: PeakMeter,
     source: AudioSource,
     title: String,
+    awake: AwakeWatch,
     filler: GapFiller,
     sum: StreamSum,
     summed: Vec<f32>,
@@ -458,6 +461,7 @@ impl Worker {
                     break;
                 }
                 Ok(Wake::Reopen) => {}
+                Err(error @ EngineError::PcWasAsleep(_)) => return Err(error),
                 Err(error) => {
                     drop(streams);
                     tracing::warn!(track = %self.title, %error, "flux audio interrompu");
@@ -469,6 +473,7 @@ impl Worker {
         }
 
         let end = Hns(self.end.load(Ordering::Relaxed));
+        self.awake.check(end)?;
         self.filler.set_end(end);
         if !self.sum.is_empty() {
             self.sum.fill_until(end);
@@ -578,7 +583,9 @@ impl Worker {
     }
 
     fn fill_silence(&mut self) -> Result<()> {
-        let horizon = silence_horizon(Hns::now(), self.sync_offset);
+        let now = Hns::now();
+        self.awake.check(now)?;
+        let horizon = silence_horizon(now, self.sync_offset);
         if self.sum.is_empty() {
             self.filler.fill_until(horizon, &mut self.filled);
         } else {
@@ -694,6 +701,7 @@ impl Worker {
     }
 
     fn on_packet(&mut self, input: usize, qpc: Hns, data: &mut [f32]) -> Result<()> {
+        self.awake.check(qpc)?;
         self.stats.packets += 1;
         if data.iter().any(|sample| *sample != 0.0) {
             self.silence.on_signal(Hns::now());
@@ -1029,6 +1037,8 @@ impl Drop for Waitable {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
 
     const ORIGIN: Hns = Hns(5_000_000_000);
@@ -1055,6 +1065,54 @@ mod tests {
             }
         }
         alerts
+    }
+
+    fn not_running() -> AudioSource {
+        AudioSource::Application {
+            exe_name: "palaclips-not-running.exe".into(),
+        }
+    }
+
+    fn track_that_slept(source: AudioSource) -> (AudioTrack, JoinHandle<usize>) {
+        let spec = TrackSpec {
+            source,
+            title: "App".into(),
+            sync_offset: Hns::ZERO,
+            kbps: 128,
+        };
+        let before_the_sleep = Hns::now() - Hns::from_millis(60_000);
+        let track = AudioTrack::start(1, spec, before_the_sleep, Mixdown::None).expect("track");
+        let packets = track.packets().clone();
+        (track, std::thread::spawn(move || packets.iter().count()))
+    }
+
+    #[test]
+    fn a_track_that_slept_ends_instead_of_filling_the_sleep() {
+        for source in [not_running(), AudioSource::DesktopExceptPalaClips] {
+            let (track, packets) = track_that_slept(source);
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !packets.is_finished() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let ended_alone = packets.is_finished();
+            let ended = track.stop(Hns::now());
+            assert_eq!((ended_alone, packets.join().expect("packets")), (true, 0));
+            assert!(
+                matches!(ended, Err(EngineError::PcWasAsleep(_))),
+                "{ended:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_track_that_slept_and_is_told_to_stop_does_not_fill_the_sleep() {
+        let (track, packets) = track_that_slept(not_running());
+        let ended = track.stop(Hns::now());
+        assert_eq!(packets.join().expect("packets"), 0);
+        assert!(
+            matches!(ended, Err(EngineError::PcWasAsleep(_))),
+            "{ended:?}"
+        );
     }
 
     #[test]
