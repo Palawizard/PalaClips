@@ -36,11 +36,19 @@ pub(crate) enum AppPaths {
 }
 
 impl AppPaths {
-    fn settings(&self) -> palaclips_engine::Result<PathBuf> {
+    pub(crate) fn settings(&self) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => paths::settings_path(),
             #[cfg(any(test, feature = "testing"))]
             Self::Inside(dir) => Ok(dir.join("settings.json")),
+        }
+    }
+
+    pub(crate) fn logs(&self) -> palaclips_engine::Result<PathBuf> {
+        match self {
+            Self::Installed => paths::log_dir(),
+            #[cfg(any(test, feature = "testing"))]
+            Self::Inside(dir) => Ok(dir.join("logs")),
         }
     }
 

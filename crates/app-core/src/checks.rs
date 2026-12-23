@@ -37,7 +37,12 @@ impl AppCore {
         Ok(FirstLaunchChecks {
             windows_build,
             windows_supported: !diagnostic::windows_too_old(windows_build),
-            clips_dir_problem: check_writable(&root).err().map(|error| error.to_string()),
+            clips_dir_problem: check_writable(&root)
+                .inspect_err(|error| {
+                    tracing::warn!(%error, dir = %root.display(), "dossier des clips refusé");
+                })
+                .err()
+                .map(|error| error.to_string()),
         })
     }
 
@@ -60,9 +65,11 @@ impl AppCore {
         path: PathBuf,
         extra: &[(&str, String)],
     ) -> Result<Option<String>, Localized> {
-        diagnostic::entries(extra)
-            .and_then(|entries| diagnostic::write_archive(&path, &entries))
-            .map_err(diagnostic_failed)?;
+        let written = self.paths.settings().and_then(|settings| {
+            let entries = diagnostic::entries(extra, &settings, &self.paths.logs()?);
+            diagnostic::write_archive(&path, &entries)
+        });
+        written.map_err(diagnostic_failed)?;
         let name = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned());
