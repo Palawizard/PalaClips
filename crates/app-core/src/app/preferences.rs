@@ -522,22 +522,17 @@ mod tests {
     }
 
     #[test]
-    fn a_clip_out_of_reach_during_the_question_is_not_deleted_when_it_comes_back() {
+    fn a_quota_waits_for_a_clip_out_of_reach_and_then_shows_it() {
         let app = TestApp::with_engine("quota-locked");
         let videos = app.large_clip("locked", 2_000_000_000);
         let mut alone = std::fs::OpenOptions::new();
         let lock = alone.read(true).share_mode(0).open(&videos).expect("lock");
         app.open_library();
-        let preview = app.core.quota_preview(1).expect("preview");
-        assert!(preview.deleted.is_empty());
-        set_quota(&app, 1);
-        assert_eq!(quota_of(&app), Some(1));
+        let refused = app.core.quota_preview(1).expect_err("locked");
+        let name = videos.file_name().expect("name").to_string_lossy();
+        assert_eq!(refused, Localized::new("clip_busy").with("name", name));
 
         drop(lock);
-        app.core.reload_library();
-        assert_eq!(alerts(&app), ["quota_turned_off"]);
-        assert_eq!(quota_of(&app), None);
-        assert!(videos.exists());
         let preview = app.core.quota_preview(1).expect("preview");
         assert_eq!(preview.deleted.len(), 1);
         set_quota(&app, 1);

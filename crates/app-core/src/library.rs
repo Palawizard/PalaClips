@@ -6,7 +6,9 @@ use std::time::Duration;
 use palaclips_engine::EngineError;
 use palaclips_engine::config::quota_bytes;
 use palaclips_engine::events::{Localized, Severity};
-use palaclips_engine::library::{Clip, ClipQuery, Library, QuotaOutcome, log_unseen, watch};
+use palaclips_engine::library::{
+    Clip, ClipQuery, Library, QuotaOutcome, SyncReport, log_unseen, watch,
+};
 use serde::Serialize;
 
 use crate::shell::AppEvent;
@@ -319,7 +321,11 @@ impl AppCore {
         }
         // A clip saved since the preview may leave more of the older ones over the quota.
         let quota = quota_bytes(previewed.quota_gb);
-        let plan = self.with_library(|library| library.plan_quota(quota));
+        let may_be_new = self.has_the_default_folder();
+        let plan = self.with_library(|library| {
+            library.sync_whole(may_be_new)?;
+            library.plan_quota(quota)
+        });
         let mut due = plan
             .inspect_err(|error| tracing::warn!(%error, "quota accepté non vérifié"))
             .ok()?
@@ -330,12 +336,22 @@ impl AppCore {
             .then_some((previewed.root, previewed.counted_ms))
     }
 
+    // PalaClips makes this one itself: it may not be there yet.
+    fn has_the_default_folder(&self) -> bool {
+        self.config().storage.clips_dir.is_none()
+    }
+
     pub fn quota_preview(&self, quota_gb: u32) -> Result<QuotaPreview, Localized> {
         self.check_folder(&self.clips_root()?)?;
-        let (plan, root) = self.with_library(|library| {
+        let may_be_new = self.has_the_default_folder();
+        let (synced, plan, root) = self.with_library(|library| {
+            let synced = library.sync_whole(may_be_new)?;
             let plan = library.plan_quota(quota_bytes(quota_gb))?;
-            Ok((plan, library.root().to_path_buf()))
+            Ok((synced, plan, library.root().to_path_buf()))
         })?;
+        if synced != SyncReport::default() {
+            self.emit_library(&[]);
+        }
         let mut previewed = self.previewed_quota.lock().map_err(|_| internal_error())?;
         *previewed = Some(PreviewedQuota {
             root,

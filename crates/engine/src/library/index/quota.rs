@@ -1,8 +1,6 @@
-use std::os::windows::fs::OpenOptionsExt;
-use std::time::SystemTime;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use windows::Win32::Foundation::ERROR_SHARING_VIOLATION;
-use windows::Win32::Storage::FileSystem::{FILE_SHARE_DELETE, FILE_SHARE_READ};
 
 use super::*;
 
@@ -30,13 +28,8 @@ pub fn log_unseen(clips: &[Clip], why: &str) {
     tracing::warn!(count = clips.len(), clips = ?named, "{why}");
 }
 
-// Refused to a reader that keeps writers away.
 fn is_being_written(path: &Path) -> bool {
-    let opened = std::fs::File::options()
-        .read(true)
-        .share_mode((FILE_SHARE_READ | FILE_SHARE_DELETE).0)
-        .open(path);
-    let error = opened.err().and_then(|error| error.raw_os_error());
+    let error = hold(path).err().and_then(|error| error.raw_os_error());
     error == Some(ERROR_SHARING_VIOLATION.0 as i32)
 }
 

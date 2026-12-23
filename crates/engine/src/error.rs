@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use thiserror::Error;
 
 use crate::clock::Hns;
@@ -121,6 +123,12 @@ pub enum EngineError {
     #[error("un enregistrement est en cours")]
     RecordingRunning,
 
+    #[error("dossier des clips inaccessible : {}", .0.display())]
+    ClipsFolderUnreachable(PathBuf),
+
+    #[error("clip en cours de copie ou illisible : {0}")]
+    ClipBusy(String),
+
     #[error("le disque des clips est plein")]
     DiskFull,
 
@@ -199,15 +207,7 @@ impl EngineError {
                 Localized::new("codec_unavailable").with("codec", codec.label())
             }
             Self::UnsupportedWindowsBuild => Localized::new("unsupported_windows_build"),
-            Self::TargetNotFound(MissingTarget::PrimaryMonitor) => {
-                Localized::new("primary_monitor_missing")
-            }
-            Self::TargetNotFound(MissingTarget::Monitor(name)) => {
-                Localized::new("monitor_missing").with("name", name)
-            }
-            Self::TargetNotFound(MissingTarget::Window(exe)) => {
-                Localized::new("window_missing").with("exe", exe)
-            }
+            Self::TargetNotFound(target) => target.localized(),
             Self::Capture(detail) => Localized::new("capture_failed").with("detail", detail),
             Self::OutputTooLarge {
                 codec,
@@ -245,6 +245,10 @@ impl EngineError {
             Self::Io(error) => Localized::new("disk_error").with("detail", error.to_string()),
             Self::CalibrationBusy => Localized::new("calibration_busy"),
             Self::RecordingRunning => Localized::new("recording_running"),
+            Self::ClipsFolderUnreachable(dir) => {
+                Localized::new("clips_folder_unreachable").with("dir", dir.display().to_string())
+            }
+            Self::ClipBusy(name) => Localized::new("clip_busy").with("name", name),
             Self::DiskFull => Localized::new("disk_full"),
             Self::ExportTooShort => Localized::new("export_too_short"),
             Self::ExportEmpty => Localized::new("export_empty"),
@@ -261,6 +265,16 @@ impl EngineError {
             Self::ReplayNotArmed => Localized::new("replay_not_armed"),
             Self::NoStream => Localized::new("no_stream"),
             Self::ClipTooShort => Localized::new("clip_too_short").with("seconds", min_clip_secs()),
+        }
+    }
+}
+
+impl MissingTarget {
+    fn localized(&self) -> Localized {
+        match self {
+            Self::PrimaryMonitor => Localized::new("primary_monitor_missing"),
+            Self::Monitor(name) => Localized::new("monitor_missing").with("name", name),
+            Self::Window(exe) => Localized::new("window_missing").with("exe", exe),
         }
     }
 }

@@ -1,6 +1,11 @@
+use std::fs::File;
 use std::os::windows::fs::OpenOptionsExt;
 
 use rsmpeg::avcodec::AVPacket;
+use windows::Win32::Storage::FileSystem::{
+    FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_SHARE_READ, SetFileAttributesW,
+};
+use windows::core::HSTRING;
 
 use super::*;
 use crate::encode::AacEncoder;
@@ -296,9 +301,18 @@ fn a_clip_deleted_on_purpose_leaves_no_favorite_to_a_new_one() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+fn lock(folder: &Path) -> std::fs::File {
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(folder)
+        .expect("lock")
+}
+
 #[test]
 fn a_game_folder_that_cannot_be_read_keeps_its_clips() {
-    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
     let dir = scratch("locked-game");
     let clips = dir.join("clips");
     let clip = clips.join("Jeu").join("Jeu_a.mp4");
@@ -307,15 +321,10 @@ fn a_game_folder_that_cannot_be_read_keeps_its_clips() {
     library.sync().expect("sync");
     library.set_favorite(&clip, true).expect("favorite");
 
-    let lock = std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(clips.join("Jeu"))
-        .expect("lock");
+    let locked = lock(&clips.join("Jeu"));
     assert!(std::fs::read_dir(clips.join("Jeu")).is_err());
     assert_eq!(library.sync().expect("locked").removed, 0);
-    drop(lock);
+    drop(locked);
 
     library.sync().expect("sync again");
     assert!(library.favorite(&clip).expect("favorite"));
@@ -766,5 +775,151 @@ fn a_clip_replaced_by_an_older_one_is_no_longer_counted() {
     write_clip(&games.join("Jeu_known_replay.mp4"), 2, 9);
     library.sync().expect("sync");
     assert!(library.apply_quota(0, agreed).expect("apply").is_none());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_folder_that_windows_protects_does_not_stop_a_quota_on_a_whole_drive() {
+    let dir = scratch("drive-root");
+    let clips = dir.join("clips");
+    let protected = clips.join("System Volume Information");
+    write_clip(&clips.join("Jeu_a.mp4"), 1, 5);
+    std::fs::create_dir_all(&protected).expect("dir");
+    // SAFETY: the path outlives the call.
+    unsafe {
+        SetFileAttributesW(
+            &HSTRING::from(protected.as_path()),
+            FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM,
+        )
+    }
+    .expect("attributes");
+    let mut library = library(&dir);
+    let locked = lock(&protected);
+    assert_eq!(library.sync_whole(false).expect("sync").indexed, 1);
+    drop(locked);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+fn refusal(library: &mut Library, may_be_new: bool) -> &'static str {
+    let refused = library.sync_whole(may_be_new).expect_err("unreadable");
+    refused.localized().code
+}
+
+#[test]
+fn a_folder_that_cannot_be_read_whole_refuses_a_quota() {
+    let dir = scratch("out-of-reach");
+    let clips = dir.join("clips");
+    let game = clips.join("Jeu");
+    write_clip(&game.join("Jeu_a.mp4"), 1, 5);
+    let mut library = library(&dir);
+    library.sync().expect("sync");
+
+    let locked = lock(&game);
+    assert_eq!(refusal(&mut library, false), "clips_folder_unreachable");
+    drop(locked);
+    library.sync_whole(false).expect("readable");
+
+    std::fs::rename(&clips, dir.join("away")).expect("move away");
+    for may_be_new in [false, true] {
+        let refused = refusal(&mut library, may_be_new);
+        assert_eq!(refused, "clips_folder_unreachable");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+struct Denied(PathBuf);
+
+impl Denied {
+    fn listing(folder: &Path) -> Self {
+        Self::icacls(folder, ["/deny", "*S-1-1-0:(RD)"]);
+        let refused = std::fs::read_dir(folder).expect_err("denied");
+        assert_eq!(refused.kind(), ErrorKind::PermissionDenied);
+        Self(folder.to_path_buf())
+    }
+
+    fn icacls(folder: &Path, change: [&str; 2]) {
+        let done = std::process::Command::new("icacls")
+            .arg(folder)
+            .args(change)
+            .output();
+        assert!(done.expect("icacls").status.success());
+    }
+}
+
+impl Drop for Denied {
+    fn drop(&mut self) {
+        Self::icacls(&self.0, ["/remove:d", "*S-1-1-0"]);
+    }
+}
+
+#[test]
+fn a_folder_of_a_drive_without_a_right_to_read_it_only_stops_a_quota_over_known_clips() {
+    let dir = scratch("drive-rights");
+    let clips = dir.join("clips");
+    let (game, windows_apps) = (clips.join("Jeu"), clips.join("WindowsApps"));
+    write_clip(&game.join("Jeu_a.mp4"), 1, 5);
+    std::fs::create_dir_all(&windows_apps).expect("dir");
+    let library = library(&dir);
+    let follow = |is_a_drive| {
+        let scan = Scan::read_all(&clips, is_a_drive).expect("root");
+        library.follow_whole(&scan).map(|report| report.indexed)
+    };
+
+    let denied = Denied::listing(&windows_apps);
+    assert!(follow(false).is_err(), "not at the root of a drive");
+    assert_eq!(follow(true).expect("a drive"), 1);
+    let hidden = Denied::listing(&game);
+    assert!(follow(true).is_err(), "a known clip is in there");
+    drop(hidden);
+    assert_eq!(follow(true).expect("readable again"), 0);
+    drop(denied);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_clip_still_being_written_or_locked_refuses_a_quota_and_a_damaged_one_does_not() {
+    let dir = scratch("not-a-clip-yet");
+    let clips = dir.join("clips");
+    let (copy, damaged) = (clips.join("copy.mp4"), clips.join("damaged.mp4"));
+    write_clip(&copy, 1, 5);
+    let whole = std::fs::read(&copy).expect("read");
+    std::fs::write(&damaged, &whole[..whole.len() / 2]).expect("damaged");
+    let mut library = library(&dir);
+    let opened = |write, shared| {
+        let mut options = File::options();
+        options.read(true).write(write).share_mode(shared);
+        options.open(&copy).expect("open")
+    };
+
+    let busy = crate::events::Localized::new("clip_busy").with("name", "copy.mp4");
+    let mut stops_a_quota = || {
+        let refused = library.sync_whole(false).expect_err("busy");
+        assert_eq!(refused.localized(), busy);
+    };
+    let copying = opened(true, FILE_SHARE_READ.0);
+    assert!(probe_clip(&copy).is_ok(), "FFmpeg reads what is there");
+    stops_a_quota();
+    copying.set_len(whole.len() as u64 / 2).expect("cut");
+    assert!(probe_clip(&copy).is_err());
+    stops_a_quota();
+    drop(copying);
+    std::fs::write(&copy, &whole).expect("copied");
+    let locked = opened(false, 0);
+    stops_a_quota();
+    drop(locked);
+
+    assert_eq!(library.sync_whole(false).expect("copied").indexed, 1);
+    assert!(damaged.exists());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_missing_folder_without_known_clips_is_only_new_on_a_disk_that_is_there() {
+    let dir = scratch("never-seen");
+    let mut library = library(&dir);
+    assert_eq!(refusal(&mut library, false), "clips_folder_unreachable");
+    assert!(library.sync_whole(true).is_ok());
+    library.set_root(dir.join("unplugged").join("clips"));
+    assert_eq!(refusal(&mut library, true), "clips_folder_unreachable");
     std::fs::remove_dir_all(&dir).ok();
 }
