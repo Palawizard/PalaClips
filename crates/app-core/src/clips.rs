@@ -1,15 +1,13 @@
 use std::io::ErrorKind;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{Clip, ClipQuery, TrackCache, TrackFile, clip_peaks, track_peaks};
+use palaclips_engine::library::{Clip, ClipQuery, clip_peaks};
 use serde::{Deserialize, Serialize};
 
 use crate::library::folder_unreachable;
 use crate::{AppCore, explorer, internal_error};
-
-const TRACK_CACHE_BYTES: u64 = 2_000_000_000;
 
 #[derive(Debug)]
 pub struct Listing {
@@ -172,21 +170,6 @@ impl AppCore {
         explorer::reveal(&path)
     }
 
-    pub fn prepare_player(&self, path: &str) -> Result<Vec<TrackFile>, Localized> {
-        let path = self.known_clip(path)?;
-        let cache = self.track_cache()?;
-        let _extracting = self.extracting.lock().map_err(|_| internal_error())?;
-        Ok(cache.tracks(&path)?)
-    }
-
-    pub fn track_peaks(&self, path: &str) -> Result<Vec<u8>, Localized> {
-        let path = PathBuf::from(path);
-        if climbs(&path) || !path.starts_with(self.track_cache()?.dir()) {
-            return Err(Localized::new("clip_unknown"));
-        }
-        Ok(track_peaks(&path)?)
-    }
-
     pub fn clip_peaks(
         &self,
         path: &str,
@@ -205,38 +188,6 @@ impl AppCore {
         let paths: Result<Vec<_>, _> = paths.iter().map(|path| self.known_clip(path)).collect();
         Ok(self.shell.copy_files(&paths?)?)
     }
-
-    fn track_cache(&self) -> Result<TrackCache, Localized> {
-        let mut cache = self.track_cache.lock().map_err(|_| internal_error())?;
-        if cache.is_none() {
-            *cache = Some(TrackCache::new(
-                self.paths.track_cache()?,
-                TRACK_CACHE_BYTES,
-            ));
-        }
-        cache.clone().ok_or_else(internal_error)
-    }
-
-    pub(crate) fn may_serve(&self, path: &Path) -> bool {
-        if climbs(path) {
-            return false;
-        }
-        let cached = self
-            .track_cache()
-            .is_ok_and(|cache| path.starts_with(cache.dir()));
-        cached
-            || self
-                .with_library(|library| library.contains(path))
-                .inspect_err(
-                    |error| tracing::warn!(%error, file = %path.display(), "fichier non servi"),
-                )
-                .unwrap_or(false)
-    }
-}
-
-fn climbs(path: &Path) -> bool {
-    path.components()
-        .any(|component| matches!(component, Component::ParentDir))
 }
 
 #[cfg(test)]
@@ -279,13 +230,10 @@ mod tests {
             app.core.get_clip(&text(&clip)).expect("clip").path,
             text(&clip)
         );
-        assert!(app.core.may_serve(&clip));
-        assert!(!app.core.may_serve(&stranger));
         let outside = text(&stranger);
         assert_eq!(code(app.core.get_clip(&outside)), "clip_unknown");
         assert_eq!(code(app.core.trash_clip(&outside)), "clip_unknown");
         assert_eq!(code(app.core.rename_clip(&outside, "mine")), "clip_unknown");
-        assert_eq!(code(app.core.prepare_player(&outside)), "clip_unknown");
         assert_eq!(code(app.core.copy_clip(&outside)), "clip_unknown");
         assert_eq!(code(app.core.reveal_clip(&outside)), "clip_unknown");
         assert_eq!(code(app.core.clip_mix(&outside)), "clip_unknown");
@@ -343,7 +291,6 @@ mod tests {
             .join("..")
             .join("stranger.mp4");
         assert!(climbing.exists());
-        assert!(!app.core.may_serve(&climbing));
         assert_eq!(code(app.core.get_clip(&text(&climbing))), "clip_unknown");
         let roundabout = app
             .clips_dir()
@@ -352,24 +299,7 @@ mod tests {
             .join("Jeu")
             .join("app-core-inside.mp4");
         assert_eq!(roundabout.canonicalize().ok(), clip.canonicalize().ok());
-        assert!(!app.core.may_serve(&roundabout));
-    }
-
-    #[test]
-    fn peaks_are_only_read_from_the_track_cache() {
-        let app = TestApp::new("peaks");
-        let clip = app.clip("peaks");
-        app.core.open_library().expect("library");
-        assert_eq!(code(app.core.track_peaks(&text(&clip))), "clip_unknown");
-        let cache = app.dir.join("tracks");
-        let climbing = cache
-            .join("..")
-            .join("clips")
-            .join("Jeu")
-            .join("app-core-peaks.mp4");
-        assert_eq!(code(app.core.track_peaks(&text(&climbing))), "clip_unknown");
-        assert!(!app.core.may_serve(&climbing));
-        assert!(app.core.may_serve(&cache.join("track.m4a")));
+        assert_eq!(code(app.core.get_clip(&text(&roundabout))), "clip_unknown");
     }
 
     #[test]
@@ -387,7 +317,6 @@ mod tests {
         assert!(peaks.iter().any(|peak| *peak > 0));
         assert_eq!(read(&clip, 1), Ok(None), "the clip has one track");
         assert_eq!(code(read(&stranger, 0)), "clip_unknown");
-        assert!(!app.dir.join("tracks").exists());
         std::fs::remove_file(&clip).expect("remove");
         assert_eq!(code(read(&clip, 0)), "file_missing");
     }
