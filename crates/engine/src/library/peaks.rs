@@ -51,7 +51,7 @@ fn read_peaks(
                 peaks.raise(
                     &frame,
                     seconds(frame.best_effort_timestamp, sound.time_base),
-                );
+                )?;
             }
         }
     }
@@ -59,7 +59,7 @@ fn read_peaks(
         peaks.raise(
             &frame,
             seconds(frame.best_effort_timestamp, sound.time_base),
-        );
+        )?;
     }
     Ok(Some(peaks.levels()))
 }
@@ -95,9 +95,10 @@ impl Peaks {
         }
     }
 
-    fn raise(&mut self, frame: &AVFrame, start_secs: f64) {
+    fn raise(&mut self, frame: &AVFrame, start_secs: f64) -> Result<()> {
         if frame.format != ffi::AV_SAMPLE_FMT_FLTP {
-            return;
+            let unknown = format!("format de son non géré ({})", frame.format);
+            return Err(EngineError::Read(unknown));
         }
         let rate = f64::from(frame.sample_rate.max(1));
         let samples = frame.nb_samples.max(0) as usize;
@@ -117,6 +118,7 @@ impl Peaks {
                 }
             }
         }
+        Ok(())
     }
 
     fn levels(self) -> Vec<u8> {

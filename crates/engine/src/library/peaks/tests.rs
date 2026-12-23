@@ -163,6 +163,45 @@ fn a_reading_already_started_stops_at_the_next_packet() -> Result<()> {
     Ok(())
 }
 
+fn whole_numbers_wav() -> Vec<u8> {
+    const RATE: u32 = 48_000;
+    let samples = [i16::MAX / 2; RATE as usize].map(i16::to_le_bytes);
+    let sound = samples.as_flattened();
+    let mut wav = Vec::new();
+    wav.extend(b"RIFF");
+    wav.extend((36 + sound.len() as u32).to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16_u32.to_le_bytes());
+    for value in [1_u16, 1] {
+        wav.extend(value.to_le_bytes());
+    }
+    for value in [RATE, RATE * 2] {
+        wav.extend(value.to_le_bytes());
+    }
+    for value in [2_u16, 16] {
+        wav.extend(value.to_le_bytes());
+    }
+    wav.extend(b"data");
+    wav.extend((sound.len() as u32).to_le_bytes());
+    wav.extend(sound);
+    wav
+}
+
+#[test]
+fn a_sound_in_another_format_is_an_error_and_not_a_flat_wave() -> Result<()> {
+    let dir = scratch("format");
+    let clip = dir.join("clip.wav");
+    std::fs::write(&clip, whole_numbers_wav())?;
+    let read = peaks(&clip, 0);
+    assert!(
+        matches!(read, Err(EngineError::Read(_))),
+        "flat: {}",
+        read.is_ok_and(|wave| wave.is_some_and(|wave| wave.iter().all(|peak| *peak == 0)))
+    );
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
 #[test]
 fn a_damaged_track_is_an_error_and_leaves_the_others_readable() -> Result<()> {
     let dir = scratch("damaged");
