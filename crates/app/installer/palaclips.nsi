@@ -405,6 +405,12 @@ FunctionEnd
 Section Uninstall
   !insertmacro CheckIfAppIsRunning
 
+  ; Without its uninstaller and its key, an app that stays could no longer be removed.
+  Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    Abort "$(failedToKillApp)"
+  ${EndIf}
+
   !insertmacro EachFile DeleteFile
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR\licenses"
