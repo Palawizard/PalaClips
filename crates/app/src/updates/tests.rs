@@ -85,10 +85,10 @@ fn an_installer_that_does_not_start_leaves_an_app_that_records_and_says_why() {
         let updates = updates(&app, Box::new(move |_| fails()));
         updates.install().expect("asked");
         updates.wait();
+        assert_eq!(app.shell.toasts().len(), 1, "before the one of the save");
         assert!(still_records(&app), "{reason}");
         assert_eq!(updates.shown().step, Step::Idle, "can be asked again");
         assert_eq!(told(&app), [("update_failed".into(), reason.into())]);
-        assert_eq!(app.shell.toasts().len(), 1);
     }
 }
 
