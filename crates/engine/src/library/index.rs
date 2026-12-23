@@ -1,13 +1,15 @@
 use std::collections::{HashMap, HashSet};
-use std::fs::DirEntry;
-use std::io::ErrorKind;
-use std::os::windows::fs::MetadataExt;
+use std::fs::{DirEntry, File};
+use std::io::{ErrorKind, Read};
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM};
+use windows::Win32::Storage::FileSystem::{
+    FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_SHARE_DELETE, FILE_SHARE_READ,
+};
 
 use super::{probe_clip, thumbnail_from_file};
 use crate::config::check_file_name;
@@ -183,6 +185,8 @@ fn is_clip(path: &Path) -> bool {
 struct Scan {
     files: Vec<Scanned>,
     unreadable: Vec<PathBuf>,
+    // Only at the root of a drive, "WindowsApps" for one: this account has no right to read them.
+    denied: Vec<PathBuf>,
     partial: bool,
 }
 
@@ -194,14 +198,40 @@ fn is_protected_by_windows(folder: &DirEntry) -> bool {
         .is_ok_and(|metadata| metadata.file_attributes() & HIDDEN_AND_SYSTEM == HIDDEN_AND_SYSTEM)
 }
 
+// Keeps writers away: a file that opens this way has nobody left to finish it.
+fn hold(path: &Path) -> std::io::Result<(File, Scanned)> {
+    let mut file = File::options()
+        .read(true)
+        .share_mode((FILE_SHARE_READ | FILE_SHARE_DELETE).0)
+        .open(path)?;
+    std::io::copy(&mut file.by_ref().take(1), &mut std::io::sink())?;
+    let metadata = file.metadata()?;
+    let scanned = Scanned {
+        modified_ms: modified_ms(&metadata),
+        size_bytes: metadata.len(),
+        path: path.to_path_buf(),
+    };
+    Ok((file, scanned))
+}
+
 impl Scan {
     fn of(root: &Path) -> std::io::Result<Self> {
+        Self::read_all(root, root.parent().is_none())
+    }
+
+    fn read_all(root: &Path, is_a_drive: bool) -> std::io::Result<Self> {
         let mut scan = Self::default();
         for folder in scan.read(root)? {
             if let Err(error) = scan.read(&folder.path())
                 && error.kind() != ErrorKind::NotFound
             {
-                scan.partial |= !is_protected_by_windows(&folder);
+                if !is_protected_by_windows(&folder) {
+                    if is_a_drive && error.kind() == ErrorKind::PermissionDenied {
+                        scan.denied.push(folder.path());
+                    } else {
+                        scan.partial = true;
+                    }
+                }
                 scan.skip(folder.path(), &error);
             }
         }
@@ -256,7 +286,7 @@ pub enum QuotaFit {
 // A folder that can't be fully read may hold anything: it never fits.
 pub fn quota_fit(folder: &Path, quota_bytes: u64) -> QuotaFit {
     match Scan::of(folder) {
-        Ok(scan) if !scan.partial => {
+        Ok(scan) if !scan.partial && scan.denied.is_empty() => {
             let total_bytes = scan.files.iter().map(|file| file.size_bytes).sum();
             if total_bytes <= quota_bytes {
                 QuotaFit::Fits
@@ -378,13 +408,13 @@ impl Library {
         }
         let scan = Scan::of(&self.root)
             .map_err(|error| EngineError::Library(format!("{} : {error}", self.root.display())))?;
-        self.follow(&scan)
+        self.follow(&scan, |file| self.index(file))
     }
 
     // A quota is only agreed to for the clips shown: what can't be read now would be deleted unseen later.
     pub fn sync_whole(&mut self, may_be_new: bool) -> Result<SyncReport> {
         match Scan::of(&self.root) {
-            Ok(scan) if !scan.partial => self.follow(&scan),
+            Ok(scan) => self.follow_whole(&scan),
             Err(error)
                 if may_be_new
                     && error.kind() == ErrorKind::NotFound
@@ -393,11 +423,41 @@ impl Library {
             {
                 Ok(SyncReport::default())
             }
-            _ => Err(EngineError::ClipsFolderUnreachable(self.root.clone())),
+            Err(error) => {
+                tracing::warn!(%error, folder = %self.root.display(), "dossier des clips illisible, quota refusé");
+                Err(self.unreachable())
+            }
         }
     }
 
-    fn follow(&self, scan: &Scan) -> Result<SyncReport> {
+    fn unreachable(&self) -> EngineError {
+        EngineError::ClipsFolderUnreachable(self.root.clone())
+    }
+
+    fn follow_whole(&self, scan: &Scan) -> Result<SyncReport> {
+        let hides_a_clip = |path: &String| {
+            let path = Path::new(path);
+            scan.denied.iter().any(|folder| path.starts_with(folder))
+        };
+        if scan.partial || self.known()?.keys().any(hides_a_clip) {
+            return Err(self.unreachable());
+        }
+        self.follow(scan, |file| self.index_held(&file.path))
+    }
+
+    // Refused by FFmpeg while it is held, the file is damaged: it will not turn into a clip by itself.
+    fn index_held(&self, path: &Path) -> Result<bool> {
+        match hold(path) {
+            Ok((_held, file)) => self.index(&file),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+            Err(error) => {
+                tracing::warn!(%error, path = %path.display(), "clip en cours d'écriture ou illisible, quota refusé");
+                Err(self.unreachable())
+            }
+        }
+    }
+
+    fn follow(&self, scan: &Scan, index: impl Fn(&Scanned) -> Result<bool>) -> Result<SyncReport> {
         let mut known = self.known()?;
         let in_progress = self.in_progress();
         let mut report = SyncReport::default();
@@ -408,7 +468,7 @@ impl Library {
             {
                 continue;
             }
-            if self.index(file)? {
+            if index(file)? {
                 report.indexed += 1;
             }
         }
@@ -802,8 +862,6 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
-    use std::os::windows::fs::OpenOptionsExt;
-
     use rsmpeg::avcodec::AVPacket;
     use windows::Win32::Storage::FileSystem::SetFileAttributesW;
     use windows::core::HSTRING;
@@ -1345,6 +1403,88 @@ mod tests {
             let refused = refusal(&mut library, may_be_new);
             assert_eq!(refused, "clips_folder_unreachable");
         }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    struct Denied(PathBuf);
+
+    impl Denied {
+        fn listing(folder: &Path) -> Self {
+            Self::icacls(folder, ["/deny", "*S-1-1-0:(RD)"]);
+            let refused = std::fs::read_dir(folder).expect_err("denied");
+            assert_eq!(refused.kind(), ErrorKind::PermissionDenied);
+            Self(folder.to_path_buf())
+        }
+
+        fn icacls(folder: &Path, change: [&str; 2]) {
+            let done = std::process::Command::new("icacls")
+                .arg(folder)
+                .args(change)
+                .output();
+            assert!(done.expect("icacls").status.success());
+        }
+    }
+
+    impl Drop for Denied {
+        fn drop(&mut self) {
+            Self::icacls(&self.0, ["/remove:d", "*S-1-1-0"]);
+        }
+    }
+
+    #[test]
+    fn a_folder_of_a_drive_without_a_right_to_read_it_only_stops_a_quota_over_known_clips() {
+        let dir = scratch("drive-rights");
+        let clips = dir.join("clips");
+        let (game, windows_apps) = (clips.join("Jeu"), clips.join("WindowsApps"));
+        write_clip(&game.join("Jeu_a.mp4"), 1, 5);
+        std::fs::create_dir_all(&windows_apps).expect("dir");
+        let library = library(&dir);
+        let follow = |is_a_drive| {
+            let scan = Scan::read_all(&clips, is_a_drive).expect("root");
+            library.follow_whole(&scan).map(|report| report.indexed)
+        };
+
+        let denied = Denied::listing(&windows_apps);
+        assert!(follow(false).is_err(), "not at the root of a drive");
+        assert_eq!(follow(true).expect("a drive"), 1);
+        let hidden = Denied::listing(&game);
+        assert!(follow(true).is_err(), "a known clip is in there");
+        drop(hidden);
+        assert_eq!(follow(true).expect("readable again"), 0);
+        drop(denied);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clip_still_being_written_or_locked_refuses_a_quota_and_a_damaged_one_does_not() {
+        let dir = scratch("not-a-clip-yet");
+        let clips = dir.join("clips");
+        let (copy, damaged) = (clips.join("copy.mp4"), clips.join("damaged.mp4"));
+        write_clip(&copy, 1, 5);
+        let whole = std::fs::read(&copy).expect("read");
+        std::fs::write(&damaged, &whole[..whole.len() / 2]).expect("damaged");
+        let mut library = library(&dir);
+        let opened = |write, shared| {
+            let mut options = File::options();
+            options.read(true).write(write).share_mode(shared);
+            options.open(&copy).expect("open")
+        };
+
+        let copying = opened(true, FILE_SHARE_READ.0);
+        assert!(probe_clip(&copy).is_ok(), "FFmpeg reads what is there");
+        assert_eq!(refusal(&mut library, false), "clips_folder_unreachable");
+        copying.set_len(whole.len() as u64 / 2).expect("cut");
+        assert!(probe_clip(&copy).is_err());
+        assert_eq!(refusal(&mut library, false), "clips_folder_unreachable");
+        drop(copying);
+        std::fs::write(&copy, &whole).expect("copied");
+        let locked = opened(false, 0);
+        assert_eq!(refusal(&mut library, false), "clips_folder_unreachable");
+        drop(locked);
+
+        assert_eq!(library.sync_whole(false).expect("copied").indexed, 1);
+        assert_eq!(library.total_bytes().expect("total"), whole.len() as u64);
+        assert!(damaged.exists());
         std::fs::remove_dir_all(&dir).ok();
     }
 
