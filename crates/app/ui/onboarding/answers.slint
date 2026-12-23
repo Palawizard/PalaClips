@@ -2,7 +2,7 @@ import { Theme, Prose, Rule, Score } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable } from "../controls.slint";
 import { Select } from "../fields.slint";
-import { SettingRow } from "../settings.slint";
+import { LoadError, SettingRow } from "../settings.slint";
 import { HotkeysSettings } from "../settings/model.slint";
 import { HotkeyField, KeyCap } from "../settings/hotkeys.slint";
 import { Onboarding, AnswerRow } from "model.slint";
@@ -123,6 +123,7 @@ export component Answers inherits VerticalLayout {
             }
         }
     }
+    if Onboarding.devices-error != "": LoadError { text: Onboarding.devices-error; }
     if Onboarding.devices-open: HorizontalLayout {
         padding: 20px;
         spacing: 12px;

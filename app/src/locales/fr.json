@@ -804,6 +804,7 @@
       "yesDetail": "Ta voix sur sa propre piste ({device})",
       "no": "Non",
       "noDetail": "Aucun son du micro dans les clips",
+      "none": "Aucun micro trouvé",
       "device": "Micro"
     },
     "voice": {

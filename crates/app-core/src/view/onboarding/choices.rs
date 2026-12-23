@@ -10,6 +10,7 @@ use super::Question;
 use crate::i18n::{Language, phrase, text};
 use crate::view::audio::microphone_choice;
 use crate::view::format::{UNKNOWN, bytes};
+use crate::view::last_list::LastList;
 use crate::view::settings::quality::duration;
 use crate::view::steps::Step;
 
@@ -99,15 +100,17 @@ pub fn neighbour(cards: usize, from: usize, step: Step) -> usize {
 pub fn microphone_name(
     language: Language,
     config: &EngineConfig,
-    inputs: &[AudioDevice],
+    inputs: &LastList<AudioDevice>,
 ) -> String {
-    let chosen = microphone_choice(&config.audio);
-    let found = inputs.iter().find(|device| device.id == chosen);
-    let found = found.or_else(|| inputs.iter().find(|device| device.default));
-    found.map_or_else(
-        || text(language, "settings.audio.defaultDevice"),
-        |device| device.name.clone(),
-    )
+    let (chosen, devices) = (microphone_choice(&config.audio), inputs.items());
+    let found = devices.iter().find(|device| device.id == chosen);
+    let found = found.or_else(|| devices.iter().find(|device| device.default));
+    let unnamed = if inputs.is_known() && devices.is_empty() {
+        "onboarding.mic.none"
+    } else {
+        "settings.audio.defaultDevice"
+    };
+    found.map_or_else(|| text(language, unnamed), |device| device.name.clone())
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -115,7 +118,7 @@ pub struct Facts<'a> {
     pub language: Language,
     pub config: &'a EngineConfig,
     pub clips_dir: &'a str,
-    pub inputs: &'a [AudioDevice],
+    pub inputs: &'a LastList<AudioDevice>,
     // Of the screen being captured: what it weighs follows from its size.
     pub estimate: Option<&'a ReplayEstimate>,
     // The clips folder could not be written to.
@@ -283,12 +286,14 @@ mod tests {
         }
     }
 
+    static UNREAD: LastList<AudioDevice> = LastList::unread();
+
     fn facts<'a>(config: &'a EngineConfig, estimate: Option<&'a ReplayEstimate>) -> Facts<'a> {
         Facts {
             language: Language::Fr,
             config,
             clips_dir: r"D:\Clips",
-            inputs: &[],
+            inputs: &UNREAD,
             estimate,
             folder_refused: false,
         }
@@ -399,7 +404,15 @@ mod tests {
     #[test]
     fn the_microphone_that_will_be_recorded_is_named() {
         let mut config = EngineConfig::default();
-        let inputs = [device("a", "Casque", false), device("b", "Webcam", true)];
+        let listed = |devices: Vec<AudioDevice>| {
+            let mut list = LastList::default();
+            list.answered(Ok(devices));
+            list
+        };
+        let inputs = listed(vec![
+            device("a", "Casque", false),
+            device("b", "Webcam", true),
+        ]);
         let name = |config: &EngineConfig, inputs| microphone_name(Language::En, config, inputs);
         assert_eq!(name(&config, &inputs), "Webcam");
         config.audio.microphone_device_id = Some("a".into());
@@ -407,7 +420,11 @@ mod tests {
         config.audio.microphone_device_id = Some("unplugged".into());
         assert_eq!(name(&config, &inputs), "Webcam");
         let default = text(Language::En, "settings.audio.defaultDevice");
-        assert_eq!(name(&config, &[]), default);
+        let mut unread = LastList::default();
+        unread.answered(Err(Localized::new("internal_error")));
+        assert_eq!(name(&config, &unread), default, "nothing is said missing");
+        let none = text(Language::En, "onboarding.mic.none");
+        assert_eq!(name(&config, &listed(Vec::new())), none);
         let facts = Facts {
             inputs: &inputs,
             ..facts(&config, None)

@@ -1,5 +1,6 @@
 use palaclips_app_core::hotkeys::HotkeyAction;
 use palaclips_app_core::i18n::phrase;
+use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::audio::{device_choices, microphone_choice, with_the_chosen};
 use palaclips_app_core::view::onboarding::checks::{CheckRow, CheckState};
 use palaclips_app_core::view::onboarding::choices::{
@@ -82,16 +83,18 @@ impl OnboardingPage {
         };
         state.choices = facts.choices(question);
         let lit = state.picked.map(|picked| picked.card).or(state.detailed);
-        let rows = state.choices.iter().enumerate().map(|(index, choice)| {
-            let several = state.inputs.len() > 1;
-            AnswerRow {
+        let several = state.inputs.items().len() > 1;
+        let rows = state
+            .choices
+            .iter()
+            .enumerate()
+            .map(|(index, choice)| AnswerRow {
                 description: choice.description(language).into(),
                 active: lit == Some(index),
                 expandable: asks_more(choice.answer, several),
                 expanded: state.detailed == Some(index),
                 ..row(choice)
-            }
-        });
+            });
         self.models
             .answers
             .update(rows.collect(), |_| (), same_answer);
@@ -104,13 +107,17 @@ impl OnboardingPage {
         );
         if asks_device {
             let chosen = microphone_choice(&config.audio);
-            let offers = device_choices(language, &state.inputs);
+            let offers = device_choices(language, state.inputs.items());
             self.models
                 .devices
                 .offer(with_the_chosen(language, offers, chosen));
             shown.set_device(self.models.devices.place(chosen));
         }
         shown.set_devices_open(asks_device);
+        let unread = state.inputs.error();
+        let unread = unread.filter(|_| question == Question::Microphone);
+        let unread = unread.map(|error| message(language, error));
+        shown.set_devices_error(unread.unwrap_or_default().into());
         if asks_keys {
             self.settings.hotkeys().draw();
         }

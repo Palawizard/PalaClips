@@ -143,6 +143,40 @@ fn a_microphone_is_chosen_under_its_card_when_there_are_several() {
 }
 
 #[test]
+fn microphones_that_could_not_be_listed_are_not_said_to_be_missing() {
+    let app = TestApp::with_engine("first-launch-deaf");
+    let opened = Opened::first_launch(&app);
+    let encoders = || Ok(vec![encoder(true, true)]);
+    opened.computer_hears(encoders(), Err(Localized::new("internal_error")));
+    opened.forward();
+    let shown = opened.wizard();
+    let none = opened.said(&app, "onboarding.mic.none");
+    assert_ne!(shown.get_devices_error(), "");
+    assert!(!opened.answers()[0].detail.contains(&none));
+    opened.computer_hears(encoders(), Ok(Vec::new()));
+    assert_eq!(shown.get_devices_error(), "");
+    assert!(opened.answers()[0].detail.contains(&none));
+}
+
+#[test]
+fn a_microphone_that_is_refused_is_not_left_lit() {
+    let app = TestApp::new("first-launch-mic-refused");
+    let mut config = app.core.config();
+    config.audio.record_microphone = false;
+    let saved = app.core.update(|settings| settings.engine = config);
+    saved.expect("settings");
+    let opened = Opened::first_launch(&app);
+    let inputs = ["Micro façade", "Micro bureau"];
+    opened.computer_says(Ok(vec![encoder(true, true)]), &inputs);
+    opened.forward();
+    opened.click_on(BUTTON, "Oui");
+    opened.answered();
+    assert_eq!(opened.lit(), [false, false]);
+    assert!(!opened.wizard().get_devices_open());
+    assert_ne!(opened.footer_error(), "");
+}
+
+#[test]
 fn without_a_microphone_the_voice_is_not_asked_about() {
     let app = TestApp::with_engine("first-launch-silent");
     let opened = Opened::on_screens(&app);

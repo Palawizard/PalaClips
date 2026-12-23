@@ -75,9 +75,16 @@ impl Opened {
     fn computer_says(&self, encoders: Result<Vec<EncoderInfo>, Localized>, inputs: &[&str]) {
         let names = inputs.iter().enumerate();
         let inputs = names.map(|(index, name)| device(["front", "desk"][index], name));
-        self.page
-            .onboarding()
-            .read(Ok(computer(true)), encoders, Ok(inputs.collect()));
+        self.computer_hears(encoders, Ok(inputs.collect()));
+    }
+
+    fn computer_hears(
+        &self,
+        encoders: Result<Vec<EncoderInfo>, Localized>,
+        inputs: Result<Vec<AudioDevice>, Localized>,
+    ) {
+        let page = self.page.onboarding();
+        page.read(Ok(computer(true)), encoders, inputs);
         self.work_done();
     }
 

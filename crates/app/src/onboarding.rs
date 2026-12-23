@@ -10,6 +10,7 @@ use palaclips_app_core::hotkeys::HotkeyAction;
 use palaclips_app_core::view::audio::device_id;
 use palaclips_app_core::view::destination::{Destination, View};
 use palaclips_app_core::view::format::UNKNOWN;
+use palaclips_app_core::view::last_list::LastList;
 use palaclips_app_core::view::onboarding::checks::Checks;
 use palaclips_app_core::view::onboarding::choices::{
     Answer, Choice, DEFAULT_SAVE_KEYS, default_keys_taken, neighbour,
@@ -62,7 +63,7 @@ struct State {
     journey: Journey,
     checks: Option<Result<FirstLaunchChecks, Localized>>,
     encoders: Encoders,
-    inputs: Vec<AudioDevice>,
+    inputs: LastList<AudioDevice>,
     estimates: Estimates,
     choices: Vec<Choice>,
     picked: Option<Picked>,
@@ -192,7 +193,7 @@ impl OnboardingPage {
             state.folder_refused = !matches!(folder, Ok(None));
             state.checks = Some(checks);
             state.encoders.answered(encoders);
-            state.inputs = inputs.unwrap_or_default();
+            state.inputs.answered(inputs);
         }
         let clips_dir = self.clips_dir();
         let trouble = self.with_checks(&clips_dir, |checks| checks.trouble());
@@ -327,7 +328,7 @@ impl OnboardingPage {
             Answer::PickFolder => self.pick_folder(card),
             Answer::DefaultKeys => self.take_the_default_keys(card),
             Answer::OtherKeys => self.ask_for_keys(card),
-            _ if asks_more(answer, self.state.borrow().inputs.len() > 1) => {
+            _ if asks_more(answer, self.state.borrow().inputs.items().len() > 1) => {
                 self.state.borrow_mut().detailed = Some(card);
                 self.keep(answer);
             }
@@ -361,6 +362,9 @@ impl OnboardingPage {
 
     // A refused answer keeps its question: the reason is under it.
     pub fn saved(self: &Rc<Self>, number: u64, well: bool) {
+        if !well {
+            self.close_a_refused_detail();
+        }
         let awaited = self.state.borrow().picked.and_then(|picked| picked.save);
         if awaited != Some(number) {
             return;
@@ -369,6 +373,15 @@ impl OnboardingPage {
             self.leave_soon();
         } else {
             self.state.borrow_mut().picked = None;
+            self.refresh();
+        }
+    }
+
+    // The list of microphones is there before the engine agrees to record one.
+    fn close_a_refused_detail(&self) {
+        let microphone = self.step_shown() == Step::Question(Question::Microphone);
+        if microphone && !self.draft.config().audio.record_microphone {
+            self.state.borrow_mut().detailed = None;
             self.refresh();
         }
     }

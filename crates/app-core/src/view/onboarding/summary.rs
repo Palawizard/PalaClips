@@ -132,6 +132,7 @@ pub fn rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view::last_list::LastList;
 
     fn monitor(name: &str, device: &str, primary: bool) -> TargetInfo {
         TargetInfo::Monitor {
@@ -150,7 +151,7 @@ mod tests {
             language: Language::Fr,
             config,
             clips_dir: r"D:\Clips",
-            inputs: &[],
+            inputs: &LastList::unread(),
             estimate: None,
             folder_refused: false,
         };
