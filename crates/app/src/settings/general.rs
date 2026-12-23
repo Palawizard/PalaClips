@@ -214,7 +214,7 @@ impl GeneralSection {
         };
         self.worker.act(
             Vec::new(),
-            move |core| noted(core.export_diagnostic(path, &[]), OWNER.id()),
+            move |core| noted(core.export_diagnostic(path), OWNER.id()),
             |page, answer| {
                 let section = page.settings().general();
                 section.state.borrow_mut().exporting = false;

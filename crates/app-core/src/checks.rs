@@ -77,13 +77,9 @@ impl AppCore {
         self.update(|settings| settings.onboarded = true)
     }
 
-    pub fn export_diagnostic(
-        &self,
-        path: PathBuf,
-        extra: &[(&str, String)],
-    ) -> Result<Option<String>, Localized> {
+    pub fn export_diagnostic(&self, path: PathBuf) -> Result<Option<String>, Localized> {
         let written = self.paths.settings().and_then(|settings| {
-            let entries = diagnostic::entries(extra, &settings, &self.paths.logs()?);
+            let entries = diagnostic::entries(&settings, &self.paths.logs()?);
             diagnostic::write_archive(&path, &entries)
         });
         written.map_err(diagnostic_failed)?;
@@ -164,9 +160,7 @@ mod tests {
         std::fs::create_dir_all(&logs).expect("folder");
         std::fs::write(logs.join("marker.log"), "started").expect("journal");
         let out = app.dir.join("diagnostic.zip");
-        app.core
-            .export_diagnostic(out.clone(), &[])
-            .expect("export");
+        app.core.export_diagnostic(out.clone()).expect("export");
         let archive = std::fs::read(&out).expect("archive");
         let holds = |name: &str| {
             let mut places = archive.windows(name.len());

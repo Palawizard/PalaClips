@@ -681,7 +681,7 @@ fn main() -> Result<()> {
                 palaclips_engine::paths::settings_path()?,
                 palaclips_engine::paths::log_dir()?,
             );
-            let entries = palaclips_engine::diagnostic::entries(&[], &settings, &logs);
+            let entries = palaclips_engine::diagnostic::entries(&settings, &logs);
             palaclips_engine::diagnostic::write_archive(&out, &entries)?;
             for entry in &entries {
                 println!("{} ({} octets)", entry.name, entry.contents.len());

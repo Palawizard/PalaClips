@@ -137,7 +137,7 @@ fn replace_word(text: &str, word: &str, mask: &str) -> String {
     result
 }
 
-pub fn entries(extra: &[(&str, String)], settings: &Path, logs: &Path) -> Vec<Entry> {
+pub fn entries(settings: &Path, logs: &Path) -> Vec<Entry> {
     let anonymizer = Anonymizer::from_environment();
     let mut left_out = LeftOut::default();
     let settings = left_out.unless_read(SETTINGS_ENTRY, std::fs::read_to_string(settings));
@@ -146,7 +146,7 @@ pub fn entries(extra: &[(&str, String)], settings: &Path, logs: &Path) -> Vec<En
         contents: anonymizer.settings(&text),
     });
     let journals = journals(logs, &anonymizer, &mut left_out);
-    let mut report = system_report(extra, &anonymizer);
+    let mut report = system_report(&anonymizer);
     left_out.tell(&mut report, &anonymizer);
     let report = Entry {
         name: SYSTEM_ENTRY.to_owned(),
@@ -220,7 +220,7 @@ fn archive_error(error: zip::result::ZipError) -> EngineError {
 }
 
 #[expect(clippy::too_many_lines)]
-pub fn system_report(extra: &[(&str, String)], anonymizer: &Anonymizer) -> String {
+fn system_report(anonymizer: &Anonymizer) -> String {
     let mut report = String::new();
     let _ = writeln!(report, "PalaClips {}", crate::VERSION);
     let _ = writeln!(report, "Date : {}", crate::paths::local_timestamp());
@@ -304,9 +304,6 @@ pub fn system_report(extra: &[(&str, String)], anonymizer: &Anonymizer) -> Strin
                 if device.default { " (par défaut)" } else { "" }
             );
         }
-    }
-    for (label, value) in extra {
-        let _ = writeln!(report, "{label} : {value}");
     }
     report
 }
@@ -508,7 +505,7 @@ mod tests {
         let settings = dir.join("settings.json");
         std::fs::write(logs.join("palaclips.log"), "started").expect("journal");
         let names = || -> Vec<String> {
-            let entries = entries(&[], &settings, &logs).into_iter();
+            let entries = entries(&settings, &logs).into_iter();
             entries.map(|entry| entry.name).collect()
         };
         assert_eq!(names(), [SYSTEM_ENTRY, "logs/palaclips.log"]);
@@ -532,7 +529,7 @@ mod tests {
             .share_mode(0)
             .open(logs.join("locked.log"))
             .expect("journal");
-        let kept = entries(&[], &settings, &logs);
+        let kept = entries(&settings, &logs);
         let names: Vec<_> = kept.iter().map(|entry| entry.name.as_str()).collect();
         assert_eq!(names, [SYSTEM_ENTRY, "logs/read.log"]);
         let told = |entries: &[Entry]| -> Vec<String> {
@@ -553,8 +550,8 @@ mod tests {
 
         drop(locked);
         std::fs::write(&settings, "{}").expect("settings");
-        assert_eq!(told(&entries(&[], &settings, &logs)), [""; 0]);
-        let no_folder = told(&entries(&[], &settings, &dir.join("none")));
+        assert_eq!(told(&entries(&settings, &logs)), [""; 0]);
+        let no_folder = told(&entries(&settings, &dir.join("none")));
         assert!(no_folder[0].starts_with("  logs : "), "{no_folder:?}");
         std::fs::remove_dir_all(&dir).expect("cleaned");
     }
