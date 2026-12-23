@@ -1,20 +1,15 @@
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::checks::FirstLaunchChecks;
-use palaclips_app_core::hotkeys::HotkeyAction;
-use palaclips_app_core::view::audio::device_id;
 use palaclips_app_core::view::destination::{Destination, View};
 use palaclips_app_core::view::format::UNKNOWN;
 use palaclips_app_core::view::last_list::LastList;
 use palaclips_app_core::view::onboarding::checks::Checks;
-use palaclips_app_core::view::onboarding::choices::{
-    Answer, Choice, DEFAULT_SAVE_KEYS, default_keys_taken, neighbour,
-};
+use palaclips_app_core::view::onboarding::choices::{Answer, Choice, neighbour};
 use palaclips_app_core::view::onboarding::{Journey, Question, Step};
 use palaclips_app_core::view::settings::quality::encoders::{Encoders, Reading};
 use palaclips_app_core::view::settings::quality::source_height;
@@ -35,12 +30,12 @@ use crate::pictures::Pictures;
 use crate::rows::Rows;
 use crate::settings::SettingsPage;
 use crate::ui::{AnswerRow, CheckLine, MainWindow, Motion, Onboarding, SummaryLine};
+use crate::window;
 use crate::wiring::{after, handler, on};
 use crate::worker::{Worker, noted};
-use crate::{dialogs, window};
-use drawing::asks_more;
 use trial::Trial;
 
+mod details;
 mod drawing;
 #[cfg(test)]
 mod tests;
@@ -244,9 +239,17 @@ impl OnboardingPage {
         } else {
             self.trial.end();
         }
+        self.look_again();
         self.refresh();
         let shown = Onboarding::get(&self.ui);
         shown.set_arrivals(shown.get_arrivals().wrapping_add(1));
+    }
+
+    // A microphone may be plugged in once its question has said there is none.
+    pub fn look_again(&self) {
+        if self.is_open() && self.step_shown() == Step::Question(Question::Microphone) {
+            self.list_microphones();
+        }
     }
 
     fn advance(&self) {
@@ -269,7 +272,7 @@ impl OnboardingPage {
         let asked = palaclips_app_core::view::onboarding::questions(&self.draft.config());
         if let Some(question) = asked.get(line) {
             self.state.borrow_mut().journey.edit(*question);
-            Onboarding::get(&self.ui).set_backward(false);
+            Onboarding::get(&self.ui).set_backward(true);
             self.arrive();
         }
     }
@@ -331,7 +334,7 @@ impl OnboardingPage {
             Answer::PickFolder => self.pick_folder(card),
             Answer::DefaultKeys => self.take_the_default_keys(card),
             Answer::OtherKeys => self.ask_for_keys(card),
-            _ if asks_more(answer, self.state.borrow().inputs.items().len() > 1) => {
+            _ if self.asks_more(answer) => {
                 self.state.borrow_mut().detailed = Some(card);
                 self.keep(answer);
             }
@@ -373,6 +376,9 @@ impl OnboardingPage {
             return;
         }
         if well {
+            if self.step_shown() == Step::Question(Question::Folder) {
+                self.folder_kept();
+            }
             self.leave_soon();
         } else {
             self.state.borrow_mut().picked = None;
@@ -386,122 +392,6 @@ impl OnboardingPage {
         if microphone && !self.draft.config().audio.record_microphone {
             self.state.borrow_mut().detailed = None;
             self.refresh();
-        }
-    }
-
-    fn pick_folder(self: &Rc<Self>, card: usize) {
-        self.state.borrow_mut().picking = true;
-        let page = Rc::downgrade(self);
-        let asked = dialogs::pick_folder(
-            self.ui.window(),
-            self.core.language(),
-            self.core.clips_root().ok().as_deref(),
-            move |folder| {
-                if let Some(page) = page.upgrade() {
-                    page.folder_picked(card, folder);
-                }
-            },
-        );
-        if let Err(error) = asked {
-            self.state.borrow_mut().picking = false;
-            self.draft.fail(None, error);
-        }
-    }
-
-    fn folder_picked(self: &Rc<Self>, card: usize, folder: Option<PathBuf>) {
-        self.state.borrow_mut().picking = false;
-        // The question may have been left while the box was open.
-        if !self.is_open() || self.step_shown() != Step::Question(Question::Folder) {
-            return;
-        }
-        if folder.is_some() {
-            self.try_folder(card, folder);
-        }
-        self.refresh();
-    }
-
-    // Otherwise the first clip would be the one to find out.
-    fn try_folder(&self, card: usize, folder: Option<PathBuf>) {
-        self.state.borrow_mut().picked = Some(Picked { card, save: None });
-        self.worker.run(
-            move |core| {
-                let answer = core.check_clips_dir(folder.as_deref());
-                (folder, noted(answer, OWNER.id()))
-            },
-            move |(folder, answer)| {
-                window::with_page(|page| page.onboarding().folder_tried(card, folder, answer));
-            },
-        );
-    }
-
-    fn folder_tried(
-        self: &Rc<Self>,
-        card: usize,
-        folder: Option<PathBuf>,
-        answer: Result<(), Localized>,
-    ) {
-        let waits = self.state.borrow().picked.map(|picked| picked.card) == Some(card);
-        // The question may have been left before the disk answered.
-        if !waits || self.step_shown() != Step::Question(Question::Folder) {
-            return;
-        }
-        match answer {
-            Ok(()) => {
-                self.state.borrow_mut().folder_refused = false;
-                let save = folder.and_then(|folder| {
-                    let mut config = self.draft.config();
-                    config.storage.clips_dir = Some(folder);
-                    self.draft.commit(&config, |_| {})
-                });
-                self.light(card, save);
-            }
-            Err(error) => {
-                {
-                    let mut state = self.state.borrow_mut();
-                    state.picked = None;
-                    state.folder_refused |= folder.is_none();
-                }
-                self.draft.fail(None, error);
-            }
-        }
-        self.refresh();
-    }
-
-    fn take_the_default_keys(self: &Rc<Self>, card: usize) {
-        let before = self.core.hotkeys();
-        let kept = before.save_replay.clone();
-        let works = !self
-            .core
-            .unavailable_hotkeys()
-            .contains(&HotkeyAction::SaveReplay);
-        if works && kept.as_deref() == Some(DEFAULT_SAVE_KEYS) {
-            return self.light(card, None);
-        }
-        let wanted = before.with(HotkeyAction::SaveReplay, Some(DEFAULT_SAVE_KEYS.to_owned()));
-        match noted(self.core.set_hotkeys(&wanted), OWNER.id()) {
-            Ok(()) => self.light(card, None),
-            Err(error) if default_keys_taken(&error) => {
-                let choices = self.state.borrow().choices.clone();
-                let other = choices
-                    .iter()
-                    .position(|one| one.answer == Answer::OtherKeys);
-                self.ask_for_keys(other.unwrap_or(card));
-                self.state.borrow_mut().refused_over = Some(kept);
-            }
-            Err(error) => self.draft.fail(None, error),
-        }
-    }
-
-    fn ask_for_keys(&self, card: usize) {
-        self.settings.hotkeys().open();
-        self.state.borrow_mut().detailed = Some(card);
-    }
-
-    fn choose_device(&self, index: i32) {
-        if let Some(id) = self.models.devices.at(index) {
-            let mut config = self.draft.config();
-            config.audio.microphone_device_id = device_id(&id);
-            self.draft.commit(&config, |_| {});
         }
     }
 

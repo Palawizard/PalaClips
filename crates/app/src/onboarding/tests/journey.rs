@@ -1,5 +1,7 @@
 use palaclips_app_core::i18n::LanguageSetting;
+use palaclips_engine::config::OutputResolution;
 use slint::Model;
+use slint::private_unstable_api::re_exports::AccessibleStringProperty;
 
 use super::*;
 use crate::dialogs::PICKED;
@@ -124,12 +126,50 @@ fn the_checks_are_shown_only_when_one_of_them_fails() {
 fn going_on_without_a_graphics_encoder_lowers_the_quality() {
     let app = TestApp::with_engine("first-launch-processor");
     let opened = Opened::first_launch(&app);
-    let before = app.core.config().video;
     opened.computer_says(Ok(vec![encoder(false, true)]), &[]);
+    opened.measured_on_a_large_screen();
+    opened.wizard().invoke_go_forward();
+    // Read before the encoder of the machine is tried.
+    let video = opened.page.onboarding().draft().config().video;
+    assert_eq!(video.fps, 30);
+    assert_eq!(video.resolution, OutputResolution::Height { height: 1080 });
+    assert_eq!(opened.step_asked(), OnboardingStep::Screen);
+}
+
+#[test]
+fn the_screens_are_live_only_while_one_of_them_is_asked_for() {
+    let app = TestApp::with_engine("first-launch-previews");
+    let opened = Opened::on_screens(&app);
+    let two = || Ok(vec![screen("un", true), screen("deux", false)]);
+    let live = |listed| {
+        opened.page.capture().believe_listed(listed);
+        opened.work_done();
+        opened.running().len()
+    };
+    assert_eq!(live(two()), 2);
     opened.forward();
-    let after = app.core.config().video;
-    assert_eq!(after.fps, 30);
-    assert_ne!(after.resolution, before.resolution);
+    assert!(opened.running().is_empty());
+    opened.back();
+    assert_eq!(live(two()), 2);
+    opened.click_on(BUTTON, "Passer");
+    opened.work_done();
+    assert!(opened.running().is_empty());
+}
+
+#[test]
+fn a_question_with_cards_is_told_as_the_focus_goes_to_one_of_them() {
+    let app = TestApp::with_engine("first-launch-told");
+    let opened = Opened::on_screens(&app);
+    let told = || {
+        let heading = opened.item(AccessibleRole::Text, &opened.title());
+        let live = heading.accessible_string_property(AccessibleStringProperty::LiveRegion);
+        live.unwrap_or_default().to_string()
+    };
+    let of_the_screens = told();
+    opened.forward();
+    assert_eq!(opened.step_asked(), OnboardingStep::Answers);
+    assert_eq!(told(), "polite");
+    assert_ne!(of_the_screens, "polite", "the focus is on it");
 }
 
 #[test]
@@ -248,6 +288,7 @@ fn a_line_of_the_summary_is_answered_again_then_left_for_the_summary() {
     assert_eq!(last.keys.iter().count(), 2);
 
     opened.click_on(BUTTON, "Modifier : Durée du replay");
+    assert!(opened.wizard().get_backward(), "it comes from where it was");
     assert_eq!(opened.wizard().get_back(), "Retour au récapitulatif");
     opened.click_on(BUTTON, "2 min");
     opened.answered();

@@ -4,7 +4,7 @@ use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::audio::{device_choices, microphone_choice, with_the_chosen};
 use palaclips_app_core::view::onboarding::checks::{CheckRow, CheckState};
 use palaclips_app_core::view::onboarding::choices::{
-    Answer, Choice, DEFAULT_SAVE_KEYS, Facts, first_stop,
+    Answer, Choice, DEFAULT_SAVE_KEYS, Facts, first_stop, lists_microphones,
 };
 use palaclips_app_core::view::onboarding::summary::{Shortcut, SummaryRow, rows};
 use palaclips_app_core::view::onboarding::{Exits, Question, Step};
@@ -83,7 +83,7 @@ impl OnboardingPage {
         };
         state.choices = facts.choices(question);
         let lit = state.picked.map(|picked| picked.card).or(state.detailed);
-        let several = state.inputs.items().len() > 1;
+        let several = lists_microphones(config, &state.inputs);
         let rows = state
             .choices
             .iter()
@@ -128,6 +128,11 @@ impl OnboardingPage {
         shown.set_keys_open(asks_keys);
     }
 
+    pub(super) fn asks_more(&self, answer: Answer) -> bool {
+        let several = lists_microphones(&self.draft.config(), &self.state.borrow().inputs);
+        asks_more(answer, several)
+    }
+
     fn draw_summary(&self, config: &EngineConfig, clips_dir: &str) {
         let language = self.core.language();
         let state = self.state.borrow();
@@ -154,7 +159,7 @@ impl OnboardingPage {
 }
 
 // The answers that ask for a detail before the next question.
-pub(super) fn asks_more(answer: Answer, several_inputs: bool) -> bool {
+fn asks_more(answer: Answer, several_inputs: bool) -> bool {
     match answer {
         Answer::Microphone(records) => records && several_inputs,
         answer => answer == Answer::OtherKeys,

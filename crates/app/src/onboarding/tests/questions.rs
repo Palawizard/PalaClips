@@ -1,8 +1,9 @@
 use std::path::Path;
 
-use palaclips_app_core::hotkeys::Modifiers;
+use palaclips_app_core::hotkeys::{HotkeyAction, Modifiers};
 use palaclips_app_core::view::settings::hotkeys::KeyPress;
 use palaclips_engine::config::ReplayStorage;
+use palaclips_engine::engine::LevelRate;
 use slint::Model;
 
 use super::*;
@@ -193,6 +194,49 @@ fn microphones_that_could_not_be_listed_are_not_said_to_be_missing() {
 }
 
 #[test]
+fn a_microphone_plugged_in_during_its_question_is_offered() {
+    let app = TestApp::with_engine("first-launch-plugged");
+    let opened = Opened::first_launch(&app);
+    opened.computer_says(Ok(vec![encoder(true, true)]), &[]);
+    opened.forward();
+    let detail = || opened.answers()[0].detail.to_string();
+    let none = opened.said(&app, "onboarding.mic.none");
+    assert!(detail().contains(&none));
+    opened.plug(Ok(vec![device("front", "Micro façade")]));
+    assert!(detail().contains(&none), "nobody looked again");
+    crate::window::follow_rate(&opened.page, LevelRate::Focused);
+    opened.work_done();
+    assert!(detail().contains("Micro façade"));
+    opened.plug(Ok(vec![device("front", "Micro bureau")]));
+    opened.forward();
+    opened.back();
+    assert!(detail().contains("Micro bureau"));
+}
+
+#[test]
+fn a_chosen_microphone_that_is_unplugged_is_said_and_another_one_can_be_chosen() {
+    let app = TestApp::with_engine("first-launch-unplugged");
+    let saved = app.core.update(|settings| {
+        settings.engine.audio.record_microphone = true;
+        settings.engine.audio.microphone_device_id = Some("usb".into());
+    });
+    saved.expect("settings");
+    let opened = Opened::on_screens(&app);
+    opened.forward();
+    let missing = opened.said(&app, "settings.audio.missingDevice");
+    assert!(opened.answers()[0].detail.contains(&missing));
+    opened.click_on(BUTTON, "Oui");
+    opened.answered();
+    assert!(opened.wizard().get_devices_open());
+    let front = opened.page.onboarding().models.devices.place("front");
+    opened.wizard().invoke_choose_device(front);
+    opened.work_done();
+    let audio = app.core.config().audio;
+    assert_eq!(audio.microphone_device_id.as_deref(), Some("front"));
+    assert!(opened.answers()[0].detail.contains("Micro façade"));
+}
+
+#[test]
 fn a_microphone_that_is_refused_is_not_left_lit() {
     let app = TestApp::new("first-launch-mic-refused");
     let mut config = app.core.config();
@@ -271,6 +315,55 @@ fn a_folder_that_takes_no_file_keeps_its_question_until_another_one_is_picked() 
 }
 
 #[test]
+fn a_folder_refused_at_the_start_stays_so_until_another_one_is_kept() {
+    let app = TestApp::new("first-launch-denied");
+    let opened = Opened::on_screens(&app);
+    let denied = FirstLaunchChecks {
+        clips_dir_problem: Some("denied".into()),
+        ..computer(true)
+    };
+    let page = opened.page.onboarding();
+    page.read(Ok(denied), Ok(vec![encoder(true, true)]), Ok(Vec::new()));
+    page.state.borrow_mut().journey.edit(Question::Folder);
+    page.arrive();
+    opened.work_done();
+    let advised = || -> Vec<bool> {
+        let answers = opened.answers().into_iter();
+        answers.map(|answer| answer.recommended).collect()
+    };
+    assert_eq!(advised(), [false, true]);
+    // Without an engine, nothing is kept.
+    opened.pick_a_folder(Some(&app.dir.join("elsewhere")));
+    assert_ne!(opened.footer_error(), "");
+    assert_eq!(advised(), [false, true]);
+}
+
+#[test]
+fn a_folder_picked_once_its_question_was_left_is_dropped() {
+    let app = TestApp::with_engine("first-launch-late-box");
+    let opened = Opened::at_question(&app, Question::Folder);
+    let before = app.core.config().storage.clips_dir;
+    opened.back();
+    let arrivals = opened.wizard().get_arrivals();
+    let page = opened.page.onboarding();
+    page.folder_picked(1, Some(app.dir.join("elsewhere")));
+    opened.answered();
+    assert_eq!(app.core.config().storage.clips_dir, before);
+    assert_eq!(opened.wizard().get_arrivals(), arrivals);
+}
+
+#[test]
+fn each_duration_shows_what_it_weighs_once_the_screen_is_measured() {
+    let app = TestApp::with_engine("first-launch-weights");
+    let opened = Opened::at_question(&app, Question::Duration);
+    opened.measured_on_a_large_screen();
+    let answers = opened.answers();
+    assert_eq!(answers.len(), 4);
+    let weighed = |answer: &AnswerRow| answer.detail.starts_with("Environ ");
+    assert!(answers.iter().all(weighed), "{answers:?}");
+}
+
+#[test]
 fn a_folder_answer_that_comes_after_its_question_was_left_is_dropped() {
     let app = TestApp::with_engine("first-launch-late-folder");
     let opened = Opened::at_question(&app, Question::Folder);
@@ -345,7 +438,22 @@ fn the_advised_shortcut_takes_the_place_of_the_one_in_use() {
 }
 
 #[test]
-fn the_advised_shortcut_is_not_blamed_for_another_one_that_is_taken() {
+fn the_advised_shortcut_already_in_place_is_not_kept_when_it_is_taken() {
+    let app = TestApp::with_engine("first-launch-dead-keys");
+    app.shell.take_shortcut("Alt+F10");
+    app.core.resume_hotkeys();
+    assert_eq!(app.core.hotkeys().save_replay.as_deref(), Some("Alt+F10"));
+    let opened = Opened::at_question(&app, Question::Hotkey);
+    opened.click_on(BUTTON, "Alt+F10");
+    opened.answered();
+    let shown = opened.wizard();
+    assert!(shown.get_keys_open());
+    assert_eq!(opened.lit(), [false, true]);
+    assert!(shown.get_keys_taken().starts_with("Alt+F10 est déjà pris"));
+}
+
+#[test]
+fn the_advised_shortcut_is_not_held_back_by_another_one_that_is_taken() {
     let app = TestApp::with_engine("first-launch-other-taken");
     let hotkeys = app.core.hotkeys();
     let other = hotkeys.toggle_recording.expect("another shortcut");
@@ -365,9 +473,9 @@ fn the_advised_shortcut_is_not_blamed_for_another_one_that_is_taken() {
     opened.click_on(BUTTON, "Modifier : Sauvegarder le replay");
     opened.click_on(BUTTON, "Alt+F10");
     opened.answered();
-    assert!(!opened.wizard().get_keys_open());
-    assert_eq!(opened.lit(), [false, false]);
-    assert!(opened.footer_error().contains(&other), "{other}");
+    assert_eq!(opened.footer_error(), "");
+    assert_eq!(opened.step_asked(), OnboardingStep::Summary);
+    assert_eq!(app.core.hotkeys().save_replay.as_deref(), Some("Alt+F10"));
 }
 
 #[test]

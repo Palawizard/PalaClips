@@ -2,6 +2,8 @@ use palaclips_app_core::i18n::text;
 use palaclips_app_core::testing::TestApp;
 use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::config::VideoCodec;
+use palaclips_engine::encode::Size;
+use palaclips_engine::engine::estimate_replay_of;
 use palaclips_engine::events::EngineState;
 use slint::platform::Key;
 use slint::private_unstable_api::re_exports::AccessibleRole;
@@ -83,9 +85,23 @@ impl Opened {
         encoders: Result<Vec<EncoderInfo>, Localized>,
         inputs: Result<Vec<AudioDevice>, Localized>,
     ) {
+        self.plug(inputs.clone());
         let page = self.page.onboarding();
         page.read(Ok(computer(true)), encoders, inputs);
         self.work_done();
+    }
+
+    fn plug(&self, inputs: Result<Vec<AudioDevice>, Localized>) {
+        let plug = move |_: &AppCore| Some(crate::audio::system::plug(inputs));
+        self.page.worker().run(plug, |_| {});
+        self.work_done();
+    }
+
+    // Of a screen that is not the one of the machine.
+    fn measured_on_a_large_screen(&self) {
+        let page = self.page.onboarding();
+        let measured = estimate_replay_of(&page.draft().config(), Size::new(2560, 1440));
+        page.estimated((Some(measured), None));
     }
 
     fn on_screens(app: &TestApp) -> Self {

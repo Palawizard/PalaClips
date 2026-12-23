@@ -87,7 +87,7 @@ impl Opened {
         self.page.capture().previewed(asked, picture);
     }
 
-    fn running(&self) -> Vec<String> {
+    pub(crate) fn running(&self) -> Vec<String> {
         let state = self.page.capture().state.borrow();
         let running = state.previews.running();
         let mut keys: Vec<String> = running.map(|(asked, _)| asked.key).collect();

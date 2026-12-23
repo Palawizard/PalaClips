@@ -2,9 +2,7 @@ use palaclips_engine::EngineConfig;
 use palaclips_engine::config::ReplayStorage;
 use palaclips_engine::encode::Size;
 use palaclips_engine::engine::{ReplayEstimate, estimate_replay_of};
-use palaclips_engine::events::Localized;
 use palaclips_engine::sources::AudioDevice;
-use serde_json::Value;
 
 use super::Question;
 use crate::i18n::{Language, phrase, text};
@@ -75,13 +73,6 @@ impl Choice {
     }
 }
 
-// Every shortcut is registered again at once: the one refused may be another one.
-pub fn default_keys_taken(refused: &Localized) -> bool {
-    let keys = refused.params.get("keys").and_then(Value::as_str);
-    refused.code == "hotkeys_taken"
-        && keys.is_some_and(|keys| keys.split(", ").any(|keys| keys == DEFAULT_SAVE_KEYS))
-}
-
 // The keyboard enters a question by its recommended answer.
 pub fn first_stop(choices: &[Choice]) -> usize {
     let recommended = choices.iter().position(|choice| choice.recommended);
@@ -97,12 +88,26 @@ pub fn neighbour(cards: usize, from: usize, step: Step) -> usize {
     (from + by) % cards.max(1)
 }
 
+fn is_unplugged(chosen: &str, inputs: &LastList<AudioDevice>) -> bool {
+    let there = inputs.items().iter().any(|device| device.id == chosen);
+    inputs.is_known() && !chosen.is_empty() && !there
+}
+
+// A single microphone needs no list, unless the chosen one is another.
+pub fn lists_microphones(config: &EngineConfig, inputs: &LastList<AudioDevice>) -> bool {
+    inputs.items().len() > 1 || is_unplugged(microphone_choice(&config.audio), inputs)
+}
+
 pub fn microphone_name(
     language: Language,
     config: &EngineConfig,
     inputs: &LastList<AudioDevice>,
 ) -> String {
     let (chosen, devices) = (microphone_choice(&config.audio), inputs.items());
+    // The engine records the chosen one alone: another name would promise a voice.
+    if is_unplugged(chosen, inputs) {
+        return text(language, "settings.audio.missingDevice");
+    }
     let found = devices.iter().find(|device| device.id == chosen);
     let found = found.or_else(|| devices.iter().find(|device| device.default));
     let unnamed = if inputs.is_known() && devices.is_empty() {
@@ -282,6 +287,8 @@ impl Facts<'_> {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_engine::events::Localized;
+
     use super::*;
 
     const DISK: Answer = Answer::Storage(ReplayStorage::Disk);
@@ -482,18 +489,22 @@ mod tests {
             device("a", "Casque", false),
             device("b", "Webcam", true),
         ]);
+        let empty = listed(Vec::new());
         let name = |config: &EngineConfig, inputs| microphone_name(Language::En, config, inputs);
         assert_eq!(name(&config, &inputs), "Webcam");
         config.audio.microphone_device_id = Some("a".into());
         assert_eq!(name(&config, &inputs), "Casque");
         config.audio.microphone_device_id = Some("unplugged".into());
-        assert_eq!(name(&config, &inputs), "Webcam");
+        let missing = text(Language::En, "settings.audio.missingDevice");
+        assert_eq!(name(&config, &inputs), missing);
+        assert_eq!(name(&config, &empty), missing);
         let default = text(Language::En, "settings.audio.defaultDevice");
         let mut unread = LastList::default();
         unread.answered(Err(Localized::new("internal_error")));
         assert_eq!(name(&config, &unread), default, "nothing is said missing");
+        config.audio.microphone_device_id = None;
         let none = text(Language::En, "onboarding.mic.none");
-        assert_eq!(name(&config, &listed(Vec::new())), none);
+        assert_eq!(name(&config, &empty), none);
         let facts = Facts {
             inputs: &inputs,
             ..facts(&config, None)
@@ -507,17 +518,20 @@ mod tests {
     }
 
     #[test]
-    fn a_refusal_is_about_the_default_shortcut_only_when_it_names_it() {
-        let taken = |keys: &str| Localized::new("hotkeys_taken").with("keys", keys);
-        for (refused, expected) in [
-            (taken("Alt+F10"), true),
-            (taken("Ctrl+F9, Alt+F10"), true),
-            (taken("Alt+F9"), false),
-            (taken("Ctrl+Alt+F10"), false),
-            (Localized::new("settings_not_saved"), false),
-        ] {
-            assert_eq!(default_keys_taken(&refused), expected, "{refused:?}");
-        }
+    fn a_single_microphone_is_listed_only_when_another_one_was_chosen() {
+        let mut config = EngineConfig::default();
+        let mut inputs = LastList::default();
+        inputs.answered(Ok(vec![device("a", "Casque", true)]));
+        assert!(!lists_microphones(&config, &inputs));
+        config.audio.microphone_device_id = Some("a".into());
+        assert!(!lists_microphones(&config, &inputs));
+        config.audio.microphone_device_id = Some("unplugged".into());
+        assert!(lists_microphones(&config, &inputs));
+        assert!(!lists_microphones(&config, &UNREAD), "not known yet");
+        let webcam = device("b", "Webcam", false);
+        inputs.answered(Ok(vec![device("a", "Casque", true), webcam]));
+        config.audio.microphone_device_id = None;
+        assert!(lists_microphones(&config, &inputs));
     }
 
     #[test]

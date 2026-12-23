@@ -59,6 +59,12 @@ fn buffered(seconds: f64) -> EngineEvent {
     }
 }
 
+// What the engine answers without a capture.
+fn refused_to_save(event: &AppEvent) -> bool {
+    matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
+        if text.code == "clip_save_failed")
+}
+
 #[test]
 fn a_trial_saves_a_clip_shows_it_and_opens_the_gallery() {
     let app = armed("trial-saved");
@@ -120,11 +126,7 @@ fn a_clip_is_asked_of_the_engine_and_the_button_waits_for_its_answer() {
     opened.click_on(BUTTON, SAVE);
     assert!(!is_enabled(&opened.item(BUTTON, SAVE)));
     opened.assert_focus(BUTTON, SAVE);
-    let refused = |event: &AppEvent| {
-        matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
-            if text.code == "clip_save_failed")
-    };
-    app.shell.wait_for(refused);
+    app.shell.wait_for(refused_to_save);
     opened.engine_says(&app, failure("clip_save_failed", "disk full"));
     assert!(shown.get_trial_failure().contains("disk full"));
     assert!(is_enabled(&opened.item(BUTTON, SAVE)));
@@ -134,20 +136,25 @@ fn a_clip_is_asked_of_the_engine_and_the_button_waits_for_its_answer() {
 #[test]
 fn a_clip_the_gallery_leaves_out_is_said_and_another_one_can_be_made() {
     let app = armed("trial-left-out");
+    app.stop_watching();
     let opened = Opened::on_trial(&app);
     opened.engine_says(&app, buffered(9.0));
-    let path = app.dir.join("gone").join("essai.mp4");
-    let left_out = Localized::new("clip_not_listed")
-        .with("name", "essai.mp4")
-        .with("reason", "no video");
-    app.receive(alert(Severity::Warning, left_out));
+    app.shell.clear();
+    opened.click_on(BUTTON, SAVE);
+    app.shell.wait_for(refused_to_save);
+    assert!(!is_enabled(&opened.item(BUTTON, SAVE)));
+    let path = app.clip("unreadable");
+    std::fs::write(&path, b"not a video").expect("write");
     opened.engine_says(&app, saved(&path.display().to_string()));
     let shown = opened.wizard();
     let told = opened.said(&app, "onboarding.test.unlisted");
     assert_eq!(shown.get_trial_said(), told);
-    assert!(shown.get_trial_failure().contains("no video"));
+    let reason = opened.said(&app, "messages.clip_not_indexed");
+    let failure = shown.get_trial_failure();
+    assert!(failure.contains(&reason), "{failure}");
     opened.click_on(BUTTON, "Réessayer");
     opened.assert_focus(BUTTON, SAVE);
+    assert!(is_enabled(&opened.item(BUTTON, SAVE)));
     assert_eq!(shown.get_trial_failure(), "");
 }
 

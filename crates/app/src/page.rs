@@ -281,6 +281,9 @@ impl Page {
 
     pub fn set_rate(&self, rate: LevelRate) {
         self.parts().iter().for_each(|part| part.set_rate(rate));
+        if rate == LevelRate::Focused {
+            self.onboarding.look_again();
+        }
     }
 
     pub fn icon_read(&self, exe: String, icon: Option<Pixels>) {
