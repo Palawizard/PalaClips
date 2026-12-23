@@ -577,13 +577,17 @@ impl Core {
 
     fn arm_as(&mut self, recording_only: bool) {
         if let Err(error) = self.try_arm_as(recording_only) {
-            tracing::error!(%error, "armement du replay impossible");
-            self.alert(
-                Severity::Error,
-                Localized::new("replay_arm_failed").with("reason", error.localized()),
-                format!("Impossible d'armer le replay : {error}."),
-            );
+            self.arm_failed(&error);
         }
+    }
+
+    fn arm_failed(&self, error: &EngineError) {
+        tracing::error!(%error, "armement du replay impossible");
+        self.alert(
+            Severity::Error,
+            Localized::new("replay_arm_failed").with("reason", error.localized()),
+            format!("Impossible d'armer le replay : {error}."),
+        );
     }
 
     fn try_arm(&mut self) -> Result<()> {
@@ -704,7 +708,7 @@ impl Core {
         error: EngineError,
         recording: Option<bool>,
         delays: &[Duration],
-        mut start: impl FnMut(&mut Self) -> Result<()>,
+        start: impl FnMut(&mut Self) -> Result<()>,
         record: impl FnOnce(&mut Self),
     ) -> Result<()> {
         let replay = Hns(i64::from(self.config.replay.duration_secs) * HNS_PER_SECOND);
@@ -712,15 +716,25 @@ impl Core {
             self.emit(alert);
         }
         self.disarm();
+        self.start_after(error, delays, start)?;
+        if let Some(replay_was_armed) = recording {
+            self.record_again(replay_was_armed, record);
+        }
+        Ok(())
+    }
+
+    fn start_after(
+        &mut self,
+        error: EngineError,
+        delays: &[Duration],
+        mut start: impl FnMut(&mut Self) -> Result<()>,
+    ) -> Result<()> {
         let mut last = error;
         for delay in delays {
             std::thread::sleep(*delay);
             match start(self) {
                 Ok(()) => {
                     tracing::info!(?delay, "capture relancée après une interruption");
-                    if let Some(replay_was_armed) = recording {
-                        self.record_again(replay_was_armed, record);
-                    }
                     return Ok(());
                 }
                 Err(retry) => {
@@ -920,9 +934,19 @@ impl Core {
     }
 
     fn finish_calibration(&mut self, emitted: Result<()>) {
+        self.end_calibration(emitted, &RECOVERY_DELAYS, Self::try_arm);
+    }
+
+    fn end_calibration(
+        &mut self,
+        emitted: Result<()>,
+        delays: &[Duration],
+        mut start: impl FnMut(&mut Self) -> Result<()>,
+    ) {
         let Some(pending) = self.calibration.take() else {
             return;
         };
+        let cut = pending.cut.is_some();
         let result = match pending.cut {
             Some(error) => Err(error),
             None => emitted.and_then(|()| self.measure_calibration(&pending.config)),
@@ -930,19 +954,26 @@ impl Core {
         if let Some(pipeline) = self.pipeline.take() {
             pipeline.stop();
         }
-        if pending.was_armed {
-            self.arm();
-        }
-        // The calibration announced its own capture: "idle" says that it is gone.
-        if self.pipeline.is_none() {
-            self.emit(EngineEvent::StateChanged {
-                state: EngineState::Idle,
-            });
-        }
         if let Ok(calibration) = &result {
             tracing::info!(?calibration, "calibrage terminé");
         }
+        // Arming again may take several tries: the answer does not wait for them.
         pending.reply.send(result).ok();
+        // The calibration announced its own capture: "idle" says that it is gone.
+        self.emit(EngineEvent::StateChanged {
+            state: EngineState::Idle,
+        });
+        if !pending.was_armed {
+            return;
+        }
+        let armed = if cut {
+            self.start_after(EngineError::CalibrationStopped, delays, start)
+        } else {
+            start(self)
+        };
+        if let Err(error) = armed {
+            self.arm_failed(&error);
+        }
     }
 
     fn measure_calibration(&mut self, config: &EngineConfig) -> Result<Calibration> {
@@ -2418,23 +2449,17 @@ mod tests {
 
     #[test]
     fn a_calibration_that_loses_its_capture_fails_without_leaving_the_replay_armed() {
-        let config = EngineConfig {
-            capture: CaptureTarget::Window {
-                exe_name: "palaclips-never-started.exe".into(),
-                title_hint: None,
-            },
-            ..EngineConfig::default()
-        };
-        for (was_armed, told) in [
-            (false, vec!["Idle"]),
-            (true, vec!["replay_arm_failed", "Idle"]),
+        for (was_armed, works_at, tries, told) in [
+            (false, 1, 0, vec!["Idle"]),
+            (true, 2, 2, vec!["Idle"]),
+            (true, 4, 3, vec!["Idle", "replay_arm_failed"]),
         ] {
-            let (mut core, heard) = heard_core(config.clone());
+            let (mut core, heard) = heard_core(EngineConfig::default());
             start_again(&mut core).expect("running");
             let (reply, answer) = bounded(1);
             core.calibration = Some(PendingCalibration {
                 reply,
-                config: config.clone(),
+                config: EngineConfig::default(),
                 was_armed,
                 cut: None,
             });
@@ -2444,7 +2469,16 @@ mod tests {
             assert!(codes(heard.try_iter()).is_empty());
             assert!(core.pipeline.is_none());
 
-            core.finish_calibration(Ok(()));
+            let mut tried = 0;
+            core.end_calibration(Ok(()), &[Duration::ZERO; 3], |core| {
+                tried += 1;
+                if tried < works_at {
+                    return Err(EngineError::VideoCaptureStopped);
+                }
+                start_again(core)
+            });
+            assert_eq!(tried, tries);
+            assert_eq!(core.pipeline.is_some(), tries >= works_at);
             let failed = answer.try_recv().expect("answer");
             assert!(matches!(failed, Err(EngineError::VideoCaptureStopped)));
             assert_eq!(codes(heard.try_iter()), told);
