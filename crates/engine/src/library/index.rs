@@ -821,7 +821,9 @@ impl Library {
             match std::fs::remove_file(&path) {
                 Ok(()) => {
                     tracing::info!(path = %path.display(), "clip supprimé par le quota");
-                    self.forget_deleted(&path)?;
+                    if let Err(error) = self.forget_deleted(&path) {
+                        tracing::warn!(%error, path = %path.display(), "clip supprimé par le quota resté dans l'index");
+                    }
                     deleted.push(clip);
                 }
                 Err(error) => {
@@ -1485,6 +1487,23 @@ mod tests {
         assert_eq!(library.sync_whole(false).expect("copied").indexed, 1);
         assert_eq!(library.total_bytes().expect("total"), whole.len() as u64);
         assert!(damaged.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clip_deleted_by_the_quota_is_told_even_when_the_index_refuses() {
+        let dir = scratch("quota-index");
+        let clip = dir.join("clips").join("Jeu_a.mp4");
+        write_clip(&clip, 1, 5);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        library
+            .conn
+            .execute_batch("DROP TABLE missing_clips")
+            .expect("drop");
+        assert!(library.forget_deleted(&clip).is_err());
+        assert_eq!(names(&library.apply_quota(0).expect("apply")), ["Jeu_a"]);
+        assert!(!clip.exists());
         std::fs::remove_dir_all(&dir).ok();
     }
 
