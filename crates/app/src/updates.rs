@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::convert::Infallible;
+use std::error::Error;
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -57,9 +58,12 @@ pub struct Updates {
 }
 
 pub fn start(core: &Arc<AppCore>) {
-    let Some(source) = official() else {
-        tracing::warn!("mises à jour indisponibles");
-        return;
+    let source = match official() {
+        Ok(source) => source,
+        Err(error) => {
+            tracing::warn!(%error, "mises à jour indisponibles");
+            return;
+        }
     };
     let updates = Updates::new(core, source, Box::new(run_installer));
     updates.watch();
@@ -75,10 +79,11 @@ pub fn set_in_a_test(updates: Option<Arc<Updates>>) {
     UPDATES.set(updates);
 }
 
-fn official() -> Option<Source> {
-    let folder = paths::track_cache_dir().ok()?.with_file_name(FOLDER);
-    let version = Version::parse(program::VERSION).ok()?;
-    Some(Source::new(Key::of_this_build()?, version, folder))
+fn official() -> Result<Source, Box<dyn Error>> {
+    let folder = paths::track_cache_dir()?.with_file_name(FOLDER);
+    let version = Version::parse(program::VERSION)?;
+    let key = Key::of_this_build().ok_or("clé des mises à jour illisible")?;
+    Ok(Source::new(key, version, folder))
 }
 
 fn run_installer(installer: &Verified) -> io::Result<Option<i32>> {
