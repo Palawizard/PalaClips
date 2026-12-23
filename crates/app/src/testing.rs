@@ -21,6 +21,8 @@ use slint::{
 use crate::page::Page;
 use crate::ui::{Footer, Place, Shell};
 
+mod fit;
+
 pub const WIDTH: u32 = 1180;
 const ROUNDING: f32 = 0.01;
 const TALL: PhysicalSize = PhysicalSize {

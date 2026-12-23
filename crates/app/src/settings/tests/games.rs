@@ -284,7 +284,9 @@ fn long_lists(app: &TestApp) -> Opened {
 #[test]
 fn every_control_of_the_games_can_be_reached() {
     let app = app_with("games-reach", sorted(&["Zelda.exe"], &["Browser.exe"]));
-    assert!(long_lists(&app).reach_every_control() > 25);
+    let opened = long_lists(&app);
+    assert!(opened.reach_every_control() > 25);
+    opened.assert_every_language_fits(&app);
 }
 
 #[test]

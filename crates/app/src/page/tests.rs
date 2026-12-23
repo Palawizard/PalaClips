@@ -10,7 +10,7 @@ use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, Rgb8Pixel, SharedS
 
 use super::*;
 use crate::testing::{
-    Screen, WIDTH, ask_focus, draw_without_a_screen, has_focus, label, read_below, read_in,
+    Opened, Screen, WIDTH, ask_focus, draw_without_a_screen, has_focus, label, read_below, read_in,
     read_without_a_role,
 };
 use crate::ui::{Levels, Motion};
@@ -265,6 +265,25 @@ fn unsaved_changes_keep_the_page_until_a_choice() {
     shell.invoke_open_view(Place::Status);
     shell.invoke_discard();
     assert_eq!(shell.get_view(), Place::Status);
+}
+
+#[test]
+fn every_language_fits_in_the_dialog_that_keeps_the_page() {
+    let app = TestApp::new("page-dialog-languages");
+    let opened = Opened::at(&app, Place::Gallery);
+    opened.resize(900, 600);
+    let changes = ["nav.audio", "nav.capture"].map(|page| PendingChange {
+        page,
+        restarts: true,
+        recording: true,
+    });
+    for change in changes {
+        opened.page.leaving.expect_a_change(change);
+    }
+    let shell = Shell::get(opened.page.ui());
+    shell.invoke_open_view(Place::Status);
+    assert!(shell.get_leave().open);
+    opened.assert_every_language_fits(&app);
 }
 
 #[test]

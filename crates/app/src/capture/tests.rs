@@ -247,6 +247,7 @@ fn the_bar_that_opens_does_not_cover_what_was_just_chosen() {
         opened.click_on(AccessibleRole::Button, chosen);
         assert_ne!(opened.footer().get_warning(), "");
         opened.assert_focus(AccessibleRole::Button, chosen);
+        opened.assert_every_language_fits(&app);
         opened.click_on(AccessibleRole::Button, "Ne pas appliquer");
         assert_eq!(opened.footer().get_warning(), "");
     }
