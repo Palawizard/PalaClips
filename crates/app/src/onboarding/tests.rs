@@ -92,7 +92,10 @@ impl Opened {
     }
 
     fn plug(&self, inputs: Result<Vec<AudioDevice>, Localized>) {
-        let plug = move |_: &AppCore| Some(crate::audio::system::plug(inputs));
+        let plug = move |_: &AppCore| {
+            crate::audio::system::plug(inputs);
+            Some(())
+        };
         self.page.worker().run(plug, |_| {});
         self.work_done();
     }
