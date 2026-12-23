@@ -1499,6 +1499,25 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_that_fits_a_quota_loses_nothing_to_it() {
+        let dir = scratch("fits-and-applies");
+        let clips = dir.join("clips");
+        write_clip(&clips.join("a.mp4"), 1, 5);
+        write_clip(&clips.join("Jeu").join("b.mp4"), 2, 1);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        let total_bytes = library.total_bytes().expect("total");
+
+        assert_eq!(quota_fit(&clips, total_bytes), QuotaFit::Fits);
+        assert!(library.apply_quota(total_bytes).expect("fits").is_empty());
+        let over = QuotaFit::Over { total_bytes };
+        assert_eq!(quota_fit(&clips, total_bytes - 1), over);
+        let deleted = library.apply_quota(total_bytes - 1).expect("over");
+        assert_eq!(names(&deleted), ["a"]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn a_quota_only_reaches_the_clips_of_its_own_folder() {
         let dir = scratch("quota-of-a-folder");
         let clips = dir.join("clips");
