@@ -80,11 +80,11 @@ fn progress(language: Language, step: Step) -> Option<Progress> {
     })
 }
 
-// The notes hold one part per language, each under its name.
+// The notes hold a French and an English part, each under its name.
 fn notes_in(language: Language, notes: &str) -> String {
     let name = match language {
         Language::Fr => text(language, "settings.general.languages.fr"),
-        Language::En => text(language, "settings.general.languages.en"),
+        Language::En | Language::Es => text(language, "settings.general.languages.en"),
     };
     let notes = notes.replace("\r\n", "\n");
     let mut parts = notes.split("\n## ").map(|part| {
@@ -165,6 +165,7 @@ mod tests {
     fn the_notes_are_shown_in_the_language_of_the_app() {
         assert_eq!(notes_in(Language::Fr, NOTES), "- Galerie\n\n### Son\n- Mix");
         assert_eq!(notes_in(Language::En, NOTES), "- Gallery");
+        assert_eq!(notes_in(Language::Es, NOTES), "- Gallery");
         assert_eq!(notes_in(Language::En, "- Only this\n"), "- Only this");
         assert_eq!(row(&state(Step::Idle, false)).notes, None);
     }

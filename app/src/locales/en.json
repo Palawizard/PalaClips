@@ -276,7 +276,8 @@
       "languages": {
         "system": "System",
         "fr": "Français",
-        "en": "English"
+        "en": "English",
+        "es": "Español"
       },
       "toolkit": "Interface made with",
       "diagnostic": "Diagnostics",

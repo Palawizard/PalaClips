@@ -221,6 +221,7 @@ fn every_shortcut_can_be_reached_in_a_small_window() {
     let opened = Opened::on_settings(&app, Section::Hotkeys);
     opened.resize(900, 600);
     assert!(opened.reach_every_control() >= 9);
+    opened.assert_every_language_fits(&app);
 }
 
 #[test]

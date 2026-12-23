@@ -21,6 +21,7 @@ use slint::{
 use crate::page::Page;
 use crate::ui::{Footer, Place, Shell};
 
+mod fit;
 mod states;
 
 pub use states::{LostStates, has_its_own_id};

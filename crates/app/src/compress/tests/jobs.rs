@@ -130,3 +130,19 @@ fn another_window_finds_the_jobs_again() {
     assert_eq!((opened.drafts().len(), opened.jobs().len()), (0, 1));
     assert_eq!(opened.buttons(), ["Cancel"]);
 }
+
+#[test]
+fn every_language_fits_in_the_smallest_window() {
+    let app = TestApp::new("compress-languages");
+    let id = app.held_job(PATH, JobState::Queued).id;
+    let opened = Opened::at(&app, Place::Compress);
+    opened.resize(900, 600);
+    opened.add_half(&app.video_clip("ace"));
+    let failed = JobState::Failed {
+        error: Localized::new("internal_error"),
+    };
+    for state in [running(2, 0.5), done(Vec::new()), failed] {
+        opened.moves(&app, id, state);
+        opened.assert_every_language_fits(&app);
+    }
+}

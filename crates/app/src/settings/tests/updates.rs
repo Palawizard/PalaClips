@@ -79,4 +79,5 @@ fn the_notes_of_a_version_leave_every_control_within_reach() {
     done(&opened, &updates);
     opened.resize(900, 600);
     assert!(opened.reach_every_control() >= 25);
+    opened.assert_every_language_fits(&app);
 }

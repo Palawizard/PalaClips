@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn the_empty_list_names_the_shortcut_when_there_is_one() {
-        for language in [Language::Fr, Language::En] {
+        for language in Language::ALL {
             for keys in [Some("Alt+F10"), None] {
                 let words = empty_hint_words(language, keys);
                 let shown: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();

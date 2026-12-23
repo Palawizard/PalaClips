@@ -543,3 +543,18 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     assert_eq!(opened.cards().len(), 8);
     assert_eq!(opened.reach_every_control(), 39);
 }
+
+#[test]
+fn every_language_fits_in_the_smallest_window() {
+    let app = TestApp::new("gallery-languages");
+    let opened = Opened::with(&app, clips(0..3));
+    opened.resize(900, 600);
+    opened.assert_every_language_fits(&app);
+    opened.focus_first();
+    opened.hold(&[Key::Control], "a");
+    assert_eq!(opened.selected().len(), 3);
+    opened.assert_every_language_fits(&app);
+    opened.shown().invoke_toggle_favorites();
+    opened.answer(Ok(Vec::new()));
+    opened.assert_every_language_fits(&app);
+}

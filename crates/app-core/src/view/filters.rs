@@ -197,7 +197,7 @@ mod tests {
         let keys = keys
             .chain(KINDS.map(kind_key))
             .chain(PERIODS.map(period_key));
-        for language in [Language::Fr, Language::En] {
+        for language in Language::ALL {
             for key in keys.clone() {
                 assert_ne!(text(language, key), key);
             }

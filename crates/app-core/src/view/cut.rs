@@ -134,7 +134,7 @@ mod tests {
         use crate::i18n::{Language, text};
         for choice in CUT_ENDS {
             assert_eq!(choice.changes_the_playback(), choice != AtCutEnd::Continue);
-            for language in [Language::Fr, Language::En] {
+            for language in Language::ALL {
                 let words = text(language, choice.key());
                 assert!(!words.is_empty() && words != choice.key(), "{choice:?}");
             }

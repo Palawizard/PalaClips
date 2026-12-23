@@ -7,12 +7,9 @@ use crate::ui::{MainWindow, Numbers, Texts};
 
 pub fn connect(ui: &MainWindow) {
     Texts::get(ui).on_find(|key, language| {
-        let language = if language == index(Language::En) {
-            Language::En
-        } else {
-            Language::Fr
-        };
-        i18n::text(language, &key).into()
+        let mut known = Language::ALL.into_iter();
+        let shown = known.find(|known| index(*known) == language);
+        i18n::text(shown.unwrap_or(Language::Fr), &key).into()
     });
     Texts::get(ui).set_unknown(UNKNOWN.into());
     Texts::get(ui).set_silence(MINUS_INFINITY.into());
@@ -34,5 +31,6 @@ fn index(language: Language) -> i32 {
     match language {
         Language::Fr => 0,
         Language::En => 1,
+        Language::Es => 2,
     }
 }

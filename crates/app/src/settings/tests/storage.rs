@@ -431,4 +431,5 @@ fn every_control_of_the_storage_can_be_reached() {
     assert!(is_whole(opened.window(), &error.next().expect("error")));
     opened.press(Key::Escape);
     assert!(opened.reach_every_control() > 15);
+    opened.assert_every_language_fits(&app);
 }

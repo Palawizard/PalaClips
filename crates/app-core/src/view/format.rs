@@ -18,6 +18,9 @@ const MONTHS_FR: [&str; 12] = [
 const MONTHS_EN: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
+const MONTHS_ES: [&str; 12] = [
+    "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic",
+];
 
 pub fn dimensions(width: u32, height: u32) -> String {
     format!("{width}×{height}")
@@ -70,14 +73,17 @@ pub fn number(language: Language, value: f64, max_decimals: usize) -> String {
     let (group, point) = match language {
         Language::Fr => ('\u{202f}', ','),
         Language::En => (',', '.'),
+        Language::Es => ('.', ','),
     };
     let (whole, decimals) = rounded_digits(value.abs(), max_decimals);
+    // Spanish groups the digits from five of them on: https://github.com/unicode-org/cldr/blob/main/common/main/es.xml (minimumGroupingDigits)
+    let grouped = language != Language::Es || whole.len() > 4;
     let mut shown = String::new();
     if value.is_sign_negative() {
         shown.push('-');
     }
     for (place, digit) in whole.chars().enumerate() {
-        if place > 0 && (whole.len() - place).is_multiple_of(3) {
+        if grouped && place > 0 && (whole.len() - place).is_multiple_of(3) {
             shown.push(group);
         }
         shown.push(digit);
@@ -173,13 +179,14 @@ pub fn day_and_month(language: Language, zone: &Zone, ms: u64) -> String {
     match language {
         Language::Fr => format!("{} {}", local.day, MONTHS_FR[month]),
         Language::En => format!("{} {}", MONTHS_EN[month], local.day),
+        Language::Es => format!("{} {}", local.day, MONTHS_ES[month]),
     }
 }
 
 pub fn time_of_day(language: Language, zone: &Zone, ms: u64) -> String {
     let local = zone.local(ms);
     match language {
-        Language::Fr => format!("{:02}:{:02}", local.hour, local.minute),
+        Language::Fr | Language::Es => format!("{:02}:{:02}", local.hour, local.minute),
         Language::En => {
             let half = if local.hour < 12 { "AM" } else { "PM" };
             let hour = (local.hour + 11) % 12 + 1;
@@ -194,7 +201,11 @@ mod tests {
 
     use super::*;
 
-    const LANGUAGES: [(Language, &str); 2] = [(Language::Fr, "fr"), (Language::En, "en")];
+    const LANGUAGES: [(Language, &str); 3] = [
+        (Language::Fr, "fr"),
+        (Language::En, "en"),
+        (Language::Es, "es"),
+    ];
 
     fn expected() -> Value {
         serde_json::from_str(include_str!("../../fixtures/formats.json")).expect("formats")
@@ -288,6 +299,7 @@ mod tests {
         assert_eq!(percent(Language::Fr, 42.0, 0), "42 %");
         assert_eq!(percent(Language::En, 42.0, 0), "42%");
         assert_eq!(percent(Language::Fr, 12.34, 1), "12,3 %");
+        assert_eq!(percent(Language::Es, 12.34, 1), "12,3 %");
     }
 
     #[test]
