@@ -1,4 +1,8 @@
+use std::os::windows::fs::OpenOptionsExt;
 use std::time::SystemTime;
+
+use windows::Win32::Foundation::ERROR_SHARING_VIOLATION;
+use windows::Win32::Storage::FileSystem::{FILE_SHARE_DELETE, FILE_SHARE_READ};
 
 use super::*;
 
@@ -15,7 +19,23 @@ pub struct QuotaOutcome {
     pub refused: Vec<Clip>,
 }
 
+// Refused to a reader that keeps writers away.
+fn is_being_written(path: &Path) -> bool {
+    let opened = std::fs::File::options()
+        .read(true)
+        .share_mode((FILE_SHARE_READ | FILE_SHARE_DELETE).0)
+        .open(path);
+    let error = opened.err().and_then(|error| error.raw_os_error());
+    error == Some(ERROR_SHARING_VIOLATION.0 as i32)
+}
+
 impl Library {
+    // The size and the date of such a clip are not known yet.
+    pub fn is_being_filled(&self) -> Result<bool> {
+        let scan = Scan::of(&self.root)?;
+        Ok(scan.files.iter().any(|file| is_being_written(&file.path)))
+    }
+
     pub fn plan_quota(&self, quota_bytes: u64) -> Result<QuotaPlan> {
         let clips = self.oldest_on_disk()?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH);

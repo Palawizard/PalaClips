@@ -325,8 +325,13 @@ impl AppCore {
             if let Some(agreed_ms) = agreed_ms {
                 return Ok((library.apply_quota(quota, agreed_ms)?, None));
             }
+            let filling = library.is_being_filled()?;
             let plan = library.plan_quota(quota)?;
             let nothing = plan.deleted.is_empty().then(QuotaOutcome::default);
+            if filling && nothing.is_some() {
+                tracing::info!("clip en cours d'écriture, quota pas encore appliqué");
+                return Ok((nothing, None));
+            }
             Ok((
                 nothing,
                 Some((library.root().to_path_buf(), plan.counted_ms)),
@@ -747,5 +752,29 @@ mod tests {
         accept(&app, 3);
         assert!(!shown.exists() && kept.exists());
         assert_eq!(alerts(&app), ["quota_deleted"]);
+    }
+
+    #[test]
+    fn a_folder_is_not_agreed_to_while_a_clip_is_still_copied_into_it() {
+        let app = TestApp::new("quota-being-copied");
+        let known = aged_clip(&app, "known", 1);
+        let copied = app.large_clip("copied", 1_000_000);
+        app.core
+            .update(|settings| settings.engine.storage.quota_gb = Some(3))
+            .expect("quota");
+        let mut writer = std::fs::OpenOptions::new();
+        let copying = writer
+            .write(true)
+            .share_mode(1)
+            .open(&copied)
+            .expect("copy");
+        app.open_library();
+        app.stop_watching();
+        app.core.library_changed(&[]);
+        copying.set_len(2_000_000_000).expect("length");
+        drop(copying);
+        app.core.library_changed(std::slice::from_ref(&copied));
+        assert!(known.exists() && copied.exists());
+        assert_eq!(alerts(&app), ["quota_turned_off"]);
     }
 }
