@@ -31,7 +31,7 @@ use tries::Tries;
 const COMMAND_QUEUE: usize = 16;
 const EVENT_QUEUE: usize = 256;
 const LEVELS_FOCUSED: Hns = Hns::from_millis(50);
-const LEVELS_BACKGROUND: Hns = Hns::from_millis(100);
+const LEVELS_BACKGROUND: Hns = Hns::from_millis(500);
 pub(crate) const AAC_PACKET: Hns = Hns(1_024 * HNS_PER_SECOND / SAMPLE_RATE as i64);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

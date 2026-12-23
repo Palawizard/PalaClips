@@ -437,7 +437,7 @@ fn the_applications_are_listened_to_only_while_the_page_is_seen() {
     assert!(!follow(LevelRate::Off));
     assert!(!late(asked), "the answer comes after the last question");
     assert!(follow(LevelRate::Background));
-    assert_eq!(audio.timer.interval(), Duration::from_millis(500));
+    assert_eq!(audio.timer.interval(), Duration::from_secs(2));
     assert!(follow(LevelRate::Focused));
     assert_eq!(audio.timer.interval(), Duration::from_millis(100));
     let asked = audio.listening.get();

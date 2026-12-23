@@ -41,7 +41,7 @@ pub(crate) mod system;
 mod tests;
 
 const LISTEN_EVERY: Duration = Duration::from_millis(100);
-const LISTEN_EVERY_IN_BACKGROUND: Duration = Duration::from_millis(500);
+const LISTEN_EVERY_IN_BACKGROUND: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 struct Models {
