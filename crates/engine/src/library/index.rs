@@ -1,7 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -13,8 +12,11 @@ use crate::paths;
 use crate::record::Journal;
 
 mod quota;
+mod scan;
 
-pub use quota::{QuotaOutcome, QuotaPlan};
+pub use quota::{QuotaOutcome, QuotaPlan, log_unseen};
+pub(super) use scan::is_clip;
+use scan::{Scan, Scanned, hold, is_used_by_another, modified_ms};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS clips (
@@ -167,82 +169,6 @@ fn db_error(error: rusqlite::Error) -> EngineError {
     EngineError::Library(error.to_string())
 }
 
-struct Scanned {
-    path: PathBuf,
-    modified_ms: u64,
-    size_bytes: u64,
-}
-
-pub(super) fn is_clip(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("mp4"))
-        && !path
-            .file_stem()
-            .is_some_and(|stem| stem.to_string_lossy().ends_with(".part"))
-}
-
-#[derive(Default)]
-struct Scan {
-    files: Vec<Scanned>,
-    unreadable: Vec<PathBuf>,
-}
-
-impl Scan {
-    fn of(root: &Path) -> std::io::Result<Self> {
-        let mut scan = Self::default();
-        for dir in scan.read(root)? {
-            if let Err(error) = scan.read(&dir)
-                && error.kind() != ErrorKind::NotFound
-            {
-                scan.skip(dir, &error);
-            }
-        }
-        Ok(scan)
-    }
-
-    fn read(&mut self, dir: &Path) -> std::io::Result<Vec<PathBuf>> {
-        let mut folders = Vec::new();
-        for entry in std::fs::read_dir(dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            if entry.file_type()?.is_dir() {
-                folders.push(path);
-            } else if is_clip(&path) {
-                match entry.metadata() {
-                    Ok(metadata) => self.files.push(Scanned {
-                        modified_ms: modified_ms(&metadata),
-                        size_bytes: metadata.len(),
-                        path,
-                    }),
-                    Err(error) if error.kind() == ErrorKind::NotFound => {}
-                    Err(error) => self.skip(path, &error),
-                }
-            }
-        }
-        Ok(folders)
-    }
-
-    fn skip(&mut self, path: PathBuf, error: &std::io::Error) {
-        tracing::warn!(%error, path = %path.display(), "illisible, index des clips gardé tel quel");
-        self.unreadable.push(path);
-    }
-
-    fn proves_gone(&self, path: &Path) -> bool {
-        !self
-            .unreadable
-            .iter()
-            .any(|unreadable| path.starts_with(unreadable))
-    }
-}
-
-fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
-    metadata
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |since| since.as_millis() as u64)
-}
-
 fn key(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
@@ -345,16 +271,72 @@ impl Library {
     }
 
     pub fn sync(&mut self) -> Result<SyncReport> {
-        let mut known = self.known()?;
-        if known.is_empty() {
+        if self.known()?.is_empty() {
             std::fs::create_dir_all(&self.root)?;
         } else {
             self.check_root()?;
         }
-        let in_progress = self.in_progress_if_known();
-        let mut report = SyncReport::default();
         let scan = Scan::of(&self.root)
             .map_err(|error| EngineError::Library(format!("{} : {error}", self.root.display())))?;
+        self.follow(&scan, |file| self.index(file))
+    }
+
+    // A quota is only agreed to for the clips shown: what can't be read now would be deleted unseen later.
+    pub fn sync_whole(&mut self, may_be_new: bool) -> Result<SyncReport> {
+        match Scan::of(&self.root) {
+            Ok(scan) => self.follow_whole(&scan),
+            Err(error)
+                if may_be_new
+                    && error.kind() == ErrorKind::NotFound
+                    && self.root.parent().is_some_and(Path::is_dir)
+                    && self.known()?.is_empty() =>
+            {
+                Ok(SyncReport::default())
+            }
+            Err(error) => {
+                tracing::warn!(%error, folder = %self.root.display(), "dossier des clips illisible, quota refusé");
+                Err(self.unreachable())
+            }
+        }
+    }
+
+    fn unreachable(&self) -> EngineError {
+        EngineError::ClipsFolderUnreachable(self.root.clone())
+    }
+
+    fn follow_whole(&self, scan: &Scan) -> Result<SyncReport> {
+        let known = self.known()?;
+        let hides_a_clip = |folder: &&PathBuf| {
+            let mut paths = known.keys().map(Path::new);
+            paths.any(|path| path.starts_with(folder))
+        };
+        let denied = || scan.denied.iter().find(hides_a_clip);
+        if let Some(path) = scan.hidden.as_ref().or_else(denied) {
+            return Err(EngineError::ClipsUnreadable(path.clone()));
+        }
+        self.follow(scan, |file| self.index_held(&file.path))
+    }
+
+    // Refused by FFmpeg while it is held, the file is damaged: it will not turn into a clip by itself.
+    fn index_held(&self, path: &Path) -> Result<bool> {
+        match hold(path) {
+            Ok((_held, file)) => self.index(&file),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+            Err(error) => {
+                tracing::warn!(%error, path = %path.display(), "clip en cours d'écriture ou illisible, quota refusé");
+                if !is_used_by_another(&error) {
+                    return Err(EngineError::ClipsUnreadable(path.to_path_buf()));
+                }
+                let name = path.file_name().unwrap_or_default();
+                Err(EngineError::ClipBusy(name.to_string_lossy().into_owned()))
+            }
+        }
+    }
+
+    fn follow(&self, scan: &Scan, index: impl Fn(&Scanned) -> Result<bool>) -> Result<SyncReport> {
+        let mut known = self.known()?;
+        let in_progress = self.in_progress_if_known();
+        let mut report = SyncReport::default();
         for file in &scan.files {
             let stamp = known.remove(&key(&file.path));
             if in_progress.contains(&file.path)
@@ -362,11 +344,11 @@ impl Library {
             {
                 continue;
             }
-            if self.index(file)? {
+            if index(file)? {
                 report.indexed += 1;
             }
         }
-        report.removed = self.forget_missing(known.keys().map(Path::new), &scan)?;
+        report.removed = self.forget_missing(known.keys().map(Path::new), scan)?;
         Ok(report)
     }
 
@@ -374,10 +356,7 @@ impl Library {
         if self.root.is_dir() {
             return Ok(());
         }
-        Err(EngineError::Library(format!(
-            "{} : dossier introuvable",
-            self.root.display()
-        )))
+        Err(self.unreachable())
     }
 
     fn forget_missing<'a>(

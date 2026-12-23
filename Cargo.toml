@@ -5,13 +5,12 @@ members = [
     "crates/app-core",
     "crates/app",
     "crates/cli",
-    "app/src-tauri",
 ]
 default-members = ["crates/engine", "crates/app-core", "crates/cli"]
 exclude = ["third_party"]
 
 [workspace.package]
-version = "1.5.3"
+version = "1.5.4"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT"

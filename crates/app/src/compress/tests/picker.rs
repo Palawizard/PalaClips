@@ -210,3 +210,13 @@ fn leaving_the_page_closes_the_box() {
     opened.click_on(AccessibleRole::TextInput, "Rechercher");
     opened.assert_focus(AccessibleRole::TextInput, "Rechercher");
 }
+
+#[test]
+fn every_language_fits_in_the_smallest_window() {
+    let app = TestApp::with_engine("picker-languages");
+    let opened = Opened::at(&app, Place::Compress);
+    opened.resize(900, 600);
+    opened.choose_from(clips(5));
+    opened.click_card("clip 1");
+    opened.assert_every_language_fits(&app);
+}

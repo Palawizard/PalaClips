@@ -12,7 +12,9 @@ publish = false
 [dependencies]
 palaclips-app-core.workspace = true
 palaclips-engine.workspace = true
+base64 = "0.23.1"
 global-hotkey = "0.11.0"
+minisign-verify = "0.3.0"
 rfd = { version = "0.18.0", default-features = false }
 slint = { version = "=1.19.1", default-features = false, features = [
     "std",
@@ -22,9 +24,14 @@ slint = { version = "=1.19.1", default-features = false, features = [
     "accessibility",
     "unstable-winit-030",
 ] }
+semver = "1.0.28"
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tray-icon = { version = "0.28.0", default-features = false }
+ureq = { version = "3.6.0", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
+url = { workspace = true, features = ["serde"] }
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8.1"
@@ -46,6 +53,8 @@ windows = { workspace = true, features = ["Win32_System_SystemServices"] }
 
 [build-dependencies]
 slint-build = "=1.19.1"
+static_vcruntime = "3.0.0"
+tauri-winres = "0.3.6"
 
 [lints]
 workspace = true

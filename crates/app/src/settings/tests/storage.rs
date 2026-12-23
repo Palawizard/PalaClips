@@ -57,6 +57,8 @@ impl Opened {
         PICKED.set(picked.map(Into::into));
         self.click_on(AccessibleRole::Button, "Changer…");
         self.work_done();
+        // The disk is read once the folder has moved.
+        self.work_done();
     }
 
     fn ask_quota(&self, quota: &str) {
@@ -101,6 +103,96 @@ fn a_chosen_folder_is_saved_and_its_free_space_is_told() {
     assert_eq!(app.core.clips_root().expect("root"), other);
     assert_eq!(shown.get_folder(), other.to_string_lossy().as_ref());
     assert!(shown.get_free_space().contains(" libres sur "));
+}
+
+// Files cannot be written under a file.
+fn refusing_folder(app: &TestApp) -> std::path::PathBuf {
+    let file = app.dir.join("file");
+    std::fs::write(&file, b"").expect("write");
+    file
+}
+
+#[test]
+fn a_folder_where_nothing_can_be_written_is_refused_and_told() {
+    let app = TestApp::with_engine("storage-folder-refused");
+    let opened = Opened::on_storage(&app);
+    let shown = opened.storage_shown();
+    let error = || opened.footer().get_error();
+    let before = app.clips_dir();
+    let refusing = refusing_folder(&app);
+    opened.change_folder(Some(&refusing));
+    let said = format!("PalaClips ne peut pas écrire dans {}", refusing.display());
+    assert!(error().starts_with(&said), "{}", error());
+    assert_eq!(app.core.clips_root().expect("root"), before);
+    assert_eq!(shown.get_folder(), before.to_string_lossy().as_ref());
+
+    let other = app.dir.join("other");
+    opened.change_folder(Some(&other));
+    assert_eq!(error(), "");
+    assert_eq!(app.core.clips_root().expect("root"), other);
+}
+
+#[test]
+fn only_the_last_folder_chosen_is_refused_out_loud() {
+    let app = TestApp::with_engine("storage-folder-twice");
+    let opened = Opened::on_storage(&app);
+    let shown = opened.storage_shown();
+    let (refusing, other) = (refusing_folder(&app), app.dir.join("other"));
+    let choose = |folder: &std::path::Path| {
+        PICKED.set(Some(folder.into()));
+        shown.invoke_change_folder();
+    };
+    choose(&refusing);
+    choose(&other);
+    opened.work_done();
+    assert_eq!(opened.footer().get_error(), "");
+    assert_eq!(app.core.clips_root().expect("root"), other);
+
+    choose(&app.dir.join("third"));
+    choose(&refusing);
+    opened.work_done();
+    assert_ne!(opened.footer().get_error(), "");
+    assert_eq!(
+        app.core.clips_root().expect("root"),
+        app.dir.join("third"),
+        "chosen before the one that is refused"
+    );
+}
+
+#[test]
+fn a_folder_refused_once_the_section_is_left_is_told_where_the_user_is() {
+    let app = TestApp::with_engine("storage-folder-left");
+    let opened = Opened::on_storage(&app);
+    PICKED.set(Some(refusing_folder(&app)));
+    opened.storage_shown().invoke_change_folder();
+    opened.choose_section(Section::General);
+    opened.work_done();
+    let error = opened.footer().get_error();
+    assert!(error.starts_with("PalaClips ne peut pas écrire"), "{error}");
+}
+
+#[test]
+fn a_folder_chosen_just_before_the_window_closes_is_kept() {
+    let app = TestApp::with_engine("storage-folder-closed");
+    let opened = Opened::on_storage(&app);
+    let other = app.dir.join("other");
+    PICKED.set(Some(other.clone()));
+    opened.storage_shown().invoke_change_folder();
+    crate::window::forget_in_a_test();
+    opened.work_done();
+    assert_eq!(app.core.clips_root().expect("root"), other);
+}
+
+#[test]
+fn a_quota_asked_for_after_the_folder_keeps_its_question() {
+    let (app, _) = app_with_large_clips("storage-quota-after-folder");
+    let opened = Opened::on_storage(&app);
+    let shown = opened.storage_shown();
+    PICKED.set(Some(app.clips_dir()));
+    shown.invoke_change_folder();
+    shown.invoke_set_quota(1);
+    opened.work_done();
+    assert!(shown.get_quota_question().starts_with("2 clips"));
 }
 
 #[test]
@@ -339,4 +431,5 @@ fn every_control_of_the_storage_can_be_reached() {
     assert!(is_whole(opened.window(), &error.next().expect("error")));
     opened.press(Key::Escape);
     assert!(opened.reach_every_control() > 15);
+    opened.assert_every_language_fits(&app);
 }

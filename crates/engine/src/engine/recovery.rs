@@ -4,7 +4,7 @@ use super::control::Core;
 use super::pipeline::Pipeline;
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::error::{EngineError, Result};
-use crate::events::{EngineEvent, EngineState, Localized, Severity};
+use crate::events::{ALERT_REPLAY_RESTARTED, EngineEvent, EngineState, Localized, Severity};
 
 pub(super) const RECOVERY_DELAYS: [Duration; 3] = [
     Duration::from_secs(1),
@@ -79,7 +79,7 @@ impl Core {
         &mut self,
         error: EngineError,
         delays: &[Duration],
-        mut start: impl FnMut(&mut Self) -> Result<()>,
+        start: impl FnMut(&mut Self) -> Result<()>,
     ) -> Result<()> {
         let recording = self
             .recording
@@ -95,6 +95,27 @@ impl Core {
         self.say_the_clip_is_cut(&error);
         // The state stays "recording" through the cut: a stop asked meanwhile must not be a start.
         self.pause_capture();
+        self.start_after(error, delays, start)
+            .inspect_err(|_| self.changed_to(EngineState::Idle))?;
+        match recording {
+            Some(replay_was_armed) => self.record_again(replay_was_armed),
+            None => self.changed_to(EngineState::ReplayArmed),
+        }
+        self.emit(EngineEvent::AlertCleared {
+            code: "encoder_reset",
+        });
+        if recording == Some(true) && self.recording.is_none() {
+            self.replay_restarted();
+        }
+        Ok(())
+    }
+
+    pub(super) fn start_after(
+        &mut self,
+        error: EngineError,
+        delays: &[Duration],
+        mut start: impl FnMut(&mut Self) -> Result<()>,
+    ) -> Result<()> {
         let mut last = error;
         for delay in delays {
             std::thread::sleep(*delay);
@@ -103,13 +124,6 @@ impl Core {
                 Ok(()) => {
                     self.tries.is_back();
                     tracing::info!(?delay, "capture relancée après une interruption");
-                    self.emit(EngineEvent::AlertCleared {
-                        code: "encoder_reset",
-                    });
-                    match recording {
-                        Some(replay_was_armed) => self.record_again(replay_was_armed),
-                        None => self.changed_to(EngineState::ReplayArmed),
-                    }
                     return Ok(());
                 }
                 Err(retry) => {
@@ -118,8 +132,15 @@ impl Core {
                 }
             }
         }
-        self.changed_to(EngineState::Idle);
         Err(last)
+    }
+
+    fn replay_restarted(&self) {
+        self.alert(
+            Severity::Warning,
+            Localized::new(ALERT_REPLAY_RESTARTED),
+            "La capture a repris après une interruption : le replay continue, mais les secondes d'avant sont perdues.".into(),
+        );
     }
 
     // The seconds from before such a sleep would have left the memory anyway.

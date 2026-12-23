@@ -32,17 +32,10 @@ Check "clang trouve MSVC et le Windows SDK" {
     if ($LASTEXITCODE -eq 0) { "errno.h trouvé" }
 } "clang choisit une installation Visual Studio sans outils C++ : ajouter la charge 'Développement Desktop en C++' à cette installation ou la désinstaller"
 Check "Node.js >= 20.19" { (node --version) } "winget install OpenJS.NodeJS.LTS"
-Check "WebView2 Runtime" {
-    $k = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-    if (Test-Path $k) { (Get-ItemProperty $k).pv }
-} "Installé avec Windows 11 ; sinon https://developer.microsoft.com/microsoft-edge/webview2"
 Check "GPU NVIDIA (NVENC)" { (nvidia-smi --query-gpu=name,driver_version --format=csv,noheader) } "Facultatif si GPU AMD/Intel ; sinon installer le pilote NVIDIA"
 Check "FFmpeg LGPL (third_party/ffmpeg)" {
     if (Test-Path (Join-Path $root "third_party/ffmpeg/bin/avcodec-*.dll")) { "présent" }
 } "pwsh scripts/fetch-ffmpeg.ps1"
-Check "Icônes Tauri générées" {
-    if (Test-Path (Join-Path $root "app/src-tauri/icons/icon.ico")) { "présentes" }
-} "cd app; npm run tauri icon src-tauri/icons/app-icon.svg"
 
 Write-Host ""
 if ($ok) { Write-Host "Environnement prêt." -ForegroundColor Green } else { Write-Host "Corrige les points [KO] ci-dessus." -ForegroundColor Yellow; exit 1 }

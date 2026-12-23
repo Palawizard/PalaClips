@@ -16,6 +16,7 @@ mod index;
 mod losses;
 mod media;
 mod mixer;
+mod peaks;
 mod sounds;
 mod streams;
 #[cfg(test)]
@@ -29,14 +30,13 @@ pub use compress::{
 pub use compress_audio::AudioSelection;
 pub use export::{ExportRequest, MIN_EXPORT_SECS, export_clip, partial_path};
 pub use index::{
-    Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, QuotaPlan, SyncReport,
+    Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, QuotaPlan, SyncReport, log_unseen,
 };
 pub use losses::Losses;
-pub use media::{
-    PEAK_BINS, TrackCache, TrackFile, copy_files_to_clipboard, thumbnail_from_file, track_peaks,
-};
+pub use media::{copy_files_to_clipboard, thumbnail_from_file};
+pub use peaks::{PEAK_BINS, clip_peaks};
 pub use streams::UNKNOWN_FPS;
-pub(crate) use streams::{Stream, Streams, title_of};
+pub(crate) use streams::{Stream, Streams};
 #[cfg(test)]
 pub(crate) use test_clips::{Container, Source, first_luma, scratch, scratch_dir, write_source};
 pub use watch::{LibraryWatch, watch};

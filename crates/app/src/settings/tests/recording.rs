@@ -95,4 +95,5 @@ fn arrows_choose_the_split_and_every_control_can_be_read() {
     assert_eq!(split, RecordSplit::Duration { minutes: 30 });
     opened.resize(900, 600);
     assert!(opened.reach_every_control() >= 17);
+    opened.assert_every_language_fits(&app);
 }

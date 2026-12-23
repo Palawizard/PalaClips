@@ -48,11 +48,6 @@ await click("Général");
 const before = await waitFor(`${updatesRow}.includes("Version") && ${updatesRow}`, "ligne Mises à jour");
 console.log(`avant : ${before}`);
 
-if (step === "installed") {
-  cdp.close();
-  process.exit(before.includes(version) ? 0 : 1);
-}
-
 if (!before.includes("disponible")) await click("Rechercher");
 const wanted = version;
 const found = await waitFor(`${updatesRow}.includes("${wanted} disponible") && ${updatesRow}`, `version ${wanted} proposée`);

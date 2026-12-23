@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -5,12 +6,16 @@ use std::time::Duration;
 use palaclips_engine::EngineError;
 use palaclips_engine::config::quota_bytes;
 use palaclips_engine::events::{Localized, Severity};
-use palaclips_engine::library::{Clip, ClipQuery, Library, QuotaOutcome, watch};
+use palaclips_engine::library::{
+    Clip, ClipQuery, Library, QuotaOutcome, QuotaPlan, SyncReport, log_unseen, watch,
+};
 use serde::Serialize;
 
 use crate::shell::AppEvent;
 use crate::status::{AppStatus, alert};
 use crate::{AppCore, internal_error};
+
+mod quota;
 
 const LIBRARY_LOADING: &str = "library_loading";
 const FOLDER_UNREACHABLE: &str = "clips_folder_unreachable";
@@ -45,10 +50,11 @@ pub(crate) struct PreviewedQuota {
     root: PathBuf,
     quota_gb: u32,
     counted_ms: u64,
+    shown: HashSet<String>,
 }
 
 pub(crate) fn folder_unreachable(root: &Path) -> Localized {
-    Localized::new(FOLDER_UNREACHABLE).with("dir", root.display().to_string())
+    EngineError::ClipsFolderUnreachable(root.to_path_buf()).localized()
 }
 
 impl AppCore {
@@ -308,72 +314,61 @@ impl AppCore {
             .collect()
     }
 
-    fn apply_the_quota(&self) -> Result<QuotaOutcome, Localized> {
-        let (outcome, agreed) = self.with_library(|library| {
-            // Read once the library is held: its folder may have changed while waiting for it.
-            let (quota_gb, agreed_ms) = self.read(|settings| {
-                let here = settings.quota_folder.as_deref() == Some(library.root());
-                let agreed_ms = here.then_some(settings.quota_agreed_ms);
-                (settings.engine.storage.quota_gb, agreed_ms)
-            });
-            let Some(quota_gb) = quota_gb else {
-                return Ok((Some(QuotaOutcome::default()), None));
-            };
-            let quota = quota_bytes(quota_gb);
-            if let Some(agreed_ms) = agreed_ms {
-                return Ok((library.apply_quota(quota, agreed_ms)?, None));
-            }
-            let plan = library.plan_quota(quota)?;
-            let nothing = plan.deleted.is_empty().then(QuotaOutcome::default);
+    pub(crate) fn agreed_by_preview(
+        &self,
+        quota_gb: Option<u32>,
+    ) -> Result<Option<(PathBuf, u64)>, Localized> {
+        let previewed = self
+            .previewed_quota
+            .lock()
+            .map_err(|_| internal_error())?
+            .take();
+        let Some(previewed) = previewed else {
+            return Ok(None);
+        };
+        if Some(previewed.quota_gb) != quota_gb {
+            return Ok(None);
+        }
+        // A clip saved since the preview may leave more of the older ones over the quota.
+        let (_, mut due) = self.plan_whole(previewed.quota_gb)?;
+        due.deleted
+            .retain(|clip| !previewed.shown.contains(&clip.path));
+        log_unseen(
+            &due.deleted,
+            "clips à supprimer absents de l'aperçu du quota",
+        );
+        let agreed = due.deleted.is_empty();
+        Ok(agreed.then_some((previewed.root, previewed.counted_ms)))
+    }
+
+    fn plan_whole(&self, quota_gb: u32) -> Result<(PathBuf, QuotaPlan), Localized> {
+        // PalaClips makes the default folder itself: it may not be there yet.
+        let may_be_new = self.config().storage.clips_dir.is_none();
+        let (changed, planned) = self.with_library(|library| {
+            let synced = library.sync_whole(may_be_new);
+            let changed = !matches!(&synced, Ok(report) if *report == SyncReport::default());
+            let planned = synced.and_then(|_| library.plan_quota(quota_bytes(quota_gb)));
             Ok((
-                nothing,
-                Some((library.root().to_path_buf(), plan.counted_ms)),
+                changed,
+                planned.map(|plan| (library.root().to_path_buf(), plan)),
             ))
         })?;
-        let Some(outcome) = outcome else {
-            self.turn_the_quota_off()?;
-            return Ok(QuotaOutcome::default());
-        };
-        if let Some((root, counted_ms)) = agreed {
-            self.update(|settings| {
-                settings.quota_folder = Some(root);
-                settings.quota_agreed_ms = counted_ms;
-            })?;
+        // A reading that stops halfway has already changed the index.
+        if changed {
+            self.emit_library(&[]);
         }
-        Ok(outcome)
-    }
-
-    // Nobody agreed to what it would delete.
-    fn turn_the_quota_off(&self) -> Result<(), Localized> {
-        let mut quota_gb = None;
-        self.update(|settings| quota_gb = settings.engine.storage.quota_gb.take())?;
-        if let Some(quota_gb) = quota_gb {
-            tracing::warn!(
-                quota_gb,
-                "quota désactivé, des clips n'avaient pas été comptés"
-            );
-            let text = Localized::new(QUOTA_TURNED_OFF).with("quota_gb", quota_gb);
-            self.publish(alert(Severity::Warning, text));
-        }
-        Ok(())
-    }
-
-    pub(crate) fn agreed_by_preview(&self, quota_gb: Option<u32>) -> Option<(PathBuf, u64)> {
-        let previewed = self.previewed_quota.lock().ok()?.take()?;
-        (Some(previewed.quota_gb) == quota_gb).then_some((previewed.root, previewed.counted_ms))
+        Ok(planned?)
     }
 
     pub fn quota_preview(&self, quota_gb: u32) -> Result<QuotaPreview, Localized> {
         self.check_folder(&self.clips_root()?)?;
-        let (plan, root) = self.with_library(|library| {
-            let plan = library.plan_quota(quota_bytes(quota_gb))?;
-            Ok((plan, library.root().to_path_buf()))
-        })?;
+        let (root, plan) = self.plan_whole(quota_gb)?;
         let mut previewed = self.previewed_quota.lock().map_err(|_| internal_error())?;
         *previewed = Some(PreviewedQuota {
             root,
             quota_gb,
             counted_ms: plan.counted_ms,
+            shown: plan.deleted.iter().map(|clip| clip.path.clone()).collect(),
         });
         Ok(QuotaPreview {
             total_bytes: plan.total_bytes,
@@ -676,5 +671,85 @@ mod tests {
         let alerts = app.core.status().expect("status").alerts;
         assert_eq!(alerts[0].text.code, "quota_deleted");
         assert_eq!(alerts[0].text.params["count"], 1);
+    }
+
+    fn aged_clip(app: &TestApp, name: &str, days: u64) -> PathBuf {
+        let clip = app.large_clip(name, 2_000_000_000);
+        let date = std::time::SystemTime::now() - Duration::from_secs(days * 86_400);
+        let file = std::fs::OpenOptions::new().write(true).open(&clip);
+        file.expect("clip").set_modified(date).expect("date");
+        clip
+    }
+
+    fn accept(app: &TestApp, quota_gb: u32) {
+        app.core
+            .set_config(serde_json::json!({ "storage": { "quota_gb": quota_gb } }))
+            .expect("quota");
+    }
+
+    fn alerts(app: &TestApp) -> Vec<&'static str> {
+        let alerts = app.core.status().expect("status").alerts;
+        alerts.iter().map(|alert| alert.text.code).collect()
+    }
+
+    #[test]
+    fn a_clip_saved_during_the_question_deletes_no_clip_that_was_not_shown() {
+        let app = TestApp::with_engine("quota-saved-meanwhile");
+        let [shown, not_shown] =
+            [("shown", 2), ("not-shown", 1)].map(|(name, days)| aged_clip(&app, name, days));
+        app.open_library();
+        let preview = app.core.quota_preview(3).expect("preview");
+        assert_eq!(preview.deleted.len(), 1);
+        assert_eq!(preview.deleted[0].path, text(&shown));
+
+        let saved = app.large_clip("saved-meanwhile", 2_000_000_000);
+        app.core.library_changed(std::slice::from_ref(&saved));
+        accept(&app, 3);
+        assert!(shown.exists() && not_shown.exists() && saved.exists());
+        assert_eq!(alerts(&app), ["quota_turned_off"]);
+
+        let preview = app.core.quota_preview(3).expect("preview");
+        assert_eq!(preview.deleted.len(), 2);
+        accept(&app, 3);
+        assert!(!shown.exists() && !not_shown.exists() && saved.exists());
+        assert_eq!(alerts(&app), ["quota_deleted"]);
+    }
+
+    #[test]
+    fn a_question_answered_with_fewer_clips_left_to_delete_is_still_agreed_to() {
+        let app = TestApp::with_engine("quota-fewer-left");
+        let [gone, shown, kept] = [("gone", 3), ("shown", 2), ("kept", 1)]
+            .map(|(name, days)| aged_clip(&app, name, days));
+        app.open_library();
+        let preview = app.core.quota_preview(3).expect("preview");
+        assert_eq!(preview.deleted.len(), 2);
+        std::fs::remove_file(&gone).expect("remove");
+        accept(&app, 3);
+        assert!(!shown.exists() && kept.exists());
+        assert_eq!(alerts(&app), ["quota_deleted"]);
+    }
+
+    #[test]
+    fn a_folder_is_not_agreed_to_while_a_clip_is_still_copied_into_it() {
+        let app = TestApp::new("quota-being-copied");
+        let known = aged_clip(&app, "known", 1);
+        let copied = app.large_clip("copied", 1_000_000);
+        app.core
+            .update(|settings| settings.engine.storage.quota_gb = Some(3))
+            .expect("quota");
+        let mut writer = std::fs::OpenOptions::new();
+        let copying = writer
+            .write(true)
+            .share_mode(1)
+            .open(&copied)
+            .expect("copy");
+        app.open_library();
+        app.stop_watching();
+        app.core.library_changed(&[]);
+        copying.set_len(2_000_000_000).expect("length");
+        drop(copying);
+        app.core.library_changed(std::slice::from_ref(&copied));
+        assert!(known.exists() && copied.exists());
+        assert_eq!(alerts(&app), ["quota_turned_off"]);
     }
 }

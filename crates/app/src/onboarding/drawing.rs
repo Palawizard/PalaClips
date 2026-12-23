@@ -4,7 +4,7 @@ use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::audio::{microphone_choice, microphone_offers};
 use palaclips_app_core::view::onboarding::checks::{CheckRow, CheckState};
 use palaclips_app_core::view::onboarding::choices::{Answer, Choice, Facts, asks_more, first_stop};
-use palaclips_app_core::view::onboarding::summary::{Shortcut, SummaryRow, rows};
+use palaclips_app_core::view::onboarding::summary::{SummaryRow, rows};
 use palaclips_app_core::view::onboarding::{Exits, Question, Step};
 use palaclips_app_core::view::settings::hotkeys::Saved;
 use palaclips_engine::EngineConfig;
@@ -81,7 +81,8 @@ impl OnboardingPage {
         };
         let choices = facts.choices(question);
         let editing = state.journey.is_editing();
-        let keys = self.working_keys();
+        let shortcut = Saved::read(&self.core).shortcut(language, HotkeyAction::SaveReplay);
+        let keys = shortcut.working();
         let given = editing.then(|| facts.given(&choices, keys.as_deref()));
         let given = given.flatten();
         state.choices = choices;
@@ -140,12 +141,8 @@ impl OnboardingPage {
             estimate: None,
             folder_refused: state.folder_refused,
         };
-        let saved = Saved::read(&self.core);
-        let shortcut = Shortcut {
-            keys: &saved.keys(language, HotkeyAction::SaveReplay),
-            taken: saved.unavailable.contains(&HotkeyAction::SaveReplay),
-        };
-        let lines = rows(&facts, &self.capture.targets(), shortcut);
+        let shortcut = Saved::read(&self.core).shortcut(language, HotkeyAction::SaveReplay);
+        let lines = rows(&facts, &self.capture.targets(), &shortcut);
         let lines: Vec<SummaryLine> = lines.into_iter().map(SummaryLine::from).collect();
         let same = |shown: &SummaryLine, wanted: &SummaryLine| {
             (&shown.said, &shown.edit_label, shown.trouble)

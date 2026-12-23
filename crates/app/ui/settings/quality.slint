@@ -1,6 +1,6 @@
 import { Theme, Motion, Prose, Rule } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { Pressable, Scroller } from "../controls.slint";
+import { Pressable, Scroller, OwnId } from "../controls.slint";
 import { SettingRow, Switch, RowButton } from "../settings.slint";
 import { NumberField, Segments, Select } from "../fields.slint";
 import { Reading } from "../reading.slint";
@@ -77,18 +77,20 @@ component Tabs inherits Rectangle {
         padding-left: 8px;
         padding-right: 8px;
         spacing: 4px;
-        for tab[index] in QualitySettings.tabs: Tab {
-            entry: tab;
-            chosen: index == QualitySettings.tab;
-            steps: root.steps;
-            accessible-item-index: index;
-            clicked => { QualitySettings.choose-tab(index); }
-            key(event) => {
-                if event.text == Key.LeftArrow { root.go(TabStep.left); return accept; }
-                if event.text == Key.RightArrow { root.go(TabStep.right); return accept; }
-                if event.text == Key.Home { root.go(TabStep.home); return accept; }
-                if event.text == Key.End { root.go(TabStep.end); return accept; }
-                return reject;
+        for tab[index] in QualitySettings.tabs: OwnId {
+            Tab {
+                entry: tab;
+                chosen: index == QualitySettings.tab;
+                steps: root.steps;
+                accessible-item-index: index;
+                clicked => { QualitySettings.choose-tab(index); }
+                key(event) => {
+                    if event.text == Key.LeftArrow { root.go(TabStep.left); return accept; }
+                    if event.text == Key.RightArrow { root.go(TabStep.right); return accept; }
+                    if event.text == Key.Home { root.go(TabStep.home); return accept; }
+                    if event.text == Key.End { root.go(TabStep.end); return accept; }
+                    return reject;
+                }
             }
         }
     }

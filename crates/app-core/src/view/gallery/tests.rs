@@ -92,9 +92,10 @@ fn expected() -> (Value, u64) {
 }
 
 #[test]
-fn days_are_named_like_the_web_interface() {
+fn days_are_named_in_every_language() {
     let (expected, now) = expected();
-    for (language, name) in [(Language::Fr, "fr"), (Language::En, "en")] {
+    let names = ["fr", "en", "es"];
+    for (language, name) in Language::ALL.into_iter().zip(names) {
         let calendar = calendar(language, now);
         for case in expected[name]["days"].as_array().expect("days") {
             let shown = calendar.day_label(case[0].as_u64().expect("date"));

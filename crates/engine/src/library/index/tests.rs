@@ -6,6 +6,8 @@ use super::*;
 use crate::encode::AacEncoder;
 use crate::mux::{Mp4Writer, MuxStream};
 
+mod whole;
+
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir()
         .join("palaclips-library-tests")
@@ -296,9 +298,18 @@ fn a_clip_deleted_on_purpose_leaves_no_favorite_to_a_new_one() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+fn lock(folder: &Path) -> std::fs::File {
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(folder)
+        .expect("lock")
+}
+
 #[test]
 fn a_game_folder_that_cannot_be_read_keeps_its_clips() {
-    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
     let dir = scratch("locked-game");
     let clips = dir.join("clips");
     let clip = clips.join("Jeu").join("Jeu_a.mp4");
@@ -307,15 +318,10 @@ fn a_game_folder_that_cannot_be_read_keeps_its_clips() {
     library.sync().expect("sync");
     library.set_favorite(&clip, true).expect("favorite");
 
-    let lock = std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(clips.join("Jeu"))
-        .expect("lock");
+    let locked = lock(&clips.join("Jeu"));
     assert!(std::fs::read_dir(clips.join("Jeu")).is_err());
     assert_eq!(library.sync().expect("locked").removed, 0);
-    drop(lock);
+    drop(locked);
 
     library.sync().expect("sync again");
     assert!(library.favorite(&clip).expect("favorite"));
@@ -663,7 +669,14 @@ fn a_quota_deletes_nothing_once_an_old_clip_nobody_counted_shows_up() {
     let (dir, games, mut library, agreed) = agreed_library("quota-uncounted");
     write_clip(&games.join("Jeu_unseen_replay.mp4"), 1, 1);
     library.sync().expect("sync");
-    assert!(library.apply_quota(0, agreed).expect("apply").is_none());
+    let lines = crate::test_log::logged(|| {
+        assert!(library.apply_quota(0, agreed).expect("apply").is_none());
+    });
+    let [line] = &lines[..] else {
+        panic!("{lines:?}");
+    };
+    assert!(line.contains("count=1") && line.contains("Jeu_unseen_replay.mp4"));
+    assert!(!line.contains("Jeu_known_replay.mp4"), "{line}");
     let under = library.apply_quota(u64::MAX, agreed).expect("apply");
     assert!(under.expect("under the quota").deleted.is_empty());
     assert_eq!(std::fs::read_dir(&games).expect("folder").count(), 2);
@@ -673,6 +686,26 @@ fn a_quota_deletes_nothing_once_an_old_clip_nobody_counted_shows_up() {
     assert!(library.apply_quota(0, agreed).expect("apply").is_none());
     let outcome = library.apply_quota(0, plan.counted_ms).expect("apply");
     assert_eq!(outcome.expect("agreed to").deleted.len(), 2);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_clip_still_being_copied_during_the_question_is_not_deleted_once_copied() {
+    let (dir, games, mut library, _) = agreed_library("quota-copied");
+    let source = dir.join("source.mp4");
+    write_clip(&source, 1, 1);
+    let whole = std::fs::read(&source).expect("read");
+    let copied = games.join("Jeu_copied_replay.mp4");
+    std::fs::write(&copied, &whole[..whole.len() / 2]).expect("half");
+    library.sync().expect("sync");
+    let plan = library.plan_quota(0).expect("plan");
+    assert_eq!(names(&plan.deleted), ["Jeu_known_replay"]);
+
+    std::fs::copy(&source, &copied).expect("copy");
+    library.sync().expect("sync");
+    let applied = library.apply_quota(0, plan.counted_ms).expect("apply");
+    assert!(applied.is_none());
+    assert!(copied.exists() && games.join("Jeu_known_replay.mp4").exists());
     std::fs::remove_dir_all(&dir).ok();
 }
 

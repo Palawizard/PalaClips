@@ -135,13 +135,6 @@ impl OnboardingPage {
         shown.set_keys_asked(shown.get_keys_asked().wrapping_add(1));
     }
 
-    // Of the shortcut in place, when no other app has it.
-    pub(super) fn working_keys(&self) -> Option<String> {
-        let taken = self.core.unavailable_hotkeys();
-        let keys = self.core.hotkeys_in_use().save_replay;
-        keys.filter(|_| !taken.contains(&HotkeyAction::SaveReplay))
-    }
-
     pub(super) fn list_microphones(&self) {
         self.worker.run(
             |_| noted(devices(true), OWNER.id()),

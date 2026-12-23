@@ -23,6 +23,7 @@ mod onboarding;
 mod page;
 mod pictures;
 mod player;
+mod program;
 mod rows;
 mod settings;
 mod shell;
@@ -34,6 +35,7 @@ mod texts;
 mod tiles;
 mod tray;
 mod ui;
+mod updates;
 mod window;
 mod wiring;
 mod worker;
@@ -44,6 +46,7 @@ use std::time::Duration;
 use palaclips_app_core::i18n::{self, system_language};
 use palaclips_app_core::logging;
 use palaclips_engine::events::Localized;
+use palaclips_engine::{migrate, paths};
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MessageBoxW};
 use windows::core::HSTRING;
 
@@ -66,14 +69,13 @@ fn main() -> ExitCode {
         Err(error) => Err(error),
     };
     let log_problem = logging::init().err();
-    tracing::info!(
-        version = palaclips_engine::VERSION,
-        "démarrage de PalaClips"
-    );
+    tracing::info!(version = program::VERSION, "démarrage de PalaClips");
     if let Some(error) = claim.as_ref().map_or_else(Some, Instance::unreachable) {
         tracing::warn!(%error, "un second lancement n'ouvrira pas la fenêtre de celui-ci");
     }
-    if claim.as_ref().is_ok_and(|instance| !instance.alone) {
+    if instance::is_alone(&claim) {
+        std::thread::spawn(remove_web_data);
+    } else if claim.is_ok() {
         tracing::warn!("un autre PalaClips est ouvert et ne reçoit pas les messages");
     }
     match app::run(log_problem) {
@@ -83,6 +85,17 @@ fn main() -> ExitCode {
             show_failure(&error.localized());
             ExitCode::FAILURE
         }
+    }
+}
+
+fn remove_web_data() {
+    match paths::local_dir() {
+        Ok(local) => {
+            for (dir, error) in migrate::remove_web_data(&local) {
+                tracing::warn!(%error, dir = %dir.display(), "données de l'ancienne interface gardées");
+            }
+        }
+        Err(error) => tracing::warn!(%error, "dossier local introuvable"),
     }
 }
 

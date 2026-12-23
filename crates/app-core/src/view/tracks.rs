@@ -28,15 +28,12 @@ pub fn kind_of_title(title: &str, audio: Option<&AudioSettings>) -> TrackKind {
             )
         })
         .or_else(|| {
-            [Language::Fr, Language::En]
-                .map(default_names)
-                .iter()
-                .find_map(|names| {
-                    named(
-                        title,
-                        [&names.mix, &names.microphone, &names.game].map(|name| Some(&**name)),
-                    )
-                })
+            Language::ALL.map(default_names).iter().find_map(|names| {
+                named(
+                    title,
+                    [&names.mix, &names.microphone, &names.game].map(|name| Some(&**name)),
+                )
+            })
         })
         .unwrap_or(TrackKind::Application)
 }
@@ -162,14 +159,16 @@ mod tests {
     }
 
     #[test]
-    fn a_track_is_known_by_its_name_in_either_language() {
+    fn a_track_is_known_by_its_name_in_every_language() {
         for (title, kind) in [
             ("Mix complet", TrackKind::Mix),
             ("Full mix", TrackKind::Mix),
+            ("Mezcla completa", TrackKind::Mix),
             ("Micro", TrackKind::Microphone),
             ("Mic", TrackKind::Microphone),
             ("Jeu", TrackKind::Game),
             ("Game", TrackKind::Game),
+            ("Juego", TrackKind::Game),
             ("Discord", TrackKind::Application),
         ] {
             assert_eq!(kind_of_title(title, None), kind, "{title}");

@@ -18,7 +18,7 @@ Phase ou version visée
 
 ## Comment ça a été testé
 
-- Automatique : `cargo test --workspace`, `cargo clippy -- -D warnings`, `npm run build`
+- Automatique : `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`
 - Manuel :
 
 ## Docs mises à jour

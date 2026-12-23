@@ -173,7 +173,6 @@ pub fn load(path: &Path) -> Loaded {
         };
     }
     let onboarded = value.get("onboarded").is_none_or(|flag| flag != false);
-    let quota_without_folder = value.get("quota_folder").is_none();
     let mut settings = match serde_json::from_value::<Settings>(value) {
         Ok(settings) => settings,
         Err(error) => return unreadable(path, &error.to_string()),
@@ -187,9 +186,9 @@ pub fn load(path: &Path) -> Loaded {
     if let Err(error) = settings.engine.validate() {
         return unreadable(path, &error.to_string());
     }
-    // Before the folder was kept, a quota was already deleting clips in the current one.
-    if quota_without_folder && settings.engine.storage.quota_gb.is_some() {
-        settings.quota_folder = settings.engine.storage.clips_root().ok();
+    // Without its date, as before 2.0, an agreement does not say which clips it was given for.
+    if settings.quota_agreed_ms == 0 {
+        settings.quota_folder = None;
     }
     Loaded {
         settings: Settings {
@@ -324,9 +323,8 @@ mod tests {
 
     #[test]
     fn restart_cases_match_the_engine() {
-        let cases: Value =
-            serde_json::from_str(include_str!("../../../app/src/lib/restart-cases.json"))
-                .expect("restart cases");
+        let cases: Value = serde_json::from_str(include_str!("../fixtures/restart-cases.json"))
+            .expect("restart cases");
         let defaults = serde_json::to_value(EngineConfig::default()).expect("json");
         assert_eq!(
             cases["base"], defaults,
@@ -403,17 +401,21 @@ mod tests {
     }
 
     #[test]
-    fn a_quota_already_in_use_goes_on_in_its_folder() {
-        let path = scratch("quota-1-2");
-        let folder = |quota: &str, more: &str| {
-            let storage = format!(r#""clips_dir": "C:\\\\Clips", "quota_gb": {quota}"#);
-            let text = format!(r#"{{ {more} "engine": {{ "storage": {{ {storage} }} }} }}"#);
+    fn a_quota_is_agreed_to_in_a_folder_only_with_the_date_of_the_agreement() {
+        let path = scratch("quota-agreed");
+        let agreed = |more: &str| {
+            let storage = r#""storage": { "clips_dir": "C:\\Clips", "quota_gb": 50 }"#;
+            let text = format!(r#"{{ {more} "engine": {{ {storage} }} }}"#);
             std::fs::write(&path, text).expect("write");
-            load(&path).settings.quota_folder
+            let settings = load(&path).settings;
+            assert_eq!(settings.engine.storage.quota_gb, Some(50));
+            settings.quota_folder
         };
-        assert_eq!(folder("50", ""), Some(PathBuf::from(r"C:\Clips")));
-        assert_eq!(folder("null", ""), None);
-        assert_eq!(folder("50", r#""quota_folder": null,"#), None);
+        let folder = r#""quota_folder": "C:\\Clips","#;
+        assert_eq!(agreed(""), None);
+        assert_eq!(agreed(folder), None);
+        let dated = agreed(&format!(r#"{folder} "quota_agreed_ms": 1,"#));
+        assert_eq!(dated, Some(PathBuf::from(r"C:\Clips")));
     }
 
     #[test]
@@ -547,6 +549,11 @@ mod tests {
         assert_eq!(english.microphone, "Mic");
         assert_eq!(english.game, "Game");
         assert_eq!(english.desktop, "Desktop");
+        let spanish = default_names(Language::Es);
+        assert_eq!(spanish.mix, "Mezcla completa");
+        assert_eq!(spanish.microphone, "Micro");
+        assert_eq!(spanish.game, "Juego");
+        assert_eq!(spanish.desktop, "Escritorio");
     }
 
     #[test]

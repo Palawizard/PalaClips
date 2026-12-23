@@ -165,8 +165,8 @@ mod tests {
     }
 
     #[test]
-    fn every_shortcut_has_its_keys_and_its_words_in_both_languages() {
-        for language in [Language::Fr, Language::En] {
+    fn every_shortcut_has_its_keys_and_its_words_in_every_language() {
+        for language in Language::ALL {
             for (keys, label) in [gallery_shortcuts(language), player_shortcuts(language)].concat()
             {
                 assert!(!keys.contains("keys."), "{keys}");

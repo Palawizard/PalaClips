@@ -19,6 +19,7 @@ import { AudioPage } from "audio/page.slint";
 import { Numbers } from "fields.slint";
 import { Footer } from "settings.slint";
 import { Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, ListedApp, OtherApp, HotkeyRow, GameFolder } from "settings/model.slint";
+import { Updates, UpdateRow } from "settings/model.slint";
 import { SettingsPage } from "settings/page.slint";
 import { PlayerPage } from "player/page.slint";
 import { Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard } from "compress/model.slint";
@@ -28,7 +29,7 @@ import { Onboarding, OnboardingStep, CheckLine, AnswerRow, SummaryLine } from "o
 import { OnboardingPage } from "onboarding/page.slint";
 import { Palette } from "std-widgets.slint";
 
-export { Status, Shell, Levels, Gallery, Player, Capture, Audio, Calibration, Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, ListedApp, OtherApp, HotkeyRow, GameFolder, Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard, Onboarding, OnboardingStep, CheckLine, AnswerRow, SummaryLine, Cover, Footer, Menus, Numbers, Typing, Texts, Motion, TrackPalette, Palette }
+export { Status, Shell, Levels, Gallery, Player, Capture, Audio, Calibration, Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, Updates, UpdateRow, ListedApp, OtherApp, HotkeyRow, GameFolder, Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard, Onboarding, OnboardingStep, CheckLine, AnswerRow, SummaryLine, Cover, Footer, Menus, Numbers, Typing, Texts, Motion, TrackPalette, Palette }
 
 export component MainWindow inherits Window {
     property <bool> leaving: Shell.leave.open;

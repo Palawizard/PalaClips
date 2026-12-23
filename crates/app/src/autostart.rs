@@ -41,7 +41,7 @@ pub fn set(enabled: bool) -> Result<()> {
 impl Registry {
     fn enabled(self) -> Result<bool> {
         for root in [self.machine, self.user] {
-            if read(root, RUN)?.is_some() && approved(read(root, APPROVED)?.as_deref()) {
+            if starts_a_program(root)? && approved(read(root, APPROVED)?.as_deref()) {
                 return Ok(true);
             }
         }
@@ -59,11 +59,35 @@ impl Registry {
     // The versions built with Tauri wrote for the whole machine when started as administrator.
     fn disable(self) -> Result<()> {
         delete(self.user, RUN)?;
-        if read(self.machine, RUN)?.is_some() {
-            delete(self.machine, RUN)?;
+        match delete(self.machine, RUN) {
+            Err(error) if starts_a_program(self.machine)? => Err(error),
+            _ => Ok(()),
         }
-        Ok(())
     }
+}
+
+// The entry of an app that was moved or removed stays in the registry, and starts nothing.
+fn starts_a_program(root: HKEY) -> Result<bool> {
+    let command = read(root, RUN)?.map(|bytes| text(&bytes));
+    Ok(command.is_some_and(|command| program(&command).is_file()))
+}
+
+fn text(bytes: &[u8]) -> String {
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
+        .take_while(|unit| *unit != 0)
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
+// The versions built with Tauri wrote the path without quotes.
+fn program(command: &str) -> &Path {
+    let path = match command.strip_prefix('"') {
+        Some(quoted) => quoted.split('"').next().unwrap_or(quoted),
+        None => command.strip_suffix(ARGUMENT).unwrap_or(command).trim_end(),
+    };
+    Path::new(path)
 }
 
 fn approved(value: Option<&[u8]>) -> bool {
@@ -139,7 +163,6 @@ mod tests {
 
     use super::*;
 
-    const EXE: &str = r"C:\Program Files\PalaClips\palaclips.exe";
     const REFUSAL: [u8; 12] = [3, 0, 0, 0, 9, 8, 7, 6, 5, 4, 3, 2];
 
     struct Hive(HKEY);
@@ -174,21 +197,27 @@ mod tests {
     }
 
     fn command(root: HKEY) -> Option<String> {
-        let bytes = read(root, RUN).expect("read")?;
-        let units: Vec<u16> = bytes
-            .chunks_exact(2)
-            .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
-            .collect();
-        Some(String::from_utf16_lossy(&units))
+        read(root, RUN).expect("read").map(|bytes| text(&bytes))
+    }
+
+    fn exe() -> std::path::PathBuf {
+        std::env::current_exe().expect("a program that exists")
+    }
+
+    // What the versions built with Tauri wrote.
+    fn write_unquoted(root: HKEY, exe: &Path) {
+        let command = HSTRING::from(format!("{} {ARGUMENT}", exe.display()));
+        let bytes: Vec<u8> = command.iter().flat_map(|unit| unit.to_le_bytes()).collect();
+        write(root, RUN, REG_SZ, &bytes).expect("entry");
     }
 
     #[test]
     fn the_app_starts_with_windows_only_while_asked() {
         in_private_hives("autostart", |registry| {
             assert_eq!(registry.enabled(), Ok(false));
-            registry.enable(Path::new(EXE)).expect("enable");
+            registry.enable(&exe()).expect("enable");
             assert_eq!(registry.enabled(), Ok(true));
-            let expected = format!("\"{EXE}\" --autostart\0");
+            let expected = format!("\"{}\" --autostart", exe().display());
             assert_eq!(command(registry.user), Some(expected));
             assert_eq!(command(registry.machine), None);
             registry.disable().expect("disable");
@@ -200,10 +229,10 @@ mod tests {
     #[test]
     fn enabling_again_lifts_the_refusal_of_the_task_manager() {
         in_private_hives("autostart-refused", |registry| {
-            registry.enable(Path::new(EXE)).expect("enable");
+            registry.enable(&exe()).expect("enable");
             write(registry.user, APPROVED, REG_BINARY, &REFUSAL).expect("refuse");
             assert_eq!(registry.enabled(), Ok(false));
-            registry.enable(Path::new(EXE)).expect("enable");
+            registry.enable(&exe()).expect("enable");
             assert_eq!(registry.enabled(), Ok(true));
         });
     }
@@ -211,7 +240,7 @@ mod tests {
     #[test]
     fn disabling_also_removes_the_entry_of_the_whole_machine() {
         in_private_hives("autostart-machine", |registry| {
-            write(registry.machine, RUN, REG_SZ, &[0, 0]).expect("machine entry");
+            write_unquoted(registry.machine, &exe());
             assert_eq!(registry.enabled(), Ok(true));
             registry.disable().expect("disable");
             assert_eq!(registry.enabled(), Ok(false));
@@ -219,13 +248,38 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_left_by_a_removed_program_starts_nothing() {
+        in_private_hives("autostart-removed", |registry| {
+            let removed = exe().with_file_name("palaclips-app.exe");
+            write_unquoted(registry.machine, &removed);
+            assert_eq!(registry.enabled(), Ok(false));
+            registry.enable(&removed).expect("enable");
+            assert_eq!(registry.enabled(), Ok(false));
+            registry.enable(&exe()).expect("enable");
+            assert_eq!(registry.enabled(), Ok(true));
+        });
+    }
+
+    #[test]
+    fn the_program_of_an_entry_is_read_with_or_without_quotes() {
+        let path = Path::new(r"C:\Program Files\PalaClips\palaclips.exe");
+        for command in [
+            r#""C:\Program Files\PalaClips\palaclips.exe" --autostart"#,
+            r"C:\Program Files\PalaClips\palaclips.exe --autostart",
+            r"C:\Program Files\PalaClips\palaclips.exe",
+        ] {
+            assert_eq!(program(command), path, "{command}");
+        }
+    }
+
+    #[test]
     fn a_refusal_left_by_an_old_entry_does_not_hide_the_new_one() {
         in_private_hives("autostart-old-refusal", |registry| {
-            write(registry.machine, RUN, REG_SZ, &[0, 0]).expect("machine entry");
+            write_unquoted(registry.machine, &exe());
             write(registry.machine, APPROVED, REG_BINARY, &REFUSAL).expect("refuse");
             assert_eq!(registry.enabled(), Ok(false));
             registry.disable().expect("disable");
-            registry.enable(Path::new(EXE)).expect("enable");
+            registry.enable(&exe()).expect("enable");
             assert_eq!(registry.enabled(), Ok(true));
         });
     }
@@ -239,11 +293,10 @@ mod tests {
     }
 
     #[test]
-    fn the_entry_is_the_one_of_the_tauri_version() {
-        let config = include_str!("../../../app/src-tauri/tauri.conf.json");
+    fn the_entry_is_the_one_of_the_versions_built_with_tauri() {
         // SAFETY: `VALUE` is a static string that ends with a zero.
         let name = unsafe { VALUE.to_string() }.expect("name");
-        assert!(config.contains(&format!("\"productName\": \"{name}\"")));
+        assert_eq!(name, "PalaClips");
     }
 
     #[test]

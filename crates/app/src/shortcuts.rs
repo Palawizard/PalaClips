@@ -151,6 +151,71 @@ mod tests {
         }
     }
 
+    // The versions built with Tauri read the shortcuts of the settings with this library.
+    fn assert_read_alike(text: &str) {
+        let ours = Shortcut::from_str(text).ok();
+        let theirs = HotKey::from_str(text).ok();
+        assert_eq!(ours.as_ref().and_then(to_hotkey), theirs, "{text}");
+    }
+
+    #[test]
+    fn every_key_name_is_read_like_the_library_does() {
+        for (key, others) in Key::all() {
+            let code = key.code();
+            assert!(Shortcut::from_str(code).is_ok(), "{code}");
+            let short = code.trim_start_matches("Key").trim_start_matches("Digit");
+            for name in [code, short].iter().chain(others) {
+                assert_read_alike(name);
+                assert_read_alike(&format!("Ctrl+Alt+{}", name.to_lowercase()));
+            }
+        }
+    }
+
+    #[test]
+    fn modifiers_are_read_like_the_library_does() {
+        for name in [
+            "Control",
+            "ctrl",
+            "CmdOrCtrl",
+            "CommandOrControl",
+            "CommandOrCtrl",
+            "CmdOrControl",
+            "Option",
+            "ALT",
+            "shift",
+            "Command",
+            "cmd",
+            "Super",
+        ] {
+            assert_read_alike(&format!("{name}+F10"));
+            assert_read_alike(&format!(" {name} + Shift + s "));
+        }
+    }
+
+    #[test]
+    fn malformed_shortcuts_are_refused() {
+        for text in [
+            "",
+            "+",
+            "Alt",
+            "Alt+",
+            "+F10",
+            "Ctrl++",
+            "Ctrl+A+B",
+            "Ctrl+C+Shift",
+            "Ctrl+Alt",
+            "Banane+F10",
+            "Meta+F10",
+            "Win+F10",
+            "F25",
+            "Ctrl+Key",
+            "Ctrl+Digit",
+            "Ctrl+é",
+        ] {
+            assert!(Shortcut::from_str(text).is_err(), "{text}");
+        }
+    }
+
     #[test]
     fn a_shortcut_asked_from_another_thread_is_given_to_the_one_of_the_window() {
         main_thread::open();

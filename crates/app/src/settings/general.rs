@@ -10,11 +10,12 @@ use palaclips_app_core::settings::Theme;
 use palaclips_app_core::view::choices::named;
 use palaclips_app_core::view::destination::Section;
 use palaclips_app_core::view::settings::general::{
-    Choice, LANGUAGES, Preferences, THEMES, diagnostic_help, language_key, theme_key, version_text,
+    Choice, LANGUAGES, Preferences, THEMES, diagnostic_help, language_key, theme_key,
 };
 use palaclips_engine::events::Localized;
 use slint::{ComponentHandle, Global};
 
+use super::updates;
 use crate::draft::{Owner, PageDraft};
 use crate::menus::Choices;
 use crate::page::Page;
@@ -23,7 +24,7 @@ use crate::wiring::on;
 use crate::worker::{Worker, noted};
 use crate::{dialogs, window};
 
-const OWNER: Owner = Owner::Settings(Section::General);
+pub const OWNER: Owner = Owner::Settings(Section::General);
 
 #[derive(Default)]
 struct State {
@@ -103,6 +104,7 @@ impl GeneralSection {
         on!(shown, section, on_open_diagnostic, |section| section
             .open_diagnostic());
         on!(shown, section, on_reset, |section| section.reset());
+        updates::connect(&self.ui, &self.draft);
     }
 
     pub fn open(&self) {
@@ -212,7 +214,7 @@ impl GeneralSection {
         };
         self.worker.act(
             Vec::new(),
-            move |core| noted(core.export_diagnostic(path, &[]), OWNER.id()),
+            move |core| noted(core.export_diagnostic(path), OWNER.id()),
             |page, answer| {
                 let section = page.settings().general();
                 section.state.borrow_mut().exporting = false;
@@ -264,11 +266,11 @@ impl GeneralSection {
         self.languages
             .offer(named(language, &LANGUAGES, language_key));
         shown.set_language(self.languages.place(&preferences.language));
-        shown.set_version(version_text(language, env!("CARGO_PKG_VERSION")).into());
         let state = self.state.borrow();
         shown.set_diagnostic_help(diagnostic_help(language, state.exported.as_deref()).into());
         shown.set_exported(state.exported.is_some());
         shown.set_exporting(state.exporting);
+        updates::draw(&self.ui, language);
     }
 }
 

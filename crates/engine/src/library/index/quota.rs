@@ -1,5 +1,6 @@
-use std::time::SystemTime;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::scan::is_being_written;
 use super::*;
 
 #[derive(Debug)]
@@ -15,7 +16,26 @@ pub struct QuotaOutcome {
     pub refused: Vec<Clip>,
 }
 
+const NAMED_IN_THE_LOG: usize = 20;
+
+pub fn log_unseen(clips: &[Clip], why: &str) {
+    if clips.is_empty() {
+        return;
+    }
+    let named = clips.iter().take(NAMED_IN_THE_LOG).map(|clip| &clip.path);
+    let named: Vec<_> = named.collect();
+    tracing::warn!(count = clips.len(), clips = ?named, "{why}");
+}
+
 impl Library {
+    // The size and the date of such a clip are not known yet.
+    pub fn is_being_filled(&self) -> Result<bool> {
+        let scan = Scan::of(&self.root)?;
+        let ours = self.in_progress_if_known();
+        let mut others = scan.files.iter().filter(|file| !ours.contains(&file.path));
+        Ok(others.any(|file| is_being_written(&file.path)))
+    }
+
     pub fn plan_quota(&self, quota_bytes: u64) -> Result<QuotaPlan> {
         let clips = self.oldest_on_disk()?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -32,12 +52,18 @@ impl Library {
     pub fn apply_quota(&self, quota_bytes: u64, agreed_ms: u64) -> Result<Option<QuotaOutcome>> {
         let clips = self.oldest_on_disk()?;
         let uncounted = self.uncounted(agreed_ms)?;
-        let surprise = clips.iter().any(|clip| uncounted.contains(&clip.path));
+        let mut surprise = clips.clone();
+        surprise.retain(|clip| uncounted.contains(&clip.path));
         let victims = self.over_quota(clips, quota_bytes)?;
-        if surprise && !victims.is_empty() {
+        if !surprise.is_empty() && !victims.is_empty() {
+            log_unseen(&surprise, "clips jamais comptés par un aperçu du quota");
             return Ok(None);
         }
         let mut outcome = QuotaOutcome::default();
+        if !victims.is_empty() && self.is_being_filled()? {
+            tracing::info!("clip en cours d'écriture, quota pas encore appliqué");
+            return Ok(Some(outcome));
+        }
         for clip in victims {
             let path = PathBuf::from(&clip.path);
             match std::fs::remove_file(&path) {

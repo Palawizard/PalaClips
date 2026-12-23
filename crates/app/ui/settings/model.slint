@@ -187,7 +187,6 @@ export global GeneralSettings {
     in property <int> theme;
     in property <[MenuRow]> languages;
     in property <int> language;
-    in property <string> version;
     in property <string> diagnostic-help;
     in property <bool> exported;
     in property <bool> exporting;
@@ -203,4 +202,21 @@ export global GeneralSettings {
     callback export-diagnostic();
     callback open-diagnostic();
     callback reset();
+}
+
+export struct UpdateRow {
+    help: string,
+    button: string,
+    installs: bool,
+    busy: bool,
+    downloading: bool,
+    done: float,
+    percent: string,
+    notes: string,
+}
+
+export global Updates {
+    in property <UpdateRow> row;
+    callback check();
+    callback install();
 }

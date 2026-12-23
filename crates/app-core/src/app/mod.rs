@@ -13,7 +13,7 @@ use palaclips_engine::config::StorageSettings;
 use palaclips_engine::encode::{EncoderInfo, video_encoders};
 use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptors};
 use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
-use palaclips_engine::library::{Library, LibraryWatch, TrackCache};
+use palaclips_engine::library::{Library, LibraryWatch};
 use palaclips_engine::record::Journal;
 use palaclips_engine::{EngineConfig, EngineError, diagnostic, migrate, paths};
 
@@ -86,14 +86,6 @@ impl AppPaths {
             Self::Inside(dir) => Some(Journal::at(dir.join("recordings.json"))),
         }
     }
-
-    pub(crate) fn track_cache(&self) -> palaclips_engine::Result<PathBuf> {
-        match self {
-            Self::Installed => paths::track_cache_dir(),
-            #[cfg(any(test, feature = "testing"))]
-            Self::Inside(dir) => Ok(dir.join("tracks")),
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -119,14 +111,13 @@ pub struct AppCore {
     pub(crate) library_opening: Mutex<()>,
     pub(crate) library_watch: Mutex<Option<LibraryWatch>>,
     pub(crate) previewed_quota: Mutex<Option<PreviewedQuota>>,
-    pub(crate) track_cache: Mutex<Option<TrackCache>>,
-    pub(crate) extracting: Mutex<()>,
     pub(crate) exports: Mutex<HashMap<u32, crate::export::Running>>,
     pub(crate) next_export: AtomicU32,
     pub(crate) compress: Mutex<CompressQueue>,
     pub(crate) writers: Arc<()>,
     pub(crate) last_diagnostic: Mutex<Option<PathBuf>>,
     calibration: Mutex<LastCalibration>,
+    pub(crate) cut: Mutex<Vec<Localized>>,
 }
 
 #[derive(Debug, Default)]
@@ -196,14 +187,13 @@ impl AppCore {
             library_opening: Mutex::default(),
             library_watch: Mutex::default(),
             previewed_quota: Mutex::default(),
-            track_cache: Mutex::default(),
-            extracting: Mutex::default(),
             exports: Mutex::default(),
             next_export: AtomicU32::new(1),
             compress: Mutex::default(),
             writers: Arc::default(),
             last_diagnostic: Mutex::default(),
             calibration: Mutex::default(),
+            cut: Mutex::default(),
         };
         (Arc::new(core), loaded.problem)
     }
@@ -246,10 +236,11 @@ impl AppCore {
     pub fn shutdown(&self) {
         let engine = self.engine.lock().ok().and_then(|mut engine| engine.take());
         drop(engine);
+        self.tell_the_cut();
         self.stop_writing(LAST_WRITES);
     }
 
-    pub(crate) fn receive(&self, event: EngineEvent) {
+    pub(crate) fn receive(self: &Arc<Self>, event: EngineEvent) {
         if let EngineEvent::CaptureStarted { config, .. } = &event
             && let Ok(mut captured) = self.captured.lock()
         {

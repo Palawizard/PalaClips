@@ -1,18 +1,21 @@
 import { AboutSlint } from "std-widgets.slint";
 import { Texts } from "../texts.slint";
-import { Scroller, ButtonKind } from "../controls.slint";
+import { Scroller, ButtonKind, OwnId } from "../controls.slint";
 import { SettingRow, Switch, RowButton, AnswerButton } from "../settings.slint";
 import { Segments } from "../fields.slint";
 import { GeneralSettings } from "model.slint";
+import { UpdatesRow } from "updates.slint";
 
 component SwitchRow inherits SettingRow {
     in property <bool> known: true;
     in property <bool> checked;
     callback toggled(bool);
-    if root.known: Switch {
-        label: root.label;
-        checked: root.checked;
-        toggled(checked) => { root.toggled(checked); }
+    if root.known: OwnId {
+        Switch {
+            label: root.label;
+            checked: root.checked;
+            toggled(checked) => { root.toggled(checked); }
+        }
     }
 }
 
@@ -125,18 +128,14 @@ export component GeneralSection inherits Scroller {
         label: Texts.t("settings.general.language");
         Segments {
             label: Texts.t("settings.general.language");
-            // The row of the version in between has nothing to focus.
-            below: 40px + updates.height;
+            below: 40px;
             choices: GeneralSettings.languages;
             current: GeneralSettings.language;
             picked(index) => { GeneralSettings.choose-language(index); }
         }
     }
-    updates := SettingRow {
-        label: Texts.t("settings.general.updates");
-        help: GeneralSettings.version;
-    }
-    DiagnosticRow { above: 40px + updates.height; }
+    updates := UpdatesRow { }
+    DiagnosticRow { above: 40px + updates.notes-height; }
     ResetRow { }
     SettingRow {
         label: Texts.t("settings.general.toolkit");

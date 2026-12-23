@@ -27,6 +27,20 @@ impl Opened {
     }
 }
 
+#[test]
+fn no_answer_is_taken_for_a_screen_that_was_checked() {
+    let app = TestApp::new("first-launch-ids");
+    let opened = Opened::on_screens(&app);
+    let there = vec![screen("un", true), screen("deux", false)];
+    opened.page.capture().believe_listed(Ok(there));
+    opened.work_done();
+    let mut states = LostStates::watched_from(opened.window());
+    opened.click_on(BUTTON, "Écran un");
+    opened.forward();
+    assert!(!opened.shows("Écran un"));
+    assert_eq!(states.inherited(opened.window()), Vec::<String>::new());
+}
+
 // The screens are not those of the machine: the refusal proves that the choice went to the engine at once.
 #[test]
 fn a_screen_is_asked_of_the_engine_as_soon_as_it_is_picked() {

@@ -44,7 +44,7 @@ pub fn settings_path() -> Result<PathBuf> {
     Ok(roaming_dir()?.join("settings.json"))
 }
 
-fn local_dir() -> Result<PathBuf> {
+pub fn local_dir() -> Result<PathBuf> {
     match isolated_dir() {
         Some(dir) => Ok(dir.join("local")),
         None => Ok(known_folder(&FOLDERID_LocalAppData)?.join(APP_ID)),
@@ -87,10 +87,6 @@ pub fn recordings_journal() -> Result<PathBuf> {
     Ok(settings_path()?.with_file_name("recordings.txt"))
 }
 
-pub fn isolated_webview_dir() -> Option<PathBuf> {
-    isolated_dir().map(|dir| dir.join("webview"))
-}
-
 pub fn log_dir() -> Result<PathBuf> {
     Ok(local_dir()?.join("logs"))
 }
@@ -101,10 +97,6 @@ pub fn replay_spool_dir() -> Result<PathBuf> {
 
 pub fn calibration_clip_path() -> Result<PathBuf> {
     Ok(local_dir()?.join("cache").join("calibration.mp4"))
-}
-
-pub fn track_cache_dir() -> Result<PathBuf> {
-    Ok(local_dir()?.join("cache").join("tracks"))
 }
 
 pub fn thumbnail_dir() -> Result<PathBuf> {

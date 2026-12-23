@@ -23,14 +23,23 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Logo : triangle plus grand et liseré, lisible aussi à 16 pixels. Quand la barre des tâches est
   claire, l'icône de la zone de notification et celle de la fenêtre passent en version claire.
   Adapté de la proposition de JosueMeserom (#161).
+- Interface et installeur en espagnol. Réglages → Général → Langue propose "Español", et un Windows
+  en espagnol le choisit tout seul. Les notes de version y restent en anglais. Textes repris en grande
+  partie du travail de JosueMeserom (#160, #161).
+- Mise à jour : la progression du téléchargement s'affiche.
+
+### Modifié
+- L'interface est réécrite en natif : PalaClips n'utilise plus WebView2. Sur le même PC portable, replay
+  désarmé, la page État passe de 130 à 23 Mo de mémoire au plus, et la galerie avec 500 clips de 160 à
+  31 Mo. La mise à jour depuis une version 1.5 garde les réglages, les clips, les raccourcis du menu
+  Démarrer et du bureau, et le démarrage avec Windows.
+- Lecteur : les formes d'onde sont lues directement dans le clip. PalaClips n'extrait plus les pistes
+  audio dans son cache, qui pouvait prendre jusqu'à 2 Go.
+- Premier lancement après la mise à jour : les données de l'ancienne interface et ce cache de pistes
+  audio sont supprimés. Rien d'autre ne l'est.
+- L'installeur n'a plus besoin du runtime Visual C++ sur le PC.
 
 ### Corrigé
-- Mise en veille du PC avec le replay armé : au réveil, PalaClips ne prend plus des gigaoctets de mémoire
-  (#171). Avant, il fabriquait le son et les images de toute la durée de la veille, et gardait cette
-  mémoire jusqu'à sa fermeture. Le replay repart maintenant de zéro au réveil, et un enregistrement en
-  cours continue dans un nouveau fichier. Si la veille a coupé des secondes encore utiles, une alerte le dit.
-- Clip en cours coupé par une panne de la capture ou par la veille : une alerte dit qu'il s'arrête avant la
-  fin et que son début est gardé. Avant, il finissait plus tôt sans le dire.
 - Raccourcis : quand la combinaison choisie est refusée, les raccourcis en place marchent de nouveau
   tout de suite. Avant, ils restaient coupés jusqu'à la sortie des réglages.
 - Raccourcis : l'alerte "déjà pris par une autre application" disparaît dès que le raccourci est
@@ -47,8 +56,6 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   plus bloquer une autre lecture de dossier de PalaClips. Vu seulement dans les tests, sous forte charge.
 - Quota : une alerte prévient quand Windows refuse de supprimer des clips, par exemple ouverts dans
   une autre app.
-- Quota : tant que le dossier des clips est inaccessible, le réglage est refusé avec un message. Avant, il
-  s'appliquait sans demander de confirmation, et des clips pouvaient être supprimés au retour du dossier.
 - Export d'un extrait : le son enregistré juste avant la première image est gardé, au lieu de laisser
   un court silence au début.
 - Export d'un extrait : un export sans aucune image échoue au lieu de laisser un fichier vide. Si le
@@ -71,8 +78,6 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   enregistré que la galerie ne peut pas lister, quota impossible à appliquer, journal impossible à
   écrire. Au premier lancement, un dossier des clips non inscriptible donne la cause, sans le numéro
   d'erreur de Windows.
-- Une notification prévient aussi quand le replay ne s'arme pas ou s'arrête, et quand un
-  enregistrement ou un clip en cours est interrompu. Avant, seule la fenêtre le disait.
 - Enregistrement terminé alors que le journal des enregistrements est bloqué : la vidéo est annoncée
   comme sauvegardée au lieu de passer pour un échec.
 - Compression : si les encodeurs ne peuvent pas être lus, le fichier échoue avec la cause au lieu de
@@ -102,10 +107,6 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Audio : "Parcourir" met entre guillemets le nom d'une appli qui a déjà sa piste.
 - Capture qui retombe moins de 10 s après chaque relance : après trois essais, le replay s'arrête et une
   alerte le dit. Avant, PalaClips la relançait sans fin.
-- Capture coupée pendant un enregistrement et impossible à relancer : une alerte dit que l'enregistrement
-  est arrêté. Avant, seul l'arrêt du replay était annoncé, même s'il n'était pas armé.
-- Calibrage : si la capture se coupe pendant la mesure, il échoue et dit pourquoi. Avant, PalaClips se
-  disait armé ensuite alors que rien ne tournait.
 - Page État : après un calibrage fait replay arrêté, elle n'affiche plus l'écran principal comme s'il
   était capturé.
 - Enregistrement repris après une coupure : si le nouveau fichier est refusé, un replay qui n'était pas
@@ -145,10 +146,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   fois, un événement perdu est noté, et l'aperçu n'y écrit plus un avertissement par seconde.
 - Réglages : un changement refusé par le moteur revient à l'ancienne valeur, aussi dans le fichier de
   réglages. Avant, il restait enregistré et revenait au lancement suivant.
-- Quota : choisir un autre dossier des clips, déjà plus gros que le quota, ne supprime plus les vidéos
-  qui s'y trouvent. Le quota est désactivé avec une alerte, et le réactiver demande d'abord l'accord.
-  Pareil quand d'anciens clips arrivent dans le dossier, ou redeviennent lisibles, après cet accord. Dans
-  ce second cas, un quota réglé avant cette version supprime encore, jusqu'à ce qu'il soit réglé de nouveau.
+- Quota : quand d'anciens clips arrivent dans le dossier après l'accord, ou redeviennent lisibles, il est
+  désactivé avec une alerte au lieu de les supprimer. Un quota réglé avant cette version suit la même
+  règle : au premier lancement, il continue s'il n'a rien à supprimer.
+- Quota : il ne supprime plus rien pendant qu'une vidéo est copiée dans le dossier, sa taille et sa date
+  n'étant pas encore connues. Il s'applique à la fin de la copie.
+- Quota : quand un sous-dossier ou une vidéo est impossible à lire, le message nomme son chemin.
+- Quota : le changer pendant que PalaClips compte les clips ne vaut plus accord pour la nouvelle valeur.
 - Compression : deux parties d'une même vidéo à la même taille, ou deux vidéos de même nom, écrivent deux
   fichiers. Avant, la seconde remplaçait la première. Un nouvel essai ne remplace plus rien non plus.
 - Compression d'une partie de vidéo sans aucune image : elle échoue et le dit, au lieu de laisser un
@@ -157,6 +161,56 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   remettre le reste à zéro.
 - Compression : une erreur interne sur un fichier le marque en échec et passe au suivant. Avant, la
   file restait bloquée jusqu'à la relance de PalaClips.
+- Mise à jour : quand l'installeur ne se lance pas ou échoue, PalaClips le dit et se rouvre. Avant, l'app
+  restait ouverte sans pouvoir enregistrer, ou fermée. L'installeur ne se termine plus normalement quand un
+  fichier n'a pas pu être remplacé.
+- Mise à jour : une erreur du serveur n'est plus annoncée comme une coupure d'Internet, un installeur
+  bloqué, par exemple par un antivirus, comme un manque de place, ni "à jour" après une recherche ratée.
+- Désinstallation : quand le programme ne peut pas être supprimé, elle s'arrête, le dit et peut être
+  relancée. Avant, elle se disait réussie et retirait son entrée de la liste des applications.
+- Installeur : fautes corrigées dans les textes en français.
+- Démarrage avec Windows activé depuis une version 1.x lancée en administrateur : la mise à jour le garde.
+  L'interrupteur ne s'affiche plus activé quand le programme inscrit n'existe plus.
+- Lecteur : une piste absente du fichier est signalée au lieu de rester en préparation, et un son en PCM ou
+  en FLAC a sa forme d'onde.
+- Réglages → Stockage : un dossier des clips où PalaClips ne peut rien écrire est refusé avec la cause.
+  Avant, il était accepté et l'échec n'apparaissait qu'à la première sauvegarde.
+- Raccourci de sauvegarde : l'assistant, la page État et la galerie vide l'annoncent de la même façon, et
+  seulement s'il marche.
+- Diagnostic : un journal ou des réglages illisibles sont nommés dans le rapport, avec la cause. Avant,
+  ils manquaient dans le fichier sans que rien ne le dise.
+
+## [1.5.4] - 2026-12-23
+
+### Corrigé
+- Mise en veille du PC avec le replay armé : au réveil, PalaClips ne prend plus des gigaoctets de mémoire
+  (#171). Avant, il fabriquait le son et les images de toute la durée de la veille, et gardait cette
+  mémoire jusqu'à sa fermeture. Le replay repart maintenant de zéro au réveil, et un enregistrement en
+  cours continue dans un nouveau fichier. Si la veille a coupé des secondes encore utiles, une alerte le dit.
+  Si l'écran ne revient pas après le réveil, le replay s'arrête et une alerte le dit.
+- Enregistrement en cours quand la capture ne peut pas repartir après une panne : l'alerte dit qu'il est
+  arrêté, et pourquoi. Avant, elle continuait d'annoncer un nouveau fichier.
+- Clip en cours coupé par une panne de la capture ou par la veille : une alerte dit qu'il s'arrête avant la
+  fin et que son début est gardé. Avant, il finissait plus tôt sans le dire.
+- Enregistrement en cours qui ne repart pas après une panne alors que le replay repart : une alerte dit que
+  les secondes en mémoire sont perdues, sans annoncer un nouveau fichier.
+- Replay arrêté ou impossible à armer, enregistrement arrêté ou clip coupé : une notification Windows le dit
+  aussi, si les notifications de PalaClips sont actives. Ce qui s'arrête au même moment tient dans une seule
+  notification. Si la capture ne revient pas après plusieurs essais, l'arrêt est annoncé après le clip coupé.
+- Alerte fermée : elle revient si le même problème se reproduit. Avant, elle restait masquée.
+- Calibrage du son dont la capture se coupe : il échoue et dit pourquoi. Si le replay était désarmé,
+  PalaClips ne l'affiche plus armé alors que rien n'est capturé ; s'il était armé, PalaClips essaie jusqu'à
+  trois fois de le réarmer.
+- Quota de stockage : choisir un dossier des clips qui contient déjà plus que le quota, ou dans lequel une
+  vidéo est encore en cours de copie, ne supprime plus de clips sans demander. PalaClips désactive le quota
+  et le dit ; il se réactive dans Réglages, Stockage, qui montre le nombre de clips à supprimer et leur taille
+  totale. Une confirmation restée ouverte ne s'applique plus au dossier choisi ensuite, ni à des clips qu'elle
+  n'a pas comptés.
+- Quota de stockage : la valeur reste modifiable pendant la confirmation. Avant, une réactivation ne
+  proposait que 100 Go. Si l'enregistrement du réglage échoue, l'interrupteur revient à la valeur en place.
+- Quota de stockage : avec un dossier des clips introuvable (disque débranché) ou impossible à lire en
+  entier, PalaClips le dit au lieu d'accepter un quota sans montrer ce qu'il supprimerait. Si c'est une vidéo
+  encore en cours de copie ou verrouillée, il donne son nom.
 
 ## [1.5.3] - 2026-12-22
 

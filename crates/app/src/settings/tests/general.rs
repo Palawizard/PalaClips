@@ -246,6 +246,8 @@ fn a_reset_that_fails_in_part_shows_what_it_changed() {
     opened.click_on(AccessibleRole::Button, "Réinitialiser");
     opened.work_done();
     assert_ne!(opened.footer().get_error(), "");
+    // The end of the reset asks Windows again.
+    opened.work_done();
     assert!(!checked(&opened, &said(&app, "autostart")));
 }
 

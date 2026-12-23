@@ -311,5 +311,6 @@ fn every_control_of_the_quality_section_can_be_reached() {
         opened.believe_the_screen(&app.core.config());
         let controls = opened.reach_every_control();
         assert!(controls >= least, "{tab} {controls}");
+        opened.assert_every_language_fits(&app);
     }
 }

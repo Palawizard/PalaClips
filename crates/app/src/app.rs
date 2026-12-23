@@ -11,7 +11,7 @@ use slint::BackendSelector;
 
 use crate::shell::NativeShell;
 use crate::tray::Tray;
-use crate::{autostart, shortcuts, window};
+use crate::{autostart, shortcuts, updates, window};
 
 thread_local! {
     static CORE: OnceCell<Arc<AppCore>> = const { OnceCell::new() };
@@ -53,6 +53,7 @@ pub fn run(log_problem: Option<Localized>) -> Result<(), StartError> {
     let core = AppCore::start(Box::new(NativeShell), log_problem)?;
     CORE.with(|slot| slot.set(core.clone())).ok();
     core.start_library();
+    updates::start(&core);
     let ran = present(&core);
     window::close();
     window::wait_for_last_work();

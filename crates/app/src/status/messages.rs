@@ -1,5 +1,7 @@
+use palaclips_app_core::hotkeys::HotkeyAction;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::view::alerts::message;
+use palaclips_app_core::view::settings::hotkeys::Saved;
 use palaclips_app_core::view::status::{empty_hint, empty_hint_words};
 use palaclips_engine::events::Localized;
 use slint::{Global, SharedString};
@@ -11,13 +13,16 @@ impl StatusPage {
     // The empty gallery shows the same hint.
     pub(super) fn show_keys(&self, language: Language) {
         let shown = Status::get(&self.ui);
-        let hotkeys = self.core.hotkeys_in_use();
-        let keys = hotkeys.save_replay.as_deref();
+        let saved = Saved::read(&self.core);
+        let working = |action| saved.shortcut(language, action).working();
+        let save = working(HotkeyAction::SaveReplay);
+        let record = working(HotkeyAction::ToggleRecording);
+        let keys = save.as_deref();
         let words = empty_hint_words(language, keys).into_iter().map(Into::into);
         self.models.empty_words.replace(words.collect());
         shown.set_empty_hint(empty_hint(language, keys).into());
-        shown.set_save_keys(hotkeys.save_replay.unwrap_or_default().into());
-        shown.set_record_keys(hotkeys.toggle_recording.unwrap_or_default().into());
+        shown.set_save_keys(save.unwrap_or_default().into());
+        shown.set_record_keys(record.unwrap_or_default().into());
     }
 
     pub(super) fn show_messages(&self, shown: &Status<'_>, state: &State, language: Language) {

@@ -5,8 +5,7 @@ use palaclips_engine::paths;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 
 const LOG_FILES: usize = 7;
-const LOG_FILTER: &str =
-    "warn,palaclips=info,palaclips_engine=info,palaclips_app_core=info,palaclips_app_lib=info";
+const LOG_FILTER: &str = "warn,palaclips=info,palaclips_engine=info,palaclips_app_core=info";
 
 pub fn init() -> Result<(), Localized> {
     let dir = paths::log_dir()?;

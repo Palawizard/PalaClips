@@ -426,6 +426,7 @@ fn the_whole_summary_holds_in_the_smallest_window_with_a_shortcut_that_does_not_
     for (language, last) in [
         (LanguageSetting::Fr, "Modifier : Sauvegarder le replay"),
         (LanguageSetting::En, "Edit: Save replay"),
+        (LanguageSetting::Es, "Cambiar: Guardar la repetición"),
     ] {
         let saved = app.core.update(|settings| settings.language = language);
         saved.expect("language");
@@ -458,11 +459,15 @@ fn setting_by_hand_ends_on_the_capture_page() {
 }
 
 #[test]
-fn every_screen_is_read_and_reached_in_both_languages_and_in_a_small_window() {
+fn every_screen_is_read_and_reached_in_every_language_and_in_a_small_window() {
     let app = TestApp::with_engine("first-launch-read");
     app.receive(state_changed(EngineState::ReplayArmed));
     let mut opened = Opened::first_launch(&app);
-    for language in [LanguageSetting::Fr, LanguageSetting::En] {
+    for language in [
+        LanguageSetting::Fr,
+        LanguageSetting::En,
+        LanguageSetting::Es,
+    ] {
         let saved = app.core.update(|settings| settings.language = language);
         saved.expect("language");
         opened.start_again(&app);
@@ -475,6 +480,7 @@ fn every_screen_is_read_and_reached_in_both_languages_and_in_a_small_window() {
         loop {
             assert_eq!(read_without_a_role(opened.window()), Vec::<String>::new());
             assert!(opened.reach_every_control() >= 2);
+            opened.assert_texts_are_whole(language);
             seen += 1;
             if opened.step_asked() == OnboardingStep::Trial {
                 break;

@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use palaclips_app_core::hotkeys::{HotkeyAction, Hotkeys};
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::{
     SCREEN, Scratch, TestApp, capture_started, descriptors, wait_until,
@@ -317,6 +318,34 @@ fn every_track_has_a_color_of_its_own_in_both_themes() {
 }
 
 #[test]
+fn only_a_shortcut_that_works_is_announced_with_the_keys_of_the_language() {
+    let app = TestApp::new("page-shortcuts");
+    let keys = Hotkeys::default()
+        .with(HotkeyAction::SaveReplay, Some("Ctrl+Shift+S".into()))
+        .with(HotkeyAction::ToggleRecording, Some("Shift+F9".into()));
+    app.core.set_hotkeys(&keys).expect("free");
+    let opened = Opened::at(&app, Place::Status);
+    let shown = Status::get(opened.page.ui());
+    let announced = || {
+        let words = shown.get_empty_words();
+        let keys = words.iter().filter(|word| word.key).map(|word| word.text);
+        (keys.collect::<Vec<_>>(), shown.get_save_keys())
+    };
+    let french = SharedString::from("Ctrl+Maj+S");
+    assert_eq!(announced(), (vec![french.clone()], french.clone()));
+    assert!(shown.get_empty_hint().contains(french.as_str()));
+    assert_eq!(shown.get_record_keys(), "Maj+F9");
+
+    app.shell.take_shortcut("Ctrl+Shift+S");
+    app.core.resume_hotkeys();
+    opened.page.refresh();
+    assert_eq!(announced(), (Vec::new(), SharedString::new()));
+    let hint = i18n::text(app.core.language(), "clips.emptyNoKeys");
+    assert_eq!(shown.get_empty_hint(), hint);
+    assert_eq!(shown.get_record_keys(), "Maj+F9");
+}
+
+#[test]
 fn an_unreachable_folder_is_not_shown_as_an_empty_one() {
     let app = TestApp::new("page-unreachable");
     let (page, _screen) = page_on_screen(&app);
@@ -464,4 +493,18 @@ fn a_failure_met_again_shows_the_alert_that_was_dismissed() {
     app.core.keep_failure(Localized::new("disk_full"));
     page.refresh();
     assert_eq!(shown.get_alerts().row_count(), 1);
+}
+
+#[test]
+fn every_language_fits_in_the_smallest_window() {
+    let app = TestApp::new("status-languages");
+    let opened = Opened::at(&app, Place::Status);
+    opened.resize(900, 600);
+    opened.assert_every_language_fits(&app);
+    Status::get(opened.page.ui()).invoke_toggle_performance();
+    for event in every_event() {
+        app.receive(event.clone());
+        opened.receive(event);
+    }
+    opened.assert_every_language_fits(&app);
 }

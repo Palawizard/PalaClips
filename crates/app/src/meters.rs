@@ -213,6 +213,18 @@ mod tests {
     }
 
     #[test]
+    fn a_recording_keeps_the_levels_of_the_same_capture() {
+        let app = TestApp::new("meters-recording");
+        let (meters, _screen) = meters(&app);
+        meters.set_focused(false);
+        meters.receive(&levels(1.0));
+        for state in [EngineState::Recording, EngineState::ReplayArmed] {
+            meters.receive(&EngineEvent::StateChanged { state });
+            assert_eq!(first(&meters).fill, 1.0, "{state:?}");
+        }
+    }
+
+    #[test]
     fn the_meters_fall_slowly_only_when_windows_allows_motion() {
         let app = TestApp::new("meters-motion");
         let (meters, _screen) = meters(&app);

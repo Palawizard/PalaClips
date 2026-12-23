@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use palaclips_engine::events::{EngineState, Localized, Severity};
-use serde::Serialize;
 use url::Url;
 
 use crate::AppCore;
@@ -11,13 +10,7 @@ pub const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const ENDPOINT_ENV: &str = "PALACLIPS_UPDATE_URL";
 const UPDATE_ALERT: &str = "update_available";
 
-#[derive(Debug, Clone, Serialize)]
-pub struct UpdateInfo {
-    pub current: String,
-    pub available: Option<AvailableUpdate>,
-}
-
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct AvailableUpdate {
     pub version: String,
     pub notes: Option<String>,
@@ -34,15 +27,11 @@ impl AvailableUpdate {
     }
 }
 
-pub fn update_failed(error: impl std::fmt::Display) -> Localized {
-    Localized::new("update_failed").with("detail", error.to_string())
-}
-
 pub fn should_announce(found: Option<&str>, known: Option<&str>) -> bool {
     found.is_some() && found != known
 }
 
-fn local_endpoint(raw: &str) -> Option<Url> {
+pub fn local_endpoint(raw: &str) -> Option<Url> {
     let url = Url::parse(raw).ok()?;
     let loopback = matches!(url.host_str(), Some("127.0.0.1" | "localhost"));
     (url.scheme() == "http" && loopback).then_some(url)

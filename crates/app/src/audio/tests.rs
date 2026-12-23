@@ -155,6 +155,7 @@ fn every_control_of_a_long_list_is_reached_in_a_small_window() {
     opened.hear(&[session("Firefox", 0.4), session("Steam", 0.0)]);
     assert_ne!(opened.audio_shown().get_many_tracks(), "");
     assert!(opened.reach_every_control() >= 16 * 4);
+    opened.assert_every_language_fits(&app);
 }
 
 #[test]
@@ -436,7 +437,7 @@ fn the_applications_are_listened_to_only_while_the_page_is_seen() {
     assert!(!follow(LevelRate::Off));
     assert!(!late(asked), "the answer comes after the last question");
     assert!(follow(LevelRate::Background));
-    assert_eq!(audio.timer.interval(), Duration::from_millis(500));
+    assert_eq!(audio.timer.interval(), Duration::from_secs(2));
     assert!(follow(LevelRate::Focused));
     assert_eq!(audio.timer.interval(), Duration::from_millis(100));
     let asked = audio.listening.get();

@@ -1,8 +1,6 @@
 param(
     [int]$Passes = 3,
-    [int]$Seconds = 20,
-    [switch]$NativeOnly,
-    [int]$Port = 9336
+    [int]$Seconds = 20
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,11 +37,11 @@ function Assert-Offset([string]$Name, [double]$Measured, [double]$Tolerance = 0)
     }
 }
 
-function Measure-Playback([string]$Name, [string]$Target, [scriptblock]$Play, [switch]$CheckSound) {
+function Measure-Playback([string]$Name, [scriptblock]$Play) {
     $means = foreach ($pass in 1..$Passes) {
         $file = Join-Path $work "capture.mp4"
         $log = Join-Path $work "capture.log"
-        $options = @("capture-av", "--target", $Target, "--no-mic", "--no-cursor", "--seconds", "$($Seconds + 6)", "--out", $file)
+        $options = @("capture-av", "--target", "primary", "--no-mic", "--no-cursor", "--seconds", "$($Seconds + 6)", "--out", $file)
         $capture = Start-Process $cli -ArgumentList $options -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
         $null = $capture.Handle
         Start-Sleep -Seconds 3
@@ -51,25 +49,21 @@ function Measure-Playback([string]$Name, [string]$Target, [scriptblock]$Play, [s
         $played = $LASTEXITCODE
         $capture.WaitForExit()
         if ($played -ne 0) { throw "$Name : lecture en échec : $(Get-Problem $problems)" }
-        if ($CheckSound) {
-            $report = $output | ConvertFrom-Json
-            if (-not $report.audible -or $report.sound_losses -gt 0) { throw "$Name : son perdu pendant la lecture" }
-            if ($report.outputs_opened -ne 1) { throw "$Name : la sortie audio a changé pendant la lecture" }
-            $images = $report.images
-            if ($images.skipped -gt $mostSkipped * $images.shown) { throw "$Name : $($images.skipped) images sautées pour $($images.shown) montrées" }
-            if ($images.unreadable -gt 0) { throw "$Name : $($images.unreadable) images illisibles" }
-            Write-Journal "$Name, passe $pass : décodage par $(if ($images.on_graphics_card) { "la carte graphique" } else { "le processeur" })"
-        }
+        $report = $output | ConvertFrom-Json
+        if (-not $report.audible -or $report.sound_losses -gt 0) { throw "$Name : son perdu pendant la lecture" }
+        if ($report.outputs_opened -ne 1) { throw "$Name : la sortie audio a changé pendant la lecture" }
+        $images = $report.images
+        if ($images.skipped -gt $mostSkipped * $images.shown) { throw "$Name : $($images.skipped) images sautées pour $($images.shown) montrées" }
+        if ($images.unreadable -gt 0) { throw "$Name : $($images.unreadable) images illisibles" }
+        Write-Journal "$Name, passe $pass : décodage par $(if ($images.on_graphics_card) { "la carte graphique" } else { "le processeur" })"
         if ($capture.ExitCode -ne 0) { throw "capture en échec : $(Get-Problem "$log.err")" }
         $result = Measure-AvSync $file -Window $length -Undamaged
         if ($result.pairs -lt $fewestPairs) { throw "$Name : $($result.pairs) paires seulement ($($result.flashes) flashs, $($result.beeps) bips)" }
         $window = $result.windows[0]
         Write-Journal ("{0,-16} passe {1} : {2,3} paires, min {3,6:+0.0;-0.0} ms, moy {4,6:+0.0;-0.0} ms, max {5,6:+0.0;-0.0} ms, dispersion {6:0.0} ms" -f $Name, $pass, $result.pairs, $window.min_ms, $result.mean_ms, $window.max_ms, $result.fit.dispersion_ms)
-        if ($CheckSound) {
-            Assert-Offset "$Name, passe $pass, moyenne" $result.mean_ms
-            Assert-Offset "$Name, passe $pass, minimum" $window.min_ms $captureMs
-            Assert-Offset "$Name, passe $pass, maximum" $window.max_ms $captureMs
-        }
+        Assert-Offset "$Name, passe $pass, moyenne" $result.mean_ms
+        Assert-Offset "$Name, passe $pass, minimum" $window.min_ms $captureMs
+        Assert-Offset "$Name, passe $pass, maximum" $window.max_ms $captureMs
         Remove-Item $file
         $result.mean_ms
     }
@@ -95,22 +89,6 @@ function Write-Offset([string]$Name, [double]$Mean) {
     Write-Journal ("{0} : {1:+0.0;-0.0} ms d'après le loopback, {2:+0.0;-0.0} ms d'après l'horloge de la sortie" -f $Name, $Mean, ($Mean - $delay))
 }
 
-$native = Measure-Playback "lecteur natif" "primary" { & $cli play $clip --gains "0,1" --seconds $Seconds --fullscreen } -CheckSound
+$native = Measure-Playback "lecteur natif" { & $cli play $clip --gains "0,1" --seconds $Seconds --fullscreen }
 Write-Offset "lecteur natif" $native
-if ($NativeOnly) { return }
-
-$already = @(Get-Process palaclips-app -ErrorAction SilentlyContinue).Id
-try {
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port"
-    & (Join-Path $PSScriptRoot "app-isolated.ps1") -MainScreen -Link $clip -Settings '{ "onboarded": true, "engine": { "replay": { "arm_on_startup": false } } }' | Out-Null
-    $driver = Join-Path $PSScriptRoot "player-sync.mjs"
-    node $driver $Port open 2> $problems
-    if ($LASTEXITCODE -ne 0) { throw "lecteur actuel non ouvert : $(Get-Problem $problems)" }
-    $current = Measure-Playback "lecteur actuel" "window:palaclips-app.exe" { node $driver $Port play $Seconds }
-    Write-Offset "lecteur actuel" $current
-}
-finally {
-    Get-Process palaclips-app -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $already -and $_.Path -like "$root\target\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
-    Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, Env:PALACLIPS_CONFIG_DIR, Env:PALACLIPS_TEST_WINDOW -ErrorAction SilentlyContinue
-}
 Write-Journal "journal : $journal"

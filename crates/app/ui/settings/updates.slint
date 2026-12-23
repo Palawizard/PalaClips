@@ -1,0 +1,59 @@
+import { Theme, Prose, Rule } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ButtonKind } from "../controls.slint";
+import { SettingRow, RowButton } from "../settings.slint";
+import { Progress } from "../progress.slint";
+import { Updates } from "model.slint";
+
+component Notes inherits VerticalLayout {
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 4px;
+        Text {
+            text: Texts.t("settings.general.updateNotes");
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.ink;
+        }
+        HorizontalLayout {
+            Prose {
+                horizontal-stretch: 0;
+                max-width: 560px;
+                text: Updates.row.notes;
+                font-size: 13px;
+            }
+            Rectangle { }
+        }
+    }
+    Rule { }
+}
+
+export component UpdatesRow inherits VerticalLayout {
+    out property <length> notes-height: Updates.row.notes == "" ? 0px : min(240px, root.height - row.height);
+
+    row := SettingRow {
+        label: Texts.t("settings.general.updates");
+        help: Updates.row.help;
+        HorizontalLayout {
+            spacing: 12px;
+            cross-axis-alignment: center;
+            if Updates.row.downloading: Progress {
+                done: Updates.row.done;
+                percent: Updates.row.percent;
+                label: Updates.row.button;
+            }
+            RowButton {
+                kind: Updates.row.installs ? ButtonKind.primary : ButtonKind.secondary;
+                text: Updates.row.button;
+                enabled: !Updates.row.busy;
+                blocked-cursor: MouseCursor.progress;
+                clicked => {
+                    if Updates.row.installs { Updates.install(); } else { Updates.check(); }
+                }
+            }
+        }
+    }
+    if Updates.row.notes != "": Notes { }
+}

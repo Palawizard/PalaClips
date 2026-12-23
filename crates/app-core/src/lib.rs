@@ -9,7 +9,6 @@ pub mod hotkeys;
 pub mod i18n;
 pub mod library;
 pub mod logging;
-pub mod media;
 mod react;
 mod rendering;
 pub mod settings;

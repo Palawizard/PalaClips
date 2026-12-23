@@ -123,11 +123,11 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | APP-03 | **Instance unique** : relancer l'app ouvre la fenêtre existante. |
 | APP-04 | **Démarrage avec Windows** (option), directement en zone de notification. |
 | APP-05 | Raccourcis globaux **personnalisables**, avec détection des conflits et touches réservées refusées. |
-| APP-06 | **Premier lancement guidé** : vérifications (Windows, encodeur, dossier, et WebView2 dans l'app Tauri), choix des sources (dont le micro, "Aussi dans Mix complet" et "Audio du bureau"), du dossier des clips, du replay et des raccourcis, test de sauvegarde. |
+| APP-06 | **Premier lancement guidé** : vérifications (Windows, encodeur, dossier), affichées seulement en cas de problème, puis une question par écran : sources (dont le micro, "Aussi dans Mix complet" et "Audio du bureau"), dossier des clips, replay et raccourcis ; récapitulatif modifiable et clip de test. |
 | APP-07 | Réglages persistants, versionnés avec migration, bouton "Réinitialiser". |
-| APP-08 | Interface en **français et en anglais** (langue du système par défaut). |
+| APP-08 | Interface en **français, en anglais et en espagnol** (langue du système par défaut). |
 | APP-09 | Journaux avec rotation ; **Exporter un diagnostic** (zip : logs, réglages anonymisés, infos système). |
-| APP-10 | **Mises à jour automatiques** depuis GitHub Releases (signature Tauri vérifiée), avec notes de version. |
+| APP-10 | **Mises à jour automatiques** depuis GitHub Releases (signature minisign vérifiée avant l'installation), avec notes de version et progression du téléchargement. |
 | APP-11 | Installeur Windows (NSIS, par utilisateur, sans droits admin) ; la désinstallation conserve les clips. |
 | APP-12 | Panneau de performances : RAM/CPU du moteur, taille du buffer, images perdues, encodeur utilisé. |
 | APP-13 | Accessibilité : navigation clavier complète, contrastes conformes, `prefers-reduced-motion` respecté. |
@@ -153,7 +153,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | | PERF-01 et PERF-02 : RAM = mémoire privée réellement occupée (*private working set*, ce qu'affiche le Gestionnaire des tâches), mesurée hors pression mémoire ; la mémoire engagée (*commit*) est relevée pour information. |
 | PERF-03 | Capture 1440p60 NVENC + 4 pistes : **< 2 % CPU** sur i5 13e gen, perte de fps en jeu ≤ 2 %. |
 | PERF-04 | Fenêtre ouverte : démarrage de l'UI **< 1 s** à chaud. |
-| PERF-05 | v2.0, fenêtre ouverte, replay désarmé, app entière : RAM **≤ 60 Mo** sur les pages (galerie de 500 clips comprise) et **≤ 200 Mo** pendant la lecture d'un clip (cible 150 Mo) ; la première ouverture d'un clip très long peut la dépasser quelques secondes, le temps d'extraire ses pistes audio (290 Mo pendant 3 s sur un fichier de 4 Go, 1 h, 6 pistes). La page Compression se mesure au repos : pendant une compression, le décodage et l'encodage de la vidéo s'ajoutent, sans limite fixée. Les images des aperçus en direct de la page Capture ne comptent pas dans les 60 Mo : Windows en remet une en pleine taille par écran ou fenêtre, et une puce graphique intégrée la prend sur la RAM (16 à 19 Mo chacune en 2560 x 1600). Sans le focus et hors lecture, la fenêtre ajoute **< 0,1 point** de CPU, replay armé ou non. RAM mesurée comme pour PERF-01, sur la version release lancée avec une configuration isolée. |
+| PERF-05 | v2.0, fenêtre ouverte, replay désarmé, app entière : RAM **≤ 60 Mo** sur les pages (galerie de 500 clips comprise) et **≤ 200 Mo** pendant la lecture d'un clip (cible 150 Mo). La page Compression se mesure au repos : pendant une compression, le décodage et l'encodage de la vidéo s'ajoutent, sans limite fixée. Les images des aperçus en direct de la page Capture ne comptent pas dans les 60 Mo : Windows en remet une en pleine taille par écran ou fenêtre, et une puce graphique intégrée la prend sur la RAM (16 à 19 Mo chacune en 2560 x 1600). Sans le focus et hors lecture, la fenêtre ajoute **< 0,1 point** de CPU, replay armé ou non. RAM mesurée comme pour PERF-01, sur la version release lancée avec une configuration isolée. |
 
 ## 3. Hors périmètre de la V1 (décisions, pas reports)
 

@@ -21,6 +21,11 @@ use slint::{
 use crate::page::Page;
 use crate::ui::{Footer, Place, Shell};
 
+mod fit;
+mod states;
+
+pub use states::{LostStates, has_its_own_id};
+
 pub const WIDTH: u32 = 1180;
 const ROUNDING: f32 = 0.01;
 const TALL: PhysicalSize = PhysicalSize {
@@ -319,6 +324,7 @@ pub struct Opened {
 impl Drop for Opened {
     fn drop(&mut self) {
         self.screen.leave();
+        crate::updates::set_in_a_test(None);
         crate::window::forget_in_a_test();
     }
 }
@@ -371,13 +377,16 @@ impl Opened {
     }
 
     // Waits for what the worker was given, then lets its answers reach the page.
+    // Twice: the answer to a first task may ask for another one, as when a quota is saved once checked.
     pub fn work_done(&self) {
         self.settle();
-        for worker in [&*self.page.worker(), self.page.compress().files()] {
-            assert!(worker.wait(Duration::from_secs(20)));
+        for _ in 0..2 {
+            for worker in [&*self.page.worker(), self.page.compress().files()] {
+                assert!(worker.wait(Duration::from_secs(20)));
+            }
+            main_thread::run();
+            self.settle();
         }
-        main_thread::run();
-        self.settle();
     }
 
     pub fn window(&self) -> &WindowInner {
@@ -477,6 +486,7 @@ impl Opened {
             assert!(ask_focus(self.window(), control), "{}", label(control));
             self.settle();
             assert!(is_whole(self.window(), control), "{}", label(control));
+            assert!(has_its_own_id(control), "{}", label(control));
         }
         controls.len()
     }

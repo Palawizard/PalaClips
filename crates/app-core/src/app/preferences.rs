@@ -110,7 +110,9 @@ impl AppCore {
         let previous = self.config().storage;
         let storage = config.storage.clone();
         let resized = previous.quota_gb != storage.quota_gb;
-        let agreed = resized.then(|| self.agreed_by_preview(storage.quota_gb));
+        let agreed = resized
+            .then(|| self.agreed_by_preview(storage.quota_gb))
+            .transpose()?;
         self.reconfigure(|settings| {
             if let Some(agreed) = agreed {
                 let (folder, counted_ms) = agreed.unzip();
@@ -453,8 +455,7 @@ mod tests {
     }
 
     fn alerts(app: &TestApp) -> Vec<&'static str> {
-        let status = app.core.status().expect("status");
-        status.alerts.iter().map(|alert| alert.text.code).collect()
+        told(&app.core)
     }
 
     #[test]
@@ -523,27 +524,90 @@ mod tests {
     }
 
     #[test]
-    fn a_clip_out_of_reach_during_the_question_is_not_deleted_when_it_comes_back() {
+    fn a_quota_waits_for_a_clip_out_of_reach_and_then_shows_it() {
         let app = TestApp::with_engine("quota-locked");
         let videos = app.large_clip("locked", 2_000_000_000);
         let mut alone = std::fs::OpenOptions::new();
         let lock = alone.read(true).share_mode(0).open(&videos).expect("lock");
         app.open_library();
-        let preview = app.core.quota_preview(1).expect("preview");
-        assert!(preview.deleted.is_empty());
-        set_quota(&app, 1);
-        assert_eq!(quota_of(&app), Some(1));
+        let refused = app.core.quota_preview(1).expect_err("locked");
+        let name = videos.file_name().expect("name").to_string_lossy();
+        assert_eq!(refused, Localized::new("clip_busy").with("name", name));
 
         drop(lock);
-        app.core.reload_library();
-        assert_eq!(alerts(&app), ["quota_turned_off"]);
-        assert_eq!(quota_of(&app), None);
-        assert!(videos.exists());
         let preview = app.core.quota_preview(1).expect("preview");
         assert_eq!(preview.deleted.len(), 1);
         set_quota(&app, 1);
         assert_eq!(alerts(&app), ["quota_deleted"]);
         assert!(!videos.exists());
+    }
+
+    #[test]
+    fn a_clip_copied_during_the_question_refuses_the_quota_and_says_why() {
+        let app = TestApp::with_engine("quota-copied-meanwhile");
+        let videos = app.large_clip("shown", 2_000_000_000);
+        app.open_library();
+        app.core.quota_preview(1).expect("preview");
+        let copied = app.clip("copied");
+        let mut alone = std::fs::OpenOptions::new();
+        let lock = alone.read(true).share_mode(0).open(&copied).expect("lock");
+        let quota = serde_json::json!({ "storage": { "quota_gb": 1 } });
+        let refused = app.core.set_config(quota).expect_err("being copied");
+        assert_eq!(refused.code, "clip_busy");
+        assert_eq!(quota_of(&app), None);
+        assert_eq!(alerts(&app), Vec::<&str>::new());
+        drop(lock);
+        assert!(videos.exists());
+    }
+
+    // The settings and the index are those that 1.5 leaves: neither says what the quota was agreed to for.
+    fn updated_from_1_5(app: &TestApp) -> Arc<AppCore> {
+        let old = serde_json::json!({
+            "schema_version": 3,
+            "engine": { "storage": { "clips_dir": app.clips_dir(), "quota_gb": 1 } },
+        });
+        std::fs::write(app.dir.join("settings.json"), old.to_string()).expect("write");
+        let paths = AppPaths::Inside(app.dir.to_path_buf());
+        AppCore::load(Box::new(app.shell.clone()), paths).0
+    }
+
+    fn told(core: &AppCore) -> Vec<&'static str> {
+        let status = core.status().expect("status");
+        status.alerts.iter().map(|alert| alert.text.code).collect()
+    }
+
+    #[test]
+    fn a_quota_from_1_5_deletes_no_clip_that_was_away_during_the_update() {
+        let app = TestApp::new("quota-1-5-away");
+        let videos = app.large_clip("away", 2_000_000_000);
+        app.open_library();
+        app.lose_clips_dir();
+        let core = updated_from_1_5(&app);
+        core.reload_library();
+        assert_eq!(told(&core), ["clips_folder_unreachable"]);
+        app.find_clips_dir();
+        core.check_clips_folder();
+        assert!(videos.exists());
+        assert_eq!(told(&core), ["quota_turned_off"]);
+        assert_eq!(core.config().storage.quota_gb, None);
+        core.shutdown();
+    }
+
+    #[test]
+    fn a_quota_from_1_5_that_is_met_goes_on_with_the_next_clips() {
+        let app = TestApp::new("quota-1-5-met");
+        app.clip("old");
+        app.open_library();
+        app.stop_watching();
+        let core = updated_from_1_5(&app);
+        core.reload_library();
+        assert_eq!(told(&core), Vec::<&str>::new());
+        let videos = app.large_clip("new", 2_000_000_000);
+        core.library_changed(std::slice::from_ref(&videos));
+        assert_eq!(told(&core), ["quota_deleted"]);
+        assert!(!videos.exists());
+        assert_eq!(core.config().storage.quota_gb, Some(1));
+        core.shutdown();
     }
 
     #[test]

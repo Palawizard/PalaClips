@@ -1,0 +1,15 @@
+{
+  "version": "1.5.3",
+  "notes": "## Français\n\n- **Galerie** : si le dossier des clips est inaccessible au lancement (disque débranché, dossier déplacé), tes favoris et tes réglages de mixage ne sont plus perdus. Tu les retrouves quand le dossier revient au même endroit, au plus tard au lancement suivant. Ceux déjà perdus ne reviennent pas.\n- **Galerie** : un clip qui disparaît puis revient au même endroit retrouve son favori et son mixage.\n\nJournal complet : https://github.com/Palawizard/PalaClips/blob/v1.5.3/CHANGELOG.md\n\n## English\n\n- **Gallery**: if the clips folder can't be reached at startup (unplugged drive, moved folder), your favorites and mix settings are no longer lost. You get them back when the folder returns to the same place, at the next launch at the latest. The ones already lost don't come back.\n- **Gallery**: a clip that goes missing and then returns to the same place gets its favorite and mix back.\n\nFull changelog (in French): https://github.com/Palawizard/PalaClips/blob/v1.5.3/CHANGELOG.md",
+  "pub_date": "2026-12-21T23:17:31.89Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSV3ROcGJJVzdnMEEvMWRnZkY3S2x3RzU1T3BuYUlTbzRkUmlEUlJ0dWVPNERqd25VYnU3UFM1Z3Vvbk9sTHlzbWoxdHpUM3V1RmlqZDdkQ01GVC8vb2tKMmF5ZC9pNHd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODk1MDQ3CWZpbGU6UGFsYUNsaXBzXzEuNS4zX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjUuMwpFeUk2MnJZSitRMmx0RkJKUDdGTE9vUWFsL1lOdTJCTzJuVWxJMnpRK3U1Q0lKMkhpcXRrN0lEa3Rrc3ZKcTFSMkhIWVU2VzZ4RGxZckpoSDdaSXNBQT09Cg==",
+      "url": "https://github.com/Palawizard/PalaClips/releases/download/v1.5.3/PalaClips_1.5.3_x64-setup.exe"
+    },
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSV3ROcGJJVzdnMEEvMWRnZkY3S2x3RzU1T3BuYUlTbzRkUmlEUlJ0dWVPNERqd25VYnU3UFM1Z3Vvbk9sTHlzbWoxdHpUM3V1RmlqZDdkQ01GVC8vb2tKMmF5ZC9pNHd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODk1MDQ3CWZpbGU6UGFsYUNsaXBzXzEuNS4zX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjUuMwpFeUk2MnJZSitRMmx0RkJKUDdGTE9vUWFsL1lOdTJCTzJuVWxJMnpRK3U1Q0lKMkhpcXRrN0lEa3Rrc3ZKcTFSMkhIWVU2VzZ4RGxZckpoSDdaSXNBQT09Cg==",
+      "url": "https://github.com/Palawizard/PalaClips/releases/download/v1.5.3/PalaClips_1.5.3_x64-setup.exe"
+    }
+  }
+}
