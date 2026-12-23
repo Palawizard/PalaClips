@@ -395,8 +395,11 @@ fn a_replay_back_without_its_recording_still_says_what_the_cut_lost() {
     config.storage.clips_dir = Some("palaclips-never-there".into());
     let over = "no more encoder_reset";
     for (replay_was_armed, refused) in [
-        (true, ["0 bytes", "recording_failed", "ReplayArmed"]),
-        (false, ["recording_failed", "Idle", over]),
+        (
+            true,
+            vec!["recording_failed", "ReplayArmed", over, "replay_restarted"],
+        ),
+        (false, vec!["recording_failed", "Idle", over]),
     ] {
         let (mut core, received) = running_core(config.clone());
         core.recording = Some(Recording { replay_was_armed });
@@ -406,7 +409,7 @@ fn a_replay_back_without_its_recording_still_says_what_the_cut_lost() {
             start_again,
         );
         let heard = said(&received);
-        assert_eq!(heard[heard.len() - 3..], refused);
+        assert_eq!(heard[heard.len() - refused.len()..], refused);
         assert_eq!(core.pipeline.is_some(), replay_was_armed);
     }
 }
