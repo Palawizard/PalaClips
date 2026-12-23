@@ -403,34 +403,20 @@ mod tests {
     #[test]
     fn an_answer_changes_only_what_it_is_about() {
         let config = EngineConfig::default();
-        let answers: [(Answer, fn(&mut EngineConfig)); 5] = [
-            (Answer::Microphone(false), |config| {
-                assert!(!std::mem::replace(
-                    &mut config.audio.record_microphone,
-                    true
-                ));
-            }),
-            (Answer::Voice(false), |config| {
-                assert!(!std::mem::replace(
-                    &mut config.audio.microphone_in_full_mix,
-                    true
-                ));
-            }),
-            (Answer::WholeDesktop(true), |config| {
-                assert!(std::mem::take(&mut config.audio.desktop_in_full_mix));
-            }),
-            (Answer::Duration(30), |config| {
-                assert_eq!(std::mem::replace(&mut config.replay.duration_secs, 60), 30);
-            }),
-            (DISK, |config| {
-                let storage = std::mem::replace(&mut config.replay.storage, ReplayStorage::Ram);
-                assert_eq!(storage, ReplayStorage::Disk);
-            }),
-        ];
-        for (answer, put_back) in answers {
-            let mut next = answer.over(&config).expect("kept with the settings");
-            put_back(&mut next);
-            assert_eq!(next, config, "{answer:?}");
+        let read = |config: &EngineConfig| serde_json::to_value(config).expect("json");
+        let before = read(&config);
+        for (answer, field) in [
+            (Answer::Microphone(false), "/audio/record_microphone"),
+            (Answer::Voice(false), "/audio/microphone_in_full_mix"),
+            (Answer::WholeDesktop(true), "/audio/desktop_in_full_mix"),
+            (Answer::Duration(30), "/replay/duration_secs"),
+            (DISK, "/replay/storage"),
+        ] {
+            let mut after = read(&answer.over(&config).expect("kept with the settings"));
+            let was = before.pointer(field).expect("a field").clone();
+            let changed = after.pointer_mut(field).expect("a field");
+            assert_ne!(std::mem::replace(changed, was.clone()), was, "{answer:?}");
+            assert_eq!(after, before, "{answer:?}");
         }
         for answer in [
             Answer::KeepFolder,
