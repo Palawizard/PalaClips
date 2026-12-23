@@ -116,28 +116,37 @@ impl Screen {
     }
 
     pub fn after(&self, ms: u64) -> Vec<Rgb8Pixel> {
+        self.advance(ms);
+        self.paint()
+    }
+
+    // Painting is most of the cost of a drawing, and only some tests look at the pixels.
+    pub fn pass(&self, ms: u64) {
+        self.advance(ms);
+        self.draw(|renderer| {
+            renderer.render_by_line(Unpainted);
+        });
+    }
+
+    fn paint(&self) -> Vec<Rgb8Pixel> {
         let size = self.size.get();
         let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
-        self.draw(ms, |renderer| {
+        self.draw(|renderer| {
             renderer.render(&mut pixels, size.width as usize);
         });
         pixels
     }
 
-    // Everything a drawing does to the page, without the cost of its pixels.
-    pub fn pass(&self, ms: u64) {
-        self.draw(ms, |renderer| {
-            renderer.render_by_line(Unpainted);
-        });
-    }
-
-    fn draw(&self, ms: u64, render: impl FnOnce(&SoftwareRenderer)) {
+    fn advance(&self, ms: u64) {
         self.clock.set(self.clock.get() + Duration::from_millis(ms));
         let size = self.size.get();
         if self.window.size() != size {
             self.window.set_size(size);
         }
         slint::platform::update_timers_and_animations();
+    }
+
+    fn draw(&self, render: impl FnOnce(&SoftwareRenderer)) {
         self.window.request_redraw();
         assert!(self.window.draw_if_needed(render), "window not shown");
     }
@@ -292,8 +301,12 @@ pub struct Opened {
     pub screen: Screen,
 }
 
+// The page is painted as the test leaves it: a page that can not be painted fails its tests.
 impl Drop for Opened {
     fn drop(&mut self) {
+        if !std::thread::panicking() {
+            self.screen.paint();
+        }
         crate::window::forget_in_a_test();
     }
 }

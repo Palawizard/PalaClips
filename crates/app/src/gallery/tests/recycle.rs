@@ -34,7 +34,7 @@ fn a_trashed_clip_reaches_the_recycle_bin_once_the_time_to_undo_is_over() {
     let shown = opened.paths();
     opened.focus_first();
     opened.press(Key::Delete);
-    opened.screen.after(UNDO_MS - 500);
+    opened.screen.pass(UNDO_MS - 500);
     opened.work_done();
     assert_eq!(app.shell.recycled(), Vec::<PathBuf>::new());
     assert!(shown[0].exists());
@@ -55,7 +55,7 @@ fn a_clip_taken_back_never_reaches_the_recycle_bin() {
     opened.focus_first();
     opened.press(Key::Delete);
     opened.shown().invoke_undo();
-    opened.screen.after(UNDO_MS + 1000);
+    opened.screen.pass(UNDO_MS + 1000);
     opened.work_done();
     assert_eq!(app.shell.recycled(), Vec::<PathBuf>::new());
     assert_eq!(left(&app).len(), 2);
@@ -72,7 +72,7 @@ fn a_second_delete_sends_the_first_clips_without_waiting() {
     opened.work_done();
     assert_eq!(app.shell.recycled(), [shown[0].clone()]);
     assert_eq!(opened.paths(), [shown[2].clone()]);
-    opened.screen.after(UNDO_MS + 1000);
+    opened.screen.pass(UNDO_MS + 1000);
     opened.work_done();
     assert_eq!(app.shell.recycled(), shown[..2]);
     assert_eq!(left(&app), [shown[2].clone()]);
