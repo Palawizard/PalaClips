@@ -2,7 +2,8 @@ param(
     [ValidateSet("Native", "Tauri")][string]$From = "Native",
     [int]$Port = 8765,
     [int]$DebugPort = 9347,
-    [switch]$PrepareOnly
+    [switch]$PrepareOnly,
+    [switch]$Prepared
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,6 +20,9 @@ $tauriExe = Join-Path $installDir "palaclips-app.exe"
 $oldExe = if ($From -eq "Tauri") { $tauriExe } else { $nativeExe }
 $oldVersion = if ($From -eq "Tauri") { "1.0.0" } else { "2.90.0" }
 $newVersion = "2.91.0"
+$config = Join-Path $root "target\test-config"
+$clip = "Essai\Essai_2026-01-01_12-00-00.mp4"
+$replaySeconds = 45
 $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PalaClips"
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $startMenu = Join-Path ([Environment]::GetFolderPath("Programs")) "PalaClips.lnk"
@@ -101,7 +105,14 @@ function New-TauriInstaller {
     finally { Pop-Location }
     $built = Join-Path $root "target\release\bundle\nsis\PalaClips_${oldVersion}_x64-setup.exe"
     if (-not (Test-Path $built)) { throw "installeur Tauri $oldVersion introuvable" }
-    Copy-Item $built $work -PassThru | ForEach-Object FullName
+    Copy-Item $built $work
+}
+
+function New-Clip {
+    $file = Join-Path $work $clip
+    New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
+    & (Join-Path $root "third_party\ffmpeg\bin\ffmpeg.exe") -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=640x360:rate=30:duration=2" -c:v h264_mf $file
+    if ($LASTEXITCODE -ne 0) { throw "clip d'essai non créé" }
 }
 
 function New-Feeds([string]$Installer) {
@@ -122,28 +133,28 @@ function New-Feeds([string]$Installer) {
 function Start-Installed([string]$Exe, [string]$Feed) {
     $env:PALACLIPS_UPDATE_URL = "http://127.0.0.1:$Port/$Feed"
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$DebugPort"
-    & (Join-Path $PSScriptRoot "app-isolated.ps1") -MainScreen -Program $Exe -Settings '{"language":"fr"}'
+    & (Join-Path $PSScriptRoot "app-isolated.ps1") -MainScreen -Program $Exe -Copy (Join-Path $work $clip) -Settings "{`"language`":`"fr`",`"engine`":{`"replay`":{`"duration_secs`":$replaySeconds}}}"
 }
 
 function Find-Element([int]$ProcessId, [string]$Text) {
     $process = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $ProcessId)
     foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $process)) {
         foreach ($element in $window.FindAll("Descendants", [System.Windows.Automation.Condition]::TrueCondition)) {
-            if ($element.Current.Name -like "*$Text*") { return $element }
+            if ($element.Current.Name -like $Text) { return $element }
         }
     }
 }
 
 function Invoke-Element([int]$ProcessId, [string]$Text) {
-    $element = Wait-Until { Find-Element $ProcessId $Text } "« $Text » à l'écran"
-    foreach ($pattern in @([System.Windows.Automation.InvokePattern]::Pattern, [System.Windows.Automation.SelectionItemPattern]::Pattern)) {
+    $action = Wait-Until {
+        $element = Find-Element $ProcessId $Text
+        if (-not $element -or -not $element.Current.IsEnabled) { return }
         $found = $null
-        if ($element.TryGetCurrentPattern($pattern, [ref]$found)) {
-            if ($found -is [System.Windows.Automation.InvokePattern]) { $found.Invoke() } else { $found.Select() }
-            return
+        foreach ($pattern in @([System.Windows.Automation.InvokePattern]::Pattern, [System.Windows.Automation.SelectionItemPattern]::Pattern)) {
+            if ($element.TryGetCurrentPattern($pattern, [ref]$found)) { return $found }
         }
-    }
-    throw "« $Text » ne se laisse pas actionner"
+    } "« $Text » à l'écran, prêt à être actionné"
+    if ($action -is [System.Windows.Automation.InvokePattern]) { $action.Invoke() } else { $action.Select() }
 }
 
 function Open-UpdateRow([int]$ProcessId) {
@@ -155,7 +166,7 @@ function Test-NativeRefusal {
     $app = Start-Installed $nativeExe "latest-bad.json"
     Open-UpdateRow $app.Id
     Invoke-Element $app.Id $texts.general.updateInstall
-    Wait-Until { Find-Element $app.Id "n'est pas celui publié" } "refus de la signature" | Out-Null
+    Wait-Until { Find-Element $app.Id "*n'est pas celui publié*" } "refus de la signature" | Out-Null
     Assert-That "signature fausse : refusée et dite, l'app tourne encore" (-not $app.HasExited)
     Assert-That "signature fausse : version installée inchangée" ((Get-Entry DisplayVersion) -eq $oldVersion)
     Stop-Apps
@@ -182,19 +193,45 @@ function Install-FromTauri {
 }
 
 function Test-Installed {
-    Wait-Until { (Get-Entry DisplayVersion) -eq $newVersion -and -not (Get-Process "PalaClips_${newVersion}_x64-setup" -ErrorAction SilentlyContinue) } "installeur $newVersion terminé" 180 | Out-Null
+    Wait-Until { (Get-Entry DisplayVersion) -eq $newVersion -and -not (Get-Process "PalaClips*$newVersion*" -ErrorAction SilentlyContinue) } "installeur $newVersion terminé" 180 | Out-Null
     Assert-That "programme natif en $newVersion" ((Get-Item $nativeExe).VersionInfo.ProductVersion -eq $newVersion)
     Assert-That "ancien programme supprimé" (-not (Test-Path $tauriExe))
     Assert-That "MainBinaryName et icône de la liste des applications" ((Get-Entry MainBinaryName) -eq "palaclips.exe" -and (Get-Entry DisplayIcon) -eq "`"$nativeExe`"")
     Assert-That "démarrage avec Windows gardé, vers le nouveau programme" ((Get-Startup) -eq "`"$nativeExe`" --autostart")
     Assert-That "raccourci du menu Démarrer" ((Get-Target $startMenu) -eq $nativeExe)
     Assert-That "raccourci du bureau" ((Get-Target $desktop) -eq $nativeExe)
-    Assert-That "réglages de l'essai gardés" (Test-Path (Join-Path $root "target\test-config\settings.json"))
-    $app = Start-Installed $nativeExe "latest.json"
+    $app = Start-Process $nativeExe -PassThru
     Open-UpdateRow $app.Id
-    $shown = Wait-Until { Find-Element $app.Id "Version $newVersion" } "version $newVersion dans les réglages"
+    $shown = Wait-Until { Find-Element $app.Id "*Version $newVersion*" } "version $newVersion dans les réglages"
     Assert-That "l'app installée s'ouvre et affiche « $($shown.Current.Name) »" $true
     Stop-Apps
+    $kept = Get-Content (Join-Path $config "settings.json") -Raw | ConvertFrom-Json
+    Assert-That "réglages gardés : langue et durée du replay" ($kept.language -eq "fr" -and $kept.engine.replay.duration_secs -eq $replaySeconds)
+    Assert-That "clip gardé, contenu identique" ((Get-FileHash (Join-Path $work $clip)).Hash -eq (Get-FileHash (Join-Path $config "clips\$clip") -ErrorAction SilentlyContinue).Hash)
+}
+
+function New-Trial {
+    Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $work | Out-Null
+    "## Français`n`n- Essai de mise à jour`n`n## English`n`n- Update test" | Set-Content (Join-Path $work "notes.md") -Encoding utf8NoBOM
+    Push-Location (Join-Path $root "app")
+    try { npx --no-install tauri signer generate --ci -f -p $password -w $key | Out-Null }
+    finally { Pop-Location }
+    if (-not (Test-Path "$key.pub")) { throw "clé jetable non créée" }
+    $publicKey = (Get-Content "$key.pub" -Raw).Trim()
+
+    $installer = Join-Path $PSScriptRoot "installer.ps1"
+    if ($From -eq "Tauri") { New-TauriInstaller } else { & $installer -Version $oldVersion -UpdateKey $publicKey -Output $work | Out-Null }
+    $new = & $installer -Version $newVersion -UpdateKey $publicKey -Output $work
+    Invoke-Signature $new $newVersion
+    New-Clip
+    New-Feeds $new
+}
+
+function Get-Installer([string]$Version) {
+    $file = Join-Path $work "PalaClips_${Version}_x64-setup.exe"
+    if (-not (Test-Path $file)) { throw "$file introuvable : relance l'essai avec -PrepareOnly" }
+    $file
 }
 
 $server = $null
@@ -211,25 +248,13 @@ try {
         Write-Journal "données avant : $($before.Count) entrées (taille et date de chaque fichier)"
     }
 
-    Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
-    New-Item -ItemType Directory -Force $work | Out-Null
-    "## Français`n`n- Essai de mise à jour`n`n## English`n`n- Update test" | Set-Content (Join-Path $work "notes.md") -Encoding utf8NoBOM
-    Push-Location (Join-Path $root "app")
-    try { npx --no-install tauri signer generate --ci -f -p $password -w $key | Out-Null }
-    finally { Pop-Location }
-    if (-not (Test-Path "$key.pub")) { throw "clé jetable non créée" }
-    $publicKey = (Get-Content "$key.pub" -Raw).Trim()
-
-    $installer = Join-Path $PSScriptRoot "installer.ps1"
-    $old = if ($From -eq "Tauri") { New-TauriInstaller } else { & $installer -Version $oldVersion -UpdateKey $publicKey -Output $work }
-    $new = & $installer -Version $newVersion -UpdateKey $publicKey -Output $work
-    Invoke-Signature $new $newVersion
-    New-Feeds $new
+    if (-not $Prepared) { New-Trial }
+    $old = Get-Installer $oldVersion
+    $new = Get-Installer $newVersion
     Write-Journal "prêt : $old puis $new, signés avec une clé jetable"
     if ($PrepareOnly) { return }
 
-    $python = (Get-Command python).Source
-    $server = Start-Process $python -ArgumentList @("-I", "-m", "http.server", $Port, "--bind", "127.0.0.1", "-d", $feeds) -WindowStyle Hidden -PassThru
+    $server = Start-Process node -ArgumentList "`"$(Join-Path $PSScriptRoot "update-feed.mjs")`" $Port `"$feeds`"" -WindowStyle Hidden -PassThru
     $installed = $true
     Start-Process $old -ArgumentList "/S" -Wait
     Assert-That "version $oldVersion installée" ((Get-Entry DisplayVersion) -eq $oldVersion)
@@ -256,14 +281,14 @@ finally {
     }
     if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
     Remove-Item Env:PALACLIPS_UPDATE_URL, Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, Env:PALACLIPS_CONFIG_DIR, Env:PALACLIPS_TEST_WINDOW -ErrorAction SilentlyContinue
-    if (-not $PrepareOnly) {
-        Remove-Item $work, (Join-Path $root "target\test-config") -Recurse -Force -ErrorAction SilentlyContinue
+    if ($installed) {
+        Remove-Item $work, $config -Recurse -Force -ErrorAction SilentlyContinue
     }
     if ($before) {
         $after = Get-DataFingerprint
         $changed = @($before.Keys | Where-Object { $after[$_] -ne $before[$_] }) + @($after.Keys | Where-Object { -not $before.Contains($_) })
         Assert-That "données inchangées$(if ($changed) { " : $($changed -join ' ; ')" })" (-not $changed)
     }
-    Write-Journal "RÉSULTAT : $(if ($failures.Count) { "ÉCHEC ($($failures.Count))" } else { "de $oldVersion à $newVersion, sans écart" })"
+    Write-Journal "RÉSULTAT : $(if ($failures.Count) { "ÉCHEC ($($failures.Count))" } elseif ($PrepareOnly) { "essai préparé, rien d'installé" } else { "de $oldVersion à $newVersion, sans écart" })"
 }
 if ($failures.Count) { exit 1 }
