@@ -16,7 +16,7 @@ component SwitchRow inherits SettingRow {
     }
 }
 
-component DiagnosticRow inherits SettingRow {
+export component DiagnosticRow inherits SettingRow {
     in property <length> above;
     label: Texts.t("settings.general.diagnostic");
     help: GeneralSettings.diagnostic-help;

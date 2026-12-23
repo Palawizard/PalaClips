@@ -72,7 +72,7 @@ impl Saved {
         }
     }
 
-    fn keys(&self, language: Language, action: HotkeyAction) -> Vec<String> {
+    pub fn keys(&self, language: Language, action: HotkeyAction) -> Vec<String> {
         let bindings = self.hotkeys.bindings();
         let keys = bindings.iter().find(|(other, _)| *other == action);
         let keys = keys.map(|(_, keys)| shown_keys(language, keys));

@@ -103,9 +103,14 @@ pub fn open(core: &Arc<AppCore>) -> Result<(), PlatformError> {
         close();
         return Err(error);
     }
-    page.status().start();
+    begin(&page);
     set_rate(page.core(), LevelRate::Focused);
     Ok(())
+}
+
+pub fn begin(page: &Page) {
+    page.status().start();
+    page.onboarding().start();
 }
 
 // The engine may have changed while the page was being made: nobody was there to receive it.

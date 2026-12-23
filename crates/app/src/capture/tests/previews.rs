@@ -62,6 +62,22 @@ fn the_previews_stop_in_the_background_and_on_another_page() {
 }
 
 #[test]
+fn the_screens_of_the_first_launch_stay_live_until_the_window_is_minimized() {
+    let app = TestApp::new("capture-first-launch");
+    let opened = Opened::on_capture(&app, desktop(2));
+    let capture = opened.page.capture();
+    capture.show_the_screens();
+    opened.list(Ok(desktop(2)));
+    assert_eq!(opened.running().len(), 2);
+    crate::window::follow_rate(&opened.page, LevelRate::Background);
+    opened.work_done();
+    assert_eq!(opened.running().len(), 2);
+    crate::window::follow_rate(&opened.page, LevelRate::Off);
+    opened.work_done();
+    assert!(opened.running().is_empty());
+}
+
+#[test]
 fn a_preview_that_starts_once_nobody_waits_for_it_is_stopped() {
     let app = TestApp::new("capture-late-start");
     let opened = Opened::on_capture(&app, desktop(1));

@@ -210,6 +210,10 @@ impl FakeShell {
         self.with(|seen| seen.taken.push(keys.to_owned()));
     }
 
+    pub fn give_back_shortcuts(&self) {
+        self.with(|seen| seen.taken.clear());
+    }
+
     pub fn refuse_recycle(&self) {
         self.with(|seen| seen.recycle_refused = true);
     }

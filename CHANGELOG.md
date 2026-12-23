@@ -14,6 +14,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   plan (AUD-06).
 - App native, page Audio : une application ajoutée dont le nom est déjà pris devient "Nom (2)".
 - App native, page Capture : un écran choisi puis débranché garde sa carte, qui dit qu'il est absent.
+- App native : premier lancement guidé (APP-06). Les vérifications ne s'affichent qu'en cas de problème,
+  puis viennent une question par écran, un récapitulatif modifiable et un clip de test. Chaque réponse
+  est enregistrée tout de suite. Le récapitulatif signale un raccourci déjà pris, un micro ou un écran
+  débranché et un dossier où PalaClips ne peut pas écrire.
 - Raccourcis : F1 à F11 s'utilisent aussi seules, sans Ctrl, Alt ni Maj. Réglages → Raccourcis
   avertit que la touche n'arrive alors plus au jeu (APP-05). Adapté du code de JosueMeserom (#160).
 - Logo : triangle plus grand et liseré, lisible aussi à 16 pixels. Quand la barre des tâches est
@@ -23,6 +27,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ### Corrigé
 - Raccourcis : quand la combinaison choisie est refusée, les raccourcis en place marchent de nouveau
   tout de suite. Avant, ils restaient coupés jusqu'à la sortie des réglages.
+- Raccourcis : l'alerte "déjà pris par une autre application" disparaît dès que le raccourci est
+  remplacé, ou libéré par l'autre application puis repris par PalaClips. Avant, elle restait affichée
+  jusqu'à ce qu'on la ferme.
+- App native, Réglages → Raccourcis : un raccourci se change même quand un autre est pris par une autre
+  application.
 - Galerie : quand le dossier des clips disparaît (disque débranché), une alerte le dit en quelques
   secondes, et les clips reviennent dès qu'il est de nouveau là, sans relancer PalaClips. Ouvrir le
   dossier ne le recrée plus vide.
@@ -54,7 +63,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Échecs qui n'allaient que dans le journal, maintenant affichés : raccourcis enregistrés devenus non
   valables, action demandée par un raccourci ou par le menu de la zone de notification, clip
   enregistré que la galerie ne peut pas lister, quota impossible à appliquer, journal impossible à
-  écrire. Au premier lancement, un dossier des clips non inscriptible donne la cause.
+  écrire. Au premier lancement, un dossier des clips non inscriptible donne la cause, sans le numéro
+  d'erreur de Windows.
 - Une notification prévient aussi quand le replay ne s'arme pas ou s'arrête, et quand un
   enregistrement ou un clip en cours est interrompu. Avant, seule la fenêtre le disait.
 - Enregistrement terminé alors que le journal des enregistrements est bloqué : la vidéo est annoncée

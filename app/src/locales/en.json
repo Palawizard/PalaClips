@@ -613,6 +613,7 @@
     "autostart_not_changed": "Couldn't change Start with Windows: {detail}.",
     "folder_unreadable": "Can't read this folder: {detail}.",
     "clips_dir_not_created": "Can't create the clips folder: {detail}.",
+    "clips_dir_not_writable": "PalaClips can't write to {path} ({detail}). Choose another folder.",
     "explorer_failed": "Can't open File Explorer: {detail}.",
     "calibration_failed": "Calibration failed: {reason}.",
     "app_already_tracked": "“{name}” already has a track.",
@@ -774,6 +775,7 @@
     "next": "Continue",
     "finish": "Finish",
     "recommended": "Recommended",
+    "given": "Current answer",
     "progress": "{step} of {total}",
     "checks": {
       "title": "Before you start",
@@ -791,7 +793,8 @@
       "webviewVersion": "Version {version}",
       "folder": "Clips folder",
       "folderOk": "{path}",
-      "folderReadOnly": "PalaClips can't write to {path} ({detail}). Pick another folder at the “Where should clips go?” question."
+      "folderReadOnly": "PalaClips can't write to {path} ({detail}). Pick another folder at the “Where should clips go?” question.",
+      "folderRefused": "PalaClips can't write to {path} ({detail})."
     },
     "screen": {
       "question": "Which screen should be captured?",
@@ -803,6 +806,7 @@
       "yesDetail": "Your voice on its own track ({device})",
       "no": "No",
       "noDetail": "No microphone sound in clips",
+      "none": "No microphone found",
       "device": "Microphone"
     },
     "voice": {
@@ -827,8 +831,10 @@
       "question": "Where should the replay be kept?",
       "ram": "In memory (RAM)",
       "ramDetail": "About {size} of RAM used while you play",
+      "ramNoSize": "How much RAM is used depends on the quality and the length",
       "disk": "On disk",
-      "diskDetail": "A temporary file of about {size}, RAM stays free"
+      "diskDetail": "A temporary file of about {size}, RAM stays free",
+      "diskNoSize": "A temporary file, RAM stays free"
     },
     "folder": {
       "question": "Where should clips go?",
@@ -841,7 +847,8 @@
       "defaultDetail": "Same as ShadowPlay",
       "custom": "Another combination",
       "customDetail": "Press the keys of your choice",
-      "taken": "{keys} is already taken by another app. Pick another combination."
+      "fieldHelp": "Click the field or press Enter, then press your combination.",
+      "taken": "{keys} is already used by another application. Pick another combination."
     },
     "summary": {
       "title": "Summary",
@@ -855,6 +862,8 @@
       "storage": "Replay kept",
       "folder": "Clips folder",
       "hotkey": "Save replay",
+      "screenAbsent": "The chosen screen isn't connected.",
+      "folderRefused": "{path}: PalaClips can't write to it.",
       "yes": "Yes",
       "no": "No",
       "edit": "Edit",
@@ -870,9 +879,11 @@
       "filling": "A few more seconds in memory…",
       "pressKeys": "Press {keys} to save the last seconds.",
       "noKeys": "No save hotkey: use the button.",
+      "takenKeys": "{keys} is already used by another application: use the button.",
       "saveNow": "Save now",
       "saving": "Saving the clip…",
       "saved": "Clip saved",
+      "unlisted": "This clip doesn't show in the gallery.",
       "gallery": "Open in gallery",
       "buffered": "{value} / {total} s"
     }

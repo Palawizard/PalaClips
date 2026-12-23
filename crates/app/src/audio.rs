@@ -36,7 +36,7 @@ use crate::{desktop, window};
 mod apps;
 mod calibration;
 mod scene;
-mod system;
+pub(crate) mod system;
 #[cfg(test)]
 mod tests;
 

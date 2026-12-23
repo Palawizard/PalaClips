@@ -136,19 +136,19 @@ fn replace_word(text: &str, word: &str, mask: &str) -> String {
     result
 }
 
-pub fn entries(extra: &[(&str, String)]) -> Result<Vec<Entry>> {
+pub fn entries(extra: &[(&str, String)], settings: &Path, logs: &Path) -> Vec<Entry> {
     let anonymizer = Anonymizer::from_environment();
     let mut entries = vec![Entry {
         name: SYSTEM_ENTRY.to_owned(),
         contents: anonymizer.mask_places(&system_report(extra, &anonymizer)),
     }];
-    if let Ok(text) = std::fs::read_to_string(crate::paths::settings_path()?) {
+    if let Ok(text) = std::fs::read_to_string(settings) {
         entries.push(Entry {
             name: SETTINGS_ENTRY.to_owned(),
             contents: anonymizer.settings(&text),
         });
     }
-    let mut logs: Vec<_> = match std::fs::read_dir(crate::paths::log_dir()?) {
+    let mut logs: Vec<_> = match std::fs::read_dir(logs) {
         Ok(dir) => dir
             .filter_map(|entry| entry.ok().map(|entry| entry.path()))
             .filter(|path| path.is_file())
@@ -166,7 +166,7 @@ pub fn entries(extra: &[(&str, String)]) -> Result<Vec<Entry>> {
             contents: anonymizer.apply(&String::from_utf8_lossy(&bytes)),
         });
     }
-    Ok(entries)
+    entries
 }
 
 pub fn write_archive(out: &Path, entries: &[Entry]) -> Result<()> {
@@ -464,6 +464,23 @@ mod tests {
             ),
             r"%USERPROFILE%\Videos et %USERPROFILE%/x, RTX 4070 SUPER sur [pc]."
         );
+    }
+
+    #[test]
+    fn the_settings_and_the_journals_are_read_where_they_are_kept() {
+        let dir = std::env::temp_dir().join(format!("palaclips-diagnostic-{}", std::process::id()));
+        let logs = dir.join("logs");
+        std::fs::create_dir_all(&logs).expect("folder");
+        let settings = dir.join("settings.json");
+        std::fs::write(logs.join("palaclips.log"), "started").expect("journal");
+        let names = || -> Vec<String> {
+            let entries = entries(&[], &settings, &logs).into_iter();
+            entries.map(|entry| entry.name).collect()
+        };
+        assert_eq!(names(), [SYSTEM_ENTRY, "logs/palaclips.log"]);
+        std::fs::write(&settings, "{}").expect("settings");
+        assert_eq!(names()[1], SETTINGS_ENTRY);
+        std::fs::remove_dir_all(&dir).expect("cleaned");
     }
 
     #[test]

@@ -1,0 +1,88 @@
+import { MenuRow } from "../menu.slint";
+import { HintWord, ClipCard } from "../model.slint";
+
+export enum OnboardingStep { loading, checks, screen, answers, summary, trial }
+
+export struct CheckLine {
+    label: string,
+    detail: string,
+    said: string,
+    trouble: bool,
+}
+
+export struct AnswerRow {
+    label: string,
+    // Only for a shortcut, which is drawn key by key.
+    keys: [string],
+    figure: bool,
+    detail: string,
+    description: string,
+    recommended: bool,
+    active: bool,
+    expandable: bool,
+    expanded: bool,
+}
+
+export struct SummaryLine {
+    label: string,
+    value: string,
+    keys: [string],
+    trouble: bool,
+    said: string,
+    edit-label: string,
+}
+
+export global Onboarding {
+    in property <bool> open;
+    in property <OnboardingStep> step;
+    in property <string> title;
+    in property <string> hint;
+    in property <string> progress;
+    in property <string> back;
+    in property <string> forward;
+    in property <string> aside;
+    // Grows with each new screen: the focus then goes to where the answer starts.
+    in property <int> arrivals;
+    in property <bool> backward;
+    in-out property <bool> by-mouse;
+
+    in property <[CheckLine]> checks;
+    in property <bool> blocked;
+
+    in property <[AnswerRow]> answers;
+    in property <int> tab-stop;
+    // The card the arrows asked for, and how many times they did.
+    in property <int> wanted;
+    in property <int> moves;
+    in property <bool> devices-open;
+    in property <[MenuRow]> devices;
+    in property <int> device;
+    in property <string> devices-error;
+    in property <bool> keys-open;
+    in property <int> keys-row;
+    // Grows each time a combination is asked for: its field then takes the focus.
+    in-out property <int> keys-asked;
+
+    in property <[SummaryLine]> summary;
+
+    in property <string> trial-said;
+    in property <[HintWord]> trial-words;
+    in property <string> trial-progress;
+    in property <string> trial-failure;
+    in property <string> trial-error;
+    in property <string> trial-next;
+    in property <bool> trial-busy;
+    in property <bool> trial-done;
+    in property <[ClipCard]> trial-clip;
+
+    callback skip();
+    callback go-back();
+    callback go-forward();
+    callback go-aside();
+    callback pick(int);
+    callback move(int, KeyEvent) -> bool;
+    callback choose-device(int);
+    callback edit(int);
+    callback try-next();
+    callback open-clip();
+}

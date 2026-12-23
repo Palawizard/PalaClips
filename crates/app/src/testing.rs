@@ -325,11 +325,19 @@ impl Drop for Opened {
 
 impl Opened {
     pub fn at(app: &TestApp, place: Place) -> Self {
+        app.core.finish_onboarding().expect("onboarded");
+        let opened = Self::first_launch(app);
+        Shell::get(opened.page.ui()).invoke_open_view(place);
+        opened.resize(WIDTH, 760);
+        opened
+    }
+
+    // What the window opens on, the assistant when it was never finished.
+    pub fn first_launch(app: &TestApp) -> Self {
         let screen = draw_without_a_screen();
         let page = Page::new(&app.core).expect("page");
         crate::window::listen(&page);
         page.ui().show().expect("show");
-        Shell::get(page.ui()).invoke_open_view(place);
         let opened = Self { page, screen };
         opened.resize(WIDTH, 760);
         opened
@@ -337,12 +345,17 @@ impl Opened {
 
     // Another window of the same app, once this one is closed.
     pub fn reopen(&mut self, app: &TestApp, place: Place) {
+        self.start_again(app);
+        Shell::get(self.page.ui()).invoke_open_view(place);
+        self.work_done();
+    }
+
+    pub fn start_again(&mut self, app: &TestApp) {
         crate::window::forget_in_a_test();
         self.page = Page::new(&app.core).expect("page");
         crate::window::listen(&self.page);
         self.page.ui().show().expect("show");
-        Shell::get(self.page.ui()).invoke_open_view(place);
-        self.work_done();
+        self.settle();
     }
 
     pub fn resize(&self, width: u32, height: u32) {
@@ -475,6 +488,12 @@ impl Opened {
         self.settle();
         let place = inside(&self.item(role, start), 0.5, 0.5);
         self.click(place, PointerEventButton::Left);
+    }
+
+    pub fn pick(&self, list: &str, choice: &str) {
+        self.click_on(AccessibleRole::Combobox, list);
+        let row = self.item(AccessibleRole::ListItem, choice);
+        self.click(inside(&row, 0.5, 0.5), PointerEventButton::Left);
     }
 
     #[track_caller]

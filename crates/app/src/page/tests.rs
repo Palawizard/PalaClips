@@ -16,6 +16,7 @@ use crate::testing::{
 use crate::ui::{Levels, Motion};
 
 fn page_on_screen(app: &TestApp) -> (Rc<Page>, Screen) {
+    app.core.finish_onboarding().expect("onboarded");
     let screen = draw_without_a_screen();
     let page = Page::new(&app.core).expect("page");
     page.ui().show().expect("show");

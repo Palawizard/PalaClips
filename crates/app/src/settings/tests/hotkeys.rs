@@ -199,6 +199,21 @@ fn a_conflict_with_another_application_is_shown() {
 }
 
 #[test]
+fn a_shortcut_is_changed_while_another_one_is_in_conflict() {
+    let app = TestApp::new("hotkeys-other-conflict");
+    let opened = Opened::on_hotkeys(&app);
+    app.shell.take_shortcut("Alt+F10");
+    app.core.resume_hotkeys();
+    opened.listen(&app, ARM);
+    opened.strike(CTRL_SHIFT, "KeyS", Key::Return);
+    assert_eq!(opened.error(1), "");
+    assert!(opened.error(0).starts_with("Déjà pris"));
+    let hotkeys = app.core.hotkeys();
+    assert_eq!(hotkeys.toggle_replay.as_deref(), Some("Ctrl+Shift+S"));
+    assert_eq!(hotkeys.save_replay.as_deref(), Some("Alt+F10"));
+}
+
+#[test]
 fn every_shortcut_can_be_reached_in_a_small_window() {
     let app = TestApp::new("hotkeys-reach");
     let alone = Hotkeys::default().with(HotkeyAction::SaveReplay, Some("F8".into()));

@@ -120,12 +120,6 @@ impl Opened {
         candidates.iter().map(|found| found.name.into()).collect()
     }
 
-    fn pick(&self, list: &str, choice: &str) {
-        self.click_on(AccessibleRole::Combobox, list);
-        let row = self.item(AccessibleRole::ListItem, choice);
-        self.click(inside(&row, 0.5, 0.5), PointerEventButton::Left);
-    }
-
     fn assert_on_the_tracks(&self) {
         let focused = self.window().focus_item.borrow().upgrade();
         let focused = focused.expect("focus");

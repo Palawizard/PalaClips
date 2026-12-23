@@ -1,0 +1,182 @@
+import { Theme, Motion, Prose, Rule, Score } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Pressable } from "../controls.slint";
+import { Select } from "../fields.slint";
+import { LoadError, SettingRow } from "../settings.slint";
+import { HotkeysSettings, HotkeyRow } from "../settings/model.slint";
+import { HotkeyField, KeyCap } from "../settings/hotkeys.slint";
+import { Onboarding, AnswerRow } from "model.slint";
+
+component Recommended inherits Rectangle {
+    height: 20px;
+    horizontal-stretch: 0;
+    border-width: 1px;
+    border-radius: 3px;
+    border-color: Theme.line-strong;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        Text {
+            text: Texts.t("onboarding.recommended");
+            color: Theme.ink-2;
+            font-size: 12px;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+component AnswerCard inherits Pressable {
+    in property <int> index;
+    property <AnswerRow> answer: Onboarding.answers[root.index];
+    property <int> arrivals: Onboarding.arrivals;
+    property <int> moves: Onboarding.moves;
+
+    function arrive() {
+        if Onboarding.tab-stop != root.index { return; }
+        if Onboarding.by-mouse {
+            root.take-focus-by-mouse();
+        } else {
+            root.take-focus();
+        }
+    }
+
+    label: root.answer.label;
+    fill: root.hovered && !root.answer.active ? Theme.surface-hover : Theme.surface;
+    outline: root.answer.active ? Theme.ink : root.hovered ? Theme.ink-3 : Theme.line-strong;
+    tab-stop: Onboarding.tab-stop == root.index;
+    heading: 120px;
+    below: 40px;
+    min-height: 96px;
+    accessible-description: root.answer.description;
+    accessible-expandable: root.answer.expandable;
+    accessible-expanded: root.answer.expanded;
+
+    init => { root.arrive(); }
+    changed arrivals => { root.arrive(); }
+    changed moves => {
+        if Onboarding.wanted == root.index { root.take-focus(); }
+    }
+    clicked => { Onboarding.pick(root.index); }
+    key(event) => { return Onboarding.move(root.index, event) ? accept : reject; }
+
+    VerticalLayout {
+        padding: 16px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 6px;
+        alignment: start;
+        HorizontalLayout {
+            // As high as a key: the cards of a row stay level.
+            min-height: 26px;
+            spacing: 12px;
+            cross-axis-alignment: center;
+            if root.answer.keys.length > 0: HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 4px;
+                for key in root.answer.keys: KeyCap { text: key; }
+            }
+            if root.answer.keys.length == 0: Text {
+                horizontal-stretch: 1;
+                text: root.answer.label;
+                color: Theme.ink;
+                font-family: root.answer.figure ? Theme.score-font : Theme.text-font;
+                font-size: root.answer.figure ? 22px : 17px;
+                font-weight: 600;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+            Rectangle { }
+            if root.answer.recommended: Recommended { }
+        }
+        Text {
+            text: root.answer.detail;
+            color: Theme.ink-2;
+            font-size: 13px;
+            wrap: word-wrap;
+            line-height-factor: Theme.prose-height;
+            accessible-role: none;
+        }
+    }
+
+    if root.answer.active: Rectangle {
+        x: root.press-x;
+        y: root.press-y;
+        width: root.width - 2 * self.x;
+        height: root.height - 2 * self.y;
+        border-radius: 6px;
+        border-width: 2px;
+        border-color: Theme.ink;
+    }
+}
+
+component Detail inherits VerticalLayout {
+    property <float> arrival: 0;
+    property <length> drop: 8px * (1 - root.arrival);
+    init => { self.arrival = 1; }
+    animate arrival { duration: Motion.allowed ? 200ms : 0ms; easing: Theme.ease-out; }
+    padding-top: 20px + root.drop;
+    padding-bottom: 20px - root.drop;
+    opacity: root.arrival;
+    @children
+}
+
+export component Answers inherits VerticalLayout {
+    VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 12px;
+        accessible-role: groupbox;
+        accessible-label: Onboarding.title;
+        for row in Math.ceil(Onboarding.answers.length / 2): HorizontalLayout {
+            spacing: 12px;
+            // Slint gives the accessible id of a destroyed root to the next one, and Narrator told the lost state of a screen card: https://github.com/slint-ui/slint/blob/v1.19.1/internal/backends/winit/accesskit.rs#L443
+            for place in min(2, Onboarding.answers.length - 2 * row): Rectangle {
+                width: (root.width - 52px) / 2;
+                AnswerCard { index: 2 * row + place; }
+            }
+        }
+    }
+    if Onboarding.devices-error != "": LoadError { text: Onboarding.devices-error; }
+    if Onboarding.devices-open: Detail {
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 12px;
+            cross-axis-alignment: center;
+            Text {
+                text: Texts.t("onboarding.mic.device");
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: 600;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            Select {
+                name: Texts.t("onboarding.mic.device");
+                min-width: 320px;
+                horizontal-stretch: 1;
+                heading: 120px;
+                choices: Onboarding.devices;
+                current: Onboarding.device;
+                picked(index) => { Onboarding.choose-device(index); }
+            }
+        }
+    }
+    if Onboarding.keys-open: Detail {
+        Rule { }
+        SettingRow {
+            property <HotkeyRow> asked: HotkeysSettings.rows[Onboarding.keys-row];
+            label: self.asked.name;
+            help: self.asked.help != "" ? self.asked.help : Texts.t("onboarding.hotkey.fieldHelp");
+            error: self.asked.error;
+            HotkeyField {
+                hotkey: HotkeysSettings.rows[Onboarding.keys-row];
+                index: Onboarding.keys-row;
+                property <int> asked-for: Onboarding.keys-asked;
+                init => { self.take-focus(); }
+                changed asked-for => { self.take-focus(); }
+            }
+        }
+    }
+}

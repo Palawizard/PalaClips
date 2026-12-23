@@ -3,7 +3,7 @@ use palaclips_engine::events::{Localized, Severity};
 use super::AppCore;
 use crate::actions;
 use crate::hotkeys::{self, HotkeyAction, Hotkeys, Shortcut};
-use crate::status::{alert, hotkey_unavailable};
+use crate::status::{HOTKEY_UNAVAILABLE, HOTKEYS_TAKEN, alert, hotkey_unavailable};
 
 const HOTKEYS_INVALID: &str = "hotkeys_invalid";
 
@@ -26,8 +26,21 @@ impl AppCore {
                 Localized::new(HOTKEYS_INVALID).with("reason", reason),
             ));
         }
-        for (_, shortcut) in self.register_hotkeys(&self.usable_hotkeys()) {
-            self.publish(hotkey_unavailable(&hotkeys::canonical(&shortcut)));
+        self.say_unavailable(&self.register_hotkeys(&self.usable_hotkeys()));
+    }
+
+    // An alert that still holds is left as it is: raised again, it would come back once closed.
+    fn say_unavailable(&self, failed: &[(HotkeyAction, Shortcut)]) {
+        let last = failed.last().map(|(_, keys)| hotkeys::canonical(keys));
+        let mut alerts = self.status().unwrap_or_default().alerts.into_iter();
+        let said = alerts.find(|alert| alert.text.code == HOTKEY_UNAVAILABLE);
+        let said = said.map(|alert| alert.text.params["keys"].clone());
+        if said == last.map(Into::into) {
+            return;
+        }
+        self.clear_alert(HOTKEY_UNAVAILABLE);
+        for (_, shortcut) in failed {
+            self.publish(hotkey_unavailable(&hotkeys::canonical(shortcut)));
         }
     }
 
@@ -102,23 +115,38 @@ impl AppCore {
 
     pub fn resume_hotkeys(&self) {
         self.suspend_hotkeys();
-        self.register_hotkeys(&self.usable_hotkeys());
+        self.say_unavailable(&self.register_hotkeys(&self.usable_hotkeys()));
     }
 
     pub fn set_hotkeys(&self, wanted: &Hotkeys) -> Result<(), Localized> {
+        self.replace_hotkeys(wanted, |_| true)
+    }
+
+    // Another shortcut that is taken does not keep this one from being changed.
+    pub fn set_hotkey(&self, action: HotkeyAction, keys: Option<String>) -> Result<(), Localized> {
+        let wanted = self.hotkeys_in_use().with(action, keys);
+        self.replace_hotkeys(&wanted, |changed| changed == action)
+    }
+
+    fn replace_hotkeys(
+        &self,
+        wanted: &Hotkeys,
+        asked: impl Fn(HotkeyAction) -> bool,
+    ) -> Result<(), Localized> {
         // They may be suspended while the user types the new ones.
         let bindings = hotkeys::validate(wanted).inspect_err(|_| self.resume_hotkeys())?;
         let previous = self.usable_hotkeys();
         self.suspend_hotkeys();
-        let failed = self.register_hotkeys(&bindings);
-        if !failed.is_empty() {
+        let failed = self.register_hotkeys(&bindings).into_iter();
+        let (refused, others): (Vec<_>, Vec<_>) = failed.partition(|(action, _)| asked(*action));
+        if !refused.is_empty() {
             self.suspend_hotkeys();
             self.register_hotkeys(&previous);
-            let taken: Vec<String> = failed
+            let taken: Vec<String> = refused
                 .iter()
                 .map(|(_, shortcut)| hotkeys::canonical(shortcut))
                 .collect();
-            return Err(Localized::new("hotkeys_taken").with("keys", taken.join(", ")));
+            return Err(Localized::new(HOTKEYS_TAKEN).with("keys", taken.join(", ")));
         }
         let saved = Hotkeys::from_bindings(&bindings);
         self.update(|settings| settings.hotkeys = saved)
@@ -127,6 +155,7 @@ impl AppCore {
                 self.register_hotkeys(&previous);
             })?;
         self.clear_alert(HOTKEYS_INVALID);
+        self.say_unavailable(&others);
         Ok(())
     }
 }
@@ -202,6 +231,29 @@ mod tests {
         assert_eq!(app.shell.registered(), before);
         assert_eq!(app.core.hotkeys(), Hotkeys::default());
         assert!(app.core.unavailable_hotkeys().is_empty());
+    }
+
+    #[test]
+    fn a_shortcut_is_changed_while_another_one_stays_taken() {
+        let app = TestApp::new("one-of-the-hotkeys");
+        app.shell.take_shortcut("Ctrl+Alt+F9");
+        app.shell.take_shortcut("Alt+F10");
+        app.core.resume_hotkeys();
+        let change = |keys: &str| {
+            app.core
+                .set_hotkey(HotkeyAction::SaveReplay, Some(keys.into()))
+        };
+        let refused = change("Alt+F10").expect_err("taken");
+        assert_eq!(refused.code, HOTKEYS_TAKEN);
+        assert_eq!(refused.params["keys"], "Alt+F10", "the one asked for");
+        change("F8").expect("free");
+        assert_eq!(app.shell.registered(), ["F8", "Ctrl+Alt+F10"]);
+        let other = Hotkeys::default().toggle_recording;
+        assert_eq!(app.core.hotkeys().toggle_recording, other, "kept");
+        assert_eq!(
+            app.core.unavailable_hotkeys(),
+            [HotkeyAction::ToggleRecording]
+        );
     }
 
     #[test]
@@ -290,6 +342,50 @@ mod tests {
         let alerts = app.core.status().expect("status").alerts;
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].text.code, "hotkey_unavailable");
+    }
+
+    #[test]
+    fn a_shortcut_that_was_taken_is_no_longer_reported_once_replaced() {
+        let app = TestApp::new("taken-then-replaced");
+        app.shell.take_shortcut("Alt+F10");
+        app.shell.take_shortcut("Ctrl+Alt+F9");
+        app.core.start_hotkeys();
+        let reported = || -> Vec<serde_json::Value> {
+            let alerts = app.core.status().expect("status").alerts.into_iter();
+            alerts
+                .map(|alert| alert.text.params["keys"].clone())
+                .collect()
+        };
+        let replace = |action, keys: &str| app.core.set_hotkey(action, Some(keys.into()));
+        replace(HotkeyAction::SaveReplay, "F8").expect("free");
+        assert_eq!(reported(), ["Ctrl+Alt+F9"], "still taken");
+        replace(HotkeyAction::ToggleRecording, "F7").expect("free");
+        assert!(reported().is_empty());
+    }
+
+    #[test]
+    fn a_taken_shortcut_is_reported_once_and_no_longer_once_the_other_app_lets_it_go() {
+        let app = TestApp::new("taken-then-given-back");
+        app.shell.take_shortcut("Ctrl+Alt+F9");
+        app.core.start_hotkeys();
+        let raised = || -> Vec<u64> {
+            let alerts = app.core.status().expect("status").alerts;
+            alerts.iter().map(|alert| alert.raised).collect()
+        };
+        let first = raised();
+        assert_eq!(first.len(), 1);
+        let replaced = app
+            .core
+            .set_hotkey(HotkeyAction::SaveReplay, Some("F8".into()));
+        replaced.expect("free");
+        app.core.resume_hotkeys();
+        assert_eq!(raised(), first, "closed, it stays closed");
+        app.shell.give_back_shortcuts();
+        app.core.resume_hotkeys();
+        assert!(raised().is_empty());
+        app.shell.take_shortcut("F8");
+        app.core.resume_hotkeys();
+        assert_eq!(raised().len(), 1);
     }
 
     #[test]

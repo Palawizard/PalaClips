@@ -162,8 +162,9 @@ component Card inherits Pressable {
     }
 }
 
-component Cards inherits VerticalLayout {
+export component Cards inherits VerticalLayout {
     in property <string> title;
+    in property <bool> titled: true;
     in property <string> empty;
     in property <[CaptureCard]> cards;
     in property <int> columns;
@@ -177,7 +178,7 @@ component Cards inherits VerticalLayout {
     spacing: 12px;
     accessible-role: groupbox;
     accessible-label: root.title;
-    Title { text: root.title; font-size: 15px; }
+    if root.titled: Title { text: root.title; font-size: 15px; }
     if root.cards.length == 0: Prose {
         text: root.empty;
         font-size: 13px;

@@ -25,6 +25,7 @@ pub mod levels;
 pub mod library;
 pub mod menu;
 pub mod mix;
+pub mod onboarding;
 pub mod performance;
 pub mod picker;
 pub mod player;

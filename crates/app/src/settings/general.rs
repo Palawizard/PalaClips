@@ -217,7 +217,10 @@ impl GeneralSection {
                 let section = page.settings().general();
                 section.state.borrow_mut().exporting = false;
                 match answer {
-                    Ok(name) => section.state.borrow_mut().exported = name,
+                    Ok(name) => {
+                        section.state.borrow_mut().exported = name;
+                        page.went_well(OWNER);
+                    }
                     Err(error) => refused(page, error),
                 }
                 section.redraw();
@@ -231,16 +234,18 @@ impl GeneralSection {
         self.worker.act(
             Vec::new(),
             |core| noted(core.open_diagnostic(), OWNER.id()),
-            |page, answer| {
-                if let Err(error) = answer {
-                    refused(page, error);
-                }
+            |page, answer| match answer {
+                Ok(()) => page.went_well(OWNER),
+                Err(error) => refused(page, error),
             },
         );
     }
 
     fn redraw(&self) {
-        window::with_page(|page| page.settings().refresh());
+        window::with_page(|page| {
+            page.settings().refresh();
+            page.onboarding().refresh();
+        });
     }
 
     pub fn draw(&self) {

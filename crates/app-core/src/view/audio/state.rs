@@ -6,8 +6,8 @@ use palaclips_engine::sources::{AppSession, AudioDevice};
 use super::candidates::{Heard, Open};
 use super::texts::name_taken;
 use super::{
-    NameChoice, Row, desktop_choice, desktop_choices, device_choices, microphone_choice,
-    name_choice, with_the_chosen,
+    NameChoice, Row, desktop_choice, desktop_choices, microphone_offers, name_choice,
+    with_the_chosen,
 };
 use crate::i18n::Language;
 use crate::view::alerts::message;
@@ -108,10 +108,6 @@ impl AudioState {
     }
 
     pub fn inputs(&self, language: Language, audio: &AudioSettings) -> Vec<Offer<String>> {
-        if !self.inputs.is_known() {
-            return Default::default();
-        }
-        let choices = device_choices(language, self.inputs.items());
-        with_the_chosen(language, choices, microphone_choice(audio))
+        microphone_offers(language, audio, &self.inputs)
     }
 }

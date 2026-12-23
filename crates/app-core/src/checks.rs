@@ -22,6 +22,13 @@ fn check_writable(dir: &Path) -> std::io::Result<()> {
         .and_then(|()| std::fs::remove_file(&probe))
 }
 
+// Said between brackets: without the final stop of Windows, nor the number that std adds.
+fn reason(error: &std::io::Error) -> String {
+    let told = error.to_string();
+    let told = told.split(" (os error").next().unwrap_or_default();
+    told.trim_end_matches('.').to_owned()
+}
+
 pub fn diagnostic_file_name() -> String {
     format!("PalaClips-diagnostic-{}.zip", paths::local_timestamp())
 }
@@ -37,7 +44,23 @@ impl AppCore {
         Ok(FirstLaunchChecks {
             windows_build,
             windows_supported: !diagnostic::windows_too_old(windows_build),
-            clips_dir_problem: check_writable(&root).err().map(|error| error.to_string()),
+            clips_dir_problem: check_writable(&root)
+                .inspect_err(|error| {
+                    tracing::warn!(%error, dir = %root.display(), "dossier des clips refusé");
+                })
+                .err()
+                .map(|error| reason(&error)),
+        })
+    }
+
+    // The folder already kept when none was picked.
+    pub fn check_clips_dir(&self, picked: Option<&Path>) -> Result<(), Localized> {
+        let root = picked.map_or_else(|| self.clips_root(), |dir| Ok(dir.to_owned()))?;
+        check_writable(&root).map_err(|error| {
+            tracing::warn!(%error, dir = %root.display(), "dossier des clips refusé");
+            Localized::new("clips_dir_not_writable")
+                .with("path", root.display().to_string())
+                .with("detail", reason(&error))
         })
     }
 
@@ -50,9 +73,11 @@ impl AppCore {
         path: PathBuf,
         extra: &[(&str, String)],
     ) -> Result<Option<String>, Localized> {
-        diagnostic::entries(extra)
-            .and_then(|entries| diagnostic::write_archive(&path, &entries))
-            .map_err(diagnostic_failed)?;
+        let written = self.paths.settings().and_then(|settings| {
+            let entries = diagnostic::entries(extra, &settings, &self.paths.logs()?);
+            diagnostic::write_archive(&path, &entries)
+        });
+        written.map_err(diagnostic_failed)?;
         let name = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned());
@@ -74,7 +99,7 @@ impl AppCore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::Scratch;
+    use crate::testing::{Scratch, TestApp};
 
     #[test]
     fn a_clips_folder_is_created_and_left_empty_by_the_write_check() {
@@ -90,5 +115,72 @@ mod tests {
         let file = scratch.join("clips");
         std::fs::write(&file, b"").expect("write");
         assert!(check_writable(&file).is_err());
+    }
+
+    #[test]
+    fn the_first_launch_says_whether_windows_and_the_folder_will_do() {
+        let app = TestApp::new("first-launch-checks");
+        let checks = app.core.first_launch_checks().expect("checks");
+        let recent = checks.windows_build.is_none_or(|build| build >= 20_348);
+        assert_eq!(checks.windows_supported, recent);
+        assert_eq!(checks.clips_dir_problem, None);
+        let file = app.dir.join("file");
+        std::fs::write(&file, b"").expect("write");
+        let saved = app
+            .core
+            .update(|settings| settings.engine.storage.clips_dir = Some(file));
+        saved.expect("settings");
+        let checks = app.core.first_launch_checks().expect("checks");
+        assert_plain(&checks.clips_dir_problem.expect("problem"));
+    }
+
+    #[test]
+    fn a_refusal_of_windows_is_told_without_its_number() {
+        const ACCESS_DENIED: i32 = 5;
+        let error = std::io::Error::from_raw_os_error(ACCESS_DENIED);
+        let told = reason(&error);
+        assert!(error.to_string().starts_with(&told));
+        assert_plain(&told);
+    }
+
+    fn assert_plain(told: &str) {
+        assert!(!told.is_empty() && !told.contains("os error"), "{told}");
+        assert!(!told.ends_with('.'), "{told}");
+    }
+
+    #[test]
+    fn a_diagnostic_holds_the_settings_and_the_journals_of_the_app() {
+        let app = TestApp::new("diagnostic-of-the-app");
+        let logs = app.dir.join("logs");
+        std::fs::create_dir_all(&logs).expect("folder");
+        std::fs::write(logs.join("marker.log"), "started").expect("journal");
+        let out = app.dir.join("diagnostic.zip");
+        app.core
+            .export_diagnostic(out.clone(), &[])
+            .expect("export");
+        let archive = std::fs::read(&out).expect("archive");
+        let holds = |name: &str| {
+            let mut places = archive.windows(name.len());
+            places.any(|place| place == name.as_bytes())
+        };
+        assert!(holds("logs/marker.log") && holds("settings.json"));
+    }
+
+    #[test]
+    fn the_folder_that_is_checked_is_the_picked_one_or_else_the_kept_one() {
+        let app = TestApp::new("clips-dir-check");
+        let file = app.dir.join("file");
+        std::fs::write(&file, b"").expect("write");
+        app.core.check_clips_dir(None).expect("writable");
+        let refused = app.core.check_clips_dir(Some(&file)).expect_err("a file");
+        assert_eq!(refused.code, "clips_dir_not_writable");
+        assert_eq!(refused.params["path"], file.display().to_string());
+        assert_plain(refused.params["detail"].as_str().expect("detail"));
+        let saved = app
+            .core
+            .update(|settings| settings.engine.storage.clips_dir = Some(file));
+        saved.expect("settings");
+        assert!(app.core.check_clips_dir(None).is_err());
+        app.core.check_clips_dir(Some(&app.dir)).expect("writable");
     }
 }

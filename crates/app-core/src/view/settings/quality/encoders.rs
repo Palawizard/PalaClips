@@ -59,6 +59,16 @@ impl Heavy {
     }
 }
 
+// What makes the video when the choice is left to PalaClips, with the codecs it can write.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reading {
+    Unread,
+    Unreadable(Localized),
+    Nothing,
+    Processor(String),
+    Graphics(String),
+}
+
 // Until the encoders are read, none is said to be missing.
 #[derive(Debug, Default)]
 pub struct Encoders {
@@ -74,6 +84,26 @@ impl Encoders {
 
     pub fn forget_what_was_lowered(&mut self) {
         self.before_the_processor = None;
+    }
+
+    pub fn reading(&self, language: Language) -> Reading {
+        if !self.list.is_known() {
+            let error = self.list.error().cloned();
+            return error.map_or(Reading::Unread, Reading::Unreadable);
+        }
+        let codecs = |chip| {
+            let working: Vec<VideoCodec> = self.working(chip).collect();
+            let shown = CODECS.into_iter().filter(|codec| working.contains(codec));
+            let names = shown.map(|codec| codec_name(language, codec));
+            names.collect::<Vec<_>>().join(" · ")
+        };
+        if self.works(Chip::Graphics) {
+            Reading::Graphics(codecs(Chip::Graphics))
+        } else if self.works(Chip::Processor) {
+            Reading::Processor(codecs(Chip::Processor))
+        } else {
+            Reading::Nothing
+        }
     }
 
     fn works(&self, chip: Chip) -> bool {

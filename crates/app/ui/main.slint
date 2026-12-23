@@ -24,9 +24,11 @@ import { PlayerPage } from "player/page.slint";
 import { Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard } from "compress/model.slint";
 import { CompressPage } from "compress/page.slint";
 import { ClipPickerDialog } from "compress/picker.slint";
+import { Onboarding, OnboardingStep, CheckLine, AnswerRow, SummaryLine } from "onboarding/model.slint";
+import { OnboardingPage } from "onboarding/page.slint";
 import { Palette } from "std-widgets.slint";
 
-export { Status, Shell, Levels, Gallery, Player, Capture, Audio, Calibration, Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, ListedApp, OtherApp, HotkeyRow, GameFolder, Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard, Cover, Footer, Menus, Numbers, Typing, Texts, Motion, TrackPalette, Palette }
+export { Status, Shell, Levels, Gallery, Player, Capture, Audio, Calibration, Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, ListedApp, OtherApp, HotkeyRow, GameFolder, Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard, Onboarding, OnboardingStep, CheckLine, AnswerRow, SummaryLine, Cover, Footer, Menus, Numbers, Typing, Texts, Motion, TrackPalette, Palette }
 
 export component MainWindow inherits Window {
     property <bool> leaving: Shell.leave.open;
@@ -46,7 +48,7 @@ export component MainWindow inherits Window {
             Menus.close(-1);
         } else {
             Modal.dialog = root.picking;
-            if !Player.open { rail.focus-current(); }
+            if !Player.open { Shell.rail-asked = true; }
         }
     }
     changed picking => {
@@ -58,8 +60,8 @@ export component MainWindow inherits Window {
         }
     }
 
-    HorizontalLayout {
-        rail := Rail { }
+    if !Onboarding.open: HorizontalLayout {
+        Rail { }
         Rectangle {
             horizontal-stretch: 1;
             accessible-role: main;
@@ -78,6 +80,11 @@ export component MainWindow inherits Window {
             if Shell.view == Place.settings: SettingsPage { x: 0px; width: 100%; height: 100%; }
             if Shell.view == Place.compress: CompressPage { x: 0px; width: 100%; height: 100%; }
         }
+    }
+
+    if Onboarding.open: OnboardingPage {
+        width: 100%;
+        height: 100%;
     }
 
     if root.picking: ClipPickerDialog { }
