@@ -494,3 +494,17 @@ fn a_failure_met_again_shows_the_alert_that_was_dismissed() {
     page.refresh();
     assert_eq!(shown.get_alerts().row_count(), 1);
 }
+
+#[test]
+fn every_language_fits_in_the_smallest_window() {
+    let app = TestApp::new("status-languages");
+    let opened = Opened::at(&app, Place::Status);
+    opened.resize(900, 600);
+    opened.assert_every_language_fits(&app);
+    Status::get(opened.page.ui()).invoke_toggle_performance();
+    for event in every_event() {
+        app.receive(event.clone());
+        opened.receive(event);
+    }
+    opened.assert_every_language_fits(&app);
+}

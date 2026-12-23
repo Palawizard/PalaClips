@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
 import en from "../locales/en.json";
+import es from "../locales/es.json";
 import fr from "../locales/fr.json";
 
-export type Language = "fr" | "en";
+export type Language = "fr" | "en" | "es";
 export type LanguageSetting = "system" | Language;
 
 export interface Localized {
@@ -19,14 +20,15 @@ type Keys<T, Prefix extends string = ""> = {
 export type Key = Keys<Dictionary>;
 export type Params = Record<string, unknown>;
 
-const dictionaries: Record<Language, Dictionary> = { fr, en };
+const dictionaries: Record<Language, Dictionary> = { fr, en, es };
 const listeners = new Set<() => void>();
 
 let language: Language = systemGuess();
 document.documentElement.lang = language;
 
 function systemGuess(): Language {
-  return navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en";
+  const [primary] = navigator.language.toLowerCase().split("-");
+  return primary === "fr" || primary === "es" ? primary : "en";
 }
 
 export function currentLanguage(): Language {

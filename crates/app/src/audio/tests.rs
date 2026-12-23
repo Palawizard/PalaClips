@@ -155,6 +155,7 @@ fn every_control_of_a_long_list_is_reached_in_a_small_window() {
     opened.hear(&[session("Firefox", 0.4), session("Steam", 0.0)]);
     assert_ne!(opened.audio_shown().get_many_tracks(), "");
     assert!(opened.reach_every_control() >= 16 * 4);
+    opened.assert_every_language_fits(&app);
 }
 
 #[test]
