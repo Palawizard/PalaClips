@@ -87,7 +87,10 @@ function QuotaRow({ quota, onApply }: { quota: number | null; onApply: (quota: n
     const mine = turn.current;
     onApply(next).then(
       () => mine === turn.current && cancel(),
-      (failure) => setError(errorText(failure)),
+      (failure) => {
+        if (mine === turn.current) cancel();
+        setError(errorText(failure));
+      },
     );
   };
   const request = (next: number | null) => {
