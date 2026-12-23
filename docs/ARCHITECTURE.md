@@ -33,7 +33,7 @@ ouverte (APP-02, PERF-01).
 | `crates/engine` | Capture, audio, encodage, replay, mux, sources, bibliothèque de clips | **Non, jamais** |
 | `crates/cli` | Banc de test du moteur, une sous-commande par phase | Non |
 | `crates/app-core` | Logique de l'app : réglages, état, réactions aux événements du moteur, bibliothèque, export, compression, raccourcis, textes, règles d'affichage (`view`) | **Non, jamais** |
-| `crates/app` | App native (Slint) : fenêtre, pages État, Galerie, Capture, Audio, Compression et Réglages, lecteur, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
+| `crates/app` | App native (Slint) : fenêtre, pages État, Galerie, Capture, Audio, Compression et Réglages, lecteur, zone de notification, raccourcis, instance unique, démarrage avec Windows, toasts, assistant de premier lancement. Remplacera `app/` ; l'installateur ne la contient pas encore | Non |
 | `app/src-tauri` | Shell : commandes, événements, fenêtre, zone de notification, toasts, plugins | Oui |
 | `app/src` | UI React 19 + TypeScript + Tailwind 4 | - |
 
@@ -86,10 +86,20 @@ redémarre la capture attend la fin du fichier. Les vumètres et le badge "En ca
 `AppCore::captured_config`, les réglages avec lesquels le moteur a démarré la dernière capture (`config` de
 `capture_started`, absent du JSON), et non ceux qui viennent d'être enregistrés. Le badge disparaît quand le moteur capture l'écran d'une fenêtre à la place de la fenêtre.
 
+`onboarding.rs` tient l'assistant de premier lancement, affiché à la place du rail et des pages tant que
+`onboarding_needed` est vrai. Ses règles sont dans `view/onboarding` : ordre des écrans, vérifications,
+réponses et leur effet sur les réglages, récapitulatif, étapes du clip de test. Les encodeurs, le dossier des
+clips et les micros sont lus hors du fil principal, et une lecture en échec n'est pas annoncée comme une
+absence. Chaque réponse est enregistrée tout de suite (`PageDraft::commit`), même si le replay tourne, et la
+question suivante attend que l'enregistrement ait réussi. Un dossier n'est gardé qu'après un essai d'écriture.
+Le clip de test (`onboarding/trial.rs`) arme le replay, puis attend que la bibliothèque connaisse le clip.
+Si la fenêtre est fermée avant la fin, les réponses restent et l'assistant recommence à l'ouverture suivante.
+
 Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et de l'Audio),
 `app_icons.rs` (icônes des applications) et `pictures.rs` (vignettes de la Galerie et de l'État). Un
-échec s'affiche là où l'on est : le lecteur, la Galerie, Compression, l'avis de la page État, ou le pied des
-pages Capture, Audio et Réglages. `view::failures` en décide. Un réglage refusé ou un calibrage raté se dit
+échec s'affiche là où l'on est : l'assistant, le lecteur, la Galerie, Compression, l'avis de la page État, ou
+le pied des pages Capture, Audio et Réglages. Hors de l'assistant, `view::failures` en
+décide. Un réglage refusé ou un calibrage raté se dit
 dans le pied de la page affichée, même s'il vient d'une autre (`fail_from` dans `page.rs`). Si la fenêtre est
 fermée, `window.rs` et `worker.rs` l'envoient en notification.
 
@@ -103,8 +113,8 @@ réglages de test.
 `crates/app-core/src/view/` contient les règles d'affichage sans interface : formats, dates, grille de
 la galerie et son état, filtres, sélection, corbeille différée, vumètres, mixage du lecteur, découpe,
 glisser, export, file et brouillons de compression, choix de clips, cartes de capture et leurs aperçus,
-pistes audio, calibrage, brouillon des réglages, sections des réglages (`settings/`), applications ouvertes,
-alertes fermées, place d'un échec, refus à dire plus tard, garde de sortie. L'UI React a encore ses propres versions dans `app/src/lib/`. Les tests de logique existent des deux côtés ;
+pistes audio, calibrage, brouillon des réglages, sections des réglages (`settings/`), premier lancement
+(`onboarding/`), applications ouvertes, alertes fermées, place d'un échec, refus à dire plus tard, garde de sortie. L'UI React a encore ses propres versions dans `app/src/lib/`. Les tests de logique existent des deux côtés ;
 pour les formats et la galerie, le crate compare ses résultats à `crates/app-core/fixtures/formats.json`,
 relevé sur le code TypeScript : un changement de `format.ts` ou `gallery.ts` est à reporter à la main.
 

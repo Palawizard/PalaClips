@@ -14,6 +14,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   plan (AUD-06).
 - App native, page Audio : une application ajoutée dont le nom est déjà pris devient "Nom (2)".
 - App native, page Capture : un écran choisi puis débranché garde sa carte, qui dit qu'il est absent.
+- App native : premier lancement guidé (APP-06). Les vérifications ne s'affichent qu'en cas de problème,
+  puis viennent une question par écran, un récapitulatif modifiable et un clip de test. Chaque réponse
+  est enregistrée tout de suite.
 - Raccourcis : F1 à F11 s'utilisent aussi seules, sans Ctrl, Alt ni Maj. Réglages → Raccourcis
   avertit que la touche n'arrive alors plus au jeu (APP-05). Adapté du code de JosueMeserom (#160).
 - Logo : triangle plus grand et liseré, lisible aussi à 16 pixels. Quand la barre des tâches est
