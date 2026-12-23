@@ -92,7 +92,7 @@ fn expected() -> (Value, u64) {
 }
 
 #[test]
-fn days_are_named_like_the_web_interface() {
+fn days_are_named_in_every_language() {
     let (expected, now) = expected();
     let names = ["fr", "en", "es"];
     for (language, name) in Language::ALL.into_iter().zip(names) {

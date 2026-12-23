@@ -152,6 +152,11 @@ fn every_code_sent_has_a_text() {
         }
     }
     assert!(codes.len() > 40, "{codes:?}");
+    let named = "quota_turned_off";
+    assert!(
+        codes.contains(named),
+        "a code behind a constant is found too"
+    );
     codes.remove(AN_ENCODER);
     codes.retain(|code| !french.contains_key(&format!("messages.{code}")));
     assert!(codes.is_empty(), "{codes:?}");

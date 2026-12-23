@@ -245,7 +245,7 @@ mod tests {
     }
 
     #[test]
-    fn durations_are_shown_like_the_web_interface() {
+    fn durations_are_shown_in_hours_minutes_and_seconds() {
         let expected = expected();
         check(&expected["clocks"], |input| clock(float(&input[0])));
         check(&expected["precise"], |input| {

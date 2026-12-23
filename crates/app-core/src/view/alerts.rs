@@ -116,7 +116,7 @@ mod tests {
     }
 
     #[test]
-    fn every_page_an_alert_opens_has_a_name_in_both_languages() {
+    fn every_page_an_alert_opens_has_a_name_in_every_language() {
         for code in ["window_missing", "no_audio_device", "update_available"] {
             let key = fixed_in(code).expect("page").name_key();
             for language in Language::ALL {
