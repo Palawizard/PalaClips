@@ -5,7 +5,6 @@ use rsmpeg::avcodec::AVPacket;
 use rsmpeg::ffi::AV_PKT_FLAG_KEY;
 
 use super::Pipeline;
-use crate::awake::AwakeWatch;
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::engine::Command;
 use crate::error::{EngineError, Result};
@@ -40,10 +39,9 @@ impl Pipeline {
             select.recv(packets);
             select.recv(record_alerts);
         }
-        let mut awake = AwakeWatch::new(Hns::now());
         loop {
             let now = Hns::now();
-            awake.check(now)?;
+            self.awake.check(now)?;
             if let Some(ended) = self.just_ended(now) {
                 return Ok(Some(ended));
             }
@@ -62,7 +60,7 @@ impl Pipeline {
                 if index == record_index {
                     match operation.recv(packets) {
                         Ok(packet) => self.store_record(packet)?,
-                        Err(_) => return Ok(Some(self.second_encoder_lost(events))),
+                        Err(_) => return self.second_encoder_lost(events).map(Some),
                     }
                 } else if let Ok(alert) = operation.recv(record_alerts) {
                     tell(events, alert);
@@ -75,10 +73,7 @@ impl Pipeline {
             if let Some(receiver) = receivers.get(stream) {
                 match operation.recv(receiver) {
                     Ok(packet) => self.store(stream, packet)?,
-                    Err(_) => {
-                        awake.check(Hns::now())?;
-                        return Err(self.stream_lost(stream));
-                    }
+                    Err(_) => return Err(self.stream_lost(stream)),
                 }
             } else {
                 match operation.recv(&alerts[stream - receivers.len()]) {
@@ -110,7 +105,12 @@ impl Pipeline {
         None
     }
 
-    fn second_encoder_lost(&mut self, events: &Sender<EngineEvent>) -> Command {
+    // After a sleep, the streams may end before the loop has seen it.
+    pub(in crate::engine) fn second_encoder_lost(
+        &mut self,
+        events: &Sender<EngineEvent>,
+    ) -> Result<Command> {
+        self.awake.check(Hns::now())?;
         tracing::error!("le 2e encodage s'est arrêté : fin de l'enregistrement");
         tell(
             events,
@@ -122,11 +122,13 @@ impl Pipeline {
             },
         );
         self.stop_recording();
-        Command::RecordingEnded
+        Ok(Command::RecordingEnded)
     }
 
-    fn stream_lost(&self, stream: usize) -> EngineError {
-        if stream == 0 {
+    pub(in crate::engine) fn stream_lost(&mut self, stream: usize) -> EngineError {
+        if let Err(asleep) = self.awake.check(Hns::now()) {
+            asleep
+        } else if stream == 0 {
             EngineError::VideoCaptureStopped
         } else {
             EngineError::TrackStopped(self.specs[stream].title.clone().unwrap_or_default())

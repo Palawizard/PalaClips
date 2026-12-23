@@ -19,11 +19,11 @@ use windows_capture::settings::{
 };
 
 use super::display::{display_color, refresh_hz};
-use super::pacer::{CfrClock, bounded_due, emit_due};
+use super::pacer::{CfrClock, due_since_awake, emit_due};
 use super::rate::{
     FreezeWatch, RateWatch, SaturationWatch, composition_rate, exclusive_fullscreen,
 };
-use super::targets::{ResolvedTarget, resolve_target};
+use super::targets::{ResolvedTarget, fallback_alert, resolve_target};
 use crate::awake::AwakeWatch;
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::config::{CaptureTarget, VideoSettings};
@@ -32,7 +32,7 @@ use crate::encode::{
     output_size, render_texture,
 };
 use crate::error::{EngineError, Result};
-use crate::events::{EngineEvent, Localized, Severity, SourceMode, tell};
+use crate::events::{EngineEvent, SourceMode, tell};
 use crate::perf::CaptureCounters;
 
 #[cfg(test)]
@@ -651,10 +651,13 @@ fn run_encoder(
             }
         }
         let now = Hns::now();
-        if let Err(asleep) = awake.check(now) {
-            encoder.finish(&mut send)?;
-            return Err(asleep);
-        }
+        let (due, dropped) = match due_since_awake(&mut clock, &mut awake, now, backlog) {
+            Ok(due) => due,
+            Err(asleep) => {
+                encoder.finish(&mut send)?;
+                return Err(asleep);
+            }
+        };
         if now >= next_rate_check {
             next_rate_check = now + RATE_CHECK;
             if let Some((screen, hdr)) = &hdr_watch
@@ -699,7 +702,6 @@ fn run_encoder(
             }
             emitted_at_check = (stats.frames, stats.late);
         }
-        let (due, dropped) = bounded_due(clock.take_due(now), backlog);
         if dropped > 0 {
             stats.dropped += dropped;
             stats.late += dropped;
@@ -789,14 +791,4 @@ fn run_encoder(
         "capture vidéo arrêtée"
     );
     Ok(stats)
-}
-
-fn fallback_alert(title: &str) -> EngineEvent {
-    EngineEvent::Alert {
-        severity: Severity::Warning,
-        text: Localized::new("capture_fallback_monitor").with("title", title),
-        message: format!(
-            "La fenêtre « {title} » ne peut pas être capturée : PalaClips capture son écran à la place."
-        ),
-    }
 }

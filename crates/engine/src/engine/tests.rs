@@ -8,6 +8,7 @@ use super::pipeline::{Pipeline, PostRoll};
 use super::recovery::RECOVERY_DELAYS;
 use super::tracks::current_game;
 use super::*;
+use crate::awake::AwakeWatch;
 use crate::capture::VideoCapture;
 use crate::config::{CaptureTarget, VideoCodec};
 use crate::encode::EncoderInfo;
@@ -70,6 +71,7 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
         game: Arc::new(Mutex::new(current_game(config))),
         _foreground: None,
         next_stats: Hns::ZERO,
+        awake: AwakeWatch::new(Hns::now()),
         recorder: None,
         pending_record: None,
         record_output: None,
@@ -199,29 +201,77 @@ fn a_replay_that_starts_again_loses_its_memory_without_a_stop() {
 }
 
 #[test]
-fn a_replay_back_from_a_sleep_is_silent_and_a_cut_recording_is_told() {
-    let lost = ["levels []", "0 bytes"];
-    let over = "no more encoder_reset";
+fn a_replay_back_from_a_long_sleep_is_silent_and_what_a_sleep_cut_is_told() {
+    let lost = ["levels []", "0 bytes", "no more encoder_reset"];
     let mut config = without_its_window();
     config.storage.clips_dir = Some(std::env::temp_dir());
-    for recording in [false, true] {
+    let replay = Hns(i64::from(config.replay.duration_secs) * HNS_PER_SECOND);
+    for (pause, recording, told) in [
+        (replay, false, None),
+        (replay - Hns(1), false, Some("encoder_reset")),
+        (replay, true, Some("encoder_reset")),
+    ] {
         let (mut core, received) = running_core(config.clone());
         core.recording = recording.then_some(Recording {
             replay_was_armed: true,
         });
-        let back = core.recover(EngineError::PcWasAsleep, &[Duration::ZERO], |core| {
+        let asleep = EngineError::PcWasAsleep(pause);
+        let back = core.recover(asleep, &[Duration::ZERO], |core| {
             core.pipeline = Some(running_pipeline(&core.config));
             Ok(())
         });
         assert!(back.is_ok());
-        let heard = said(&received);
-        if recording {
-            let cut = ["encoder_reset", lost[0], lost[1], over, "Recording"];
-            assert_eq!(heard, cut);
+        let state = if recording {
+            "Recording"
         } else {
-            assert_eq!(heard, [lost[0], lost[1], over, "ReplayArmed"]);
-        }
+            "ReplayArmed"
+        };
+        let expected = told.into_iter().chain(lost).chain([state]);
+        assert_eq!(said(&received), expected.collect::<Vec<_>>());
     }
+}
+
+#[test]
+fn a_clip_in_progress_cut_by_a_sleep_is_told() {
+    let (mut core, received) = core_ending_a_clip();
+    let a_day = Hns(86_400 * HNS_PER_SECOND);
+    let back = core.recover(EngineError::PcWasAsleep(a_day), &[Duration::ZERO], |core| {
+        core.pipeline = Some(running_pipeline(&core.config));
+        Ok(())
+    });
+    assert!(back.is_ok());
+    let heard = said(&received);
+    assert_eq!(heard[..3], ["encoder_reset", "clip_cut_short", "clip None"]);
+}
+
+fn pipeline_that_slept() -> Pipeline {
+    let mut pipeline = running_pipeline(&without_its_window());
+    pipeline.awake = AwakeWatch::new(Hns::now() - Hns::from_millis(60_000));
+    pipeline
+}
+
+#[test]
+fn the_loop_stops_after_a_sleep_whatever_it_sees_first() {
+    let (events, received) = bounded(EVENT_QUEUE);
+    let (_commands, commands) = bounded(COMMAND_QUEUE);
+    let asleep = |error: Option<EngineError>| matches!(error, Some(EngineError::PcWasAsleep(_)));
+    let mut pipeline = pipeline_that_slept();
+    assert!(asleep(pipeline.pump(&commands, &events).err()));
+    assert!(asleep(Some(pipeline_that_slept().stream_lost(0))));
+    let second = pipeline_that_slept().second_encoder_lost(&events);
+    assert!(asleep(second.err()));
+    assert!(received.is_empty(), "the recording goes on in a new file");
+}
+
+#[test]
+fn a_stream_lost_by_an_awake_pc_is_said_as_such() {
+    let (events, received) = bounded(EVENT_QUEUE);
+    let mut pipeline = running_pipeline(&without_its_window());
+    let lost = pipeline.stream_lost(0);
+    assert!(matches!(lost, EngineError::VideoCaptureStopped));
+    let ended = pipeline.second_encoder_lost(&events);
+    assert!(matches!(ended, Ok(Command::RecordingEnded)));
+    assert_eq!(said(&received), ["recording_failed"]);
 }
 
 #[test]

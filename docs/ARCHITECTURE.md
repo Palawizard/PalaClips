@@ -222,7 +222,7 @@ charges :
   (`awake.rs`) mesure le temps écoulé entre deux tours de chaque piste, de l'encodage vidéo et de la boucle
   du moteur ; au-delà de 30 s, ils s'arrêtent sur `pc_was_asleep` au lieu de rattraper (384 ko de silence par
   seconde et par piste, plus une image répétée par période). Le moteur relance alors la capture comme après
-  une panne (`encoder_reset`).
+  une panne (`encoder_reset`). Un fil bloqué aussi longtemps par autre chose est traité de la même façon.
 - Décalage de synchro par piste (AUD-11), positif = son retardé.
 
 **`encode`**
@@ -644,8 +644,9 @@ après un redémarrage du pilote graphique ; le moteur ferme la capture puis la 
 que la capture est revenue, même si le nouveau fichier est refusé ; après trois essais, elle est remplacée par
 `recording_failed` si un enregistrement tournait, et par `replay_stopped` si le replay était armé. Une capture
 qui retombe moins de 10 s après sa relance ne retrouve pas les essais déjà pris, sauf si l'utilisateur a arrêté
-le replay ou changé de source entre-temps. Après une veille du PC (`pc_was_asleep`), l'alerte ne part que si un
-enregistrement tournait) ;
+le replay ou changé de source entre-temps. Après une veille du PC (`pc_was_asleep`) plus longue que
+le replay, l'alerte ne part que si un enregistrement ou un clip en cours a été coupé : les secondes d'avant
+auraient quitté la mémoire de toute façon) ;
 `capture_source_rate_limited { rate, fps }` (cadence de composition DWM sous le fps demandé
 pendant 5 s, vérifiée chaque seconde par le fil d'encodage vidéo ; seules comptent les secondes
 où Windows livre de nouvelles images, un écran immobile ne déclenche jamais l'alerte) ;

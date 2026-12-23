@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use super::control::Core;
+use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, EngineState, Localized, Severity};
 
@@ -68,12 +69,19 @@ impl Core {
             .recording
             .as_ref()
             .map(|recording| recording.replay_was_armed);
-        // The seconds from before a sleep would have left the memory anyway.
-        if recording.is_some() || !matches!(error, EngineError::PcWasAsleep) {
+        let clip_in_progress = self.post_roll_running();
+        if recording.is_some() || clip_in_progress || !self.slept_past_the_replay(&error) {
             self.alert(
                 Severity::Warning,
                 Localized::new("encoder_reset").with("reason", error.localized()),
                 format!("La capture s'est interrompue ({error}) : PalaClips la relance, les secondes en mémoire sont perdues. Un enregistrement en cours continue dans un nouveau fichier."),
+            );
+        }
+        if clip_in_progress {
+            self.alert(
+                Severity::Error,
+                Localized::new("clip_cut_short").with("reason", error.localized()),
+                format!("Clip arrêté avant la fin : {error}. Le début est gardé."),
             );
         }
         // The state stays "recording" through the cut: a stop asked meanwhile must not be a start.
@@ -103,6 +111,12 @@ impl Core {
         }
         self.changed_to(EngineState::Idle);
         Err(last)
+    }
+
+    // The seconds from before such a sleep would have left the memory anyway.
+    fn slept_past_the_replay(&self, error: &EngineError) -> bool {
+        let replay = Hns(i64::from(self.config.replay.duration_secs) * HNS_PER_SECOND);
+        matches!(error, EngineError::PcWasAsleep(pause) if *pause >= replay)
     }
 
     // What the user had started before the cut decides what is left running once the new file ends.

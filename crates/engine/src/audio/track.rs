@@ -461,7 +461,7 @@ impl Worker {
                     break;
                 }
                 Ok(Wake::Reopen) => {}
-                Err(error @ EngineError::PcWasAsleep) => return Err(error),
+                Err(error @ EngineError::PcWasAsleep(_)) => return Err(error),
                 Err(error) => {
                     drop(streams);
                     tracing::warn!(track = %self.title, %error, "flux audio interrompu");
@@ -1067,11 +1067,15 @@ mod tests {
         alerts
     }
 
-    fn track_that_slept() -> (AudioTrack, JoinHandle<usize>) {
+    fn not_running() -> AudioSource {
+        AudioSource::Application {
+            exe_name: "palaclips-not-running.exe".into(),
+        }
+    }
+
+    fn track_that_slept(source: AudioSource) -> (AudioTrack, JoinHandle<usize>) {
         let spec = TrackSpec {
-            source: AudioSource::Application {
-                exe_name: "palaclips-not-running.exe".into(),
-            },
+            source,
             title: "App".into(),
             sync_offset: Hns::ZERO,
             kbps: 128,
@@ -1084,23 +1088,31 @@ mod tests {
 
     #[test]
     fn a_track_that_slept_ends_instead_of_filling_the_sleep() {
-        let (track, packets) = track_that_slept();
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !packets.is_finished() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(5));
+        for source in [not_running(), AudioSource::DesktopExceptPalaClips] {
+            let (track, packets) = track_that_slept(source);
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !packets.is_finished() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let ended_alone = packets.is_finished();
+            let ended = track.stop(Hns::now());
+            assert_eq!((ended_alone, packets.join().expect("packets")), (true, 0));
+            assert!(
+                matches!(ended, Err(EngineError::PcWasAsleep(_))),
+                "{ended:?}"
+            );
         }
-        let ended_alone = packets.is_finished();
-        let ended = track.stop(Hns::now());
-        assert_eq!((ended_alone, packets.join().expect("packets")), (true, 0));
-        assert!(matches!(ended, Err(EngineError::PcWasAsleep)), "{ended:?}");
     }
 
     #[test]
     fn a_track_that_slept_and_is_told_to_stop_does_not_fill_the_sleep() {
-        let (track, packets) = track_that_slept();
+        let (track, packets) = track_that_slept(not_running());
         let ended = track.stop(Hns::now());
         assert_eq!(packets.join().expect("packets"), 0);
-        assert!(matches!(ended, Err(EngineError::PcWasAsleep)), "{ended:?}");
+        assert!(
+            matches!(ended, Err(EngineError::PcWasAsleep(_))),
+            "{ended:?}"
+        );
     }
 
     #[test]

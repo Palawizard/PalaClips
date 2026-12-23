@@ -8,6 +8,7 @@ use rsmpeg::avutil::AVRational;
 use super::estimate::ring_window;
 use super::tracks::{audio_sources, current_game, mixdowns, track_descriptors};
 use crate::audio::{AudioTrack, PeakMeter, TrackSpec};
+use crate::awake::AwakeWatch;
 use crate::capture::{VideoCapture, VideoOutput, VideoStream};
 use crate::clock::Hns;
 use crate::config::{CaptureTarget, EngineConfig, ReplayStorage};
@@ -45,6 +46,7 @@ pub(in crate::engine) struct Pipeline {
     pub(in crate::engine) game: Arc<Mutex<CurrentGame>>,
     pub(in crate::engine) _foreground: Option<ForegroundWatch>,
     pub(in crate::engine) next_stats: Hns,
+    pub(in crate::engine) awake: AwakeWatch,
     pub(in crate::engine) recorder: Option<Recorder>,
     pub(in crate::engine) pending_record: Option<PendingRecord>,
     pub(in crate::engine) record_output: Option<RecordOutput>,
@@ -122,6 +124,7 @@ impl Pipeline {
             game,
             _foreground: foreground,
             next_stats: Hns::now() + STATS_INTERVAL,
+            awake: AwakeWatch::new(Hns::now()),
             recorder: None,
             pending_record: None,
             record_output: None,
