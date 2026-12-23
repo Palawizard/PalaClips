@@ -99,7 +99,6 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 - Une carte graphique avec un encodeur vidéo matériel (NVIDIA, AMD ou Intel) conseillée. Sans
   elle, PalaClips encode sur le processeur, ce qui coûte du CPU en jeu (voir les questions
   fréquentes).
-- WebView2, déjà présent sur Windows 11 (l'installeur le télécharge s'il manque).
 
 ## Installation
 
@@ -232,22 +231,20 @@ git clone https://github.com/Palawizard/PalaClips.git
 cd PalaClips
 pwsh scripts/check-env.ps1
 pwsh scripts/fetch-ffmpeg.ps1
-cd app
-npm ci
-npm run tauri dev
+cargo run --release -p palaclips
 ```
 
 `check-env.ps1` vérifie la machine et `fetch-ffmpeg.ps1` télécharge les bibliothèques FFmpeg
 LGPL dans `third_party/`. Le banc de test du moteur se lance avec
 `cargo run -p palaclips-cli -- info`.
 
-Technologies : moteur en Rust (Windows Graphics Capture, WASAPI, FFmpeg), coque Tauri 2,
-interface React et TypeScript.
+Technologies : Rust, avec Windows Graphics Capture, WASAPI, FFmpeg et une interface
+[Slint](https://slint.dev).
 
 | Fichier | Contenu |
 |---|---|
 | [`docs/SPEC.md`](docs/SPEC.md) | Tout ce que contient la V1 |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Modules, threads, IPC, données |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Modules, threads, événements, données |
 
 ## Contribuer
 
@@ -255,11 +252,11 @@ Les signalements de bugs et les idées sont les bienvenus dans les
 [issues](https://github.com/Palawizard/PalaClips/issues) ; pour un bug, joins le zip de
 diagnostic. Les pull requests visent la branche `dev` et suivent les
 [Conventional Commits](https://www.conventionalcommits.org/fr/v1.0.0/). Avant d'en ouvrir une,
-lance `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace`, puis `npm run verify:fast`, `npm run build` et `npm test` dans `app/`.
+lance `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`
+et `cargo test --workspace`.
 
 ## Licence
 
 [MIT](LICENSE). PalaClips utilise [FFmpeg](https://ffmpeg.org) (LGPL) en bibliothèques
 dynamiques ; les licences sont installées avec l'application. Construit avec
-[Tauri](https://tauri.app).
+[Slint](https://slint.dev).

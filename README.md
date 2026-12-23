@@ -94,7 +94,6 @@ Anti-Cheat.
 - Windows 11. Windows 10 isn't supported: per-app audio capture needs build 20348 or later.
 - A graphics card with a hardware video encoder (NVIDIA, AMD or Intel) is recommended.
   Without one, PalaClips encodes on the processor, which costs CPU in game (see the FAQ).
-- WebView2, already present on Windows 11 (the installer downloads it if it's missing).
 
 ## Installation
 
@@ -218,9 +217,7 @@ git clone https://github.com/Palawizard/PalaClips.git
 cd PalaClips
 pwsh scripts/check-env.ps1
 pwsh scripts/fetch-ffmpeg.ps1
-cd app
-npm ci
-npm run tauri dev
+cargo run --release -p palaclips
 ```
 
 `check-env.ps1` checks the machine and `fetch-ffmpeg.ps1` downloads the FFmpeg LGPL libraries
@@ -228,8 +225,8 @@ into `third_party/`. The engine test bench runs with `cargo run -p palaclips-cli
 Architecture and decisions are in [`docs/`](docs) ([`SPEC`](docs/SPEC.md),
 [`ARCHITECTURE`](docs/ARCHITECTURE.md)).
 
-Stack: Rust engine (Windows Graphics Capture, WASAPI, FFmpeg), Tauri 2 shell, React and
-TypeScript interface.
+Stack: Rust, with Windows Graphics Capture, WASAPI, FFmpeg and a [Slint](https://slint.dev)
+interface.
 
 ## Contributing
 
@@ -237,10 +234,10 @@ Bug reports and ideas are welcome in the
 [issues](https://github.com/Palawizard/PalaClips/issues); attach the diagnostic zip for a bug.
 Pull requests target the `dev` branch and use
 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). Before opening one,
-run `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace`, then `npm run verify:fast`, `npm run build` and `npm test` in `app/`.
+run `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`
+and `cargo test --workspace`.
 
 ## License
 
 [MIT](LICENSE). PalaClips uses [FFmpeg](https://ffmpeg.org) (LGPL) as dynamic libraries; the
-licenses are installed with the app. Built with [Tauri](https://tauri.app).
+licenses are installed with the app. Built with [Slint](https://slint.dev).
