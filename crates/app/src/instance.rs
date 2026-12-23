@@ -146,6 +146,11 @@ pub fn claim(identifier: &str, handlers: Handlers, patience: Duration) -> Result
     }
 }
 
+// The data of an app that may still be open must stay: what is not known counts as a no.
+pub fn is_alone(claimed: &Result<Instance>) -> bool {
+    claimed.as_ref().is_ok_and(|instance| instance.alone)
+}
+
 fn hand_over(names: &Names) -> Answer {
     // SAFETY: both names live until the call returns.
     let Ok(window) = (unsafe { FindWindowW(&names.class, &names.window) }) else {
@@ -260,6 +265,7 @@ mod tests {
         SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SetSecurityDescriptorDacl,
     };
     use windows::Win32::System::SystemServices::SECURITY_DESCRIPTOR_REVISION;
+    use windows::Win32::System::Threading::CreateEventW;
     use windows::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, SendMessageW,
     };
@@ -373,6 +379,25 @@ mod tests {
         let first = first(&name, || true);
         assert!(!first.alone && first.unreachable().is_none());
         assert_eq!(second(&name), "handed over");
+    }
+
+    #[test]
+    fn nothing_is_known_to_be_alone_after_a_claim_that_failed() {
+        let name = identifier("alone");
+        assert!(is_alone(&Ok(first(&name, || true))));
+
+        let taken = identifier("not-alone");
+        let _mutex = refused_mutex(&taken);
+        assert!(!is_alone(&Ok(first(&taken, || true))));
+
+        let broken = identifier("broken");
+        let other_object = Names::of(&broken).mutex;
+        // SAFETY: a named event, closed with this test, takes the name of the mutex.
+        let event = unsafe { CreateEventW(None, false, false, &other_object) }.expect("event");
+        let failed = claim(&broken, handlers(|| true), PATIENCE).map(|_| panic!("claimed"));
+        assert!(!is_alone(&failed));
+        // SAFETY: the event was opened just above and is closed once.
+        unsafe { CloseHandle(event) }.expect("close");
     }
 
     #[test]

@@ -11,6 +11,7 @@ LangString failedToKillApp ${LANG_FRENCH} "La fermeture de ${PRODUCTNAME} a éch
 LangString newerVersionInstalled ${LANG_FRENCH} "Une version plus récente de ${PRODUCTNAME} est déja installée. Il n'est pas recommandé d'installer une ancienne version. Si vous souhaitez installer cette ancienne version, il est conseillé de désinstaller la version courante en premier. Veuillez sélectionner l'opération que vous souhaitez effectuer, puis cliquez sur Suivant pour continer."
 LangString older ${LANG_FRENCH} "ancien"
 LangString olderOrUnknownVersionInstalled ${LANG_FRENCH} "La version $R4 de ${PRODUCTNAME} est installée sur le système. Il est recommandé de désinstaller la version actuelle avant d'installer celle-ci. Sélectionnez l'opération que vous souhaitez effectuer, puis cliquez sur Suivant pour continuer."
+LangString unableToOpen ${LANG_FRENCH} "${PRODUCTNAME} n'a pas pu s'ouvrir. Ouvrez-le depuis le menu Démarrer."
 LangString unableToUninstall ${LANG_FRENCH} "Impossible de désinstaller le programme !"
 LangString uninstallApp ${LANG_FRENCH} "Désinstaller ${PRODUCTNAME}"
 LangString uninstallBeforeInstalling ${LANG_FRENCH} "Désinstaller avant d'installer"

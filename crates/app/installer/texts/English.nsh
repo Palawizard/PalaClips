@@ -11,6 +11,7 @@ LangString failedToKillApp ${LANG_ENGLISH} "Couldn't close ${PRODUCTNAME}. Close
 LangString newerVersionInstalled ${LANG_ENGLISH} "A newer version of ${PRODUCTNAME} is already installed! It is not recommended that you install an older version. If you really want to install this older version, it's better to uninstall the current version first. Select the operation you want to perform and click Next to continue."
 LangString older ${LANG_ENGLISH} "older"
 LangString olderOrUnknownVersionInstalled ${LANG_ENGLISH} "An $R4 version of ${PRODUCTNAME} is installed on your system. It's recommended that you uninstall the current version before installing. Select the operation you want to perform and click Next to continue."
+LangString unableToOpen ${LANG_ENGLISH} "${PRODUCTNAME} couldn't be opened. Open it from the Start menu."
 LangString unableToUninstall ${LANG_ENGLISH} "Unable to uninstall!"
 LangString uninstallApp ${LANG_ENGLISH} "Uninstall ${PRODUCTNAME}"
 LangString uninstallBeforeInstalling ${LANG_ENGLISH} "Uninstall before installing"

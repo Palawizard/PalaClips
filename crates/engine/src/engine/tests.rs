@@ -469,6 +469,37 @@ fn a_calibration_without_its_sound_says_why_and_stops_its_capture() {
     assert!(core.pipeline.is_none());
 }
 
+#[test]
+fn a_calibration_that_kept_its_capture_arms_the_replay_again_in_one_try() {
+    for (works, heard) in [
+        (true, ["Idle", "ReplayArmed"]),
+        (false, ["Idle", "replay_arm_failed"]),
+    ] {
+        let (mut core, received) = running_core(without_its_window());
+        let (reply, answer) = bounded(1);
+        core.calibration = Some(PendingCalibration {
+            reply,
+            config: without_its_window(),
+            was_armed: true,
+            cut: None,
+        });
+        let mut tried = 0;
+        let unheard = Err(EngineError::Audio("no device".into()));
+        core.end_calibration(unheard, &[Duration::ZERO; 3], |core| {
+            tried += 1;
+            assert!(core.pipeline.is_none(), "the capture of the calibration");
+            assert!(answer.try_recv().expect("answered first").is_err());
+            if !works {
+                return Err(EngineError::VideoCaptureStopped);
+            }
+            start_again(core)
+        });
+        assert_eq!(tried, 1);
+        assert_eq!(core.pipeline.is_some(), works);
+        assert_eq!(said(&received), heard);
+    }
+}
+
 fn start_again(core: &mut Core) -> Result<()> {
     core.pipeline = Some(running_pipeline(&core.config));
     Ok(())

@@ -22,7 +22,7 @@ impl OnScreen {
         let opened = self.player().opened.borrow();
         let waves = opened.as_ref().expect("clip").waves.iter();
         let width = |wave: &Wave| match wave {
-            Wave::Waiting => None,
+            Wave::Waiting | Wave::Missing => None,
             Wave::Read { peaks, picture } => {
                 assert!(!peaks.is_empty());
                 Some(picture.size().width)
@@ -40,22 +40,29 @@ fn the_sound_of_each_track_is_drawn_and_follows_the_width_it_is_given() {
     let clip = app.core.get_clip(&path.to_string_lossy()).expect("clip");
     let opened = OnScreen::at(&app, Place::Gallery);
     opened.play(Clip {
-        tracks: vec!["Mix complet".into(), "Micro".into()],
+        tracks: vec!["Mix complet".into(), "Micro".into(), "Jeu".into()],
         ..clip
     });
-    assert_eq!(opened.wave_widths(), [None, None]);
+    assert_eq!(opened.wave_widths(), [None; 3]);
+    let messages = || {
+        let tracks = opened.player_shown().get_tracks();
+        tracks.iter().map(|track| track.message).collect::<Vec<_>>()
+    };
+    assert_eq!(messages(), ["Préparation des pistes…"; 3]);
     opened.waves_read();
     let shown = opened.player_shown();
     assert_eq!(shown.get_waves_error(), "");
     let drawn = opened.wave_widths();
     assert!(drawn[0].is_some(), "the file has one track");
-    assert_eq!(drawn[1], None, "and nothing for the second one");
+    assert_eq!(drawn[1..], [None; 2], "and nothing for the others");
+    let missing = "Cette piste n'est pas dans le fichier";
+    assert_eq!(messages(), ["", missing, missing]);
     assert!(!app.dir.join("tracks").exists(), "no track is extracted");
     let beside = std::fs::read_dir(path.parent().expect("dir")).expect("dir");
     assert_eq!(beside.count(), 1, "nothing is written beside the clip");
 
     let page = opened.player();
-    page.wave_read(9, Ok(vec![1, 2]));
+    page.wave_read(9, Ok(Some(vec![1, 2])));
     assert_eq!(opened.wave_widths(), drawn, "no such track");
     shown.invoke_waves_sized(drawn[0].expect("width") as f32 / 2.0);
     assert!(opened.wave_widths()[0] < drawn[0]);

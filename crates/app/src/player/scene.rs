@@ -155,8 +155,10 @@ impl Scene<'_> {
 
     fn track_state(&self, index: usize) -> TrackState {
         let opened = self.opened;
-        let waits = matches!(opened.waves.get(index), Some(Wave::Waiting));
+        let wave = opened.waves.get(index);
+        let waits = matches!(wave, Some(Wave::Waiting));
         let found = TrackFindings {
+            missing: matches!(wave, Some(Wave::Missing)),
             unreadable: opened.readable.get(index) == Some(&false),
             too_late: opened.late.contains(&index),
             damaged: opened.damaged.contains(&index),

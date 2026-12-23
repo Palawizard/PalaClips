@@ -63,9 +63,6 @@ impl PlayerPage {
         reading.worker.run(
             move |core| noted(core.clip_peaks(&path, index, &cancel), &path),
             move |peaks| {
-                let Some(peaks) = peaks.transpose() else {
-                    return;
-                };
                 // A new reading replaced this one: its failure is no longer the one on the page.
                 if cancelled.load(Ordering::Relaxed) {
                     return;
@@ -78,12 +75,14 @@ impl PlayerPage {
         );
     }
 
-    pub(super) fn wave_read(&self, index: usize, peaks: Result<Vec<u8>, Localized>) {
+    pub(super) fn wave_read(&self, index: usize, peaks: Result<Option<Vec<u8>>, Localized>) {
         self.change(|opened| match peaks {
             Ok(peaks) => {
                 if let Some(wave) = opened.waves.get_mut(index) {
-                    let picture = self.picture(&peaks);
-                    *wave = Wave::Read { peaks, picture };
+                    *wave = peaks.map_or(Wave::Missing, |peaks| {
+                        let picture = self.picture(&peaks);
+                        Wave::Read { peaks, picture }
+                    });
                 }
             }
             Err(error) => opened.waves_error = Some(error),

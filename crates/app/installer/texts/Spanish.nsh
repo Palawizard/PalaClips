@@ -11,6 +11,7 @@ LangString failedToKillApp ${LANG_SPANISH} "No se ha podido cerrar ${PRODUCTNAME
 LangString newerVersionInstalled ${LANG_SPANISH} "Ya hay instalada una versión más nueva de ${PRODUCTNAME}. No se recomienda instalar una anterior. Si aun así quiere hacerlo, es mejor desinstalar antes la actual. Elija qué quiere hacer y presione Siguiente para continuar."
 LangString older ${LANG_SPANISH} "anterior"
 LangString olderOrUnknownVersionInstalled ${LANG_SPANISH} "Hay instalada una versión $R4 de ${PRODUCTNAME}. Se recomienda desinstalarla antes de continuar. Elija qué quiere hacer y presione Siguiente para continuar."
+LangString unableToOpen ${LANG_SPANISH} "No se ha podido abrir ${PRODUCTNAME}. Ábralo desde el menú Inicio."
 LangString unableToUninstall ${LANG_SPANISH} "No se ha podido desinstalar."
 LangString uninstallApp ${LANG_SPANISH} "Desinstalar ${PRODUCTNAME}"
 LangString uninstallBeforeInstalling ${LANG_SPANISH} "Desinstalar antes de instalar"

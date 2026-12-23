@@ -7,12 +7,20 @@ use rsmpeg::ffi;
 
 use super::streams::Streams;
 use crate::decode::{decoder, ffmpeg_error, frames, open_input, seconds};
-use crate::error::Result;
+use crate::error::{EngineError, Result};
 
 pub const PEAK_BINS: usize = 1_600;
 
 // Nothing when the clip has no such track, or when the reading is cancelled.
 pub fn clip_peaks(clip: &Path, track: usize, cancel: &AtomicBool) -> Result<Option<Vec<u8>>> {
+    read_peaks(clip, track, || cancel.load(Ordering::Relaxed))
+}
+
+fn read_peaks(
+    clip: &Path,
+    track: usize,
+    mut cancelled: impl FnMut() -> bool,
+) -> Result<Option<Vec<u8>>> {
     let mut input = open_input(clip)?;
     let Some(sound) = Streams::of(&input).sounds.into_iter().nth(track) else {
         return Ok(None);
@@ -21,7 +29,7 @@ pub fn clip_peaks(clip: &Path, track: usize, cancel: &AtomicBool) -> Result<Opti
     let mut decoder = decoder(&sound.parameters, sound.time_base)?;
     let mut peaks = Peaks::over(length_secs(&input, sound.index));
     while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
-        if cancel.load(Ordering::Relaxed) {
+        if cancelled() {
             return Ok(None);
         }
         if packet.stream_index as usize == sound.index {
@@ -29,7 +37,7 @@ pub fn clip_peaks(clip: &Path, track: usize, cancel: &AtomicBool) -> Result<Opti
                 peaks.raise(
                     &frame,
                     seconds(frame.best_effort_timestamp, sound.time_base),
-                );
+                )?;
             }
         }
     }
@@ -37,7 +45,7 @@ pub fn clip_peaks(clip: &Path, track: usize, cancel: &AtomicBool) -> Result<Opti
         peaks.raise(
             &frame,
             seconds(frame.best_effort_timestamp, sound.time_base),
-        );
+        )?;
     }
     Ok(Some(peaks.levels()))
 }
@@ -73,9 +81,10 @@ impl Peaks {
         }
     }
 
-    fn raise(&mut self, frame: &AVFrame, start_secs: f64) {
+    fn raise(&mut self, frame: &AVFrame, start_secs: f64) -> Result<()> {
         if frame.format != ffi::AV_SAMPLE_FMT_FLTP {
-            return;
+            let unknown = format!("format de son non géré ({})", frame.format);
+            return Err(EngineError::Read(unknown));
         }
         let rate = f64::from(frame.sample_rate.max(1));
         let samples = frame.nb_samples.max(0) as usize;
@@ -95,6 +104,7 @@ impl Peaks {
                 }
             }
         }
+        Ok(())
     }
 
     fn levels(self) -> Vec<u8> {

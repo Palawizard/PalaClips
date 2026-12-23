@@ -73,10 +73,10 @@ fn main() -> ExitCode {
     if let Some(error) = claim.as_ref().map_or_else(Some, Instance::unreachable) {
         tracing::warn!(%error, "un second lancement n'ouvrira pas la fenêtre de celui-ci");
     }
-    if claim.as_ref().is_ok_and(|instance| !instance.alone) {
-        tracing::warn!("un autre PalaClips est ouvert et ne reçoit pas les messages");
-    } else {
+    if instance::is_alone(&claim) {
         std::thread::spawn(remove_web_data);
+    } else if claim.is_ok() {
+        tracing::warn!("un autre PalaClips est ouvert et ne reçoit pas les messages");
     }
     match app::run(log_problem) {
         Ok(()) => ExitCode::SUCCESS,
