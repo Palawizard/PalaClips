@@ -88,6 +88,21 @@ fn move_entry(from: &Path, to: &Path, migration: &mut Migration) -> Result<()> {
     Ok(())
 }
 
+// What versions 1.x kept for their web interface: its browser data and the tracks it extracted.
+pub fn remove_web_data(local: &Path) -> Vec<(PathBuf, std::io::Error)> {
+    let mut kept = Vec::new();
+    for dir in [local.join("EBWebView"), local.join("cache").join("tracks")] {
+        match std::fs::remove_dir_all(&dir) {
+            Ok(()) => {
+                tracing::info!(dir = %dir.display(), "données de l'ancienne interface supprimées")
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => kept.push((dir, error)),
+        }
+    }
+    kept
+}
+
 fn copy_all(from: &Path, to: &Path) -> Result<()> {
     if from.is_dir() {
         std::fs::create_dir_all(to)?;
@@ -218,6 +233,52 @@ mod tests {
             new.local.join("cache").join("thumbnails/clip.jpg")
         );
         assert_eq!(favorite, 1);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn only_the_data_of_the_web_interface_is_removed() {
+        let root = scratch("web");
+        let local = dirs(&root, "com.palawi.palaclips").local;
+        let web = ["EBWebView/Default/Cache/data_0", "cache/tracks/a.m4a"];
+        let others = [
+            "cache/thumbnails/clip.jpg",
+            "cache/calibration.mp4",
+            "logs/palaclips.log",
+            "replay/00000001.seg",
+        ];
+        for file in web.iter().chain(&others) {
+            write(&local.join(file), b"data");
+        }
+        assert!(remove_web_data(&local).is_empty());
+        assert!(!local.join("EBWebView").exists() && !local.join("cache/tracks").exists());
+        for file in others {
+            assert!(local.join(file).exists(), "{file}");
+        }
+        assert!(remove_web_data(&local).is_empty(), "nothing is left to do");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn web_data_in_use_is_left_for_the_next_start() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = scratch("web-used");
+        let local = dirs(&root, "com.palawi.palaclips").local;
+        let used = local.join("EBWebView/lockfile");
+        write(&used, b"data");
+        write(&local.join("cache/tracks/a.m4a"), b"data");
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&used)
+            .expect("lock");
+        let kept = remove_web_data(&local);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].0, local.join("EBWebView"));
+        assert!(!local.join("cache/tracks").exists());
+        drop(lock);
+        assert!(remove_web_data(&local).is_empty());
+        assert!(!local.join("EBWebView").exists());
         std::fs::remove_dir_all(&root).ok();
     }
 

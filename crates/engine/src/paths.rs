@@ -44,7 +44,7 @@ pub fn settings_path() -> Result<PathBuf> {
     Ok(roaming_dir()?.join("settings.json"))
 }
 
-fn local_dir() -> Result<PathBuf> {
+pub fn local_dir() -> Result<PathBuf> {
     match isolated_dir() {
         Some(dir) => Ok(dir.join("local")),
         None => Ok(known_folder(&FOLDERID_LocalAppData)?.join(APP_ID)),

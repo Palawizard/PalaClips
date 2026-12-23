@@ -46,6 +46,7 @@ use std::time::Duration;
 use palaclips_app_core::i18n::{self, system_language};
 use palaclips_app_core::logging;
 use palaclips_engine::events::Localized;
+use palaclips_engine::{migrate, paths};
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MessageBoxW};
 use windows::core::HSTRING;
 
@@ -74,6 +75,8 @@ fn main() -> ExitCode {
     }
     if claim.as_ref().is_ok_and(|instance| !instance.alone) {
         tracing::warn!("un autre PalaClips est ouvert et ne reçoit pas les messages");
+    } else {
+        std::thread::spawn(remove_web_data);
     }
     match app::run(log_problem) {
         Ok(()) => ExitCode::SUCCESS,
@@ -82,6 +85,17 @@ fn main() -> ExitCode {
             show_failure(&error.localized());
             ExitCode::FAILURE
         }
+    }
+}
+
+fn remove_web_data() {
+    match paths::local_dir() {
+        Ok(local) => {
+            for (dir, error) in migrate::remove_web_data(&local) {
+                tracing::warn!(%error, dir = %dir.display(), "données de l'ancienne interface gardées");
+            }
+        }
+        Err(error) => tracing::warn!(%error, "dossier local introuvable"),
     }
 }
 
