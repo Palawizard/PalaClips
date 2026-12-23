@@ -23,13 +23,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   aussi, si les notifications de PalaClips sont actives. Ce qui s'arrête au même moment tient dans une seule
   notification. Si la capture ne revient pas après plusieurs essais, l'arrêt est annoncé après le clip coupé.
 - Alerte fermée : elle revient si le même problème se reproduit. Avant, elle restait masquée.
-- Calibrage du son lancé avec le replay désarmé : si la capture se coupe, PalaClips n'affiche plus un replay
-  armé alors que rien n'est capturé. Le calibrage échoue et dit pourquoi. Si le replay était armé, PalaClips
-  essaie trois fois de le réarmer.
-- Quota de stockage : choisir un dossier des clips qui contient déjà plus que le quota ne supprime plus de
-  clips sans demander, ni un dossier où une vidéo est encore en cours de copie. PalaClips désactive le quota
-  et le dit ; il se réactive dans Réglages, Stockage, qui montre le nombre de clips à supprimer et leur taille totale. Une confirmation restée ouverte ne
-  s'applique plus au dossier choisi ensuite, ni à des clips qu'elle n'a pas comptés.
+- Calibrage du son dont la capture se coupe : il échoue et dit pourquoi. Si le replay était désarmé,
+  PalaClips ne l'affiche plus armé alors que rien n'est capturé ; s'il était armé, PalaClips essaie jusqu'à
+  trois fois de le réarmer.
+- Quota de stockage : choisir un dossier des clips qui contient déjà plus que le quota, ou dans lequel une
+  vidéo est encore en cours de copie, ne supprime plus de clips sans demander. PalaClips désactive le quota
+  et le dit ; il se réactive dans Réglages, Stockage, qui montre le nombre de clips à supprimer et leur taille
+  totale. Une confirmation restée ouverte ne s'applique plus au dossier choisi ensuite, ni à des clips qu'elle
+  n'a pas comptés.
 - Quota de stockage : la valeur reste modifiable pendant la confirmation. Avant, une réactivation ne
   proposait que 100 Go. Si l'enregistrement du réglage échoue, l'interrupteur revient à la valeur en place.
 - Quota de stockage : avec un dossier des clips introuvable (disque débranché) ou impossible à lire en
