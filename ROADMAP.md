@@ -45,7 +45,7 @@ PalaClips needs Windows 11 today. Windows 10 version 2004 (build 19041) and late
 
 - **Version 2.0.0**: the interface is rewritten as a native app, without WebView2, and uses much
   less memory; interface and installer in Spanish; the Game track can follow an app you choose;
-  each track has its own bitrate; F1 to F11 work as hotkeys on their own.
+  the audio bitrate can be set; F1 to F11 work as hotkeys on their own.
 - **Version 1.3.0**: the recording can have its own quality while the replay keeps running;
   Replay & quality estimates the size of clips and recordings; no more maximum of app tracks;
   settings changes show at once everywhere in the app.
