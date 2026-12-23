@@ -184,6 +184,13 @@ export component Pressable inherits Rectangle {
     }
 }
 
+// For a control with a state that comes and goes: Slint gives the accessible id of a destroyed control to the next one at the same index, and Narrator tells the lost state: https://github.com/slint-ui/slint/blob/v1.19.1/internal/backends/winit/accesskit.rs#L443
+export component OwnId inherits HorizontalLayout {
+    HorizontalLayout {
+        @children
+    }
+}
+
 export enum ButtonKind { primary, secondary, quiet }
 
 export component Button inherits Pressable {

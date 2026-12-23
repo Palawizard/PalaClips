@@ -9,7 +9,7 @@ use slint::platform::Key;
 use slint::private_unstable_api::re_exports::AccessibleRole;
 
 use super::*;
-use crate::testing::{Opened, label, read_in, state_changed};
+use crate::testing::{LostStates, Opened, label, read_in, state_changed};
 use crate::ui::{AnswerRow, Footer, OnboardingStep, Place, Shell};
 
 mod journey;

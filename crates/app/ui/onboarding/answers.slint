@@ -130,10 +130,9 @@ export component Answers inherits VerticalLayout {
         accessible-label: Onboarding.title;
         for row in Math.ceil(Onboarding.answers.length / 2): HorizontalLayout {
             spacing: 12px;
-            // Slint gives the accessible id of a destroyed root to the next one, and Narrator told the lost state of a screen card: https://github.com/slint-ui/slint/blob/v1.19.1/internal/backends/winit/accesskit.rs#L443
-            for place in min(2, Onboarding.answers.length - 2 * row): Rectangle {
+            for place in min(2, Onboarding.answers.length - 2 * row): AnswerCard {
                 width: (root.width - 52px) / 2;
-                AnswerCard { index: 2 * row + place; }
+                index: 2 * row + place;
             }
         }
     }

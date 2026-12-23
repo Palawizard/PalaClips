@@ -4,7 +4,7 @@ use slint::Model;
 use slint::private_unstable_api::re_exports::{AccessibleRole, AccessibleStringProperty, ItemRc};
 
 use super::*;
-use crate::testing::{Opened, is_enabled, label, state_changed};
+use crate::testing::{LostStates, Opened, is_enabled, label, state_changed};
 use crate::ui::{Place, Shell};
 
 mod games;
@@ -66,6 +66,21 @@ fn every_section_opens_from_the_list_under_its_name() {
         let titles = opened.items(AccessibleRole::Text);
         assert!(titles.iter().any(|title| label(title) == name), "{name}");
     }
+}
+
+#[test]
+fn no_control_of_a_section_is_taken_for_a_choice_of_another() {
+    let app = TestApp::with_engine("settings-ids");
+    let opened = Opened::on_settings(&app, Section::Replay);
+    let mut states = LostStates::watched_from(opened.window());
+    for section in Section::ALL.into_iter().chain([Section::General]) {
+        opened.choose_section(section);
+        opened.work_done();
+        let taken = states.inherited(opened.window());
+        assert_eq!(taken, Vec::<String>::new(), "{section:?}");
+    }
+    opened.click_on(AccessibleRole::Button, "Réinitialiser…");
+    assert_eq!(states.inherited(opened.window()), Vec::<String>::new());
 }
 
 #[test]
