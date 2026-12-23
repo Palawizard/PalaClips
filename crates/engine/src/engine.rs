@@ -736,10 +736,13 @@ impl Core {
         record(self);
         match self.recording.as_mut() {
             Some(recording) => recording.replay_was_armed = replay_was_armed,
-            None if replay_was_armed => {}
             None => {
                 self.no_longer_restarting();
-                self.disarm();
+                if replay_was_armed {
+                    self.replay_restarted();
+                } else {
+                    self.disarm();
+                }
             }
         }
     }
@@ -748,6 +751,14 @@ impl Core {
         self.emit(EngineEvent::AlertCleared {
             code: "encoder_reset",
         });
+    }
+
+    fn replay_restarted(&self) {
+        self.alert(
+            Severity::Warning,
+            Localized::new("replay_restarted"),
+            "La capture a repris après une interruption : le replay continue, mais les secondes d'avant sont perdues.".into(),
+        );
     }
 
     fn recording_failed(&self, error: &EngineError) {
@@ -2349,7 +2360,11 @@ mod tests {
         for (replay_was_armed, starts, told) in [
             (true, true, vec![]),
             (false, true, vec![]),
-            (true, false, vec![]),
+            (
+                true,
+                false,
+                vec!["no more encoder_reset", "replay_restarted"],
+            ),
             (false, false, vec!["no more encoder_reset", "Idle"]),
         ] {
             let (mut core, heard) = heard_core(EngineConfig::default());
