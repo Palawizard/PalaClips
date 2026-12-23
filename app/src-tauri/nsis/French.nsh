@@ -14,6 +14,7 @@ LangString newerVersionInstalled ${LANG_FRENCH} "Une version plus récente de ${
 LangString older ${LANG_FRENCH} "ancien"
 LangString olderOrUnknownVersionInstalled ${LANG_FRENCH} "La version $R4 de ${PRODUCTNAME} est installée sur le système. Il est recommandé de désinstaller la version actuelle avant d'installer celle-ci. Sélectionnez l'opération que vous souhaitez effectuer, puis cliquez sur Suivant pour continuer."
 LangString silentDowngrades ${LANG_FRENCH} "Revenir à une version antérieure est désactivé pour cet installateur. Impossible de continuer avec l'installation silencieuse, veuillez utiliser l'interface graphique à la place.$\n"
+LangString unableToOpen ${LANG_FRENCH} "${PRODUCTNAME} n'a pas pu s'ouvrir. Ouvrez-le depuis le menu Démarrer."
 LangString unableToUninstall ${LANG_FRENCH} "Impossible de désinstaller le programme !"
 LangString uninstallApp ${LANG_FRENCH} "Désinstaller ${PRODUCTNAME}"
 LangString uninstallBeforeInstalling ${LANG_FRENCH} "Désinstaller avant d'installer"

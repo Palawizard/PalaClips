@@ -8,6 +8,8 @@ ManifestDPIAware true
 ManifestDPIAwareness PerMonitorV2
 SetCompressor /SOLID "lzma"
 RequestExecutionLevel user
+; A file left out would make a broken installation look finished.
+AllowSkipFiles off
 
 !define ROOT "${__FILEDIR__}\..\..\.."
 !define TEXTS "${ROOT}\app\src-tauri\nsis"
@@ -23,6 +25,7 @@ RequestExecutionLevel user
 !define MANUKEY "Software\${MANUFACTURER}"
 !define MANUPRODUCTKEY "${MANUKEY}\${PRODUCTNAME}"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
+!define APPROVEDKEY "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 !define AUTOSTARTARGUMENT "--autostart"
 !define PINNEDFOLDER "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
 
@@ -149,6 +152,20 @@ Function PageReinstall
   nsDialogs::Show
 FunctionEnd
 
+; Started as administrator, the versions built with Tauri wrote their entry for the whole machine.
+; It names the program that this installer removes, so the entry of the user takes over once.
+Function ReadStartWithWindows
+  ReadRegStr $0 HKCU "${RUNKEY}" "${PRODUCTNAME}"
+  ${If} $0 == ""
+  ${AndIf} ${FileExists} "$INSTDIR\${PREVIOUSBINARYNAME}.exe"
+    ReadRegStr $0 HKLM "${RUNKEY}" "${PRODUCTNAME}"
+    !insertmacro IsRefusedByTaskManager
+    Pop $1
+    ${IfThen} $1 = 1 ${|} StrCpy $0 "" ${|}
+  ${EndIf}
+  ${IfThen} $0 != "" ${|} StrCpy $StartedWithWindows 1 ${|}
+FunctionEnd
+
 Function PageLeaveReinstall
   ${NSD_GetState} $R2 $R1
   StrCpy $UninstallsFirst "yes"
@@ -165,8 +182,7 @@ Function PageLeaveReinstall
 
   ; The uninstaller removes the entry that starts the app with Windows.
   ${If} $R0 <> 0
-    ReadRegStr $0 HKCU "${RUNKEY}" "${PRODUCTNAME}"
-    ${IfThen} $0 != "" ${|} StrCpy $StartedWithWindows 1 ${|}
+    Call ReadStartWithWindows
   ${EndIf}
 
   HideWindow
@@ -273,6 +289,7 @@ Section Install SECTION_INSTALL
 
   CreateDirectory "$INSTDIR\licenses"
   !insertmacro EachFile InstallFile
+  Call ReadStartWithWindows
   Delete "$INSTDIR\${PREVIOUSBINARYNAME}.exe"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
@@ -291,9 +308,7 @@ Section Install SECTION_INSTALL
   SectionGetSize ${SECTION_INSTALL} $0
   WriteRegDWORD HKCU "${UNINSTKEY}" "EstimatedSize" "$0"
 
-  ReadRegStr $0 HKCU "${RUNKEY}" "${PRODUCTNAME}"
-  ${If} $0 != ""
-  ${OrIf} $StartedWithWindows = 1
+  ${If} $StartedWithWindows = 1
     WriteRegStr HKCU "${RUNKEY}" "${PRODUCTNAME}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" ${AUTOSTARTARGUMENT}"
   ${EndIf}
 
@@ -311,30 +326,56 @@ Section Install SECTION_INSTALL
   ${EndIf}
 SectionEnd
 
+!macro OpenApp program arguments
+  nsis_tauri_utils::RunAsUser "$INSTDIR\${program}.exe" "${arguments}"
+  Pop $0
+  ${If} $0 <> 0
+    MessageBox MB_ICONEXCLAMATION "$(unableToOpen)" /SD IDOK
+  ${EndIf}
+!macroend
+
+; Pushes 1 when the installer was asked to open the app again, with its arguments in $R0.
+Function ReadReopening
+  ${GetOptions} $CMDLINE "/R" $R0
+  ${If} ${Errors}
+    Push 0
+  ${Else}
+    ${GetOptions} $CMDLINE "/ARGS" $R0
+    Push 1
+  ${EndIf}
+FunctionEnd
+
 Function .onInstSuccess
   ${If} $PassiveMode = 1
   ${OrIf} ${Silent}
-    ${GetOptions} $CMDLINE "/R" $R0
-    ${IfNot} ${Errors}
-      ${GetOptions} $CMDLINE "/ARGS" $R0
-      nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "$R0"
+    Call ReadReopening
+    Pop $0
+    ${If} $0 = 1
+      !insertmacro OpenApp "${MAINBINARYNAME}" "$R0"
     ${EndIf}
   ${EndIf}
 FunctionEnd
 
 ; Closed for an installation that failed, the app would otherwise stay closed.
 Function .onInstFailed
-  ${If} $AppWasClosed = 1
-    ${If} ${FileExists} "$INSTDIR\${PREVIOUSBINARYNAME}.exe"
-      nsis_tauri_utils::RunAsUser "$INSTDIR\${PREVIOUSBINARYNAME}.exe" ""
-    ${ElseIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
-      nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
-    ${EndIf}
+  StrCpy $R0 ""
+  ${If} $PassiveMode = 1
+  ${OrIf} ${Silent}
+    Call ReadReopening
+    Pop $0
+    ${IfThen} $0 <> 1 ${|} Return ${|}
+  ${ElseIf} $AppWasClosed <> 1
+    Return
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\${PREVIOUSBINARYNAME}.exe"
+    !insertmacro OpenApp "${PREVIOUSBINARYNAME}" "$R0"
+  ${ElseIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    !insertmacro OpenApp "${MAINBINARYNAME}" "$R0"
   ${EndIf}
 FunctionEnd
 
 Function RunMainBinary
-  nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
+  !insertmacro OpenApp "${MAINBINARYNAME}" ""
 FunctionEnd
 
 Function un.onInit

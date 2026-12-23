@@ -14,6 +14,7 @@ LangString newerVersionInstalled ${LANG_SPANISH} "Ya hay instalada una versión 
 LangString older ${LANG_SPANISH} "anterior"
 LangString olderOrUnknownVersionInstalled ${LANG_SPANISH} "Hay instalada una versión $R4 de ${PRODUCTNAME}. Se recomienda desinstalarla antes de continuar. Elija qué quiere hacer y presione Siguiente para continuar."
 LangString silentDowngrades ${LANG_SPANISH} "Este instalador no permite pasar a una versión anterior. La instalación silenciosa no puede continuar: use el instalador gráfico.$\n"
+LangString unableToOpen ${LANG_SPANISH} "No se ha podido abrir ${PRODUCTNAME}. Ábralo desde el menú Inicio."
 LangString unableToUninstall ${LANG_SPANISH} "No se ha podido desinstalar."
 LangString uninstallApp ${LANG_SPANISH} "Desinstalar ${PRODUCTNAME}"
 LangString uninstallBeforeInstalling ${LANG_SPANISH} "Desinstalar antes de instalar"

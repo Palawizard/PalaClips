@@ -55,6 +55,21 @@
   !undef UniqueID
 !macroend
 
+!define /ifndef HKEY_LOCAL_MACHINE 0x80000002
+!define /ifndef RRF_RT_REG_BINARY 0x8
+!define /ifndef RRF_SUBKEY_WOW6464KEY 0x10000
+
+; Pushes 1 when the task manager keeps the entry of the whole machine from starting, 0 otherwise.
+!macro IsRefusedByTaskManager
+  StrCpy $3 0
+  System::Call 'advapi32::RegGetValueW(p ${HKEY_LOCAL_MACHINE}, w "${APPROVEDKEY}", w "${PRODUCTNAME}", i ${RRF_RT_REG_BINARY}|${RRF_SUBKEY_WOW6464KEY}, p 0, @ r1, *i 1024) i .r2'
+  ${If} $2 = 0
+    System::Call '*$1(&i1 .r2)'
+    IntOp $3 $2 & 1
+  ${EndIf}
+  Push $3
+!macroend
+
 !macro SetLnkAppUserModelId shortcut
   !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
   ${If} $0 P<> 0
