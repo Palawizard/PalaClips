@@ -1,5 +1,6 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use palaclips_app_core::testing::TestApp;
@@ -25,6 +26,7 @@ pub struct Server {
 #[derive(Default)]
 struct Asked {
     held: Mutex<()>,
+    feed_is_lost: AtomicBool,
 }
 
 impl Server {
@@ -37,8 +39,9 @@ impl Server {
         std::thread::spawn(move || {
             for client in listener.incoming().flatten() {
                 drop(state.held.lock());
+                let feed_is_lost = state.feed_is_lost.load(Ordering::Relaxed);
                 // A client may leave before the end of its answer.
-                let _ = answer(client, &served);
+                let _ = answer(client, &served, feed_is_lost);
             }
         });
         Self { base, asked }
@@ -47,6 +50,14 @@ impl Server {
     // Nothing is answered until this is dropped.
     pub fn hold(&self) -> MutexGuard<'_, ()> {
         self.asked.held.lock().expect("held")
+    }
+
+    pub fn lose_the_feed(&self) {
+        self.asked.feed_is_lost.store(true, Ordering::Relaxed);
+    }
+
+    pub fn find_the_feed(&self) {
+        self.asked.feed_is_lost.store(false, Ordering::Relaxed);
     }
 
     pub fn url(&self, path: &str) -> Url {
@@ -67,7 +78,7 @@ impl Server {
     }
 }
 
-fn answer(asked: TcpStream, base: &Url) -> std::io::Result<()> {
+fn answer(asked: TcpStream, base: &Url, feed_is_lost: bool) -> std::io::Result<()> {
     let mut lines = BufReader::new(asked.try_clone()?).lines();
     let first = lines.next().transpose()?.unwrap_or_default();
     while lines
@@ -76,7 +87,7 @@ fn answer(asked: TcpStream, base: &Url) -> std::io::Result<()> {
         .is_some_and(|line| !line.is_empty())
     {}
     let (status, body) = match first.split(' ').nth(1).unwrap_or_default() {
-        "/latest.json" => ("200 OK", feed(base).into_bytes()),
+        "/latest.json" if !feed_is_lost => ("200 OK", feed(base).into_bytes()),
         "/setup.exe" => ("200 OK", INSTALLER.to_vec()),
         "/endless.json" => ("200 OK", vec![b' '; LARGEST_FEED as usize + 1]),
         "/elsewhere" => ("302 Found\r\nLocation: /setup.exe", Vec::new()),

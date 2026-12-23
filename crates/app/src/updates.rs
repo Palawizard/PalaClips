@@ -163,7 +163,8 @@ impl Updates {
     }
 
     fn look(&self) -> Result<(), Problem> {
-        let found = self.source.newer()?;
+        let found = self.source.newer();
+        let found = found.inspect_err(|_| self.state().shown.checked = false)?;
         let version = found.as_ref().map(|release| release.version.to_string());
         let mut state = self.state();
         let known = state.shown.available.as_ref();
@@ -185,10 +186,10 @@ impl Updates {
         self.work(|updates| {
             download::clean(&updates.source.folder);
             loop {
-                match updates.look() {
-                    Ok(()) => redraw(),
-                    Err(error) => tracing::warn!(%error, "recherche de mise à jour impossible"),
+                if let Err(error) = updates.look() {
+                    tracing::warn!(%error, "recherche de mise à jour impossible");
                 }
+                redraw();
                 std::thread::sleep(CHECK_EVERY);
             }
         });
