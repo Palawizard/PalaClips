@@ -96,6 +96,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw "secret TAURI_SIGNING_PRIVATE_KEY vide" }
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) { throw "secret TAURI_SIGNING_PRIVATE_KEY_PASSWORD vide" }
           npx --no-install tauri signer sign --app-version $env:VERSION "../target/installer/PalaClips_$($env:VERSION)_x64-setup.exe"
           if ($LASTEXITCODE -ne 0) { throw "signature impossible" }
 
