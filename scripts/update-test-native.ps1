@@ -66,7 +66,8 @@ function Stop-Apps {
 
 function Get-DataFingerprint {
     $fingerprint = [ordered]@{}
-    foreach ($dir in @((Join-Path $env:APPDATA "com.palawi.palaclips"), (Join-Path $env:LOCALAPPDATA "com.palawi.palaclips"))) {
+    $folders = @("$env:APPDATA\com.palawi.palaclips", "$env:LOCALAPPDATA\com.palawi.palaclips", "$env:APPDATA\PalaClips", "$env:LOCALAPPDATA\PalaClips\cache", "$env:LOCALAPPDATA\PalaClips\replay")
+    foreach ($dir in $folders) {
         if (-not (Test-Path $dir)) { $fingerprint[$dir] = "absent"; continue }
         foreach ($file in Get-ChildItem $dir -Recurse -File -Force -ErrorAction SilentlyContinue) {
             $fingerprint[$file.FullName] = "$($file.Length) $($file.LastWriteTimeUtc.Ticks)"
@@ -301,15 +302,15 @@ finally {
     }
     if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
     Remove-Item Env:PALACLIPS_UPDATE_URL, Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, Env:PALACLIPS_CONFIG_DIR, Env:PALACLIPS_TEST_WINDOW -ErrorAction SilentlyContinue
-    if ($installed -and -not $failures.Count) {
-        Remove-Item $work, $config -Recurse -Force -ErrorAction SilentlyContinue
-    }
-    elseif ($installed) { Write-Journal "gardés pour chercher la cause : $work et $config" }
     if ($before) {
         $after = Get-DataFingerprint
         $changed = @($before.Keys | Where-Object { $after[$_] -ne $before[$_] }) + @($after.Keys | Where-Object { -not $before.Contains($_) })
         Assert-That "données inchangées$(if ($changed) { " : $($changed -join ' ; ')" })" (-not $changed)
     }
+    if ($installed -and -not $failures.Count) {
+        Remove-Item $work, $config -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    elseif ($installed) { Write-Journal "gardés pour chercher la cause : $work et $config" }
     Write-Journal "RÉSULTAT : $(if ($failures.Count) { "ÉCHEC ($($failures.Count))" } elseif ($PrepareOnly) { "essai préparé, rien d'installé" } else { "de $oldVersion à $newVersion, sans écart" })"
 }
 if ($failures.Count) { exit 1 }
