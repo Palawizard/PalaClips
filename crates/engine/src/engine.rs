@@ -2448,7 +2448,7 @@ mod tests {
     }
 
     #[test]
-    fn a_calibration_that_loses_its_capture_fails_without_leaving_the_replay_armed() {
+    fn a_calibration_that_loses_its_capture_fails_and_arms_only_a_replay_that_was_armed() {
         for (was_armed, works_at, tries, told) in [
             (false, 1, 0, vec!["Idle"]),
             (true, 2, 2, vec!["Idle"]),
