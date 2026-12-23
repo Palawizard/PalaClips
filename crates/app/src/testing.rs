@@ -12,7 +12,8 @@ use slint::platform::software_renderer::{
 };
 use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::private_unstable_api::re_exports::{
-    AccessibleRole, AccessibleStringProperty, FocusReason, ItemRc, WindowInner,
+    AccessibleRole, AccessibleStringProperty, FocusReason, ItemRc, SupportedAccessibilityAction,
+    WindowInner,
 };
 use slint::{
     ComponentHandle, Global, LogicalPosition, PhysicalSize, PlatformError, Rgb8Pixel, SharedString,
@@ -261,6 +262,15 @@ pub fn is_enabled(item: &ItemRc) -> bool {
 }
 
 // The same request as the one of a screen reader.
+// Windows offers a screen reader to open such a control, and no longer to press it.
+fn opens_when_asked(item: &ItemRc) -> bool {
+    let expandable = item.accessible_string_property(AccessibleStringProperty::Expandable);
+    expandable.is_none_or(|expandable| expandable != "true")
+        || item
+            .supported_accessibility_actions()
+            .contains(SupportedAccessibilityAction::Expand)
+}
+
 pub fn ask_focus(window: &WindowInner, control: &ItemRc) -> bool {
     window.set_focus_item(control, true, FocusReason::PointerClick);
     has_focus(window, control)
@@ -487,6 +497,7 @@ impl Opened {
             self.settle();
             assert!(is_whole(self.window(), control), "{}", label(control));
             assert!(has_its_own_id(control), "{}", label(control));
+            assert!(opens_when_asked(control), "{}", label(control));
         }
         controls.len()
     }

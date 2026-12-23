@@ -51,6 +51,7 @@ component OptionsButton inherits Pressable {
     fill: root.hovered ? Theme.surface-hover : transparent;
     accessible-expandable: true;
     accessible-expanded: Player.options-open;
+    accessible-action-expand => { root.clicked(); }
     clicked => { Player.options-open = !Player.options-open; }
     HorizontalLayout {
         padding-left: 8px;

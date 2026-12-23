@@ -13,6 +13,7 @@ export component Shortcuts inherits Pressable {
     fill: root.hovered || menu.open ? Theme.surface-hover : transparent;
     accessible-expandable: true;
     accessible-expanded: menu.open;
+    accessible-action-expand => { root.clicked(); }
     clicked => {
         menu.show-help(root.rows, root.label, {
             x: root.absolute-position.x,

@@ -141,6 +141,7 @@ export component Performance inherits Rectangle {
             label: Texts.t("performance.title");
             accessible-expandable: true;
             accessible-expanded: Status.performance-open;
+            accessible-action-expand => { self.clicked(); }
             ring-inside: true;
             fill: self.hovered ? Theme.surface-hover : transparent;
             clicked => { Status.toggle-performance(); }

@@ -486,3 +486,10 @@ fn a_running_value_under_the_screen_reader_waits_until_it_is_left() {
     runs("00:12");
     assert!(label(&buffer).starts_with("00:12"), "{}", label(&buffer));
 }
+
+#[test]
+fn a_screen_reader_can_reach_and_open_every_control() {
+    let app = TestApp::new("status-reach");
+    let opened = crate::testing::Opened::at(&app, crate::ui::Place::Status);
+    assert!(opened.reach_every_control() > 5);
+}
