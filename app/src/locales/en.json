@@ -829,8 +829,10 @@
       "question": "Where should the replay be kept?",
       "ram": "In memory (RAM)",
       "ramDetail": "About {size} of RAM used while you play",
+      "ramNoSize": "How much RAM is used depends on the quality and the length",
       "disk": "On disk",
-      "diskDetail": "A temporary file of about {size}, RAM stays free"
+      "diskDetail": "A temporary file of about {size}, RAM stays free",
+      "diskNoSize": "A temporary file, RAM stays free"
     },
     "folder": {
       "question": "Where should clips go?",

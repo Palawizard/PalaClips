@@ -829,8 +829,10 @@
       "question": "Où garder le replay ?",
       "ram": "En mémoire (RAM)",
       "ramDetail": "Environ {size} de RAM occupés pendant que tu joues",
+      "ramNoSize": "La mémoire occupée dépend de la qualité et de la durée",
       "disk": "Sur le disque",
-      "diskDetail": "Un fichier temporaire d'environ {size}, la RAM reste libre"
+      "diskDetail": "Un fichier temporaire d'environ {size}, la RAM reste libre",
+      "diskNoSize": "Un fichier temporaire, la RAM reste libre"
     },
     "folder": {
       "question": "Où ranger les clips ?",

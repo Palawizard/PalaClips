@@ -188,23 +188,32 @@ impl Facts<'_> {
 
     fn storages(&self) -> Vec<Choice> {
         let seconds = self.config.replay.duration_secs;
-        let size = self.size(seconds).unwrap_or_else(|| UNKNOWN.to_owned());
-        let of = |storage, label, detail| Choice {
+        let size = self.size(seconds);
+        let of = |storage, label, [sized, plain]: [&str; 2]| Choice {
             answer: Answer::Storage(storage),
             label: text(self.language, label),
-            detail: phrase(self.language, detail, &[("size", size.as_str().into())]),
+            detail: size.as_deref().map_or_else(
+                || text(self.language, plain),
+                |size| phrase(self.language, sized, &[("size", size.into())]),
+            ),
             recommended: (storage == ReplayStorage::Disk) == (seconds > MEMORY_UP_TO),
         };
         vec![
             of(
                 ReplayStorage::Ram,
                 "onboarding.storage.ram",
-                "onboarding.storage.ramDetail",
+                [
+                    "onboarding.storage.ramDetail",
+                    "onboarding.storage.ramNoSize",
+                ],
             ),
             of(
                 ReplayStorage::Disk,
                 "onboarding.storage.disk",
-                "onboarding.storage.diskDetail",
+                [
+                    "onboarding.storage.diskDetail",
+                    "onboarding.storage.diskNoSize",
+                ],
             ),
         ]
     }
@@ -399,6 +408,11 @@ mod tests {
         assert_eq!(distinct, told);
         let choices = facts(&config, Some(&estimate)).choices(Question::Storage);
         assert!(choices.iter().all(|choice| choice.detail.contains(&minute)));
+        let choices = facts(&config, None).choices(Question::Storage);
+        let told = choices.iter().map(|choice| choice.detail.as_str());
+        let told: Vec<&str> = told.collect();
+        assert!(told.iter().all(|told| !told.contains(UNKNOWN)), "{told:?}");
+        assert_ne!(told[0], told[1]);
     }
 
     #[test]
