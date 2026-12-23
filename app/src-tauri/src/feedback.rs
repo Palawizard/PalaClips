@@ -11,9 +11,10 @@ use crate::i18n::{self, Language};
 // A capture that breaks may end a recording, the replay and a clip within the same second.
 pub const ONE_CUT: Duration = Duration::from_secs(1);
 
-const FAILURES: [(&str, &str); 3] = [
+const FAILURES: [(&str, &str); 4] = [
     ("recording_failed", "toast.recordingStopped"),
     ("replay_stopped", "toast.replayStopped"),
+    ("replay_arm_failed", "toast.replayNotArmed"),
     ("clip_cut_short", "toast.clipCutShort"),
 ];
 
@@ -87,6 +88,12 @@ mod tests {
         assert!(failures.is_first(&next), "the next cut has its own");
         let (title, _) = failures.notice(Language::Fr).expect("notice");
         assert_eq!(title, "Replay arrêté");
+
+        let refused = EngineError::NoVideoEncoder.localized();
+        failures.is_first(&Localized::new("replay_arm_failed").with("reason", refused));
+        let (title, body) = failures.notice(Language::Fr).expect("notice");
+        assert_eq!(title, "Replay non armé");
+        assert!(body.starts_with("Impossible d'armer le replay : "));
     }
 
     #[test]

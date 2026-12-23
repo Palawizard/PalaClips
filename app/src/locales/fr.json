@@ -484,6 +484,7 @@
     "clipSaved": "Clip sauvegardé",
     "recordingStopped": "Enregistrement arrêté",
     "replayStopped": "Replay arrêté",
+    "replayNotArmed": "Replay non armé",
     "clipCutShort": "Clip interrompu",
     "clipNotSaved": "Clip non sauvegardé",
     "clipInProgress": "Clip en cours",
