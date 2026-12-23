@@ -21,6 +21,8 @@ impl Opened {
     fn pick_a_folder(&self, picked: Option<&Path>) {
         PICKED.set(picked.map(Into::into));
         self.click_on(BUTTON, "Choisir un autre dossier");
+        // The folder is tried first, then saved.
+        self.work_done();
         self.answered();
     }
 }
