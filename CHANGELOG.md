@@ -17,12 +17,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   arrêté, et pourquoi. Avant, elle continuait d'annoncer un nouveau fichier.
 - Clip en cours coupé par une panne de la capture ou par la veille : une alerte dit qu'il s'arrête avant la
   fin et que son début est gardé. Avant, il finissait plus tôt sans le dire.
+- Replay arrêté, enregistrement arrêté ou clip coupé : une notification Windows le dit aussi, si les
+  notifications de PalaClips sont actives. Une coupure qui arrête tout à la fois n'en envoie qu'une.
+- Calibrage du son lancé avec le replay désarmé : si la capture se coupe, PalaClips n'affiche plus un replay
+  armé alors que rien n'est capturé. Le calibrage échoue et dit pourquoi.
 - Quota de stockage : choisir un dossier des clips qui contient déjà plus que le quota ne supprime plus de
   clips sans demander. PalaClips désactive le quota et le dit ; il se réactive dans Réglages, Stockage,
   qui montre le nombre de clips à supprimer et leur taille totale. Une confirmation restée ouverte ne
-  s'applique plus au dossier choisi ensuite.
+  s'applique plus au dossier choisi ensuite, ni à des clips qu'elle n'a pas comptés.
+- Quota de stockage : la valeur reste modifiable pendant la confirmation. Avant, une réactivation ne
+  proposait que 100 Go.
 - Quota de stockage : avec un dossier des clips introuvable (disque débranché) ou impossible à lire en
-  entier, PalaClips le dit au lieu d'accepter un quota sans montrer ce qu'il supprimerait.
+  entier, ou avec une vidéo encore en cours de copie, PalaClips le dit au lieu d'accepter un quota sans montrer
+  ce qu'il supprimerait.
 
 ## [1.5.3] - 2026-12-22
 

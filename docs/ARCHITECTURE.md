@@ -332,7 +332,7 @@ d'une erreur système.
 | `get_language` / `set_language { language }` | 5 (fait) | APP-08 : `system` / `fr` / `en` ; `get_language` renvoie `{ setting, resolved }` (`system` = langue d'affichage de Windows, français si elle est française, anglais sinon), `set_language` renvoie la langue retenue et retraduit le menu de la zone de notification |
 | `suspend_hotkeys` / `resume_hotkeys` | 5 (fait) | pendant la saisie d'un raccourci : sinon `RegisterHotKey` intercepte la combinaison avant la fenêtre |
 | `list_capture_targets` | 5 | écrans + fenêtres + miniatures |
-| `calibrate_audio` | 5 (fait) | assistant de calibrage (AUD-11) : capture temporaire de l'écran principal, flash + bip 10 s, mesure par piste, replay réarmé ; renvoie mesures et décalages proposés (rien n'est appliqué) |
+| `calibrate_audio` | 5 (fait) | assistant de calibrage (AUD-11) : capture temporaire de l'écran principal, flash + bip 10 s, mesure par piste, replay réarmé s'il l'était ; renvoie mesures et décalages proposés (rien n'est appliqué). Une capture coupée pendant le calibrage n'est pas relancée : le calibrage finit en erreur avec la cause, et l'état revient à `idle` si le replay n'était pas armé |
 | `list_audio_devices { input }` | 5 (fait) | sorties ou entrées actives (id, nom, par défaut) pour le Mix et le Micro |
 | `list_app_sessions` | 5 (fait) | applis qui ont une session audio, regroupées par exe (PID racine, nom d'appli, crête) ; interrogé ~10 fois/s seulement pendant que la section Audio est visible |
 | `pick_app_exe` | 5 (fait) | sélecteur de fichier .exe pour une appli non lancée ; renvoie le nom d'exe et le nom d'appli lu dans ses métadonnées |
@@ -363,7 +363,7 @@ d'une erreur système.
 | `get_clip { path }` | v1.4.1 | un clip de la bibliothèque (même forme que `list_clips`) ; fichier disparu → `file_missing` et retrait de la bibliothèque (`library-changed { removed }`) si le dossier des clips est accessible, chemin inconnu → `clip_unknown`. Sert à ouvrir le lecteur depuis "Derniers clips" |
 | `clip_mix { path }` / `set_clip_mix { path, mix }` | v1.4 | GAL-04 : état du lecteur par clip, `{ tracks: [{ volume, mute, solo }], full_mix_chosen }` (colonne `mix` de la bibliothèque, suit le renommage ; volume borné à 0-1) ; `null` = jamais réglé. `full_mix_chosen` = la piste 1 a été coupée ou réactivée à la main, sinon le réglage `mute_full_mix` s'applique par-dessus |
 | `set_clip_favorite { path, favorite }` / `rename_clip { path, name }` / `trash_clip { path }` / `reveal_clip { path }` | 6 (fait) | GAL-05 : favori ; renommer le fichier (mêmes règles de nom que les dossiers de jeux, miniature renommée, favori gardé) ; Corbeille (`SHFileOperationW` + `FOF_ALLOWUNDO`) ; Explorateur sur le fichier. Un chemin absent de la bibliothèque est refusé (`clip_unknown`) |
-| `quota_preview { quotaGb }` | 6 (fait) | STO-04 : taille totale et clips qui seraient supprimés (plus anciens, jamais un favori ni un enregistrement en cours) ; refusé (`clips_folder_unreachable { dir }`) si le dossier des clips ou un de ses sous-dossiers ne se lit pas, même sans clip connu dans la bibliothèque ; exceptions : le dossier par défaut pas encore créé, et les dossiers protégés de Windows quand le dossier des clips est un disque entier. La bibliothèque est d'abord synchronisée, et l'accord ne vaut que pour ce quota dans ce dossier |
+| `quota_preview { quotaGb }` | 6 (fait) | STO-04 : taille totale et clips qui seraient supprimés (plus anciens, jamais un favori ni un enregistrement en cours) ; refusé (`clips_folder_unreachable { dir }`) si le dossier des clips ou un de ses sous-dossiers ne se lit pas, même sans clip connu dans la bibliothèque ; exceptions : le dossier par défaut pas encore créé et, quand le dossier des clips est un disque entier, les dossiers protégés de Windows et ceux que le compte n'a pas le droit de lire (`WindowsApps`) s'ils n'ont aucun clip connu. Refusé aussi si un `.mp4` nouveau ou modifié ne s'ouvre pas en lecture avec les écritures interdites (`hold` : copie en cours, verrou, droits) ; un `.mp4` qui s'ouvre ainsi et que FFmpeg refuse est abîmé : il est ignoré, donc jamais compté ni supprimé. La bibliothèque est d'abord synchronisée, et l'accord ne vaut que pour ce quota, dans ce dossier, et pour les clips montrés : la liste est refaite au moment d'appliquer |
 | `prepare_player { path }` | 6 (fait) | pistes audio du clip copiées (sans réencodage) en `.m4a`, une par piste, en une seule lecture du fichier ; cache `%LOCALAPPDATA%\com.palawi.palaclips\cache\tracks\` limité à 2 Go (les moins récemment utilisées sont supprimées, les `.part` nettoyés au démarrage) ; renvoie `[{ title, path }]` |
 | `track_peaks { path }` | 6 (fait) | forme d'onde d'une piste du cache : 1 600 pics (0-255, octets bruts), calculés en décodant le `.m4a` une fois puis gardés à côté (`.peaks`) ; chemin hors du cache refusé |
 | `copy_clip { path }` | 6 (fait) | GAL-05 : copie le fichier dans le presse-papiers (`CF_HDROP`) pour le coller dans Discord ou l'Explorateur |
@@ -442,9 +442,13 @@ sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_un
 `settings_unreadable_kept` (réglages illisibles, mis de côté en `settings.json.bak`),
 `settings_newer` (version plus récente, fichier laissé intact), `settings_dir_missing`,
 `quota_deleted { count, size_mb }` (clips supprimés définitivement par le quota),
-`quota_turned_off { quota_gb }` (nouveau dossier des clips, ou quota sans aperçu dans le dossier courant, déjà
-plus gros que le quota ou illisible même en partie : le quota est désactivé avant d'enregistrer les réglages,
-donc rien n'est supprimé ; alerte retirée quand le quota est réactivé).
+`quota_turned_off { quota_gb }` (dossier des clips déjà plus gros que le quota ou illisible même en partie, alors
+que le dossier est nouveau, que ce quota n'a pas eu d'aperçu ou qu'il supprimerait un clip que l'aperçu n'a pas
+montré : le quota est désactivé avant d'enregistrer les réglages, donc rien n'est supprimé ; alerte retirée quand
+le quota est réactivé).
+Notifications Windows d'échec, si le réglage `toast` est actif : `clip_save_failed`, et `recording_failed`,
+`replay_stopped`, `clip_cut_short` réunies en une seule quand elles arrivent dans la même seconde
+(`feedback::Failures`).
 Erreurs de compression (v1.2) : `not_a_video`, `target_too_small { min_mb }`, `over_target`,
 `compress_cancelled`.
 Paramètres : `replay_stopped`, `replay_arm_failed`, `clip_save_failed { reason }`,
@@ -454,7 +458,8 @@ exemple, ou capture tombée en panne pendant le clip ; le début déjà écrit r
 `encoder_reset { reason }` (avertissement : capture, encodage ou piste en panne, par exemple
 après un redémarrage du pilote graphique ; le moteur désarme puis réarme seul après 1, 2 puis
 5 s, tampon de replay vide, et un enregistrement en cours reprend dans un nouveau fichier ; après
-trois échecs ou une panne sans reprise possible, `encoder_reset` est retirée, `recording_failed` dit qu'un
+trois échecs ou une panne sans reprise possible, `encoder_reset` est retirée (elle reste si le replay repart
+sans l'enregistrement : les secondes en mémoire sont bien perdues), `recording_failed` dit qu'un
 enregistrement en cours est arrêté et `replay_stopped` qu'un replay armé l'est. Après une veille du PC
 (`pc_was_asleep`) plus longue que le replay, l'alerte ne part que si un enregistrement ou un clip en cours a été coupé : les secondes d'avant
 auraient quitté la mémoire de toute façon) ;
