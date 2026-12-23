@@ -689,6 +689,7 @@
     "update_unreadable": "no se puede leer el anuncio de la nueva versión",
     "update_refused": "el instalador recibido no es el que publica PalaClips, no se ha iniciado",
     "update_not_written": "no se ha podido guardar el instalador, comprueba el espacio en el disco",
+    "update_blocked": "no se ha podido abrir o guardar el instalador, puede que un antivirus lo esté bloqueando",
     "update_not_started": "el instalador no se ha iniciado, PalaClips sigue en esta versión",
     "update_stopped": "el instalador se ha detenido antes de terminar, PalaClips sigue en esta versión",
     "exclusive_fullscreen_advice": "Pon el juego en pantalla completa en ventana (o sin bordes) en sus opciones de pantalla.",

@@ -13,7 +13,7 @@ pub fn clean(folder: &Path) {
     if let Err(error) = fs::remove_dir_all(folder)
         && error.kind() != ErrorKind::NotFound
     {
-        tracing::debug!(%error, "ancien installeur non effacé");
+        tracing::warn!(%error, "ancien installeur non effacé");
     }
 }
 
@@ -32,10 +32,10 @@ fn download(
     mut progress: impl FnMut(u64, Option<u64>),
 ) -> Result<PathBuf, Problem> {
     clean(&source.folder);
-    fs::create_dir_all(&source.folder).map_err(Problem::NotWritten)?;
+    fs::create_dir_all(&source.folder).map_err(Problem::on_disk)?;
     let name = format!("PalaClips_{}_x64-setup.exe", release.version);
     let path = source.folder.join(name);
-    let mut file = File::create_new(&path).map_err(Problem::NotWritten)?;
+    let mut file = File::create_new(&path).map_err(Problem::on_disk)?;
     let mut answer = source.get(&release.installer)?;
     let total = answer.body().content_length();
     let mut body = answer.body_mut().with_config().limit(largest).reader();
@@ -46,17 +46,19 @@ fn download(
         if read == 0 {
             break;
         }
-        file.write_all(&chunk[..read])
-            .map_err(Problem::NotWritten)?;
+        file.write_all(&chunk[..read]).map_err(Problem::on_disk)?;
         received += read as u64;
         progress(received, total);
     }
-    file.sync_all().map_err(Problem::NotWritten)?;
+    file.sync_all().map_err(Problem::on_disk)?;
     Ok(path)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs::OpenOptions;
+    use std::os::windows::fs::OpenOptionsExt;
+
     use palaclips_app_core::testing::TestApp;
 
     use super::super::testing::{INSTALLER, Server, VERSION};
@@ -85,6 +87,21 @@ mod tests {
         assert_eq!(seen.last(), Some(&(whole, Some(whole))));
         clean(&source.folder);
         assert!(!source.folder.exists());
+    }
+
+    #[test]
+    fn an_old_installer_that_is_held_is_not_told_as_a_lack_of_space() {
+        let app = TestApp::new("download-held");
+        let server = Server::start();
+        let source = server.source(&app);
+        let release = source.newer().expect("feed").expect("newer");
+        let path = installer(&source, &release, |_, _| {}).expect("downloaded");
+        let held = OpenOptions::new().read(true).share_mode(0).open(path);
+        let held = held.expect("held");
+        let refused = installer(&source, &release, |_, _| {});
+        let told = refused.expect_err("held").localized();
+        assert_eq!(told.params["detail"]["code"], "update_blocked");
+        drop(held);
     }
 
     #[test]

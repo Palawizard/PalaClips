@@ -14,6 +14,8 @@ pub enum Problem {
     Refused(String),
     #[error("installeur non enregistré : {0}")]
     NotWritten(io::Error),
+    #[error("installeur bloqué : {0}")]
+    Blocked(io::Error),
     #[error("installeur non démarré : {0}")]
     NotStarted(io::Error),
     #[error("installeur terminé sans remplacer PalaClips, code {0:?}")]
@@ -40,6 +42,13 @@ impl From<ureq::Error> for Problem {
 }
 
 impl Problem {
+    pub fn on_disk(error: io::Error) -> Self {
+        match error.kind() {
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Self::NotWritten(error),
+            _ => Self::Blocked(error),
+        }
+    }
+
     pub fn localized(&self) -> Localized {
         let reason = match self {
             Self::Unreachable(_) => Localized::new("update_unreachable"),
@@ -47,9 +56,28 @@ impl Problem {
             Self::Unreadable(_) => Localized::new("update_unreadable"),
             Self::Refused(_) => Localized::new("update_refused"),
             Self::NotWritten(_) => Localized::new("update_not_written"),
+            Self::Blocked(_) => Localized::new("update_blocked"),
             Self::NotStarted(_) => Localized::new("update_not_started"),
             Self::Stopped(_) => Localized::new("update_stopped"),
         };
         Localized::new("update_failed").with("detail", reason)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_full_disk_is_told_as_a_lack_of_space() {
+        const FULL_DISK: i32 = 112;
+        const INFECTED_FILE: i32 = 225;
+        for (code, reason) in [
+            (FULL_DISK, "update_not_written"),
+            (INFECTED_FILE, "update_blocked"),
+        ] {
+            let problem = Problem::on_disk(io::Error::from_raw_os_error(code));
+            assert_eq!(problem.localized().params["detail"]["code"], reason);
+        }
     }
 }

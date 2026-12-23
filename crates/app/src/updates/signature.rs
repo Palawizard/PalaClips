@@ -69,11 +69,11 @@ pub fn verified(
         .read(true)
         .share_mode(FILE_SHARE_READ.0)
         .open(&path)
-        .map_err(Problem::NotWritten)?;
+        .map_err(Problem::on_disk)?;
     let mut check = key.0.verify_stream(&signature).map_err(refused)?;
     let mut chunk = vec![0; CHUNK];
     loop {
-        match held.read(&mut chunk).map_err(Problem::NotWritten)? {
+        match held.read(&mut chunk).map_err(Problem::on_disk)? {
             0 => break,
             read => check.update(&chunk[..read]),
         }
@@ -161,6 +161,25 @@ mod tests {
             panic!("{answer:?}");
         };
         assert_eq!(reason, "signé pour la version None");
+    }
+
+    #[test]
+    fn an_installer_that_cannot_be_opened_is_not_told_as_a_lack_of_space() {
+        let app = TestApp::new("signature-blocked");
+        let path = app.dir.join("setup.exe");
+        fs::create_dir_all(&*app.dir).expect("folder");
+        let reason = || {
+            let key = Key::read(KEY).expect("key");
+            let answer = verified(path.clone(), SIGNATURE, &VERSION, &key);
+            let told = answer.expect_err("blocked").localized();
+            told.params["detail"]["code"].as_str().map(str::to_owned)
+        };
+        assert_eq!(reason().as_deref(), Some("update_blocked"), "removed");
+        fs::write(&path, INSTALLER).expect("installer");
+        let held = OpenOptions::new().read(true).share_mode(0).open(&path);
+        let held = held.expect("held");
+        assert_eq!(reason().as_deref(), Some("update_blocked"), "held");
+        drop(held);
     }
 
     #[test]
