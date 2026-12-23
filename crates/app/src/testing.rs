@@ -261,7 +261,6 @@ pub fn is_enabled(item: &ItemRc) -> bool {
     enabled.is_none_or(|enabled| enabled == "true")
 }
 
-// The same request as the one of a screen reader.
 // Windows offers a screen reader to open such a control, and no longer to press it.
 fn opens_when_asked(item: &ItemRc) -> bool {
     let expandable = item.accessible_string_property(AccessibleStringProperty::Expandable);
@@ -271,6 +270,7 @@ fn opens_when_asked(item: &ItemRc) -> bool {
             .contains(SupportedAccessibilityAction::Expand)
 }
 
+// The same request as the one of a screen reader.
 pub fn ask_focus(window: &WindowInner, control: &ItemRc) -> bool {
     window.set_focus_item(control, true, FocusReason::PointerClick);
     has_focus(window, control)
