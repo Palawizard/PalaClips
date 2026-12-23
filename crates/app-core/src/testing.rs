@@ -319,10 +319,8 @@ impl Drop for TestApp {
     fn drop(&mut self) {
         self.core.shutdown();
         let deadline = Instant::now() + PATIENCE;
-        while Arc::strong_count(&self.core) > 1
-            && !std::thread::panicking()
-            && Instant::now() < deadline
-        {
+        while Arc::strong_count(&self.core) > 1 && !std::thread::panicking() {
+            assert!(Instant::now() < deadline, "the app is still held");
             std::thread::sleep(Duration::from_millis(1));
         }
     }

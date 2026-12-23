@@ -174,6 +174,7 @@ fn the_window_follows_windows_except_while_a_theme_is_chosen() {
         window::theme_of_windows_changed();
         assert_eq!(palette.get_color_scheme(), expected, "{theme:?}");
     }
+    window::forget_in_a_test();
 }
 
 #[test]

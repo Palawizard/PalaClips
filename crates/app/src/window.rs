@@ -45,6 +45,7 @@ pub fn is_open() -> bool {
 #[cfg(test)]
 pub fn forget_in_a_test() {
     WINDOW.set(None);
+    LAST_WORKER.set(None);
 }
 
 fn current() -> Option<Rc<Page>> {
