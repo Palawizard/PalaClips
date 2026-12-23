@@ -102,9 +102,9 @@ function Invoke-Signer([string[]]$Arguments) {
 }
 
 function Assert-TauriSource {
-    if (-not $TauriSource) { throw "-TauriSource manquant : le dossier d'une copie du tag v1.5.3 (git worktree add <dossier> v1.5.3)" }
+    if (-not $TauriSource) { throw "-TauriSource manquant : le dossier d'une copie du tag v1.5.4 (git worktree add <dossier> v1.5.4)" }
     $needed = [ordered]@{
-        "app\src-tauri\tauri.conf.json"   = "ce n'est pas une copie du tag v1.5.3"
+        "app\src-tauri\tauri.conf.json"   = "ce n'est pas une copie du tag v1.5.4"
         "app\node_modules\.bin\tauri.cmd" = "lance « npm ci » dans son dossier app"
         "third_party\ffmpeg\bin"          = "lance son script scripts\fetch-ffmpeg.ps1"
     }
