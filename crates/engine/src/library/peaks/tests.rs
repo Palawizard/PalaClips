@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use super::*;
+use crate::error::EngineError;
 use crate::library::{Container, ExportRequest, Source, export_clip};
 use crate::mux::Mp4Writer;
 
@@ -200,16 +201,13 @@ fn whole_numbers_wav() -> Vec<u8> {
 }
 
 #[test]
-fn a_sound_in_another_format_is_an_error_and_not_a_flat_wave() -> Result<()> {
+fn a_sound_in_whole_numbers_draws_its_wave() -> Result<()> {
     let dir = scratch("format");
     let clip = dir.join("clip.wav");
     std::fs::write(&clip, whole_numbers_wav())?;
-    let read = peaks(&clip, 0);
-    assert!(
-        matches!(read, Err(EngineError::Read(_))),
-        "flat: {}",
-        read.is_ok_and(|wave| wave.is_some_and(|wave| wave.iter().all(|peak| *peak == 0)))
-    );
+    let wave = peaks(&clip, 0)?.expect("track");
+    let half = |peak: &u8| peak.abs_diff(128) < 2;
+    assert!(wave.iter().all(half), "{:?}", &wave[..8]);
     std::fs::remove_dir_all(&dir).ok();
     Ok(())
 }

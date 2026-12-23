@@ -53,6 +53,11 @@ pub(crate) fn unopened_decoder(
         .ok_or_else(|| EngineError::Read("décodeur absent".into()))?;
     let mut context = AVCodecContext::new(&codec);
     context.apply_codecpar(parameters).map_err(ffmpeg_error)?;
+    // A PCM file may only count its channels, and the resampler refuses sound that names none.
+    let channels = context.ch_layout.nb_channels;
+    if channels > 0 && context.ch_layout.order == ffi::AV_CHANNEL_ORDER_UNSPEC {
+        context.set_ch_layout(AVChannelLayout::from_nb_channels(channels).into_inner());
+    }
     context.set_pkt_timebase(time_base);
     Ok(context)
 }

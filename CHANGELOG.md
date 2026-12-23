@@ -165,8 +165,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   bloqué, par exemple par un antivirus, comme un manque de place, ni "à jour" après une recherche ratée.
 - Démarrage avec Windows activé depuis une version 1.x lancée en administrateur : la mise à jour le garde.
   L'interrupteur ne s'affiche plus activé quand le programme inscrit n'existe plus.
-- Lecteur : une piste absente du fichier est signalée au lieu de rester en préparation, et un format de son
-  que PalaClips ne lit pas donne une erreur au lieu d'une forme d'onde plate.
+- Lecteur : une piste absente du fichier est signalée au lieu de rester en préparation, et un son en PCM ou
+  en FLAC a sa forme d'onde.
 - Réglages → Stockage : un dossier des clips où PalaClips ne peut rien écrire est refusé avec la cause.
   Avant, il était accepté et l'échec n'apparaissait qu'à la première sauvegarde.
 - Raccourci de sauvegarde : l'assistant, la page État et la galerie vide l'annoncent de la même façon, et
