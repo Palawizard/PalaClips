@@ -3,7 +3,8 @@ param(
     [int]$Port = 8765,
     [int]$DebugPort = 9347,
     [switch]$PrepareOnly,
-    [switch]$Prepared
+    [switch]$Prepared,
+    [string]$TauriSource
 )
 
 $ErrorActionPreference = "Stop"
@@ -86,11 +87,26 @@ function Get-Target([string]$Shortcut) {
     if (Test-Path $Shortcut) { (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut).TargetPath }
 }
 
-function Invoke-Signature([string]$Installer, [string]$Version) {
-    Push-Location (Join-Path $root "app")
-    try { npx --no-install tauri signer sign -f $key -p $password --app-version $Version $Installer | Out-Null }
+function Invoke-Signer([string[]]$Arguments) {
+    Push-Location (Join-Path $PSScriptRoot "signer")
+    try {
+        if (-not (Test-Path "node_modules")) { npm ci --ignore-scripts | Out-Null }
+        npx --no-install tauri signer @Arguments | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "tauri signer $($Arguments[0]) a échoué ($LASTEXITCODE)" }
+    }
     finally { Pop-Location }
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$Installer.sig")) { throw "signature d'essai impossible" }
+}
+
+function Assert-TauriSource {
+    if (-not $TauriSource) { throw "-TauriSource manquant : le dossier d'une copie du tag v1.5.3 (git worktree add <dossier> v1.5.3)" }
+    $needed = [ordered]@{
+        "app\src-tauri\tauri.conf.json"   = "ce n'est pas une copie du tag v1.5.3"
+        "app\node_modules\.bin\tauri.cmd" = "lance « npm ci » dans son dossier app"
+        "third_party\ffmpeg\bin"          = "lance son script scripts\fetch-ffmpeg.ps1"
+    }
+    foreach ($file in $needed.Keys) {
+        if (-not (Test-Path (Join-Path $TauriSource $file))) { throw "$file absent de $TauriSource : $($needed[$file])" }
+    }
 }
 
 function New-TauriInstaller {
@@ -100,11 +116,12 @@ function New-TauriInstaller {
         bundle  = @{ createUpdaterArtifacts = $false }
         plugins = @{ updater = @{ pubkey = (Get-Content "$key.pub" -Raw).Trim(); dangerousInsecureTransportProtocol = $true } }
     } | ConvertTo-Json -Depth 5 | Set-Content $config -Encoding utf8NoBOM
-    Push-Location (Join-Path $root "app")
+    $source = (Resolve-Path $TauriSource).Path
+    Push-Location (Join-Path $source "app")
     try { npx --no-install tauri build --bundles nsis --config $config 2>&1 | Select-Object -Last 2 | ForEach-Object { Write-Journal "build Tauri $oldVersion : $_" } }
     finally { Pop-Location }
-    $built = Join-Path $root "target\release\bundle\nsis\PalaClips_${oldVersion}_x64-setup.exe"
-    if (-not (Test-Path $built)) { throw "installeur Tauri $oldVersion introuvable" }
+    $built = Join-Path $source "target\release\bundle\nsis\PalaClips_${oldVersion}_x64-setup.exe"
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $built)) { throw "installeur Tauri $oldVersion non construit" }
     Copy-Item $built $work
 }
 
@@ -211,19 +228,19 @@ function Test-Installed {
 }
 
 function New-Trial {
+    if ($From -eq "Tauri") { Assert-TauriSource }
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $work | Out-Null
     "## Français`n`n- Essai de mise à jour`n`n## English`n`n- Update test" | Set-Content (Join-Path $work "notes.md") -Encoding utf8NoBOM
-    Push-Location (Join-Path $root "app")
-    try { npx --no-install tauri signer generate --ci -f -p $password -w $key | Out-Null }
-    finally { Pop-Location }
+    Invoke-Signer @("generate", "--ci", "-f", "-p", $password, "-w", $key)
     if (-not (Test-Path "$key.pub")) { throw "clé jetable non créée" }
     $publicKey = (Get-Content "$key.pub" -Raw).Trim()
 
     $installer = Join-Path $PSScriptRoot "installer.ps1"
     if ($From -eq "Tauri") { New-TauriInstaller } else { & $installer -Version $oldVersion -UpdateKey $publicKey -Output $work | Out-Null }
     $new = & $installer -Version $newVersion -UpdateKey $publicKey -Output $work
-    Invoke-Signature $new $newVersion
+    Invoke-Signer @("sign", "-f", $key, "-p", $password, "--app-version", $newVersion, $new)
+    if (-not (Test-Path "$new.sig")) { throw "signature d'essai impossible" }
     New-Clip
     New-Feeds $new
 }
