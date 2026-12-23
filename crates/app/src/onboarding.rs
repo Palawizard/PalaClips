@@ -249,10 +249,18 @@ impl OnboardingPage {
         shown.set_arrivals(shown.get_arrivals().wrapping_add(1));
     }
 
-    // A microphone may be plugged in once its question has said there is none.
+    // What was plugged in or out since the last look.
     pub fn look_again(&self) {
-        if self.is_open() && self.step_shown() == Step::Question(Question::Microphone) {
-            self.list_microphones();
+        if !self.is_open() {
+            return;
+        }
+        match self.step_shown() {
+            Step::Question(Question::Microphone) => self.list_microphones(),
+            Step::Summary => {
+                self.list_microphones();
+                self.capture.list();
+            }
+            _ => {}
         }
     }
 

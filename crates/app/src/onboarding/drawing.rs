@@ -148,7 +148,8 @@ impl OnboardingPage {
         let lines = rows(&facts, &self.capture.targets(), shortcut);
         let lines: Vec<SummaryLine> = lines.into_iter().map(SummaryLine::from).collect();
         let same = |shown: &SummaryLine, wanted: &SummaryLine| {
-            shown.said == wanted.said && shown.edit_label == wanted.edit_label
+            (&shown.said, &shown.edit_label, shown.trouble)
+                == (&wanted.said, &wanted.edit_label, wanted.trouble)
         };
         self.models.summary.update(lines, |_| (), same);
     }

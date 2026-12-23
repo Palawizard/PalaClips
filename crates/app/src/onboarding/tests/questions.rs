@@ -44,6 +44,8 @@ fn a_screen_is_asked_of_the_engine_as_soon_as_it_is_picked() {
     assert!(opened.footer_error().contains("deux"));
     assert_eq!(opened.step_asked(), OnboardingStep::Screen);
     assert!(shown.get_monitors().row_data(0).expect("first").selected);
+    opened.forward();
+    assert_eq!(opened.footer_error(), "", "it was there to be read");
 }
 
 #[test]
@@ -103,6 +105,48 @@ fn an_answer_is_kept_at_once_and_seen_lit_before_the_next_question() {
         OnboardingStep::Summary,
         "left from an edit"
     );
+}
+
+#[test]
+fn a_first_answer_is_seen_lit_before_the_next_question() {
+    let app = TestApp::with_engine("first-launch-first-lit");
+    let opened = Opened::on_screens(&app);
+    Motion::get(opened.page.ui()).set_allowed(true);
+    opened.forward();
+    assert_eq!(opened.lit(), [false, false]);
+    opened.click_on(BUTTON, "Oui");
+    opened.work_done();
+    assert_eq!(opened.title(), "Enregistrer ton micro ?");
+    assert_eq!(opened.lit(), [true, false]);
+    opened.answered();
+    assert_eq!(opened.lit(), [false, false], "the next question");
+}
+
+#[test]
+fn only_a_shortcut_that_works_is_shown_as_the_answer_to_change() {
+    let app = TestApp::with_engine("first-launch-given-keys");
+    app.core.resume_hotkeys();
+    let opened = Opened::at_question(&app, Question::Hotkey);
+    let given = || -> Vec<bool> {
+        let answers = opened.answers().into_iter();
+        answers
+            .map(|answer| answer.active && answer.description.starts_with("Réponse actuelle. "))
+            .collect()
+    };
+    assert_eq!(given(), [true, false]);
+    let other = app
+        .core
+        .set_hotkey(HotkeyAction::SaveReplay, Some("F8".into()));
+    other.expect("free");
+    opened.ask_again(Question::Hotkey);
+    assert_eq!(given(), [false, true]);
+    opened.assert_focus(BUTTON, "Une autre combinaison");
+    app.shell.take_shortcut("F8");
+    app.core.resume_hotkeys();
+    opened.ask_again(Question::Hotkey);
+    assert_eq!(given(), [false, false]);
+    assert_eq!(opened.lit(), [false, false]);
+    opened.assert_focus(BUTTON, "Alt+F10");
 }
 
 #[test]
@@ -416,7 +460,6 @@ fn a_shortcut_taken_by_another_app_asks_for_another_one() {
     assert_eq!(opened.lit(), [false, true]);
     assert!(opened.shows("Alt+F10 déjà pris par une autre application"));
     opened.assert_focus(BUTTON, "Sauvegarder le replay");
-    opened.press(Key::UpArrow);
     opened.click_on(BUTTON, "Alt+F10");
     opened.answered();
     opened.assert_focus(BUTTON, "Sauvegarder le replay");

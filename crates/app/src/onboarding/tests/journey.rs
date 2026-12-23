@@ -1,5 +1,6 @@
 use palaclips_app_core::i18n::LanguageSetting;
 use palaclips_engine::config::OutputResolution;
+use palaclips_engine::engine::LevelRate;
 use slint::Model;
 use slint::private_unstable_api::re_exports::AccessibleStringProperty;
 
@@ -115,6 +116,14 @@ fn a_screen_refused_while_the_next_answer_is_kept_is_still_said() {
     assert_ne!(opened.footer_error(), "");
     opened.back();
     assert_eq!(opened.footer_error(), "", "it was there to be read");
+
+    opened.ask_again(Question::Mix);
+    opened.back();
+    let refused = Localized::new("internal_error");
+    opened.page.fail_from(Owner::Capture, refused);
+    assert_ne!(opened.footer_error(), "");
+    opened.click_on(BUTTON, "Modifier : Durée du replay");
+    assert_eq!(opened.footer_error(), "");
 }
 
 #[test]
@@ -344,6 +353,67 @@ fn the_summary_says_when_the_shortcut_does_not_work_and_leaves_the_voice_out_wit
     opened.back();
     opened.click_on(BUTTON, "Modifier : Sauvegarder le replay");
     assert!(opened.title().starts_with("Quel raccourci"));
+}
+
+#[test]
+fn the_summary_follows_what_is_plugged_in_and_out() {
+    let app = TestApp::with_engine("first-launch-summary-plugged");
+    let saved = app.core.update(|settings| {
+        settings.engine.audio.record_microphone = true;
+        settings.engine.audio.microphone_device_id = Some("desk".into());
+    });
+    saved.expect("settings");
+    let opened = Opened::first_launch(&app);
+    let both = || {
+        vec![
+            device("front", "Micro façade"),
+            device("desk", "Micro bureau"),
+        ]
+    };
+    opened.computer_hears(Ok(vec![encoder(true, true)]), Ok(both()));
+    let microphone = || opened.wizard().get_summary().row_data(1).expect("line");
+    opened.plug(Ok(vec![device("front", "Micro façade")]));
+    opened.ask_again(Question::Mix);
+    opened.back();
+    let line = microphone();
+    assert!(line.trouble, "unplugged since its question: {line:?}");
+    assert_eq!(line.value, "Appareil débranché");
+    opened.plug(Ok(both()));
+    crate::window::follow_rate(&opened.page, LevelRate::Focused);
+    opened.work_done();
+    let line = microphone();
+    assert!(!line.trouble && line.value == "Micro bureau", "{line:?}");
+}
+
+#[test]
+fn the_summary_looks_at_the_screens_again() {
+    let app = TestApp::with_engine("first-launch-summary-screens");
+    let opened = Opened::at_question(&app, Question::Mix);
+    let capture = opened.page.capture();
+    capture.believe_listed(Ok(vec![screen("un", true)]));
+    assert_eq!(capture.targets().len(), 1);
+    opened.back();
+    assert_eq!(capture.targets(), [], "the ones a test has");
+}
+
+#[test]
+fn a_kept_folder_that_refuses_is_said_in_the_summary() {
+    let app = TestApp::with_engine("first-launch-summary-folder");
+    let opened = Opened::at_question(&app, Question::Folder);
+    let file = app.dir.join("file");
+    std::fs::write(&file, b"").expect("write");
+    let mut config = app.core.config();
+    config.storage.clips_dir = Some(file);
+    let saved = app.core.update(|settings| settings.engine = config);
+    saved.expect("settings");
+    opened.click_on(BUTTON, "Garder ce dossier");
+    opened.answered();
+    assert_ne!(opened.footer_error(), "");
+    opened.back();
+    assert_eq!(opened.step_asked(), OnboardingStep::Summary);
+    let line = opened.wizard().get_summary().row_data(6).expect("folder");
+    assert!(line.trouble, "{line:?}");
+    assert!(line.value.ends_with("PalaClips ne peut pas y écrire."));
 }
 
 #[test]

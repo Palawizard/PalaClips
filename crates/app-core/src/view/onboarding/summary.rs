@@ -5,8 +5,8 @@ use palaclips_engine::config::{CaptureTarget, ReplayStorage};
 use super::choices::{Facts, microphone_name};
 use super::{Question, questions};
 use crate::i18n::{Language, phrase, text};
-use crate::view::audio::is_unplugged;
-use crate::view::capture::{CardState, board};
+use crate::view::audio::nothing_to_record;
+use crate::view::capture::{CardKind, CardState, board};
 use crate::view::games::app_name;
 use crate::view::settings::quality::duration;
 
@@ -53,6 +53,15 @@ pub fn screen_name(language: Language, config: &EngineConfig, targets: &[TargetI
     }
 }
 
+// A window is captured once it opens, a screen has to be there.
+fn is_absent(language: Language, config: &EngineConfig, targets: &[TargetInfo]) -> bool {
+    let board = board(targets, config, None, language);
+    let selected = board.selected.as_deref().and_then(|key| board.card(key));
+    let absent =
+        selected.filter(|card| card.kind == CardKind::Monitor && card.state == CardState::Closed);
+    !targets.is_empty() && absent.is_some()
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Shortcut<'a> {
     pub keys: &'a [String],
@@ -60,12 +69,34 @@ pub struct Shortcut<'a> {
     pub taken: bool,
 }
 
-pub fn rows(
+// Why an answer does not work, said in its place.
+fn trouble(
     facts: &Facts<'_>,
     targets: &[TargetInfo],
     Shortcut { keys, taken }: Shortcut<'_>,
-) -> Vec<SummaryRow> {
+    question: Question,
+) -> Option<String> {
     let (language, config) = (facts.language, facts.config);
+    match question {
+        Question::Screen => is_absent(language, config, targets)
+            .then(|| text(language, "onboarding.summary.screenAbsent")),
+        Question::Microphone => (config.audio.record_microphone
+            && nothing_to_record(&config.audio, facts.inputs))
+        .then(|| microphone_name(language, config, facts.inputs)),
+        Question::Folder => facts.folder_refused.then(|| {
+            let named = [("path", facts.clips_dir.into())];
+            phrase(language, "onboarding.summary.folderRefused", &named)
+        }),
+        Question::Hotkey => (taken && !keys.is_empty()).then(|| {
+            let named = [("keys", keys.join("+").into())];
+            phrase(language, "onboarding.hotkey.taken", &named)
+        }),
+        _ => None,
+    }
+}
+
+pub fn rows(facts: &Facts<'_>, targets: &[TargetInfo], shortcut: Shortcut<'_>) -> Vec<SummaryRow> {
+    let (language, config, keys) = (facts.language, facts.config, shortcut.keys);
     let (audio, replay) = (&config.audio, &config.replay);
     let words = |key| text(language, key);
     let yes_no = |yes| {
@@ -109,31 +140,21 @@ pub fn rows(
             Question::Hotkey if keys.is_empty() => {
                 ("onboarding.summary.hotkey", words("settings.hotkeys.none"))
             }
-            Question::Hotkey if taken => {
-                let named = [("keys", keys.join("+").into())];
-                let told = phrase(language, "onboarding.hotkey.taken", &named);
-                ("onboarding.summary.hotkey", told)
-            }
             Question::Hotkey => ("onboarding.summary.hotkey", keys.join("+")),
         };
         let label = phrase(language, label, &[("name", audio.full_mix_title().into())]);
         let edited = [("name", label.as_str().into())];
+        let trouble = trouble(facts, targets, shortcut, question);
         SummaryRow {
             question,
             edit_label: phrase(language, "onboarding.summary.editLabel", &edited),
             keys: match question {
-                Question::Hotkey if !taken => keys.to_vec(),
+                Question::Hotkey if trouble.is_none() => keys.to_vec(),
                 _ => Vec::new(),
             },
-            trouble: match question {
-                Question::Hotkey => taken && !keys.is_empty(),
-                Question::Microphone => {
-                    audio.record_microphone && is_unplugged(audio, facts.inputs)
-                }
-                _ => false,
-            },
+            trouble: trouble.is_some(),
             label,
-            value,
+            value: trouble.unwrap_or(value),
         }
     };
     questions(config).into_iter().map(row).collect()
@@ -141,6 +162,7 @@ pub fn rows(
 
 #[cfg(test)]
 mod tests {
+    use palaclips_engine::events::Localized;
     use palaclips_engine::sources::AudioDevice;
 
     use super::*;
@@ -253,6 +275,65 @@ mod tests {
             };
             assert_eq!(troubled, expected);
         }
+    }
+
+    fn troubled(rows: &[SummaryRow]) -> Vec<(Question, &str)> {
+        let troubled = rows.iter().filter(|row| row.trouble);
+        troubled.map(|row| (row.question, &*row.value)).collect()
+    }
+
+    #[test]
+    fn a_microphone_that_is_asked_for_where_there_is_none_is_a_trouble() {
+        let mut config = EngineConfig::default();
+        config.audio.record_microphone = true;
+        let mut inputs = LastList::unread();
+        inputs.answered(Err(Localized::new("internal_error")));
+        let keys = Shortcut {
+            keys: &[],
+            taken: false,
+        };
+        let told = |inputs: &LastList<AudioDevice>| {
+            let facts = Facts {
+                inputs,
+                ..facts(&config)
+            };
+            rows(&facts, &[], keys)
+        };
+        assert_eq!(troubled(&told(&inputs)), [], "nobody knows");
+        inputs.answered(Ok(Vec::new()));
+        let none = (Question::Microphone, "Aucun micro trouvé");
+        assert_eq!(troubled(&told(&inputs)), [none]);
+    }
+
+    #[test]
+    fn a_screen_that_is_not_there_and_a_folder_that_refuses_are_troubles() {
+        let mut config = EngineConfig {
+            capture: CaptureTarget::Monitor {
+                device_name: "C".into(),
+                monitor_path: None,
+            },
+            ..EngineConfig::default()
+        };
+        let absent = (Question::Screen, "L'écran choisi n'est pas branché.");
+        let keys = ["F8".to_owned()];
+        assert_eq!(troubled(&shown(&config, &keys, false)), [absent]);
+        let shortcut = Shortcut {
+            keys: &keys,
+            taken: false,
+        };
+        let refused = Facts {
+            folder_refused: true,
+            ..facts(&config)
+        };
+        let unlisted = rows(&refused, &[], shortcut);
+        let folder = r"D:\Clips : PalaClips ne peut pas y écrire.";
+        assert_eq!(troubled(&unlisted), [(Question::Folder, folder)]);
+
+        config.capture = CaptureTarget::Window {
+            exe_name: "game.exe".into(),
+            title_hint: None,
+        };
+        assert_eq!(troubled(&shown(&config, &keys, false)), [], "not open yet");
     }
 
     #[test]

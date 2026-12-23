@@ -862,6 +862,8 @@
       "storage": "Replay gardé",
       "folder": "Dossier des clips",
       "hotkey": "Sauvegarder le replay",
+      "screenAbsent": "L'écran choisi n'est pas branché.",
+      "folderRefused": "{path} : PalaClips ne peut pas y écrire.",
       "yes": "Oui",
       "no": "Non",
       "edit": "Modifier",

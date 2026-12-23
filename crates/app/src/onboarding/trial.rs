@@ -151,6 +151,7 @@ impl Trial {
         state.since = self.status().raised;
         state.path = None;
         state.clip = None;
+        state.error = None;
     }
 
     fn stage(&self) -> Stage {

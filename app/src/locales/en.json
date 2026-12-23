@@ -862,6 +862,8 @@
       "storage": "Replay kept",
       "folder": "Clips folder",
       "hotkey": "Save replay",
+      "screenAbsent": "The chosen screen isn't connected.",
+      "folderRefused": "{path}: PalaClips can't write to it.",
       "yes": "Yes",
       "no": "No",
       "edit": "Edit",

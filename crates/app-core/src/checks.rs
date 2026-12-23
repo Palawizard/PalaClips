@@ -57,6 +57,7 @@ impl AppCore {
     pub fn check_clips_dir(&self, picked: Option<&Path>) -> Result<(), Localized> {
         let root = picked.map_or_else(|| self.clips_root(), |dir| Ok(dir.to_owned()))?;
         check_writable(&root).map_err(|error| {
+            tracing::warn!(%error, dir = %root.display(), "dossier des clips refusé");
             Localized::new("clips_dir_not_writable")
                 .with("path", root.display().to_string())
                 .with("detail", reason(&error))
@@ -130,7 +131,7 @@ mod tests {
             .update(|settings| settings.engine.storage.clips_dir = Some(file));
         saved.expect("settings");
         let checks = app.core.first_launch_checks().expect("checks");
-        assert!(checks.clips_dir_problem.is_some());
+        assert_plain(&checks.clips_dir_problem.expect("problem"));
     }
 
     #[test]
@@ -138,8 +139,13 @@ mod tests {
         const ACCESS_DENIED: i32 = 5;
         let error = std::io::Error::from_raw_os_error(ACCESS_DENIED);
         let told = reason(&error);
-        assert!(error.to_string().starts_with(&told) && !told.is_empty());
-        assert!(!told.contains("os error") && !told.ends_with('.'), "{told}");
+        assert!(error.to_string().starts_with(&told));
+        assert_plain(&told);
+    }
+
+    fn assert_plain(told: &str) {
+        assert!(!told.is_empty() && !told.contains("os error"), "{told}");
+        assert!(!told.ends_with('.'), "{told}");
     }
 
     #[test]
@@ -169,6 +175,7 @@ mod tests {
         let refused = app.core.check_clips_dir(Some(&file)).expect_err("a file");
         assert_eq!(refused.code, "clips_dir_not_writable");
         assert_eq!(refused.params["path"], file.display().to_string());
+        assert_plain(refused.params["detail"].as_str().expect("detail"));
         let saved = app
             .core
             .update(|settings| settings.engine.storage.clips_dir = Some(file));

@@ -235,7 +235,7 @@ impl CapturePage {
         self.ask_focus(usize::try_from(tab_stop).unwrap_or_default());
     }
 
-    fn list(&self) {
+    pub fn list(&self) {
         let request = self.state.borrow_mut().ask();
         self.worker.run(
             |_| noted(desktop::targets(), "écrans et fenêtres"),

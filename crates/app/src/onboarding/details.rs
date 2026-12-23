@@ -138,7 +138,7 @@ impl OnboardingPage {
     // Of the shortcut in place, when no other app has it.
     pub(super) fn working_keys(&self) -> Option<String> {
         let taken = self.core.unavailable_hotkeys();
-        let keys = self.core.hotkeys().save_replay;
+        let keys = self.core.hotkeys_in_use().save_replay;
         keys.filter(|_| !taken.contains(&HotkeyAction::SaveReplay))
     }
 

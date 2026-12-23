@@ -193,7 +193,11 @@ fn a_clip_the_gallery_leaves_out_is_said_and_another_one_can_be_made() {
     let reason = opened.said(&app, "messages.clip_not_indexed");
     let failure = shown.get_trial_failure();
     assert!(failure.contains(&reason), "{failure}");
+    let trial = opened.page.onboarding().trial();
+    trial.clips_read(Err(Localized::new("internal_error")));
+    assert_ne!(shown.get_trial_error(), "");
     opened.click_on(BUTTON, "Réessayer");
+    assert_eq!(shown.get_trial_error(), "");
     opened.assert_focus(BUTTON, SAVE);
     assert!(is_enabled(&opened.item(BUTTON, SAVE)));
     assert_eq!(shown.get_trial_failure(), "");

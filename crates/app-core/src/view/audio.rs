@@ -263,6 +263,11 @@ pub fn is_unplugged(audio: &AudioSettings, inputs: &LastList<AudioDevice>) -> bo
     inputs.is_known() && !chosen.is_empty() && !there
 }
 
+// The track of the microphone would stay silent.
+pub fn nothing_to_record(audio: &AudioSettings, inputs: &LastList<AudioDevice>) -> bool {
+    is_unplugged(audio, inputs) || (inputs.is_known() && inputs.items().is_empty())
+}
+
 pub fn microphone_offers(
     language: Language,
     audio: &AudioSettings,
