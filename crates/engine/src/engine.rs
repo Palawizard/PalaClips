@@ -98,6 +98,7 @@ struct PendingCalibration {
     reply: Sender<Result<Calibration>>,
     config: EngineConfig,
     was_armed: bool,
+    cut: Option<EngineError>,
 }
 
 pub struct Engine {
@@ -656,6 +657,14 @@ impl Core {
         record: impl FnOnce(&mut Self),
     ) {
         tracing::error!(%error, "capture interrompue");
+        // Arming here would start the replay in place of the calibration, which fails at its end.
+        if let Some(pending) = self.calibration.as_mut() {
+            pending.cut = Some(error);
+            if let Some(pipeline) = self.pipeline.take() {
+                pipeline.stop();
+            }
+            return;
+        }
         let recording = self
             .recording
             .as_ref()
@@ -895,6 +904,7 @@ impl Core {
             reply,
             config,
             was_armed,
+            cut: None,
         });
     }
 
@@ -902,12 +912,21 @@ impl Core {
         let Some(pending) = self.calibration.take() else {
             return;
         };
-        let result = emitted.and_then(|()| self.measure_calibration(&pending.config));
+        let result = match pending.cut {
+            Some(error) => Err(error),
+            None => emitted.and_then(|()| self.measure_calibration(&pending.config)),
+        };
         if let Some(pipeline) = self.pipeline.take() {
             pipeline.stop();
         }
         if pending.was_armed {
             self.arm();
+        }
+        // The calibration announced its own capture: "idle" says that it is gone.
+        if self.pipeline.is_none() {
+            self.emit(EngineEvent::StateChanged {
+                state: EngineState::Idle,
+            });
         }
         if let Ok(calibration) = &result {
             tracing::info!(?calibration, "calibrage terminé");
@@ -2380,6 +2399,41 @@ mod tests {
         }
         let failed = Some(Recorder::that_failed());
         assert_eq!(told(failed, EngineError::VideoCaptureStopped, &tries), 0);
+    }
+
+    #[test]
+    fn a_calibration_that_loses_its_capture_fails_without_leaving_the_replay_armed() {
+        let config = EngineConfig {
+            capture: CaptureTarget::Window {
+                exe_name: "palaclips-never-started.exe".into(),
+                title_hint: None,
+            },
+            ..EngineConfig::default()
+        };
+        for (was_armed, told) in [
+            (false, vec!["Idle"]),
+            (true, vec!["replay_arm_failed", "Idle"]),
+        ] {
+            let (mut core, heard) = heard_core(config.clone());
+            start_again(&mut core).expect("running");
+            let (reply, answer) = bounded(1);
+            core.calibration = Some(PendingCalibration {
+                reply,
+                config: config.clone(),
+                was_armed,
+                cut: None,
+            });
+            let error = EngineError::VideoCaptureStopped;
+            let start = |_: &mut Core| panic!("the replay started");
+            core.capture_broke(error, &[Duration::ZERO], start, no_recording);
+            assert!(codes(heard.try_iter()).is_empty());
+            assert!(core.pipeline.is_none());
+
+            core.finish_calibration(Ok(()));
+            let failed = answer.try_recv().expect("answer");
+            assert!(matches!(failed, Err(EngineError::VideoCaptureStopped)));
+            assert_eq!(codes(heard.try_iter()), told);
+        }
     }
 
     #[test]
