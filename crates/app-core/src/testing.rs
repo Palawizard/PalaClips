@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::chime::Sound;
-use palaclips_engine::encode::AacEncoder;
+use palaclips_engine::encode::{AacEncoder, EncoderInfo, video_encoders};
 use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind};
 use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan};
 use palaclips_engine::mux::{Mp4Writer, MuxStream};
@@ -18,6 +18,9 @@ use crate::i18n::{Language, LanguageSetting};
 use crate::{AppCore, AppEvent, Shell, TrayState};
 
 const PATIENCE: Duration = Duration::from_secs(20);
+
+// Every encoder is really opened to know if it works: once is enough for all the tests.
+static ENCODERS: LazyLock<Option<Vec<EncoderInfo>>> = LazyLock::new(|| video_encoders().ok());
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir()
@@ -332,6 +335,7 @@ impl TestApp {
         let (core, problem) =
             AppCore::load(Box::new(shell.clone()), AppPaths::Inside(dir.to_path_buf()));
         assert!(problem.is_none());
+        core.encoders_cache().clone_from(&ENCODERS);
         core.update(|settings| {
             settings.language = LanguageSetting::Fr;
             settings.engine.storage.clips_dir = Some(dir.join("clips"));

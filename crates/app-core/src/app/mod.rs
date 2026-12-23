@@ -339,7 +339,7 @@ impl AppCore {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn encoders_cache(&self) -> std::sync::MutexGuard<'_, Option<Vec<EncoderInfo>>> {
         self.encoders.lock().expect("encoders")
     }
