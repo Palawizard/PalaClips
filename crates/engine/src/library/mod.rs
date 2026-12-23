@@ -33,10 +33,10 @@ pub use index::{
     Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, QuotaPlan, SyncReport,
 };
 pub use losses::Losses;
-pub use media::{TrackCache, TrackFile, copy_files_to_clipboard, thumbnail_from_file};
-pub use peaks::{PEAK_BINS, clip_peaks, track_peaks};
+pub use media::{copy_files_to_clipboard, thumbnail_from_file};
+pub use peaks::{PEAK_BINS, clip_peaks};
 pub use streams::UNKNOWN_FPS;
-pub(crate) use streams::{Stream, Streams, title_of};
+pub(crate) use streams::{Stream, Streams};
 #[cfg(test)]
 pub(crate) use test_clips::{Container, Source, first_luma, scratch, scratch_dir, write_source};
 pub use watch::{LibraryWatch, watch};

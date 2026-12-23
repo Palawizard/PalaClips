@@ -93,7 +93,7 @@ impl Streams {
     }
 }
 
-pub(crate) fn title_of(stream: &AVStreamRef) -> Option<String> {
+fn title_of(stream: &AVStreamRef) -> Option<String> {
     let metadata = stream.metadata();
     [c"title", c"handler_name"]
         .into_iter()

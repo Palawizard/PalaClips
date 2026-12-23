@@ -76,7 +76,7 @@ pub fn set_in_a_test(updates: Option<Arc<Updates>>) {
 }
 
 fn official() -> Option<Source> {
-    let folder = paths::track_cache_dir().ok()?.with_file_name(FOLDER);
+    let folder = paths::local_dir().ok()?.join("cache").join(FOLDER);
     let version = Version::parse(program::VERSION).ok()?;
     Some(Source::new(Key::of_this_build()?, version, folder))
 }

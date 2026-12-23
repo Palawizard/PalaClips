@@ -7,23 +7,9 @@ use rsmpeg::ffi;
 
 use super::streams::Streams;
 use crate::decode::{decoder, ffmpeg_error, frames, open_input, seconds};
-use crate::error::{EngineError, Result};
+use crate::error::Result;
 
 pub const PEAK_BINS: usize = 1_600;
-const PEAKS_EXTENSION: &str = "peaks";
-
-pub fn track_peaks(track: &Path) -> Result<Vec<u8>> {
-    let cached = track.with_extension(PEAKS_EXTENSION);
-    if let Ok(peaks) = std::fs::read(&cached)
-        && peaks.len() == PEAK_BINS
-    {
-        return Ok(peaks);
-    }
-    let peaks = clip_peaks(track, 0, &AtomicBool::new(false))?
-        .ok_or_else(|| EngineError::Read("aucune piste audio".into()))?;
-    std::fs::write(&cached, &peaks).ok();
-    Ok(peaks)
-}
 
 // Nothing when the clip has no such track, or when the reading is cancelled.
 pub fn clip_peaks(clip: &Path, track: usize, cancel: &AtomicBool) -> Result<Option<Vec<u8>>> {

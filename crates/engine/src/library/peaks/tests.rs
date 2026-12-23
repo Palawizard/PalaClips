@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
 use super::*;
-use crate::library::{Container, ExportRequest, Source, TrackCache, export_clip};
+use crate::error::EngineError;
+use crate::library::{Container, ExportRequest, Source, export_clip};
+use crate::mux::Mp4Writer;
 
 const SECONDS: i32 = 6;
 
@@ -34,6 +36,18 @@ fn files_in(dir: &Path) -> Vec<PathBuf> {
     entries.map(|entry| entry.path()).collect()
 }
 
+fn copy_alone(clip: &Path, track: usize, file: &Path) -> Result<()> {
+    let mut input = open_input(clip)?;
+    let sound = Streams::of(&input).sounds.swap_remove(track);
+    let mut writer = Mp4Writer::create(file, &[sound.copied()])?;
+    while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
+        if packet.stream_index as usize == sound.index {
+            writer.write(0, packet)?;
+        }
+    }
+    writer.finish()
+}
+
 // The packets are copied as they are, in the same time base: no gap is allowed.
 fn draws_the_same_as_the_extracted_tracks(clip: &Path) -> Vec<Vec<u8>> {
     let dir = clip.parent().expect("dir");
@@ -43,15 +57,14 @@ fn draws_the_same_as_the_extracted_tracks(clip: &Path) -> Vec<Vec<u8>> {
     assert_eq!(files_in(dir), before, "nothing is written");
     assert_eq!(peaks(clip, 3).expect("read"), None, "no such track");
 
-    let cache = TrackCache::new(dir.join("tracks"), u64::MAX);
-    let extracted = cache.tracks(clip).expect("tracks");
-    assert_eq!(extracted.len(), drawn.len());
-    for (track, (file, drawn)) in extracted.iter().zip(&drawn).enumerate() {
-        let expected = track_peaks(Path::new(&file.path)).expect("peaks");
+    let alone = dir.join("alone.m4a");
+    for (track, drawn) in drawn.iter().enumerate() {
+        copy_alone(clip, track, &alone).expect("copy");
+        let expected = peaks(&alone, 0).expect("read").expect("track");
         assert_eq!(drawn.len(), PEAK_BINS);
         assert!(*drawn == expected, "{clip:?}, track {track}");
     }
-    std::fs::remove_dir_all(dir.join("tracks")).expect("clean");
+    std::fs::remove_file(&alone).expect("clean");
     drawn
 }
 
@@ -176,19 +189,4 @@ fn a_file_that_is_not_a_clip_is_an_error() {
     assert!(peaks(&file, 0).is_err());
     assert!(peaks(&dir.join("missing.mp4"), 0).is_err());
     std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn the_peaks_of_an_extracted_track_are_kept_beside_it() -> Result<()> {
-    let dir = scratch("kept");
-    let clip = dir.join("clip.mp4");
-    three_tracks().write(&clip);
-    let tracks = TrackCache::new(dir.join("tracks"), u64::MAX).tracks(&clip)?;
-    let track = Path::new(&tracks[0].path);
-    let first = track_peaks(track)?;
-    assert_eq!(std::fs::read(track.with_extension(PEAKS_EXTENSION))?, first);
-    std::fs::remove_file(track)?;
-    assert_eq!(track_peaks(track)?, first);
-    std::fs::remove_dir_all(&dir).ok();
-    Ok(())
 }
