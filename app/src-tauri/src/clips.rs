@@ -1,14 +1,15 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use palaclips_engine::events::{EngineEvent, Localized, Severity};
 use palaclips_engine::library::{
-    Clip, ClipQuery, Library, TrackCache, TrackFile, copy_file_to_clipboard, move_to_recycle_bin,
-    track_peaks, watch,
+    Clip, ClipQuery, Library, SyncReport, TrackCache, TrackFile, copy_file_to_clipboard,
+    move_to_recycle_bin, track_peaks, watch,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
 
-use crate::{EngineSlot, i18n, internal_error};
+use crate::{EngineSlot, clips_root, i18n, internal_error};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TrackMix {
@@ -90,6 +91,13 @@ pub struct QuotaPreview {
     pub deleted: Vec<Clip>,
 }
 
+#[derive(Debug)]
+pub struct PreviewedQuota {
+    pub folder: PathBuf,
+    pub quota_gb: u32,
+    pub shown: HashSet<String>,
+}
+
 impl EngineSlot {
     fn with_library<T>(
         &self,
@@ -168,10 +176,12 @@ impl EngineSlot {
     }
 
     fn enforce_quota(&self, app: &tauri::AppHandle) -> Vec<PathBuf> {
-        let Some(quota) = self.config().storage.quota_bytes() else {
-            return Vec::new();
-        };
-        let deleted = match self.with_library(|library| library.apply_quota(quota)) {
+        let applied = self.with_library(|library| {
+            // Read once the library is held: a quota agreed to for a new folder must not reach the old one.
+            let storage = self.config().storage;
+            library.apply_quota_of(&clips_root(&storage)?, storage.quota_bytes())
+        });
+        let deleted = match applied {
             Ok(deleted) => deleted,
             Err(error) => {
                 tracing::warn!(%error, "quota non appliqué");
@@ -412,13 +422,35 @@ impl EngineSlot {
     }
 
     pub fn quota_preview(&self, quota_gb: u32) -> Result<QuotaPreview, Localized> {
+        let may_be_new = self.config().storage.clips_dir.is_none();
         let quota = u64::from(quota_gb) * 1_000_000_000;
-        self.with_library(|library| {
-            Ok(QuotaPreview {
+        let (synced, folder, preview) = self.with_library(|library| {
+            let synced = library.sync_whole(may_be_new)?;
+            let preview = QuotaPreview {
                 total_bytes: library.total_bytes()?,
                 deleted: library.over_quota(quota)?,
-            })
-        })
+            };
+            Ok((synced, library.root().to_path_buf(), preview))
+        })?;
+        if synced != SyncReport::default() {
+            emit_library(&self.app, &[]);
+        }
+        let shown = preview.deleted.iter().map(|clip| clip.path.clone());
+        let mut previewed = self.previewed_quota.lock().map_err(|_| internal_error())?;
+        *previewed = Some(PreviewedQuota {
+            folder,
+            quota_gb,
+            shown: shown.collect(),
+        });
+        Ok(preview)
+    }
+
+    pub(crate) fn due_to_quota(&self, quota_bytes: u64) -> Result<Vec<String>, Localized> {
+        let due = self.with_library(|library| {
+            library.sync_whole(self.config().storage.clips_dir.is_none())?;
+            library.over_quota(quota_bytes)
+        })?;
+        Ok(due.into_iter().map(|clip| clip.path).collect())
     }
 }
 

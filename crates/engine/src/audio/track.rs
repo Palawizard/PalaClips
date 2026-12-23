@@ -19,6 +19,7 @@ use super::filler::{FillStats, GapFiller};
 use super::mixdown::{MixBus, MixIn, Mixdown};
 use super::sum::StreamSum;
 use super::{AudioSource, CHANNELS, PeakMeter, SAMPLE_RATE};
+use crate::awake::AwakeWatch;
 use crate::clock::Hns;
 use crate::encode::AacEncoder;
 use crate::error::{EngineError, Result};
@@ -102,6 +103,7 @@ impl AudioTrack {
             meter: meter.clone(),
             source,
             title,
+            awake: AwakeWatch::new(origin),
             filler: GapFiller::new(origin),
             sum: StreamSum::new(origin),
             summed: Vec::new(),
@@ -193,6 +195,7 @@ struct Worker {
     meter: PeakMeter,
     source: AudioSource,
     title: String,
+    awake: AwakeWatch,
     filler: GapFiller,
     sum: StreamSum,
     summed: Vec<f32>,
@@ -452,6 +455,7 @@ impl Worker {
                     break;
                 }
                 Ok(Wake::Reopen) => {}
+                Err(error @ EngineError::PcWasAsleep(_)) => return Err(error),
                 Err(error) => {
                     drop(streams);
                     tracing::warn!(track = %self.title, %error, "flux audio interrompu");
@@ -463,6 +467,7 @@ impl Worker {
         }
 
         let end = Hns(self.end.load(Ordering::Relaxed));
+        self.awake.check(end)?;
         self.filler.set_end(end);
         if !self.sum.is_empty() {
             self.sum.fill_until(end);
@@ -572,7 +577,9 @@ impl Worker {
     }
 
     fn fill_silence(&mut self) -> Result<()> {
-        let horizon = silence_horizon(Hns::now(), self.sync_offset);
+        let now = Hns::now();
+        self.awake.check(now)?;
+        let horizon = silence_horizon(now, self.sync_offset);
         if self.sum.is_empty() {
             self.filler.fill_until(horizon, &mut self.filled);
         } else {
@@ -687,6 +694,7 @@ impl Worker {
     }
 
     fn on_packet(&mut self, input: usize, qpc: Hns, data: &mut [f32]) -> Result<()> {
+        self.awake.check(qpc)?;
         self.stats.packets += 1;
         if data.iter().any(|sample| *sample != 0.0) {
             self.silence.on_signal(Hns::now());
@@ -1017,6 +1025,8 @@ impl Drop for Waitable {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
 
     const ORIGIN: Hns = Hns(5_000_000_000);
@@ -1043,6 +1053,101 @@ mod tests {
             }
         }
         alerts
+    }
+
+    fn not_running() -> AudioSource {
+        AudioSource::Application {
+            exe_name: "palaclips-not-running.exe".into(),
+        }
+    }
+
+    fn track_that_slept(source: AudioSource) -> (AudioTrack, JoinHandle<usize>) {
+        let before_the_sleep = Hns::now() - Hns::from_millis(60_000);
+        let track = AudioTrack::start(1, source, "App", before_the_sleep, Hns::ZERO, Mixdown::None)
+            .expect("track");
+        let packets = track.packets().clone();
+        (track, std::thread::spawn(move || packets.iter().count()))
+    }
+
+    #[test]
+    fn a_track_that_slept_ends_instead_of_filling_the_sleep() {
+        for source in [not_running(), AudioSource::DesktopExceptPalaClips] {
+            let (track, packets) = track_that_slept(source);
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !packets.is_finished() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let ended_alone = packets.is_finished();
+            let ended = track.stop(Hns::now());
+            assert_eq!((ended_alone, packets.join().expect("packets")), (true, 0));
+            assert!(
+                matches!(ended, Err(EngineError::PcWasAsleep(_))),
+                "{ended:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_track_that_slept_and_is_told_to_stop_does_not_fill_the_sleep() {
+        let (track, packets) = track_that_slept(not_running());
+        let ended = track.stop(Hns::now());
+        assert_eq!(packets.join().expect("packets"), 0);
+        assert!(
+            matches!(ended, Err(EngineError::PcWasAsleep(_))),
+            "{ended:?}"
+        );
+    }
+
+    #[test]
+    fn a_packet_from_after_a_sleep_ends_the_track_before_it_is_written() {
+        let (packets, written) = bounded(PACKET_QUEUE);
+        let (alerts, _told) = bounded(ALERT_QUEUE);
+        let mut worker = Worker {
+            index: 1,
+            meter: PeakMeter::default(),
+            source: AudioSource::DesktopExceptPalaClips,
+            title: "Desktop".into(),
+            awake: AwakeWatch::new(ORIGIN),
+            filler: GapFiller::new(ORIGIN),
+            sum: StreamSum::new(ORIGIN),
+            summed: Vec::new(),
+            next_root_scan: Hns::ZERO,
+            sync_offset: Hns::ZERO,
+            stats: AudioTrackStats::default(),
+            filled: Vec::new(),
+            mixing: Mixing::None,
+            encoder: AacEncoder::open(SAMPLE_RATE, CHANNELS).expect("encoder"),
+            packets,
+            alerts,
+            stop: Arc::new(Waitable::event().expect("event")),
+            end: Arc::new(AtomicI64::new(i64::MIN)),
+            app: None,
+            foreground: None,
+            silence: SilenceWatch::default(),
+            reported: None,
+        };
+        worker.sum.reset(1, 0);
+        let heard = |worker: &mut Worker, at: Hns| {
+            worker.on_packet(0, at, &mut [0.5; PACKET_FRAMES as usize * CHANNELS])
+        };
+        for tick in 0..200 {
+            let at = ORIGIN + Hns::from_millis(tick * 10);
+            heard(&mut worker, at).expect("awake");
+        }
+        let before = (worker.stats.packets, worker.filler.written_frames());
+        let sent = written.try_iter().count();
+        assert!(before.1 > 0 && sent > 0, "{before:?}, {sent} sent");
+
+        let after = ORIGIN + Hns::from_millis(3_600_000);
+        let slept = heard(&mut worker, after);
+        assert!(
+            matches!(slept, Err(EngineError::PcWasAsleep(_))),
+            "{slept:?}"
+        );
+        let left = (worker.stats.packets, worker.filler.written_frames());
+        assert_eq!(left, before);
+        assert!(worker.filled.is_empty());
+        assert_eq!(written.try_iter().count(), 0);
     }
 
     #[test]

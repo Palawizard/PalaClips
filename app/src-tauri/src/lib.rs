@@ -12,11 +12,13 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use palaclips_engine::EngineConfig;
+use palaclips_engine::config::StorageSettings;
 use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptors};
 use palaclips_engine::events::{
     CAPTURE_ALERTS, EngineEvent, EngineState, Localized, SaveOrigin, Severity, SourceMode,
     TrackDescriptor, TrackKind, TrackState,
 };
+use palaclips_engine::library::{QuotaFit, quota_fit};
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -37,6 +39,7 @@ const LOG_FILTER: &str = "warn,palaclips_engine=info,palaclips_app_lib=info";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ActiveAlert {
+    pub id: u64,
     pub severity: Severity,
     #[serde(flatten)]
     pub text: Localized,
@@ -82,6 +85,8 @@ pub struct AppStatus {
     pub capture: Option<CaptureInfo>,
     pub tracks: Vec<TrackInfo>,
     pub alerts: Vec<ActiveAlert>,
+    #[serde(skip)]
+    alerts_raised: u64,
 }
 
 impl AppStatus {
@@ -178,7 +183,9 @@ impl AppStatus {
                 message,
             } => {
                 self.alerts.retain(|alert| alert.text.code != text.code);
+                self.alerts_raised += 1;
                 self.alerts.push(ActiveAlert {
+                    id: self.alerts_raised,
                     severity: *severity,
                     text: text.clone(),
                     message: message.clone(),
@@ -212,6 +219,8 @@ pub struct EngineSlot {
     engine: Mutex<Option<Engine>>,
     handle: EngineHandle,
     status: Arc<Mutex<AppStatus>>,
+    previewed_quota: Mutex<Option<clips::PreviewedQuota>>,
+    failures: feedback::Failures,
     library: Mutex<Option<palaclips_engine::library::Library>>,
     library_watch: Mutex<Option<palaclips_engine::library::LibraryWatch>>,
     track_cache: Mutex<Option<palaclips_engine::library::TrackCache>>,
@@ -274,6 +283,8 @@ impl EngineSlot {
             engine: Mutex::new(Some(engine)),
             handle,
             status,
+            previewed_quota: Mutex::new(None),
+            failures: feedback::Failures::default(),
             library: Mutex::new(None),
             library_watch: Mutex::new(None),
             track_cache: Mutex::new(None),
@@ -360,8 +371,21 @@ impl EngineSlot {
         config.audio.default_names = settings::default_names(self.language());
         config.validate()?;
         let previous = self.config().storage;
+        let (config, refused) = {
+            let previewed = self.previewed_quota.lock().map_err(|_| internal_error())?;
+            without_unseen_deletions(&previous, config, previewed.as_ref(), |quota| {
+                self.due_to_quota(quota)
+            })?
+        };
         self.update(|settings| settings.engine = config.clone())?;
         let storage = config.storage.clone();
+        if let Some(refused) = refused {
+            tracing::warn!(folder = %refused.folder.display(), quota_gb = refused.quota_gb, cause = ?refused.cause, "quota désactivé");
+            self.publish(app, quota_turned_off_alert(refused.quota_gb));
+        } else if storage.quota_gb.is_some() && previous.quota_gb.is_none() {
+            let code = QUOTA_TURNED_OFF;
+            self.publish(app, EngineEvent::AlertCleared { code });
+        }
         self.handle.configure(config)?;
         if previous.clips_dir != storage.clips_dir {
             clips::start_library(app);
@@ -624,7 +648,36 @@ impl EngineSlot {
                     &i18n::render(language, text),
                 );
             }
+            EngineEvent::Alert { text, .. }
+                if feedback::Failures::include(text) && self.feedback().toast =>
+            {
+                self.tell_failure(app, text);
+            }
             _ => {}
+        }
+    }
+
+    fn tell_failure(&self, app: &tauri::AppHandle, text: &Localized) {
+        if !self.failures.is_first(text) {
+            return;
+        }
+        let owner = app.clone();
+        let waiting = std::thread::Builder::new()
+            .name("palaclips-notice".into())
+            .spawn(move || {
+                std::thread::sleep(feedback::ONE_CUT);
+                if let Some(slot) = owner.try_state::<EngineSlot>() {
+                    slot.show_failures(&owner);
+                }
+            });
+        if waiting.is_err() {
+            self.show_failures(app);
+        }
+    }
+
+    fn show_failures(&self, app: &tauri::AppHandle) {
+        if let Some((title, body)) = self.failures.notice(self.language()) {
+            feedback::toast(app, &title, &body);
         }
     }
 
@@ -660,10 +713,7 @@ impl EngineSlot {
     }
 
     fn clips_root(&self) -> palaclips_engine::Result<std::path::PathBuf> {
-        match self.config().storage.clips_dir {
-            Some(dir) => Ok(dir),
-            None => palaclips_engine::paths::default_clips_dir(),
-        }
+        clips_root(&self.config().storage)
     }
 
     fn publish(&self, app: &tauri::AppHandle, event: EngineEvent) {
@@ -1133,9 +1183,210 @@ fn set_level_rate(app: &tauri::AppHandle, rate: LevelRate) {
     }
 }
 
+const QUOTA_TURNED_OFF: &str = "quota_turned_off";
+
+fn quota_turned_off_alert(quota_gb: u32) -> EngineEvent {
+    let text = Localized::new("quota_turned_off").with("quota_gb", quota_gb);
+    EngineEvent::Alert {
+        severity: Severity::Warning,
+        message: i18n::render(i18n::Language::Fr, &text),
+        text,
+    }
+}
+
+fn clips_root(storage: &StorageSettings) -> palaclips_engine::Result<std::path::PathBuf> {
+    match &storage.clips_dir {
+        Some(dir) => Ok(dir.clone()),
+        None => palaclips_engine::paths::default_clips_dir(),
+    }
+}
+
+struct QuotaRefusal {
+    quota_gb: u32,
+    folder: std::path::PathBuf,
+    cause: QuotaFit,
+}
+
+// A quota is only agreed to for the clips that its preview showed, in the folder they were in.
+fn without_unseen_deletions(
+    previous: &StorageSettings,
+    mut config: EngineConfig,
+    previewed: Option<&clips::PreviewedQuota>,
+    due: impl FnOnce(u64) -> Result<Vec<String>, Localized>,
+) -> palaclips_engine::Result<(EngineConfig, Option<QuotaRefusal>)> {
+    let next = &config.storage;
+    let (Some(quota_gb), Some(quota)) = (next.quota_gb, next.quota_bytes()) else {
+        return Ok((config, None));
+    };
+    let folder = clips_root(next)?;
+    let shows_all = |seen: &clips::PreviewedQuota| match due(quota) {
+        Ok(mut due) => {
+            due.retain(|path| !seen.shown.contains(path));
+            if !due.is_empty() {
+                tracing::warn!(count = due.len(), clips = ?due, "clips à supprimer absents de l'aperçu du quota");
+            }
+            due.is_empty()
+        }
+        Err(error) => {
+            tracing::warn!(?error, "clips du quota non relus avant l'accord");
+            false
+        }
+    };
+    let agreed = previous.clips_dir == next.clips_dir
+        && (previous.quota_gb == next.quota_gb
+            || previewed
+                .filter(|seen| seen.folder == folder && seen.quota_gb == quota_gb)
+                .is_some_and(shows_all));
+    let cause = if agreed {
+        QuotaFit::Fits
+    } else {
+        quota_fit(&folder, quota)
+    };
+    if cause == QuotaFit::Fits {
+        return Ok((config, None));
+    }
+    config.storage.quota_gb = None;
+    let refusal = QuotaRefusal {
+        quota_gb,
+        folder,
+        cause,
+    };
+    Ok((config, Some(refusal)))
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+    use std::path::{Path, PathBuf};
+
     use super::*;
+
+    fn storage(clips_dir: &Path, quota_gb: Option<u32>) -> StorageSettings {
+        StorageSettings {
+            clips_dir: Some(clips_dir.to_path_buf()),
+            quota_gb,
+            ..StorageSettings::default()
+        }
+    }
+
+    // The quota kept, and the code and the cause of the alert.
+    fn kept(
+        previous: &StorageSettings,
+        asked: &StorageSettings,
+        previewed: Option<&clips::PreviewedQuota>,
+        due: Result<&[&str], &'static str>,
+    ) -> (Option<u32>, Option<(&'static str, QuotaFit)>) {
+        let config = EngineConfig {
+            storage: asked.clone(),
+            ..EngineConfig::default()
+        };
+        let due = due
+            .map(|paths| paths.iter().map(|path| (*path).to_owned()).collect())
+            .map_err(Localized::new);
+        let (config, refused) =
+            without_unseen_deletions(previous, config, previewed, |_| due).expect("root");
+        let next = config.storage;
+        assert_eq!(next.clips_dir, asked.clips_dir, "the folder is kept");
+        let alert = refused.map(|refused| {
+            assert_eq!(Some(&refused.folder), asked.clips_dir.as_ref());
+            assert_eq!(Some(refused.quota_gb), asked.quota_gb);
+            match quota_turned_off_alert(refused.quota_gb) {
+                EngineEvent::Alert { text, .. } => {
+                    assert_eq!(text.params["quota_gb"], refused.quota_gb);
+                    (text.code, refused.cause)
+                }
+                event => panic!("{event:?}"),
+            }
+        });
+        (next.quota_gb, alert)
+    }
+
+    fn folders(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let dir =
+            std::env::temp_dir().join(format!("palaclips-quota-{name}-{}", std::process::id()));
+        let (full, empty) = (dir.join("full"), dir.join("empty"));
+        std::fs::create_dir_all(&full).expect("full");
+        std::fs::create_dir_all(&empty).expect("empty");
+        std::fs::write(full.join("a.mp4"), b"clip").expect("clip");
+        (dir, full, empty)
+    }
+
+    const REFUSED: Option<(&str, QuotaFit)> =
+        Some((QUOTA_TURNED_OFF, QuotaFit::Over { total_bytes: 4 }));
+
+    #[test]
+    fn a_new_folder_over_the_quota_turns_it_off_and_a_known_one_does_not() {
+        let (dir, full, empty) = folders("folder");
+        let before = storage(&dir.join("before"), Some(0));
+        let after = |folder: &Path, quota| kept(&before, &storage(folder, quota), None, Ok(&[]));
+        assert_eq!(after(&full, Some(0)), (None, REFUSED));
+        let unreadable = Some((QUOTA_TURNED_OFF, QuotaFit::Unreadable));
+        assert_eq!(after(&dir.join("missing"), Some(1)), (None, unreadable));
+        assert_eq!(after(&full, Some(1)), (Some(1), None));
+        assert_eq!(after(&full, None), (None, None));
+        assert_eq!(after(&empty, Some(0)), (Some(0), None));
+        assert_eq!(after(&dir.join("before"), Some(0)), (Some(0), None));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_quota_agreed_to_for_a_folder_does_not_hold_for_the_next_one() {
+        let (dir, full, empty) = folders("agreed");
+        let seen = |folder: &Path, quota_gb| clips::PreviewedQuota {
+            folder: folder.to_path_buf(),
+            quota_gb,
+            shown: HashSet::from(["a.mp4".to_owned()]),
+        };
+        let before = storage(&full, None);
+        let after = |seen: Option<clips::PreviewedQuota>| {
+            let asked = storage(&full, Some(0));
+            kept(&before, &asked, seen.as_ref(), Ok(&["a.mp4"]))
+        };
+        assert_eq!(after(Some(seen(&full, 0))), (Some(0), None));
+        assert_eq!(after(Some(seen(&empty, 0))), (None, REFUSED));
+        assert_eq!(after(Some(seen(&full, 1))), (None, REFUSED));
+        assert_eq!(after(None), (None, REFUSED));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_quota_agreed_to_only_deletes_the_clips_that_were_shown() {
+        let (dir, full, _) = folders("shown");
+        let seen = clips::PreviewedQuota {
+            folder: full.clone(),
+            quota_gb: 0,
+            shown: HashSet::from(["a.mp4".to_owned(), "b.mp4".to_owned()]),
+        };
+        let before = storage(&full, Some(5));
+        let after = |due| kept(&before, &storage(&full, Some(0)), Some(&seen), due);
+        assert_eq!(after(Ok(&["b.mp4", "a.mp4"])), (Some(0), None));
+        assert_eq!(after(Ok(&["a.mp4"])), (Some(0), None), "one was deleted");
+        assert_eq!(after(Ok(&["a.mp4", "c.mp4"])), (None, REFUSED));
+        assert_eq!(after(Err("library_loading")), (None, REFUSED));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_settings_file_gets_the_quota_that_was_turned_off() {
+        let (dir, full, _) = folders("settings");
+        let path = dir.join("settings.json");
+        let engine = EngineConfig {
+            storage: storage(&full, Some(0)),
+            ..EngineConfig::default()
+        };
+        let before = storage(&dir, Some(0));
+        let (engine, refused) =
+            without_unseen_deletions(&before, engine, None, |_| Ok(Vec::new())).expect("root");
+        assert!(refused.is_some());
+        let asked = settings::Settings {
+            engine,
+            ..settings::Settings::default()
+        };
+        settings::save(&path, &asked).expect("save");
+        let saved = settings::load(&path).settings.engine.storage;
+        assert_eq!(saved, storage(&full, None));
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn status_follows_replay_stats_and_clears_when_disarmed() {
@@ -1314,6 +1565,31 @@ mod tests {
             code: "capture_source_rate_limited",
         });
         assert!(status.alerts.is_empty());
+    }
+
+    #[test]
+    fn a_replay_that_stops_is_no_longer_said_to_go_on() {
+        let mut status = AppStatus::default();
+        status.apply(&EngineEvent::Alert {
+            severity: Severity::Warning,
+            text: Localized::new("replay_restarted"),
+            message: String::new(),
+        });
+        assert_eq!(status.alerts.len(), 1);
+        status.apply(&EngineEvent::StateChanged {
+            state: EngineState::Idle,
+        });
+        assert!(status.alerts.is_empty());
+    }
+
+    #[test]
+    fn an_alert_raised_again_is_not_the_one_that_was_closed() {
+        let mut status = AppStatus::default();
+        let mut raised = || {
+            status.apply(&rate_limited_alert());
+            status.alerts[0].id
+        };
+        assert_ne!(raised(), raised());
     }
 
     #[test]

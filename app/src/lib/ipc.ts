@@ -712,6 +712,7 @@ export interface StorageStatus {
 }
 
 export interface ActiveAlert extends Localized {
+  id: number;
   severity: Severity;
   message: string;
 }

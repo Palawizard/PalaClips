@@ -1,5 +1,8 @@
+use std::path::PathBuf;
+
 use thiserror::Error;
 
+use crate::clock::Hns;
 use crate::config::{NameProblem, VideoCodec};
 use crate::events::Localized;
 
@@ -96,6 +99,9 @@ pub enum EngineError {
     #[error("la source de capture n'est plus disponible : la capture vidéo s'est arrêtée")]
     VideoCaptureStopped,
 
+    #[error("le PC était en veille ou figé")]
+    PcWasAsleep(Hns),
+
     #[error("erreur disque : {0}")]
     Io(#[from] std::io::Error),
 
@@ -104,6 +110,12 @@ pub enum EngineError {
 
     #[error("un enregistrement est en cours")]
     RecordingRunning,
+
+    #[error("dossier des clips inaccessible : {}", .0.display())]
+    ClipsFolderUnreachable(PathBuf),
+
+    #[error("clip en cours de copie ou illisible : {0}")]
+    ClipBusy(String),
 
     #[error("le disque des clips est plein")]
     DiskFull,
@@ -158,6 +170,7 @@ impl EngineError {
                 | Self::Audio(_)
                 | Self::TrackStopped(_)
                 | Self::VideoCaptureStopped
+                | Self::PcWasAsleep(_)
         )
     }
 
@@ -215,9 +228,14 @@ impl EngineError {
             Self::TrackStopped(track) => Localized::new("track_stopped").with("track", track),
             Self::CapturedWindowClosed => Localized::new("captured_window_closed"),
             Self::VideoCaptureStopped => Localized::new("video_capture_stopped"),
+            Self::PcWasAsleep(_) => Localized::new("pc_was_asleep"),
             Self::Io(error) => Localized::new("disk_error").with("detail", error.to_string()),
             Self::CalibrationBusy => Localized::new("calibration_busy"),
             Self::RecordingRunning => Localized::new("recording_running"),
+            Self::ClipsFolderUnreachable(dir) => {
+                Localized::new("clips_folder_unreachable").with("dir", dir.display().to_string())
+            }
+            Self::ClipBusy(name) => Localized::new("clip_busy").with("name", name),
             Self::DiskFull => Localized::new("disk_full"),
             Self::ExportTooShort => Localized::new("export_too_short"),
             Self::ExportCancelled => Localized::new("export_cancelled"),
@@ -255,6 +273,7 @@ mod tests {
         assert!(EngineError::Capture("lost".into()).is_transient());
         assert!(EngineError::VideoCaptureStopped.is_transient());
         assert!(EngineError::TrackStopped("Micro".into()).is_transient());
+        assert!(EngineError::PcWasAsleep(Hns::ZERO).is_transient());
         assert!(!EngineError::CapturedWindowClosed.is_transient());
         assert!(!EngineError::DiskFull.is_transient());
         assert!(!EngineError::NoHardwareEncoder.is_transient());
