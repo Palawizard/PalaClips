@@ -124,10 +124,7 @@ pub fn recent_clips(root: &Path, limit: usize) -> Result<Vec<ClipSummary>> {
         };
         for entry in entries.flatten() {
             let path = entry.path();
-            if !path
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("mp4"))
-            {
+            if !index::is_clip(&path) {
                 continue;
             }
             let Ok(metadata) = entry.metadata() else {
@@ -231,6 +228,20 @@ mod tests {
         std::fs::write(&root, b"").expect("write");
         assert!(recent_clips(&root, 12).is_err());
         std::fs::remove_file(&root).ok();
+    }
+
+    #[test]
+    fn a_file_still_being_written_takes_no_place_among_the_recent_clips() {
+        let root = scratch("recent", "partial");
+        write_source(&root.join("done.mp4"), 1);
+        std::fs::write(partial_path(&root.join("cut.mp4")), b"").expect("newer");
+        let recent = recent_clips(&root, 1).expect("recent");
+        let names: Vec<_> = recent
+            .iter()
+            .filter_map(|clip| Path::new(&clip.path).file_name())
+            .collect();
+        assert_eq!(names, ["done.mp4"]);
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

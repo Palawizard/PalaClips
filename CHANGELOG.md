@@ -113,6 +113,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Compression d'un fichier .mkv : le son qui précède la première image n'est plus perdu.
 - PalaClips quitté pendant un export ou une compression : le fichier commencé (`.part.mp4`) ne reste
   plus dans le dossier des clips.
+- Page État : pendant un export ou une compression, le fichier en cours d'écriture ne prend plus la place
+  d'un clip dans "Derniers clips", et le journal n'y ajoute plus une erreur toutes les deux secondes.
 - Capture coupée puis relancée : l'alerte disparaît dès que la capture est revenue, même si le nouveau
   fichier d'un enregistrement est refusé. Avant, elle continuait d'annoncer une relance en cours.
 - Arrêter un enregistrement pendant que PalaClips relance la capture l'arrête vraiment. Avant, la

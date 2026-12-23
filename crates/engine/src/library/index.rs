@@ -173,7 +173,7 @@ struct Scanned {
     size_bytes: u64,
 }
 
-fn is_clip(path: &Path) -> bool {
+pub(super) fn is_clip(path: &Path) -> bool {
     path.extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("mp4"))
         && !path
