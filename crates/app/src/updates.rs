@@ -22,6 +22,8 @@ use crate::{app, program, window};
 
 mod download;
 mod feed;
+#[cfg(test)]
+mod manifest;
 mod problem;
 mod signature;
 #[cfg(test)]
