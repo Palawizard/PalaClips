@@ -110,6 +110,41 @@ mod tests {
     }
 
     #[test]
+    fn the_first_launch_says_whether_windows_and_the_folder_will_do() {
+        let app = TestApp::new("first-launch-checks");
+        let checks = app.core.first_launch_checks().expect("checks");
+        let recent = checks.windows_build.is_none_or(|build| build >= 20_348);
+        assert_eq!(checks.windows_supported, recent);
+        assert_eq!(checks.clips_dir_problem, None);
+        let file = app.dir.join("file");
+        std::fs::write(&file, b"").expect("write");
+        let saved = app
+            .core
+            .update(|settings| settings.engine.storage.clips_dir = Some(file));
+        saved.expect("settings");
+        let checks = app.core.first_launch_checks().expect("checks");
+        assert!(checks.clips_dir_problem.is_some());
+    }
+
+    #[test]
+    fn a_diagnostic_holds_the_settings_and_the_journals_of_the_app() {
+        let app = TestApp::new("diagnostic-of-the-app");
+        let logs = app.dir.join("logs");
+        std::fs::create_dir_all(&logs).expect("folder");
+        std::fs::write(logs.join("marker.log"), "started").expect("journal");
+        let out = app.dir.join("diagnostic.zip");
+        app.core
+            .export_diagnostic(out.clone(), &[])
+            .expect("export");
+        let archive = std::fs::read(&out).expect("archive");
+        let holds = |name: &str| {
+            let mut places = archive.windows(name.len());
+            places.any(|place| place == name.as_bytes())
+        };
+        assert!(holds("logs/marker.log") && holds("settings.json"));
+    }
+
+    #[test]
     fn the_folder_that_is_checked_is_the_picked_one_or_else_the_kept_one() {
         let app = TestApp::new("clips-dir-check");
         let file = app.dir.join("file");
