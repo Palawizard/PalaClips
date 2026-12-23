@@ -498,11 +498,13 @@ fn main() -> Result<()> {
                 duration,
                 palaclips_engine::config::VideoSettings::default().keyframe_interval_secs,
             );
-            let bytes = estimate_buffer_bytes(video_kbps, audio_tracks, window);
+            let audio = palaclips_engine::config::AudioSettings::default();
+            let total_kbps = video_kbps.saturating_add(audio.total_kbps(audio_tracks));
+            let bytes = estimate_buffer_bytes(total_kbps, window);
             println!("≈ {:.0} Mo", bytes as f64 / 1_000_000.0);
             println!(
                 "fichier : {} octets par minute",
-                palaclips_engine::replay::estimate_file_bytes(video_kbps, audio_tracks, 60.0)
+                palaclips_engine::replay::estimate_file_bytes(total_kbps, 60.0)
             );
         }
         #[cfg(windows)]
@@ -971,7 +973,9 @@ fn audio_sources() -> Result<()> {
 
 #[cfg(windows)]
 fn preview(target: &CaptureTarget, seconds: u64, out: &std::path::Path) -> Result<()> {
-    use palaclips_engine::capture::{PreviewCapture, TargetInfo, app_icon, list_targets};
+    use palaclips_engine::capture::{
+        PreviewCapture, PreviewEvent, TargetInfo, app_icon, list_targets,
+    };
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     std::fs::create_dir_all(out)?;
@@ -998,7 +1002,11 @@ fn preview(target: &CaptureTarget, seconds: u64, out: &std::path::Path) -> Resul
     let started = std::time::Instant::now();
     let capture = PreviewCapture::start(
         target,
-        Box::new(move |jpeg| {
+        Box::new(move |told| {
+            let PreviewEvent::Picture(jpeg) = told else {
+                println!("{:>5} ms  {told:?}", started.elapsed().as_millis());
+                return;
+            };
             let index = written.fetch_add(1, Ordering::Relaxed);
             let path = dir.join(format!("preview-{index}.jpg"));
             println!(
@@ -1157,7 +1165,7 @@ fn run_capture(
     args: &CaptureArgs,
     audio: Vec<(palaclips_engine::audio::AudioSource, i32)>,
 ) -> Result<()> {
-    use palaclips_engine::audio::{AudioTrack, Mixdown, SAMPLE_RATE};
+    use palaclips_engine::audio::{AudioTrack, Mixdown, SAMPLE_RATE, TrackSpec};
     use palaclips_engine::capture::VideoCapture;
     use palaclips_engine::clock::{HNS_PER_SECOND, Hns};
     use palaclips_engine::encode::{pick_encoder, video_encoders};
@@ -1212,15 +1220,13 @@ fn run_capture(
         .into_iter()
         .enumerate()
         .map(|(index, (source, offset_ms))| {
-            let title = source.label();
-            AudioTrack::start(
-                index,
+            let spec = TrackSpec {
+                title: source.label(),
                 source,
-                title,
-                stream.origin,
-                Hns::from_millis(offset_ms.into()),
-                Mixdown::None,
-            )
+                sync_offset: Hns::from_millis(offset_ms.into()),
+                kbps: palaclips_engine::config::DEFAULT_AUDIO_KBPS,
+            };
+            AudioTrack::start(index, spec, stream.origin, Mixdown::None)
         })
         .collect::<palaclips_engine::Result<Vec<_>>>()?;
     println!(

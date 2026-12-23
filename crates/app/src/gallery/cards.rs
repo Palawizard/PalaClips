@@ -107,6 +107,11 @@ impl GalleryPage {
         self.give_focus(Some(focus));
     }
 
+    fn act_on_selected(self: &Rc<Self>, action: CardAction) {
+        let selected = self.state.borrow().selected();
+        self.act(action, &selected);
+    }
+
     pub(super) fn connect_cards(self: &Rc<Self>) {
         let shown = Gallery::get(&self.ui);
         shown.on_focus_card(indexed(self, |page, index| page.focus_card(index)));
@@ -136,8 +141,10 @@ impl GalleryPage {
         shown.on_stop_renaming(handler(self, |page| page.stop_renaming()));
         shown.on_undo(handler(self, |page| page.undo()));
         shown.on_trash(handler(self, |page| {
-            let selected = page.state.borrow().selected();
-            page.act(CardAction::Trash, &selected);
+            page.act_on_selected(CardAction::Trash)
+        }));
+        shown.on_compress(handler(self, |page| {
+            page.act_on_selected(CardAction::Compress);
         }));
         shown.on_clear_selection(handler(self, |page| page.clear_selection()));
     }

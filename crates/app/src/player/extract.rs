@@ -8,18 +8,23 @@ use slint::Global;
 use super::PlayerPage;
 use super::state::{CopyOf, Opened, keep_error};
 use crate::ui::Player as Shown;
-use crate::wiring::{handler, indexed};
+use crate::wiring::{handler, indexed, on};
 use crate::{app, window};
 
 impl PlayerPage {
     pub(super) fn connect_extract(self: &Rc<Self>) {
         let shown = Shown::get(&self.ui);
-        shown.on_pick_mode(indexed(self, |page, mode| {
-            page.change(|opened| opened.extract.pick_mode(mode));
-        }));
-        shown.on_pick_sound(indexed(self, |page, sound| {
-            page.change(|opened| opened.extract.pick_sound(sound));
-        }));
+        let page = Rc::downgrade(self);
+        on!(shown, page, on_pick_mode, |page, index| {
+            if let Some(precise) = page.models.precise.at(index) {
+                page.change(|opened| opened.extract.precise = precise);
+            }
+        });
+        on!(shown, page, on_pick_sound, |page, index| {
+            if let Some(mixed) = page.models.mixed.at(index) {
+                page.change(|opened| opened.extract.mixed = mixed);
+            }
+        });
         shown.on_toggle_exported(indexed(self, |page, index| {
             page.change(|opened| opened.extract.toggle(index, &opened.mix));
         }));
@@ -134,6 +139,6 @@ impl PlayerPage {
 fn tell_later(errors: impl IntoIterator<Item = Localized>) {
     let errors: Vec<Localized> = errors.into_iter().collect();
     if !errors.is_empty() {
-        app::on_main_thread(move || window::tell(errors));
+        app::before_leaving(move || window::tell(errors));
     }
 }

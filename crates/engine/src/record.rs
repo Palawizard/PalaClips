@@ -13,8 +13,8 @@ use crate::config::RecordSplit;
 use crate::decode::{ffmpeg_error, open_input};
 use crate::encode::write_thumbnail;
 use crate::error::{EngineError, Result};
-use crate::events::{EngineEvent, Localized, SaveOrigin, Severity};
-use crate::library::{STOP_FREE_BYTES, WARN_FREE_BYTES, disk_space};
+use crate::events::{EngineEvent, Localized, SaveOrigin, Severity, tell};
+use crate::library::{STOP_FREE_BYTES, Stream, WARN_FREE_BYTES, disk_space};
 use crate::mux::{Mp4Writer, MuxStream};
 use crate::paths;
 use crate::replay::{PacketReader, ReplayPacket, packet_data, share_packet};
@@ -152,13 +152,8 @@ pub fn finalize(path: &Path) -> Result<()> {
     let specs: Vec<MuxStream> = input
         .streams()
         .iter()
-        .map(|stream| MuxStream {
-            codec_parameters: stream.codecpar().clone(),
-            time_base: stream.time_base,
-            frame_rate: (stream.avg_frame_rate.num > 0 && stream.avg_frame_rate.den > 0)
-                .then(|| (stream.avg_frame_rate.num / stream.avg_frame_rate.den) as u32),
-            title: crate::library::stream_title(stream),
-        })
+        .enumerate()
+        .map(|(index, stream)| Stream::of(index, stream).copied())
         .collect();
     let finished = path.with_extension("recovering.mp4");
     let mut writer = Mp4Writer::create(&finished, &specs)?;
@@ -210,13 +205,14 @@ fn announce_failures(failed: &[(String, EngineError)], events: &Sender<EngineEve
             .with("reason", error.localized()),
         _ => Localized::new("recordings_not_recovered").with("names", names),
     };
-    events
-        .try_send(EngineEvent::Alert {
+    tell(
+        events,
+        EngineEvent::Alert {
             severity: Severity::Warning,
             message,
             text,
-        })
-        .ok();
+        },
+    );
 }
 
 pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
@@ -224,13 +220,14 @@ pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
         Ok(entries) => entries,
         Err(error) => {
             tracing::warn!(%error, "journal des enregistrements illisible");
-            events
-                .try_send(EngineEvent::Alert {
+            tell(
+                events,
+                EngineEvent::Alert {
                     severity: Severity::Warning,
                     message: format!("Journal des enregistrements illisible : {error}."),
                     text: Localized::new("recordings_unreadable").with("reason", error.localized()),
-                })
-                .ok();
+                },
+            );
             return;
         }
     };
@@ -248,13 +245,14 @@ pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
                 journal.remove(&path).ok();
                 if recovered {
                     tracing::info!(path = %path.display(), "enregistrement interrompu récupéré");
-                    events
-                        .try_send(EngineEvent::Alert {
+                    tell(
+                        events,
+                        EngineEvent::Alert {
                             severity: Severity::Info,
                             message: format!("Enregistrement interrompu récupéré : {name}."),
                             text: Localized::new("recording_recovered").with("name", name),
-                        })
-                        .ok();
+                        },
+                    );
                 }
             }
             Err(error) => {
@@ -496,13 +494,14 @@ impl Writer {
         if free < WARN_FREE_BYTES && !self.warned_space {
             self.warned_space = true;
             let free_mb = free / 1_000_000;
-            self.events
-                .try_send(EngineEvent::Alert {
+            tell(
+                &self.events,
+                EngineEvent::Alert {
                     severity: Severity::Warning,
                     text: Localized::new("disk_almost_full").with("free_mb", free_mb),
                     message: format!("Disque presque plein : {free_mb} Mo libres."),
-                })
-                .ok();
+                },
+            );
         }
         Ok(())
     }
@@ -553,7 +552,7 @@ impl Writer {
         self.splitter.close_previous();
         if let Some(previous) = self.previous.take() {
             let event = previous.finish(&self.layout, &self.journal, self.target.kind)?;
-            self.events.try_send(event).ok();
+            tell(&self.events, event);
         }
         Ok(())
     }
@@ -563,7 +562,7 @@ impl Writer {
         let event = self
             .current
             .finish(&self.layout, &self.journal, self.target.kind)?;
-        self.events.try_send(event).ok();
+        tell(&self.events, event);
         previous
     }
 }
@@ -639,13 +638,14 @@ impl Recorder {
                             format!("Clip arrêté avant la fin : {error}. Le début est gardé."),
                         ),
                     };
-                    events
-                        .try_send(EngineEvent::Alert {
+                    tell(
+                        &events,
+                        EngineEvent::Alert {
                             severity: Severity::Error,
                             text: Localized::new(code).with("reason", error.localized()),
                             message,
-                        })
-                        .ok();
+                        },
+                    );
                 }
             })?;
         Ok(Self {

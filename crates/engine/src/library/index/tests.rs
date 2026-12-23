@@ -17,7 +17,7 @@ fn scratch(name: &str) -> PathBuf {
 
 fn write_clip(path: &Path, seconds: usize, age_days: u64) {
     std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
-    let mut encoder = AacEncoder::open(48_000, 2).expect("aac");
+    let mut encoder = AacEncoder::open(48_000, 2, 192).expect("aac");
     let samples = vec![0.1f32; 48_000 * 2 * seconds];
     let mut packets: Vec<AVPacket> = Vec::new();
     for chunk in samples.chunks(960) {
@@ -59,6 +59,15 @@ fn library_with(dir: &Path, journal: Option<Journal>) -> Library {
         journal,
     )
     .expect("open")
+}
+
+fn over_quota(library: &Library, quota: u64) -> Vec<Clip> {
+    library.plan_quota(quota).expect("plan").deleted
+}
+
+fn apply_quota(library: &Library, quota: u64) -> QuotaOutcome {
+    let outcome = library.apply_quota(quota, 0).expect("apply");
+    outcome.expect("agreed to")
 }
 
 fn names(clips: &[Clip]) -> Vec<&str> {
@@ -139,9 +148,9 @@ fn a_recording_in_progress_is_neither_listed_nor_deleted() {
 
     journal.remove(&clip).expect("remove");
     assert_eq!(library.sync().expect("sync").indexed, 1);
-    assert_eq!(library.over_quota(0).expect("quota").len(), 1);
+    assert_eq!(over_quota(&library, 0).len(), 1);
     journal.add(&clip).expect("add again");
-    assert!(library.over_quota(0).expect("quota").is_empty());
+    assert!(over_quota(&library, 0).is_empty());
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -414,7 +423,7 @@ fn a_clip_keeps_its_player_mix_through_a_rename_and_a_rescan() {
 }
 
 #[test]
-fn a_library_from_before_the_player_mix_gains_the_column() {
+fn a_library_from_before_a_column_gains_it() {
     let dir = scratch("old-schema");
     std::fs::create_dir_all(&dir).expect("dir");
     let db = dir.join("library.sqlite");
@@ -430,6 +439,7 @@ fn a_library_from_before_the_player_mix_gains_the_column() {
         .expect("old schema");
     let library = library(&dir);
     assert_eq!(library.mix(Path::new("absent.mp4")).expect("mix"), None);
+    assert!(over_quota(&library, 0).is_empty());
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -483,16 +493,16 @@ fn the_quota_deletes_the_oldest_clips_but_never_a_favorite() {
     let size = library.query(&ClipQuery::default()).expect("query")[0].size_bytes;
     let quota = size * 3;
     assert_eq!(
-        names(&library.over_quota(quota).expect("plan")),
+        names(&over_quota(&library, quota)),
         ["Jeu_b_replay", "Jeu_c_replay"]
     );
-    assert!(library.over_quota(size * 10).expect("plan").is_empty());
-    let outcome = library.apply_quota(quota).expect("apply");
+    assert!(over_quota(&library, size * 10).is_empty());
+    let outcome = apply_quota(&library, quota);
     assert_eq!(outcome.deleted.len(), 2);
     assert!(outcome.refused.is_empty());
     assert!(!clips.join("Jeu").join("Jeu_b_replay.mp4").exists());
     assert!(clips.join("Jeu").join("Jeu_a_replay.mp4").exists());
-    assert!(library.total_bytes().expect("total") <= quota);
+    assert!(library.plan_quota(0).expect("plan").total_bytes <= quota);
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -570,13 +580,13 @@ fn the_quota_spares_new_clips_while_the_old_ones_are_away() {
 
     std::fs::rename(&clips, dir.join("away")).expect("move away");
     assert!(library.sync().is_err());
-    assert_eq!(library.total_bytes().expect("total"), 0);
+    assert_eq!(library.plan_quota(0).expect("plan").total_bytes, 0);
     let saved = clips.join("Jeu").join("Jeu_new.mp4");
     write_clip(&saved, 1, 9);
     library
         .apply_changes(std::slice::from_ref(&saved))
         .expect("changes");
-    let outcome = library.apply_quota(size * 3).expect("apply");
+    let outcome = apply_quota(&library, size * 3);
     assert!(outcome.deleted.is_empty());
     assert!(saved.exists());
     std::fs::remove_dir_all(&dir).ok();
@@ -597,12 +607,12 @@ fn the_quota_tells_the_clips_windows_refuses_to_delete() {
         .share_mode(1)
         .open(&locked)
         .expect("lock");
-    let outcome = library.apply_quota(0).expect("apply");
+    let outcome = apply_quota(&library, 0);
     assert_eq!(names(&outcome.refused), ["Jeu_a_replay"]);
     assert_eq!(names(&outcome.deleted), ["Jeu_b_replay"]);
     assert!(locked.exists() && !free.exists());
     drop(open);
-    let outcome = library.apply_quota(0).expect("apply");
+    let outcome = apply_quota(&library, 0);
     assert_eq!(names(&outcome.deleted), ["Jeu_a_replay"]);
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -618,7 +628,7 @@ fn a_clip_deleted_by_the_quota_is_told_even_when_the_index_refuses() {
         .conn
         .execute_batch("DROP TABLE missing_clips")
         .expect("break");
-    let outcome = library.apply_quota(0).expect("apply");
+    let outcome = apply_quota(&library, 0);
     assert_eq!(names(&outcome.deleted), ["Jeu_a_replay"]);
     assert!(!clip.exists());
     std::fs::remove_dir_all(&dir).ok();
@@ -633,7 +643,101 @@ fn the_quota_deletes_nothing_while_the_recordings_in_progress_are_unknown() {
     let mut library = library_with(&dir, Some(Journal::at(journal.clone())));
     library.sync().expect("sync");
     std::fs::create_dir_all(&journal).expect("block the journal");
-    assert!(library.apply_quota(0).is_err());
+    assert!(library.apply_quota(0, 0).is_err());
     assert!(clip.exists());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+fn agreed_library(name: &str) -> (PathBuf, PathBuf, Library, u64) {
+    let dir = scratch(name);
+    let games = dir.join("clips").join("Jeu");
+    write_clip(&games.join("Jeu_known_replay.mp4"), 1, 2);
+    let mut library = library(&dir);
+    library.sync().expect("sync");
+    let agreed = library.plan_quota(0).expect("plan").counted_ms;
+    (dir, games, library, agreed)
+}
+
+#[test]
+fn a_quota_deletes_nothing_once_an_old_clip_nobody_counted_shows_up() {
+    let (dir, games, mut library, agreed) = agreed_library("quota-uncounted");
+    write_clip(&games.join("Jeu_unseen_replay.mp4"), 1, 1);
+    library.sync().expect("sync");
+    assert!(library.apply_quota(0, agreed).expect("apply").is_none());
+    let under = library.apply_quota(u64::MAX, agreed).expect("apply");
+    assert!(under.expect("under the quota").deleted.is_empty());
+    assert_eq!(std::fs::read_dir(&games).expect("folder").count(), 2);
+
+    let plan = library.plan_quota(0).expect("plan");
+    assert_eq!(plan.deleted.len(), 2);
+    assert!(library.apply_quota(0, agreed).expect("apply").is_none());
+    let outcome = library.apply_quota(0, plan.counted_ms).expect("apply");
+    assert_eq!(outcome.expect("agreed to").deleted.len(), 2);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_quota_goes_on_with_the_clips_saved_since() {
+    let (dir, games, mut library, agreed) = agreed_library("quota-since");
+    write_clip(&games.join("Jeu_new_replay.mp4"), 1, 0);
+    library.sync().expect("sync");
+    let outcome = library.apply_quota(0, agreed).expect("apply");
+    assert_eq!(outcome.expect("agreed to").deleted.len(), 2);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_quota_can_be_agreed_to_again_after_the_clock_went_back() {
+    let (dir, _, library, _) = agreed_library("quota-clock");
+    library
+        .conn
+        .execute("UPDATE clips SET counted_ms = counted_ms + 7200000", [])
+        .expect("counted two hours ahead");
+    let plan = library.plan_quota(0).expect("plan");
+    let outcome = library.apply_quota(0, plan.counted_ms).expect("apply");
+    assert_eq!(outcome.expect("agreed to").deleted.len(), 1);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_clip_renamed_in_the_explorer_is_still_counted() {
+    let (dir, games, mut library, agreed) = agreed_library("quota-renamed");
+    let old = games.join("Jeu_known_replay.mp4");
+    let new = games.join("Jeu_other_replay.mp4");
+    std::fs::rename(&old, &new).expect("rename");
+    library.apply_changes(&[old, new.clone()]).expect("changes");
+    let last = games.join("Jeu_last_replay.mp4");
+    std::fs::rename(&new, &last).expect("rename again");
+    library.sync().expect("sync");
+    let outcome = library.apply_quota(0, agreed).expect("apply");
+    assert_eq!(
+        names(&outcome.expect("agreed to").deleted),
+        ["Jeu_last_replay"]
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_clip_away_during_the_last_question_is_no_longer_counted() {
+    let (dir, games, mut library, _) = agreed_library("quota-back");
+    write_clip(&games.join("Jeu_other_replay.mp4"), 1, 1);
+    library.sync().expect("sync");
+    let clip = games.join("Jeu_known_replay.mp4");
+    let away = dir.join("away.mp4");
+    std::fs::rename(&clip, &away).expect("move away");
+    let plan = library.plan_quota(0).expect("plan");
+    assert_eq!(names(&plan.deleted), ["Jeu_other_replay"]);
+    std::fs::rename(&away, &clip).expect("move back");
+    let applied = library.apply_quota(0, plan.counted_ms).expect("apply");
+    assert!(applied.is_none());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_clip_replaced_by_an_older_one_is_no_longer_counted() {
+    let (dir, games, mut library, agreed) = agreed_library("quota-replaced");
+    write_clip(&games.join("Jeu_known_replay.mp4"), 2, 9);
+    library.sync().expect("sync");
+    assert!(library.apply_quota(0, agreed).expect("apply").is_none());
     std::fs::remove_dir_all(&dir).ok();
 }

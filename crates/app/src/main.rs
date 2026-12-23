@@ -1,16 +1,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod app_browser;
 mod app_icons;
 mod audio;
 mod autostart;
 mod capture;
+mod compress;
 mod desktop;
 mod dialogs;
 mod draft;
+mod estimates;
 mod gallery;
 mod icons;
 mod instance;
+mod keyboard;
 mod keys;
 mod menus;
 mod meters;
@@ -19,6 +23,7 @@ mod page;
 mod pictures;
 mod player;
 mod rows;
+mod settings;
 mod shell;
 mod shortcuts;
 mod status;

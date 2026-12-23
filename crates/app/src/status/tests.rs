@@ -11,6 +11,7 @@ use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
 use slint::Model;
 
 use super::*;
+use crate::pictures::Pictures;
 use crate::testing::{Opened, Screen, draw_without_a_screen};
 use crate::tiles::FIRST_APPLICATION_COLOR;
 use crate::ui::{Motion, Place, TrackPalette};
@@ -25,7 +26,13 @@ fn page_on_screen(app: &TestApp) -> (Rc<StatusPage>, Screen) {
     let screen = draw_without_a_screen();
     let ui = MainWindow::new().expect("window");
     let worker = Rc::new(Worker::start(&app.core).expect("worker"));
-    let page = StatusPage::new(&ui, &app.core, &worker, &LevelMeters::new(&ui, &app.core));
+    let page = StatusPage::new(
+        &ui,
+        &app.core,
+        &worker,
+        &LevelMeters::new(&ui, &app.core),
+        &Pictures::new(&worker),
+    );
     page.refresh();
     (page, screen)
 }
@@ -221,10 +228,10 @@ fn each_estimate_is_shown_on_its_own_cell() {
         file_bytes_per_minute: 1,
     };
     let shown = Status::get(&page.ui);
-    page.estimated(Some(estimate(720)), Some(estimate(1080)));
+    page.estimated((Some(estimate(720)), Some(estimate(1080))));
     assert!(shown.get_replay().quality.format.starts_with("720p"));
     assert!(shown.get_recording().quality.format.starts_with("1080p"));
-    page.estimated(Some(estimate(720)), None);
+    page.estimated((Some(estimate(720)), None));
     assert!(shown.get_replay().quality.format.starts_with("720p"));
     assert_eq!(shown.get_recording().quality.format, "");
 }
@@ -447,4 +454,18 @@ fn a_picture_that_could_not_be_read_is_tried_again_with_the_next_list() {
     assert!(!shown());
     thumbnail_from_file(&app.video_clip("clip"), &file).expect("thumbnail");
     assert!(shown());
+}
+
+#[test]
+fn a_failure_met_again_shows_the_alert_that_was_dismissed() {
+    let app = TestApp::new("page-alert-again");
+    let page = page(&app);
+    let shown = Status::get(&page.ui);
+    app.core.keep_failure(Localized::new("disk_full"));
+    page.refresh();
+    shown.invoke_dismiss("disk_full".into());
+    assert_eq!(shown.get_alerts().row_count(), 0);
+    app.core.keep_failure(Localized::new("disk_full"));
+    page.refresh();
+    assert_eq!(shown.get_alerts().row_count(), 1);
 }

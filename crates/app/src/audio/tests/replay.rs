@@ -12,7 +12,7 @@ fn a_change_waits_for_apply_while_the_replay_runs() {
     opened.work_done();
     let added = shown.get_tracks().row_data(3).expect("row");
     assert!(added.waits && added.meter == -1);
-    assert_ne!(shown.get_warning(), "");
+    assert_ne!(opened.footer().get_warning(), "");
     assert_eq!(app.core.config().audio.app_tracks.len(), 1);
     opened.click_on(AccessibleRole::Button, "Ne pas appliquer");
     opened.work_done();
@@ -23,7 +23,10 @@ fn a_change_waits_for_apply_while_the_replay_runs() {
     opened.work_done();
     let tracks = app.core.config().audio.app_tracks;
     assert_eq!(tracks[1].exe_name, "Spotify.exe");
-    assert_eq!([shown.get_warning(), shown.get_error()], ["", ""]);
+    assert_eq!(
+        [opened.footer().get_warning(), opened.footer().get_error()],
+        ["", ""]
+    );
     opened.assert_on_the_tracks();
 }
 
@@ -50,7 +53,7 @@ fn what_is_applied_during_a_recording_has_no_level_before_its_end() {
     shown.invoke_add("Spotify.exe".into());
     let expected = |spotify| [&before[..], &[spotify, track("Jeu", 3, false)]].concat();
     assert_eq!(meters(), expected(track("Spotify", -1, true)));
-    shown.invoke_apply();
+    opened.footer().invoke_apply();
     opened.work_done();
     assert_eq!(app.core.config().audio.app_tracks.len(), 2);
     assert_eq!(meters(), expected(track("Spotify", -1, false)));
@@ -106,7 +109,7 @@ fn a_stop_during_a_save_does_not_forget_what_waited() {
     let tracks = app.core.config().audio.app_tracks;
     let names: Vec<&str> = tracks.iter().map(|track| track.label.as_str()).collect();
     assert_eq!(names, ["Amis", "Spotify"]);
-    assert_eq!(shown.get_warning(), "");
+    assert_eq!(opened.footer().get_warning(), "");
 }
 
 #[test]
@@ -118,7 +121,7 @@ fn a_refused_change_is_told_on_the_page_that_took_its_place() {
     opened.audio_shown().invoke_set_gain(6);
     opened.work_done();
     let why = "Le moteur PalaClips est arrêté.";
-    assert_eq!(opened.audio_shown().get_error(), why);
+    assert_eq!(opened.footer().get_error(), why);
     opened.audio_shown().invoke_set_gain(3);
     shell.invoke_open_view(Place::Status);
     assert_eq!(notice(), "");
@@ -126,11 +129,11 @@ fn a_refused_change_is_told_on_the_page_that_took_its_place() {
     assert_eq!(notice(), why);
     shell.invoke_open_view(Place::Audio);
     opened.settle();
-    assert_eq!(opened.audio_shown().get_error(), "", "it was told already");
+    assert_eq!(opened.footer().get_error(), "", "it was told already");
     opened.audio_shown().invoke_set_gain(3);
     shell.invoke_open_view(Place::Capture);
     opened.work_done();
-    assert_eq!(Capture::get(opened.page.ui()).get_error(), why);
+    assert_eq!(opened.footer().get_error(), why);
 }
 
 #[test]
@@ -141,10 +144,10 @@ fn a_save_does_not_hide_why_the_other_page_was_refused() {
     let refused = || Localized::new("settings_read_only");
     for (from, stays) in [(Owner::Capture, true), (Owner::Audio, false)] {
         shown.invoke_set_gain(if stays { 3 } else { 6 });
-        opened.page.refused(from, refused());
-        assert_ne!(shown.get_error(), "");
+        opened.page.fail_from(from, refused());
+        assert_ne!(opened.footer().get_error(), "");
         opened.work_done();
-        assert_eq!(shown.get_error() != "", stays, "{from:?}");
+        assert_eq!(opened.footer().get_error() != "", stays, "{from:?}");
     }
     assert_eq!(app.core.config().audio.microphone_gain_db, 6.0);
 }
@@ -156,7 +159,7 @@ fn a_change_made_while_the_replay_starts_again_still_waits_for_apply() {
     opened.believe_armed();
     let shown = opened.audio_shown();
     shown.invoke_add("Spotify.exe".into());
-    shown.invoke_apply();
+    opened.footer().invoke_apply();
     shown.invoke_add("Zoom.exe".into());
     opened.work_done();
     for event in [
@@ -170,7 +173,7 @@ fn a_change_made_while_the_replay_starts_again_still_waits_for_apply() {
     let saved = app.core.config().audio.app_tracks;
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].exe_name, "Spotify.exe");
-    assert_ne!(shown.get_warning(), "");
+    assert_ne!(opened.footer().get_warning(), "");
     assert_eq!(opened.names().len(), 5);
 }
 
@@ -182,13 +185,28 @@ fn what_the_end_of_the_replay_saves_does_not_hide_an_earlier_refusal() {
     let shown = opened.audio_shown();
     shown.invoke_add("Spotify.exe".into());
     let refused = Localized::new("settings_read_only");
-    opened.page.audio().draft().fail(Owner::Audio, refused);
-    let why = shown.get_error();
+    opened
+        .page
+        .audio()
+        .draft()
+        .fail(Some(Owner::Audio), refused);
+    let why = opened.footer().get_error();
     assert_ne!(why, "");
     opened.receive(state_changed(EngineState::Idle));
     opened.work_done();
     assert_eq!(app.core.config().audio.app_tracks.len(), 1);
-    assert_eq!(shown.get_error(), why);
+    assert_eq!(opened.footer().get_error(), why);
     shown.invoke_set_gain(3);
-    assert_eq!(shown.get_error(), "");
+    assert_eq!(opened.footer().get_error(), "");
+}
+
+#[test]
+fn a_failure_from_elsewhere_is_said_by_the_footer_and_kept_for_the_status_page() {
+    let app = with_engine("audio-failure-elsewhere", &[]);
+    let opened = Opened::on_audio(&app, &[]);
+    crate::window::tell(vec![Localized::new("disk_full")]);
+    opened.settle();
+    assert_ne!(opened.footer().get_error(), "");
+    let kept = app.core.status().expect("status").alerts;
+    assert!(kept.iter().any(|alert| alert.text.code == "disk_full"));
 }

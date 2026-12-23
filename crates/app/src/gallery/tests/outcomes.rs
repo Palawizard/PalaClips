@@ -78,3 +78,23 @@ fn a_clip_kept_by_windows_when_the_app_closes_is_announced() {
     assert_eq!(alerts[0].text.code, "clip_failed");
     assert_eq!(alerts[0].text.params["reason"]["code"], "clip_unknown");
 }
+
+#[test]
+fn the_chosen_clips_go_to_the_compression() {
+    let app = TestApp::new("gallery-compress");
+    let opened = Opened::with(&app, clips(0..3));
+    let chosen: Vec<_> = opened.cards()[..2]
+        .iter()
+        .map(|card| card.path.clone())
+        .collect();
+    let queued = || {
+        let drafts = Compress::get(opened.page.ui()).get_drafts();
+        drafts.iter().map(|row| row.path).collect::<Vec<_>>()
+    };
+    opened.focus_first();
+    opened.hold(&[Key::Shift], Key::RightArrow);
+    opened.shown().invoke_compress();
+    opened.settle();
+    assert_eq!(Shell::get(opened.page.ui()).get_view(), Place::Compress);
+    assert_eq!(queued(), chosen);
+}

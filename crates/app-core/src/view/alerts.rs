@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::time::Duration;
 
 use palaclips_engine::events::Localized;
@@ -37,26 +37,23 @@ pub fn fix_label(language: Language, code: &str) -> Option<String> {
 }
 
 #[derive(Debug, Default)]
-pub struct Dismissed(HashMap<&'static str, String>);
+pub struct Dismissed(HashSet<u64>);
 
 impl Dismissed {
     pub fn dismiss(&mut self, alert: &ActiveAlert) {
-        self.0.insert(alert.text.code, alert.message.clone());
+        self.0.insert(alert.raised);
     }
 
     pub fn forget_gone(&mut self, alerts: &[ActiveAlert]) {
-        self.0.retain(|code, message| {
-            alerts
-                .iter()
-                .any(|alert| alert.text.code == *code && alert.message == *message)
-        });
+        self.0
+            .retain(|raised| alerts.iter().any(|alert| alert.raised == *raised));
     }
 
     pub fn visible<'a>(&mut self, alerts: &'a [ActiveAlert]) -> Vec<&'a ActiveAlert> {
         self.forget_gone(alerts);
         alerts
             .iter()
-            .filter(|alert| !self.0.contains_key(alert.text.code))
+            .filter(|alert| !self.0.contains(&alert.raised))
             .collect()
     }
 }
@@ -90,14 +87,12 @@ mod tests {
     use palaclips_engine::events::{Localized, Severity};
 
     use super::*;
+    use crate::actions::about_clips;
     use crate::i18n::{Language, text};
+    use crate::status::AppStatus;
 
-    fn alert(code: &'static str, message: &str) -> ActiveAlert {
-        ActiveAlert {
-            severity: Severity::Warning,
-            text: Localized::new(code),
-            message: message.into(),
-        }
+    fn raise(status: &mut AppStatus, text: Localized) {
+        status.apply(&crate::status::alert(Severity::Warning, text));
     }
 
     fn codes(visible: &[&ActiveAlert]) -> Vec<&'static str> {
@@ -131,26 +126,33 @@ mod tests {
     }
 
     #[test]
-    fn a_dismissed_alert_comes_back_with_another_message() {
+    fn a_dismissed_alert_stays_away_until_its_problem_is_met_again() {
+        let mut status = AppStatus::default();
         let mut dismissed = Dismissed::default();
-        dismissed.dismiss(&alert("app_track_silent", "Discord"));
-        let same = [
-            alert("app_track_silent", "Discord"),
-            alert("disk_almost_full", "2 Go"),
-        ];
-        assert_eq!(codes(&dismissed.visible(&same)), ["disk_almost_full"]);
-        let other = [alert("app_track_silent", "Spotify")];
-        assert_eq!(codes(&dismissed.visible(&other)), ["app_track_silent"]);
+        let silent = || Localized::new("app_track_silent").with("app", "Discord");
+        raise(&mut status, silent());
+        raise(&mut status, Localized::new("disk_almost_full"));
+        dismissed.dismiss(&status.alerts[0]);
+        let left = codes(&dismissed.visible(&status.alerts));
+        assert_eq!(left, ["disk_almost_full"]);
+        raise(&mut status, silent());
+        let back = codes(&dismissed.visible(&status.alerts));
+        assert_eq!(back, ["disk_almost_full", "app_track_silent"]);
     }
 
     #[test]
-    fn a_problem_that_ended_then_returns_is_shown_again() {
+    fn the_alert_of_another_clip_stays_when_one_is_dismissed() {
+        let mut status = AppStatus::default();
         let mut dismissed = Dismissed::default();
-        let silent = [alert("app_track_silent", "Discord")];
-        dismissed.dismiss(&silent[0]);
-        assert!(dismissed.visible(&silent).is_empty());
-        assert!(dismissed.visible(&[]).is_empty());
-        assert_eq!(codes(&dismissed.visible(&silent)), ["app_track_silent"]);
+        for clip in ["one.mp4", "two.mp4"] {
+            let failed = about_clips(&[clip.into()], &Localized::new("disk_full"));
+            raise(&mut status, failed);
+        }
+        dismissed.dismiss(&status.alerts[0]);
+        let left = dismissed.visible(&status.alerts);
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].text.params["clip"], "two.mp4");
+        assert_ne!(status.alerts[0].key(), status.alerts[1].key());
     }
 
     #[test]

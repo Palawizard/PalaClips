@@ -9,15 +9,17 @@ use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::system::StorageStatus;
 use palaclips_app_core::view::alerts::{NOTICE, focus_after_removal, message};
 use palaclips_app_core::view::gallery::Calendar;
-use palaclips_app_core::view::status::{QualitySummary, recording_config};
+use palaclips_app_core::view::status::QualitySummary;
+use palaclips_app_core::view::tracks::track_line;
 use palaclips_engine::EngineConfig;
-use palaclips_engine::engine::{ReplayEstimate, estimate_replay};
+use palaclips_engine::engine::ReplayEstimate;
 use palaclips_engine::events::{EngineEvent, Localized};
 use palaclips_engine::library::ClipSummary;
 use slint::{ComponentHandle, Global, Model, SharedString, Timer, TimerMode};
 
+use crate::estimates::{Measured, measure};
 use crate::meters::LevelMeters;
-use crate::pictures::{self, Pictures};
+use crate::pictures::{Holder, Pictures};
 use crate::rows::Rows;
 use crate::ui::{AlertRow, ClipCard, HintWord, MainWindow, Status, TrackRow};
 use crate::window;
@@ -56,7 +58,7 @@ pub struct StatusPage {
     meters: Rc<LevelMeters>,
     shown: Cell<bool>,
     state: RefCell<State>,
-    pictures: RefCell<Pictures>,
+    pictures: Rc<Pictures>,
     models: Models,
     timers: Timers,
 }
@@ -67,6 +69,7 @@ impl StatusPage {
         core: &Arc<AppCore>,
         worker: &Rc<Worker>,
         meters: &Rc<LevelMeters>,
+        pictures: &Rc<Pictures>,
     ) -> Rc<Self> {
         let page = Rc::new(Self {
             ui: ui.clone_strong(),
@@ -75,7 +78,7 @@ impl StatusPage {
             meters: meters.clone(),
             shown: Cell::new(true),
             state: RefCell::default(),
-            pictures: RefCell::default(),
+            pictures: pictures.clone(),
             models: Models::default(),
             timers: Timers::default(),
         });
@@ -142,28 +145,10 @@ impl StatusPage {
             state.storage = storage;
             state.clips.answered(clips);
         }
-        self.pictures.borrow_mut().forget_the_unreadable();
-        self.read_pictures();
-        self.refresh();
-    }
-
-    // Even while the page is hidden, so that it comes back with its pictures.
-    fn read_pictures(&self) {
+        self.pictures.forget_the_unreadable();
+        // Even while the page is hidden, so that it comes back with its pictures.
         let thumbnails = self.state.borrow().thumbnails();
-        let mut pictures = self.pictures.borrow_mut();
-        pictures.keep_only(&thumbnails);
-        let batch = pictures.next_batch(&thumbnails);
-        if !batch.is_empty() {
-            self.worker.run(
-                move |_| pictures::read_batch(batch),
-                |read| window::with_page(|page| page.status().pictures_read(read)),
-            );
-        }
-    }
-
-    fn pictures_read(self: &Rc<Self>, read: pictures::Batch) {
-        self.pictures.borrow_mut().read(read);
-        self.read_pictures();
+        self.pictures.show(Holder::Status, &thumbnails);
         self.refresh();
     }
 
@@ -175,36 +160,17 @@ impl StatusPage {
     }
 
     fn estimate(&self, config: &EngineConfig) {
-        let mut state = self.state.borrow_mut();
-        if state.estimates.asked_for.as_ref() == Some(config) {
-            return;
+        if self.state.borrow_mut().estimates.ask(config) {
+            let config = config.clone();
+            self.worker.run(
+                move |_| measure(&config),
+                |measured| window::with_page(|page| page.status().estimated(measured)),
+            );
         }
-        state.estimates.asked_for = Some(config.clone());
-        drop(state);
-        let config = config.clone();
-        self.worker.run(
-            move |_| {
-                let recording = recording_config(&config);
-                (
-                    read_estimate(&config),
-                    recording.as_ref().and_then(read_estimate),
-                )
-            },
-            |(replay, recording)| {
-                window::with_page(|page| page.status().estimated(replay, recording));
-            },
-        );
     }
 
-    fn estimated(
-        self: &Rc<Self>,
-        replay: Option<ReplayEstimate>,
-        recording: Option<ReplayEstimate>,
-    ) {
-        let mut state = self.state.borrow_mut();
-        state.estimates.replay = replay;
-        state.estimates.recording = recording;
-        drop(state);
+    fn estimated(self: &Rc<Self>, measured: Measured) {
+        self.state.borrow_mut().estimates.answered(measured);
         self.refresh();
     }
 
@@ -265,19 +231,18 @@ impl StatusPage {
         let alerts = scene.alerts(&state.dismissed.visible(&status.alerts));
         self.keep_focus(
             &self.models.alerts,
-            |row| &row.code,
+            |row| &row.key,
             || {
                 self.models
                     .alerts
-                    .update(alerts, |row| row.code.clone(), AlertRow::eq);
+                    .update(alerts, |row| row.key.clone(), AlertRow::eq);
             },
         );
         self.meters.resize(status.tracks.len());
         self.models.tracks.replace(scene.tracks());
         if state.clips.is_known() {
             let clips = state.clips.items();
-            let pictures = self.pictures.borrow();
-            let cards = scene.clips(clips, &pictures, state.fresh.as_deref(), &calendar);
+            let cards = scene.clips(clips, &self.pictures, state.fresh.as_deref(), &calendar);
             self.keep_focus(
                 &self.models.clips,
                 |card| &card.path,
@@ -351,10 +316,10 @@ impl StatusPage {
         self.refresh();
     }
 
-    fn dismiss(self: &Rc<Self>, code: &str) {
+    fn dismiss(self: &Rc<Self>, key: &str) {
         if let Ok(status) = self.core.status() {
             let mut alerts = status.alerts.iter();
-            if let Some(alert) = alerts.find(|alert| alert.text.code == code) {
+            if let Some(alert) = alerts.find(|alert| alert.key() == key) {
                 self.state.borrow_mut().dismissed.dismiss(alert);
             }
         }
@@ -402,6 +367,12 @@ impl StatusPage {
         self.core.set_performance_panel(open);
     }
 
+    fn track_line(&self, track: &TrackRow, peak: &str) -> String {
+        let name = format!("{} {}", track.number, track.title);
+        let language = self.core.language();
+        track_line(language, &name, peak, &track.state, &track.source)
+    }
+
     fn connect_models(&self) {
         let status = Status::get(&self.ui);
         status.set_alerts(self.models.alerts.model());
@@ -423,19 +394,18 @@ impl StatusPage {
         let page = Rc::downgrade(self);
         status.on_toggle_performance(move || with(&page, Self::toggle_performance));
         let page = Rc::downgrade(self);
-        status.on_dismiss(move |code| with(&page, |page| page.dismiss(&code)));
+        status.on_track_line(move |track, peak| {
+            let line = page.upgrade().map(|page| page.track_line(&track, &peak));
+            line.unwrap_or_default().into()
+        });
+        let page = Rc::downgrade(self);
+        status.on_dismiss(move |key| with(&page, |page| page.dismiss(&key)));
     }
 }
 
 fn read_clips(core: &AppCore) -> Result<Vec<ClipSummary>, Localized> {
     core.recent_clips(RECENT_CLIPS)
         .inspect_err(|error| tracing::warn!(code = error.code, "derniers clips illisibles"))
-}
-
-fn read_estimate(config: &EngineConfig) -> Option<ReplayEstimate> {
-    estimate_replay(config)
-        .inspect_err(|error| tracing::warn!(%error, "qualité de la capture non estimée"))
-        .ok()
 }
 
 fn read_storage(core: &AppCore) -> Option<StorageStatus> {

@@ -1,0 +1,315 @@
+use palaclips_app_core::testing::capture_started;
+use palaclips_engine::EngineConfig;
+use palaclips_engine::config::{
+    EncoderChoice, OutputResolution, RecordVideo, ReplayStorage, VideoCodec, VideoQuality,
+};
+use palaclips_engine::encode::{EncoderInfo, Size};
+use palaclips_engine::engine::estimate_replay_of;
+use slint::platform::Key;
+
+use super::*;
+use crate::testing::ask_focus;
+use crate::ui::{Capture, QualitySettings, Status};
+
+const COMBOBOX: AccessibleRole = AccessibleRole::Combobox;
+const RADIO: AccessibleRole = AccessibleRole::RadioButton;
+const SPINBOX: AccessibleRole = AccessibleRole::Spinbox;
+const TAB: AccessibleRole = AccessibleRole::Tab;
+
+impl Opened {
+    fn on_quality(app: &TestApp, tab: &str) -> Self {
+        let opened = Self::on_settings(app, Section::Replay);
+        opened.click_on(TAB, tab);
+        opened.work_done();
+        opened
+    }
+
+    fn step(&self, question: &str, key: Key) {
+        let list = self.item(COMBOBOX, question);
+        assert!(ask_focus(self.window(), &list), "{question}");
+        self.press(key);
+        self.work_done();
+    }
+
+    fn type_in(&self, field: &str, text: &str) {
+        self.click_on(SPINBOX, field);
+        self.type_over(text);
+        self.press(Key::Return);
+        self.work_done();
+    }
+
+    fn choose_answer(&self, answer: &str) {
+        self.click_on(RADIO, answer);
+        self.work_done();
+    }
+
+    fn estimate(&self) -> Vec<String> {
+        let lines = QualitySettings::get(self.page.ui()).get_lines();
+        lines.iter().map(|line| line.said.into()).collect()
+    }
+
+    // The machine of the test has a screen of its own.
+    fn believe_the_screen(&self, config: &EngineConfig) {
+        let screen = Size::new(2560, 1440);
+        let replay = estimate_replay_of(config, screen);
+        let recording = config
+            .records_separately()
+            .then(|| estimate_replay_of(&config.for_recording(), screen));
+        let quality = self.page.settings().quality();
+        quality.estimated((Some(replay), recording));
+        self.settle();
+    }
+}
+
+fn chosen_tab(opened: &Opened) -> String {
+    let tabs = opened.items(TAB).into_iter();
+    let mut chosen = tabs.filter(|tab| is(tab, AccessibleStringProperty::ItemSelected));
+    chosen.next().map(|tab| label(&tab)).unwrap_or_default()
+}
+
+fn value(opened: &Opened, role: AccessibleRole, name: &str) -> String {
+    let control = opened.item(role, name);
+    let value = control.accessible_string_property(AccessibleStringProperty::Value);
+    value.unwrap_or_default().into()
+}
+
+fn encoder(codec: VideoCodec, hardware: bool) -> EncoderInfo {
+    EncoderInfo {
+        name: format!("{codec:?}"),
+        description: String::new(),
+        codec,
+        hardware,
+        failure: None,
+    }
+}
+
+#[test]
+fn the_keys_go_from_one_tab_to_the_next_and_the_focus_follows() {
+    let app = TestApp::new("quality-tabs");
+    let opened = Opened::on_quality(&app, "Replay");
+    for (key, expected) in [
+        (Key::RightArrow, "Enregistrement"),
+        (Key::RightArrow, "Commun"),
+        (Key::RightArrow, "Replay"),
+        (Key::LeftArrow, "Commun"),
+        (Key::Home, "Replay"),
+        (Key::End, "Commun"),
+    ] {
+        opened.press(key);
+        assert_eq!(chosen_tab(&opened), expected);
+        opened.assert_focus(TAB, expected);
+    }
+    opened.choose_section(Section::Storage);
+    opened.choose_section(Section::Replay);
+    assert_eq!(chosen_tab(&opened), "Commun");
+}
+
+#[test]
+fn a_link_leads_to_its_tab_and_the_focus_to_the_estimate() {
+    let app = TestApp::new("quality-link");
+    let opened = Opened::at(&app, Place::Status);
+    let first = || opened.estimate().swap_remove(0);
+    let led_to = |tab: &str| {
+        opened.work_done();
+        assert_eq!(opened.part_shown(), SettingsPart::Replay);
+        assert_eq!(chosen_tab(&opened), tab);
+        opened.assert_focus(AccessibleRole::ListItem, &first());
+        assert!(!QualitySettings::get(opened.page.ui()).get_arrived());
+    };
+    Status::get(opened.page.ui()).invoke_open_recording_quality();
+    led_to("Enregistrement");
+    let shell = Shell::get(opened.page.ui());
+    shell.invoke_open_view(Place::Capture);
+    Capture::get(opened.page.ui()).invoke_open_quality();
+    led_to("Replay");
+    shell.invoke_open_view(Place::Capture);
+    opened.settle();
+    Capture::get(opened.page.ui()).invoke_open_quality();
+    led_to("Replay");
+    shell.invoke_open_view(Place::Capture);
+    opened.settle();
+    shell.invoke_open_view(Place::Settings);
+    opened.work_done();
+    let line = opened.item(AccessibleRole::ListItem, &first());
+    assert!(!crate::testing::has_focus(opened.window(), &line));
+}
+
+#[test]
+fn what_is_chosen_for_the_replay_is_saved_at_once() {
+    let app = TestApp::with_engine("quality-replay");
+    let opened = Opened::on_quality(&app, "Replay");
+    let config = || app.core.config();
+    let before = config();
+    opened.step("Durée du replay", Key::DownArrow);
+    assert!(config().replay.duration_secs > before.replay.duration_secs);
+    opened.type_in("Après l'appui", "45");
+    assert_eq!(config().replay.after_secs, 45);
+    assert_eq!(value(&opened, COMBOBOX, "Après l'appui"), "45 s");
+    opened.choose_answer("Disque");
+    assert_eq!(config().replay.storage, ReplayStorage::Disk);
+    opened.choose_answer("Léger");
+    assert_eq!(config().video.quality, VideoQuality::Light);
+    opened.press(Key::RightArrow);
+    opened.work_done();
+    opened.assert_focus(RADIO, "Libre");
+    opened.type_in("Débit en mégabits", "25");
+    let video = config().video;
+    assert_eq!(
+        (video.quality, video.bitrate_kbps),
+        (VideoQuality::Custom, 25_000)
+    );
+    assert_eq!(opened.footer().get_error(), "");
+}
+
+#[test]
+fn a_typed_rate_of_the_list_gives_the_focus_back_to_the_list() {
+    let app = TestApp::with_engine("quality-rate");
+    let change = app.core.update(|settings| {
+        let video = &mut settings.engine.video;
+        video.fps = 75;
+        // Any encoder takes the rates below at this size.
+        video.resolution = OutputResolution::Height { height: 360 };
+    });
+    change.expect("changed");
+    let opened = Opened::on_quality(&app, "Replay");
+    let fps = || app.core.config().video.fps;
+    let free = "Images par seconde, valeur libre";
+    assert_eq!(value(&opened, COMBOBOX, "Images par seconde"), "Libre");
+    assert_eq!(value(&opened, SPINBOX, free), "75");
+    opened.type_in(free, "90");
+    assert_eq!(fps(), 90);
+    opened.assert_focus(SPINBOX, free);
+    opened.type_in(free, "120");
+    assert_eq!(fps(), 120);
+    assert_eq!(value(&opened, COMBOBOX, "Images par seconde"), "120 i/s");
+    opened.assert_focus(COMBOBOX, "Images par seconde");
+    let fields = opened.items(SPINBOX);
+    assert!(fields.iter().all(|field| label(field) != free));
+}
+
+#[test]
+fn a_recording_of_its_own_leaves_the_replay_alone() {
+    let app = TestApp::with_engine("quality-recording");
+    let opened = Opened::on_quality(&app, "Enregistrement");
+    let config = || app.core.config();
+    let replay = config().video;
+    assert!(opened.items(COMBOBOX).is_empty());
+    opened.click_on(AccessibleRole::Switch, "Comme le replay");
+    opened.work_done();
+    assert_eq!(
+        config().record.video,
+        Some(RecordVideo::from_video(&replay))
+    );
+    opened.step("Images par seconde (enregistrement)", Key::UpArrow);
+    assert!(config().record_video().fps < replay.fps);
+    assert_eq!(config().video, replay);
+    opened.click_on(AccessibleRole::Switch, "Comme le replay");
+    opened.work_done();
+    assert_eq!(config().record.video, None);
+    assert!(opened.items(COMBOBOX).is_empty());
+}
+
+#[test]
+fn a_change_that_waits_is_marked_on_its_tab() {
+    let app = TestApp::with_engine("quality-waits");
+    let opened = Opened::on_quality(&app, "Replay");
+    opened.believe_armed();
+    let names = || -> Vec<String> { opened.items(TAB).iter().map(label).collect() };
+    opened.choose_answer("Léger");
+    let waits = "Replay, changements non appliqués";
+    assert_eq!(names(), [waits, "Enregistrement", "Commun"]);
+    assert_ne!(opened.footer().get_warning(), "");
+    opened.click_on(TAB, "Commun");
+    assert_eq!(names(), [waits, "Enregistrement", "Commun"]);
+    opened.click_on(AccessibleRole::Button, "Ne pas appliquer");
+    opened.work_done();
+    assert_eq!(names(), ["Replay", "Enregistrement", "Commun"]);
+}
+
+#[test]
+fn the_processor_takes_what_it_can_and_the_graphics_card_gives_it_back() {
+    let app = TestApp::with_engine("quality-encoder");
+    let opened = Opened::on_quality(&app, "Commun");
+    // A save tries the encoders of the machine: an armed replay keeps the choices on the page.
+    opened.believe_armed();
+    let config = || opened.page.settings().draft().config();
+    let quality = opened.page.settings().quality();
+    let processor = vec![encoder(VideoCodec::H264, false)];
+    let mut both = processor.clone();
+    both.push(encoder(VideoCodec::H264, true));
+    quality.encoders_read(Ok(both));
+    opened.settle();
+    let before = config().video;
+    opened.choose_answer("Processeur");
+    assert_eq!(config().video.encoder, EncoderChoice::Cpu);
+    assert_eq!(config().video.fps, 30);
+    opened.choose_answer("Carte graphique");
+    assert_eq!(config().video.fps, before.fps);
+    opened.choose_answer("Automatique");
+    quality.encoders_read(Ok(processor));
+    opened.settle();
+    assert!(!is_enabled(&opened.item(RADIO, "Carte graphique")));
+    let questions = QualitySettings::get(opened.page.ui()).get_questions();
+    let encoder = questions.row_data(0).expect("encoder");
+    assert!(encoder.warns && encoder.help.starts_with("Aucun encodeur"));
+}
+
+#[test]
+fn a_buffer_too_large_for_the_memory_goes_to_the_disk() {
+    let app = TestApp::with_engine("quality-memory");
+    let change = app.core.update(|settings| {
+        settings.engine.replay.duration_secs = 3_600;
+        settings.engine.video.quality = VideoQuality::Custom;
+        settings.engine.video.bitrate_kbps = 200_000;
+    });
+    change.expect("changed");
+    let opened = Opened::on_quality(&app, "Replay");
+    opened.believe_the_screen(&app.core.config());
+    let alert = || QualitySettings::get(opened.page.ui()).get_ram_alert();
+    assert!(alert().starts_with("Ce tampon prendrait"));
+    opened.click_on(TAB, "Commun");
+    assert_eq!(alert(), "");
+    opened.click_on(TAB, "Replay");
+    let button = opened.item(AccessibleRole::Button, "Passer le tampon");
+    assert!(ask_focus(opened.window(), &button));
+    opened.press(Key::Return);
+    opened.work_done();
+    assert_eq!(app.core.config().replay.storage, ReplayStorage::Disk);
+    assert_eq!(alert(), "");
+    opened.assert_focus(AccessibleRole::ListItem, &opened.estimate()[0]);
+}
+
+#[test]
+fn another_source_has_its_size_estimated_again() {
+    let app = TestApp::new("quality-source");
+    let opened = Opened::on_quality(&app, "Replay");
+    let small = estimate_replay_of(&app.core.config(), Size::new(642, 362));
+    let quality = opened.page.settings().quality();
+    quality.estimated((Some(small), None));
+    opened.settle();
+    assert!(opened.estimate()[1].starts_with("642×362"));
+    opened.receive(capture_started(&[]));
+    opened.work_done();
+    assert!(!opened.estimate()[1].starts_with("642×362"));
+}
+
+#[test]
+fn every_control_of_the_quality_section_can_be_reached() {
+    let app = TestApp::new("quality-reach");
+    let change = app.core.update(|settings| {
+        let engine = &mut settings.engine;
+        engine.video.quality = VideoQuality::Custom;
+        engine.video.fps = 75;
+        engine.replay.after_secs = 30;
+        engine.record.video = Some(RecordVideo::from_video(&engine.video));
+    });
+    change.expect("changed");
+    let opened = Opened::on_settings(&app, Section::Replay);
+    opened.resize(900, 600);
+    for (tab, least) in [("Replay", 30), ("Enregistrement", 25), ("Commun", 24)] {
+        opened.click_on(TAB, tab);
+        opened.believe_the_screen(&app.core.config());
+        let controls = opened.reach_every_control();
+        assert!(controls >= least, "{tab} {controls}");
+    }
+}

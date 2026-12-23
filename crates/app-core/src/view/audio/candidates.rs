@@ -5,6 +5,7 @@ use palaclips_engine::config::AudioSettings;
 use palaclips_engine::sources::AppSession;
 
 use super::is_tracked;
+use crate::view::apps::matches;
 use crate::view::games::known_apps;
 
 pub const RECENT_SOUND_MS: u64 = 15_000;
@@ -82,14 +83,10 @@ pub fn available(
     heard: &Heard,
     now_ms: u64,
 ) -> Vec<Candidate> {
-    let needle = query.trim().to_lowercase();
-    let matches = |candidate: &Candidate| {
-        needle.is_empty()
-            || candidate.name.to_lowercase().contains(&needle)
-            || candidate.exe.to_lowercase().contains(&needle)
-    };
     let mut found = all(open);
-    found.retain(|candidate| !is_tracked(audio, &candidate.exe) && matches(candidate));
+    found.retain(|candidate| {
+        !is_tracked(audio, &candidate.exe) && matches(query, &candidate.name, &candidate.exe)
+    });
     found.sort_by_key(|candidate| {
         let quiet = !heard.recently(&candidate.exe, now_ms);
         (

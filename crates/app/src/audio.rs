@@ -6,10 +6,10 @@ use std::time::{Duration, Instant};
 use palaclips_app_core::AppCore;
 use palaclips_app_core::view::audio::candidates::{Candidate, running_processes};
 use palaclips_app_core::view::audio::state::AudioState;
-use palaclips_app_core::view::audio::texts::{many_tracks_text, mix_texts};
+use palaclips_app_core::view::audio::texts::{choose_game_label, many_tracks_text, mix_texts};
 use palaclips_app_core::view::audio::{
-    DeviceChoice, NameChoice, Row, device_id, name_choice, recorded, records_own_sounds, renamed,
-    rows, with_desktop_choice, with_offset, without_app,
+    NameChoice, Row, desktop_choice, device_id, microphone_choice, name_choice, recorded,
+    records_own_sounds, renamed, rows, with_desktop_choice, with_offset, without_app,
 };
 use palaclips_app_core::view::levels::share_of_a_meter;
 use palaclips_engine::EngineConfig;
@@ -22,14 +22,16 @@ use slint::{ComponentHandle, Global, SharedString, Timer};
 
 use self::calibration::Panel;
 use self::scene::Scene;
+use crate::app_browser::AppBrowser;
 use crate::app_icons::AppIcons;
 use crate::draft::{Owner, PageDraft};
+use crate::menus::Choices;
 use crate::meters::LevelMeters;
 use crate::rows::Rows;
-use crate::ui::{Audio, AudioCandidate, AudioTrack, MainWindow, MenuRow};
+use crate::ui::{Audio, AudioCandidate, AudioTrack, MainWindow};
 use crate::wiring::{after, on};
 use crate::worker::{Worker, noted};
-use crate::{desktop, menus, window};
+use crate::{desktop, window};
 
 mod apps;
 mod calibration;
@@ -44,8 +46,8 @@ const LISTEN_EVERY_IN_BACKGROUND: Duration = Duration::from_millis(500);
 #[derive(Default)]
 struct Models {
     tracks: Rows<AudioTrack>,
-    outputs: Rows<MenuRow>,
-    inputs: Rows<MenuRow>,
+    outputs: Choices<String>,
+    inputs: Choices<String>,
     candidates: Rows<AudioCandidate>,
     levels: Rows<f32>,
 }
@@ -64,7 +66,7 @@ pub struct AudioPage {
     draft: PageDraft,
     state: RefCell<AudioState>,
     calibration: Panel,
-    browsing: Cell<bool>,
+    browser: Rc<AppBrowser>,
     models: Models,
     timer: Timer,
 }
@@ -91,7 +93,9 @@ impl AudioPage {
             draft: PageDraft::new(core, worker, Owner::Audio),
             state: RefCell::default(),
             calibration: Panel::new(long_worker),
-            browsing: Cell::default(),
+            browser: AppBrowser::new(ui, core, worker, |page, answer| {
+                page.audio().picked(page, answer);
+            }),
             models: Models::default(),
             timer: Timer::default(),
         });
@@ -197,10 +201,14 @@ impl AudioPage {
         on!(shown, page, on_searched, |page| page.refresh());
         on!(shown, page, on_add, |page, exe| page.add(&exe));
         on!(shown, page, on_browse, |page| page.browse());
+        on!(shown, page, on_choose_game_app, |page| page
+            .choose_game_app());
+        on!(shown, page, on_leave_game_choice, |page| page
+            .leave_game_choice());
+        on!(shown, page, on_follow_the_game, |page| page
+            .follow_for_the_game(None));
         on!(shown, page, on_hold, |page, exe, holds| page
             .hold(&exe, holds));
-        on!(shown, page, on_apply, |page| page.end_draft(true));
-        on!(shown, page, on_discard, |page| page.end_draft(false));
     }
 
     fn list_devices(&self) {
@@ -236,7 +244,7 @@ impl AudioPage {
     }
 
     fn windows_listed(&self, answer: Result<Vec<TargetInfo>, Localized>) {
-        self.state.borrow_mut().windows.answered(answer);
+        self.state.borrow_mut().apps.windows.answered(answer);
         self.refresh();
     }
 
@@ -248,7 +256,7 @@ impl AudioPage {
     fn listen(&self) {
         let asked = self.listening.get();
         self.worker.run(
-            |_| system::sessions(),
+            |_| desktop::sessions(),
             move |answer| window::with_page(|page| page.audio().answered(asked, answer)),
         );
     }
@@ -258,7 +266,7 @@ impl AudioPage {
             return;
         }
         // Asked again right after: one line for the first failure is enough.
-        let failed_before = self.state.borrow().sessions.error().is_some();
+        let failed_before = self.state.borrow().apps.sessions.error().is_some();
         self.heard(if failed_before {
             answer
         } else {
@@ -317,13 +325,14 @@ impl AudioPage {
         match choice {
             NameChoice::Keep => self.refresh(),
             NameChoice::Taken(name) => {
-                self.state
-                    .borrow_mut()
-                    .refuse_name(key, name, self.now_ms());
+                let now_ms = self.now_ms();
+                let mut state = self.state.borrow_mut();
+                state.refused_names.refuse(key, name, now_ms);
+                drop(state);
                 self.refresh();
             }
             NameChoice::Rename(name) => {
-                self.state.borrow_mut().refused_names.remove(key);
+                self.state.borrow_mut().refused_names.forget(key);
                 self.change_track(key, |audio, row| renamed(audio, row, &name));
             }
         }
@@ -332,8 +341,8 @@ impl AudioPage {
     }
 
     fn name_edited(&self, key: &str) {
-        let refused = self.state.borrow_mut().refused_names.remove(key);
-        if refused.is_some() {
+        let was_refused = self.state.borrow_mut().refused_names.forget(key);
+        if was_refused {
             self.refresh();
         }
     }
@@ -348,30 +357,20 @@ impl AudioPage {
     }
 
     fn pick_output(&self, index: i32) {
-        let audio = self.draft.config().audio;
-        let (choices, _) = self.state.borrow().outputs(self.core.language(), &audio);
-        if let Some(choice) = picked(&choices, index) {
-            self.change(|audio| with_desktop_choice(audio, &choice.id));
+        if let Some(id) = self.models.outputs.at(index) {
+            self.change(|audio| with_desktop_choice(audio, &id));
         }
     }
 
     fn pick_input(&self, index: i32) {
-        let audio = self.draft.config().audio;
-        let (choices, _) = self.state.borrow().inputs(self.core.language(), &audio);
-        if let Some(choice) = picked(&choices, index) {
-            self.set(|audio| audio.microphone_device_id = device_id(&choice.id));
+        if let Some(id) = self.models.inputs.at(index) {
+            self.set(|audio| audio.microphone_device_id = device_id(&id));
         }
     }
 
     // The buttons leave with the bar: the focus goes back to the tracks.
-    fn end_draft(&self, applies: bool) {
-        self.state.borrow_mut().refusal = None;
-        if applies {
-            self.draft.apply();
-        } else {
-            self.draft.cancel();
-        }
-        self.focus_the_tracks();
+    pub fn draft_ended(&self) {
+        self.leave_game_choice();
     }
 
     fn focus_the_tracks(&self) {
@@ -441,15 +440,11 @@ impl AudioPage {
         let language = self.core.language();
         let shown = Audio::get(&self.ui);
         let texts = mix_texts(language, audio);
-        let rows_of = |choices: Vec<DeviceChoice>| {
-            menus::choices(choices.into_iter().map(|choice| choice.label))
-        };
-        let (outputs, output) = self.state.borrow().outputs(language, audio);
-        let (inputs, input) = self.state.borrow().inputs(language, audio);
-        self.models.outputs.replace(rows_of(outputs));
-        self.models.inputs.replace(rows_of(inputs));
-        shown.set_output(output as i32);
-        shown.set_input(input as i32);
+        let (outputs, inputs) = (&self.models.outputs, &self.models.inputs);
+        outputs.offer(self.state.borrow().outputs(language, audio));
+        inputs.offer(self.state.borrow().inputs(language, audio));
+        shown.set_output(outputs.place(desktop_choice(audio)));
+        shown.set_input(inputs.place(microphone_choice(audio)));
         shown.set_desktop(audio.desktop_in_full_mix);
         shown.set_desktop_label(texts.desktop_label.into());
         shown.set_desktop_source(texts.desktop_source.into());
@@ -458,6 +453,9 @@ impl AudioPage {
         shown.set_microphone_in_mix(audio.microphone_in_full_mix);
         shown.set_in_mix(texts.holds_the_microphone.into());
         shown.set_in_mix_label(texts.microphone_label.into());
+        shown.set_game_fixed(audio.game_exe.is_some());
+        shown.set_choosing_game(self.state.borrow().choosing_game);
+        shown.set_choose_game_label(choose_game_label(language, audio).into());
     }
 
     fn draw_messages(&self, audio: &AudioSettings) {
@@ -468,13 +466,6 @@ impl AudioPage {
         let devices_error = self.state.borrow().devices_error(language);
         shown.set_devices_error(devices_error.into());
         self.draw_messages_of_the_apps(language);
-        let footer = self.draft.footer();
-        shown.set_error(footer.error);
-        shown.set_warning(footer.warning);
-        shown.set_notice(footer.notice);
+        self.draft.draw_footer(&self.ui);
     }
-}
-
-fn picked(choices: &[DeviceChoice], index: i32) -> Option<&DeviceChoice> {
-    choices.get(usize::try_from(index).ok()?)
 }

@@ -70,28 +70,67 @@ pub fn ffmpeg_version() -> String {
 
 pub fn video_encoders() -> Result<Vec<EncoderInfo>> {
     let device = create_device()?;
-    let probe = |codec: &AVCodec, codec_kind: VideoCodec, hardware: bool| {
-        let name = codec.name().to_string_lossy().into_owned();
-        let (outcome, logs) =
-            log::with_captured_errors(|| probe_encoder(&device, &name, PROBE_SIZE, PROBE_FPS));
-        EncoderInfo {
-            description: codec.long_name().to_string_lossy().into_owned(),
-            codec: codec_kind,
-            hardware,
-            failure: outcome.err().map(|error| failure_reason(&error, &logs)),
-            name,
-        }
-    };
-    let hardware = AVCodec::iterate()
-        .filter(|codec| accepts_d3d11_frames(codec))
-        .filter_map(|codec| Some(probe(&codec, video_codec(&codec)?, true)));
-    let software = SOFTWARE_ENCODERS.iter().filter_map(|(name, codec_kind)| {
-        let codec = AVCodec::find_encoder_by_name(&std::ffi::CString::new(*name).ok()?)?;
-        Some(probe(&codec, *codec_kind, false))
-    });
-    let encoders = hardware.chain(software).collect();
+    let encoders = probed(&device, |_, _| true).collect();
     release_memory(&device);
     Ok(encoders)
+}
+
+// Opening them all costs a start half a second: the others only matter when no wanted one works.
+pub(crate) fn working_encoder(codec: VideoCodec, choice: EncoderChoice) -> Result<EncoderInfo> {
+    let device = create_device()?;
+    let on_card = choice != EncoderChoice::Cpu;
+    let working = probed(&device, |kind, hardware| {
+        kind == codec && hardware == on_card
+    })
+    .find(EncoderInfo::is_available);
+    release_memory(&device);
+    match working {
+        Some(encoder) => Ok(encoder),
+        None => {
+            let encoder = pick_encoder(&video_encoders()?, codec, choice).cloned()?;
+            tell_another_codec(codec, &encoder);
+            Ok(encoder)
+        }
+    }
+}
+
+fn probed(
+    device: &ID3D11Device,
+    wanted: impl Fn(VideoCodec, bool) -> bool,
+) -> impl Iterator<Item = EncoderInfo> {
+    let hardware = AVCodec::iterate()
+        .filter(|codec| accepts_d3d11_frames(codec))
+        .filter_map(|codec| Some((video_codec(&codec)?, codec, true)));
+    let software = SOFTWARE_ENCODERS.iter().filter_map(|(name, kind)| {
+        let codec = AVCodec::find_encoder_by_name(&std::ffi::CString::new(*name).ok()?)?;
+        Some((*kind, codec, false))
+    });
+    hardware
+        .chain(software)
+        .filter(move |(kind, _, hardware)| wanted(*kind, *hardware))
+        .map(|(kind, codec, hardware)| {
+            let name = codec.name().to_string_lossy().into_owned();
+            let (outcome, logs) =
+                log::with_captured_errors(|| probe_encoder(device, &name, PROBE_SIZE, PROBE_FPS));
+            EncoderInfo {
+                description: codec.long_name().to_string_lossy().into_owned(),
+                codec: kind,
+                hardware,
+                failure: outcome.err().map(|error| failure_reason(&error, &logs)),
+                name,
+            }
+        })
+}
+
+// A file is always written in its codec, on the processor when the card can not.
+pub(crate) fn pick_encoder_for_file(
+    encoders: &[EncoderInfo],
+    codec: VideoCodec,
+) -> Result<&EncoderInfo> {
+    let encoder = pick_encoder(encoders, codec, EncoderChoice::Auto)
+        .or_else(|_| pick_encoder(encoders, codec, EncoderChoice::Cpu))?;
+    tell_another_codec(codec, encoder);
+    Ok(encoder)
 }
 
 pub fn pick_encoder(
@@ -125,12 +164,28 @@ pub fn pick_encoder(
     let fallback = available(false)
         .next()
         .ok_or(EngineError::CodecUnavailable(codec))?;
-    tracing::warn!(
-        wanted = codec.label(),
-        encoder = %fallback.name,
-        "codec indisponible sur le processeur : autre encodeur CPU"
-    );
     Ok(fallback)
+}
+
+fn tell_another_codec(wanted: VideoCodec, encoder: &EncoderInfo) {
+    if encoder.codec != wanted {
+        tracing::warn!(
+            wanted = wanted.label(),
+            encoder = %encoder.name,
+            "codec indisponible sur le processeur : autre encodeur CPU"
+        );
+    }
+}
+
+// Measured on Windows 11, with the threads each encoder is given.
+pub fn processor_encoder_bytes(codec: VideoCodec, size: Size, fps: u32) -> u64 {
+    let pixels = u64::from(size.width) * u64::from(size.height);
+    match codec {
+        VideoCodec::H264 if mf::mf_worker_threads(size, fps) == 2 => 25_000_000 + 70 * pixels,
+        VideoCodec::H264 => 40_000_000 + 84 * pixels,
+        VideoCodec::Av1 => 25_000_000 + 57 * pixels,
+        VideoCodec::Hevc => 0,
+    }
 }
 
 pub fn max_output_side(codec: VideoCodec) -> u32 {
@@ -291,11 +346,37 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_encoder_of_a_start_is_the_one_every_encoder_would_give() {
+        let encoders = video_encoders().expect("encoders");
+        for codec in [VideoCodec::H264, VideoCodec::Hevc] {
+            for choice in [
+                EncoderChoice::Auto,
+                EncoderChoice::Hardware,
+                EncoderChoice::Cpu,
+            ] {
+                let started = match working_encoder(codec, choice) {
+                    Ok(encoder) => encoder.name,
+                    Err(error) => error.localized().code.to_owned(),
+                };
+                let expected = picked(&encoders, codec, choice);
+                assert_eq!(started, expected, "{codec:?} {choice:?}");
+            }
+        }
+    }
+
     fn picked(encoders: &[EncoderInfo], codec: VideoCodec, choice: EncoderChoice) -> String {
         match pick_encoder(encoders, codec, choice) {
             Ok(encoder) => encoder.name.clone(),
             Err(error) => error.localized().code.to_owned(),
         }
+    }
+
+    #[test]
+    fn more_threads_take_more_memory() {
+        let size = Size::new(1920, 1080);
+        let bytes = |fps| processor_encoder_bytes(VideoCodec::H264, size, fps);
+        assert!(bytes(60) < bytes(61));
     }
 
     #[test]

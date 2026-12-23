@@ -1,0 +1,206 @@
+import { MenuRow } from "../menu.slint";
+
+export enum SettingsPart { replay, recording, games, hotkeys, storage, general }
+
+export struct SectionRow {
+    part: SettingsPart,
+    name: string,
+}
+
+export struct Amount {
+    label: string,
+    unit: string,
+    value: int,
+    least: int,
+    most: int,
+}
+
+export global Settings {
+    in property <[SectionRow]> sections;
+    in property <SettingsPart> part;
+    in property <string> part-name;
+    in property <int> focus-requests;
+
+    callback open-section(SettingsPart);
+}
+
+export global RecordingSettings {
+    in property <bool> include-replay;
+    in property <string> replay-help;
+    in property <[MenuRow]> splits;
+    in property <int> split;
+    in property <bool> has-amount;
+    in property <Amount> amount;
+
+    callback set-include-replay(bool);
+    callback choose-split(int);
+    callback set-amount(int);
+}
+
+export enum TabStep { left, right, home, end }
+
+export struct QualityTabRow {
+    text: string,
+    label: string,
+    waits: bool,
+}
+
+export enum EstimateStyle { prose, detail, figure, title, headline }
+
+export struct EstimatePart {
+    text: string,
+    style: EstimateStyle,
+}
+
+export struct EstimateLine {
+    said: string,
+    tallest: EstimateStyle,
+    parts: [EstimatePart],
+}
+
+export struct QualityQuestion {
+    label: string,
+    name: string,
+    help: string,
+    warns: bool,
+    side-by-side: bool,
+    choices: [MenuRow],
+    current: int,
+    has-amount: bool,
+    amount: Amount,
+}
+
+export global QualitySettings {
+    in property <[QualityTabRow]> tabs;
+    in property <int> tab;
+    in property <[EstimateLine]> lines;
+    in property <string> ram-alert;
+    in property <bool> asks-to-follow;
+    in property <bool> follows;
+    in property <[QualityQuestion]> questions;
+    // A link led here: the first line takes the focus.
+    in-out property <bool> arrived;
+
+    callback choose-tab(int);
+    callback step-tab(TabStep);
+    callback to-disk();
+    callback follow(bool);
+    callback answer(int, int);
+    callback set-amount(int, int);
+}
+
+export struct ListedApp {
+    key: string,
+    exe: string,
+    name: string,
+    label: string,
+    picture: image,
+    role: int,
+    role-label: string,
+    remove-label: string,
+}
+
+export struct OtherApp {
+    key: string,
+    exe: string,
+    name: string,
+    label: string,
+    picture: image,
+    mark-label: string,
+    ignore-label: string,
+}
+
+export global GamesSettings {
+    in property <string> help;
+    in property <[MenuRow]> roles;
+    in property <[ListedApp]> listed;
+    in property <[OtherApp]> others;
+    in-out property <string> search;
+    in property <string> apps-error;
+    in property <string> browse-error;
+    in property <string> nothing;
+    // The application that goes to the other list: its new row takes the focus.
+    in-out property <string> moved;
+    in property <int> list-requests;
+
+    callback choose-role(string, int);
+    callback remove(string);
+    callback mark(string);
+    callback ignore(string);
+    callback searched();
+    callback browse();
+}
+
+export struct HotkeyRow {
+    name: string,
+    label: string,
+    keys: [string],
+    help: string,
+    error: string,
+    listening: bool,
+}
+
+export global HotkeysSettings {
+    in property <[HotkeyRow]> rows;
+    in property <bool> conflict;
+
+    callback listen(int);
+    callback give-up(int);
+}
+
+export struct GameFolder {
+    exe: string,
+    name: string,
+    label: string,
+    error: string,
+}
+
+export global StorageSettings {
+    in property <string> folder;
+    in property <string> free-space;
+    in property <bool> has-quota;
+    in property <Amount> quota;
+    in property <string> quota-question;
+    // The buttons leave with the question: the focus goes back to the switch.
+    in property <int> quota-requests;
+    in property <[GameFolder]> games;
+
+    callback change-folder();
+    callback open-folder();
+    callback limit(bool);
+    callback set-quota(int);
+    callback apply-quota();
+    callback give-up-quota();
+    callback rename(string, string) -> string;
+    callback name-edited(string);
+}
+
+export global GeneralSettings {
+    in property <bool> autostart-known;
+    in property <bool> autostart;
+    in property <bool> arm-on-startup;
+    in property <bool> sound;
+    in property <bool> toast;
+    in property <bool> full-mix-muted;
+    in property <bool> play-on-click;
+    in property <[MenuRow]> themes;
+    in property <int> theme;
+    in property <[MenuRow]> languages;
+    in property <int> language;
+    in property <string> version;
+    in property <string> diagnostic-help;
+    in property <bool> exported;
+    in property <bool> exporting;
+
+    callback set-autostart(bool);
+    callback set-arm-on-startup(bool);
+    callback set-sound(bool);
+    callback set-toast(bool);
+    callback set-full-mix-muted(bool);
+    callback set-play-on-click(bool);
+    callback choose-theme(int);
+    callback choose-language(int);
+    callback export-diagnostic();
+    callback open-diagnostic();
+    callback reset();
+}

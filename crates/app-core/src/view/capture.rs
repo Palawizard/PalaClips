@@ -2,12 +2,14 @@ use std::ops::Range;
 
 use palaclips_engine::capture::{TargetInfo, chosen_window};
 use palaclips_engine::config::{CaptureTarget, EngineConfig};
-use palaclips_engine::games::exe_stem;
+use palaclips_engine::events::SourceMode;
 
 use crate::i18n::{Language, phrase, text};
 use crate::status::AppStatus;
-use crate::view::games::{known_name, same_exe};
-use crate::view::status::fell_back;
+use crate::view::games::{app_name, known_name, same_exe};
+use crate::view::status::{fell_back, source_mode};
+
+pub mod previews;
 
 pub const LIVE_WINDOWS: usize = 6;
 
@@ -59,8 +61,12 @@ fn card(language: Language, target: &TargetInfo, config: &EngineConfig) -> Card 
             refresh_rate,
             primary,
         } => {
-            let rate = phrase(language, "units.hz", &[("value", (*refresh_rate).into())]);
-            let mut detail = format!("{width}×{height} · {rate}");
+            let mode = SourceMode {
+                width: *width,
+                height: *height,
+                refresh_hz: Some(*refresh_rate),
+            };
+            let mut detail = source_mode(language, mode);
             if *primary {
                 detail = format!("{detail} · {}", text(language, "settings.capture.primary"));
             }
@@ -148,18 +154,25 @@ fn selected_key(
     found.map(|card| card.key.clone())
 }
 
-fn closed_card(config: &EngineConfig) -> Option<Card> {
-    let CaptureTarget::Window { exe_name, .. } = &config.capture else {
-        return None;
+// What was chosen but is not there: a window that is closed, or a screen that is unplugged.
+fn absent_card(language: Language, config: &EngineConfig) -> Option<Card> {
+    let (kind, name, detail) = match &config.capture {
+        CaptureTarget::PrimaryMonitor => return None,
+        CaptureTarget::Monitor { device_name, .. } => {
+            let name = text(language, "settings.capture.chosenScreen");
+            (CardKind::Monitor, name, device_name)
+        }
+        CaptureTarget::Window { exe_name, .. } => {
+            let name = app_name(&config.storage.game_names, exe_name);
+            (CardKind::Window, name.to_owned(), exe_name)
+        }
     };
     Some(Card {
-        key: format!("closed:{exe_name}"),
+        key: format!("closed:{detail}"),
         target: config.capture.clone(),
-        kind: CardKind::Window,
-        name: known_name(&config.storage.game_names, exe_name)
-            .unwrap_or_else(|| exe_stem(exe_name))
-            .to_owned(),
-        detail: exe_name.clone(),
+        kind,
+        name,
+        detail: detail.clone(),
         process_id: None,
         exe: None,
         state: CardState::Closed,
@@ -202,14 +215,18 @@ pub fn board(
     let key_of = |capture: &CaptureTarget| selected_key(&cards, capture, primary.as_ref());
     let capturing = captured.and_then(key_of);
     let mut selected = key_of(&draft.capture);
-    let (monitors, mut windows): (Vec<Card>, Vec<Card>) = cards
+    let (mut monitors, mut windows): (Vec<Card>, Vec<Card>) = cards
         .into_iter()
         .partition(|card| card.kind == CardKind::Monitor);
     if selected.is_none()
-        && let Some(closed) = closed_card(draft)
+        && let Some(absent) = absent_card(language, draft)
     {
-        selected = Some(closed.key.clone());
-        windows.insert(0, closed);
+        selected = Some(absent.key.clone());
+        let group = match absent.kind {
+            CardKind::Monitor => &mut monitors,
+            CardKind::Window => &mut windows,
+        };
+        group.insert(0, absent);
     }
     Board {
         monitors,
@@ -248,18 +265,16 @@ impl Board {
             }
         }
         windows.truncate(LIVE_WINDOWS);
-        self.monitors
-            .iter()
+        let there = |card: &&Card| card.state == CardState::Live;
+        let monitors = self.monitors.iter().filter(there);
+        monitors
             .map(|card| card.key.clone())
             .chain(windows)
             .collect()
     }
 
     pub fn focus_key(&self, focused: Option<&str>) -> Option<String> {
-        let closed = self
-            .windows
-            .first()
-            .filter(|card| card.state == CardState::Closed);
+        let closed = self.cards().find(|card| card.state == CardState::Closed);
         focused
             .filter(|key| self.card(key).is_some())
             .map(str::to_owned)
@@ -298,10 +313,12 @@ pub fn with_preview(live: &[String], key: &str) -> Vec<String> {
 }
 
 pub fn card_label(language: Language, card: &Card) -> String {
-    let detail = if card.state == CardState::Closed {
-        text(language, "settings.capture.notLaunchedLower")
-    } else {
-        card.detail.clone()
+    let detail = match (card.state, card.kind) {
+        (CardState::Closed, CardKind::Window) => {
+            text(language, "settings.capture.notLaunchedLower")
+        }
+        (CardState::Closed, CardKind::Monitor) => text(language, "settings.capture.unpluggedLower"),
+        _ => card.detail.clone(),
     };
     phrase(
         language,
@@ -320,6 +337,7 @@ pub fn card_description(language: Language, capturing: bool) -> String {
 
 pub fn placeholder_key(card: &Card, failed: bool) -> Option<&'static str> {
     match card.state {
+        CardState::Closed if card.kind == CardKind::Monitor => Some("settings.capture.unplugged"),
         CardState::Closed => Some("settings.capture.notLaunched"),
         CardState::Minimized => Some("settings.capture.minimized"),
         CardState::Live => failed.then_some("settings.capture.previewUnavailable"),

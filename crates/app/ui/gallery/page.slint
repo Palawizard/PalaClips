@@ -1,40 +1,13 @@
-import { Theme, Icon, Rule } from "../theme.slint";
+import { Theme, Rule } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { Pressable, Button, Scroller } from "../controls.slint";
+import { Button, Scroller } from "../controls.slint";
 import { TextField, Select, Segments } from "../fields.slint";
+import { FavoritesFilter } from "../favorites.slint";
 import { Shortcuts } from "../shortcuts.slint";
 import { Notice } from "../notice.slint";
 import { DashedFrame, NoClips } from "../empty.slint";
 import { Gallery, GalleryState } from "model.slint";
 import { Grid, Skeleton } from "grid.slint";
-
-component FavoritesFilter inherits Pressable {
-    height: 36px;
-    horizontal-stretch: 0;
-    label: Texts.t("gallery.favorites");
-    fill: Gallery.favorites ? Theme.surface-2 : root.hovered ? Theme.surface-hover : transparent;
-    outline: Gallery.favorites ? Theme.ink : Theme.line-strong;
-    accessible-checkable: true;
-    accessible-checked: Gallery.favorites;
-    clicked => { Gallery.toggle-favorites(); }
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 8px;
-        cross-axis-alignment: center;
-        Icon {
-            source: Gallery.favorites ? @image-url("../icons/star-current.svg") : @image-url("../icons/star.svg");
-            colorize: Gallery.favorites || root.hovered ? Theme.ink : Theme.ink-2;
-        }
-        Text {
-            text: root.label;
-            color: Gallery.favorites || root.hovered ? Theme.ink : Theme.ink-2;
-            font-weight: 500;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-    }
-}
 
 component TitleLine inherits HorizontalLayout {
     spacing: 8px;
@@ -112,7 +85,10 @@ component FilterLine inherits FlexboxLayout {
         current: Gallery.kind;
         picked(index) => { Gallery.pick-kind(index); }
     }
-    favorites := FavoritesFilter { }
+    favorites := FavoritesFilter {
+        on: Gallery.favorites;
+        clicked => { Gallery.toggle-favorites(); }
+    }
     period := Select {
         name: Texts.t("gallery.period");
         choices: Gallery.periods;

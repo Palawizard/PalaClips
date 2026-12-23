@@ -2,6 +2,60 @@ import { Theme, Prose, Rule } from "theme.slint";
 import { Texts } from "texts.slint";
 import { Pressable, Button, BottomBar } from "controls.slint";
 
+// Reaches the button of the row above and of the one below, further than the margin of a focus.
+export component RowButton inherits Button {
+    heading: 40px;
+    below: 40px;
+}
+
+// One of the answers to a question: Escape gives up from any of them.
+export component AnswerButton inherits RowButton {
+    callback given-up();
+    key(event) => {
+        if event.text != Key.Escape { return reject; }
+        root.given-up();
+        return accept;
+    }
+}
+
+export component Note inherits VerticalLayout {
+    in property <string> text;
+    padding: 20px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    HorizontalLayout {
+        Prose {
+            horizontal-stretch: 0;
+            max-width: 520px;
+            text: root.text;
+            font-size: 13px;
+        }
+        Rectangle { }
+    }
+}
+
+// A question that waits for one of its buttons.
+export component AskBar inherits Rectangle {
+    in property <string> text;
+    background: Theme.surface-2;
+    HorizontalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Prose {
+            horizontal-stretch: 1;
+            text: root.text;
+            font-size: 13px;
+            color: Theme.ink;
+            vertical-alignment: center;
+            accessible-live-region: AccessibleLiveness.assertive;
+        }
+        @children
+    }
+}
+
 export component PageHead inherits VerticalLayout {
     in property <string> title;
     HorizontalLayout {
@@ -56,6 +110,10 @@ export component Switch inherits Pressable {
 export component SettingRow inherits VerticalLayout {
     in property <string> label;
     in property <string> help;
+    in property <bool> warns;
+    // A measure under the help.
+    in property <string> detail;
+    in property <string> error;
     HorizontalLayout {
         padding: 20px;
         padding-top: 12px;
@@ -79,8 +137,16 @@ export component SettingRow inherits VerticalLayout {
                     max-width: 520px;
                     text: root.help;
                     font-size: 13px;
+                    color: root.warns ? Theme.warn : Theme.ink-2;
                 }
                 Rectangle { }
+            }
+            if root.detail != "": Text {
+                text: root.detail;
+                color: Theme.ink-2;
+                font-family: Theme.score-font;
+                font-size: 14px;
+                font-weight: 500;
             }
         }
         VerticalLayout {
@@ -88,11 +154,25 @@ export component SettingRow inherits VerticalLayout {
             @children
         }
     }
+    if root.error != "": VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-bottom: 12px;
+        Prose {
+            text: root.error;
+            font-size: 13px;
+            color: Theme.warn;
+            accessible-live-region: AccessibleLiveness.assertive;
+        }
+    }
     Rule { }
 }
 
-export component LoadError inherits Rectangle {
+// What a page has to say, between two rules: a failure at once, anything else when the reader is free.
+component Message inherits Rectangle {
     in property <string> text;
+    in property <bool> failure: true;
+    in property <bool> rule-above;
     background: Theme.surface-2;
     VerticalLayout {
         padding: 20px;
@@ -101,83 +181,48 @@ export component LoadError inherits Rectangle {
         Prose {
             text: root.text;
             font-size: 13px;
-            color: Theme.warn;
-            accessible-live-region: AccessibleLiveness.assertive;
+            color: root.failure ? Theme.warn : Theme.ink;
+            accessible-live-region: root.failure ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
         }
     }
-    Rule { y: parent.height - 1px; }
+    Rule { y: root.rule-above ? 0px : parent.height - 1px; }
 }
 
-export component ConfigFooter inherits VerticalLayout {
+export component LoadError inherits Message { }
+
+// Only the page in front has one: a change that waits belongs to it.
+export global Footer {
     in property <string> error;
     in property <string> warning;
     in property <string> notice;
     callback apply();
     callback discard();
+}
+
+export component ConfigFooter inherits VerticalLayout {
 
     changed height => { BottomBar.moves += 1; }
 
-    if root.error != "": Rectangle {
-        background: Theme.surface-2;
-        Rule { y: 0px; }
-        VerticalLayout {
-            padding: 20px;
-            padding-top: 12px;
-            padding-bottom: 12px;
-            Prose {
-                text: root.error;
-                font-size: 13px;
-                color: Theme.warn;
-                accessible-live-region: AccessibleLiveness.assertive;
-            }
+    if Footer.error != "": Message {
+        text: Footer.error;
+        rule-above: true;
+    }
+    if Footer.warning != "": Rule { }
+    if Footer.warning != "": AskBar {
+        text: Footer.warning;
+        Button {
+            text: Texts.t("leave.discard");
+            clicked => { Footer.discard(); }
+        }
+        Button {
+            kind: primary;
+            text: Texts.t("settings.apply");
+            clicked => { Footer.apply(); }
         }
     }
-    if root.warning != "": Rectangle {
-        background: Theme.surface-2;
-        Rule { y: 0px; }
-        HorizontalLayout {
-            padding: 20px;
-            padding-top: 12px;
-            padding-bottom: 12px;
-            spacing: 12px;
-            Prose {
-                horizontal-stretch: 1;
-                text: root.warning;
-                font-size: 13px;
-                color: Theme.ink;
-                vertical-alignment: center;
-                accessible-live-region: AccessibleLiveness.assertive;
-            }
-            VerticalLayout {
-                alignment: center;
-                Button {
-                    text: Texts.t("leave.discard");
-                    clicked => { root.discard(); }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                Button {
-                    kind: primary;
-                    text: Texts.t("settings.apply");
-                    clicked => { root.apply(); }
-                }
-            }
-        }
-    }
-    if root.notice != "": Rectangle {
-        background: Theme.surface-2;
-        Rule { y: 0px; }
-        VerticalLayout {
-            padding: 20px;
-            padding-top: 12px;
-            padding-bottom: 12px;
-            Prose {
-                text: root.notice;
-                font-size: 13px;
-                color: Theme.ink;
-                accessible-live-region: AccessibleLiveness.polite;
-            }
-        }
+    if Footer.notice != "": Message {
+        text: Footer.notice;
+        failure: false;
+        rule-above: true;
     }
 }

@@ -1,0 +1,144 @@
+import { MenuRow } from "../menu.slint";
+
+export enum JobStage { waiting, running, done, failed, cancelled }
+export enum QualityTone { good, fair, low }
+
+export struct DraftRow {
+    key: int,
+    name: string,
+    path: string,
+    label: string,
+    remove-label: string,
+    thumbnail: image,
+    waiting: bool,
+    details: string,
+    probing: bool,
+    hdr: bool,
+    range: string,
+    error: string,
+    copied: string,
+    encoded: bool,
+    heights: [MenuRow],
+    height: int,
+    rates: [MenuRow],
+    rate: int,
+    kbps: int,
+    estimate: string,
+    quality: string,
+    tone: QualityTone,
+    over: string,
+}
+
+export struct JobRow {
+    id: int,
+    name: string,
+    path: string,
+    label: string,
+    remove-label: string,
+    thumbnail: image,
+    waiting: bool,
+    plan: string,
+    stage: JobStage,
+    underway: bool,
+    attempt: string,
+    done: float,
+    percent: string,
+    said: string,
+    size: string,
+    message: string,
+}
+
+export global Compress {
+    in property <[MenuRow]> presets;
+    in property <int> preset;
+    in property <bool> free;
+    in property <int> free-mb;
+    in property <int> least-mb;
+    in property <int> most-mb;
+    in property <[MenuRow]> codecs;
+    in property <int> codec;
+    in property <string> codec-help;
+    in property <bool> all-tracks;
+
+    in property <bool> dropping;
+    in property <[DraftRow]> drafts;
+    in property <[JobRow]> jobs;
+    in property <int> least-kbps;
+    in property <int> most-kbps;
+    in property <bool> clearable;
+    in property <string> start-label;
+    in property <bool> ready;
+    in property <string> error;
+    in property <bool> copied;
+    in property <string> finished;
+    in property <int> queue-requests;
+    in-out property <int> pick-requests;
+
+    callback pick-preset(int);
+    callback pick-free(int);
+    callback pick-codec(int);
+    callback keep-tracks(bool);
+    callback pick-clips();
+    callback pick-files();
+    callback pick-height(int, int);
+    callback pick-rate(int, int);
+    callback pick-kbps(int, int);
+    callback remove-draft(int);
+    callback start();
+    callback cancel(int);
+    callback copy(int);
+    callback show(int);
+    callback retry(int);
+    callback remove-job(int);
+    callback clear();
+}
+
+export struct PickerCard {
+    path: string,
+    index: int,
+    x: length,
+    y: length,
+    title: string,
+    detail: string,
+    duration: string,
+    label: string,
+    thumbnail: image,
+    waiting: bool,
+    picked: bool,
+}
+
+export global ClipPicker {
+    in property <bool> open;
+    in property <[PickerCard]> cards;
+    in property <int> total;
+    in property <bool> nothing;
+    in property <string> error;
+    in property <length> grid-height;
+    in property <length> card-width;
+    in property <length> card-height;
+    in-out property <length> content-y;
+    in property <int> tab-stop;
+    in property <int> focused;
+    in property <int> focus-requests;
+    in-out property <bool> wants-focus;
+    in property <int> search-requests;
+
+    in-out property <string> search;
+    in property <[MenuRow]> games;
+    in property <int> game;
+    in property <bool> favorites;
+    in property <string> summary;
+    in property <string> add-label;
+    in property <bool> ready;
+
+    callback look(length, length, length);
+    callback searched();
+    callback pick-game(int);
+    callback toggle-favorites();
+    callback focus-card(int);
+    callback leave-card(int);
+    callback toggle(int, bool);
+    callback key(int, KeyEvent) -> bool;
+    callback add();
+    callback close();
+}

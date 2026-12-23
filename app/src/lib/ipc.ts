@@ -657,6 +657,7 @@ export interface EngineConfig {
     gpu_priority: GpuPriority;
   };
   audio: {
+    bitrate_kbps: number;
     record_full_mix: boolean;
     full_mix_label: string | null;
     output_device_id: string | null;

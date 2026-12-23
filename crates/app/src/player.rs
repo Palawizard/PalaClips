@@ -4,7 +4,12 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
+use palaclips_app_core::settings::AtCutEnd;
 use palaclips_app_core::view::alerts::NOTICE;
+use palaclips_app_core::view::choices::named;
+use palaclips_app_core::view::cut::CUT_ENDS;
+use palaclips_app_core::view::drafts::DraftRequest;
+use palaclips_app_core::view::extract::{mode_key, sound_key};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::menu::player_shortcuts;
 use palaclips_app_core::{AppCore, settings};
@@ -12,11 +17,12 @@ use palaclips_engine::events::Localized;
 use palaclips_engine::library::{Clip, TrackFile};
 use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
 
+use crate::menus::{self, Choices};
 use crate::rows::Rows;
 use crate::ui::{MainWindow, MenuRow, Player as Shown, PlayerTrack};
+use crate::window;
 use crate::wiring::{after, handler, with};
 use crate::worker::{Worker, noted};
-use crate::{menus, window};
 
 mod extract;
 mod keys;
@@ -41,9 +47,9 @@ struct Models {
     tracks: Rows<PlayerTrack>,
     troubles: Rows<SharedString>,
     shortcuts: Rows<MenuRow>,
-    modes: Rows<MenuRow>,
-    sounds: Rows<MenuRow>,
-    cut_ends: Rows<MenuRow>,
+    precise: Choices<bool>,
+    mixed: Choices<bool>,
+    cut_ends: Choices<AtCutEnd>,
 }
 
 #[derive(Default)]
@@ -173,6 +179,11 @@ impl PlayerPage {
         opened.as_ref().map(|opened| opened.clip.path.clone())
     }
 
+    pub fn to_compress(&self) -> Option<DraftRequest> {
+        let opened = self.opened.borrow();
+        Some(opened.as_ref()?.to_compress(self.core.player()))
+    }
+
     pub fn shows(&self, paths: &[String]) -> bool {
         self.path().is_some_and(|path| paths.contains(&path))
     }
@@ -182,9 +193,12 @@ impl PlayerPage {
         let models = &self.models;
         let shortcuts = menus::shortcuts(player_shortcuts(language));
         models.shortcuts.replace(shortcuts);
-        models.modes.replace(scene::mode_choices(language));
-        models.sounds.replace(scene::sound_choices(language));
-        models.cut_ends.replace(scene::cut_end_choices(language));
+        let either = [false, true];
+        models.precise.offer(named(language, &either, mode_key));
+        models.mixed.offer(named(language, &either, sound_key));
+        models
+            .cut_ends
+            .offer(named(language, &CUT_ENDS, AtCutEnd::key));
         self.draw();
     }
 
@@ -211,9 +225,18 @@ impl PlayerPage {
         scene.show_cut(&shown);
         scene.show_extract(&shown);
         scene.show_time(&shown, self.wave_pixels());
+        self.show_choices(&shown, opened);
         self.models.troubles.replace(scene.troubles());
         self.models.tracks.replace(scene.tracks());
         self.watch_time(opened);
+    }
+
+    fn show_choices(&self, shown: &Shown<'_>, opened: &Opened) {
+        let (models, extract) = (&self.models, &opened.extract);
+        let at_cut_end = self.core.player().at_cut_end;
+        shown.set_at_cut_end(models.cut_ends.place(&at_cut_end));
+        shown.set_mode(models.precise.place(&extract.precise));
+        shown.set_sound(models.mixed.place(&extract.mixed));
     }
 
     fn show_time(&self, opened: &Opened) {
@@ -423,8 +446,8 @@ impl PlayerPage {
         shown.set_tracks(self.models.tracks.model());
         shown.set_troubles(self.models.troubles.model());
         shown.set_shortcuts(self.models.shortcuts.model());
-        shown.set_modes(self.models.modes.model());
-        shown.set_sounds(self.models.sounds.model());
+        shown.set_modes(self.models.precise.model());
+        shown.set_sounds(self.models.mixed.model());
         shown.set_cut_ends(self.models.cut_ends.model());
     }
 

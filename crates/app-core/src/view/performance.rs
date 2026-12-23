@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::i18n::{Language, phrase, text};
 use crate::status::ActiveAlert;
-use crate::view::format::{UNKNOWN, number, percent};
+use crate::view::format::{UNKNOWN, dimensions, number, percent};
 use crate::view::status::ReplayPhase;
 
 const MIB: f64 = 1024.0 * 1024.0;
@@ -94,9 +94,8 @@ pub fn capture_cells(language: Language, measures: &Measures) -> Option<CaptureC
         buffer: number(language, megabytes(measures.buffer_bytes), 0),
         buffered: with("units.seconds", number(language, measures.buffered_secs, 1)),
         size: format!(
-            "{}×{} · {}",
-            capture.width,
-            capture.height,
+            "{} · {}",
+            dimensions(capture.width, capture.height),
             with("units.fps", capture.fps.to_string())
         ),
         lag: with("performance.lag", lag),
@@ -195,6 +194,7 @@ mod tests {
             severity: Severity::Error,
             text,
             message: String::new(),
+            raised: 0,
         }
     }
 

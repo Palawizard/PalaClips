@@ -44,8 +44,7 @@ component Row inherits Columns {
     property <color> tone: TrackPalette.colors[root.track.color];
     height: 57px;
     accessible-role: list-item;
-    accessible-label: root.track.number + " " + root.track.title + ", " + Texts.t("roster.peak") + " " + root.read-peak
-        + ", " + root.track.state + (root.track.source == "" ? "" : ", " + root.track.source);
+    accessible-label: Status.track-line(root.track, root.read-peak);
 
     function refresh-read-peak() {
         root.read-peak = root.spoken-peak;

@@ -1,16 +1,18 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use rsmpeg::ffi;
 use serde::{Deserialize, Serialize};
 
+use super::WHOLE_SLACK_SECS;
 use super::compress_audio::{AudioSelection, audio_layout};
-use super::stream_title;
+use super::export::{ExportRequest, MIN_EXPORT_SECS, copy_whole, partial_path, publish};
+use super::losses::Losses;
+use super::streams::{Streams, UNKNOWN_FPS};
 use crate::config::VideoCodec;
-use crate::decode::{ffmpeg_error, open_input, seconds};
+use crate::decode::open_input;
 use crate::encode::EncoderInfo;
 use crate::error::{EngineError, Result};
-use crate::mux::{Mp4Writer, MuxStream};
 
 const SIZE_MARGIN: f64 = 0.97;
 const CONTAINER_SHARE: f64 = 0.01;
@@ -27,7 +29,6 @@ const FAIR_BPP: f64 = 0.07;
 const AV1_BPP_SCALE: f64 = 0.7;
 const AUDIO_TIERS: [(f64, u32); 2] = [(3_000.0, 128), (1_000.0, 96)];
 const AUDIO_FLOOR_KBPS: u32 = 64;
-const WHOLE_FILE_SLACK_SECS: f64 = 0.05;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -70,6 +71,19 @@ impl SourceInfo {
             .min(self.duration_secs)
             .max(0.0);
         (start_secs.clamp(0.0, end), end)
+    }
+
+    pub fn width_at(&self, height: u32) -> u32 {
+        even(f64::from(height) * f64::from(self.width) / f64::from(self.height.max(1)))
+    }
+
+    pub fn rates(&self) -> Vec<u32> {
+        let own = (self.fps.round() as u32).clamp(1, MAX_FPS);
+        if own > LOW_FPS {
+            vec![own, LOW_FPS]
+        } else {
+            vec![own]
+        }
     }
 }
 
@@ -142,8 +156,7 @@ pub struct CompressResult {
     pub bytes: u64,
     pub attempts: u32,
     pub plan: CompressPlan,
-    pub late_tracks: Vec<usize>,
-    pub late_start_secs: Option<f64>,
+    pub losses: Losses,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -169,18 +182,13 @@ fn even(value: f64) -> u32 {
     ((value / 2.0).round() as u32 * 2).max(2)
 }
 
-fn width_for(source: &SourceInfo, height: u32) -> u32 {
-    even(f64::from(height) * f64::from(source.width) / f64::from(source.height.max(1)))
-}
-
 fn bpp(source: &SourceInfo, height: u32, fps: u32, video_kbps: u32) -> f64 {
-    let pixels = f64::from(width_for(source, height)) * f64::from(height) * f64::from(fps.max(1));
+    let pixels = f64::from(source.width_at(height)) * f64::from(height) * f64::from(fps.max(1));
     f64::from(video_kbps) * 1_000.0 / pixels
 }
 
 fn size_and_fps(source: &SourceInfo, video_kbps: u32, codec: CompressCodec) -> (u32, u32) {
     let scale = codec.bpp_scale();
-    let source_fps = (source.fps.round() as u32).clamp(1, MAX_FPS);
     let mut heights: Vec<u32> = std::iter::once(source.height)
         .chain(HEIGHTS)
         .filter(|height| *height <= source.height)
@@ -191,11 +199,7 @@ fn size_and_fps(source: &SourceInfo, video_kbps: u32, codec: CompressCodec) -> (
         .copied()
         .filter(|h| *h >= SHARP_HEIGHT)
         .collect();
-    let rates: Vec<u32> = if source_fps > LOW_FPS {
-        vec![source_fps, LOW_FPS]
-    } else {
-        vec![source_fps]
-    };
+    let rates = source.rates();
     for fps in &rates {
         if let Some(height) = sharp
             .iter()
@@ -209,7 +213,7 @@ fn size_and_fps(source: &SourceInfo, video_kbps: u32, codec: CompressCodec) -> (
             return (*lowest, *fps);
         }
     }
-    let fps = rates.last().copied().unwrap_or(source_fps);
+    let fps = rates.last().copied().unwrap_or(LOW_FPS);
     (heights.last().copied().unwrap_or(source.height), fps)
 }
 
@@ -243,7 +247,7 @@ pub fn plan(
     }
     let source_kbps = source.size_bytes as f64 * 8.0 / source.duration_secs.max(0.1) / 1_000.0;
     let video_kbps = video.min(source_kbps.max(f64::from(MIN_VIDEO_KBPS))) as u32;
-    let whole = duration_secs >= source.duration_secs - WHOLE_FILE_SLACK_SECS;
+    let whole = duration_secs >= source.duration_secs - WHOLE_SLACK_SECS;
     if whole && audio.is_none() && source.size_bytes <= target_bytes {
         return Ok(CompressPlan {
             width: source.width,
@@ -257,7 +261,7 @@ pub fn plan(
     }
     let (height, fps) = size_and_fps(source, video_kbps, codec);
     Ok(CompressPlan {
-        width: width_for(source, height),
+        width: source.width_at(height),
         height,
         fps,
         video_kbps,
@@ -289,7 +293,7 @@ pub fn compressed_name(source: &Path, target_bytes: u64) -> PathBuf {
     let label = format!("{}MB", target_bytes / 1_000_000);
     let mut path = dir.join(format!("{stem}_{label}.mp4"));
     let mut index = 2;
-    while path.exists() {
+    while path.exists() || partial_path(&path).exists() {
         path = dir.join(format!("{stem}_{label}_{index}.mp4"));
         index += 1;
     }
@@ -305,57 +309,37 @@ pub fn probe_source(path: &Path) -> Result<SourceInfo> {
         return Err(EngineError::FileMissing);
     }
     let input = open_input(path).map_err(|_| EngineError::NotAVideo)?;
-    let video = input
-        .streams()
-        .iter()
-        .find(|stream| stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_VIDEO)
-        .ok_or(EngineError::NotAVideo)?;
-    let parameters = video.codecpar();
+    let streams = Streams::of(&input);
+    let parameters = &streams.video()?.parameters;
     if parameters.width <= 0
         || parameters.height <= 0
+        || streams.duration_secs.is_nan()
+        || streams.duration_secs <= 0.0
         || rsmpeg::avcodec::AVCodec::find_decoder(parameters.codec_id).is_none()
     {
         return Err(EngineError::NotAVideo);
     }
-    let rate = if video.avg_frame_rate.num > 0 && video.avg_frame_rate.den > 0 {
-        video.avg_frame_rate
-    } else {
-        video.r_frame_rate
-    };
-    let fps = if rate.den > 0 {
-        f64::from(rate.num) / f64::from(rate.den)
-    } else {
-        30.0
-    };
-    let duration_secs = if input.duration > 0 {
-        input.duration as f64 / f64::from(ffi::AV_TIME_BASE)
-    } else {
-        seconds(video.duration, video.time_base)
-    };
-    if duration_secs.is_nan() || duration_secs <= 0.0 {
-        return Err(EngineError::NotAVideo);
-    }
     Ok(SourceInfo {
-        duration_secs,
+        duration_secs: streams.duration_secs,
         width: parameters.width as u32,
         height: parameters.height as u32,
-        fps: if fps.is_finite() && fps > 0.0 {
-            fps
-        } else {
-            30.0
-        },
+        fps: streams.fps().unwrap_or(UNKNOWN_FPS),
         hdr: is_hdr(parameters.color_trc),
-        audio_tracks: input
-            .streams()
-            .iter()
-            .filter(|stream| stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_AUDIO)
-            .map(|stream| stream_title(stream).unwrap_or_default())
-            .collect(),
+        audio_tracks: streams.titles(),
         size_bytes: std::fs::metadata(path)?.len(),
     })
 }
 
-#[expect(clippy::too_many_lines)]
+struct Job<'a> {
+    request: &'a CompressRequest,
+    encoders: &'a [EncoderInfo],
+    cancel: &'a AtomicBool,
+    source: SourceInfo,
+    start: f64,
+    end: f64,
+    partial: PathBuf,
+}
+
 pub fn compress(
     request: &CompressRequest,
     encoders: &[EncoderInfo],
@@ -365,188 +349,135 @@ pub fn compress(
     lower_thread_priority();
     let source = probe_source(&request.source)?;
     let (start, end) = source.part(request.start_secs, request.end_secs);
-    let duration = end - start;
-    if duration < super::MIN_EXPORT_SECS {
+    if end - start < MIN_EXPORT_SECS {
         return Err(EngineError::ExportTooShort);
     }
-    let partial = super::partial_path(&request.output);
+    let partial = partial_path(&request.output);
     if let Some(dir) = partial.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let mut plan = request.plan.clone();
-    if plan.copy_bytes.is_some() && request.audio.is_some() {
-        plan = reencoded_plan(request, &source, duration)?;
-    }
-    if plan.copy_bytes.is_some() {
-        let copied = remux(
-            request,
-            &source,
-            &partial,
-            &mut |fraction| {
-                progress(CompressProgress {
-                    attempt: 1,
-                    fraction,
-                })
-            },
-            cancel,
-        );
-        match copied {
-            Err(EngineError::CompressCancelled) => {
-                std::fs::remove_file(&partial).ok();
-                return Err(EngineError::CompressCancelled);
-            }
-            Ok(()) if std::fs::metadata(&partial)?.len() <= request.target_bytes => {
-                let written = std::fs::metadata(&partial)?.len();
-                super::export::publish(&partial, &request.output)?;
-                tracing::info!(written, "compression : copie sans réencodage");
-                return Ok(CompressResult {
-                    path: request.output.to_string_lossy().into_owned(),
-                    bytes: written,
-                    attempts: 0,
-                    plan,
-                    late_tracks: Vec::new(),
-                    late_start_secs: None,
-                });
-            }
-            result => {
-                if let Err(error) = result {
-                    tracing::warn!(%error, "copie sans réencodage impossible, réencodage");
-                }
-                std::fs::remove_file(&partial).ok();
-                plan = reencoded_plan(request, &source, duration)?;
-            }
-        }
-    }
-    for attempt in 1..=MAX_ATTEMPTS {
-        let encoded = Encode::open(request, &source, &plan, encoders, start, end, &partial)
-            .and_then(|encode| {
-                encode.run(
-                    &mut |fraction| progress(CompressProgress { attempt, fraction }),
-                    cancel,
-                )
-            });
-        let (late_tracks, late_start_secs) = match encoded {
-            Ok(late) => late,
-            Err(error) => {
-                std::fs::remove_file(&partial).ok();
-                return Err(error);
-            }
-        };
-        let written = std::fs::metadata(&partial)?.len();
-        tracing::info!(
-            attempt,
-            written,
-            target = request.target_bytes,
-            video_kbps = plan.video_kbps,
-            width = plan.width,
-            height = plan.height,
-            fps = plan.fps,
-            "compression : essai terminé"
-        );
-        if written <= request.target_bytes {
-            super::export::publish(&partial, &request.output)?;
-            if let Some(late_start_secs) = late_start_secs {
-                tracing::warn!(
-                    source = %request.source.display(),
-                    late_start_secs,
-                    "compression commencée plus tard que demandé : aucune image lisible avant"
-                );
-            }
-            return Ok(CompressResult {
-                path: request.output.to_string_lossy().into_owned(),
-                bytes: written,
-                attempts: attempt,
-                plan,
-                late_tracks,
-                late_start_secs,
-            });
-        }
-        std::fs::remove_file(&partial).ok();
-        plan.video_kbps = retried_kbps(&plan, written, request.target_bytes, duration);
-        if plan.video_kbps < MIN_VIDEO_KBPS {
-            break;
-        }
-    }
-    Err(EngineError::OverTarget)
-}
-
-fn reencoded_plan(
-    request: &CompressRequest,
-    source: &SourceInfo,
-    duration: f64,
-) -> Result<CompressPlan> {
-    let reencoded = SourceInfo {
-        size_bytes: source.size_bytes.saturating_add(1),
-        ..source.clone()
+    let job = Job {
+        request,
+        encoders,
+        cancel,
+        source,
+        start,
+        end,
+        partial,
     };
-    plan(
-        &reencoded,
-        request.target_bytes,
-        request.codec,
-        request.all_tracks,
-        request.audio.as_ref(),
-        duration,
-    )
+    let written = job.write(progress);
+    if written.is_err() {
+        std::fs::remove_file(&job.partial).ok();
+    }
+    written
 }
 
-fn remux(
-    request: &CompressRequest,
-    source: &SourceInfo,
-    partial: &Path,
-    progress: &mut dyn FnMut(f64),
-    cancel: &AtomicBool,
-) -> Result<()> {
-    let mut input = open_input(&request.source)?;
-    let mut specs = Vec::new();
-    let mut outputs = std::collections::HashMap::new();
-    let mut bases = Vec::new();
-    let mut audio = 0;
-    for (index, stream) in input.streams().iter().enumerate() {
-        let kind = stream.codecpar().codec_type;
-        let keep = if kind == ffi::AVMEDIA_TYPE_VIDEO {
-            !specs
-                .iter()
-                .any(|spec: &MuxStream| spec.frame_rate.is_some())
-        } else if kind == ffi::AVMEDIA_TYPE_AUDIO {
-            audio += 1;
-            request.all_tracks || audio == 1
-        } else {
-            false
-        };
-        if !keep {
-            continue;
-        }
-        let rate = stream.avg_frame_rate;
-        outputs.insert(index, specs.len());
-        bases.push(stream.time_base);
-        specs.push(MuxStream {
-            codec_parameters: stream.codecpar().clone(),
-            time_base: stream.time_base,
-            frame_rate: (kind == ffi::AVMEDIA_TYPE_VIDEO).then(|| {
-                if rate.num > 0 && rate.den > 0 {
-                    (rate.num / rate.den).max(1) as u32
-                } else {
-                    (source.fps.round() as u32).max(1)
+impl Job<'_> {
+    fn write(&self, progress: &mut dyn FnMut(CompressProgress)) -> Result<CompressResult> {
+        let mut plan = self.request.plan.clone();
+        if plan.copy_bytes.is_some() {
+            if self.request.audio.is_none() {
+                match self.copy(progress) {
+                    Ok(losses) if self.fits()? => return self.publish(0, plan, losses),
+                    Ok(_) => tracing::info!("copie au-dessus de la cible, réencodage"),
+                    Err(EngineError::ExportCancelled) => {
+                        return Err(EngineError::CompressCancelled);
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "copie sans réencodage impossible, réencodage");
+                    }
                 }
-            }),
-            title: stream_title(stream),
-        });
-    }
-    let mut writer = Mp4Writer::create(partial, &specs)?;
-    while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(EngineError::CompressCancelled);
+            }
+            plan = self.reencoded_plan()?;
         }
-        let Some(output) = outputs.get(&(packet.stream_index as usize)).copied() else {
-            continue;
-        };
-        progress(
-            (seconds(packet.dts, bases[output]) / source.duration_secs.max(0.1)).clamp(0.0, 1.0),
-        );
-        writer.write(output, packet)?;
+        for attempt in 1..=MAX_ATTEMPTS {
+            let losses = Encode::open(self, &plan)?.run(
+                &mut |fraction| progress(CompressProgress { attempt, fraction }),
+                self.cancel,
+            )?;
+            if self.fits()? {
+                return self.publish(attempt, plan, losses);
+            }
+            let written = self.written()?;
+            tracing::info!(attempt, written, ?plan, "compression au-dessus de la cible");
+            let duration = self.end - self.start;
+            plan.video_kbps = retried_kbps(&plan, written, self.request.target_bytes, duration);
+            if plan.video_kbps < MIN_VIDEO_KBPS {
+                break;
+            }
+        }
+        Err(EngineError::OverTarget)
     }
-    progress(1.0);
-    writer.finish()
+
+    fn copy(&self, progress: &mut dyn FnMut(CompressProgress)) -> Result<Losses> {
+        let kept = audio_layout(
+            self.source.audio_tracks.len(),
+            self.request.all_tracks,
+            None,
+        );
+        let whole = ExportRequest {
+            source: self.request.source.clone(),
+            output: self.request.output.clone(),
+            start_secs: 0.0,
+            end_secs: self.source.duration_secs,
+            precise: false,
+            tracks: (0..kept.len()).collect(),
+            gains: Vec::new(),
+            mix: false,
+            mix_title: String::new(),
+            mix_kbps: 0,
+        };
+        let mut tell = |fraction| {
+            progress(CompressProgress {
+                attempt: 1,
+                fraction,
+            });
+        };
+        copy_whole(&whole, &self.partial, &mut tell, self.cancel)
+    }
+
+    fn written(&self) -> Result<u64> {
+        Ok(std::fs::metadata(&self.partial)?.len())
+    }
+
+    fn fits(&self) -> Result<bool> {
+        Ok(self.written()? <= self.request.target_bytes)
+    }
+
+    fn publish(&self, attempts: u32, plan: CompressPlan, losses: Losses) -> Result<CompressResult> {
+        let bytes = self.written()?;
+        publish(&self.partial, &self.request.output)?;
+        tracing::info!(attempts, bytes, ?plan, "compression terminée");
+        // Without an asked end, the images of a file may stop well before its sound.
+        let asked_end = self.request.end_secs.is_some();
+        let losses = Losses {
+            missing_secs: losses.missing_secs.filter(|_| asked_end),
+            ..losses
+        };
+        losses.log(&self.request.source);
+        Ok(CompressResult {
+            path: self.request.output.to_string_lossy().into_owned(),
+            bytes,
+            attempts,
+            plan,
+            losses,
+        })
+    }
+
+    fn reencoded_plan(&self) -> Result<CompressPlan> {
+        let reencoded = SourceInfo {
+            size_bytes: self.source.size_bytes.saturating_add(1),
+            ..self.source.clone()
+        };
+        plan(
+            &reencoded,
+            self.request.target_bytes,
+            self.request.codec,
+            self.request.all_tracks,
+            self.request.audio.as_ref(),
+            self.end - self.start,
+        )
+    }
 }
 
 fn lower_thread_priority() {
@@ -564,5 +495,7 @@ mod encode;
 
 use encode::Encode;
 
+#[cfg(test)]
+mod losses_tests;
 #[cfg(test)]
 mod tests;

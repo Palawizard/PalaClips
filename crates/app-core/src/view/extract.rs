@@ -10,8 +10,21 @@ use crate::view::cut::Cut;
 use crate::view::format::{clock, precise_time};
 use crate::view::mix::audible_tracks;
 
-pub const MODE_KEYS: [&str; 2] = ["export.fast", "export.precise"];
-pub const SOUND_KEYS: [&str; 2] = ["export.separate", "export.mixed"];
+pub fn mode_key(precise: bool) -> &'static str {
+    if precise {
+        "export.precise"
+    } else {
+        "export.fast"
+    }
+}
+
+pub fn sound_key(mixed: bool) -> &'static str {
+    if mixed {
+        "export.mixed"
+    } else {
+        "export.separate"
+    }
+}
 
 pub fn range_label(language: Language, range: &str, length: &str) -> String {
     format!("{} {range}, {length}", text(language, "export.title"))
@@ -59,22 +72,6 @@ impl Extract {
             name: format!("{clip_name}_{}", text(language, "export.suffix")),
             ..Self::default()
         }
-    }
-
-    pub fn pick_mode(&mut self, index: usize) {
-        self.precise = MODE_KEYS.get(index) == Some(&"export.precise");
-    }
-
-    pub fn mode(&self) -> usize {
-        usize::from(self.precise)
-    }
-
-    pub fn pick_sound(&mut self, index: usize) {
-        self.mixed = SOUND_KEYS.get(index) == Some(&"export.mixed");
-    }
-
-    pub fn sound(&self) -> usize {
-        usize::from(self.mixed)
     }
 
     pub fn tracks(&self, mix: &ClipMix) -> Vec<usize> {
@@ -218,7 +215,7 @@ mod tests {
         assert_eq!(fast.options, "Pistes 2/3");
         assert!(fast.mode_help.starts_with("Rapide"));
         assert_eq!(fast.warning, "");
-        extract.pick_mode(1);
+        extract.precise = true;
         let precise = extract.texts(Language::Fr, CUT, 60.0, &KINDS, &quiet_app());
         let time = |seconds| precise_time(seconds, 60.0);
         assert_eq!(precise.range, format!("{} → {}", time(2.0), time(5.0)));
@@ -292,23 +289,14 @@ mod tests {
     }
 
     #[test]
-    fn the_mode_and_the_sound_are_picked_by_their_place_in_the_menu() {
-        let mut extract = extract();
-        for (index, precise) in [(1, true), (0, false), (7, false)] {
-            extract.pick_mode(index);
-            extract.pick_sound(index);
-            assert_eq!((extract.precise, extract.mixed), (precise, precise));
-            let chosen = (MODE_KEYS[extract.mode()], SOUND_KEYS[extract.sound()]);
-            let expected = if precise {
-                ("export.precise", "export.mixed")
-            } else {
-                ("export.fast", "export.separate")
-            };
-            assert_eq!(chosen, expected);
+    fn the_modes_and_the_sounds_have_their_own_words() {
+        let keys = [false, true].map(mode_key).into_iter();
+        let keys: Vec<_> = keys.chain([false, true].map(sound_key)).collect();
+        for key in &keys {
+            assert_ne!(text(Language::Fr, key), *key);
         }
-        for key in MODE_KEYS.into_iter().chain(SOUND_KEYS) {
-            assert_ne!(text(Language::Fr, key), key);
-        }
+        let unique: std::collections::HashSet<_> = keys.iter().collect();
+        assert_eq!(unique.len(), 4);
         let label = range_label(Language::Fr, "0:02 → 0:05", "3 s");
         assert_eq!(
             label,

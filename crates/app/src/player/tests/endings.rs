@@ -295,5 +295,5 @@ fn the_warnings_of_one_export_do_not_write_over_each_other() {
     let kept: Vec<&str> = alerts.iter().map(|alert| alert.text.code).collect();
     assert_eq!(kept, ["export_shorter"]);
     let said = gallery.get_error();
-    assert!(said.contains("1.5"), "the first one is on the page: {said}");
+    assert!(said.contains("1,5"), "the first one is on the page: {said}");
 }

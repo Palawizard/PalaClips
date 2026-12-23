@@ -6,6 +6,7 @@ use palaclips_app_core::i18n;
 use palaclips_app_core::view::alerts::fixed_in;
 use palaclips_app_core::view::config_draft::Save;
 use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
+use palaclips_app_core::view::drafts::DraftRequest;
 use palaclips_app_core::view::failures::{FailurePlace, Front, failure_place};
 use palaclips_app_core::view::gallery::Notice;
 use palaclips_app_core::view::labels::clip_hint_key;
@@ -14,25 +15,33 @@ use palaclips_app_core::view::quality_tabs::QualityTab;
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
+use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::{EngineEvent, EngineState, Localized};
 use slint::{Global, PlatformError};
 
 use self::leaving::{LeaveAction, Leaving};
+use self::part::Part;
 use crate::app_icons::AppIcons;
 use crate::audio::AudioPage;
 use crate::capture::CapturePage;
+use crate::compress::CompressPage;
 use crate::draft::{Owner, PageDraft};
 use crate::gallery::GalleryPage;
 use crate::icons::Pixels;
 use crate::meters::LevelMeters;
+use crate::pictures::{Batch, Pictures};
 use crate::player::{ClipToPlay, PlayerPage};
+use crate::settings::{SettingsPage, section_of};
 use crate::status::StatusPage;
-use crate::ui::{Capture, Gallery, MainWindow, Place, Player, RailRow, Shell, Status};
+use crate::ui::{
+    Capture, Footer, Gallery, MainWindow, Place, Player, RailRow, Settings, Shell, Status,
+};
 use crate::wiring::{handler, with};
 use crate::worker::{Worker, noted};
 use crate::{menus, texts, window};
 
 mod leaving;
+mod part;
 #[cfg(test)]
 mod tests;
 
@@ -42,6 +51,7 @@ pub struct Page {
     worker: Rc<Worker>,
     meters: Rc<LevelMeters>,
     icons: Rc<AppIcons>,
+    pictures: Rc<Pictures>,
     navigation: RefCell<Navigation>,
     leaving: Leaving,
     status: Rc<StatusPage>,
@@ -49,6 +59,8 @@ pub struct Page {
     player: Rc<PlayerPage>,
     capture: Rc<CapturePage>,
     audio: Rc<AudioPage>,
+    compress: Rc<CompressPage>,
+    settings: Rc<SettingsPage>,
     exit: Cell<View>,
     // The last clip asked for: an answer to an older question is not played.
     asked: Cell<u64>,
@@ -63,17 +75,21 @@ impl Page {
         menus::connect(&ui);
         let meters = LevelMeters::new(&ui, core);
         let icons = AppIcons::new(&worker);
+        let pictures = Pictures::new(&worker);
         let page = Rc::new(Self {
             core: core.clone(),
-            status: StatusPage::new(&ui, core, &worker, &meters),
-            gallery: GalleryPage::new(&ui, core, &worker),
+            status: StatusPage::new(&ui, core, &worker, &meters, &pictures),
+            gallery: GalleryPage::new(&ui, core, &worker, &pictures),
             player: PlayerPage::new(&ui, core, &worker),
             capture: CapturePage::new(&ui, core, &worker, &icons),
             audio: AudioPage::new(&ui, core, &worker, start()?, &icons, &meters),
+            compress: CompressPage::new(&ui, core, &worker, start()?, &pictures),
+            settings: SettingsPage::new(&ui, core, &worker, &icons),
             exit: Cell::new(View::Gallery),
             asked: Cell::default(),
             meters,
             icons,
+            pictures,
             worker,
             navigation: RefCell::default(),
             leaving: Leaving::default(),
@@ -122,22 +138,59 @@ impl Page {
         &self.audio
     }
 
+    pub fn compress(&self) -> &Rc<CompressPage> {
+        &self.compress
+    }
+
+    pub fn settings(&self) -> &Rc<SettingsPage> {
+        &self.settings
+    }
+
     fn draft_of(&self, owner: Owner) -> &PageDraft {
         match owner {
             Owner::Capture => self.capture.draft(),
             Owner::Audio => self.audio.draft(),
+            Owner::Settings(_) => self.settings.draft(),
         }
     }
 
-    fn is_in_front(&self, owner: Owner) -> bool {
-        self.navigation.borrow().view() == owner.view()
+    fn parts(&self) -> [&dyn Part; 6] {
+        [
+            &self.status,
+            &self.gallery,
+            &self.capture,
+            &self.audio,
+            &self.compress,
+            &self.settings,
+        ]
+    }
+
+    fn drafts(&self) -> [&PageDraft; 3] {
+        [
+            self.capture.draft(),
+            self.audio.draft(),
+            self.settings.draft(),
+        ]
+    }
+
+    pub fn is_in_front(&self, owner: Owner) -> bool {
+        self.draft_in_front() == Some(owner)
+    }
+
+    fn draft_in_front(&self) -> Option<Owner> {
+        let navigation = self.navigation.borrow();
+        match navigation.view() {
+            View::Capture => Some(Owner::Capture),
+            View::Audio => Some(Owner::Audio),
+            View::Settings => Some(Owner::Settings(navigation.section())),
+            View::Status | View::Gallery | View::Compress => None,
+        }
     }
 
     // A page that was left cannot say why its change was refused: the one in its place does.
-    pub fn refused(&self, from: Owner, error: Localized) {
-        let mut owners = [Owner::Capture, Owner::Audio].into_iter();
-        match owners.find(|owner| self.is_in_front(*owner)) {
-            Some(owner) => self.draft_of(owner).fail(from, error),
+    pub fn fail_from(&self, from: Owner, error: Localized) {
+        match self.draft_in_front() {
+            Some(owner) => self.draft_of(owner).fail(Some(from), error),
             None => self.fail(error),
         }
     }
@@ -146,7 +199,7 @@ impl Page {
         let answer = self.draft_of(owner).answered(save, answer);
         let well = answer.is_ok();
         if let Err(error) = answer {
-            self.refused(owner, error);
+            self.fail_from(owner, error);
         }
         if owner == Owner::Audio {
             self.audio.saved(save.number, well);
@@ -158,7 +211,7 @@ impl Page {
         if let Err(error) = &answer
             && !self.is_in_front(Owner::Audio)
         {
-            self.refused(Owner::Audio, error.clone());
+            self.fail_from(Owner::Audio, error.clone());
         }
         self.audio.calibrated(answer);
     }
@@ -169,15 +222,15 @@ impl Page {
                 if let EngineEvent::StateChanged { state } = &event {
                     self.engine_state(*state);
                 }
-                self.audio.receive(&event);
                 self.meters.receive(&event);
-                self.status.receive(&event);
+                self.parts().iter().for_each(|part| part.receive(&event));
             }
             AppEvent::ConfigChanged(_) | AppEvent::HotkeysChanged => self.refresh(),
             AppEvent::LibraryChanged(change) => {
                 if self.player.shows(&change.removed) {
                     self.clip_gone();
                 }
+                self.compress.library_changed(&change);
                 self.gallery.library_changed(change.clone());
                 self.status.library_changed(change);
             }
@@ -185,31 +238,40 @@ impl Page {
             AppEvent::ExportFinished(finished) => {
                 self.fail_all(self.player.export_finished(finished));
             }
-            AppEvent::CompressChanged(_) => {}
+            AppEvent::CompressChanged(job) => self.fail_all(self.compress.job_changed(&job)),
         }
     }
 
     pub fn engine_state(&self, state: EngineState) {
-        self.capture.engine_state(state);
-        self.audio.draft().engine_state(state);
+        let drafts = self.drafts();
+        drafts.iter().for_each(|draft| draft.engine_state(state));
+    }
+
+    pub fn set_rate(&self, rate: LevelRate) {
+        self.parts().iter().for_each(|part| part.set_rate(rate));
     }
 
     pub fn icon_read(&self, exe: String, icon: Option<Pixels>) {
         self.icons.read(exe, icon);
         self.capture.refresh();
         self.audio.refresh();
+        self.settings.refresh();
     }
 
-    fn refresh(&self) {
+    pub fn pictures_read(&self, read: Batch) {
+        self.pictures.read(read);
+        self.status.refresh();
+        self.gallery.pictures_read();
+        self.compress.pictures_read();
+    }
+
+    pub fn refresh(&self) {
         texts::set_language(&self.ui, self.core.language());
         let plays = self.core.player().play_on_click;
         let shell = Shell::get(&self.ui);
         shell.set_play_on_click(plays);
         shell.set_clip_hint(i18n::text(self.core.language(), clip_hint_key(plays)).into());
-        self.status.refresh();
-        self.capture.refresh();
-        self.audio.refresh();
-        self.gallery.refresh();
+        self.parts().iter().for_each(|part| part.refresh());
         self.player.refresh();
     }
 
@@ -222,7 +284,12 @@ impl Page {
         self.next_asked();
         self.player.close();
         self.navigation.borrow_mut().open(destination);
-        let view = self.navigation.borrow().view();
+        let (view, section) = {
+            let navigation = self.navigation.borrow();
+            (navigation.view(), navigation.section())
+        };
+        self.settings.choose(section);
+        self.settings.quality().aim(destination.quality);
         self.show_only(Some(view));
         self.show_view(view);
     }
@@ -242,21 +309,12 @@ impl Page {
     }
 
     fn show_only(&self, view: Option<View>) {
-        match view {
-            Some(View::Status) => self.status.show(),
-            _ => self.status.hide(),
-        }
-        match view {
-            Some(View::Gallery) => self.gallery.show(),
-            _ => self.gallery.hide(),
-        }
-        match view {
-            Some(View::Capture) => self.capture.show(),
-            _ => self.capture.hide(),
-        }
-        match view {
-            Some(View::Audio) => self.audio.show(),
-            _ => self.audio.hide(),
+        for part in self.parts() {
+            if Some(part.view()) == view {
+                part.show();
+            } else {
+                part.hide();
+            }
         }
         let has_meters = matches!(view, Some(View::Status | View::Audio));
         self.meters.show(has_meters);
@@ -308,11 +366,15 @@ impl Page {
         match failure_place(front) {
             FailurePlace::Player => self.player.tell(error),
             FailurePlace::Page(View::Gallery) => self.gallery.tell(error),
+            FailurePlace::Page(View::Compress) => self.compress.tell(error),
             FailurePlace::StatusNotice => {
                 self.status.notify(Some(error.clone()));
                 self.core.keep_failure(error);
             }
-            FailurePlace::Page(_) | FailurePlace::Kept => {
+            FailurePlace::Page(_) | FailurePlace::Footer => {
+                if let Some(owner) = self.draft_in_front() {
+                    self.draft_of(owner).fail(None, error.clone());
+                }
                 self.core.keep_failure(error);
             }
         }
@@ -358,12 +420,17 @@ impl Page {
         }
     }
 
+    pub fn compress_videos(&self, requests: Vec<DraftRequest>) {
+        self.open(Destination::page(View::Compress));
+        self.compress.add(requests);
+    }
+
     fn connect_player(self: &Rc<Self>) {
         let player = Player::get(&self.ui);
         player.on_back(handler(self, |page| page.leave_player()));
         player.on_trash(handler(self, |page| page.trash_played()));
         player.on_compress(handler(self, |page| {
-            page.open(Destination::page(View::Compress))
+            page.compress_videos(page.player.to_compress().into_iter().collect());
         }));
     }
 
@@ -389,7 +456,12 @@ impl Page {
         let gallery = Gallery::get(&self.ui);
         let page = Rc::downgrade(self);
         gallery.on_open(move |path| with(&page, |page| page.open_clip(path.into())));
-        gallery.on_compress(opens(|| Destination::page(View::Compress)));
+        let page = Rc::downgrade(self);
+        Settings::get(&self.ui).on_open_section(move |part| {
+            with(&page, |page| {
+                page.open(Destination::settings(section_of(part)));
+            });
+        });
     }
 
     fn connect_shell(self: &Rc<Self>) {
@@ -407,6 +479,9 @@ impl Page {
         shell.on_stay(handler(self, |page| page.choose(LeaveChoice::Stay)));
         shell.on_discard(handler(self, |page| page.choose(LeaveChoice::Discard)));
         shell.on_apply(handler(self, |page| page.choose(LeaveChoice::Apply)));
+        let footer = Footer::get(&self.ui);
+        footer.on_apply(handler(self, |page| page.end_draft(true)));
+        footer.on_discard(handler(self, |page| page.end_draft(false)));
     }
 }
 

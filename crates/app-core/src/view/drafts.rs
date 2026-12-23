@@ -5,11 +5,11 @@ use palaclips_engine::events::Localized;
 use palaclips_engine::library::{CompressCodec, CompressPlan, SourceInfo};
 
 use crate::clips::ClipMix;
-use crate::compress::{PlanInput, PlanView, ProbeView};
+use crate::compress::{PlanInput, PlanView, ProbeView, preview};
 use crate::view::mix::{CompressMix, compress_mix, opening_mix};
 use crate::view::tracks::kind_of_title;
 
-const BYTES_PER_MB: f64 = 1_000_000.0;
+pub const BYTES_PER_MB: f64 = 1_000_000.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Preset {
@@ -19,10 +19,23 @@ pub enum Preset {
     Other,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+impl Preset {
+    pub const ALL: [Self; 4] = [Self::Discord, Self::NitroBasic, Self::Nitro, Self::Other];
+
+    pub fn megabytes(self) -> Option<u32> {
+        match self {
+            Self::Discord => Some(20),
+            Self::NitroBasic => Some(50),
+            Self::Nitro => Some(500),
+            Self::Other => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompressOptions {
     pub preset: Preset,
-    pub free_mb: f64,
+    pub free_mb: u32,
     pub codec: CompressCodec,
     pub all_tracks: bool,
 }
@@ -31,7 +44,7 @@ impl Default for CompressOptions {
     fn default() -> Self {
         Self {
             preset: Preset::Discord,
-            free_mb: 100.0,
+            free_mb: 100,
             codec: CompressCodec::H264,
             all_tracks: false,
         }
@@ -40,13 +53,8 @@ impl Default for CompressOptions {
 
 impl CompressOptions {
     pub fn target_bytes(&self) -> u64 {
-        let megabytes = match self.preset {
-            Preset::Discord => 20.0,
-            Preset::NitroBasic => 50.0,
-            Preset::Nitro => 500.0,
-            Preset::Other => self.free_mb,
-        };
-        (megabytes * BYTES_PER_MB).round() as u64
+        let megabytes = self.preset.megabytes().unwrap_or(self.free_mb);
+        u64::from(megabytes) * BYTES_PER_MB as u64
     }
 }
 
@@ -65,6 +73,22 @@ pub struct DraftRequest {
     pub mix: DraftMix,
 }
 
+impl DraftRequest {
+    pub fn whole(path: String) -> Self {
+        Self {
+            path,
+            ..Self::default()
+        }
+    }
+}
+
+const LIBRARY_PROBLEMS: [&str; 4] = [
+    "library_loading",
+    "library_failed",
+    "library_unreadable",
+    "clips_folder_unreachable",
+];
+
 #[derive(Debug, Clone)]
 pub struct Draft {
     pub key: u32,
@@ -74,12 +98,23 @@ pub struct Draft {
     pub end_secs: Option<f64>,
     pub source: Option<SourceInfo>,
     pub mix: Option<CompressMix>,
+    asked_mix: DraftMix,
     pub view: Option<PlanView>,
     pub error: Option<Localized>,
+    // The plan shown is for older options.
+    planning: bool,
     revision: u32,
 }
 
 impl Draft {
+    pub fn is_planning(&self) -> bool {
+        self.planning
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.view.is_some() && self.error.is_none()
+    }
+
     pub fn plan_input(&self, options: &CompressOptions) -> PlanInput {
         let audio = self.mix.as_ref().map(|mix| {
             if options.all_tracks {
@@ -109,6 +144,7 @@ impl Draft {
 
     fn plan_job(&mut self, options: &CompressOptions) -> Option<PlanJob> {
         self.source.as_ref()?;
+        self.planning = true;
         Some(PlanJob {
             ticket: self.revise(),
             input: self.plan_input(options),
@@ -136,11 +172,11 @@ pub struct PlanJob {
 }
 
 #[derive(Debug, Clone)]
-pub struct PreviewJob {
-    pub ticket: Ticket,
-    pub plan: CompressPlan,
-    pub codec: CompressCodec,
-    pub duration_secs: f64,
+pub struct StartJob {
+    pub key: u32,
+    pub source: PlanInput,
+    // Nothing when the plan is still to be computed again.
+    pub plan: Option<CompressPlan>,
 }
 
 #[derive(Debug, Default)]
@@ -177,14 +213,35 @@ impl Drafts {
                     end_secs: request.end_secs,
                     source: None,
                     mix: None,
+                    asked_mix: request.mix.clone(),
                     view: None,
                     error: None,
+                    planning: false,
                     revision: 0,
                 });
                 ProbeJob {
                     key: self.last_key,
                     path: request.path,
                     mix: request.mix,
+                }
+            })
+            .collect()
+    }
+
+    // The mix of a clip could not be read while its library was out of reach.
+    pub fn read_again(&mut self) -> Vec<ProbeJob> {
+        let refused = |draft: &&mut Draft| {
+            let error = draft.error.as_ref().map(|error| error.code);
+            error.is_some_and(|code| LIBRARY_PROBLEMS.contains(&code))
+        };
+        let refused = self.drafts.iter_mut().filter(refused);
+        refused
+            .map(|draft| {
+                draft.error = None;
+                ProbeJob {
+                    key: draft.key,
+                    path: draft.path.clone(),
+                    mix: draft.asked_mix.clone(),
                 }
             })
             .collect()
@@ -214,6 +271,7 @@ impl Drafts {
 
     pub fn planned(&mut self, ticket: Ticket, plan: Result<PlanView, Localized>) {
         if let Some(draft) = self.current(ticket) {
+            draft.planning = false;
             (draft.view, draft.error) = match plan {
                 Ok(view) => (Some(view), None),
                 Err(error) => (None, Some(error)),
@@ -229,23 +287,42 @@ impl Drafts {
             .collect()
     }
 
-    pub fn edit_plan(&mut self, key: u32, plan: CompressPlan) -> Option<PreviewJob> {
-        let draft = self.drafts.iter_mut().find(|draft| draft.key == key)?;
-        let view = draft.view.as_mut()?;
-        view.plan = plan.clone();
-        let duration_secs = view.duration_secs;
-        Some(PreviewJob {
-            ticket: draft.revise(),
-            plan,
-            codec: self.options.codec,
-            duration_secs,
-        })
+    pub fn edit_plan(&mut self, key: u32, edit: impl FnOnce(&SourceInfo, &mut CompressPlan)) {
+        let codec = self.options.codec;
+        let Some(draft) = self.drafts.iter_mut().find(|draft| draft.key == key) else {
+            return;
+        };
+        if let (Some(source), Some(view)) = (&draft.source, &draft.view) {
+            let mut plan = view.plan.clone();
+            edit(source, &mut plan);
+            draft.view = Some(preview(plan, codec, view.duration_secs));
+            draft.planning = false;
+            draft.revise();
+        }
+    }
+
+    pub fn ready(&self) -> impl Iterator<Item = &Draft> {
+        self.drafts.iter().filter(|draft| draft.is_ready())
+    }
+
+    pub fn start(&self) -> Vec<StartJob> {
+        let jobs = self.ready().map(|draft| StartJob {
+            key: draft.key,
+            source: draft.plan_input(&self.options),
+            plan: draft
+                .view
+                .as_ref()
+                .filter(|_| !draft.planning)
+                .map(|view| view.plan.clone()),
+        });
+        jobs.collect()
     }
 
     pub fn mark_missing(&mut self, removed: &[String]) {
         for draft in &mut self.drafts {
             if removed.contains(&draft.path) {
                 draft.revise();
+                draft.planning = false;
                 draft.view = None;
                 draft.error = Some(Localized::new("file_missing"));
             }
@@ -277,7 +354,7 @@ pub fn stored_mix(
     compress_mix(&kinds, &opened, mute_full_mix)
 }
 
-fn file_name(path: &str) -> &str {
+pub fn file_name(path: &str) -> &str {
     path.rsplit(['\\', '/']).next().unwrap_or(path)
 }
 
@@ -287,7 +364,6 @@ mod tests {
 
     use super::*;
     use crate::clips::TrackMix;
-    use crate::compress::preview;
     use crate::view::mix::FULL_VOLUME;
 
     const PATH: &str = r"C:\Clips\a.mp4";
@@ -378,16 +454,35 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_is_read_again_once_its_library_is_back() {
+        let mut drafts = Drafts::default();
+        let chosen = DraftRequest {
+            mix: DraftMix::Chosen(None),
+            ..request()
+        };
+        let jobs = drafts.add(vec![chosen, request()]);
+        let keys = [jobs[0].key, jobs[1].key];
+        drafts.probed(keys[0], Err(Localized::new("library_loading")));
+        drafts.probed(keys[1], Err(Localized::new("file_missing")));
+        let again = drafts.read_again();
+        assert_eq!(again.len(), 1);
+        assert_eq!(again[0].key, keys[0]);
+        assert_eq!(again[0].mix, DraftMix::Chosen(None), "as it was asked");
+        assert_eq!(error_code(&drafts), None);
+        assert!(drafts.read_again().is_empty(), "it is under way");
+    }
+
+    #[test]
     fn a_plan_for_older_options_is_ignored() {
         let mut drafts = planned_draft();
         let older = drafts.set_options(CompressOptions::default()).remove(0);
         let options = CompressOptions {
             preset: Preset::Other,
-            free_mb: 8.5,
+            free_mb: 8,
             ..CompressOptions::default()
         };
         let latest = drafts.set_options(options).remove(0);
-        assert_eq!(latest.input.target_bytes, 8_500_000);
+        assert_eq!(latest.input.target_bytes, 8_000_000);
         drafts.planned(latest.ticket, Ok(view(800)));
         drafts.planned(older.ticket, Ok(view(9000)));
         assert_eq!(shown_kbps(&drafts), Some(800));
@@ -407,17 +502,44 @@ mod tests {
         let mut drafts = planned_draft();
         let computed = drafts.set_options(CompressOptions::default()).remove(0);
         let key = drafts.all()[0].key;
-        let job = drafts.edit_plan(key, plan(3000)).expect("preview");
+        drafts.edit_plan(key, |_, plan| plan.video_kbps = 3000);
         assert_eq!(shown_kbps(&drafts), Some(3000));
-        assert_eq!(job.duration_secs, 30.0);
         drafts.planned(computed.ticket, Ok(view(9000)));
         assert_eq!(shown_kbps(&drafts), Some(3000));
-        drafts.planned(job.ticket, Ok(view(3000)));
         let estimated = drafts.all()[0]
             .view
             .as_ref()
             .map(|view| view.estimated_bytes);
         assert_eq!(estimated, Some(view(3000).estimated_bytes));
+    }
+
+    #[test]
+    fn a_plan_for_older_options_is_computed_again_before_the_start() {
+        let mut drafts = planned_draft();
+        let sent = |drafts: &Drafts| {
+            let job = drafts.start().remove(0);
+            (
+                job.source.target_bytes,
+                job.plan.map(|plan| plan.video_kbps),
+            )
+        };
+        assert_eq!(sent(&drafts), (20_000_000, Some(5000)));
+        let job = drafts.set_options(CompressOptions {
+            preset: Preset::NitroBasic,
+            ..CompressOptions::default()
+        });
+        assert_eq!(sent(&drafts), (50_000_000, None));
+        drafts.planned(job[0].ticket, Ok(view(9000)));
+        assert_eq!(sent(&drafts), (50_000_000, Some(9000)));
+    }
+
+    #[test]
+    fn only_a_clip_with_a_plan_can_start() {
+        let mut drafts = planned_draft();
+        drafts.add(vec![request()]);
+        assert_eq!((drafts.all().len(), drafts.start().len()), (2, 1));
+        drafts.mark_missing(&[PATH.into()]);
+        assert!(drafts.start().is_empty());
     }
 
     #[test]

@@ -1,8 +1,9 @@
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::events::TrackKind;
 
-use crate::i18n::Language;
+use crate::i18n::{Language, text};
 use crate::settings::default_names;
+use crate::status::TrackInfo;
 
 pub const APP_COLORS: u32 = 11;
 
@@ -59,6 +60,21 @@ pub fn app_order(audio: &AudioSettings) -> Vec<String> {
         .collect()
 }
 
+// Settings that wait for the next start do not recolor what is being captured.
+pub fn running_order(tracks: &[TrackInfo]) -> Vec<String> {
+    let apps = tracks.iter();
+    let apps = apps.filter(|track| track.kind == TrackKind::Application);
+    apps.map(|track| track.title.clone()).collect()
+}
+
+// What a screen reader says of a line, whose peak moves on its own.
+pub fn track_line(language: Language, name: &str, peak: &str, state: &str, source: &str) -> String {
+    let peak = format!("{} {peak}", text(language, "roster.peak"));
+    let parts = [name, &peak, state, source];
+    let said: Vec<&str> = parts.into_iter().filter(|part| !part.is_empty()).collect();
+    said.join(", ")
+}
+
 pub fn chosen_name(name: &str, default_name: &str) -> Option<String> {
     (name != default_name).then(|| name.to_owned())
 }
@@ -87,6 +103,7 @@ fn hash(text: &str) -> u32 {
 #[cfg(test)]
 mod tests {
     use palaclips_engine::config::AppTrack;
+    use palaclips_engine::events::TrackDescriptor;
 
     use super::*;
 
@@ -96,6 +113,34 @@ mod tests {
         ("Mozilla Firefox", 10),
         ("Écoute \u{1F3A7} zoé", 4),
     ];
+
+    #[test]
+    fn a_line_reads_its_name_its_peak_its_state_and_its_source() {
+        let line = |source| track_line(Language::Fr, "2 Micro", "\u{2212}12 dB", "Capture", source);
+        assert_eq!(line(""), "2 Micro, Crête \u{2212}12 dB, Capture");
+        assert_eq!(
+            line("Casque"),
+            "2 Micro, Crête \u{2212}12 dB, Capture, Casque"
+        );
+    }
+
+    #[test]
+    fn the_running_tracks_keep_their_colors_when_the_settings_change() {
+        let track = |kind, title: &str| {
+            TrackInfo::named(TrackDescriptor {
+                title: title.into(),
+                kind,
+            })
+        };
+        let running = running_order(&[
+            track(TrackKind::Mix, "Mix"),
+            track(TrackKind::Application, "Discord"),
+            track(TrackKind::Application, "Spotify"),
+        ]);
+        assert_eq!(running, ["Discord", "Spotify"]);
+        let color = track_color(TrackKind::Application, "Spotify", &running);
+        assert_eq!(color, TrackColor::Application(1));
+    }
 
     #[test]
     fn only_the_tracks_that_are_on_take_a_color() {

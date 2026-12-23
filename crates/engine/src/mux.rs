@@ -2,8 +2,9 @@ use std::ffi::CString;
 use std::path::Path;
 
 use rsmpeg::avcodec::{AVCodecParameters, AVPacket};
-use rsmpeg::avformat::AVFormatContextOutput;
+use rsmpeg::avformat::{AVFormatContextOutput, AVOutputFormatRef};
 use rsmpeg::avutil::{AVDictionary, AVRational, ra};
+use rsmpeg::ffi;
 
 use crate::encode::route_ffmpeg_logs;
 use crate::error::{EngineError, Result};
@@ -58,9 +59,10 @@ impl Mp4Writer {
         let filename = CString::new(path.to_string_lossy().as_bytes())
             .map_err(|_| EngineError::Mux("chemin de fichier invalide".into()))?;
         let mut output = AVFormatContextOutput::create(&filename).map_err(mux_error)?;
+        let oformat = output.oformat();
         for spec in streams {
             let mut stream = output.new_stream();
-            stream.set_codecpar(spec.codec_parameters.clone());
+            stream.set_codecpar(known_to(&oformat, spec.codec_parameters.clone()));
             stream.set_time_base(spec.time_base);
             if let Some(fps) = spec.frame_rate {
                 stream.set_avg_frame_rate(ra(fps as i32, 1));
@@ -133,6 +135,18 @@ impl Mp4Writer {
     }
 }
 
+// Another container marks its streams its own way, and a mark that the file does not know is refused.
+fn known_to(format: &AVOutputFormatRef, mut parameters: AVCodecParameters) -> AVCodecParameters {
+    // SAFETY: the tag table is static, and the field is written on an owned copy.
+    unsafe {
+        let raw = &mut *parameters.as_mut_ptr();
+        if ffi::av_codec_get_id(format.codec_tag, raw.codec_tag) != raw.codec_id {
+            raw.codec_tag = 0;
+        }
+    }
+    parameters
+}
+
 fn mux_error(error: rsmpeg::error::RsmpegError) -> EngineError {
     if error.raw_error() == Some(NO_SPACE_LEFT) {
         return EngineError::DiskFull;
@@ -147,7 +161,7 @@ mod tests {
     use crate::encode::AacEncoder;
 
     fn tone_packets(seconds: usize) -> Result<(MuxStream, Vec<AVPacket>)> {
-        let mut encoder = AacEncoder::open(48_000, 2)?;
+        let mut encoder = AacEncoder::open(48_000, 2, 192)?;
         let tone: Vec<f32> = (0..48_000 * 2 * seconds)
             .map(|index| ((index / 2) as f32 * 0.05).sin() * 0.3)
             .collect();

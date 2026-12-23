@@ -3,12 +3,14 @@ use palaclips_engine::config::{CaptureTarget, VideoSettings};
 use palaclips_engine::engine::ReplayEstimate;
 use palaclips_engine::events::{EngineEvent, EngineState, SourceMode, TrackState};
 use palaclips_engine::library::ClipSummary;
+use serde_json::Value;
 
 use crate::actions::Action;
 use crate::i18n::{Language, phrase, render, text};
 use crate::status::{AppStatus, REPLAY_FAILURES};
-use crate::view::format::{bytes, clock};
+use crate::view::format::{bytes, clock, dimensions};
 use crate::view::gallery::{Calendar, game_name, track_names};
+use crate::view::games::app_name;
 
 const NO_BREAK_SPACE: &str = "\u{a0}";
 const PATH_PARTS_SHOWN: usize = 3;
@@ -214,22 +216,30 @@ pub fn track_tone(state: Option<TrackState>) -> TrackTone {
 }
 
 pub fn source_name(language: Language, status: &AppStatus, config: &EngineConfig) -> String {
+    let names = &config.storage.game_names;
     if let Some(capture) = &status.capture {
-        return render(language, &capture.source);
+        let source = capture.source.clone();
+        let exe = source.params.get("exe").and_then(Value::as_str);
+        let name = exe.map(|exe| app_name(names, exe).to_owned());
+        return match name {
+            Some(name) => render(language, &source.with("exe", name)),
+            None => render(language, &source),
+        };
     }
     match &config.capture {
         CaptureTarget::PrimaryMonitor => text(language, "messages.source_primary_screen"),
         CaptureTarget::Monitor { device_name, .. } => device_name.clone(),
-        CaptureTarget::Window { exe_name, .. } => exe_name.clone(),
+        CaptureTarget::Window { exe_name, .. } => app_name(names, exe_name).to_owned(),
     }
 }
 
 pub fn source_mode(language: Language, mode: SourceMode) -> String {
-    let size = format!("{}×{}", mode.width, mode.height);
-    mode.refresh_hz.map_or(size.clone(), |hz| {
-        let hz = phrase(language, "units.hz", &[("value", hz.to_string().into())]);
-        format!("{size} · {hz}")
-    })
+    let size = dimensions(mode.width, mode.height);
+    let Some(hz) = mode.refresh_hz else {
+        return size;
+    };
+    let hz = phrase(language, "units.hz", &[("value", hz.into())]);
+    format!("{size} · {hz}")
 }
 
 pub fn fell_back(status: &AppStatus) -> bool {
@@ -445,12 +455,21 @@ mod tests {
             },
             ..EngineConfig::default()
         };
-        assert_eq!(source_name(Language::Fr, &status, &config), "game.exe");
+        let name =
+            |status: &AppStatus, config: &EngineConfig| source_name(Language::Fr, status, config);
+        assert_eq!(name(&status, &config), "game");
+        let mut named = config.clone();
+        let names = &mut named.storage.game_names;
+        names.insert("game.exe".into(), "My game".into());
+        assert_eq!(name(&status, &named), "My game");
+        let mut started = capture_started(&[]);
+        if let EngineEvent::CaptureStarted { source, .. } = &mut started {
+            *source = Localized::new("source_window_fallback").with("exe", "Game.exe");
+        }
+        status.apply(&started);
+        assert_eq!(name(&status, &named), "Écran de My game");
         status.apply(&capture_started(&[]));
-        assert_eq!(
-            source_name(Language::Fr, &status, &config),
-            "Écran principal"
-        );
+        assert_eq!(name(&status, &config), "Écran principal");
         assert_eq!(source_mode(Language::Fr, SCREEN), "2560×1440 · 240 Hz");
         let unknown = SourceMode {
             refresh_hz: None,

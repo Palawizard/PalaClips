@@ -136,6 +136,17 @@ fn a_change_the_settings_do_not_take_is_not_sent_again() {
 }
 
 #[test]
+fn what_the_settings_did_not_take_is_not_sent_with_what_waits() {
+    let saved = EngineConfig::default();
+    let first = renamed(&saved);
+    let mut draft = ConfigDraft::default();
+    let save = draft.change(&saved, &first, true).expect("save");
+    assert!(draft.change(&saved, &other_cursor(&first), true).is_none());
+    draft.saved(&save, &saved);
+    assert_eq!(draft.draft(&saved), other_cursor(&saved));
+}
+
+#[test]
 fn nothing_is_applied_at_the_stop_when_nothing_waits() {
     let saved = EngineConfig::default();
     assert!(ConfigDraft::default().disarmed(&saved).is_none());

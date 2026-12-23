@@ -1,4 +1,4 @@
-import { Theme, Rule, Motion, TrackPalette } from "theme.slint";
+import { Theme, Motion, TrackPalette } from "theme.slint";
 import { Texts } from "texts.slint";
 import { Modal, Typing } from "controls.slint";
 import { Status, Shell, Place } from "model.slint";
@@ -17,32 +17,20 @@ import { Audio } from "audio/model.slint";
 import { Calibration } from "audio/calibration.slint";
 import { AudioPage } from "audio/page.slint";
 import { Numbers } from "fields.slint";
+import { Footer } from "settings.slint";
+import { Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, ListedApp, OtherApp, HotkeyRow, GameFolder } from "settings/model.slint";
+import { SettingsPage } from "settings/page.slint";
 import { PlayerPage } from "player/page.slint";
+import { Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard } from "compress/model.slint";
+import { CompressPage } from "compress/page.slint";
+import { ClipPickerDialog } from "compress/picker.slint";
 import { Palette } from "std-widgets.slint";
 
-export { Status, Shell, Levels, Gallery, Player, Capture, Audio, Calibration, Cover, Menus, Numbers, Typing, Texts, Motion, TrackPalette, Palette }
-
-component EmptyPage inherits Rectangle {
-    in property <string> title;
-    VerticalLayout {
-        alignment: start;
-        VerticalLayout {
-            padding: 20px;
-            padding-top: 24px;
-            padding-bottom: 16px;
-            Text {
-                text: root.title;
-                font-size: 22px;
-                font-weight: 600;
-                color: Theme.ink;
-            }
-        }
-        Rule { }
-    }
-}
+export { Status, Shell, Levels, Gallery, Player, Capture, Audio, Calibration, Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, ListedApp, OtherApp, HotkeyRow, GameFolder, Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard, Cover, Footer, Menus, Numbers, Typing, Texts, Motion, TrackPalette, Palette }
 
 export component MainWindow inherits Window {
     property <bool> leaving: Shell.leave.open;
+    property <bool> picking: ClipPicker.open;
     title: Texts.t("app.name");
     icon: Shell.window-icon;
     preferred-width: 1180px;
@@ -57,8 +45,16 @@ export component MainWindow inherits Window {
         if root.leaving {
             Menus.close(-1);
         } else {
-            Modal.dialog = false;
+            Modal.dialog = root.picking;
             if !Player.open { rail.focus-current(); }
+        }
+    }
+    changed picking => {
+        if !root.picking {
+            Menus.close(-1);
+            Modal.dialog = root.leaving;
+            // Once the page under the box can have the focus again.
+            Compress.pick-requests += 1;
         }
     }
 
@@ -79,12 +75,12 @@ export component MainWindow inherits Window {
             }
             if Shell.view == Place.capture: CapturePage { x: 0px; width: 100%; height: 100%; }
             if Shell.view == Place.audio: AudioPage { x: 0px; width: 100%; height: 100%; }
-            if Shell.view == Place.compress || Shell.view == Place.settings: EmptyPage {
-                title: Texts.t(Shell.view-name);
-            }
+            if Shell.view == Place.settings: SettingsPage { x: 0px; width: 100%; height: 100%; }
+            if Shell.view == Place.compress: CompressPage { x: 0px; width: 100%; height: 100%; }
         }
     }
 
+    if root.picking: ClipPickerDialog { }
     if Menus.open: MenuLayer { }
     if root.leaving: LeaveDialog { }
 }

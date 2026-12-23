@@ -1,7 +1,7 @@
 import { Theme, Title, Prose, Rule, TrackPalette, Hint } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { IconButton, ReadingStop } from "../controls.slint";
-import { NumberField, Numbers, Select, TextField } from "../fields.slint";
+import { Button, IconButton, ReadingStop } from "../controls.slint";
+import { NameField, NumberField, Numbers, Select } from "../fields.slint";
 import { Switch, LoadError } from "../settings.slint";
 import { Level, Levels, MeterBar } from "../meter.slint";
 import { NumberPlate, TrackGlyph } from "../track.slint";
@@ -90,34 +90,38 @@ component MicrophoneDetail inherits FlexboxLayout {
     }
 }
 
-component NameField inherits TextField {
-    in property <AudioTrack> track;
-    property <string> name: root.track.name;
-    function commit() {
-        self.text = Audio.rename(root.track.key, self.text);
+component GameDetail inherits FlexboxLayout {
+    in property <string> detail;
+    spacing-horizontal: 16px;
+    spacing-vertical: 8px;
+    cross-axis-alignment: center;
+    Small { text: root.detail; }
+    HorizontalLayout {
+        spacing: 8px;
+        Button {
+            compact: true;
+            text: Texts.t("settings.audio.chooseApp");
+            label: Audio.choose-game-label;
+            clicked => { Audio.choose-game-app(); }
+        }
+        if Audio.game-fixed: Button {
+            compact: true;
+            text: Texts.t("settings.audio.automatic");
+            clicked => { Audio.follow-the-game(); }
+        }
     }
+}
+
+component TrackName inherits NameField {
+    in property <AudioTrack> track;
     quiet: true;
+    name: root.track.name;
     label: root.track.name-label;
     ink: root.track.recorded ? Theme.ink : Theme.ink-2;
     font-size: 15px;
     font-weight: 600;
-    init => { self.text = self.name; }
-    changed name => { self.text = self.name; }
-    edited => { Audio.name-edited(root.track.key); }
-    accepted => { root.commit(); }
-    left => { root.commit(); }
-    set(name) => {
-        self.text = name;
-        root.edited();
-        root.commit();
-    }
-    key(event) => {
-        if event.text == Key.Escape && self.text != root.name {
-            self.text = root.name;
-            return accept;
-        }
-        return reject;
-    }
+    rename(typed) => { return Audio.rename(root.track.key, typed); }
+    touched => { Audio.name-edited(root.track.key); }
 }
 
 component Track inherits Rectangle {
@@ -162,7 +166,7 @@ component Track inherits Rectangle {
                                 tone: root.tone;
                             }
                         }
-                        NameField {
+                        TrackName {
                             horizontal-stretch: 1;
                             track: root.track;
                         }
@@ -205,12 +209,13 @@ component Track inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 32px;
                     // Leaves room for the ring of the name above a control.
-                    padding-top: root.track.detail == "" ? 8px : 4px;
+                    padding-top: root.track.icon == TrackIcon.application ? 4px : 8px;
                     if root.track.icon == TrackIcon.mix: MixDetail { }
                     if root.track.icon == TrackIcon.microphone: MicrophoneDetail { }
-                    if root.track.detail != "": Small {
+                    if root.track.icon == TrackIcon.game: GameDetail { detail: root.track.detail; }
+                    if root.track.icon == TrackIcon.application: Small {
                         text: root.track.detail;
-                        ink: root.track.icon == TrackIcon.application ? Theme.ink-3 : Theme.ink-2;
+                        ink: Theme.ink-3;
                     }
                 }
             }
@@ -253,6 +258,8 @@ component Track inherits Rectangle {
 }
 
 export component Tracks inherits VerticalLayout {
+    // The title and the search field that come after the last track.
+    in property <length> next-heading;
     property <int> requests: Audio.list-requests;
     changed requests => { stop.focus(); }
 
@@ -287,8 +294,7 @@ export component Tracks inherits VerticalLayout {
                 level: Levels.meters[track.meter];
                 peak: Levels.peaks[track.meter];
                 above: index == 0 ? lines.y : 40px;
-                // The search field comes next, under a title.
-                below: index < Audio.tracks.length - 1 ? 0px : root.height - lines.y - lines.height + 72px;
+                below: index < Audio.tracks.length - 1 ? 0px : root.height - lines.y - lines.height + root.next-heading;
                 accessible-item-index: index;
             }
         }

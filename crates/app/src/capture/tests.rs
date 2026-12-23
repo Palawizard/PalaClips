@@ -4,13 +4,13 @@ use palaclips_app_core::testing::{TestApp, capture_of, capture_started};
 use palaclips_app_core::view::config_draft::Save;
 use palaclips_engine::config::CaptureTarget;
 use palaclips_engine::engine::LevelRate;
-use palaclips_engine::events::EngineEvent;
+use palaclips_engine::events::{EngineEvent, EngineState};
 use slint::platform::Key;
 use slint::private_unstable_api::re_exports::{AccessibleRole, AccessibleStringProperty};
 use slint::{Model, SharedPixelBuffer};
 
 use super::*;
-use crate::testing::{Opened, ask_focus, has_focus, label, state_changed};
+use crate::testing::{Opened, ask_focus, has_focus, label, state_changed, window_of};
 use crate::ui::{Place, Shell};
 
 mod draft;
@@ -28,21 +28,9 @@ fn monitor(device: &str, primary: bool) -> TargetInfo {
     }
 }
 
-fn window(title: &str, process_id: u32) -> TargetInfo {
-    TargetInfo::Window {
-        exe_name: format!("{title}.exe"),
-        app_name: title.into(),
-        title: title.into(),
-        process_id,
-        width: 1280,
-        height: 720,
-        minimized: false,
-    }
-}
-
 fn desktop(windows: u32) -> Vec<TargetInfo> {
     let screens = [monitor("un", true), monitor("deux", false)];
-    let windows = (0..windows).map(|index| window(&format!("app{index}"), index + 1));
+    let windows = (0..windows).map(|index| window_of(&format!("app{index}"), index + 1));
     screens.into_iter().chain(windows).collect()
 }
 
@@ -71,8 +59,8 @@ impl Opened {
 
     fn ids(&self) -> Vec<u32> {
         let state = self.page.capture().state.borrow();
-        let previews = state.running.values();
-        previews.filter_map(|preview| preview.id).collect()
+        let running = state.previews.running();
+        running.filter_map(|(_, id)| id).collect()
     }
 
     fn previews_that_run(&self) -> usize {
@@ -82,9 +70,22 @@ impl Opened {
         count.recv().expect("count")
     }
 
+    fn asked(&self, key: &str) -> Asked {
+        let state = self.page.capture().state.borrow();
+        let mut running = state.previews.running();
+        let found = running.find(|(asked, _)| asked.key == key);
+        found.expect("preview").0
+    }
+
+    fn show_a_picture(&self, asked: &Asked) {
+        let picture = Shown::Picture(SharedPixelBuffer::new(16, 9));
+        self.page.capture().previewed(asked, picture);
+    }
+
     fn running(&self) -> Vec<String> {
         let state = self.page.capture().state.borrow();
-        let mut keys: Vec<String> = state.running.keys().cloned().collect();
+        let running = state.previews.running();
+        let mut keys: Vec<String> = running.map(|(asked, _)| asked.key).collect();
         keys.sort();
         keys
     }
@@ -110,7 +111,7 @@ fn the_screens_and_the_windows_are_cards_and_the_saved_one_is_chosen() {
 #[test]
 fn the_card_of_a_window_shows_the_icon_of_its_application() {
     let app = TestApp::new("capture-icons");
-    let opened = Opened::on_capture(&app, vec![window("Mumble", 41_021)]);
+    let opened = Opened::on_capture(&app, vec![window_of("Mumble", 41_021)]);
     assert_eq!(crate::desktop::icons_asked(41_021..=41_021), [41_021]);
     assert_eq!(opened.windows()[0].icon.size().width, 0);
     let icon = SharedPixelBuffer::new(16, 16);
@@ -182,7 +183,28 @@ fn a_window_that_is_gone_is_not_chosen_and_the_page_says_why() {
     assert_eq!(app.core.config().capture, CaptureTarget::PrimaryMonitor);
     assert!(!opened.windows()[1].selected);
     let why = "Cible de capture introuvable : aucune fenêtre de app1.exe n'est ouverte.";
-    assert_eq!(opened.capture_shown().get_error(), why);
+    assert_eq!(opened.footer().get_error(), why);
+}
+
+#[test]
+fn a_chosen_screen_that_is_unplugged_has_its_card_and_says_so() {
+    let app = TestApp::with_engine("capture-unplugged");
+    let chosen = CaptureTarget::Monitor {
+        device_name: "trois".into(),
+        monitor_path: None,
+    };
+    app.core
+        .update(|settings| settings.engine.capture = chosen.clone())
+        .expect("target");
+    let opened = Opened::on_capture(&app, desktop(1));
+    let screens = opened.capture_shown().get_monitors();
+    assert_eq!(screens.row_count(), 3);
+    let card = screens.row_data(0).expect("card");
+    assert!(card.selected && !card.live);
+    assert_eq!(card.label, "Écran choisi, débranché");
+    assert_eq!(card.placeholder, "Débranché");
+    assert_eq!(opened.previews_that_run(), 3);
+    opened.reach_every_control();
 }
 
 #[test]
@@ -216,13 +238,12 @@ fn the_bar_that_opens_does_not_cover_what_was_just_chosen() {
     let opened = Opened::on_capture(&app, desktop(6));
     opened.resize(900, 600);
     opened.believe_armed();
-    let shown = opened.capture_shown();
     for chosen in ["app0", "app3"] {
         opened.click_on(AccessibleRole::Button, chosen);
-        assert_ne!(shown.get_warning(), "");
+        assert_ne!(opened.footer().get_warning(), "");
         opened.assert_focus(AccessibleRole::Button, chosen);
         opened.click_on(AccessibleRole::Button, "Ne pas appliquer");
-        assert_eq!(shown.get_warning(), "");
+        assert_eq!(opened.footer().get_warning(), "");
     }
 }
 

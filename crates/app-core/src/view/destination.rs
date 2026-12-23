@@ -45,6 +45,15 @@ pub enum Section {
 }
 
 impl Section {
+    pub const ALL: [Self; 6] = [
+        Self::Replay,
+        Self::Recording,
+        Self::Games,
+        Self::Hotkeys,
+        Self::Storage,
+        Self::General,
+    ];
+
     pub fn name_key(self) -> &'static str {
         match self {
             Self::Replay => "settings.sections.replay",
@@ -103,8 +112,6 @@ impl Destination {
 pub struct Navigation {
     view: View,
     section: Section,
-    quality_tab: QualityTab,
-    quality_focus: u64,
     request: Option<ClipRequest>,
 }
 
@@ -115,18 +122,6 @@ impl Navigation {
 
     pub fn section(&self) -> Section {
         self.section
-    }
-
-    pub fn quality_tab(&self) -> QualityTab {
-        self.quality_tab
-    }
-
-    pub fn choose_quality_tab(&mut self, tab: QualityTab) {
-        self.quality_tab = tab;
-    }
-
-    pub fn quality_focus(&self) -> u64 {
-        self.quality_focus
     }
 
     pub fn request(&self) -> Option<&ClipRequest> {
@@ -149,10 +144,6 @@ impl Navigation {
             );
             self.view = destination.view;
             self.section = destination.section.unwrap_or(self.section);
-        }
-        if let Some(tab) = destination.quality {
-            self.quality_tab = tab;
-            self.quality_focus += 1;
         }
     }
 }
@@ -213,27 +204,14 @@ mod tests {
     }
 
     #[test]
-    fn a_quality_link_opens_the_section_and_asks_for_the_focus_each_time() {
+    fn a_quality_link_opens_the_section_of_the_replay() {
         let mut navigation = Navigation::default();
         navigation.open(&Destination::settings(Section::Hotkeys));
-        assert_eq!(navigation.quality_focus(), 0);
         let quality = Destination::quality(QualityTab::Recording);
         assert!(navigation.leaves_page(&quality));
         navigation.open(&quality);
         assert_eq!(navigation.section(), Section::Replay);
         assert!(!navigation.leaves_page(&quality));
-        navigation.open(&quality);
-        assert_eq!(navigation.quality_focus(), 2);
-    }
-
-    #[test]
-    fn the_chosen_tab_is_kept_from_one_visit_to_the_next() {
-        let mut navigation = Navigation::default();
-        assert_eq!(navigation.quality_tab(), QualityTab::Replay);
-        navigation.choose_quality_tab(QualityTab::Common);
-        navigation.open(&Destination::page(View::Audio));
-        navigation.open(&Destination::settings(Section::Replay));
-        assert_eq!(navigation.quality_tab(), QualityTab::Common);
     }
 
     #[test]

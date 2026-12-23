@@ -1,17 +1,14 @@
-use std::path::Path;
-
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::system::PickedApp;
 use palaclips_app_core::view::audio::candidates::{Candidate, available, in_shown_order};
-use palaclips_app_core::view::audio::{is_tracked, with_new_app};
+use palaclips_app_core::view::audio::{is_tracked, with_game_app, with_new_app};
 use palaclips_engine::events::Localized;
-use slint::{ComponentHandle, Global};
+use slint::Global;
 
 use super::AudioPage;
 use crate::draft::Owner;
+use crate::page::Page;
 use crate::ui::Audio;
-use crate::worker::noted;
-use crate::{dialogs, window};
 
 impl AudioPage {
     pub(super) fn candidates(&self) -> Vec<Candidate> {
@@ -32,7 +29,35 @@ impl AudioPage {
 
     fn add_track(&self, exe: &str, name: &str) {
         self.state.borrow_mut().refusal = None;
+        if self.state.borrow().choosing_game {
+            return self.follow_for_the_game(Some(exe));
+        }
         self.change(|audio| with_new_app(audio, exe, name));
+        self.focus_the_tracks();
+    }
+
+    pub(super) fn follow_for_the_game(&self, exe: Option<&str>) {
+        self.state.borrow_mut().choosing_game = false;
+        self.change(|audio| with_game_app(audio, exe));
+        self.focus_the_tracks();
+    }
+
+    pub(super) fn choose_game_app(&self) {
+        let mut state = self.state.borrow_mut();
+        state.refusal = None;
+        state.choosing_game = true;
+        drop(state);
+        self.refresh();
+        let shown = Audio::get(&self.ui);
+        shown.set_search_requests(shown.get_search_requests().wrapping_add(1));
+    }
+
+    pub(super) fn leave_game_choice(&self) {
+        let mut state = self.state.borrow_mut();
+        state.refusal = None;
+        state.choosing_game = false;
+        drop(state);
+        self.refresh();
         self.focus_the_tracks();
     }
 
@@ -47,35 +72,14 @@ impl AudioPage {
     }
 
     pub(super) fn browse(&self) {
-        if self.browsing.replace(true) {
-            return;
-        }
         self.state.borrow_mut().refusal = None;
         self.refresh();
-        let asked = dialogs::pick_application(self.ui.window(), self.core.language(), |picked| {
-            window::with_page(|page| page.audio().browsed(picked.as_deref()));
-        });
-        if let Err(error) = asked {
-            self.browsing.set(false);
+        if let Err(error) = self.browser.ask() {
             self.refuse(error);
         }
     }
 
-    // The name of an application is read from its file, which may be on a slow disk.
-    fn browsed(&self, path: Option<&Path>) {
-        self.browsing.set(false);
-        let Some(path) = path.map(Path::to_owned) else {
-            // The picker answers the same when it is cancelled and when it breaks.
-            tracing::info!("aucune appli choisie dans le sélecteur de fichier");
-            return;
-        };
-        self.worker.run(
-            move |_| noted(PickedApp::at(&path), "appli choisie"),
-            |answer| window::with_page(|page| page.audio().picked(answer)),
-        );
-    }
-
-    pub(super) fn picked(&self, answer: Result<PickedApp, Localized>) {
+    pub(super) fn picked(&self, page: &Page, answer: Result<PickedApp, Localized>) {
         let refusal = match answer {
             Ok(app) if is_tracked(&self.draft.config().audio, &app.exe_name) => {
                 Localized::new("app_already_tracked").with("name", app.app_name)
@@ -83,10 +87,10 @@ impl AudioPage {
             Ok(app) => return self.add_track(&app.exe_name, &app.app_name),
             Err(error) => error,
         };
-        if self.shown.get() {
+        if page.is_in_front(Owner::Audio) {
             self.refuse(refusal);
         } else {
-            window::with_page(|page| page.refused(Owner::Audio, refusal));
+            page.fail_from(Owner::Audio, refusal);
         }
     }
 
@@ -99,8 +103,11 @@ impl AudioPage {
         let shown = Audio::get(&self.ui);
         let state = self.state.borrow();
         shown.set_browse_error(state.refusal_text(language).into());
-        shown.set_apps_error(state.apps_error(language).into());
-        let nothing = state.nothing_text(language, &shown.get_search());
+        shown.set_apps_error(state.apps.error_text(language).into());
+        let found = state.candidates.len();
+        let nothing = state
+            .apps
+            .nothing_text(language, &shown.get_search(), found);
         shown.set_no_candidate(nothing.into());
     }
 }

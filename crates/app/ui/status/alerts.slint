@@ -5,15 +5,15 @@ import { Status, AlertRow, Gravity } from "../model.slint";
 
 component AlertLine inherits Rectangle {
     in property <AlertRow> alert;
-    property <bool> asked: Status.focus-asked == root.alert.code;
+    property <bool> asked: Status.focus-asked == root.alert.key;
     property <int> holders;
     property <length> offset: Motion.allowed ? -4px : 0px;
 
     function hold(holds: bool) {
         root.holders += holds ? 1 : -1;
         if root.holders > 0 {
-            Status.held-line = root.alert.code;
-        } else if Status.held-line == root.alert.code {
+            Status.held-line = root.alert.key;
+        } else if Status.held-line == root.alert.key {
             Status.held-line = "";
         }
     }
@@ -76,7 +76,7 @@ component AlertLine inherits Rectangle {
         close := IconButton {
             icon: @image-url("../icons/x.svg");
             label: Texts.t("alerts.dismiss");
-            clicked => { Status.dismiss(root.alert.code); }
+            clicked => { Status.dismiss(root.alert.key); }
             changed keeps-focus => { root.hold(self.keeps-focus); }
         }
     }

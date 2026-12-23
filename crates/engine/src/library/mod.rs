@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use rsmpeg::ffi;
 use serde::Serialize;
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::core::HSTRING;
@@ -14,24 +13,32 @@ mod compress;
 mod compress_audio;
 mod export;
 mod index;
+mod losses;
 mod media;
 mod mixer;
+mod sounds;
+mod streams;
 #[cfg(test)]
 mod test_clips;
 mod watch;
 
 pub use compress::{
-    CompressCodec, CompressPlan, CompressProgress, CompressRequest, CompressResult, Quality,
-    SourceInfo, compress, compressed_name, plan as plan_compression, probe_source,
+    CompressCodec, CompressPlan, CompressProgress, CompressRequest, CompressResult, MIN_VIDEO_KBPS,
+    Quality, SourceInfo, compress, compressed_name, plan as plan_compression, probe_source,
 };
 pub use compress_audio::AudioSelection;
-pub use export::{ExportRequest, Exported, MIN_EXPORT_SECS, export_clip, partial_path};
-pub use index::{Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, SyncReport};
+pub use export::{ExportRequest, MIN_EXPORT_SECS, export_clip, partial_path};
+pub use index::{
+    Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, QuotaPlan, SyncReport,
+};
+pub use losses::Losses;
 pub use media::{
     PEAK_BINS, TrackCache, TrackFile, copy_files_to_clipboard, thumbnail_from_file, track_peaks,
 };
+pub use streams::UNKNOWN_FPS;
+pub(crate) use streams::{Stream, Streams, title_of};
 #[cfg(test)]
-pub(crate) use test_clips::{Container, Source, first_luma, scratch, write_source};
+pub(crate) use test_clips::{Container, Source, first_luma, scratch, scratch_dir, write_source};
 pub use watch::{LibraryWatch, watch};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -58,33 +65,15 @@ pub struct DiskSpace {
     pub total_bytes: u64,
 }
 
-pub(crate) fn stream_title(stream: &rsmpeg::avformat::AVStreamRef) -> Option<String> {
-    let metadata = stream.metadata();
-    [c"title", c"handler_name"]
-        .into_iter()
-        .find_map(|key| metadata.as_ref()?.get(key, None, 0))
-        .map(|entry| entry.value().to_string_lossy().into_owned())
-}
+// How far from the edges of a file a cut still means the whole of it.
+pub const WHOLE_SLACK_SECS: f64 = 0.05;
 
 pub fn probe_clip(path: &Path) -> Result<ClipInfo> {
-    let input = open_input(path)?;
-    let tracks = input
-        .streams()
-        .iter()
-        .filter(|stream| stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_AUDIO)
-        .map(|stream| stream_title(stream).unwrap_or_default())
-        .collect();
-    let fps = input
-        .streams()
-        .iter()
-        .find(|stream| stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_VIDEO)
-        .map(|stream| stream.avg_frame_rate)
-        .filter(|rate| rate.num > 0 && rate.den > 0)
-        .map_or(0.0, |rate| f64::from(rate.num) / f64::from(rate.den));
+    let streams = Streams::of(&open_input(path)?);
     Ok(ClipInfo {
-        duration_secs: input.duration.max(0) as f64 / f64::from(ffi::AV_TIME_BASE),
-        fps,
-        tracks,
+        duration_secs: streams.duration_secs,
+        fps: streams.fps().unwrap_or(0.0),
+        tracks: streams.titles(),
     })
 }
 
@@ -135,10 +124,7 @@ pub fn recent_clips(root: &Path, limit: usize) -> Result<Vec<ClipSummary>> {
         };
         for entry in entries.flatten() {
             let path = entry.path();
-            if !path
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("mp4"))
-            {
+            if !index::is_clip(&path) {
                 continue;
             }
             let Ok(metadata) = entry.metadata() else {
@@ -242,6 +228,20 @@ mod tests {
         std::fs::write(&root, b"").expect("write");
         assert!(recent_clips(&root, 12).is_err());
         std::fs::remove_file(&root).ok();
+    }
+
+    #[test]
+    fn a_file_still_being_written_takes_no_place_among_the_recent_clips() {
+        let root = scratch("recent", "partial");
+        write_source(&root.join("done.mp4"), 1);
+        std::fs::write(partial_path(&root.join("cut.mp4")), b"").expect("newer");
+        let recent = recent_clips(&root, 1).expect("recent");
+        let names: Vec<_> = recent
+            .iter()
+            .filter_map(|clip| Path::new(&clip.path).file_name())
+            .collect();
+        assert_eq!(names, ["done.mp4"]);
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

@@ -1,5 +1,4 @@
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -7,27 +6,29 @@ use std::time::Duration;
 use palaclips_app_core::AppCore;
 use palaclips_app_core::i18n::text;
 use palaclips_app_core::view::alerts::message;
+use palaclips_app_core::view::capture::previews::{Asked, Previews, Started};
 use palaclips_app_core::view::capture::{
     Board, Card, CardKind, CardState, board, captured_target, card_description, card_label,
-    offers_preview, placeholder_key, preview_label, with_preview, with_target,
+    offers_preview, placeholder_key, preview_label, with_target,
 };
 use palaclips_app_core::view::last_list::LastList;
 use palaclips_app_core::view::steps::neighbour_in_rows;
-use palaclips_engine::EngineConfig;
 use palaclips_engine::capture::TargetInfo;
-use palaclips_engine::events::{EngineState, Localized};
+use palaclips_engine::config::CaptureTarget;
+use palaclips_engine::engine::LevelRate;
+use palaclips_engine::events::Localized;
 use slint::language::KeyEvent;
 use slint::{ComponentHandle, Global, Image, Timer};
 
 use crate::app_icons::AppIcons;
 use crate::draft::{Owner, PageDraft};
-use crate::icons::Pixels;
 use crate::keys::arrow;
 use crate::rows::Rows;
 use crate::ui::{Capture, CaptureCard, MainWindow};
 use crate::wiring::on;
 use crate::worker::{Worker, noted};
 use crate::{desktop, window};
+use system::Shown;
 
 mod system;
 #[cfg(test)]
@@ -37,21 +38,9 @@ mod tests;
 const FIRST_FRAME: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
-struct Preview {
-    // None while it starts.
-    id: Option<u32>,
-    has_a_picture: bool,
-    // Nobody looked at it any more before it had started: it stops as soon as it has.
-    abandoned: bool,
-}
-
-#[derive(Default)]
 struct State {
     targets: LastList<TargetInfo>,
-    live: Vec<String>,
-    running: HashMap<String, Preview>,
-    frames: HashMap<String, Image>,
-    failed: HashSet<String>,
+    previews: Previews<Image>,
     focused: Option<String>,
     in_background: bool,
     request: u64,
@@ -118,11 +107,12 @@ impl CapturePage {
         if !self.shown.replace(false) {
             return;
         }
-        self.state.borrow_mut().frames.clear();
+        self.state.borrow_mut().previews.forget_the_pictures();
         self.watch();
     }
 
-    pub fn set_focused(&self, focused: bool) {
+    pub fn set_rate(&self, rate: LevelRate) {
+        let focused = rate == LevelRate::Focused;
         self.state.borrow_mut().in_background = !focused;
         if !self.shown.get() {
             return;
@@ -132,10 +122,6 @@ impl CapturePage {
         }
         self.watch();
         self.refresh();
-    }
-
-    pub fn engine_state(&self, state: EngineState) {
-        self.draft.engine_state(state);
     }
 
     pub fn refresh(&self) {
@@ -150,17 +136,17 @@ impl CapturePage {
         shown.set_windows(self.models.windows.model());
         let page = Rc::downgrade(self);
         on!(shown, page, on_set_cursor, |page, shown| page
-            .change(|config| config.video.capture_cursor = shown));
+            .draft
+            .edit(|config| config.video.capture_cursor = shown));
         on!(shown, page, on_set_border, |page, shown| page
-            .change(|config| config.video.draw_border = shown));
+            .draft
+            .edit(|config| config.video.draw_border = shown));
         on!(shown, page, on_choose, |page, key| page.choose(&key));
         on!(shown, page, on_preview, |page, key| page.preview(&key));
         on!(shown, page, on_focus_card, |page, key| page
             .focus_card(&key));
         on!(shown, page, on_step, |page, index, event, columns| page
             .step(index, &event, columns));
-        on!(shown, page, on_apply, |page| page.end_draft(true));
-        on!(shown, page, on_discard, |page| page.end_draft(false));
     }
 
     fn board(&self) -> Board {
@@ -175,12 +161,6 @@ impl CapturePage {
         )
     }
 
-    fn change(&self, change: impl FnOnce(&mut EngineConfig)) {
-        let mut config = self.draft.config();
-        change(&mut config);
-        self.draft.change(&config);
-    }
-
     fn choose(&self, key: &str) {
         let board = self.board();
         if board.selected.as_deref() == Some(key) {
@@ -192,8 +172,7 @@ impl CapturePage {
     }
 
     fn preview(&self, key: &str) {
-        let live = with_preview(&self.state.borrow().live, key);
-        self.state.borrow_mut().live = live;
+        self.state.borrow_mut().previews.ask_for(key);
         self.watch();
         self.refresh();
     }
@@ -220,12 +199,7 @@ impl CapturePage {
     }
 
     // The buttons leave with the bar: the focus goes back to the cards.
-    fn end_draft(&self, applies: bool) {
-        if applies {
-            self.draft.apply();
-        } else {
-            self.draft.cancel();
-        }
+    pub fn draft_ended(&self) {
         let tab_stop = Capture::get(&self.ui).get_tab_stop();
         self.ask_focus(usize::try_from(tab_stop).unwrap_or_default());
     }
@@ -243,8 +217,8 @@ impl CapturePage {
             return;
         }
         self.state.borrow_mut().targets.answered(answer);
-        let live = self.board().live(&self.state.borrow().live);
-        self.state.borrow_mut().live = live;
+        let board = self.board();
+        self.state.borrow_mut().previews.listed(&board);
         self.load_icons();
         self.watch();
         self.refresh();
@@ -258,53 +232,31 @@ impl CapturePage {
         }
     }
 
-    // Previews only run for a page that is looked at.
     fn watch(&self) {
         let board = self.board();
         let mut state = self.state.borrow_mut();
         let looked_at = self.shown.get() && !state.in_background;
-        let wanted: Vec<String> = if looked_at {
-            let known = |key: &&String| board.card(key).is_some();
-            state.live.iter().filter(known).cloned().collect()
-        } else {
-            Vec::new()
-        };
-        state.running.retain(|key, preview| {
-            if wanted.contains(key) {
-                return true;
-            }
-            if let Some(id) = preview.id {
-                self.stop(id);
-                return false;
-            }
-            preview.abandoned = true;
-            true
-        });
-        let started: Vec<String> = wanted
-            .into_iter()
-            .filter(|key| !state.running.contains_key(key))
-            .collect();
-        for key in started {
-            if let Some(card) = board.card(&key) {
-                state.running.insert(key, Preview::default());
-                self.start(card);
+        let moves = state.previews.follow(&board, looked_at);
+        drop(state);
+        moves.stop.into_iter().for_each(|id| self.stop(id));
+        for asked in moves.start {
+            if let Some(card) = board.card(&asked.key) {
+                self.start(card.target.clone(), asked);
             }
         }
     }
 
-    fn start(&self, card: &Card) {
-        let target = card.target.clone();
-        let key = card.key.clone();
-        let shown = key.clone();
-        let frames = Box::new(move |pixels: Pixels| {
-            let key = shown.clone();
+    fn start(&self, target: CaptureTarget, asked: Asked) {
+        let of = asked.clone();
+        let frames = Box::new(move |shown: Shown| {
+            let asked = of.clone();
             crate::app::on_main_thread(move || {
-                window::with_page(|page| page.capture().frame(&key, pixels));
+                window::with_page(|page| page.capture().previewed(&asked, shown));
             });
         });
         self.worker.run(
             move |core| system::start_for_the_window(core, &target, frames),
-            move |answer| window::with_page(|page| page.capture().started(&key, answer)),
+            move |answer| window::with_page(|page| page.capture().started(asked, answer)),
         );
     }
 
@@ -318,27 +270,15 @@ impl CapturePage {
         );
     }
 
-    fn started(&self, key: &str, answer: Result<u32, Localized>) {
-        let mut state = self.state.borrow_mut();
-        let expected = state.running.get_mut(key);
-        match (expected.filter(|preview| !preview.abandoned), answer) {
-            (Some(preview), Ok(id)) => {
-                preview.id = Some(id);
-                drop(state);
-                let key = key.to_owned();
-                Timer::single_shot(FIRST_FRAME, move || {
-                    window::with_page(|page| page.capture().give_up_on(&key, id));
-                });
-            }
-            (Some(_), Err(error)) => {
-                state.running.remove(key);
-                drop(state);
-                self.without_a_picture(key, &error.to_string());
-            }
-            (None, answer) => {
-                state.running.remove(key);
-                drop(state);
-                if let Ok(id) = answer {
+    fn started(&self, asked: Asked, answer: Result<u32, Localized>) {
+        let started = self.state.borrow_mut().previews.started(&asked, answer);
+        match started {
+            Started::Runs => Timer::single_shot(FIRST_FRAME, move || {
+                window::with_page(|page| page.capture().give_up_on(&asked));
+            }),
+            Started::Refused(error) => self.without_a_picture(&asked.key, &error.to_string()),
+            Started::Unwanted(id) => {
+                if let Some(id) = id {
                     self.stop(id);
                 }
                 self.watch();
@@ -347,41 +287,46 @@ impl CapturePage {
         self.refresh();
     }
 
-    fn give_up_on(&self, key: &str, id: u32) {
-        let state = self.state.borrow();
-        let preview = state.running.get(key);
-        let waits = preview.is_some_and(|preview| preview.id == Some(id) && !preview.has_a_picture);
-        drop(state);
+    fn give_up_on(&self, asked: &Asked) {
+        let waits = self.state.borrow_mut().previews.waits_for_a_picture(asked);
         if waits {
-            self.without_a_picture(key, "aucune image reçue");
+            self.without_a_picture(&asked.key, "aucune image reçue");
             self.refresh();
         }
     }
 
-    // One line per card: a preview is asked again each time the window comes back to the front.
     fn without_a_picture(&self, key: &str, reason: &str) {
         let board = self.board();
         let card = board.card(key);
         let source = card.map(|card| card.exe.as_deref().unwrap_or(&card.name));
-        let mut state = self.state.borrow_mut();
-        // The one of an earlier preview would pass for what the source shows now.
-        state.frames.remove(key);
-        if state.failed.insert(key.to_owned()) {
+        if self.state.borrow_mut().previews.without_a_picture(key) {
             tracing::warn!(source, reason, "aperçu indisponible");
         }
     }
 
-    fn frame(&self, key: &str, pixels: Pixels) {
+    fn previewed(&self, asked: &Asked, shown: Shown) {
         let mut state = self.state.borrow_mut();
-        let preview = state.running.get_mut(key);
-        let Some(preview) = preview.filter(|preview| !preview.abandoned) else {
+        if !state.previews.is_followed(asked) {
             return;
-        };
-        preview.has_a_picture = true;
-        state.failed.remove(key);
-        let picture = Image::from_rgba8(pixels);
-        state.frames.insert(key.to_owned(), picture);
-        drop(state);
+        }
+        match shown {
+            Shown::Picture(pixels) => {
+                state.previews.pictured(asked, Image::from_rgba8(pixels));
+                drop(state);
+            }
+            Shown::Unreadable => {
+                drop(state);
+                self.without_a_picture(&asked.key, "image illisible");
+            }
+            // The window was closed, or the screen unplugged: its card goes with the next list.
+            Shown::Closed => {
+                let ended = state.previews.ended(asked);
+                drop(state);
+                ended.into_iter().for_each(|id| self.stop(id));
+                self.without_a_picture(&asked.key, "source fermée");
+                self.list();
+            }
+        }
         self.refresh();
     }
 
@@ -391,16 +336,13 @@ impl CapturePage {
         let shown = Capture::get(&self.ui);
         let language = self.core.language();
         let config = self.draft.config();
-        let footer = self.draft.footer();
         shown.set_ready(state.targets.is_known());
         let list_error = state.targets.error().map(|error| message(language, error));
         shown.set_list_error(list_error.unwrap_or_default().into());
         shown.set_cursor(config.video.capture_cursor);
         shown.set_border(config.video.draw_border);
         shown.set_recording(self.draft.recording());
-        shown.set_error(footer.error);
-        shown.set_warning(footer.warning);
-        shown.set_notice(footer.notice);
+        self.draft.draw_footer(&self.ui);
         let focus = board.focus_key(state.focused.as_deref());
         let tab_stop = focus.and_then(|key| board.index_of(&key)).unwrap_or(0);
         shown.set_tab_stop(tab_stop as i32);
@@ -426,9 +368,9 @@ impl CapturePage {
 
     fn row(&self, state: &State, board: &Board, index: usize, card: &Card) -> CaptureCard {
         let language = self.core.language();
-        let frame = state.frames.get(&card.key).cloned();
-        let live = card.state == CardState::Live && state.live.contains(&card.key);
-        let failed = state.failed.contains(&card.key);
+        let frame = state.previews.picture(&card.key).cloned();
+        let live = card.state == CardState::Live && state.previews.live().contains(&card.key);
+        let failed = state.previews.has_failed(&card.key);
         let capturing = board.capturing.as_deref() == Some(card.key.as_str());
         CaptureCard {
             key: card.key.as_str().into(),
@@ -451,7 +393,7 @@ impl CapturePage {
             monitor: card.kind == CardKind::Monitor,
             selected: board.selected.as_deref() == Some(card.key.as_str()),
             capturing,
-            offers_preview: offers_preview(card, &state.live),
+            offers_preview: offers_preview(card, state.previews.live()),
             preview_label: preview_label(language, card).into(),
         }
     }

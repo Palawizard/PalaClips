@@ -31,6 +31,9 @@ pub struct Settings {
     pub language: LanguageSetting,
     pub performance_open: bool,
     pub onboarded: bool,
+    // Where the quota may delete clips: someone saw there what it would delete.
+    pub quota_folder: Option<PathBuf>,
+    pub quota_agreed_ms: u64,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +57,8 @@ impl Default for Settings {
             language: LanguageSetting::default(),
             performance_open: false,
             onboarded: false,
+            quota_folder: None,
+            quota_agreed_ms: 0,
         }
     }
 }
@@ -168,6 +173,7 @@ pub fn load(path: &Path) -> Loaded {
         };
     }
     let onboarded = value.get("onboarded").is_none_or(|flag| flag != false);
+    let quota_without_folder = value.get("quota_folder").is_none();
     let mut settings = match serde_json::from_value::<Settings>(value) {
         Ok(settings) => settings,
         Err(error) => return unreadable(path, &error.to_string()),
@@ -180,6 +186,10 @@ pub fn load(path: &Path) -> Loaded {
     }
     if let Err(error) = settings.engine.validate() {
         return unreadable(path, &error.to_string());
+    }
+    // Before the folder was kept, a quota was already deleting clips in the current one.
+    if quota_without_folder && settings.engine.storage.quota_gb.is_some() {
+        settings.quota_folder = settings.engine.storage.clips_root().ok();
     }
     Loaded {
         settings: Settings {
@@ -390,6 +400,20 @@ mod tests {
             loaded.settings.hotkeys.save_replay.as_deref(),
             Some("Ctrl+F10")
         );
+    }
+
+    #[test]
+    fn a_quota_already_in_use_goes_on_in_its_folder() {
+        let path = scratch("quota-1-2");
+        let folder = |quota: &str, more: &str| {
+            let storage = format!(r#""clips_dir": "C:\\\\Clips", "quota_gb": {quota}"#);
+            let text = format!(r#"{{ {more} "engine": {{ "storage": {{ {storage} }} }} }}"#);
+            std::fs::write(&path, text).expect("write");
+            load(&path).settings.quota_folder
+        };
+        assert_eq!(folder("50", ""), Some(PathBuf::from(r"C:\Clips")));
+        assert_eq!(folder("null", ""), None);
+        assert_eq!(folder("50", r#""quota_folder": null,"#), None);
     }
 
     #[test]

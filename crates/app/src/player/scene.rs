@@ -1,8 +1,7 @@
 use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::settings;
 use palaclips_app_core::view::alerts::message;
-use palaclips_app_core::view::cut::CUT_ENDS;
-use palaclips_app_core::view::extract::{MODE_KEYS, SOUND_KEYS, export_troubles, exported_label};
+use palaclips_app_core::view::extract::{export_troubles, exported_label};
 use palaclips_app_core::view::format::{bytes, clock, percent, precise_time, track_number};
 use palaclips_app_core::view::gallery::{
     Calendar, clip_title, game_beside_the_title, read_together,
@@ -19,27 +18,14 @@ use slint::SharedString;
 
 use super::state::{Opened, Wave};
 use super::waves;
-use crate::menus::choices;
 use crate::tiles::color_index;
-use crate::ui::{MenuRow, Player, PlayerTrack};
+use crate::ui::{Player, PlayerTrack};
 
 pub struct Scene<'a> {
     pub opened: &'a Opened,
     pub calendar: &'a Calendar,
     pub audio: &'a AudioSettings,
     pub player: settings::Player,
-}
-
-pub fn cut_end_choices(language: Language) -> Vec<MenuRow> {
-    choices(CUT_ENDS.map(|choice| text(language, choice.key())))
-}
-
-pub fn mode_choices(language: Language) -> Vec<MenuRow> {
-    choices(MODE_KEYS.map(|key| text(language, key)))
-}
-
-pub fn sound_choices(language: Language) -> Vec<MenuRow> {
-    choices(SOUND_KEYS.map(|key| text(language, key)))
 }
 
 impl Scene<'_> {
@@ -97,9 +83,7 @@ impl Scene<'_> {
         shown.set_cut_to(share(cut.end));
         shown.set_cut_start(self.precise(cut.start));
         shown.set_cut_end(self.precise(cut.end));
-        let at_cut_end = self.player.at_cut_end;
-        shown.set_at_cut_end(at_cut_end.index() as i32);
-        shown.set_cut_end_chosen(at_cut_end.changes_the_playback());
+        shown.set_cut_end_chosen(self.player.at_cut_end.changes_the_playback());
     }
 
     // The clock is only read out when someone acts: it would never be quiet while the clip plays.
@@ -197,8 +181,6 @@ impl Scene<'_> {
         shown.set_extract_label(texts.label.into());
         shown.set_extract_range(texts.range.into());
         shown.set_extract_length(texts.length.into());
-        shown.set_mode(extract.mode() as i32);
-        shown.set_sound(extract.sound() as i32);
         shown.set_mode_help(texts.mode_help.into());
         shown.set_options(texts.options.into());
         shown.set_follows_mix(extract.follows_mix());

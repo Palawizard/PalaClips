@@ -4,6 +4,8 @@ use palaclips_engine::sources::AudioDevice;
 use serde_json::json;
 
 use crate::i18n::{Language, phrase, text};
+use crate::view::choices::Offer;
+use crate::view::format::typed_name;
 use crate::view::games::same_exe;
 use crate::view::tracks::chosen_name;
 
@@ -108,19 +110,29 @@ pub enum NameChoice {
 }
 
 pub fn name_choice(rows: &[Row], key: &str, typed: &str) -> NameChoice {
-    let name = typed.split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = typed_name(typed);
     let current = rows.iter().find(|row| row.key == key);
     if name.is_empty() || current.is_none_or(|row| row.label == name) {
         return NameChoice::Keep;
     }
-    let taken = rows
-        .iter()
-        .any(|row| row.key != key && row.label.to_lowercase() == name.to_lowercase());
-    if taken {
+    if is_taken(rows.iter().filter(|row| row.key != key), &name) {
         NameChoice::Taken(name)
     } else {
         NameChoice::Rename(name)
     }
+}
+
+fn is_taken<'a>(mut rows: impl Iterator<Item = &'a Row>, name: &str) -> bool {
+    rows.any(|row| row.label.to_lowercase() == name.to_lowercase())
+}
+
+// Two tracks with one name could not be told apart in a clip.
+fn free_name(audio: &AudioSettings, name: &str) -> String {
+    let rows = rows(audio);
+    let numbered = (2..).map(|number| format!("{name} ({number})"));
+    let mut names = std::iter::once(name.to_owned()).chain(numbered);
+    let free = names.find(|name| !is_taken(rows.iter(), name));
+    free.unwrap_or_else(|| name.to_owned())
 }
 
 fn with_app(audio: &AudioSettings, exe: &str, change: impl Fn(&mut AppTrack)) -> AudioSettings {
@@ -176,8 +188,17 @@ pub fn recorded(audio: &AudioSettings, kind: TrackKind, enabled: bool) -> AudioS
 }
 
 pub fn is_tracked(audio: &AudioSettings, exe: &str) -> bool {
-    let mut tracks = audio.app_tracks.iter();
-    tracks.any(|track| same_exe(&track.exe_name, exe))
+    let apps = audio.app_tracks.iter().map(|track| &track.exe_name);
+    let game = audio.game_exe.iter().filter(|_| audio.auto_game_track);
+    apps.chain(game).any(|known| same_exe(known, exe))
+}
+
+// Without an application, the track follows the game by itself.
+pub fn with_game_app(audio: &AudioSettings, exe: Option<&str>) -> AudioSettings {
+    AudioSettings {
+        game_exe: exe.map(str::to_owned),
+        ..audio.clone()
+    }
 }
 
 pub fn without_app(audio: &AudioSettings, exe: &str) -> AudioSettings {
@@ -190,21 +211,15 @@ pub fn with_new_app(audio: &AudioSettings, exe: &str, label: &str) -> AudioSetti
     let mut next = audio.clone();
     next.app_tracks.push(AppTrack {
         exe_name: exe.to_owned(),
-        label: label.to_owned(),
+        label: free_name(audio, label),
         enabled: true,
         sync_offset_ms: 0,
     });
     next
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeviceChoice {
-    pub id: String,
-    pub label: String,
-}
-
 // The first choice has no id: it follows the default device of Windows.
-pub fn device_choices(language: Language, devices: &[AudioDevice]) -> Vec<DeviceChoice> {
+pub fn device_choices(language: Language, devices: &[AudioDevice]) -> Vec<Offer<String>> {
     let fallback = devices.iter().find(|device| device.default);
     let label = match fallback {
         Some(device) => phrase(
@@ -214,22 +229,17 @@ pub fn device_choices(language: Language, devices: &[AudioDevice]) -> Vec<Device
         ),
         None => text(language, "settings.audio.defaultDevice"),
     };
-    let default = DeviceChoice {
-        id: String::new(),
-        label,
-    };
-    let listed = devices.iter().map(|device| DeviceChoice {
-        id: device.id.clone(),
-        label: device.name.clone(),
-    });
+    let default = Offer::new(String::new(), label);
+    let listed = devices.iter();
+    let listed = listed.map(|device| Offer::new(device.id.clone(), device.name.clone()));
     std::iter::once(default).chain(listed).collect()
 }
 
-pub fn desktop_choices(language: Language, outputs: &[AudioDevice]) -> Vec<DeviceChoice> {
-    let all_but_own = DeviceChoice {
-        id: EXCEPT_PALACLIPS.to_owned(),
-        label: text(language, "settings.audio.exceptPalaClips"),
-    };
+pub fn desktop_choices(language: Language, outputs: &[AudioDevice]) -> Vec<Offer<String>> {
+    let all_but_own = Offer::new(
+        EXCEPT_PALACLIPS.to_owned(),
+        text(language, "settings.audio.exceptPalaClips"),
+    );
     let devices = device_choices(language, outputs);
     std::iter::once(all_but_own).chain(devices).collect()
 }
@@ -240,6 +250,10 @@ pub fn desktop_choice(audio: &AudioSettings) -> &str {
     } else {
         audio.output_device_id.as_deref().unwrap_or_default()
     }
+}
+
+pub fn microphone_choice(audio: &AudioSettings) -> &str {
+    audio.microphone_device_id.as_deref().unwrap_or_default()
 }
 
 // The desktop then holds what PalaClips plays: its clips and its confirmation sound.
@@ -261,15 +275,16 @@ pub fn device_id(id: &str) -> Option<String> {
 }
 
 // A device that was unplugged is still the chosen one: the first choice would say it changed.
-pub fn chosen(language: Language, choices: &mut Vec<DeviceChoice>, id: &str) -> usize {
-    if let Some(index) = choices.iter().position(|choice| choice.id == id) {
-        return index;
+pub fn with_the_chosen(
+    language: Language,
+    mut choices: Vec<Offer<String>>,
+    id: &str,
+) -> Vec<Offer<String>> {
+    if choices.iter().all(|choice| choice.value != id) {
+        let missing = text(language, "settings.audio.missingDevice");
+        choices.push(Offer::new(id.to_owned(), missing));
     }
-    choices.push(DeviceChoice {
-        id: id.to_owned(),
-        label: text(language, "settings.audio.missingDevice"),
-    });
-    choices.len() - 1
+    choices
 }
 
 #[cfg(test)]

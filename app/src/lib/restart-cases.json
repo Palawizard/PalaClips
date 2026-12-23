@@ -3,6 +3,7 @@
     "audio": {
       "app_tracks": [],
       "auto_game_track": true,
+      "bitrate_kbps": 192,
       "desktop_in_full_mix": false,
       "desktop_excludes_palaclips": true,
       "full_mix_label": null,
@@ -178,6 +179,15 @@
       "name": "desktop_source",
       "before": { "audio": { "desktop_in_full_mix": true } },
       "after": { "audio": { "desktop_excludes_palaclips": false } },
+      "restarts": true
+    },
+    {
+      "name": "sound_bitrate",
+      "after": {
+        "audio": {
+          "bitrate_kbps": 128
+        }
+      },
       "restarts": true
     },
     {

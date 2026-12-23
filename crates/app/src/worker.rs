@@ -147,7 +147,7 @@ impl Worker {
             if !window::is_open() {
                 return tell_lost(core, &clips, &answer);
             }
-            app::on_main_thread(move || match window::page() {
+            app::before_leaving(move || match window::page() {
                 Some(page) => done(&page, answer),
                 None => {
                     if let Some(core) = app::core() {

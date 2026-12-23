@@ -1,8 +1,8 @@
+use palaclips_engine::library::{MIN_EXPORT_SECS, UNKNOWN_FPS, WHOLE_SLACK_SECS};
+
 pub use crate::settings::AtCutEnd;
 
-pub const MIN_CUT_SECS: f64 = palaclips_engine::library::MIN_EXPORT_SECS;
-const WHOLE_CLIP_SLACK: f64 = 0.05;
-const DEFAULT_FPS: f64 = 60.0;
+pub const MIN_CUT_SECS: f64 = MIN_EXPORT_SECS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CutEdge {
@@ -25,7 +25,7 @@ impl Cut {
     }
 
     pub fn is_whole(self, duration: f64) -> bool {
-        self.start <= WHOLE_CLIP_SLACK && self.end >= duration - WHOLE_CLIP_SLACK
+        self.start <= WHOLE_SLACK_SECS && self.end >= duration - WHOLE_SLACK_SECS
     }
 
     pub fn length(self) -> f64 {
@@ -67,7 +67,7 @@ impl Cut {
 }
 
 pub fn frame_secs(fps: f64) -> f64 {
-    1.0 / if fps > 0.0 { fps } else { DEFAULT_FPS }
+    1.0 / if fps > 0.0 { fps } else { UNKNOWN_FPS }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -79,15 +79,6 @@ pub enum Jump {
 pub const CUT_ENDS: [AtCutEnd; 3] = [AtCutEnd::Continue, AtCutEnd::Stop, AtCutEnd::Repeat];
 
 impl AtCutEnd {
-    pub fn at(index: usize) -> Self {
-        CUT_ENDS.get(index).copied().unwrap_or_default()
-    }
-
-    pub fn index(self) -> usize {
-        let found = CUT_ENDS.iter().position(|choice| *choice == self);
-        found.unwrap_or_default()
-    }
-
     pub fn key(self) -> &'static str {
         match self {
             Self::Continue => "player.cutContinue",
@@ -110,7 +101,7 @@ impl AtCutEnd {
 
     // The last image of the clip is reached before its duration.
     pub fn after_the_clip(self, cut: Cut, duration: f64) -> Option<Jump> {
-        (cut.end >= duration - WHOLE_CLIP_SLACK)
+        (cut.end >= duration - WHOLE_SLACK_SECS)
             .then(|| self.at_end(cut))
             .flatten()
     }
@@ -139,17 +130,15 @@ mod tests {
     };
 
     #[test]
-    fn each_end_of_cut_choice_has_its_place_and_its_own_words() {
+    fn each_end_of_cut_choice_has_its_own_words() {
         use crate::i18n::{Language, text};
-        for (index, choice) in CUT_ENDS.into_iter().enumerate() {
-            assert_eq!((AtCutEnd::at(index), choice.index()), (choice, index));
+        for choice in CUT_ENDS {
             assert_eq!(choice.changes_the_playback(), choice != AtCutEnd::Continue);
             for language in [Language::Fr, Language::En] {
                 let words = text(language, choice.key());
                 assert!(!words.is_empty() && words != choice.key(), "{choice:?}");
             }
         }
-        assert_eq!(AtCutEnd::at(9), AtCutEnd::Continue);
         let words = CUT_ENDS.map(|choice| text(Language::Fr, choice.key()));
         assert!(words[0] != words[1] && words[1] != words[2] && words[0] != words[2]);
     }

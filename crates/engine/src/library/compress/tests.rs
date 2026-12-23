@@ -166,6 +166,12 @@ fn the_output_sits_next_to_the_source_with_the_target_size() {
         compressed_name(&source, 20_000_000),
         dir.join("Fortnite_2026-10-23_12-00-00_replay_20MB_2.mp4")
     );
+    let exported = dir.join("Fortnite_2026-10-23_12-00-00_replay_20MB_2.part.mp4");
+    std::fs::write(&exported, b"x").expect("write");
+    assert_eq!(
+        compressed_name(&source, 20_000_000),
+        dir.join("Fortnite_2026-10-23_12-00-00_replay_20MB_3.mp4")
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -186,7 +192,7 @@ fn quality_follows_the_bits_per_pixel() {
     assert_eq!(plan(4_000).quality(CompressCodec::Av1), Quality::Good);
 }
 
-fn svt() -> [EncoderInfo; 1] {
+pub(super) fn svt() -> [EncoderInfo; 1] {
     [EncoderInfo {
         name: "libsvtav1".into(),
         description: String::new(),
@@ -303,49 +309,20 @@ fn a_late_track_among_the_mixed_ones_is_named_by_its_place_in_the_clip() -> Resu
         start_secs: 0.0,
         end_secs: None,
     };
-    let partial = dir.join("small.part.mp4");
-    let mut encode = Encode::open(&request, &info, &request.plan, &svt(), 0.0, 2.0, &partial)?;
-    assert!(encode.late_tracks().is_empty());
-    encode.outputs[0].mixer.lose_sound_of(1);
-    assert_eq!(encode.late_tracks(), [2]);
+    let job = Job {
+        request: &request,
+        encoders: &svt(),
+        cancel: &AtomicBool::new(false),
+        source: info,
+        start: 0.0,
+        end: 2.0,
+        partial: dir.join("small.part.mp4"),
+    };
+    let mut encode = Encode::open(&job, &request.plan)?;
+    assert!(encode.sounds.late(&request.source, 0.0).is_empty());
+    encode.sounds.lose_sound_of(0, 1);
+    assert_eq!(encode.sounds.late(&request.source, 0.0), [2]);
     drop(encode);
-    std::fs::remove_dir_all(&dir).ok();
-    Ok(())
-}
-
-#[test]
-fn a_clip_whose_images_start_after_the_chosen_start_is_told_late() -> Result<()> {
-    let dir = crate::library::scratch("compress", "late-start");
-    for (name, image_pts, late) in [
-        ("late.mp4", (|pts| pts + 60) as fn(i64) -> i64, Some(1.5)),
-        ("usual.mp4", |pts| pts, None),
-    ] {
-        let input = dir.join(name);
-        let source = crate::library::Source {
-            image_pts,
-            ..crate::library::Source::lasting(4)
-        };
-        source.write(&input);
-        let info = probe_source(&input)?;
-        let (codec, target) = (CompressCodec::Av1, 200_000);
-        let request = CompressRequest {
-            output: compressed_name(&input, target),
-            source: input,
-            target_bytes: target,
-            codec,
-            all_tracks: false,
-            audio: None,
-            start_secs: 0.5,
-            end_secs: Some(4.0),
-            plan: plan(&info, target, codec, false, None, 3.5)?,
-        };
-        let done = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false))?;
-        let told = done.late_start_secs;
-        assert_eq!(told.is_some(), late.is_some(), "{name}: {told:?}");
-        if let (Some(told), Some(late)) = (told, late) {
-            assert!((told - late).abs() < 0.1, "{told}");
-        }
-    }
     std::fs::remove_dir_all(&dir).ok();
     Ok(())
 }
@@ -396,4 +373,57 @@ fn a_file_without_video_is_refused_clearly() {
     std::fs::write(&text, b"pas une video").expect("write");
     assert!(matches!(probe_source(&text), Err(EngineError::NotAVideo)));
     std::fs::remove_dir_all(&dir).ok();
+}
+
+fn over_the_first_try(
+    name: &str,
+    target: fn(u64) -> u64,
+    copied: bool,
+) -> Result<(CompressRequest, PathBuf)> {
+    let dir = crate::library::scratch("compress", name);
+    let source = dir.join("source.mp4");
+    crate::library::write_source(&source, 4);
+    let info = probe_source(&source)?;
+    let target = target(info.size_bytes);
+    let mut plan = plan(&info, 200_000, CompressCodec::Av1, false, None, 4.0)?;
+    plan.copy_bytes = copied.then_some(info.size_bytes);
+    let request = CompressRequest {
+        output: compressed_name(&source, target),
+        source,
+        target_bytes: target,
+        codec: CompressCodec::Av1,
+        all_tracks: copied,
+        audio: None,
+        start_secs: 0.0,
+        end_secs: None,
+        plan,
+    };
+    Ok((request, dir))
+}
+
+#[test]
+fn a_target_no_try_reaches_is_refused_and_leaves_no_file() -> Result<()> {
+    let (request, dir) = over_the_first_try("unreachable", |_| 1_000, false)?;
+    let refused = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false));
+    assert!(
+        matches!(refused, Err(EngineError::OverTarget)),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read_dir(&dir)?.count(), 1, "only the source stays");
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
+fn a_copy_above_the_target_is_encoded_again() -> Result<()> {
+    let (request, dir) = over_the_first_try("copy-too-large", |size| size * 3 / 4, true)?;
+    let result = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false))?;
+    let target = request.target_bytes;
+    assert!(
+        result.attempts >= 1 && result.bytes <= target,
+        "{result:?} for {target}"
+    );
+    assert_eq!(std::fs::read_dir(&dir)?.count(), 2);
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
 }

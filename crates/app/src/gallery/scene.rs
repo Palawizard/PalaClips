@@ -1,7 +1,4 @@
 use palaclips_app_core::i18n::{Language, phrase, text};
-use palaclips_app_core::view::filters::{
-    self, KINDS, PERIODS, SORTS, kind_key, period_key, sort_key,
-};
 use palaclips_app_core::view::format::{bytes, clock};
 use palaclips_app_core::view::gallery::{
     Calendar, card_description, card_time, clip_title, game_beside_the_title,
@@ -14,7 +11,7 @@ use palaclips_engine::config::AudioSettings;
 use palaclips_engine::library::{Clip, ClipKind, ClipSort};
 use slint::Model;
 
-use crate::menus::{choices, shortcuts};
+use crate::menus::shortcuts;
 use crate::pictures::Picture;
 use crate::tiles::track_colors;
 use crate::ui::{GalleryCard, GalleryDay, MenuIcon, MenuRow};
@@ -85,22 +82,6 @@ pub fn same_card(a: &GalleryCard, b: &GalleryCard) -> bool {
                 tracks: a.tracks.clone(),
                 ..b.clone()
             }
-}
-
-pub fn sort_choices(language: Language) -> Vec<MenuRow> {
-    choices(SORTS.map(|sort| text(language, sort_key(sort))))
-}
-
-pub fn kind_choices(language: Language) -> Vec<MenuRow> {
-    choices(KINDS.map(|kind| text(language, kind_key(kind))))
-}
-
-pub fn period_choices(language: Language) -> Vec<MenuRow> {
-    choices(PERIODS.map(|period| text(language, period_key(period))))
-}
-
-pub fn game_choices(language: Language, games: &[String]) -> Vec<MenuRow> {
-    choices(filters::game_choices(language, games))
 }
 
 pub fn shortcut_rows(language: Language) -> Vec<MenuRow> {

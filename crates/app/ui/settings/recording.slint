@@ -1,0 +1,38 @@
+import { Texts } from "../texts.slint";
+import { Scroller } from "../controls.slint";
+import { SettingRow, Switch } from "../settings.slint";
+import { NumberField, Segments } from "../fields.slint";
+import { RecordingSettings } from "model.slint";
+
+export component RecordingSection inherits Scroller {
+    SettingRow {
+        label: Texts.t("settings.recording.includeReplay");
+        help: RecordingSettings.replay-help;
+        Switch {
+            label: Texts.t("settings.recording.includeReplay");
+            checked: RecordingSettings.include-replay;
+            toggled(checked) => { RecordingSettings.set-include-replay(checked); }
+        }
+    }
+    SettingRow {
+        label: Texts.t("settings.recording.split");
+        HorizontalLayout {
+            spacing: 8px;
+            Segments {
+                label: Texts.t("settings.recording.split");
+                choices: RecordingSettings.splits;
+                current: RecordingSettings.split;
+                picked(index) => { RecordingSettings.choose-split(index); }
+            }
+            if RecordingSettings.has-amount: NumberField {
+                label: RecordingSettings.amount.label;
+                unit: RecordingSettings.amount.unit;
+                minimum: RecordingSettings.amount.least;
+                maximum: RecordingSettings.amount.most;
+                value: RecordingSettings.amount.value;
+                picked(value) => { RecordingSettings.set-amount(value); }
+            }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}

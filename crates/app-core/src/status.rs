@@ -4,7 +4,7 @@ use palaclips_engine::events::{
 };
 use serde::Serialize;
 
-use crate::actions::{CLIP_FAILED, CLIPS_FAILED};
+use crate::actions::{CLIP_FAILED, CLIP_INCOMPLETE, CLIPS_FAILED};
 use crate::i18n::{self, Language};
 
 pub const REPLAY_FAILURES: [&str; 2] = ["replay_arm_failed", "replay_stopped"];
@@ -15,6 +15,22 @@ pub struct ActiveAlert {
     #[serde(flatten)]
     pub text: Localized,
     pub message: String,
+    // Tells an alert apart from the same one raised again.
+    #[serde(skip)]
+    pub raised: u64,
+}
+
+const ABOUT_A_CLIP: [&str; 3] = [CLIP_FAILED, CLIPS_FAILED, CLIP_INCOMPLETE];
+
+impl ActiveAlert {
+    // One alert for each code, but for clips: each one says its own failure.
+    pub fn key(&self) -> String {
+        if ABOUT_A_CLIP.contains(&self.text.code) {
+            format!("{}:{}", self.text.code, self.message)
+        } else {
+            self.text.code.to_owned()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -56,6 +72,8 @@ pub struct AppStatus {
     pub capture: Option<CaptureInfo>,
     pub tracks: Vec<TrackInfo>,
     pub alerts: Vec<ActiveAlert>,
+    #[serde(skip)]
+    pub raised: u64,
 }
 
 impl AppStatus {
@@ -152,11 +170,13 @@ impl AppStatus {
                 text,
                 message,
             } => {
-                let about_a_clip = [CLIP_FAILED, CLIPS_FAILED].contains(&text.code);
+                let about_a_clip = ABOUT_A_CLIP.contains(&text.code);
                 self.alerts.retain(|alert| {
                     alert.text.code != text.code || (about_a_clip && alert.text != *text)
                 });
+                self.raised += 1;
                 self.alerts.push(ActiveAlert {
+                    raised: self.raised,
                     severity: *severity,
                     text: text.clone(),
                     message: message.clone(),

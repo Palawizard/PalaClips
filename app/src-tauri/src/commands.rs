@@ -14,7 +14,7 @@ use palaclips_app_core::updates::UpdateInfo;
 use palaclips_app_core::{AppCore, compress, internal_error};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
-use palaclips_engine::capture::{PreviewCapture, TargetInfo, list_targets};
+use palaclips_engine::capture::{PreviewCapture, PreviewEvent, TargetInfo, list_targets};
 use palaclips_engine::config::CaptureTarget;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::engine::ReplayEstimate;
@@ -50,7 +50,7 @@ pub struct HotkeysView {
 #[tauri::command]
 pub fn get_hotkeys(core: Core<'_>) -> HotkeysView {
     HotkeysView {
-        hotkeys: core.hotkeys(),
+        hotkeys: core.hotkeys_in_use(),
         unavailable: core.unavailable_hotkeys(),
         kept_from_games: core.hotkeys_kept_from_games(),
     }
@@ -539,8 +539,10 @@ pub async fn start_preview(
 ) -> Result<u32, Localized> {
     let preview = PreviewCapture::start(
         &target,
-        Box::new(move |jpeg| {
-            if let Err(error) = channel.send(InvokeResponseBody::Raw(jpeg)) {
+        Box::new(move |told| {
+            if let PreviewEvent::Picture(jpeg) = told
+                && let Err(error) = channel.send(InvokeResponseBody::Raw(jpeg))
+            {
                 tracing::debug!(%error, "aperçu non transmis");
             }
         }),

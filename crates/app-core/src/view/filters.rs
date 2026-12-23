@@ -1,6 +1,7 @@
 use palaclips_engine::library::{ClipKind, ClipQuery, ClipSort};
 
 use crate::i18n::{Language, text};
+use crate::view::choices::Offer;
 use crate::view::gallery::{Calendar, Period};
 
 pub const SORTS: [ClipSort; 5] = [
@@ -40,20 +41,17 @@ pub fn period_key(period: Period) -> &'static str {
     }
 }
 
-pub fn game_choices(language: Language, games: &[String]) -> Vec<String> {
-    let every = text(language, "gallery.allGames");
-    std::iter::once(every)
-        .chain(games.iter().cloned())
-        .collect()
-}
-
-pub fn game_index(games: &[String], chosen: Option<&str>) -> usize {
-    let found = chosen.and_then(|chosen| games.iter().position(|game| game == chosen));
-    found.map_or(0, |index| index + 1)
-}
-
-pub fn game_at(games: &[String], index: usize) -> Option<String> {
-    games.get(index.checked_sub(1)?).cloned()
+// The chosen game stays in the list after its last clip is gone.
+pub fn game_choices(
+    language: Language,
+    games: &[String],
+    chosen: Option<&String>,
+) -> Vec<Offer<Option<String>>> {
+    let every = Offer::new(None, text(language, "gallery.allGames"));
+    let gone = chosen.filter(|chosen| !games.contains(chosen));
+    let games = games.iter().chain(gone);
+    let games = games.map(|game| Offer::new(Some(game.clone()), game.clone()));
+    std::iter::once(every).chain(games).collect()
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -106,13 +104,23 @@ mod tests {
     #[test]
     fn every_game_is_the_first_choice_of_the_list() {
         let games = ["Fortnite", "Minecraft"].map(String::from);
-        let choices = game_choices(Language::Fr, &games);
-        assert_eq!(choices, ["Tous les jeux", "Fortnite", "Minecraft"]);
-        for (index, chosen) in [(0, None), (1, Some("Fortnite")), (2, Some("Minecraft"))] {
-            assert_eq!(game_index(&games, chosen), index);
-            assert_eq!(game_at(&games, index).as_deref(), chosen);
-        }
-        assert_eq!(game_at(&games, 3), None);
+        let shown = |chosen: Option<&str>| {
+            let chosen = chosen.map(String::from);
+            let choices = game_choices(Language::Fr, &games, chosen.as_ref());
+            let choices = choices.into_iter();
+            choices.map(|offer| (offer.value, offer.text)).collect()
+        };
+        let game = |name: &str| (Some(name.to_owned()), name.to_owned());
+        let mut expected = vec![
+            (None, "Tous les jeux".to_owned()),
+            game("Fortnite"),
+            game("Minecraft"),
+        ];
+        let listed: Vec<_> = shown(Some("Minecraft"));
+        assert_eq!(listed, expected);
+        expected.push(game("Rocket League"));
+        let with_a_game_without_clips: Vec<_> = shown(Some("Rocket League"));
+        assert_eq!(with_a_game_without_clips, expected);
     }
 
     #[test]

@@ -8,15 +8,19 @@ use palaclips_app_core::clips::Listing;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
-use palaclips_app_core::view::filters::{Filters, KINDS, PERIODS, SORTS, game_at, game_index};
+use palaclips_app_core::view::choices::named;
+use palaclips_app_core::view::filters::{
+    Filters, KINDS, PERIODS, SORTS, game_choices, kind_key, period_key, sort_key,
+};
 use palaclips_app_core::view::gallery::state::{FocusTo, State};
-use palaclips_app_core::view::gallery::{Calendar, Listed, counted, error_shown, listed};
+use palaclips_app_core::view::gallery::{Calendar, Listed, Period, counted, error_shown, listed};
 use palaclips_app_core::view::grid::{DAY_HEIGHT, GAP, INSET, Viewport};
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::Clip;
+use palaclips_engine::library::{Clip, ClipKind, ClipSort};
 use slint::{ComponentHandle, Global, SharedString, Timer};
 
-use crate::pictures::{self, Pictures, Thumbnail};
+use crate::menus::Choices;
+use crate::pictures::{Holder, Pictures, Thumbnail};
 use crate::rows::Rows;
 use crate::ui::{Gallery, GalleryCard, GalleryDay, GalleryState, MainWindow, MenuRow};
 use crate::window;
@@ -36,10 +40,10 @@ const SEARCH_PAUSE: Duration = Duration::from_millis(150);
 struct Models {
     cards: Rows<GalleryCard>,
     days: Rows<GalleryDay>,
-    sorts: Rows<MenuRow>,
-    kinds: Rows<MenuRow>,
-    periods: Rows<MenuRow>,
-    games: Rows<MenuRow>,
+    sorts: Choices<ClipSort>,
+    kinds: Choices<Option<ClipKind>>,
+    periods: Choices<Period>,
+    games: Choices<Option<String>>,
     shortcuts: Rows<MenuRow>,
     menu: Rows<MenuRow>,
 }
@@ -58,20 +62,25 @@ pub struct GalleryPage {
     worker: Rc<Worker>,
     shown: Cell<bool>,
     state: RefCell<State>,
-    pictures: RefCell<Pictures>,
+    pictures: Rc<Pictures>,
     models: Models,
     timers: Timers,
 }
 
 impl GalleryPage {
-    pub fn new(ui: &MainWindow, core: &Arc<AppCore>, worker: &Rc<Worker>) -> Rc<Self> {
+    pub fn new(
+        ui: &MainWindow,
+        core: &Arc<AppCore>,
+        worker: &Rc<Worker>,
+        pictures: &Rc<Pictures>,
+    ) -> Rc<Self> {
         let page = Rc::new(Self {
             ui: ui.clone_strong(),
             core: core.clone(),
             worker: worker.clone(),
             shown: Cell::new(false),
             state: RefCell::default(),
-            pictures: RefCell::default(),
+            pictures: pictures.clone(),
             models: Models::default(),
             timers: Timers::default(),
         });
@@ -97,7 +106,7 @@ impl GalleryPage {
             self.timers.notice.stop();
             self.throw_waiting();
             self.state.borrow_mut().hidden();
-            self.pictures.borrow_mut().forget();
+            self.pictures.leave(Holder::Gallery);
             self.models
                 .cards
                 .update(Vec::new(), |_| (), scene::same_card);
@@ -117,9 +126,9 @@ impl GalleryPage {
         }
         let calendar = self.calendar();
         let (models, language) = (&self.models, calendar.language);
-        models.sorts.replace(scene::sort_choices(language));
-        models.kinds.replace(scene::kind_choices(language));
-        models.periods.replace(scene::period_choices(language));
+        models.sorts.offer(named(language, &SORTS, sort_key));
+        models.kinds.offer(named(language, &KINDS, kind_key));
+        models.periods.offer(named(language, &PERIODS, period_key));
         models.shortcuts.replace(scene::shortcut_rows(language));
         self.state.borrow_mut().arrange(&calendar);
         self.draw();
@@ -239,15 +248,14 @@ impl GalleryPage {
     }
 
     fn show_filters(&self, shown: &Gallery<'_>, state: &State, language: Language) {
-        let filters = &state.filters;
-        shown.set_sort(place(&SORTS, &filters.sort));
-        shown.set_kind(place(&KINDS, &filters.kind));
-        shown.set_period(place(&PERIODS, &filters.period));
+        let (filters, models) = (&state.filters, &self.models);
+        shown.set_sort(models.sorts.place(&filters.sort));
+        shown.set_kind(models.kinds.place(&filters.kind));
+        shown.set_period(models.periods.place(&filters.period));
         shown.set_favorites(filters.favorites);
-        let games = scene::game_choices(language, &state.games);
-        self.models.games.replace(games);
-        let game = game_index(&state.games, filters.game.as_deref());
-        shown.set_game(game as i32);
+        let games = game_choices(language, &state.games, filters.game.as_ref());
+        models.games.offer(games);
+        shown.set_game(models.games.place(&filters.game));
     }
 
     fn draw_cards(&self, calendar: &Calendar) {
@@ -267,12 +275,11 @@ impl GalleryPage {
             .filter_map(|card| clip_at(card.index))
             .collect();
         let thumbnails: Vec<Thumbnail> = near.iter().map(|clip| Thumbnail::from(*clip)).collect();
-        let mut pictures = self.pictures.borrow_mut();
-        pictures.keep_only(&thumbnails);
+        self.pictures.show(Holder::Gallery, &thumbnails);
         let cards = placed.iter().zip(&near).zip(&thumbnails);
         let cards = cards.map(|((place, clip), thumbnail)| {
             let selected = state.selection.has(&clip.path);
-            scene.card(clip, place, pictures.of(thumbnail), selected)
+            scene.card(clip, place, self.pictures.of(thumbnail), selected)
         });
         let cards: Vec<GalleryCard> = cards.collect();
         let days = state.grid.iter().flat_map(|grid| grid.days_in(state.view));
@@ -297,14 +304,9 @@ impl GalleryPage {
         self.models
             .cards
             .update(cards, |card| card.path.clone(), scene::same_card);
-        let batch = pictures.next_batch(&thumbnails);
-        if !batch.is_empty() {
-            self.ask(move |_| pictures::read_batch(batch), Self::pictures_read);
-        }
     }
 
-    fn pictures_read(self: &Rc<Self>, read: pictures::Batch) {
-        self.pictures.borrow_mut().read(read);
+    pub fn pictures_read(&self) {
         if self.shown.get() {
             self.draw_cards(&self.calendar());
         }
@@ -327,7 +329,7 @@ impl GalleryPage {
         }
     }
 
-    fn change_filters(&self, change: impl FnOnce(&mut Filters, &[String])) {
+    fn change_filters(&self, change: impl FnOnce(&mut Filters)) {
         self.state.borrow_mut().change_filters(change);
         Gallery::get(&self.ui).set_content_y(0.0);
         self.draw();
@@ -337,7 +339,7 @@ impl GalleryPage {
     fn search(&self) {
         let typed = Gallery::get(&self.ui).get_search().trim().to_owned();
         if self.state.borrow().filters.search != typed {
-            self.change_filters(|filters, _| filters.search = typed);
+            self.change_filters(|filters| filters.search = typed);
         }
     }
 
@@ -350,7 +352,7 @@ impl GalleryPage {
         self.timers.search.stop();
         Gallery::get(&self.ui).set_search(SharedString::default());
         self.state.borrow_mut().focus_after_load();
-        self.change_filters(|filters, _| *filters = Filters::default());
+        self.change_filters(|filters| *filters = Filters::default());
     }
 
     fn connect_models(&self) {
@@ -365,34 +367,35 @@ impl GalleryPage {
         shown.set_menu(self.models.menu.model());
     }
 
-    fn picker(
+    fn picker<T: Clone + 'static>(
         self: &Rc<Self>,
-        change: fn(&mut Filters, &[String], usize),
+        choices: fn(&Models) -> &Choices<T>,
+        change: fn(&mut Filters, T),
     ) -> impl Fn(i32) + 'static {
         let page = Rc::downgrade(self);
         move |index| {
             with(&page, |page| {
-                page.change_filters(|filters, games| change(filters, games, index as usize));
+                if let Some(picked) = choices(&page.models).at(index) {
+                    page.change_filters(|filters| change(filters, picked));
+                }
             });
         }
     }
 
     fn connect_filters(self: &Rc<Self>) {
         let shown = Gallery::get(&self.ui);
-        shown.on_pick_sort(self.picker(|filters, _, index| {
-            filters.sort = SORTS.get(index).copied().unwrap_or_default();
-        }));
-        shown.on_pick_kind(self.picker(|filters, _, index| {
-            filters.kind = KINDS.get(index).copied().flatten();
-        }));
-        shown.on_pick_period(self.picker(|filters, _, index| {
-            filters.period = PERIODS.get(index).copied().unwrap_or_default();
-        }));
-        shown.on_pick_game(self.picker(|filters, games, index| {
-            filters.game = game_at(games, index);
-        }));
+        shown
+            .on_pick_sort(self.picker(|models| &models.sorts, |filters, sort| filters.sort = sort));
+        shown
+            .on_pick_kind(self.picker(|models| &models.kinds, |filters, kind| filters.kind = kind));
+        shown.on_pick_period(self.picker(
+            |models| &models.periods,
+            |filters, period| filters.period = period,
+        ));
+        shown
+            .on_pick_game(self.picker(|models| &models.games, |filters, game| filters.game = game));
         shown.on_toggle_favorites(handler(self, |page| {
-            page.change_filters(|filters, _| filters.favorites = !filters.favorites);
+            page.change_filters(|filters| filters.favorites = !filters.favorites);
         }));
         shown.on_clear_filters(handler(self, |page| page.clear_filters()));
         shown.on_reload(handler(self, |page| page.reload()));
@@ -409,11 +412,6 @@ impl GalleryPage {
             with(&page, |page| page.look(width, Viewport { top, height }));
         });
     }
-}
-
-fn place<T: PartialEq>(choices: &[T], chosen: &T) -> i32 {
-    let found = choices.iter().position(|choice| choice == chosen);
-    found.unwrap_or_default() as i32
 }
 
 fn show_messages(shown: &Gallery<'_>, state: &State, language: Language) {

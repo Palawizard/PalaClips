@@ -11,26 +11,39 @@ use crate::{AppCore, i18n};
 const ACTION_FAILED: &str = "action_failed";
 pub(crate) const CLIP_FAILED: &str = "clip_failed";
 pub(crate) const CLIPS_FAILED: &str = "clips_failed";
+pub(crate) const CLIP_INCOMPLETE: &str = "clip_incomplete";
 
 // The alert outlives the page that knew which clip it was about.
 pub(crate) fn about_clips(clips: &[String], error: &Localized) -> Localized {
     let Some((first, others)) = clips.split_first() else {
         return error.clone();
     };
-    let name = Path::new(first).file_name();
-    let name = name.map_or_else(|| first.clone(), |name| name.to_string_lossy().into_owned());
     let code = if others.is_empty() {
         CLIP_FAILED
     } else {
         CLIPS_FAILED
     };
-    let told = Localized::new(code).with("clip", name);
+    let told = Localized::new(code).with("clip", file_name(first));
     let told = if others.is_empty() {
         told
     } else {
         told.with("others", others.len())
     };
     told.with("reason", error)
+}
+
+pub(crate) fn incomplete_clip(source: &str, reason: &Localized) -> Localized {
+    Localized::new(CLIP_INCOMPLETE)
+        .with("clip", file_name(source))
+        .with("reason", reason)
+}
+
+fn file_name(path: &str) -> String {
+    let name = Path::new(path).file_name();
+    name.map_or_else(
+        || path.to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,7 +116,12 @@ impl AppCore {
     // For what ends after the window is closed, with no page left to say it.
     pub fn tell_without_a_window(&self, clips: &[String], error: &Localized) {
         let told = about_clips(clips, error);
-        self.toast("toast.actionFailed", &i18n::render(self.language(), &told));
+        let title = if told.code == CLIP_INCOMPLETE {
+            "toast.videoIncomplete"
+        } else {
+            "toast.actionFailed"
+        };
+        self.toast(title, &i18n::render(self.language(), &told));
         self.publish(alert(Severity::Warning, told));
     }
 }
@@ -229,6 +247,26 @@ mod tests {
         let codes: Vec<_> = alerts.iter().map(|alert| alert.text.code).collect();
         assert_eq!(codes, [CLIPS_FAILED, CLIP_FAILED], "told twice, kept once");
         assert_eq!(alerts[1].message, toasts[0].1);
+    }
+
+    #[test]
+    fn an_export_with_something_missing_is_not_announced_as_a_failure() {
+        let app = TestApp::with_engine("no-window-incomplete");
+        let missing = ["export_shorter", "export_starts_late"].map(|code| {
+            incomplete_clip("C:/clips/a.mp4", &Localized::new(code).with("seconds", 2))
+        });
+        for told in &missing {
+            app.core.tell_without_a_window(&[], told);
+        }
+        let toasts = app.shell.toasts();
+        assert_eq!(toasts[0].0, "Vidéo incomplète");
+        assert_eq!(
+            toasts[0].1,
+            "a.mp4 : L'extrait est plus court que demandé : le clip s'arrête 2 s avant la fin de la découpe."
+        );
+        let alerts = app.core.status().expect("status").alerts;
+        let texts: Vec<_> = alerts.into_iter().map(|alert| alert.text).collect();
+        assert_eq!(texts, missing, "one does not hide the other");
     }
 
     #[test]

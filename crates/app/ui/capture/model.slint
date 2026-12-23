@@ -24,9 +24,6 @@ export global Capture {
     in property <bool> cursor;
     in property <bool> border;
     in property <bool> recording;
-    in property <string> error;
-    in property <string> warning;
-    in property <string> notice;
     in property <int> tab-stop;
     in property <int> focus-requests;
     in property <int> wanted;
@@ -37,7 +34,5 @@ export global Capture {
     callback preview(string);
     callback focus-card(string);
     callback step(int, KeyEvent, int) -> bool;
-    callback apply();
-    callback discard();
     callback open-quality();
 }

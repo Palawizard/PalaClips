@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use palaclips_app_core::AppEvent;
 use palaclips_app_core::testing::TestApp;
+use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::events::{EngineEvent, EngineState};
+use palaclips_engine::sources::AppSession;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::private_unstable_api::re_exports::{
@@ -15,7 +17,7 @@ use slint::{
 };
 
 use crate::page::Page;
-use crate::ui::{Place, Shell};
+use crate::ui::{Footer, Place, Shell};
 
 pub const WIDTH: u32 = 1180;
 const ROUNDING: f32 = 0.01;
@@ -213,6 +215,27 @@ pub fn ask_focus(window: &WindowInner, control: &ItemRc) -> bool {
     has_focus(window, control)
 }
 
+pub fn session(name: &str, peak: f32) -> AppSession {
+    AppSession {
+        exe_name: format!("{name}.exe"),
+        app_name: name.into(),
+        process_id: 7,
+        peak,
+    }
+}
+
+pub fn window_of(name: &str, process_id: u32) -> TargetInfo {
+    TargetInfo::Window {
+        exe_name: format!("{name}.exe"),
+        app_name: name.into(),
+        title: name.into(),
+        process_id,
+        width: 1280,
+        height: 720,
+        minimized: false,
+    }
+}
+
 pub fn state_changed(state: EngineState) -> EngineEvent {
     EngineEvent::StateChanged { state }
 }
@@ -227,7 +250,7 @@ pub fn inside(item: &ItemRc, across: f32, down: f32) -> (f32, f32) {
     )
 }
 
-const CONTROLS: [AccessibleRole; 9] = [
+const CONTROLS: [AccessibleRole; 10] = [
     AccessibleRole::Button,
     AccessibleRole::Checkbox,
     AccessibleRole::Combobox,
@@ -236,6 +259,7 @@ const CONTROLS: [AccessibleRole; 9] = [
     AccessibleRole::Slider,
     AccessibleRole::Spinbox,
     AccessibleRole::Switch,
+    AccessibleRole::Tab,
     AccessibleRole::TextInput,
 ];
 
@@ -288,13 +312,19 @@ impl Opened {
     // Waits for what the worker was given, then lets its answers reach the page.
     pub fn work_done(&self) {
         self.settle();
-        assert!(self.page.worker().wait(Duration::from_secs(20)));
+        for worker in [&*self.page.worker(), self.page.compress().files()] {
+            assert!(worker.wait(Duration::from_secs(20)));
+        }
         main_thread::run();
         self.settle();
     }
 
     pub fn window(&self) -> &WindowInner {
         WindowInner::from_pub(self.page.ui().window())
+    }
+
+    pub fn footer(&self) -> Footer<'_> {
+        Footer::get(self.page.ui())
     }
 
     pub fn hold(&self, held: &[Key], text: impl Into<SharedString>) {
@@ -317,6 +347,13 @@ impl Opened {
 
     pub fn press(&self, text: impl Into<SharedString>) {
         self.hold(&[], text);
+    }
+
+    pub fn type_over(&self, text: &str) {
+        self.hold(&[Key::Control], "a");
+        for letter in text.chars() {
+            self.press(letter);
+        }
     }
 
     pub fn click(&self, (x, y): (f32, f32), button: PointerEventButton) {

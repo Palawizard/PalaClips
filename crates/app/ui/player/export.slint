@@ -2,6 +2,7 @@ import { Theme, Icon, Rule, Prose, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Button, ButtonKind } from "../controls.slint";
 import { TextField, Segments } from "../fields.slint";
+import { Progress } from "../progress.slint";
 import { Player, PlayerTrack } from "model.slint";
 
 component ExportedTrack inherits Pressable {
@@ -69,37 +70,6 @@ component OptionsButton inherits Pressable {
             source: Player.options-open ? @image-url("../icons/chevron-up.svg") : @image-url("../icons/chevron-down.svg");
             colorize: root.hovered ? Theme.ink : Theme.ink-2;
         }
-    }
-}
-
-component Progress inherits HorizontalLayout {
-    in property <length> bar: 160px;
-    spacing: 12px;
-    cross-axis-alignment: center;
-    Rectangle {
-        width: root.bar;
-        height: 8px;
-        border-radius: 2px;
-        background: Theme.meter-ground;
-        accessible-role: progress-indicator;
-        accessible-label: Texts.t("export.progress");
-        accessible-value: Player.percent;
-        Rectangle {
-            x: 0px;
-            width: parent.width * Player.progress;
-            border-radius: 2px;
-            background: Theme.ink;
-        }
-    }
-    Text {
-        width: 44px;
-        text: Player.percent;
-        color: Theme.ink-2;
-        font-family: Theme.score-font;
-        font-size: 15px;
-        horizontal-alignment: right;
-        vertical-alignment: center;
-        accessible-role: none;
     }
 }
 
@@ -200,7 +170,12 @@ component Actions inherits HorizontalLayout {
     }
     spacing: 12px;
     cross-axis-alignment: center;
-    if Player.exporting: Progress { bar: root.bar; }
+    if Player.exporting: Progress {
+        bar: root.bar;
+        done: Player.progress;
+        percent: Player.percent;
+        label: Texts.t("export.progress");
+    }
     if Player.exporting: Button {
         text: Texts.t("settings.cancel");
         changed keeps-focus => { root.cancel-keeps-focus = self.keeps-focus; }

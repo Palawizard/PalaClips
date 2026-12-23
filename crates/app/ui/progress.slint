@@ -1,0 +1,37 @@
+import { Theme } from "theme.slint";
+
+export component Progress inherits HorizontalLayout {
+    in property <length> bar: 160px;
+    in property <float> done;
+    in property <string> percent;
+    in property <string> label;
+    in property <string> said: root.percent;
+    horizontal-stretch: 0;
+    spacing: 12px;
+    cross-axis-alignment: center;
+    Rectangle {
+        width: root.bar;
+        height: 8px;
+        border-radius: 2px;
+        background: Theme.meter-ground;
+        accessible-role: progress-indicator;
+        accessible-label: root.label;
+        accessible-value: root.said;
+        Rectangle {
+            x: 0px;
+            width: parent.width * root.done;
+            border-radius: 2px;
+            background: Theme.ink;
+        }
+    }
+    Text {
+        width: 44px;
+        text: root.percent;
+        color: Theme.ink-2;
+        font-family: Theme.score-font;
+        font-size: 15px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}

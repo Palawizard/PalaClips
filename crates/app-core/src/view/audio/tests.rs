@@ -86,35 +86,21 @@ fn a_refused_name_is_forgotten_once_no_other_track_has_it() {
     let mut state = AudioState::default();
     let audio = audio(&["Discord.exe", "Spotify.exe"]);
     let refuse = |state: &mut AudioState| {
-        state.refuse_name("app:spotify.exe", "Discord".into(), 0);
+        let name = "Discord".to_owned();
+        state.refused_names.refuse("app:spotify.exe", name, 0);
     };
     refuse(&mut state);
     state.forget_the_free_names(&rows(&audio));
-    assert_eq!(state.refused_names.len(), 1);
+    assert!(state.refused_names.get("app:spotify.exe").is_some());
     let renamed = renamed(&audio, &rows(&audio)[2], "Amis");
     let without_the_other = without_app(&audio, "Discord.exe");
     let without_the_track = without_app(&audio, "Spotify.exe");
     for changed in [renamed, without_the_other, without_the_track] {
         refuse(&mut state);
         state.forget_the_free_names(&rows(&changed));
-        assert!(state.refused_names.is_empty());
+        assert!(state.refused_names.get("app:spotify.exe").is_none());
         assert!(state.take_unread_refusal(0).is_none());
     }
-}
-
-#[test]
-fn a_refused_name_is_told_again_only_when_nobody_had_time_to_read_it() {
-    let told = |shown_for_ms: u64| {
-        let mut state = AudioState::default();
-        state.refuse_name("app:spotify.exe", "Discord".into(), 500);
-        let left_at = 500 + shown_for_ms;
-        let told = state.take_unread_refusal(left_at).map(|told| told.code);
-        assert!(state.take_unread_refusal(left_at).is_none(), "told once");
-        told
-    };
-    assert_eq!(told(0), Some("track_name_taken"));
-    assert_eq!(told(2_999), Some("track_name_taken"));
-    assert_eq!(told(3_000), None);
 }
 
 #[test]
@@ -161,8 +147,8 @@ fn the_default_device_is_named_and_an_unplugged_one_is_not_replaced() {
             default: false,
         },
     ];
-    let mut choices = desktop_choices(Language::Fr, &devices);
-    let labels: Vec<&str> = choices.iter().map(|choice| choice.label.as_str()).collect();
+    let choices = desktop_choices(Language::Fr, &devices);
+    let labels: Vec<&str> = choices.iter().map(|choice| choice.text.as_str()).collect();
     assert_eq!(
         labels,
         [
@@ -172,22 +158,27 @@ fn the_default_device_is_named_and_an_unplugged_one_is_not_replaced() {
             "Écran"
         ]
     );
-    assert_eq!(device_choices(Language::Fr, &[])[0].label, "Par défaut");
+    assert_eq!(device_choices(Language::Fr, &[])[0].text, "Par défaut");
     let audio = audio(&[]);
-    let mut index = |audio| chosen(Language::Fr, &mut choices, desktop_choice(audio));
-    assert_eq!(index(&audio), 0);
+    let offered = |audio| with_the_chosen(Language::Fr, choices.clone(), desktop_choice(audio));
+    let index = |audio| {
+        let id = desktop_choice(audio);
+        offered(audio).iter().position(|choice| choice.value == id)
+    };
+    assert_eq!(index(&audio), Some(0));
     let on_screen = with_desktop_choice(&audio, "b");
-    assert_eq!(index(&on_screen), 3);
+    assert_eq!(index(&on_screen), Some(3));
     let default = with_desktop_choice(&on_screen, "");
     assert_eq!(default.output_device_id, None);
-    assert_eq!(index(&default), 1);
+    assert_eq!(index(&default), Some(1));
     let without_palaclips = with_desktop_choice(&default, EXCEPT_PALACLIPS);
-    assert_eq!(index(&without_palaclips), 0);
+    assert_eq!(index(&without_palaclips), Some(0));
     let back = with_desktop_choice(&without_palaclips, "");
     assert_eq!(back, default);
     let gone = with_desktop_choice(&audio, "unplugged");
-    assert_eq!(index(&gone), 4);
-    assert_eq!(choices[4].label, "Appareil débranché");
+    assert_eq!(index(&gone), Some(4));
+    assert_eq!(offered(&gone)[4].text, "Appareil débranché");
+    assert_eq!(offered(&audio), choices);
 }
 
 #[test]
@@ -266,6 +257,44 @@ fn a_track_says_what_it_records() {
 }
 
 #[test]
+fn a_game_track_fixed_on_an_application_names_it_whatever_the_engine_follows() {
+    let mut config = EngineConfig {
+        audio: with_game_app(&audio(&[]), Some("Game-Shipping.exe")),
+        capture: CaptureTarget::Window {
+            exe_name: "Discord.exe".into(),
+            title_hint: None,
+        },
+        ..EngineConfig::default()
+    };
+    let detail = |config: &EngineConfig, open| {
+        let game = &rows(&config.audio)[2];
+        track_detail(Language::Fr, config, game, Some("Discord.exe"), |exe| {
+            assert_eq!(exe, "Game-Shipping.exe");
+            open
+        })
+    };
+    assert_eq!(detail(&config, true), "Toujours : Game-Shipping.exe");
+    let names = &mut config.storage.game_names;
+    names.insert("game-shipping.exe".into(), "Le jeu".into());
+    assert_eq!(detail(&config, false), "Toujours : Le jeu · pas lancée");
+    config.audio = with_game_app(&config.audio, None);
+    let game = &rows(&config.audio)[2];
+    let followed = track_detail(Language::Fr, &config, game, Some("Discord.exe"), |_| true);
+    assert_eq!(followed, "Suit : Discord");
+}
+
+#[test]
+fn the_application_of_the_game_track_is_tracked_only_while_that_track_is_recorded() {
+    let fixed = with_game_app(&audio(&["Discord.exe"]), Some("Game.exe"));
+    let tracked = |audio: &AudioSettings| {
+        ["discord.exe", "GAME.EXE", "Zoom.exe"].map(|exe| is_tracked(audio, exe))
+    };
+    assert_eq!(tracked(&fixed), [true, true, false]);
+    let not_recorded = recorded(&fixed, TrackKind::Game, false);
+    assert_eq!(tracked(&not_recorded), [true, false, false]);
+}
+
+#[test]
 fn a_screen_reader_hears_the_number_the_detail_and_the_wait_of_a_track() {
     let label = |number, detail, waits| track_label(Language::Fr, number, "Amis", detail, waits);
     assert_eq!(
@@ -291,33 +320,8 @@ fn a_screen_reader_hears_the_number_the_detail_and_the_wait_of_a_track() {
 }
 
 #[test]
-fn an_empty_list_of_applications_only_says_why_once_it_is_known() {
+fn a_refusal_is_told_and_an_old_level_is_not() {
     let mut state = AudioState::default();
-    let said = |state: &AudioState, search| state.nothing_text(Language::Fr, search);
-    assert_eq!(said(&state, ""), "");
-    let refused = || Localized::new("internal_error");
-    for other_is_refused in [false, true] {
-        let mut only_windows = AudioState::default();
-        let mut only_sounds = AudioState::default();
-        only_windows.windows.answered(Ok(Vec::new()));
-        only_sounds.hear(Ok(Vec::new()), 0);
-        if other_is_refused {
-            only_windows.hear(Err(refused()), 0);
-            only_sounds.windows.answered(Err(refused()));
-        }
-        for half in [only_windows, only_sounds] {
-            assert!(!half.knows_the_apps());
-            assert_eq!(said(&half, ""), "");
-            let error = half.apps_error(Language::Fr);
-            assert_eq!(error.is_empty(), !other_is_refused, "{error}");
-        }
-    }
-    state.windows.answered(Ok(Vec::new()));
-    state.hear(Ok(Vec::new()), 0);
-    assert_eq!(said(&state, "  "), "Aucune autre appli ouverte.");
-    assert_eq!(said(&state, "zoom"), "Aucune appli ne correspond.");
-    state.candidates = vec!["Zoom.exe".into()];
-    assert_eq!(said(&state, "zoom"), "");
     assert_eq!(state.refusal_text(Language::Fr), "");
     state.refusal = Some(Localized::new("app_already_tracked").with("name", "osu!"));
     assert_eq!(
@@ -341,7 +345,7 @@ fn a_single_list_of_devices_that_windows_refuses_is_told() {
     inputs.inputs.answered(refused());
     for state in [outputs, inputs] {
         assert_ne!(state.devices_error(Language::Fr), "");
-        assert_eq!(state.apps_error(Language::Fr), "");
+        assert_eq!(state.apps.error_text(Language::Fr), "");
     }
 }
 
@@ -448,4 +452,28 @@ proptest! {
             }
         }
     }
+}
+
+#[test]
+fn an_added_application_whose_name_is_taken_gets_a_number() {
+    let mut audio = AudioSettings::default();
+    let game = audio.game_title().to_uppercase();
+    let added = [
+        ("a.exe", "Player"),
+        ("b.exe", "player"),
+        ("c.exe", "Player"),
+    ];
+    for (exe, name) in added.into_iter().chain([("d.exe", game.as_str())]) {
+        audio = with_new_app(&audio, exe, name);
+    }
+    let labels: Vec<&str> = audio
+        .app_tracks
+        .iter()
+        .map(|track| track.label.as_str())
+        .collect();
+    let last = format!("{game} (2)");
+    assert_eq!(
+        labels,
+        ["Player", "player (2)", "Player (3)", last.as_str()]
+    );
 }

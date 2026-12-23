@@ -27,7 +27,7 @@ export struct AudioCandidate {
     label: string,
     picture: image,
     has-level: bool,
-    add-label: string,
+    action-label: string,
 }
 
 export global Audio {
@@ -55,10 +55,13 @@ export global Audio {
     in property <string> apps-error;
     in property <string> browse-error;
 
-    in property <string> error;
-    in property <string> warning;
-    in property <string> notice;
+    in property <bool> game-fixed;
+    // The list of the applications then answers for the game track.
+    in property <bool> choosing-game;
+    in property <string> choose-game-label;
+
     in property <int> list-requests;
+    in property <int> search-requests;
 
     callback set-recorded(string, bool);
     callback remove(string);
@@ -74,7 +77,8 @@ export global Audio {
     callback searched();
     callback add(string);
     callback browse();
+    callback choose-game-app();
+    callback leave-game-choice();
+    callback follow-the-game();
     callback hold(string, bool);
-    callback apply();
-    callback discard();
 }

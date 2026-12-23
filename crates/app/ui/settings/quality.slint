@@ -1,0 +1,289 @@
+import { Theme, Motion, Prose, Rule } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Pressable, Scroller } from "../controls.slint";
+import { SettingRow, Switch, RowButton } from "../settings.slint";
+import { NumberField, Segments, Select } from "../fields.slint";
+import { Reading } from "../reading.slint";
+import { QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, EstimateStyle, TabStep } from "model.slint";
+
+component Tab inherits Pressable {
+    in property <QualityTabRow> entry;
+    in property <bool> chosen;
+    in property <int> steps;
+
+    changed steps => {
+        if root.chosen { root.take-focus(); }
+    }
+
+    height: 44px;
+    horizontal-stretch: 0;
+    label: root.entry.label;
+    tab-stop: root.chosen;
+    ring-inside: true;
+    fill: root.hovered && !root.chosen ? Theme.surface-hover : transparent;
+    accessible-role: tab;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.chosen;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Text {
+            text: root.entry.text;
+            color: root.chosen || root.hovered ? Theme.ink : Theme.ink-2;
+            font-size: 15px;
+            font-weight: root.chosen ? 600 : 400;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if root.entry.waits: Rectangle {
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: Theme.ink-2;
+        }
+    }
+    if root.chosen: Rectangle {
+        x: 12px;
+        y: root.height - 1px;
+        width: root.width - 24px;
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.ink;
+    }
+}
+
+component Tabs inherits Rectangle {
+    property <int> steps;
+
+    function go(step: TabStep) {
+        QualitySettings.step-tab(step);
+        root.steps += 1;
+    }
+
+    height: 45px;
+    accessible-role: tab-list;
+    accessible-label: Texts.t("settings.replay.tabs");
+    accessible-orientation: Orientation.horizontal;
+    accessible-item-count: QualitySettings.tabs.length;
+
+    Rule { y: parent.height - 1px; }
+    HorizontalLayout {
+        y: 0px;
+        height: 44px;
+        alignment: start;
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 4px;
+        for tab[index] in QualitySettings.tabs: Tab {
+            entry: tab;
+            chosen: index == QualitySettings.tab;
+            steps: root.steps;
+            accessible-item-index: index;
+            clicked => { QualitySettings.choose-tab(index); }
+            key(event) => {
+                if event.text == Key.LeftArrow { root.go(TabStep.left); return accept; }
+                if event.text == Key.RightArrow { root.go(TabStep.right); return accept; }
+                if event.text == Key.Home { root.go(TabStep.home); return accept; }
+                if event.text == Key.End { root.go(TabStep.end); return accept; }
+                return reject;
+            }
+        }
+    }
+}
+
+global Sizes {
+    public pure function of(style: EstimateStyle) -> length {
+        if style == EstimateStyle.headline { return 28px; }
+        if style == EstimateStyle.title { return 20px; }
+        if style == EstimateStyle.figure { return 17px; }
+        if style == EstimateStyle.detail { return 15px; }
+        return 14px;
+    }
+}
+
+component Part inherits VerticalLayout {
+    in property <EstimatePart> part;
+    in property <length> tallest;
+    property <EstimateStyle> style: root.part.style;
+    property <length> size: Sizes.of(root.style);
+    // Every font of the app goes down a fifth of its size below the line it stands on.
+    padding-bottom: (root.tallest - root.size) * 0.2;
+    Text {
+        text: root.part.text;
+        color: root.style == EstimateStyle.prose || root.style == EstimateStyle.detail ? Theme.ink-2 : Theme.ink;
+        font-family: root.style == EstimateStyle.prose ? Theme.text-font : Theme.score-font;
+        font-size: root.size;
+        font-weight: root.style == EstimateStyle.prose ? 400
+            : root.style == EstimateStyle.headline || root.style == EstimateStyle.title ? 600
+            : 500;
+        letter-spacing: root.style == EstimateStyle.prose ? 0px : root.size * 0.01;
+        accessible-role: none;
+    }
+}
+
+component EstimateRow inherits Reading {
+    in property <EstimateLine> line;
+    in property <int> focus-requests;
+    changed focus-requests => { root.take-focus(); }
+    said: root.line.said;
+    steady: true;
+    spacing: root.line.tallest == EstimateStyle.headline || root.line.tallest == EstimateStyle.title ? 8px : 4px;
+    for part in root.line.parts: Part {
+        part: part;
+        tallest: Sizes.of(root.line.tallest);
+    }
+}
+
+component Estimate inherits Rectangle {
+    property <bool> flashing;
+    property <int> focus-requests;
+    property <bool> arrived: QualitySettings.arrived;
+
+    // The section was already open: its first line is not made again.
+    changed arrived => {
+        if root.arrived {
+            root.focus-requests += 1;
+            root.arrive();
+        }
+    }
+
+    function arrive() {
+        QualitySettings.arrived = false;
+        root.flashing = true;
+        flash.start();
+    }
+
+    background: Theme.ink.with-alpha(root.flashing ? 0.08 : 0);
+    animate background { duration: !Motion.allowed ? 0ms : root.flashing ? 80ms : 600ms; easing: Theme.ease-out; }
+
+    flash := Timer {
+        interval: 80ms;
+        running: false;
+        triggered => {
+            root.flashing = false;
+            self.stop();
+        }
+    }
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 16px;
+        padding-bottom: 16px;
+        spacing: 12px;
+        Rectangle {
+            accessible-role: list;
+            accessible-label: Texts.t("settings.replay.estimate");
+            accessible-item-count: QualitySettings.lines.length;
+            VerticalLayout {
+                spacing: 4px;
+                for line[index] in QualitySettings.lines: EstimateRow {
+                    line: line;
+                    heading: index == 0 ? 20px : 0px;
+                    focus-requests: index == 0 ? root.focus-requests : 0;
+                    accessible-item-index: index;
+                    init => {
+                        if index == 0 && QualitySettings.arrived {
+                            self.take-focus();
+                            root.arrive();
+                        }
+                    }
+                }
+            }
+        }
+        if QualitySettings.ram-alert != "": HorizontalLayout {
+            spacing: 12px;
+            cross-axis-alignment: center;
+            Prose {
+                horizontal-stretch: 1;
+                text: QualitySettings.ram-alert;
+                color: Theme.warn;
+                font-size: 13px;
+                accessible-live-region: AccessibleLiveness.assertive;
+            }
+            RowButton {
+                text: Texts.t("settings.replay.toDisk");
+                clicked => {
+                    // The button leaves with the alert.
+                    let held = self.focused;
+                    QualitySettings.to-disk();
+                    if held { root.focus-requests += 1; }
+                }
+            }
+        }
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+component QuestionRow inherits SettingRow {
+    in property <QualityQuestion> asked;
+    in property <int> index;
+    property <bool> typing;
+    property <int> focus-requests;
+    property <bool> has-amount: root.asked.has-amount;
+
+    // The number that was typed is one of the list: its field leaves.
+    changed has-amount => {
+        if !root.has-amount && root.typing {
+            root.typing = false;
+            root.focus-requests += 1;
+        }
+    }
+
+    label: root.asked.label;
+    help: root.asked.help;
+    warns: root.asked.warns;
+    HorizontalLayout {
+        spacing: 8px;
+        if root.asked.side-by-side: Segments {
+            label: root.asked.name;
+            choices: root.asked.choices;
+            current: root.asked.current;
+            picked(choice) => { QualitySettings.answer(root.index, choice); }
+        }
+        if !root.asked.side-by-side: Select {
+            property <int> focus-requests: root.focus-requests;
+            changed focus-requests => { self.take-focus(); }
+            name: root.asked.name;
+            choices: root.asked.choices;
+            current: root.asked.current;
+            heading: 40px;
+            below: 40px;
+            picked(choice) => { QualitySettings.answer(root.index, choice); }
+        }
+        if root.asked.has-amount: NumberField {
+            label: root.asked.amount.label;
+            unit: root.asked.amount.unit;
+            minimum: root.asked.amount.least;
+            maximum: root.asked.amount.most;
+            value: root.asked.amount.value;
+            changed has-focus => { root.typing = self.has-focus; }
+            picked(value) => { QualitySettings.set-amount(root.index, value); }
+        }
+    }
+}
+
+export component QualitySection inherits Scroller {
+    Tabs { }
+    Rectangle {
+        accessible-role: tab-panel;
+        accessible-label: QualitySettings.tabs[QualitySettings.tab].text;
+        VerticalLayout {
+            Estimate { }
+            if QualitySettings.asks-to-follow: SettingRow {
+                label: Texts.t("settings.replay.sameAsReplay");
+                Switch {
+                    label: Texts.t("settings.replay.sameAsReplay");
+                    checked: QualitySettings.follows;
+                    toggled(follows) => { QualitySettings.follow(follows); }
+                }
+            }
+            for question[index] in QualitySettings.questions: QuestionRow {
+                asked: question;
+                index: index;
+            }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}

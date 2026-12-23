@@ -6,6 +6,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ## [Non publié]
 
 ### Ajouté
+- App native, Réglages → Replay & qualité : le débit de chaque préréglage s'affiche en Mb/s, à la
+  résolution et aux images par seconde choisies (ENC-02). Adapté du code de JosueMeserom (#160).
+- App native, Réglages → Replay & qualité → Commun : débit audio de chaque piste, de 64 à 320 kb/s,
+  192 par défaut (STO-01). Adapté du code de JosueMeserom (#160).
+- App native, page Audio : la piste Jeu peut suivre une application choisie au lieu du jeu au premier
+  plan (AUD-06).
+- App native, page Audio : une application ajoutée dont le nom est déjà pris devient "Nom (2)".
+- App native, page Capture : un écran choisi puis débranché garde sa carte, qui dit qu'il est absent.
 - Raccourcis : F1 à F11 s'utilisent aussi seules, sans Ctrl, Alt ni Maj. Réglages → Raccourcis
   avertit que la touche n'arrive alors plus au jeu (APP-05). Adapté du code de JosueMeserom (#160).
 - Logo : triangle plus grand et liseré, lisible aussi à 16 pixels. Quand la barre des tâches est
@@ -13,6 +21,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   Adapté de la proposition de JosueMeserom (#161).
 
 ### Corrigé
+- Raccourcis : quand la combinaison choisie est refusée, les raccourcis en place marchent de nouveau
+  tout de suite. Avant, ils restaient coupés jusqu'à la sortie des réglages.
 - Galerie : quand le dossier des clips disparaît (disque débranché), une alerte le dit en quelques
   secondes, et les clips reviennent dès qu'il est de nouveau là, sans relancer PalaClips. Ouvrir le
   dossier ne le recrée plus vide.
@@ -94,6 +104,41 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Export et compression avec plusieurs pistes mélangées : une piste plus courte que les autres
   n'oblige plus à garder tout le son en mémoire, et l'arrondi des dates ne laisse plus de petits trous
   dans le son.
+- Compression d'un fichier .ts : la fin de la vidéo n'est plus coupée, et le début n'attend plus une
+  seconde ou deux sans image.
+- Compression d'une partie de vidéo : quand le clip s'arrête plus d'une demi-seconde avant la fin
+  choisie, le résultat le dit.
+- Compression d'un fichier .ts ou .avi déjà sous la taille choisie : il est copié tel quel, sans perte
+  de qualité. Avant, la copie échouait et la vidéo était réencodée.
+- Compression d'un fichier .mkv : le son qui précède la première image n'est plus perdu.
+- PalaClips quitté pendant un export ou une compression : le fichier commencé (`.part.mp4`) ne reste
+  plus dans le dossier des clips.
+- Page État : pendant un export ou une compression, le fichier en cours d'écriture ne prend plus la place
+  d'un clip dans "Derniers clips", et le journal n'y ajoute plus une erreur toutes les deux secondes.
+- Capture coupée puis relancée : l'alerte disparaît dès que la capture est revenue, même si le nouveau
+  fichier d'un enregistrement est refusé. Avant, elle continuait d'annoncer une relance en cours.
+- Arrêter un enregistrement pendant que PalaClips relance la capture l'arrête vraiment. Avant, la
+  demande était prise pour un démarrage et l'enregistrement continuait.
+- Capture qui retombe : arrêter puis réarmer le replay, ou changer de source, redonne les trois essais
+  de relance.
+- Le replay démarre et repart environ 0,4 s plus vite (mesuré avec une RTX 4070 Super) : seul
+  l'encodeur choisi est essayé.
+- Journal : une sortie audio, un périphérique ou un écran que Windows ne sait pas lire est noté une
+  fois, un événement perdu est noté, et l'aperçu n'y écrit plus un avertissement par seconde.
+- Réglages : un changement refusé par le moteur revient à l'ancienne valeur, aussi dans le fichier de
+  réglages. Avant, il restait enregistré et revenait au lancement suivant.
+- Quota : choisir un autre dossier des clips, déjà plus gros que le quota, ne supprime plus les vidéos
+  qui s'y trouvent. Le quota est désactivé avec une alerte, et le réactiver demande d'abord l'accord.
+  Pareil quand d'anciens clips arrivent dans le dossier, ou redeviennent lisibles, après cet accord. Dans
+  ce second cas, un quota réglé avant cette version supprime encore, jusqu'à ce qu'il soit réglé de nouveau.
+- Compression : deux parties d'une même vidéo à la même taille, ou deux vidéos de même nom, écrivent deux
+  fichiers. Avant, la seconde remplaçait la première. Un nouvel essai ne remplace plus rien non plus.
+- Compression d'une partie de vidéo sans aucune image : elle échoue et le dit, au lieu de laisser un
+  fichier sans image.
+- Réinitialiser les réglages : un raccourci par défaut déjà pris par une autre app n'empêche plus de
+  remettre le reste à zéro.
+- Compression : une erreur interne sur un fichier le marque en échec et passe au suivant. Avant, la
+  file restait bloquée jusqu'à la relance de PalaClips.
 
 ## [1.5.3] - 2026-12-22
 

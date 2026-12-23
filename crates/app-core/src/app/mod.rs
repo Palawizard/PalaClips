@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::capture::PreviewCapture;
@@ -18,13 +19,14 @@ use palaclips_engine::{EngineConfig, EngineError, diagnostic, migrate, paths};
 
 use crate::compress::CompressQueue;
 use crate::hotkeys::{HotkeyAction, Shortcut};
-use crate::library::LibraryState;
+use crate::library::{LibraryState, PreviewedQuota};
 use crate::settings::{self, Settings};
 use crate::shell::{AppEvent, Shell, TrayState};
 use crate::status::{AppStatus, TrackInfo, alert};
 use crate::{explorer, internal_error};
 
 pub const MAX_PREVIEWS: usize = 12;
+const LAST_WRITES: Duration = Duration::from_secs(3);
 
 #[derive(Debug)]
 pub(crate) enum AppPaths {
@@ -108,11 +110,13 @@ pub struct AppCore {
     pub(crate) library_state: Mutex<LibraryState>,
     pub(crate) library_opening: Mutex<()>,
     pub(crate) library_watch: Mutex<Option<LibraryWatch>>,
+    pub(crate) previewed_quota: Mutex<Option<PreviewedQuota>>,
     pub(crate) track_cache: Mutex<Option<TrackCache>>,
     pub(crate) extracting: Mutex<()>,
     pub(crate) exports: Mutex<HashMap<u32, crate::export::Running>>,
     pub(crate) next_export: AtomicU32,
     pub(crate) compress: Mutex<CompressQueue>,
+    pub(crate) writers: Arc<()>,
     pub(crate) last_diagnostic: Mutex<Option<PathBuf>>,
     calibration: Mutex<LastCalibration>,
 }
@@ -183,11 +187,13 @@ impl AppCore {
             library_state: Mutex::default(),
             library_opening: Mutex::default(),
             library_watch: Mutex::default(),
+            previewed_quota: Mutex::default(),
             track_cache: Mutex::default(),
             extracting: Mutex::default(),
             exports: Mutex::default(),
             next_export: AtomicU32::new(1),
             compress: Mutex::default(),
+            writers: Arc::default(),
             last_diagnostic: Mutex::default(),
             calibration: Mutex::default(),
         };
@@ -232,6 +238,7 @@ impl AppCore {
     pub fn shutdown(&self) {
         let engine = self.engine.lock().ok().and_then(|mut engine| engine.take());
         drop(engine);
+        self.stop_writing(LAST_WRITES);
     }
 
     pub(crate) fn receive(&self, event: EngineEvent) {

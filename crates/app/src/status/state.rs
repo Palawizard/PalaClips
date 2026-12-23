@@ -4,19 +4,11 @@ use palaclips_app_core::view::last_list::LastList;
 use palaclips_app_core::view::library::{PendingRefresh, brings_a_clip};
 use palaclips_app_core::view::performance::Measures;
 use palaclips_app_core::view::status::PendingActions;
-use palaclips_engine::EngineConfig;
-use palaclips_engine::engine::ReplayEstimate;
 use palaclips_engine::events::{EngineEvent, Localized};
 use palaclips_engine::library::ClipSummary;
 
+use crate::estimates::{Estimates, changes_the_source};
 use crate::pictures::Thumbnail;
-
-#[derive(Default)]
-pub struct Estimates {
-    pub asked_for: Option<EngineConfig>,
-    pub replay: Option<ReplayEstimate>,
-    pub recording: Option<ReplayEstimate>,
-}
 
 #[derive(Default)]
 pub struct State {
@@ -43,14 +35,14 @@ pub struct Reaction {
 impl State {
     pub fn receive(&mut self, event: &EngineEvent) -> Reaction {
         self.pending.apply(event);
+        if changes_the_source(event) {
+            self.estimates.forget();
+        }
         match event {
             EngineEvent::PerformanceStats { .. } => self.measures = Measures::read(event),
             EngineEvent::ClipSaved { path, .. } => {
                 self.fresh = Some(path.clone());
                 self.saved += 1;
-            }
-            EngineEvent::CaptureStarted { .. } | EngineEvent::SourceChanged { .. } => {
-                self.estimates.asked_for = None;
             }
             _ => {}
         }
@@ -67,8 +59,7 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_app_core::testing::{SCREEN, capture_started};
-    use palaclips_engine::events::{EngineState, SaveOrigin};
+    use palaclips_engine::events::SaveOrigin;
 
     use super::*;
 
@@ -86,24 +77,6 @@ mod tests {
             let reaction = state.receive(&event);
             assert!(reaction.clips && reaction.page);
             assert_eq!((state.fresh.as_deref(), state.saved), (Some(path), saved));
-        }
-    }
-
-    #[test]
-    fn another_source_has_its_quality_estimated_again() {
-        let started = capture_started(&[]);
-        let armed = EngineEvent::StateChanged {
-            state: EngineState::ReplayArmed,
-        };
-        let changed = EngineEvent::SourceChanged {
-            source_mode: SCREEN,
-        };
-        for (event, kept) in [(started, false), (changed, false), (armed, true)] {
-            let mut state = State::default();
-            state.estimates.asked_for = Some(EngineConfig::default());
-            let reaction = state.receive(&event);
-            assert_eq!(state.estimates.asked_for.is_some(), kept, "{event:?}");
-            assert!(!reaction.clips);
         }
     }
 

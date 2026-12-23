@@ -6,8 +6,6 @@ use rsmpeg::ffi;
 use super::log::route_ffmpeg_logs;
 use crate::error::{EngineError, Result};
 
-const AAC_BITRATE: i64 = 192_000;
-
 pub struct AacEncoder {
     context: AVCodecContext,
     channels: usize,
@@ -26,11 +24,7 @@ impl std::fmt::Debug for AacEncoder {
 }
 
 impl AacEncoder {
-    pub fn open(sample_rate: u32, channels: usize) -> Result<Self> {
-        Self::open_with_bitrate(sample_rate, channels, AAC_BITRATE)
-    }
-
-    pub fn open_with_bitrate(sample_rate: u32, channels: usize, bit_rate: i64) -> Result<Self> {
+    pub fn open(sample_rate: u32, channels: usize, kbps: u32) -> Result<Self> {
         route_ffmpeg_logs();
         let codec = AVCodec::find_encoder(ffi::AV_CODEC_ID_AAC)
             .ok_or_else(|| EngineError::Encoder("encodeur AAC absent de FFmpeg".into()))?;
@@ -38,7 +32,7 @@ impl AacEncoder {
         context.set_sample_fmt(ffi::AV_SAMPLE_FMT_FLTP);
         context.set_sample_rate(sample_rate as i32);
         context.set_ch_layout(AVChannelLayout::from_nb_channels(channels as i32).into_inner());
-        context.set_bit_rate(bit_rate);
+        context.set_bit_rate(i64::from(kbps) * 1_000);
         context.set_time_base(ra(1, sample_rate as i32));
         context.set_flags(context.flags | ffi::AV_CODEC_FLAG_GLOBAL_HEADER as i32);
         context
@@ -140,10 +134,42 @@ fn encoder_error(error: RsmpegError) -> EngineError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::AUDIO_KBPS;
+
+    fn sound() -> Vec<f32> {
+        let mut noise = 1_u32;
+        let samples = (0..48_000 * 2).map(|_| {
+            noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (noise >> 16) as f32 / 65_536.0 - 0.5
+        });
+        samples.collect()
+    }
+
+    fn measured_kbps(kbps: u32) -> Result<f64> {
+        let mut encoder = AacEncoder::open(48_000, 2, kbps)?;
+        let mut bytes = 0;
+        let mut count = |packet: AVPacket| {
+            bytes += packet.size;
+            Ok(())
+        };
+        encoder.encode(&sound(), &mut count)?;
+        encoder.finish(&mut count)?;
+        Ok(f64::from(bytes) * 8.0 / 1_000.0)
+    }
+
+    #[test]
+    fn the_sound_weighs_what_its_bitrate_says() -> Result<()> {
+        for asked in [*AUDIO_KBPS.start(), 192, *AUDIO_KBPS.end()] {
+            let measured = measured_kbps(asked)?;
+            let share = measured / f64::from(asked);
+            assert!((0.8..1.2).contains(&share), "{asked}: {measured}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn aac_packets_cover_every_input_sample() -> Result<()> {
-        let mut encoder = AacEncoder::open(48_000, 2)?;
+        let mut encoder = AacEncoder::open(48_000, 2, 192)?;
         let mut packets = Vec::new();
         let tone: Vec<f32> = (0..48_000 * 2)
             .map(|index| ((index / 2) as f32 * 0.05).sin() * 0.5)

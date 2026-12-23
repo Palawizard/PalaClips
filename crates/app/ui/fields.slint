@@ -19,6 +19,9 @@ export component TextField inherits Rectangle {
     in property <image> icon;
     in property <bool> clearable;
     in property <bool> invalid;
+    in property <bool> in-dialog;
+    // Comes into view with the field.
+    in property <length> below;
     // Looks like a text until the mouse or the focus is on it.
     in property <bool> quiet;
     in property <color> ink: Theme.ink;
@@ -88,7 +91,7 @@ export component TextField inherits Rectangle {
     accessible-label: root.label;
     accessible-value: input.text;
     accessible-placeholder-text: root.placeholder;
-    accessible-enabled: !Modal.open;
+    accessible-enabled: root.in-dialog || !Modal.open;
     accessible-action-set-value(value) => { root.set(value); }
     set(value) => {
         input.text = value;
@@ -178,6 +181,7 @@ export component TextField inherits Rectangle {
 
     if root.clearable && input.text != "": IconButton {
         x: root.width - 30px;
+        in-dialog: root.in-dialog;
         tab-stop: false;
         icon: @image-url("icons/x.svg");
         label: Texts.t("edit.clear");
@@ -191,10 +195,11 @@ export component TextField inherits Rectangle {
     margin := Rectangle {
         y: -12px;
         width: 0px;
-        height: root.height + 24px;
+        height: root.height + root.below + 24px;
     }
 
     menu := MenuOwner {
+        in-dialog: root.in-dialog;
         closed => {
             input.focus();
             input.set-selection-offsets(root.anchor, root.cursor);
@@ -208,6 +213,36 @@ export component TextField inherits Rectangle {
         width: root.width + 6px;
         height: root.height + 6px;
         radius: 9px;
+    }
+}
+
+// Gives its value once accepted or left: the answer is what it shows next.
+export component NameField inherits TextField {
+    in property <string> name;
+    callback rename(string) -> string;
+    callback touched();
+
+    function commit() {
+        self.text = root.rename(self.text);
+    }
+
+    init => { self.text = self.name; }
+    changed name => { self.text = self.name; }
+    edited => { root.touched(); }
+    accepted => { root.commit(); }
+    left => { root.commit(); }
+    set(name) => {
+        self.text = name;
+        root.touched();
+        root.commit();
+    }
+    key(event) => {
+        if event.text == Key.Escape && self.text != root.name {
+            self.text = root.name;
+            root.touched();
+            return accept;
+        }
+        return reject;
     }
 }
 
@@ -247,6 +282,7 @@ component NumberInput inherits TextField {
     key(event) => {
         if event.text == Key.UpArrow { self.text = root.typed(1); return accept; }
         if event.text == Key.DownArrow { self.text = root.typed(-1); return accept; }
+        if event.text == Key.Escape && self.text != root.value { self.text = root.value; return accept; }
         return reject;
     }
 }
@@ -257,10 +293,11 @@ export component NumberField inherits HorizontalLayout {
     in property <int> maximum;
     in property <string> label;
     in property <string> unit;
+    out property <bool> has-focus: input.has-focus;
     callback picked(int);
     spacing: 6px;
     horizontal-stretch: 0;
-    NumberInput {
+    input := NumberInput {
         label: root.label;
         value: root.value;
         minimum: root.minimum;
@@ -269,6 +306,7 @@ export component NumberField inherits HorizontalLayout {
     }
     Text {
         text: root.unit;
+        min-width: root.unit == "" ? 0px : 32px;
         color: Theme.ink-2;
         font-size: 13px;
         vertical-alignment: center;
@@ -332,6 +370,7 @@ export component Select inherits Pressable {
         }
     }
     menu := MenuOwner {
+        in-dialog: root.in-dialog;
         closed => { root.take-focus(); }
         chosen(index) => { root.picked(index); }
     }
@@ -340,13 +379,14 @@ export component Select inherits Pressable {
 component Segment inherits Pressable {
     in property <string> text;
     in property <bool> chosen;
+    in property <bool> reached-by-tab;
     in property <int> chosen-by-keys;
     changed chosen-by-keys => {
         if root.chosen { root.take-focus(); }
     }
     label: root.text;
     radius: 4px;
-    tab-stop: root.chosen;
+    tab-stop: root.reached-by-tab;
     fill: root.chosen ? Theme.surface-2 : transparent;
     outline: root.chosen ? Theme.line-strong : transparent;
     accessible-role: radio-button;
@@ -357,13 +397,19 @@ component Segment inherits Pressable {
         padding-right: 12px;
         Text {
             text: root.text;
-            color: root.chosen || root.hovered ? Theme.ink : Theme.ink-2;
+            color: root.chosen || root.hovered ? Theme.ink : root.enabled ? Theme.ink-2 : Theme.ink-3;
             font-size: 13px;
             font-weight: root.chosen ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
             accessible-role: none;
         }
+    }
+    if !root.enabled: Rectangle {
+        x: 12px;
+        width: root.width - 24px;
+        height: 1px;
+        background: root.chosen ? Theme.ink : Theme.ink-3;
     }
     if root.chosen: Rectangle {
         x: 8px;
@@ -379,8 +425,24 @@ export component Segments inherits Rectangle {
     in property <string> label;
     in property <[MenuRow]> choices;
     in property <int> current;
+    // Reaches the control of the row above and of the one below, as a switch does.
+    in property <length> heading: 40px;
+    in property <length> below: 40px;
+    in property <bool> starts-with-focus;
     property <int> picks-by-keys;
+    // What is chosen may not be usable any more: the keyboard then enters by the next one that is.
+    property <int> tab-stop: root.choices[root.current].disabled || root.current < 0
+        ? Menus.next(root.choices, root.current, 1)
+        : root.current;
     callback picked(int);
+    callback took-focus();
+
+    function go(from: int, step: int) {
+        let next = Menus.next(root.choices, from, step);
+        if next >= 0 && next != root.current { root.picked(next); }
+        root.picks-by-keys += 1;
+    }
+
     height: 36px;
     border-radius: 6px;
     border-width: 1px;
@@ -392,18 +454,27 @@ export component Segments inherits Rectangle {
         padding: 3px;
         for choice[index] in root.choices: Segment {
             text: choice.text;
+            enabled: !choice.disabled;
             chosen: index == root.current;
+            reached-by-tab: index == root.tab-stop;
             chosen-by-keys: root.picks-by-keys;
+            heading: root.heading;
+            below: root.below;
+            init => {
+                if root.starts-with-focus && index == root.tab-stop {
+                    self.take-focus();
+                    root.took-focus();
+                }
+            }
             clicked => { root.picked(index); }
             key(event) => {
                 if event.text == Key.LeftArrow || event.text == Key.UpArrow {
-                    root.picked(mod(index - 1, root.choices.length));
+                    root.go(index, -1);
                 } else if event.text == Key.RightArrow || event.text == Key.DownArrow {
-                    root.picked(mod(index + 1, root.choices.length));
+                    root.go(index, 1);
                 } else {
                     return reject;
                 }
-                root.picks-by-keys += 1;
                 return accept;
             }
         }

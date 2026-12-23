@@ -13,24 +13,16 @@ use slint::private_unstable_api::re_exports::{
 use super::*;
 use crate::dialogs;
 use crate::testing::{
-    Opened, ask_focus, has_focus, inside, is_enabled, main_thread, read_without_a_role,
-    state_changed,
+    Opened, ask_focus, has_focus, inside, is_enabled, main_thread, read_without_a_role, session,
+    state_changed, window_of,
 };
-use crate::ui::{Calibration, CalibrationPhase, Capture, Place, Shell, Status};
+use crate::ui::{Calibration, CalibrationPhase, Place, Shell, Status};
 
 mod apps;
 mod calibration;
+mod game;
 mod names;
 mod replay;
-
-fn session(name: &str, peak: f32) -> AppSession {
-    AppSession {
-        exe_name: format!("{name}.exe"),
-        app_name: name.into(),
-        process_id: 7,
-        peak,
-    }
-}
 
 fn device(id: &str, name: &str, default: bool) -> AudioDevice {
     AudioDevice {
@@ -78,18 +70,6 @@ fn browse(opened: &Opened, picked: Option<&str>) {
     dialogs::PICKED.set(picked.map(Into::into));
     opened.click_on(AccessibleRole::Button, "Parcourir");
     opened.work_done();
-}
-
-fn window_of(name: &str, process_id: u32) -> TargetInfo {
-    TargetInfo::Window {
-        exe_name: format!("{name}.exe"),
-        app_name: name.into(),
-        title: name.into(),
-        process_id,
-        width: 1280,
-        height: 720,
-        minimized: false,
-    }
 }
 
 impl Opened {
@@ -146,13 +126,6 @@ impl Opened {
         self.click(inside(&row, 0.5, 0.5), PointerEventButton::Left);
     }
 
-    fn type_over(&self, text: &str) {
-        self.hold(&[Key::Control], "a");
-        for letter in text.chars() {
-            self.press(letter);
-        }
-    }
-
     fn assert_on_the_tracks(&self) {
         let focused = self.window().focus_item.borrow().upgrade();
         let focused = focused.expect("focus");
@@ -192,7 +165,7 @@ fn every_control_of_a_long_list_is_reached_in_a_small_window() {
 
 #[test]
 fn a_track_that_is_off_has_no_number_and_the_next_ones_move_up() {
-    let app = recording("audio-off", &["Discord"]);
+    let app = with_engine("audio-off", &["Discord"]);
     let opened = Opened::on_audio(&app, &[]);
     opened.click_on(AccessibleRole::Switch, "Enregistrer Micro");
     opened.work_done();
@@ -204,7 +177,7 @@ fn a_track_that_is_off_has_no_number_and_the_next_ones_move_up() {
 
 #[test]
 fn an_offset_follows_the_arrows_and_stays_within_a_second() {
-    let app = recording("audio-offset", &["Discord"]);
+    let app = with_engine("audio-offset", &["Discord"]);
     let opened = Opened::on_audio(&app, &[]);
     let offset = || app.core.config().audio.microphone_sync_offset_ms;
     opened.click_on(AccessibleRole::Spinbox, "Décalage de Micro");
@@ -229,7 +202,7 @@ fn an_offset_follows_the_arrows_and_stays_within_a_second() {
 
 #[test]
 fn the_devices_are_chosen_and_an_unplugged_one_is_still_shown() {
-    let app = recording("audio-devices", &[]);
+    let app = with_engine("audio-devices", &[]);
     app.core
         .update(|settings| {
             settings.engine.audio.desktop_in_full_mix = true;
@@ -268,7 +241,7 @@ fn an_opened_page_reads_the_devices_the_windows_and_the_sounds() {
     let audio = opened.page.audio();
     let state = audio.state.borrow();
     assert!(state.outputs.is_known() && state.inputs.is_known());
-    assert!(state.windows.is_known() && state.sessions.is_known());
+    assert!(state.apps.are_known());
     assert!(audio.timer.running());
 }
 
@@ -283,7 +256,7 @@ fn the_tracks_have_their_name_in_the_language_of_the_app() {
     opened.believe_armed();
     opened.audio_shown().invoke_add("Spotify.exe".into());
     opened.settle();
-    assert_ne!(opened.audio_shown().get_warning(), "");
+    assert_ne!(opened.footer().get_warning(), "");
     assert_eq!(opened.names(), ["Full mix", "Mic", "Spotify", "Game"]);
 }
 
@@ -447,7 +420,7 @@ fn the_sounds_of_the_mix_follow_their_controls() {
         opened.work_done();
         assert_eq!(audio().microphone_gain_db, kept, "{typed}");
     }
-    assert_eq!(opened.audio_shown().get_error(), "");
+    assert_eq!(opened.footer().get_error(), "");
 }
 
 #[test]
@@ -477,4 +450,20 @@ fn the_applications_are_listened_to_only_while_the_page_is_seen() {
     opened.work_done();
     assert!(!audio.timer.running());
     assert!(!late(asked));
+}
+
+#[test]
+fn escape_in_a_number_brings_back_the_one_in_use() {
+    let app = recording("audio-offset-escape", &[]);
+    let opened = Opened::on_audio(&app, &[]);
+    opened.click_on(AccessibleRole::Spinbox, "Décalage de Micro");
+    let field = || opened.item(AccessibleRole::Spinbox, "Décalage de Micro");
+    let before = value(&field());
+    opened.type_over("75");
+    assert_eq!(value(&field()), "75");
+    opened.press(Key::Escape);
+    assert_eq!(value(&field()), before);
+    opened.press(Key::Tab);
+    opened.work_done();
+    assert_eq!(app.core.config().audio.microphone_sync_offset_ms, 0);
 }

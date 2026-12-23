@@ -54,14 +54,33 @@ pub fn edge_step(event: &KeyEvent, frame: f64) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_app_core::view::menu::PLAYER_HELP;
     use slint::SharedString;
 
     use super::*;
+    use crate::keys::help;
 
     fn pressed(text: impl Into<SharedString>) -> KeyEvent {
         let mut event = KeyEvent::default();
         event.text = text.into();
         event
+    }
+
+    #[test]
+    fn every_key_of_the_help_does_what_it_says() {
+        for (keys, label) in PLAYER_HELP {
+            let expected = match label {
+                "shortcuts.playPause" => vec![Command::Toggle],
+                "shortcuts.seek" => vec![Command::Seconds(-1.0), Command::Seconds(1.0)],
+                "shortcuts.frame" => vec![Command::Frames(-1.0), Command::Frames(1.0)],
+                "shortcuts.cutPoints" => [CutEdge::Start, CutEdge::End].map(Command::Cut).into(),
+                "shortcuts.jumpCut" => [CutEdge::Start, CutEdge::End].map(Command::GoTo).into(),
+                "shortcuts.back" => vec![Command::Back],
+                other => panic!("line of the help without its key: {other}"),
+            };
+            let done: Vec<_> = help::presses(keys).iter().filter_map(command).collect();
+            assert_eq!(done, expected, "{label}");
+        }
     }
 
     #[test]

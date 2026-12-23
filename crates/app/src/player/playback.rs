@@ -1,7 +1,8 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use palaclips_app_core::view::cut::{AtCutEnd, CutEdge};
+use palaclips_app_core::settings::AtCutEnd;
+use palaclips_app_core::view::cut::CutEdge;
 use palaclips_app_core::view::mix::player_gains;
 use palaclips_app_core::view::scrub::scrub_time;
 use palaclips_engine::player::Event;
@@ -12,7 +13,7 @@ use super::PlayerPage;
 use super::keys::{Command, command, edge_step};
 use super::state::Opened;
 use crate::ui::{CutSide, Player as Shown};
-use crate::wiring::{after, handler, indexed, with};
+use crate::wiring::{after, handler, indexed, on, with};
 
 const TICK: Duration = Duration::from_millis(33);
 const MIX_PAUSE: Duration = Duration::from_millis(400);
@@ -46,9 +47,12 @@ impl PlayerPage {
             page.change(Opened::forget_failure);
             page.place();
         }));
-        shown.on_pick_cut_end(indexed(self, |page, index| {
-            page.keep(move |player| player.at_cut_end = AtCutEnd::at(index));
-        }));
+        let page = Rc::downgrade(self);
+        on!(shown, page, on_pick_cut_end, |page, index| {
+            if let Some(at_cut_end) = page.models.cut_ends.at(index) {
+                page.keep(move |player| player.at_cut_end = at_cut_end);
+            }
+        });
         self.connect_cut(&shown);
         self.connect_mix(&shown);
     }

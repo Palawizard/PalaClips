@@ -31,7 +31,7 @@ use crate::encode::{
     output_size, render_texture,
 };
 use crate::error::{EngineError, Result};
-use crate::events::{EngineEvent, Localized, Severity, SourceMode};
+use crate::events::{EngineEvent, Localized, Severity, SourceMode, tell};
 use crate::perf::CaptureCounters;
 
 #[cfg(test)]
@@ -674,24 +674,22 @@ fn run_encoder(
                     && Some(source_mode) != source
                 {
                     source = Some(source_mode);
-                    alerts
-                        .try_send(EngineEvent::SourceChanged { source_mode })
-                        .ok();
+                    tell(&alerts, EngineEvent::SourceChanged { source_mode });
                 }
                 if let Some(alert) =
                     composition_rate().and_then(|rate| rate_watch.observe(now, rate, new_frames))
                 {
-                    alerts.try_send(alert).ok();
+                    tell(&alerts, alert);
                 }
                 if let Some(alert) = freeze_watch.observe(now, new_frames, exclusive_fullscreen) {
-                    alerts.try_send(alert).ok();
+                    tell(&alerts, alert);
                 }
             }
             let (emitted, late) = emitted_at_check;
             if let Some(alert) =
                 saturation_watch.observe(now, stats.frames - emitted, stats.late - late)
             {
-                alerts.try_send(alert).ok();
+                tell(&alerts, alert);
             }
             emitted_at_check = (stats.frames, stats.late);
         }

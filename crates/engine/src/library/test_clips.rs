@@ -5,14 +5,15 @@ use rsmpeg::avutil::{AVDictionary, ra};
 use rsmpeg::ffi;
 
 use crate::audio::{CHANNELS, SAMPLE_RATE};
-use crate::decode::{decoder, ffmpeg_error, frames, open_input};
+use crate::decode::{decoder, ffmpeg_error, frames, open_input, timestamp};
 use crate::encode::{AacEncoder, plain_image};
 use crate::error::Result;
 use crate::mux::{Mp4Writer, MuxStream};
+use crate::packets::shift_back;
 
 const FPS: i32 = 30;
 
-fn video_packets(seconds: i32, reordered: i32) -> (MuxStream, Vec<AVPacket>) {
+fn video_packets(source: &Source) -> (MuxStream, Vec<AVPacket>) {
     let codec = AVCodec::find_encoder(ffi::AV_CODEC_ID_MPEG4).expect("mpeg4");
     let mut context = AVCodecContext::new(&codec);
     context.set_width(320);
@@ -21,8 +22,11 @@ fn video_packets(seconds: i32, reordered: i32) -> (MuxStream, Vec<AVPacket>) {
     context.set_time_base(ra(1, FPS));
     context.set_framerate(ra(FPS, 1));
     context.set_gop_size(FPS);
-    context.set_max_b_frames(reordered);
-    context.set_flags(context.flags | ffi::AV_CODEC_FLAG_GLOBAL_HEADER as i32);
+    context.set_max_b_frames(source.reordered);
+    // A broadcast file has no header of its own: its images carry theirs.
+    if source.clock_starts_at_secs == 0.0 {
+        context.set_flags(context.flags | ffi::AV_CODEC_FLAG_GLOBAL_HEADER as i32);
+    }
     context
         .open(Some(AVDictionary::new_int(
             c"sc_threshold",
@@ -31,7 +35,7 @@ fn video_packets(seconds: i32, reordered: i32) -> (MuxStream, Vec<AVPacket>) {
         )))
         .expect("open");
     let mut packets = Vec::new();
-    for index in 0..seconds * FPS {
+    for index in 0..source.image_seconds.unwrap_or(source.seconds) * FPS {
         let luma = (index % FPS) as u8 * 8;
         let mut frame = plain_image([luma, 128, 128], 320, 180);
         frame.set_pts(i64::from(index));
@@ -62,22 +66,26 @@ pub(crate) enum Container {
 
 pub(crate) struct Source {
     pub(crate) seconds: i32,
+    pub(crate) image_seconds: Option<i32>,
     pub(crate) level: fn(usize, f64) -> f32,
     pub(crate) image_pts: fn(i64) -> i64,
     pub(crate) container: Container,
     pub(crate) tracks: usize,
     pub(crate) reordered: i32,
+    pub(crate) clock_starts_at_secs: f64,
 }
 
 impl Source {
     pub(crate) fn lasting(seconds: i32) -> Self {
         Self {
             seconds,
+            image_seconds: None,
             level: |_, _| 0.2,
             image_pts: |pts| pts,
             container: Container::Usual,
             tracks: 2,
             reordered: 0,
+            clock_starts_at_secs: 0.0,
         }
     }
 
@@ -91,7 +99,9 @@ impl Source {
             }
         }
         .expect("writer");
-        for (stream, packet) in packets {
+        for (stream, mut packet) in packets {
+            let base = streams[stream].time_base;
+            shift_back(&mut packet, -timestamp(self.clock_starts_at_secs, base));
             writer.write(stream, packet).expect("write");
         }
         if !matches!(self.container, Container::Unfinished) {
@@ -100,7 +110,7 @@ impl Source {
     }
 
     fn content(&self) -> (Vec<MuxStream>, Vec<(usize, AVPacket)>) {
-        let (video, video_packets) = video_packets(self.seconds, self.reordered);
+        let (video, video_packets) = video_packets(self);
         let mut streams = vec![video];
         let mut packets: Vec<(f64, usize, AVPacket)> = video_packets
             .into_iter()
@@ -116,7 +126,7 @@ impl Source {
                 .map(|frame| (self.level)(track, frame as f64 / f64::from(SAMPLE_RATE)))
                 .flat_map(|level| [level; CHANNELS])
                 .collect();
-            let mut encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS).expect("aac");
+            let mut encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS, 192).expect("aac");
             for chunk in samples.chunks(960) {
                 encoder
                     .encode(chunk, &mut |packet| {
@@ -168,10 +178,14 @@ pub(crate) fn first_luma(path: &Path) -> Result<u8> {
     }
 }
 
-pub(crate) fn scratch(group: &str, name: &str) -> PathBuf {
-    let dir = std::env::temp_dir()
+pub(crate) fn scratch_dir(group: &str, name: &str) -> PathBuf {
+    std::env::temp_dir()
         .join(format!("palaclips-{group}-tests"))
-        .join(format!("{name}-{}", std::process::id()));
+        .join(format!("{name}-{}", std::process::id()))
+}
+
+pub(crate) fn scratch(group: &str, name: &str) -> PathBuf {
+    let dir = scratch_dir(group, name);
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).expect("scratch");
     dir

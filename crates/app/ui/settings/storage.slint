@@ -1,0 +1,161 @@
+import { Theme, Title, ColumnLabel, Prose, Rule } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Scroller, ReadingStop, ButtonKind } from "../controls.slint";
+import { SettingRow, Switch, RowButton, AnswerButton, AskBar, Note } from "../settings.slint";
+import { NumberField, NameField } from "../fields.slint";
+import { StorageSettings, GameFolder } from "model.slint";
+
+component QuotaRow inherits VerticalLayout {
+    property <int> requests: StorageSettings.quota-requests;
+    changed requests => { switch.take-focus(); }
+
+    SettingRow {
+        label: Texts.t("settings.storage.quota");
+        help: Texts.t("settings.storage.quotaHelp");
+        HorizontalLayout {
+            spacing: 12px;
+            cross-axis-alignment: center;
+            if StorageSettings.has-quota: NumberField {
+                label: StorageSettings.quota.label;
+                unit: StorageSettings.quota.unit;
+                minimum: StorageSettings.quota.least;
+                maximum: StorageSettings.quota.most;
+                value: StorageSettings.quota.value;
+                picked(quota) => { StorageSettings.set-quota(quota); }
+            }
+            switch := Switch {
+                label: Texts.t("settings.storage.quota");
+                checked: StorageSettings.has-quota;
+                toggled(on) => { StorageSettings.limit(on); }
+            }
+        }
+    }
+    if StorageSettings.quota-question != "": AskBar {
+        text: StorageSettings.quota-question;
+        AnswerButton {
+            text: Texts.t("settings.cancel");
+            clicked => { StorageSettings.give-up-quota(); }
+            given-up => { StorageSettings.give-up-quota(); }
+        }
+        AnswerButton {
+            kind: ButtonKind.primary;
+            text: Texts.t("settings.storage.quotaApply");
+            clicked => { StorageSettings.apply-quota(); }
+            given-up => { StorageSettings.give-up-quota(); }
+        }
+    }
+    if StorageSettings.quota-question != "": Rule { }
+}
+
+component GameLine inherits Rectangle {
+    in property <GameFolder> game;
+    in property <length> above;
+    height: lines.preferred-height;
+    accessible-role: list-item;
+    accessible-label: root.game.exe;
+
+    ReadingStop {
+        line-height: root.height;
+        heading: root.above;
+    }
+    lines := VerticalLayout {
+        padding: 20px;
+        padding-top: 10px;
+        padding-bottom: 11px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 24px;
+            NameField {
+                width: 256px;
+                name: root.game.name;
+                label: root.game.label;
+                invalid: root.game.error != "";
+                rename(typed) => { return StorageSettings.rename(root.game.exe, typed); }
+                touched => { StorageSettings.name-edited(root.game.exe); }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: root.game.exe;
+                color: Theme.ink-3;
+                font-size: 13px;
+                overflow: elide;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+        if root.game.error != "": Prose {
+            text: root.game.error;
+            font-size: 13px;
+            color: Theme.warn;
+            accessible-live-region: AccessibleLiveness.assertive;
+        }
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+export component StorageSection inherits Scroller {
+    SettingRow {
+        label: Texts.t("settings.storage.folder");
+        help: StorageSettings.folder;
+        detail: StorageSettings.free-space;
+        HorizontalLayout {
+            spacing: 8px;
+            RowButton {
+                text: Texts.t("settings.storage.change");
+                clicked => { StorageSettings.change-folder(); }
+            }
+            RowButton {
+                text: Texts.t("settings.storage.open");
+                clicked => { StorageSettings.open-folder(); }
+            }
+        }
+    }
+    QuotaRow { }
+    VerticalLayout {
+        padding: 20px;
+        padding-bottom: 12px;
+        spacing: 2px;
+        Title {
+            text: Texts.t("settings.storage.gameNames");
+            font-size: 15px;
+        }
+        Prose {
+            text: Texts.t("settings.storage.gameNamesHelp");
+            font-size: 13px;
+        }
+    }
+    Rule { }
+    if StorageSettings.games.length == 0: Note { text: Texts.t("settings.storage.noGames"); }
+    if StorageSettings.games.length > 0: HorizontalLayout {
+        height: 32px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 24px;
+        ColumnLabel {
+            width: 256px;
+            text: Texts.t("settings.storage.folderColumn").to-uppercase();
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        ColumnLabel {
+            horizontal-stretch: 1;
+            text: Texts.t("settings.storage.exeColumn").to-uppercase();
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    Rule { }
+    lines := Rectangle {
+        accessible-role: list;
+        accessible-label: Texts.t("settings.storage.gameNames");
+        accessible-item-count: StorageSettings.games.length;
+        VerticalLayout {
+            for game[index] in StorageSettings.games: GameLine {
+                game: game;
+                above: index == 0 ? 160px : 0px;
+                accessible-item-index: index;
+            }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}

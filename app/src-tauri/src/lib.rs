@@ -30,7 +30,7 @@ fn follow_taskbar_theme(app: &tauri::AppHandle) {
         window::refresh_icon(&handle);
     });
     if let Err(error) = followed {
-        tracing::warn!(%error, "thème de la barre des tâches non suivi");
+        tracing::warn!(%error, "thème de Windows non suivi");
     }
 }
 

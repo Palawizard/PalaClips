@@ -19,6 +19,15 @@ const MONTHS_EN: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
+pub fn dimensions(width: u32, height: u32) -> String {
+    format!("{width}×{height}")
+}
+
+// A line may end at a space and after a slash: a number would lose its unit, or half of it.
+pub fn unbroken(measure: &str) -> String {
+    measure.replace(' ', "\u{a0}").replace('/', "/\u{2060}")
+}
+
 pub fn clock(total_seconds: f64) -> String {
     let seconds = total_seconds.max(0.0) as u64;
     let (hours, minutes, rest) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);
@@ -35,6 +44,11 @@ pub fn typed_number(typed: &str, range: &RangeInclusive<i32>) -> Option<i32> {
     number
         .is_finite()
         .then(|| (number.round() as i32).clamp(*range.start(), *range.end()))
+}
+
+// A name keeps one space between its words.
+pub fn typed_name(typed: &str) -> String {
+    typed.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 pub fn track_number(index: usize) -> String {

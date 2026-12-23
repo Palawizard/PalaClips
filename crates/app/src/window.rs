@@ -15,10 +15,11 @@ use slint::winit_030::winit::window::{self, WindowAttributes};
 use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{CloseRequestResponse, ComponentHandle, Global, PlatformError};
 
+use crate::keyboard::Keyboard;
 use crate::page::Page;
 use crate::ui::{MainWindow, Motion, Palette, Shell};
 use crate::worker::Worker;
-use crate::{app, icons, motion};
+use crate::{app, desktop, icons, motion};
 
 const TEST_WINDOW_ENV: &str = "PALACLIPS_TEST_WINDOW";
 const LAST_WORK: Duration = Duration::from_secs(2);
@@ -61,18 +62,27 @@ fn test_position() -> Option<PhysicalPosition<i32>> {
 
 pub fn attributes(attributes: WindowAttributes) -> WindowAttributes {
     let theme = app::core().map_or(Theme::System, |core| core.theme());
-    let attributes = attributes.with_theme(title_bar(theme));
+    let attributes = attributes.with_theme(Some(title_bar(shown_theme(theme))));
     match test_position() {
         Some(position) => attributes.with_position(position).with_active(false),
         None => attributes,
     }
 }
 
-fn title_bar(theme: Theme) -> Option<window::Theme> {
+// Read here for the whole window: once it was given a theme, winit does not follow the one of Windows any more.
+// https://github.com/rust-windowing/winit/blob/v0.30.13/src/platform_impl/windows/event_loop.rs#L2426
+fn shown_theme(theme: Theme) -> ColorScheme {
     match theme {
-        Theme::System => None,
-        Theme::Dark => Some(window::Theme::Dark),
-        Theme::Light => Some(window::Theme::Light),
+        Theme::System if desktop::apps_are_light() => ColorScheme::Light,
+        Theme::System | Theme::Dark => ColorScheme::Dark,
+        Theme::Light => ColorScheme::Light,
+    }
+}
+
+fn title_bar(shown: ColorScheme) -> window::Theme {
+    match shown {
+        ColorScheme::Light => window::Theme::Light,
+        _ => window::Theme::Dark,
     }
 }
 
@@ -104,13 +114,11 @@ pub fn listen(page: &Rc<Page>) {
     page.engine_state(page.core().state());
 }
 
-// Setting the property at all would cut its link with the theme of Windows.
 pub fn apply_theme(ui: &MainWindow, theme: Theme) {
-    match theme {
-        Theme::System => {}
-        Theme::Dark => Palette::get(ui).set_color_scheme(ColorScheme::Dark),
-        Theme::Light => Palette::get(ui).set_color_scheme(ColorScheme::Light),
-    }
+    let shown = shown_theme(theme);
+    Palette::get(ui).set_color_scheme(shown);
+    ui.window()
+        .with_winit_window(|window| window.set_theme(Some(title_bar(shown))));
 }
 
 pub fn close() {
@@ -123,6 +131,7 @@ pub fn close() {
         page.player().close_with_the_window();
         page.gallery().close();
         page.audio().close();
+        page.settings().close();
         set_rate(page.core(), LevelRate::Off);
         page.core().window_closed();
         LAST_WORKER.set(Some(page.worker()));
@@ -146,11 +155,12 @@ pub fn tell(errors: Vec<Localized>) {
     }
 }
 
-// An export may end after the window: its trouble is the only news that still has to be told.
+// An export or a compression may end after the window: its trouble is the only news still to tell.
 pub fn receive(event: AppEvent) {
     match (page(), event) {
         (Some(page), event) => page.receive(event),
         (None, AppEvent::ExportFinished(finished)) => tell(finished.trouble()),
+        (None, AppEvent::CompressChanged(job)) => tell(job.trouble()),
         (None, _) => {}
     }
 }
@@ -174,9 +184,10 @@ pub fn with_page(action: impl FnOnce(&Rc<Page>)) {
     }
 }
 
-pub fn refresh_icon() {
+pub fn theme_of_windows_changed() {
     if let Some(page) = current() {
         Shell::get(page.ui()).set_window_icon(icons::window());
+        apply_theme(page.ui(), page.core().theme());
     }
 }
 
@@ -213,6 +224,7 @@ fn watch(page: &Rc<Page>) {
         CloseRequestResponse::HideWindow
     });
     let watched = Rc::downgrade(page);
+    let mut keyboard = Keyboard::default();
     window.on_winit_window_event(move |window, event| {
         let minimized = || {
             window
@@ -222,6 +234,13 @@ fn watch(page: &Rc<Page>) {
         };
         if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
             app::on_main_thread(|| with_page(|page| page.player().rescale()));
+        }
+        follow_files(event);
+        let press = keyboard.read(event);
+        if let (Some(press), Some(page)) = (press, watched.upgrade())
+            && page.settings().hotkeys().takes(&press)
+        {
+            return EventResult::PreventDefault;
         }
         let Some(rate) = rate_after(event, minimized) else {
             return EventResult::Propagate;
@@ -236,10 +255,26 @@ fn watch(page: &Rc<Page>) {
     });
 }
 
+// Windows says each file on its own, when it comes over the window then when it is dropped.
+fn follow_files(event: &WindowEvent) {
+    match event {
+        WindowEvent::HoveredFile(_) => {
+            app::on_main_thread(|| with_page(|page| page.compress().files_over(true)));
+        }
+        WindowEvent::HoveredFileCancelled => {
+            app::on_main_thread(|| with_page(|page| page.compress().files_over(false)));
+        }
+        WindowEvent::DroppedFile(path) => {
+            let path = path.clone();
+            app::on_main_thread(move || with_page(|page| page.compress().dropped(&path)));
+        }
+        _ => {}
+    }
+}
+
 pub fn follow_rate(page: &Page, rate: LevelRate) {
     page.meters().set_focused(rate == LevelRate::Focused);
-    page.capture().set_focused(rate == LevelRate::Focused);
-    page.audio().set_rate(rate);
+    page.set_rate(rate);
     set_rate(page.core(), rate);
 }
 
@@ -267,13 +302,16 @@ mod tests {
     }
 
     #[test]
-    fn the_title_bar_takes_the_chosen_theme_or_the_one_of_windows() {
-        for (theme, expected) in [
-            (Theme::System, None),
-            (Theme::Dark, Some(window::Theme::Dark)),
-            (Theme::Light, Some(window::Theme::Light)),
+    fn the_window_takes_the_chosen_theme_or_the_one_of_windows() {
+        let (dark, light) = (window::Theme::Dark, window::Theme::Light);
+        for (theme, light_apps, expected) in [
+            (Theme::System, false, dark),
+            (Theme::System, true, light),
+            (Theme::Dark, true, dark),
+            (Theme::Light, false, light),
         ] {
-            assert_eq!(title_bar(theme), expected);
+            desktop::LIGHT_APPS.set(light_apps);
+            assert_eq!(title_bar(shown_theme(theme)), expected, "{theme:?}");
         }
     }
 }

@@ -22,7 +22,7 @@ use super::{AudioSource, CHANNELS, PeakMeter, SAMPLE_RATE};
 use crate::clock::Hns;
 use crate::encode::AacEncoder;
 use crate::error::{EngineError, Result};
-use crate::events::{EngineEvent, Localized, Severity, TrackState};
+use crate::events::{EngineEvent, Localized, Severity, TrackState, tell};
 use crate::foreground::{ForegroundWatch, ForegroundWindow};
 use crate::sources;
 
@@ -76,17 +76,23 @@ impl std::fmt::Debug for AudioTrack {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackSpec {
+    pub source: AudioSource,
+    pub title: String,
+    pub sync_offset: Hns,
+    pub kbps: u32,
+}
+
 impl AudioTrack {
-    pub fn start(
-        index: usize,
-        source: AudioSource,
-        title: impl Into<String>,
-        origin: Hns,
-        sync_offset: Hns,
-        mixdown: Mixdown,
-    ) -> Result<Self> {
-        let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS)?;
-        let title = title.into();
+    pub fn start(index: usize, spec: TrackSpec, origin: Hns, mixdown: Mixdown) -> Result<Self> {
+        let TrackSpec {
+            source,
+            title,
+            sync_offset,
+            kbps,
+        } = spec;
+        let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS, kbps)?;
         let stream = AudioStream {
             codec_parameters: encoder.codec_parameters(),
             time_base: encoder.time_base(),
@@ -676,14 +682,15 @@ impl Worker {
             return;
         }
         self.reported = reported;
-        self.alerts
-            .try_send(EngineEvent::TrackChanged {
+        tell(
+            &self.alerts,
+            EngineEvent::TrackChanged {
                 track: self.index,
                 title: self.title.clone(),
                 state,
                 source,
-            })
-            .ok();
+            },
+        );
     }
 
     fn on_packet(&mut self, input: usize, qpc: Hns, data: &mut [f32]) -> Result<()> {
@@ -798,13 +805,14 @@ impl Worker {
     }
 
     fn alert(&self, severity: Severity, text: Localized, message: String) {
-        self.alerts
-            .try_send(EngineEvent::Alert {
+        tell(
+            &self.alerts,
+            EngineEvent::Alert {
                 severity,
                 text,
                 message,
-            })
-            .ok();
+            },
+        );
     }
 }
 

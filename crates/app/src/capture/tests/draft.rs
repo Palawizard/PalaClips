@@ -16,18 +16,21 @@ fn a_change_waits_for_apply_while_the_replay_runs() {
     );
     opened.click_on(AccessibleRole::Switch, "Afficher le curseur");
     opened.work_done();
-    assert_ne!(shown.get_warning(), "");
+    assert_ne!(opened.footer().get_warning(), "");
     assert_eq!(cursors(), (!before, before));
     opened.click_on(AccessibleRole::Button, "Ne pas appliquer");
     opened.work_done();
-    assert_eq!(shown.get_warning(), "");
+    assert_eq!(opened.footer().get_warning(), "");
     assert_eq!(cursors(), (before, before));
     opened.assert_focus(AccessibleRole::Button, "Écran un");
     opened.click_on(AccessibleRole::Switch, "Afficher le curseur");
     opened.click_on(AccessibleRole::Button, "Appliquer");
     opened.work_done();
     assert_eq!(cursors(), (!before, !before));
-    assert_eq!([shown.get_warning(), shown.get_error()], ["", ""]);
+    assert_eq!(
+        [opened.footer().get_warning(), opened.footer().get_error()],
+        ["", ""]
+    );
     opened.assert_focus(AccessibleRole::Button, "Écran un");
 }
 
@@ -42,7 +45,7 @@ fn a_page_opened_during_the_replay_holds_its_first_change() {
     opened.work_done();
     assert_eq!(shown.get_border(), !before);
     assert_eq!(app.core.config().video.draw_border, before);
-    assert_ne!(shown.get_warning(), "");
+    assert_ne!(opened.footer().get_warning(), "");
 }
 
 #[test]
@@ -56,13 +59,17 @@ fn what_waits_is_applied_once_the_replay_stops() {
     opened.receive(state_changed(EngineState::Idle));
     opened.work_done();
     assert_eq!(app.core.config().video.draw_border, wanted);
-    assert_eq!(shown.get_warning(), "");
-    assert_eq!(shown.get_notice(), "Réglages appliqués");
+    assert_eq!(opened.footer().get_warning(), "");
+    assert_eq!(opened.footer().get_notice(), "Réglages appliqués");
     shell.invoke_open_view(Place::Status);
     assert!(!shell.get_leave().open);
     shell.invoke_open_view(Place::Capture);
     opened.settle();
-    assert_eq!(shown.get_notice(), "", "it was read before leaving");
+    assert_eq!(
+        opened.footer().get_notice(),
+        "",
+        "it was read before leaving"
+    );
 }
 
 #[test]
@@ -138,7 +145,10 @@ fn a_window_whose_last_change_is_refused_stays_open() {
     opened.work_done();
     assert!(crate::window::page().is_some());
     assert!(!shell.get_leave().open);
-    assert_eq!(shown.get_error(), "Le moteur PalaClips est arrêté.");
+    assert_eq!(
+        opened.footer().get_error(),
+        "Le moteur PalaClips est arrêté."
+    );
     assert!(opened.page.may_close());
 }
 
@@ -154,10 +164,13 @@ fn a_change_that_cannot_be_applied_keeps_the_page_open_and_says_why() {
     opened.work_done();
     assert!(!shell.get_leave().open);
     assert_eq!(shell.get_view(), Place::Capture);
-    assert_eq!(shown.get_error(), "Le moteur PalaClips est arrêté.");
-    assert_eq!(shown.get_warning(), "");
+    assert_eq!(
+        opened.footer().get_error(),
+        "Le moteur PalaClips est arrêté."
+    );
+    assert_eq!(opened.footer().get_warning(), "");
     shown.invoke_set_cursor(!shown.get_cursor());
-    assert_eq!(shown.get_error(), "");
+    assert_eq!(opened.footer().get_error(), "");
 }
 
 #[test]

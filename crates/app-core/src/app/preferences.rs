@@ -8,11 +8,12 @@ use super::AppCore;
 use crate::hotkeys::Hotkeys;
 use crate::i18n::{Language, LanguageSetting};
 use crate::internal_error;
+use crate::library::QUOTA_TURNED_OFF;
 use crate::settings::{self, Feedback, Player, Settings, Theme};
 use crate::shell::AppEvent;
 
 impl AppCore {
-    fn read<T: Default>(&self, pick: impl FnOnce(&Settings) -> T) -> T {
+    pub(crate) fn read<T: Default>(&self, pick: impl FnOnce(&Settings) -> T) -> T {
         self.settings
             .lock()
             .map(|settings| pick(&settings))
@@ -108,38 +109,79 @@ impl AppCore {
         config.validate()?;
         let previous = self.config().storage;
         let storage = config.storage.clone();
-        self.update(|settings| settings.engine = config)?;
-        self.engine()?.configure(self.config())?;
+        let resized = previous.quota_gb != storage.quota_gb;
+        let agreed = resized.then(|| self.agreed_by_preview(storage.quota_gb));
+        self.reconfigure(|settings| {
+            if let Some(agreed) = agreed {
+                let (folder, counted_ms) = agreed.unzip();
+                settings.quota_folder = folder;
+                settings.quota_agreed_ms = counted_ms.unwrap_or_default();
+            }
+            settings.engine = config;
+        })?;
         if previous.clips_dir != storage.clips_dir {
+            self.clear_alert(QUOTA_TURNED_OFF);
             self.reload_library_in_background();
-        } else if previous.quota_gb != storage.quota_gb {
+        } else if resized {
+            self.clear_alert(QUOTA_TURNED_OFF);
             self.library_changed(&[]);
         }
         Ok(())
     }
 
+    // A change the engine refuses must not stay on the disk: it would come back at the next start.
+    fn reconfigure(&self, change: impl FnOnce(&mut Settings)) -> Result<(), Localized> {
+        let engine = self.engine()?;
+        let before = self.read(Settings::clone);
+        self.update(change)?;
+        engine.configure(self.config()).map_err(|refused| {
+            let undone = self.update(|settings| {
+                settings.engine = before.engine;
+                settings.quota_folder = before.quota_folder;
+                settings.quota_agreed_ms = before.quota_agreed_ms;
+                settings.language = before.language;
+            });
+            if let Err(error) = undone {
+                tracing::warn!(
+                    ?error,
+                    "réglage refusé par le moteur, mais resté enregistré"
+                );
+            }
+            refused.localized()
+        })
+    }
+
     pub fn set_language(&self, language: LanguageSetting) -> Result<Language, Localized> {
         let resolved = language.resolve();
-        self.update(|settings| settings.language = language)?;
-        self.engine()?.configure(self.config())?;
+        self.reconfigure(|settings| settings.language = language)?;
         self.shell.refresh_tray_menu(resolved, self.tray_state());
         Ok(resolved)
     }
 
     pub fn reset(self: &Arc<Self>) -> Result<(), Localized> {
         let defaults = Settings::default();
-        self.set_hotkeys(&defaults.hotkeys)?;
-        self.set_language(defaults.language)?;
-        self.apply(defaults.engine.clone())?;
-        self.update(|settings| {
-            *settings = Settings {
-                onboarded: settings.onboarded,
-                ..defaults
-            }
-        })?;
+        // A shortcut another app holds must not keep all the rest as it was.
+        let steps = [
+            self.set_hotkeys(&defaults.hotkeys),
+            self.set_language(defaults.language).map(|_| ()),
+            self.apply(defaults.engine.clone()),
+            self.update(|settings| {
+                *settings = Settings {
+                    onboarded: settings.onboarded,
+                    hotkeys: settings.hotkeys.clone(),
+                    language: settings.language,
+                    engine: settings.engine.clone(),
+                    ..defaults
+                }
+            }),
+            self.set_autostart(false),
+        ];
         self.shell
             .refresh_tray_menu(self.language(), self.tray_state());
-        self.set_autostart(false)
+        let mut failures = steps.into_iter().filter_map(Result::err);
+        let first = failures.next();
+        failures.for_each(|error| self.keep_failure(error));
+        first.map_or(Ok(()), Err)
     }
 
     pub fn autostart(&self) -> Result<bool, Localized> {
@@ -163,6 +205,9 @@ impl AppCore {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::path::{Path, PathBuf};
+
     use super::*;
     use crate::actions::Action;
     use crate::app::AppPaths;
@@ -366,6 +411,141 @@ mod tests {
         assert_eq!(app.core.clip_games().expect("games"), ["Jeu"]);
     }
 
+    fn move_to(app: &TestApp, folder: &Path) {
+        app.core
+            .set_config(serde_json::json!({ "storage": { "clips_dir": folder } }))
+            .expect("folder");
+    }
+
+    fn small_folder(app: &TestApp, name: &str) -> PathBuf {
+        let folder = app.dir.join(name);
+        write_clip(&folder.join(name).join("clip.mp4"));
+        folder
+    }
+
+    fn set_quota(app: &TestApp, quota_gb: u32) {
+        app.core
+            .set_config(serde_json::json!({ "storage": { "quota_gb": quota_gb } }))
+            .expect("quota");
+    }
+
+    fn quota_of(app: &TestApp) -> Option<u32> {
+        app.core.config().storage.quota_gb
+    }
+
+    fn alerts(app: &TestApp) -> Vec<&'static str> {
+        let status = app.core.status().expect("status");
+        status.alerts.iter().map(|alert| alert.text.code).collect()
+    }
+
+    #[test]
+    fn a_folder_already_over_the_quota_loses_nothing_and_turns_the_quota_off() {
+        let app = TestApp::with_engine("quota-folder-over");
+        let videos = app.large_clip("already-there", 2_000_000_000);
+        move_to(&app, &small_folder(&app, "small"));
+        wait_until(|| app.core.clip_games().is_ok_and(|games| games == ["small"]));
+        set_quota(&app, 1);
+        assert_eq!(quota_of(&app), Some(1));
+        move_to(&app, &app.clips_dir());
+        wait_until(|| alerts(&app) == ["quota_turned_off"]);
+        assert!(videos.exists());
+        assert_eq!(quota_of(&app), None);
+        app.core.library_changed(&[]);
+        assert!(videos.exists());
+        move_to(&app, &small_folder(&app, "other"));
+        wait_until(|| alerts(&app).is_empty());
+    }
+
+    #[test]
+    fn the_quota_follows_to_a_folder_where_it_deletes_nothing() {
+        let app = TestApp::with_engine("quota-folder-under");
+        set_quota(&app, 5);
+        let small = small_folder(&app, "small");
+        move_to(&app, &small);
+        let agreed = || app.core.read(|settings| settings.quota_folder.clone());
+        wait_until(|| agreed().as_ref() == Some(&small));
+        assert_eq!(quota_of(&app), Some(5));
+        assert!(alerts(&app).is_empty());
+    }
+
+    #[test]
+    fn a_folder_lost_when_the_quota_is_set_loses_nothing_once_it_is_back() {
+        let app = TestApp::with_engine("quota-folder-lost");
+        let videos = app.large_clip("already-there", 2_000_000_000);
+        move_to(&app, &small_folder(&app, "small"));
+        wait_until(|| app.core.clip_games().is_ok_and(|games| games == ["small"]));
+        set_quota(&app, 1);
+        app.lose_clips_dir();
+        std::fs::write(app.clips_dir(), "not a folder").expect("write");
+        move_to(&app, &app.clips_dir());
+        wait_until(|| alerts(&app).contains(&"clips_folder_unreachable"));
+        for quota_gb in [1, 2, 1] {
+            set_quota(&app, quota_gb);
+            app.core.library_changed(&[]);
+        }
+        std::fs::remove_file(app.clips_dir()).expect("remove");
+        app.find_clips_dir();
+        app.core.check_clips_folder();
+        assert_eq!(alerts(&app), ["quota_turned_off"]);
+        assert!(videos.exists());
+    }
+
+    #[test]
+    fn another_setting_does_not_take_back_what_was_agreed_to() {
+        let app = TestApp::with_engine("quota-other-setting");
+        let videos = app.large_clip("already-there", 2_000_000_000);
+        app.open_library();
+        app.core.quota_preview(1).expect("preview");
+        let other = serde_json::json!({ "replay": { "duration_secs": 45 } });
+        app.core.set_config(other).expect("setting");
+        set_quota(&app, 1);
+        assert_eq!(alerts(&app), ["quota_deleted"]);
+        assert!(!videos.exists());
+    }
+
+    #[test]
+    fn a_clip_out_of_reach_during_the_question_is_not_deleted_when_it_comes_back() {
+        let app = TestApp::with_engine("quota-locked");
+        let videos = app.large_clip("locked", 2_000_000_000);
+        let mut alone = std::fs::OpenOptions::new();
+        let lock = alone.read(true).share_mode(0).open(&videos).expect("lock");
+        app.open_library();
+        let preview = app.core.quota_preview(1).expect("preview");
+        assert!(preview.deleted.is_empty());
+        set_quota(&app, 1);
+        assert_eq!(quota_of(&app), Some(1));
+
+        drop(lock);
+        app.core.reload_library();
+        assert_eq!(alerts(&app), ["quota_turned_off"]);
+        assert_eq!(quota_of(&app), None);
+        assert!(videos.exists());
+        let preview = app.core.quota_preview(1).expect("preview");
+        assert_eq!(preview.deleted.len(), 1);
+        set_quota(&app, 1);
+        assert_eq!(alerts(&app), ["quota_deleted"]);
+        assert!(!videos.exists());
+    }
+
+    #[test]
+    fn a_quota_agreed_to_in_a_folder_deletes_nothing_in_another() {
+        let app = TestApp::with_engine("quota-other-folder");
+        let videos = app.large_clip("already-there", 2_000_000_000);
+        move_to(&app, &small_folder(&app, "small"));
+        wait_until(|| app.core.clip_games().is_ok_and(|games| games == ["small"]));
+        app.core.quota_preview(1).expect("preview");
+        move_to(&app, &app.clips_dir());
+        wait_until(|| app.core.clip_games().is_ok_and(|games| games == ["Jeu"]));
+        set_quota(&app, 1);
+        assert_eq!(alerts(&app), ["quota_turned_off"]);
+        assert!(videos.exists());
+        assert_eq!(quota_of(&app), None);
+        app.core.quota_preview(1).expect("preview");
+        set_quota(&app, 1);
+        assert_eq!(alerts(&app), ["quota_deleted"]);
+        assert!(!videos.exists());
+    }
+
     #[test]
     fn the_tracks_are_named_in_the_language_of_the_settings_before_any_change() {
         let app = TestApp::with_engine("language-at-start");
@@ -399,6 +579,46 @@ mod tests {
             settings::default_names(Language::En)
         );
         assert_eq!(app.shell.tray_language(), Some(Language::En));
+    }
+
+    #[test]
+    fn a_default_shortcut_held_by_another_app_does_not_stop_the_reset() {
+        let app = TestApp::with_engine("reset-shortcut-taken");
+        let kept = Hotkeys {
+            save_replay: Some("Ctrl+Shift+S".to_owned()),
+            toggle_replay: None,
+            toggle_recording: None,
+        };
+        app.core.set_hotkeys(&kept).expect("hotkeys");
+        app.core
+            .update(|settings| {
+                settings.theme = Theme::Light;
+                settings.engine.replay.duration_secs = 45;
+            })
+            .expect("settings");
+        app.core.set_autostart(true).expect("autostart");
+        app.shell.take_shortcut("Alt+F10");
+        assert!(app.core.reset().is_err(), "the shortcut is told");
+        let defaults = Settings::default();
+        assert_eq!(app.core.hotkeys(), kept);
+        assert_eq!(app.shell.registered(), ["Ctrl+Shift+S"]);
+        assert_eq!(app.core.theme(), defaults.theme);
+        assert_eq!(app.core.config().replay, defaults.engine.replay);
+        assert_eq!(app.core.autostart(), Ok(false));
+    }
+
+    #[test]
+    fn every_failure_of_a_reset_is_told() {
+        let app = TestApp::with_engine("reset-failures");
+        let kept = Hotkeys {
+            save_replay: Some("Ctrl+Shift+S".to_owned()),
+            ..Hotkeys::default()
+        };
+        app.core.set_hotkeys(&kept).expect("hotkeys");
+        app.shell.take_shortcut("Alt+F10");
+        app.shell.break_autostart();
+        assert!(app.core.reset().is_err());
+        assert_eq!(alerts(&app), ["autostart_not_changed"]);
     }
 
     #[test]
@@ -470,6 +690,34 @@ mod tests {
                 .settings
                 .onboarded
         );
+    }
+
+    #[test]
+    fn a_change_the_engine_refuses_is_undone_in_memory_and_on_disk() {
+        let app = TestApp::with_engine("refused-by-the-engine");
+        let path = app.dir.join("settings.json");
+        let agreed = |settings: &mut Settings| settings.quota_folder = Some(app.clips_dir());
+        app.core.update(agreed).expect("quota agreed to");
+        let saved = std::fs::read_to_string(&path).expect("saved");
+        let (config, language) = (app.core.config(), app.core.language_setting());
+        app.core.shutdown();
+        let refused = app
+            .core
+            .set_config(serde_json::json!({ "storage": { "quota_gb": 3 } }))
+            .expect_err("refused");
+        assert_eq!(refused, EngineError::Stopped.localized());
+        app.core
+            .set_language(LanguageSetting::En)
+            .expect_err("refused");
+        assert_eq!(app.core.config(), config);
+        assert_eq!(app.core.language_setting(), language);
+        assert_eq!(std::fs::read_to_string(&path).expect("saved"), saved);
+        let events = app.shell.events();
+        let last = events.iter().rev().find_map(|event| match event {
+            AppEvent::ConfigChanged(config) => Some(&**config),
+            _ => None,
+        });
+        assert_eq!(last, Some(&config));
     }
 
     #[test]

@@ -6,7 +6,7 @@ use crate::desktop;
 
 #[test]
 fn an_application_is_added_then_removed_and_the_focus_goes_to_the_tracks() {
-    let app = recording("audio-add", &[]);
+    let app = with_engine("audio-add", &[]);
     let opened = Opened::on_audio(&app, &[session("Discord", 0.4)]);
     opened.click_on(AccessibleRole::Button, "Ajouter Discord");
     opened.work_done();
@@ -55,7 +55,7 @@ fn the_other_applications_are_searched_and_do_not_move_under_the_focus() {
 
 #[test]
 fn an_application_with_a_window_but_no_sound_is_offered_too() {
-    let app = recording("audio-window-only", &["Steam"]);
+    let app = with_engine("audio-window-only", &["Steam"]);
     let opened = Opened::on_audio(&app, &[session("Firefox", 0.4)]);
     assert!(opened.detail("Steam").ends_with("pas lancée"));
     let audio = opened.page.audio();
@@ -73,7 +73,7 @@ fn an_application_with_a_window_but_no_sound_is_offered_too() {
 
 #[test]
 fn an_application_picked_from_its_file_gets_its_track() {
-    let app = recording("audio-browse", &["Discord"]);
+    let app = with_engine("audio-browse", &["Discord"]);
     let opened = Opened::on_audio(&app, &[session("Firefox", 0.0)]);
     browse(&opened, None);
     assert_eq!(app.core.config().audio.app_tracks.len(), 1);
@@ -87,7 +87,7 @@ fn an_application_picked_from_its_file_gets_its_track() {
 
 #[test]
 fn a_file_picker_that_does_not_open_says_so_and_can_be_asked_again() {
-    let app = recording("audio-browse-refused", &[]);
+    let app = with_engine("audio-browse-refused", &[]);
     let opened = Opened::on_audio(&app, &[session("Firefox", 0.0)]);
     dialogs::REFUSED.set(Some(Localized::new("internal_error")));
     browse(&opened, Some("C:/Apps/Mumble.exe"));
@@ -110,18 +110,21 @@ fn a_file_that_is_refused_is_told_where_the_user_went() {
     let notice = || Status::get(opened.page.ui()).get_notice();
     let unreadable = || Err(Localized::new("internal_error"));
     let why = "Erreur interne de PalaClips : relance l'application.";
-    opened.page.audio().picked(unreadable());
+    opened.page.audio().picked(&opened.page, unreadable());
     assert_eq!(
         (notice(), shown.get_browse_error()),
         ("".into(), why.into())
     );
     shell.invoke_open_view(Place::Status);
-    opened.page.audio().picked(unreadable());
+    opened.page.audio().picked(&opened.page, unreadable());
     assert_eq!(notice(), why);
-    opened.page.audio().picked(Ok(PickedApp {
-        exe_name: "discord.exe".into(),
-        app_name: "Discord".into(),
-    }));
+    opened.page.audio().picked(
+        &opened.page,
+        Ok(PickedApp {
+            exe_name: "discord.exe".into(),
+            app_name: "Discord".into(),
+        }),
+    );
     assert_eq!(notice(), "« Discord » a déjà sa piste.");
     shell.invoke_open_view(Place::Audio);
     opened.settle();
