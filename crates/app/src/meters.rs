@@ -159,14 +159,14 @@ mod tests {
     use slint::Model;
 
     use super::*;
-    use crate::testing::draw_without_a_screen;
+    use crate::testing::{Screen, draw_without_a_screen};
 
-    fn meters(app: &TestApp) -> Rc<LevelMeters> {
-        draw_without_a_screen();
+    fn meters(app: &TestApp) -> (Rc<LevelMeters>, Screen) {
+        let screen = draw_without_a_screen();
         let ui = MainWindow::new().expect("window");
         let meters = LevelMeters::new(&ui, &app.core);
         meters.resize(2);
-        meters
+        (meters, screen)
     }
 
     fn first(meters: &LevelMeters) -> Level {
@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn the_meters_only_run_at_full_speed_with_the_focus() {
         let app = TestApp::new("meters-focus");
-        let meters = meters(&app);
+        let (meters, _screen) = meters(&app);
         meters.set_focused(false);
         meters.receive(&levels(1.0));
         assert!(!meters.timer.running());
@@ -215,7 +215,7 @@ mod tests {
     #[test]
     fn the_meters_fall_slowly_only_when_windows_allows_motion() {
         let app = TestApp::new("meters-motion");
-        let meters = meters(&app);
+        let (meters, _screen) = meters(&app);
         let fill = |level: f32| {
             meters.receive(&levels(level));
             meters.step();
@@ -231,7 +231,7 @@ mod tests {
     #[test]
     fn the_peaks_are_said_less_often_than_they_are_shown() {
         let app = TestApp::new("meters-spoken");
-        let meters = meters(&app);
+        let (meters, _screen) = meters(&app);
         Motion::get(&meters.ui).set_allowed(false);
         let read = || {
             let shown = Levels::get(&meters.ui);

@@ -18,10 +18,6 @@ use crate::ui::{Motion, Place, TrackPalette};
 
 mod screen_reader;
 
-fn page(app: &TestApp) -> Rc<StatusPage> {
-    page_on_screen(app).0
-}
-
 fn page_on_screen(app: &TestApp) -> (Rc<StatusPage>, Screen) {
     let screen = draw_without_a_screen();
     let ui = MainWindow::new().expect("window");
@@ -126,7 +122,7 @@ fn every_event() -> Vec<EngineEvent> {
 #[test]
 fn the_open_page_follows_every_event_of_the_engine() {
     let app = TestApp::new("page-events");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     for event in every_event() {
         receive(&app, &page, event);
     }
@@ -148,7 +144,7 @@ fn the_open_page_follows_every_event_of_the_engine() {
 #[test]
 fn every_button_answers_even_without_an_engine() {
     let app = TestApp::new("page-buttons");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let status = Status::get(&page.ui);
     let actions: [&dyn Fn(); 4] = [
         &|| status.invoke_save(),
@@ -172,7 +168,7 @@ fn every_button_answers_even_without_an_engine() {
 #[test]
 fn every_button_asks_the_engine_for_its_own_action() {
     let app = TestApp::with_engine("page-button-actions");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let status = Status::get(&page.ui);
     let announced = || -> Vec<&str> {
         let alerts = app.core.status().expect("status").alerts;
@@ -216,7 +212,7 @@ fn every_button_asks_the_engine_for_its_own_action() {
 #[test]
 fn each_estimate_is_shown_on_its_own_cell() {
     let app = TestApp::new("page-estimates");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let estimate = |height| ReplayEstimate {
         source_width: 2560,
         source_height: 1440,
@@ -239,7 +235,7 @@ fn each_estimate_is_shown_on_its_own_cell() {
 #[test]
 fn the_countdown_only_runs_while_a_clip_ends_on_a_page_that_is_shown() {
     let app = TestApp::new("page-countdown");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let post_roll = |ends_in_secs| EngineEvent::PostRoll { ends_in_secs };
     page.show();
     assert!(!page.timers.countdown.running());
@@ -256,7 +252,7 @@ fn the_countdown_only_runs_while_a_clip_ends_on_a_page_that_is_shown() {
 #[test]
 fn a_hidden_page_shows_what_it_missed_once_it_is_back() {
     let app = TestApp::new("page-hidden");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let shown = Status::get(&page.ui);
     page.hide();
     for event in every_event() {
@@ -273,7 +269,7 @@ fn a_hidden_page_shows_what_it_missed_once_it_is_back() {
 #[test]
 fn a_dismissed_alert_that_comes_back_while_the_page_is_hidden_is_shown() {
     let app = TestApp::new("page-alert-back");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let shown = Status::get(&page.ui);
     receive(&app, &page, alert("disk_almost_full"));
     shown.invoke_dismiss("disk_almost_full".into());
@@ -293,7 +289,7 @@ fn a_dismissed_alert_that_comes_back_while_the_page_is_hidden_is_shown() {
 #[test]
 fn a_clip_saved_while_the_page_is_hidden_stays_new_until_it_is_shown() {
     let app = TestApp::new("page-fresh");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let saved = every_event()
         .into_iter()
         .find(|event| matches!(event, EngineEvent::ClipSaved { .. }))
@@ -310,7 +306,7 @@ fn a_clip_saved_while_the_page_is_hidden_stays_new_until_it_is_shown() {
 #[test]
 fn every_track_has_a_color_of_its_own_in_both_themes() {
     let app = TestApp::new("page-colors");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let known = FIRST_APPLICATION_COLOR as usize + APP_COLORS as usize;
     for theme in [Theme::Dark, Theme::Light] {
         window::apply_theme(&page.ui, theme);
@@ -323,7 +319,7 @@ fn every_track_has_a_color_of_its_own_in_both_themes() {
 #[test]
 fn an_unreachable_folder_is_not_shown_as_an_empty_one() {
     let app = TestApp::new("page-unreachable");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     page.library_loaded(Err(Localized::new("internal_error")), None);
     let status = Status::get(&page.ui);
     assert_ne!(status.get_clips_error(), "");
@@ -459,7 +455,7 @@ fn a_picture_that_could_not_be_read_is_tried_again_with_the_next_list() {
 #[test]
 fn a_failure_met_again_shows_the_alert_that_was_dismissed() {
     let app = TestApp::new("page-alert-again");
-    let page = page(&app);
+    let (page, _screen) = page_on_screen(&app);
     let shown = Status::get(&page.ui);
     app.core.keep_failure(Localized::new("disk_full"));
     page.refresh();
