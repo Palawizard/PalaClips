@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,6 +46,7 @@ pub(crate) struct PreviewedQuota {
     root: PathBuf,
     quota_gb: u32,
     counted_ms: u64,
+    shown: HashSet<String>,
 }
 
 pub(crate) fn folder_unreachable(root: &Path) -> Localized {
@@ -360,7 +362,19 @@ impl AppCore {
 
     pub(crate) fn agreed_by_preview(&self, quota_gb: Option<u32>) -> Option<(PathBuf, u64)> {
         let previewed = self.previewed_quota.lock().ok()?.take()?;
-        (Some(previewed.quota_gb) == quota_gb).then_some((previewed.root, previewed.counted_ms))
+        if Some(previewed.quota_gb) != quota_gb {
+            return None;
+        }
+        // A clip saved since the preview may leave more of the older ones over the quota.
+        let quota = quota_bytes(previewed.quota_gb);
+        let plan = self.with_library(|library| library.plan_quota(quota));
+        let due = plan
+            .inspect_err(|error| tracing::warn!(%error, "quota accepté non vérifié"))
+            .ok()?
+            .deleted;
+        due.iter()
+            .all(|clip| previewed.shown.contains(&clip.path))
+            .then_some((previewed.root, previewed.counted_ms))
     }
 
     pub fn quota_preview(&self, quota_gb: u32) -> Result<QuotaPreview, Localized> {
@@ -374,6 +388,7 @@ impl AppCore {
             root,
             quota_gb,
             counted_ms: plan.counted_ms,
+            shown: plan.deleted.iter().map(|clip| clip.path.clone()).collect(),
         });
         Ok(QuotaPreview {
             total_bytes: plan.total_bytes,
@@ -676,5 +691,61 @@ mod tests {
         let alerts = app.core.status().expect("status").alerts;
         assert_eq!(alerts[0].text.code, "quota_deleted");
         assert_eq!(alerts[0].text.params["count"], 1);
+    }
+
+    fn aged_clip(app: &TestApp, name: &str, days: u64) -> PathBuf {
+        let clip = app.large_clip(name, 2_000_000_000);
+        let date = std::time::SystemTime::now() - Duration::from_secs(days * 86_400);
+        let file = std::fs::OpenOptions::new().write(true).open(&clip);
+        file.expect("clip").set_modified(date).expect("date");
+        clip
+    }
+
+    fn accept(app: &TestApp, quota_gb: u32) {
+        app.core
+            .set_config(serde_json::json!({ "storage": { "quota_gb": quota_gb } }))
+            .expect("quota");
+    }
+
+    fn alerts(app: &TestApp) -> Vec<&'static str> {
+        let alerts = app.core.status().expect("status").alerts;
+        alerts.iter().map(|alert| alert.text.code).collect()
+    }
+
+    #[test]
+    fn a_clip_saved_during_the_question_deletes_no_clip_that_was_not_shown() {
+        let app = TestApp::with_engine("quota-saved-meanwhile");
+        let [shown, not_shown] =
+            [("shown", 2), ("not-shown", 1)].map(|(name, days)| aged_clip(&app, name, days));
+        app.open_library();
+        let preview = app.core.quota_preview(3).expect("preview");
+        assert_eq!(preview.deleted.len(), 1);
+        assert_eq!(preview.deleted[0].path, text(&shown));
+
+        let saved = app.large_clip("saved-meanwhile", 2_000_000_000);
+        app.core.library_changed(std::slice::from_ref(&saved));
+        accept(&app, 3);
+        assert!(shown.exists() && not_shown.exists() && saved.exists());
+        assert_eq!(alerts(&app), ["quota_turned_off"]);
+
+        let preview = app.core.quota_preview(3).expect("preview");
+        assert_eq!(preview.deleted.len(), 2);
+        accept(&app, 3);
+        assert!(!shown.exists() && !not_shown.exists() && saved.exists());
+        assert_eq!(alerts(&app), ["quota_deleted"]);
+    }
+
+    #[test]
+    fn a_question_answered_with_fewer_clips_left_to_delete_is_still_agreed_to() {
+        let app = TestApp::with_engine("quota-fewer-left");
+        let [gone, shown, kept] = [("gone", 3), ("shown", 2), ("kept", 1)]
+            .map(|(name, days)| aged_clip(&app, name, days));
+        app.open_library();
+        let preview = app.core.quota_preview(3).expect("preview");
+        assert_eq!(preview.deleted.len(), 2);
+        std::fs::remove_file(&gone).expect("remove");
+        accept(&app, 3);
+        assert!(!shown.exists() && kept.exists());
+        assert_eq!(alerts(&app), ["quota_deleted"]);
     }
 }
