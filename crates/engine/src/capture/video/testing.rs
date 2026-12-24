@@ -1,6 +1,29 @@
 use super::*;
 
+fn failed_encoder() -> Option<output::EncoderThread> {
+    let failed = || Err(EngineError::Encoder("device removed".into()));
+    Some(std::thread::spawn(failed))
+}
+
+impl VideoOutput {
+    pub(crate) fn whose_encoder_failed() -> Self {
+        Self {
+            stream: VideoCapture::without_a_screen().stream.clone(),
+            packets: bounded(1).1,
+            alerts: bounded(1).1,
+            stop: Arc::default(),
+            thread: failed_encoder(),
+        }
+    }
+}
+
 impl VideoCapture {
+    pub(crate) fn whose_encoder_failed() -> Self {
+        let mut capture = Self::without_a_screen();
+        capture.encoder_thread = failed_encoder();
+        capture
+    }
+
     pub(crate) fn without_a_screen() -> Self {
         Self {
             stream: VideoStream {

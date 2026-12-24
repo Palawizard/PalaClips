@@ -24,7 +24,7 @@ impl Core {
         let include_replay = self.config.record.include_replay && replay_was_armed;
         let duration = (include_replay && !separate)
             .then(|| Hns(i64::from(self.config.replay.duration_secs) * HNS_PER_SECOND));
-        let mut lost = None;
+        let mut saved = None;
         let result = match (self.pipeline.as_mut(), root) {
             (None, _) => return,
             (Some(_), Err(error)) => Err(error),
@@ -37,8 +37,7 @@ impl Core {
                 };
                 if separate {
                     if include_replay {
-                        let saved = pipeline.save(Hns::now(), &game, &self.config, &self.events);
-                        lost = saved.err();
+                        saved = Some(pipeline.save(Hns::now(), &game, &self.config, &self.events));
                     }
                     pipeline.request_separate_recording(target, &self.config, &self.events)
                 } else {
@@ -46,11 +45,12 @@ impl Core {
                 }
             }
         };
-        match lost {
-            Some(EngineError::ClipTooShort) => {
+        match saved {
+            Some(Err(EngineError::ClipTooShort)) => {
                 tracing::info!("nothing new in memory to save before the recording");
             }
-            Some(error) => self.replay_not_saved(&error),
+            Some(Err(error)) => self.replay_not_saved(&error),
+            Some(Ok(save)) => self.keep_save(save),
             None => {}
         }
         if let Err(error) = result {

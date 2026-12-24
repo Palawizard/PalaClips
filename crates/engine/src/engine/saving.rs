@@ -40,7 +40,9 @@ impl Core {
                         },
                     );
                 }),
-            Some(pipeline) => pipeline.save(requested, &game, &self.config, &self.events),
+            Some(pipeline) => pipeline
+                .save(requested, &game, &self.config, &self.events)
+                .map(|save| self.keep_save(save)),
             None => Err(EngineError::ReplayNotArmed),
         };
         match result {

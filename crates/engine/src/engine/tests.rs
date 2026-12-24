@@ -32,6 +32,7 @@ fn stopped_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
         recording: None,
         restart_pending: false,
         tries: Tries::default(),
+        saves: Vec::new(),
     };
     (core, received)
 }

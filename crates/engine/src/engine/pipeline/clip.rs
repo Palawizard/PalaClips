@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::thread::JoinHandle;
 
 use crossbeam_channel::Sender;
 
@@ -24,14 +25,14 @@ impl Pipeline {
         game: &str,
         config: &EngineConfig,
         events: &Sender<EngineEvent>,
-    ) -> Result<()> {
+    ) -> Result<JoinHandle<()>> {
         let root = config.storage.clips_root()?;
         let buffered: u64 = self.rings.iter().map(|ring| ring.bytes() as u64).sum();
         ensure_free_space(&root, buffered)?;
         let path = paths::replay_clip_path(&root, game, &paths::local_timestamp());
         let job = self.clip_job(requested, path, config)?;
         let events = events.clone();
-        std::thread::Builder::new()
+        let save = std::thread::Builder::new()
             .name("palaclips-replay-save".into())
             .spawn(move || {
                 let path = job.path.clone();
@@ -50,7 +51,7 @@ impl Pipeline {
                 };
                 tell(&events, event);
             })?;
-        Ok(())
+        Ok(save)
     }
 
     pub(in crate::engine) fn clip_job(

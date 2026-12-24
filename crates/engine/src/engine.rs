@@ -127,6 +127,7 @@ impl Engine {
                     recording: None,
                     restart_pending: false,
                     tries: Tries::default(),
+                    saves: Vec::new(),
                 }
                 .run(&command_rx)
             })?;
