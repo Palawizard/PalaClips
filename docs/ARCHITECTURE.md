@@ -595,8 +595,11 @@ vérifie toutes les 5 s que le jeu tourne encore, et désarme une fois le délai
 clip en cours (`EngineHandle::end_replay`, que le moteur ignore tant qu'une vidéo s'écrit). Un ordre reste dû
 jusqu'à ce que son effet se voie dans l'état : ignoré parce qu'une vidéo commençait, il est redonné après elle. Un jeu relancé
 avant la fin du délai n'a jamais été fermé pour lui, et un jeu lancé pendant un enregistrement arme le replay à
-la fin de celui-ci. Un replay arrêté par une panne (`replay_stopped`) se réarme quand le jeu revient. Une application vue une fois en plein écran, comme un navigateur, n'est plus suivie dès
-qu'elle repasse en fenêtre à côté d'un vrai jeu.
+la fin de celui-ci. `AppCore::run` note les ordres "Armer" et "Désarmer" : désarmé à la main, le replay attend un jeu
+nouveau ; éteint pour une autre raison (panne, redémarrage impossible), il se réarme quand le jeu est relancé, ce que
+montre son nouveau numéro de processus. Une application vue une fois en plein écran, comme un navigateur, ne garde plus
+le replay armé dès qu'elle repasse en fenêtre à côté d'un vrai jeu ; elle reste connue, et son retour en plein écran
+n'est pas un jeu nouveau.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `no_hardware_encoder`, `no_video_encoder`,
