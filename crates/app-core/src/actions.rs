@@ -38,7 +38,7 @@ pub(crate) fn incomplete_clip(source: &str, reason: &Localized) -> Localized {
         .with("reason", reason)
 }
 
-fn file_name(path: &str) -> String {
+pub(crate) fn file_name(path: &str) -> String {
     let name = Path::new(path).file_name();
     name.map_or_else(
         || path.to_owned(),
@@ -50,6 +50,7 @@ fn file_name(path: &str) -> String {
 pub enum Action {
     Arm,
     Disarm,
+    EndReplay,
     Save,
     FinishClip,
     StartRecording,
@@ -83,9 +84,14 @@ pub fn of_hotkey(hotkey: HotkeyAction, state: EngineState) -> Action {
 impl AppCore {
     pub fn run(&self, action: Action) -> Result<()> {
         let engine = self.engine()?;
+        // Before the engine answers: its events do not say who disarmed the replay.
+        if let Ok(mut passed) = self.passed.lock() {
+            passed.ordered(action);
+        }
         match action {
             Action::Arm => engine.arm(),
             Action::Disarm => engine.disarm(),
+            Action::EndReplay => engine.end_replay(),
             Action::Save => engine.save_replay(),
             Action::FinishClip => engine.finish_clip(),
             Action::StartRecording => engine.start_recording(),
@@ -104,7 +110,7 @@ impl AppCore {
         let text = Localized::new(ACTION_FAILED)
             .with("action", name)
             .with("reason", error.localized());
-        self.toast("toast.actionFailed", &i18n::render(self.language(), &text));
+        self.tell_failure("toast.actionFailed", i18n::render(self.language(), &text));
         self.publish(alert(Severity::Warning, text));
     }
 
@@ -116,12 +122,7 @@ impl AppCore {
     // For what ends after the window is closed, with no page left to say it.
     pub fn tell_without_a_window(&self, clips: &[String], error: &Localized) {
         let told = about_clips(clips, error);
-        let title = if told.code == CLIP_INCOMPLETE {
-            "toast.videoIncomplete"
-        } else {
-            "toast.actionFailed"
-        };
-        self.toast(title, &i18n::render(self.language(), &told));
+        self.tell_trouble(&told);
         self.publish(alert(Severity::Warning, told));
     }
 }
@@ -129,6 +130,7 @@ impl AppCore {
 #[cfg(test)]
 mod tests {
     use palaclips_engine::EngineError;
+    use palaclips_engine::chime::Sound;
 
     use super::*;
     use crate::hotkeys;
@@ -214,14 +216,15 @@ mod tests {
     }
 
     #[test]
-    fn what_fails_with_no_window_is_kept_for_the_status_page() {
+    fn what_fails_with_no_window_is_told_and_kept_for_the_status_page() {
         let app = TestApp::new("no-window");
         app.core
             .update(|settings| settings.feedback.toast = false)
             .expect("settings");
         app.core
             .tell_without_a_window(&[], &Localized::new("disk_full"));
-        assert!(app.shell.toasts().is_empty());
+        assert_eq!(app.shell.toasts().len(), 1, "only confirmations are off");
+        assert_eq!(app.shell.sounds(), [Sound::Failed]);
         let alerts = app.core.status().expect("status").alerts;
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].text.code, "disk_full");

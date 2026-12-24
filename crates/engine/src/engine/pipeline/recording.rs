@@ -230,8 +230,9 @@ impl Pipeline {
                     recorder.stop();
                 }
             });
-        if let Err(error) = stopped {
-            tracing::warn!(%error, "fin de l'enregistrement sur le fil du moteur");
+        match stopped {
+            Ok(writer) => self.writers.keep(writer),
+            Err(error) => tracing::warn!(%error, "fin de l'enregistrement sur le fil du moteur"),
         }
     }
 }

@@ -28,6 +28,11 @@ impl Opened {
         self.settle();
     }
 
+    // A click only reaches what is in view.
+    fn show_the_whole_section(&self) {
+        self.resize(1180, 1200);
+    }
+
     // The frame rate restarts a running replay: it waits for "Apply".
     fn change_the_rate(&self, fps: u32) {
         let draft = self.page.settings().draft();
@@ -79,6 +84,7 @@ fn no_control_of_a_section_is_taken_for_a_choice_of_another() {
         let taken = states.inherited(opened.window());
         assert_eq!(taken, Vec::<String>::new(), "{section:?}");
     }
+    opened.show_the_whole_section();
     opened.click_on(AccessibleRole::Button, "Réinitialiser…");
     assert_eq!(states.inherited(opened.window()), Vec::<String>::new());
 }

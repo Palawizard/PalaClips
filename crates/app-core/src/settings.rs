@@ -19,6 +19,30 @@ pub enum AtCutEnd {
     Repeat,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnClose {
+    #[default]
+    Stay,
+    Quit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutoArm {
+    pub enabled: bool,
+    pub delay_secs: u32,
+}
+
+impl Default for AutoArm {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            delay_secs: 60,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -29,6 +53,9 @@ pub struct Settings {
     pub hotkeys: crate::hotkeys::Hotkeys,
     pub theme: Theme,
     pub language: LanguageSetting,
+    pub auto_arm: AutoArm,
+    pub on_close: OnClose,
+    pub told_it_stays: bool,
     pub performance_open: bool,
     pub onboarded: bool,
     // Where the quota may delete clips: someone saw there what it would delete.
@@ -55,6 +82,9 @@ impl Default for Settings {
             hotkeys: crate::hotkeys::Hotkeys::default(),
             theme: Theme::default(),
             language: LanguageSetting::default(),
+            auto_arm: AutoArm::default(),
+            on_close: OnClose::default(),
+            told_it_stays: false,
             performance_open: false,
             onboarded: false,
             quota_folder: None,
@@ -398,6 +428,22 @@ mod tests {
             loaded.settings.hotkeys.save_replay.as_deref(),
             Some("Ctrl+F10")
         );
+    }
+
+    // What 2.0 writes on its first start.
+    const SETTINGS_2_0: &str = include_str!("../fixtures/settings-2.0.json");
+
+    #[test]
+    fn settings_from_2_0_change_nothing_about_games_and_the_cross() {
+        let path = scratch("from-2-0");
+        std::fs::write(&path, SETTINGS_2_0).expect("write");
+        let loaded = load(&path);
+        assert!(loaded.problem.is_none());
+        let settings = loaded.settings;
+        assert!(!settings.auto_arm.enabled);
+        assert_eq!(settings.auto_arm.delay_secs, 60);
+        assert_eq!(settings.on_close, OnClose::Stay);
+        assert!(!settings.told_it_stays);
     }
 
     #[test]

@@ -71,7 +71,7 @@ impl Core {
         }
     }
 
-    fn cuts_a_clip(&self) -> bool {
+    pub(super) fn cuts_a_clip(&self) -> bool {
         self.pipeline.as_ref().is_some_and(Pipeline::cuts_a_clip)
     }
 

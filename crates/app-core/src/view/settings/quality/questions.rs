@@ -11,7 +11,7 @@ use super::encoders::Encoders;
 use super::sizes::mbps_text;
 use super::{Facts, MOST_HEIGHT, Scope, source_height};
 use crate::i18n::phrase;
-use crate::view::choices::{Offer, named};
+use crate::view::choices::{Offer, named, with_current};
 use crate::view::format::{dimensions, number, unbroken};
 use crate::view::quality_tabs::QualityTab;
 
@@ -155,16 +155,6 @@ impl Question {
     fn with_amount(self, amount: Option<Amount>) -> Self {
         Self { amount, ..self }
     }
-}
-
-// A value written in the settings file, or typed beside the list, is one of its answers too.
-fn with_current<T: Copy + PartialOrd>(known: &[T], current: T) -> Vec<T> {
-    let mut values = known.to_vec();
-    if !values.contains(&current) {
-        let place = values.iter().take_while(|value| **value < current).count();
-        values.insert(place, current);
-    }
-    values
 }
 
 fn listed<T: Copy>(

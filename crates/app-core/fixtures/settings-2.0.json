@@ -1,0 +1,86 @@
+{
+  "schema_version": 3,
+  "engine": {
+    "schema_version": 1,
+    "capture": {
+      "kind": "primary_monitor"
+    },
+    "video": {
+      "fps": 60,
+      "resolution": {
+        "kind": "native"
+      },
+      "codec": "h264",
+      "encoder": "auto",
+      "quality": "balanced",
+      "bitrate_kbps": 40000,
+      "keyframe_interval_secs": 1.0,
+      "capture_cursor": true,
+      "draw_border": false,
+      "gpu_priority": "game"
+    },
+    "audio": {
+      "bitrate_kbps": 192,
+      "record_full_mix": true,
+      "full_mix_label": null,
+      "output_device_id": null,
+      "full_mix_sync_offset_ms": 0,
+      "desktop_in_full_mix": false,
+      "desktop_excludes_palaclips": true,
+      "record_microphone": true,
+      "microphone_label": null,
+      "microphone_device_id": null,
+      "microphone_gain_db": 0.0,
+      "microphone_sync_offset_ms": 0,
+      "microphone_in_full_mix": true,
+      "app_tracks": [],
+      "auto_game_track": true,
+      "game_label": null,
+      "game_sync_offset_ms": 0,
+      "game_exe": null
+    },
+    "replay": {
+      "arm_on_startup": true,
+      "duration_secs": 120,
+      "after_secs": 0,
+      "storage": "ram"
+    },
+    "record": {
+      "include_replay": false,
+      "split": {
+        "kind": "never"
+      },
+      "video": null
+    },
+    "storage": {
+      "clips_dir": null,
+      "game_names": {},
+      "quota_gb": null
+    },
+    "games": {
+      "always": [],
+      "ignored": []
+    }
+  },
+  "feedback": {
+    "sound": true,
+    "toast": true
+  },
+  "player": {
+    "mute_full_mix": true,
+    "play_on_click": false,
+    "at_cut_end": "continue",
+    "tracks_height": null
+  },
+  "hotkeys": {
+    "save_replay": "Alt+F10",
+    "toggle_replay": "Ctrl+Alt+F10",
+    "toggle_recording": "Ctrl+Alt+F9"
+  },
+  "theme": "system",
+  "language": "system",
+  "performance_open": false,
+  "onboarded": false,
+  "quota_folder": null,
+  "quota_agreed_ms": 0
+}

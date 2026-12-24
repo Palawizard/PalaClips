@@ -3,6 +3,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use palaclips_app_core::i18n;
+use palaclips_app_core::notice::Opens;
 use palaclips_app_core::view::alerts::fixed_in;
 use palaclips_app_core::view::config_draft::Save;
 use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
@@ -35,11 +36,12 @@ use crate::player::{ClipToPlay, PlayerPage};
 use crate::settings::{SettingsPage, section_of};
 use crate::status::StatusPage;
 use crate::ui::{
-    Capture, Footer, Gallery, MainWindow, Place, Player, RailRow, Settings, Shell, Status,
+    Capture, Footer, Gallery, MainWindow, Place, Player, QuitRequest, RailRow, Settings, Shell,
+    Status,
 };
 use crate::wiring::{handler, with};
 use crate::worker::{Worker, noted};
-use crate::{menus, texts, window};
+use crate::{app, menus, texts, window};
 
 mod leaving;
 mod part;
@@ -252,6 +254,9 @@ impl Page {
                 if let EngineEvent::StateChanged { state } = &event {
                     self.engine_state(*state);
                 }
+                if let EngineEvent::PostRoll { .. } = &event {
+                    self.refresh_quit_question();
+                }
                 self.meters.receive(&event);
                 self.parts().iter().for_each(|part| part.receive(&event));
                 self.onboarding.receive(&event);
@@ -269,14 +274,19 @@ impl Page {
             AppEvent::ExportProgress(progress) => self.player.export_moved(&progress),
             AppEvent::ExportFinished(finished) => {
                 self.fail_all(self.player.export_finished(finished));
+                self.refresh_quit_question();
             }
-            AppEvent::CompressChanged(job) => self.fail_all(self.compress.job_changed(&job)),
+            AppEvent::CompressChanged(job) => {
+                self.fail_all(self.compress.job_changed(&job));
+                self.refresh_quit_question();
+            }
         }
     }
 
     pub fn engine_state(&self, state: EngineState) {
         let drafts = self.drafts();
         drafts.iter().for_each(|draft| draft.engine_state(state));
+        self.refresh_quit_question();
     }
 
     pub fn set_rate(&self, rate: LevelRate) {
@@ -310,6 +320,7 @@ impl Page {
         self.parts().iter().for_each(|part| part.refresh());
         self.player.refresh();
         self.onboarding.refresh();
+        self.refresh_quit_question();
     }
 
     fn open(&self, destination: Destination) {
@@ -433,6 +444,17 @@ impl Page {
         shell.set_view(place_of(view));
     }
 
+    pub fn show_noticed(self: &Rc<Self>, opens: &Opens) {
+        if self.onboarding.is_open() {
+            return;
+        }
+        match opens {
+            Opens::Status => self.open(Destination::page(View::Status)),
+            Opens::Compress => self.open(Destination::page(View::Compress)),
+            Opens::Clip(path) => self.open_clip(path.clone()),
+        }
+    }
+
     fn open_clip(self: &Rc<Self>, path: String) {
         self.status.notify(None);
         let plays = self.core.player().play_on_click;
@@ -526,6 +548,10 @@ impl Page {
         shell.on_stay(handler(self, |page| page.choose(LeaveChoice::Stay)));
         shell.on_discard(handler(self, |page| page.choose(LeaveChoice::Discard)));
         shell.on_apply(handler(self, |page| page.choose(LeaveChoice::Apply)));
+        shell.on_stay_open(handler(self, |page| {
+            Shell::get(&page.ui).set_quit_asked(QuitRequest::default());
+        }));
+        shell.on_quit(app::quit);
         let footer = Footer::get(&self.ui);
         footer.on_apply(handler(self, |page| page.end_draft(true)));
         footer.on_discard(handler(self, |page| page.end_draft(false)));

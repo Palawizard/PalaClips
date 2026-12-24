@@ -1,3 +1,4 @@
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 
 use crossbeam_channel::Sender;
@@ -31,11 +32,13 @@ impl Pipeline {
         let path = paths::replay_clip_path(&root, game, &paths::local_timestamp());
         let job = self.clip_job(requested, path, config)?;
         let events = events.clone();
-        std::thread::Builder::new()
+        let save = std::thread::Builder::new()
             .name("palaclips-replay-save".into())
             .spawn(move || {
                 let path = job.path.clone();
-                let event = match job.write() {
+                let written = catch_unwind(AssertUnwindSafe(|| job.write()));
+                let panicked = |_| Err(EngineError::Mux("unexpected end of the writing".into()));
+                let event = match written.unwrap_or_else(panicked) {
                     Ok(event) => event,
                     Err(error) => {
                         tracing::warn!(%error, path = %path.display(), "écriture du clip impossible");
@@ -50,6 +53,7 @@ impl Pipeline {
                 };
                 tell(&events, event);
             })?;
+        self.writers.keep(save);
         Ok(())
     }
 

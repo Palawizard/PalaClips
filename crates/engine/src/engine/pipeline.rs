@@ -6,7 +6,8 @@ use rsmpeg::avcodec::AVPacket;
 use rsmpeg::avutil::AVRational;
 
 use super::estimate::ring_window;
-use super::tracks::{audio_sources, current_game, mixdowns, track_descriptors};
+use super::tracks::{audio_sources, mixdowns, track_descriptors};
+use super::writers::Writers;
 use crate::audio::{AudioTrack, PeakMeter, TrackSpec};
 use crate::awake::AwakeWatch;
 use crate::capture::{VideoCapture, VideoOutput, VideoStream};
@@ -53,6 +54,7 @@ pub(in crate::engine) struct Pipeline {
     pub(in crate::engine) post_roll: Option<PostRoll>,
     pub(in crate::engine) encoder: EncoderInfo,
     pub(in crate::engine) performance: Option<(ProcessUsage, FrameHistory)>,
+    pub(in crate::engine) writers: Writers,
 }
 
 pub(in crate::engine) struct RecordOutput {
@@ -91,7 +93,7 @@ impl Pipeline {
             ReplayStorage::Ram => None,
             ReplayStorage::Disk => Some(Spool::new(paths::replay_spool_dir()?)?),
         };
-        let game = Arc::new(Mutex::new(current_game(config)));
+        let game = Arc::new(Mutex::new(CurrentGame::of(config)));
         let foreground = follow_foreground(&game)?;
         tell(events, capture_started(config, &capture));
         tracing::info!(
@@ -131,6 +133,7 @@ impl Pipeline {
             post_roll: None,
             encoder,
             performance: None,
+            writers: Writers::default(),
         })
     }
 

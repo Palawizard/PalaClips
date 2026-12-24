@@ -255,14 +255,23 @@
       "autostart": "Iniciar con Windows",
       "autostartHelp": "Se inicia en el área de notificación, sin ventana.",
       "armOnStartup": "Activar la repetición al iniciar",
+      "autoArm": "Activar cuando se inicie un juego",
+      "autoArmHelp": "Los juegos reconocidos se ajustan en la sección Juegos.",
+      "autoArmDelay": "Desactivar tras cerrar el juego",
+      "autoArmAtOnce": "Al momento",
+      "closing": "Al cerrar la ventana",
+      "closings": {
+        "stay": "Seguir en segundo plano",
+        "quit": "Salir"
+      },
       "sound": "Sonido de confirmación",
-      "soundHelp": "Suena con cada clip guardado, también en el juego.",
+      "soundHelp": "Suena con cada clip guardado, también en el juego. Un fallo tiene su propio sonido y siempre suena.",
       "muteFullMix": "Silenciar la mezcla completa al reproducir",
       "muteFullMixHelp": "En el reproductor, si el clip tiene pistas separadas. Las exportaciones y la compresión conservan la pista 1.",
       "playOnClick": "Reproducir un clip con un clic",
       "playOnClickHelp": "En la galería y en los últimos clips. Si no, un doble clic abre el clip en pausa.",
       "toast": "Notificación de confirmación",
-      "toastHelp": "Windows la retrasa mientras haya un juego a pantalla completa.",
+      "toastHelp": "Windows la retrasa mientras haya un juego a pantalla completa. Un fallo siempre se avisa.",
       "theme": "Tema",
       "themes": {
         "system": "Sistema",
@@ -519,6 +528,10 @@
   },
   "tray": {
     "open": "Abrir PalaClips",
+    "folder": "Abrir la carpeta de clips",
+    "armed": "Repetición activada, {duration}",
+    "disarmed": "Repetición desactivada",
+    "recording": "Grabación en curso",
     "save": "Guardar la repetición",
     "arm": "Activar la repetición",
     "disarm": "Desactivar la repetición",
@@ -529,11 +542,22 @@
   },
   "toast": {
     "clipSaved": "Clip guardado",
+    "recordingSaved": "Grabación guardada",
+    "exportDone": "Exportación terminada",
+    "compressDone": "Compresión terminada",
+    "filesDone": {
+      "one": "{count} vídeo",
+      "other": "{count} vídeos"
+    },
+    "copy": "Copiar",
+    "stays": "PalaClips sigue activo",
+    "staysBody": "Está en el área de notificación, junto al reloj. Para cerrarlo: clic derecho en su icono y luego Salir.",
     "actionFailed": "Acción imposible",
     "videoIncomplete": "Vídeo incompleto",
     "clipNotSaved": "Clip no guardado",
     "clipCutShort": "Clip interrumpido",
     "recordingStopped": "Grabación detenida",
+    "recordingNotRecovered": "Grabación no recuperada",
     "replayStopped": "Repetición detenida",
     "captureInterrupted": "Captura interrumpida",
     "clipInProgress": "Clip en curso",
@@ -548,6 +572,7 @@
     "videos": "Vídeos"
   },
   "messages": {
+    "games_not_followed": "PalaClips no ve cuándo se inicia un juego: la repetición no se activará sola. Reinicia PalaClips.",
     "app_not_started": "PalaClips no ha podido iniciarse: {reason}",
     "app_not_answering": "PalaClips ya está abierto, pero no responde. Ciérralo en el Administrador de tareas y vuelve a abrirlo.",
     "interface_failed": "la interfaz no ha podido abrirse ({detail}). Vuelve a abrir PalaClips y, si el mensaje aparece otra vez, reinicia Windows.",
@@ -573,6 +598,7 @@
     "track_stopped": "ha fallado la captura de audio: la pista «{track}» se ha detenido",
     "captured_window_closed": "ya no está el origen de la captura: se ha cerrado la ventana capturada",
     "video_capture_stopped": "ya no está el origen de la captura: la captura de vídeo se ha detenido",
+    "video_encoder_stopped": "el codificador de vídeo se ha detenido",
     "pc_was_asleep": "el PC estaba suspendido o bloqueado",
     "disk_error": "error de disco: {detail}",
     "calibration_busy": "ya hay una calibración en curso",
@@ -634,7 +660,7 @@
     "clip_failed": "{clip}: {reason}",
     "clip_incomplete": "{clip}: {reason}",
     "clips_failed": "{clip} y {others} más: {reason}",
-    "hotkey_unavailable": "{keys} ya lo usa otra aplicación, a menudo la superposición de NVIDIA (Alt+F10 y Alt+Mayús+F10 son sus atajos de repetición). Desactiva ese atajo en la superposición (Alt+Z → Configuración → Atajos de teclado) o elige otro en Ajustes → Atajos.",
+    "hotkey_unavailable": "Ya en uso por otra aplicación: {keys}. Suele ser la superposición de NVIDIA (Alt+F10 y Alt+Mayús+F10 son sus atajos de repetición). Libera esas teclas en la superposición (Alt+Z → Configuración → Atajos de teclado) o elige otras en Ajustes → Atajos.",
     "action_save_replay": "Guardar la repetición",
     "action_toggle_replay": "Activar o desactivar la repetición",
     "recording_failed": "La grabación se ha detenido: {reason}.",
@@ -875,6 +901,7 @@
       "manual": "Configurar a mano"
     },
     "test": {
+      "stays": "Con la ventana cerrada, PalaClips sigue activo en el área de notificación, junto al reloj.",
       "title": "Clip de prueba",
       "arming": "Iniciando la repetición…",
       "failed": "La repetición no se ha iniciado.",
@@ -901,6 +928,20 @@
     "stay": "Quedarme",
     "discard": "No aplicar",
     "applyRestart": "Aplicar y reiniciar"
+  },
+  "quit": {
+    "title": "Hay una grabación en curso",
+    "body": "Al salir se detiene. El vídeo se guarda en tus clips.",
+    "stay": "Seguir grabando",
+    "clipTitle": "Hay un clip en curso",
+    "clipBody": "Al salir se detiene ahora. Lo que ya está grabado se guarda en tus clips.",
+    "clipToo": "También se detiene el clip en curso.",
+    "clipStay": "Dejar que termine el clip",
+    "filesTitle": "Hay vídeos sin terminar",
+    "filesBody": "Al salir se detiene la exportación o la compresión. Los clips originales se conservan.",
+    "filesToo": "También se detiene la exportación o la compresión.",
+    "filesStay": "Dejar que terminen",
+    "confirm": "Detener y salir"
   },
   "compress": {
     "target": "Tamaño objetivo",

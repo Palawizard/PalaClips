@@ -21,12 +21,14 @@ mod recovery;
 mod saving;
 mod tracks;
 mod tries;
+mod writers;
 
 pub use changes::needs_restart;
 use control::Core;
 pub use estimate::{ReplayEstimate, estimate_replay, estimate_replay_of, try_video_output};
 pub use tracks::{audio_sources, mixdowns, track_descriptors};
 use tries::Tries;
+use writers::Writers;
 
 const COMMAND_QUEUE: usize = 16;
 const EVENT_QUEUE: usize = 256;
@@ -57,6 +59,7 @@ const CALIBRATION_TIMEOUT: Duration = Duration::from_secs(90);
 enum Command {
     Arm,
     Disarm,
+    EndReplay,
     SaveReplay,
     StartRecording,
     StopRecording,
@@ -126,6 +129,7 @@ impl Engine {
                     recording: None,
                     restart_pending: false,
                     tries: Tries::default(),
+                    writers: Writers::default(),
                 }
                 .run(&command_rx)
             })?;
@@ -163,6 +167,11 @@ impl EngineHandle {
 
     pub fn disarm(&self) -> Result<()> {
         self.send(Command::Disarm)
+    }
+
+    // Does nothing while a video is being written.
+    pub fn end_replay(&self) -> Result<()> {
+        self.send(Command::EndReplay)
     }
 
     pub fn save_replay(&self) -> Result<()> {

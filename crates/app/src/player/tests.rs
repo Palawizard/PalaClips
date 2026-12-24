@@ -9,6 +9,7 @@ use palaclips_app_core::testing::{TestApp, listed_clip, wait_until};
 use palaclips_app_core::view::cut::{AtCutEnd, Cut, CutEdge};
 use palaclips_app_core::view::drafts::DraftMix;
 use palaclips_engine::EngineError;
+use palaclips_engine::events::{EngineEvent, EngineState};
 use palaclips_engine::player::Event;
 use slint::Model;
 use slint::platform::Key;
@@ -513,4 +514,26 @@ fn the_height_given_to_the_tracks_is_kept_for_the_next_clip() {
     opened.player_shown().set_tracks_height(-1);
     opened.play(clip());
     assert_eq!(top(&opened).1, start - 60.0);
+}
+
+#[test]
+fn a_question_asked_over_the_player_is_seen_through_the_video() {
+    let app = TestApp::new("player-question");
+    app.receive(EngineEvent::StateChanged {
+        state: EngineState::Recording,
+    });
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    let hole = || opened.player().covers.get()[2];
+    assert!(hole().is_empty());
+    let question = app.core.quit_question().expect("a recording to stop");
+    opened.page.ask_to_quit(question);
+    opened.settle();
+    let video = opened.player().area.get();
+    assert!(!video.is_empty());
+    let seen = hole();
+    assert!(seen.width >= video.x + video.width && seen.height >= video.y + video.height);
+    Shell::get(opened.page.ui()).invoke_stay_open();
+    opened.settle();
+    assert!(hole().is_empty());
 }

@@ -92,6 +92,31 @@ export component GeneralSection inherits Scroller {
         toggled(on) => { GeneralSettings.set-arm-on-startup(on); }
     }
     SwitchRow {
+        label: Texts.t("settings.general.autoArm");
+        help: Texts.t("settings.general.autoArmHelp");
+        checked: GeneralSettings.auto-arm;
+        toggled(on) => { GeneralSettings.set-auto-arm(on); }
+    }
+    if GeneralSettings.auto-arm: SettingRow {
+        indent: 20px;
+        label: Texts.t("settings.general.autoArmDelay");
+        Segments {
+            label: Texts.t("settings.general.autoArmDelay");
+            choices: GeneralSettings.delays;
+            current: GeneralSettings.delay;
+            picked(index) => { GeneralSettings.choose-delay(index); }
+        }
+    }
+    SettingRow {
+        label: Texts.t("settings.general.closing");
+        Segments {
+            label: Texts.t("settings.general.closing");
+            choices: GeneralSettings.closings;
+            current: GeneralSettings.closing;
+            picked(index) => { GeneralSettings.choose-closing(index); }
+        }
+    }
+    SwitchRow {
         label: Texts.t("settings.general.sound");
         help: Texts.t("settings.general.soundHelp");
         checked: GeneralSettings.sound;

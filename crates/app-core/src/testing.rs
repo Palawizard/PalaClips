@@ -1,21 +1,26 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::{AacEncoder, EncoderInfo, video_encoders};
 use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind};
+use palaclips_engine::foreground::ForegroundWindow;
 use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan};
 use palaclips_engine::mux::{Mp4Writer, MuxStream};
+use palaclips_engine::{EngineConfig, EngineError};
 
 use crate::app::AppPaths;
 use crate::compress::{CompressInput, CompressJob, JobState, PlanInput};
 use crate::hotkeys::{self, Shortcut};
-use crate::i18n::{Language, LanguageSetting};
-use crate::{AppCore, AppEvent, Shell, TrayState};
+use crate::i18n::LanguageSetting;
+use crate::notice::Notice;
+use crate::shell::WindowWatch;
+use crate::tray::TrayView;
+use crate::{AppCore, AppEvent, Shell};
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -136,11 +141,9 @@ pub fn write_clip(path: &Path) {
 #[derive(Debug, Default)]
 struct Seen {
     events: Vec<AppEvent>,
-    toasts: Vec<(String, String)>,
+    notices: Vec<Notice>,
     sounds: Vec<Sound>,
-    trays: Vec<TrayState>,
-    tray_language: Option<Language>,
-    icons: Vec<bool>,
+    trays: Vec<TrayView>,
     taken: Vec<String>,
     registered: Vec<String>,
     autostart: bool,
@@ -148,6 +151,10 @@ struct Seen {
     recycled: Vec<PathBuf>,
     recycle_refused: bool,
     copied: Vec<Vec<PathBuf>>,
+    running: Vec<String>,
+    watching: Option<Sender<ForegroundWindow>>,
+    refuses_notices: bool,
+    refuses_to_watch: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -167,23 +174,20 @@ impl FakeShell {
     }
 
     pub fn toasts(&self) -> Vec<(String, String)> {
-        self.with(|seen| seen.toasts.clone())
+        let told = |notice: Notice| (notice.title, notice.body);
+        self.notices().into_iter().map(told).collect()
+    }
+
+    pub fn notices(&self) -> Vec<Notice> {
+        self.with(|seen| seen.notices.clone())
     }
 
     pub fn sounds(&self) -> Vec<Sound> {
         self.with(|seen| seen.sounds.clone())
     }
 
-    pub fn last_tray(&self) -> Option<TrayState> {
-        self.with(|seen| seen.trays.last().copied())
-    }
-
-    pub fn icons(&self) -> Vec<bool> {
-        self.with(|seen| seen.icons.clone())
-    }
-
-    pub fn tray_language(&self) -> Option<Language> {
-        self.with(|seen| seen.tray_language)
+    pub fn trays(&self) -> Vec<TrayView> {
+        self.with(|seen| seen.trays.clone())
     }
 
     pub fn registered(&self) -> Vec<String> {
@@ -226,6 +230,30 @@ impl FakeShell {
         self.with(|seen| seen.copied.clone())
     }
 
+    pub fn refuse_notices(&self, refuses: bool) {
+        self.with(|seen| seen.refuses_notices = refuses);
+    }
+
+    pub fn refuse_to_watch(&self, refuses: bool) {
+        self.with(|seen| seen.refuses_to_watch = refuses);
+    }
+
+    pub fn launch(&self, exe: &str) {
+        self.with(|seen| seen.running.push(exe.to_owned()));
+    }
+
+    pub fn close(&self, exe: &str) {
+        self.with(|seen| seen.running.retain(|running| running != exe));
+    }
+
+    // False when nobody watches the windows.
+    pub fn shows(&self, window: ForegroundWindow) -> bool {
+        self.with(|seen| {
+            let watching = seen.watching.as_ref();
+            watching.is_some_and(|watching| watching.send(window).is_ok())
+        })
+    }
+
     pub fn removed_clips(&self) -> Vec<String> {
         self.events()
             .into_iter()
@@ -238,28 +266,37 @@ impl FakeShell {
     }
 }
 
+#[derive(Debug)]
+struct FakeWatch(FakeShell);
+
+impl WindowWatch for FakeWatch {}
+
+impl Drop for FakeWatch {
+    fn drop(&mut self) {
+        self.0.with(|seen| seen.watching = None);
+    }
+}
+
 impl Shell for FakeShell {
     fn emit(&self, event: &AppEvent) {
         self.with(|seen| seen.events.push(event.clone()));
     }
 
-    fn toast(&self, title: &str, body: &str) {
-        self.with(|seen| seen.toasts.push((title.to_owned(), body.to_owned())));
+    fn toast(&self, notice: &Notice) -> bool {
+        self.with(|seen| {
+            if !seen.refuses_notices {
+                seen.notices.push(notice.clone());
+            }
+            !seen.refuses_notices
+        })
     }
 
     fn play(&self, sound: Sound) {
         self.with(|seen| seen.sounds.push(sound));
     }
 
-    fn refresh_tray_menu(&self, language: Language, state: TrayState) {
-        self.with(|seen| {
-            seen.trays.push(state);
-            seen.tray_language = Some(language);
-        });
-    }
-
-    fn refresh_tray_icon(&self, recording: bool) {
-        self.with(|seen| seen.icons.push(recording));
+    fn refresh_tray(&self, view: &TrayView) {
+        self.with(|seen| seen.trays.push(view.clone()));
     }
 
     fn register_hotkey(&self, shortcut: &Shortcut) -> Result<(), String> {
@@ -309,6 +346,21 @@ impl Shell for FakeShell {
     fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
         self.with(|seen| seen.copied.push(paths.to_vec()));
         Ok(())
+    }
+
+    fn watch_windows(
+        &self,
+        seen: Sender<ForegroundWindow>,
+    ) -> palaclips_engine::Result<Box<dyn WindowWatch>> {
+        if self.with(|shell| shell.refuses_to_watch) {
+            return Err(EngineError::Io(std::io::Error::other("hook")));
+        }
+        self.with(|shell| shell.watching = Some(seen));
+        Ok(Box::new(FakeWatch(self.clone())))
+    }
+
+    fn is_running(&self, exe_name: &str) -> bool {
+        self.with(|seen| seen.running.iter().any(|running| running == exe_name))
     }
 }
 

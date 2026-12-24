@@ -6,15 +6,17 @@ use super::calibrating::PendingCalibration;
 use super::control::Recording;
 use super::pipeline::{Pipeline, PostRoll};
 use super::recovery::RECOVERY_DELAYS;
-use super::tracks::current_game;
 use super::*;
 use crate::awake::AwakeWatch;
 use crate::capture::VideoCapture;
-use crate::config::{CaptureTarget, VideoCodec};
+use crate::config::{CaptureTarget, RecordVideo, VideoCodec};
 use crate::encode::EncoderInfo;
 use crate::events::EngineState;
+use crate::foreground::CurrentGame;
 use crate::record::Recorder;
 use crate::replay::PostRollCut;
+
+mod writing;
 
 fn stopped_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
     let (events, received) = bounded(EVENT_QUEUE);
@@ -30,6 +32,7 @@ fn stopped_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
         recording: None,
         restart_pending: false,
         tries: Tries::default(),
+        writers: Writers::default(),
     };
     (core, received)
 }
@@ -68,9 +71,9 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
         next_levels: Hns::ZERO,
         rings: Vec::new(),
         spool: None,
-        game: Arc::new(Mutex::new(current_game(config))),
+        game: Arc::new(Mutex::new(CurrentGame::of(config))),
         _foreground: None,
-        next_stats: Hns::ZERO,
+        next_stats: Hns::now() + Hns(60 * HNS_PER_SECOND),
         awake: AwakeWatch::new(Hns::now()),
         recorder: None,
         pending_record: None,
@@ -84,6 +87,7 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
             failure: None,
         },
         performance: None,
+        writers: Writers::default(),
     }
 }
 

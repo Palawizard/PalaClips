@@ -110,6 +110,12 @@ fn leaving_with_a_waiting_change_asks_and_apply_saves_before_leaving() {
     assert_eq!(shell.get_view(), Place::Capture);
     shell.invoke_apply();
     assert!(shell.get_leave().applying);
+    app.receive(EngineEvent::StateChanged {
+        state: EngineState::Recording,
+    });
+    let question = app.core.quit_question().expect("recording");
+    opened.page.ask_to_quit(question);
+    assert!(shell.get_leave().applying && !shell.get_quit_asked().open);
     opened.work_done();
     assert_eq!(app.core.config().video.draw_border, wanted);
     assert!(!shell.get_leave().open);

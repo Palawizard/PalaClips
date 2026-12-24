@@ -30,6 +30,7 @@ pub mod performance;
 pub mod picker;
 pub mod player;
 pub mod quality_tabs;
+pub mod quit;
 pub mod refusals;
 pub mod scrub;
 pub mod selection;

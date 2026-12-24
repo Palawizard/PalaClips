@@ -99,7 +99,8 @@ Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et 
 le pied des pages Capture, Audio et Réglages. Hors de l'assistant, `view::failures` en
 décide. Un réglage refusé ou un calibrage raté se dit
 dans le pied de la page affichée, même s'il vient d'une autre (`fail_from` dans `page.rs`). Si la fenêtre est
-fermée, `window.rs` et `worker.rs` l'envoient en notification.
+fermée, `window.rs` et `worker.rs` l'envoient en notification ; un export ou une compression en échec en
+reçoit aussi une quand la fenêtre n'a pas le focus.
 
 Les textes viennent de `crates/app-core/locales/` (`fr.json`, `en.json`, `es.json`). Les tests de
 `i18n/catalogue_tests.rs` refusent un texte écrit dans un fichier `.slint`, une clé inconnue ou inutilisée, et
@@ -311,8 +312,8 @@ tenu pendant un appel système bloquant.
 | Vidéo (`palaclips-video`) | dernière image | `AVPacket` vidéo (canal borné) | pacer CFR sur QPC + conversion GPU + encodeur : une seule session matérielle |
 | Audio × N (`palaclips-audio-<piste>`, un par source) | WASAPI | `AVPacket` AAC (canal borné) | 48 kHz stéréo f32, `WaitForMultipleObjects` (arrêt, données, défaut changé), réveil après 50 ms sans paquet pour combler ; gain, décalage de synchro, `GapFiller`, AAC dans le même fil |
 | Moteur (`palaclips-engine`) | commandes (`EngineHandle`) + paquets de tous les flux + alertes des pistes | un `PacketRing` par flux, événements | un seul fil : armer, désarmer, sauvegarder, reconfigurer ; `select` sur les canaux, réveil chaque seconde pour `replay_stats` ; paquets partagés par référence FFmpeg (`av_packet_clone`), sans copie, pour le replay et (phase 6) l'enregistreur |
-| Écriture replay (`palaclips-replay-save`) | instantané du `PacketRing` | MP4 | lancée à la sauvegarde, n'arrête pas la capture ; un fil par sauvegarde |
-| Enregistreur | paquets | MP4 hybride | écriture continue |
+| Écriture replay (`palaclips-replay-save`) | instantané du `PacketRing` | MP4 | lancée à la sauvegarde, n'arrête pas la capture ; un fil par sauvegarde, attendu à l'arrêt du moteur |
+| Enregistreur | paquets | MP4 hybride | écriture continue ; la fin d'un enregistrement ou d'un clip prolongé s'écrit dans son propre fil, attendu à l'arrêt du moteur |
 | Sources | sondes Windows | listes + crêtes | actif seulement si l'UI est ouverte ou rattachement en attente |
 | Bibliothèque | dossier des clips | index SQLite + miniatures | notifications de fichiers, pas de polling |
 | Lecteur, fichier (`player-file`) | MP4 | paquets vidéo, échantillons par piste | seul à lire le fichier ; s'arrête à 0,5 s de son et 8 images d'avance, à 10 s de son si seules des images manquent, ou à 96 Mo de paquets |
@@ -468,7 +469,7 @@ d'une erreur système.
 | `autostart` / `set_autostart` | démarrage avec Windows (APP-04, clé `Run` de l'utilisateur, `crates/app/src/autostart.rs`) ; lancé avec `--autostart` : zone de notification seulement, aucune fenêtre, puis "armer au démarrage" comme d'habitude |
 | `feedback` | confirmation de sauvegarde : `{ sound, toast }` (RPL-06), enregistrée dans `settings.json` |
 | `reset` | tous les réglages par défaut (APP-07) : moteur, confirmation, raccourcis, thème, démarrage avec Windows désactivé |
-| `language` / `set_language` | APP-08 : `system` / `fr` / `en` / `es` ; `system` = français ou espagnol si Windows s'affiche dans cette langue, anglais sinon ; `set_language` retraduit le menu de la zone de notification |
+| `language` / `set_language` | APP-08 : `system` / `fr` / `en` / `es` ; `system` = français ou espagnol si Windows s'affiche dans cette langue, anglais sinon ; `set_language` retraduit le menu et l'infobulle de la zone de notification |
 | `suspend_hotkeys` / `resume_hotkeys` | pendant la saisie d'un raccourci : sinon `RegisterHotKey` intercepte la combinaison avant la fenêtre |
 | `calibrate` | assistant de calibrage (AUD-11) : capture temporaire de l'écran principal, flash + bip 10 s, mesure par piste ; l'état passe par `idle` à la fin, puis le replay qui était armé est réarmé (après une capture coupée, la réponse part d'abord, puis trois essais après 1, 2 et 5 s, et `replay_arm_failed` s'ils échouent) ; renvoie mesures et décalages proposés (rien n'est appliqué) |
 | `compress_plan` | plan de compression d'un clip, modifiable ; avec les pistes gardées et les volumes du lecteur (mixées en une piste sans `all_tracks`), plus de copie sans réencodage |
@@ -571,9 +572,38 @@ Une coupure de la capture peut lever plusieurs alertes à la suite (`recording_f
 `clip_cut_short`, `encoder_reset`). `react.rs` les regroupe pendant une seconde en une seule notification,
 titrée d'après la plus grave.
 
+Un échec (`AppCore::tell_failure`) a toujours sa notification et son propre son (`Sound::Failed`) ; les
+réglages "Son de confirmation" et "Notification de confirmation" ne coupent que les confirmations. Windows ne joue
+qu'un son à la fois : une confirmation ne remplace jamais un son d'échec qui joue encore (`chime.rs`). À la sortie,
+`AppCore::shutdown` traite les derniers événements du moteur (2 s au plus) avant de rendre la main.
+
+Une notification est un `Notice` (`notice.rs`) : titre, texte, ce que son clic ouvre (`Opens` : État,
+Compression ou un clip dans le lecteur) et, pour un fichier écrit, son bouton "Copier". Le clic et le bouton
+reviennent au fil principal (`app::answer`) ; sans eux, la fenêtre ne s'ouvre jamais. La fin d'un export ou
+d'une compression est notifiée quand la fenêtre est fermée ou réduite (`AppCore::work_moved`), une seule fois
+pour toute la file de compression ; leur échec l'est aussi quand la fenêtre n'a pas le focus.
+
+La zone de notification affiche une `TrayView` (`tray.rs`) calculée d'un bloc : icône (désarmé, estompée ; armé ;
+enregistrement, point rouge), infobulle, et entrées avec leur raccourci. "Sauvegarder" est grisé replay
+désarmé, "Désarmer" pendant un enregistrement. `AppCore::refresh_tray` la recalcule après un changement d'état,
+de réglage ou de raccourci et ne l'envoie au shell que si elle a changé.
+
+L'armement automatique (`auto_arm.rs`, réglage `Settings::auto_arm`, désactivé par défaut) n'existe que quand
+il est activé : `Shell::watch_windows` signale la fenêtre passée au premier plan, `CurrentGame` dit si c'est le
+jeu de la piste "Jeu", et un jeu nouveau arme le replay. Le fil dort tant qu'aucun jeu n'est suivi ; ensuite il
+vérifie toutes les 5 s que le jeu tourne encore, et désarme une fois le délai passé, après l'enregistrement ou le
+clip en cours (`EngineHandle::end_replay`, que le moteur ignore tant qu'une vidéo s'écrit). Un ordre reste dû
+jusqu'à ce que son effet se voie dans l'état : ignoré parce qu'une vidéo commençait, il est redonné après elle. Un jeu relancé
+avant la fin du délai n'a jamais été fermé pour lui, et un jeu lancé pendant un enregistrement arme le replay à
+la fin de celui-ci. `AppCore::run` note les ordres "Armer" et "Désarmer" : désarmé à la main, le replay attend un jeu
+nouveau ; éteint pour une autre raison (panne, redémarrage impossible), il se réarme quand le jeu est relancé, ce que
+montre son nouveau numéro de processus. Une application vue une fois en plein écran, comme un navigateur, ne garde plus
+le replay armé dès qu'elle repasse en fenêtre à côté d'un vrai jeu ; elle reste connue, et son retour en plein écran
+n'est pas un jeu nouveau.
+
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `no_hardware_encoder`, `no_video_encoder`,
-`hotkey_unavailable` (raccourci global déjà pris ; cite l'overlay NVIDIA), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
+`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
 enregistrement, une fois), `recording_recovered { name }` (enregistrement interrompu remuxé au
@@ -581,7 +611,7 @@ démarrage, REC-06), `recording_not_recovered { name, reason }` (remuxage imposs
 chaque démarrage tant que le fichier existe), `recordings_not_recovered { names }` (le même échec pour
 plusieurs fichiers, en une seule alerte), `clip_too_short` (info :
 moins de 3 s à sauvegarder, aucun clip ; pas de notification), `calibration_running` (info :
-sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_unreadable { detail }`
+sauvegarde demandée pendant un calibrage, rien n'est sauvegardé ; notifiée comme un échec), `settings_unreadable { detail }`
 (fichier de réglages impossible à lire : laissé intact, réglages par défaut en lecture seule),
 `settings_unreadable_kept` (contenu illisible, mis de côté en `settings.json.bak`),
 `settings_newer` (version plus récente, fichier laissé intact), `settings_dir_missing`,
@@ -595,7 +625,8 @@ illisible au démarrage), `clip_not_listed { name, reason }` (clip enregistré m
 galerie ; rien si la bibliothèque charge ou a déjà sa propre alerte), `hotkeys_invalid { reason }`
 (raccourcis enregistrés non valables, ceux par défaut les remplacent ; retirée quand de nouveaux sont
 choisis), `action_failed { action, reason }` (action demandée par un raccourci ou par la zone de
-notification ; retirée par la prochaine action réussie), `log_unavailable { detail }` (journal
+notification, ou par l'armement automatique ; retirée par la prochaine action réussie), `games_not_followed`
+(Windows refuse le suivi du premier plan : le replay ne s'armera pas tout seul), `log_unavailable { detail }` (journal
 impossible à écrire),
 `clips_folder_unreachable { dir }`, `library_unreadable { detail }` (index SQLite illisible) et
 `library_failed { detail }` (bibliothèque non chargée ou non mise à jour, rechargée toutes les 5 s ;
@@ -645,7 +676,7 @@ Raccourci global : `global-hotkey` 0.11 ; `Alt+F10` →
 
 | Quoi | Où |
 |---|---|
-| Réglages (`settings.json` : `{ schema_version, engine, feedback, hotkeys, theme, language, onboarded }`, format 2 : noms de pistes par défaut à `null`, versionné ; contenu illisible → `.bak` + défauts ; lecture impossible → défauts sans écraser ; version plus récente → défauts sans écraser) | `%APPDATA%\com.palawi.palaclips\` |
+| Réglages (`settings.json` : `{ schema_version, engine, feedback, hotkeys, player, theme, language, auto_arm, on_close, onboarded, … }`, format 2 : noms de pistes par défaut à `null`, versionné ; contenu illisible → `.bak` + défauts ; lecture impossible → défauts sans écraser ; version plus récente → défauts sans écraser) | `%APPDATA%\com.palawi.palaclips\` |
 | Journaux (`tracing` sans couleurs, filtre `warn,palaclips=info,palaclips_engine=info,palaclips_app_core=info` ou `RUST_LOG` ; un fichier `palaclips.AAAA-MM-JJ.log` par jour, 7 gardés ; les paniques y sont écrites) | `%LOCALAPPDATA%\com.palawi.palaclips\logs\` (ou `<dossier>\local\logs\`) |
 | Index de la bibliothèque (SQLite, table `clips` : chemin, nom, jeu, type, date, taille, durée, pistes, miniature, favori, mixage ; table `missing_clips` : favori et mixage des clips introuvables, rendus à leur retour ; WAL) | `library.db` à côté de `settings.json` (`%APPDATA%\com.palawi.palaclips\`, ou `PALACLIPS_CONFIG_DIR`) ; le dossier des clips reste la source de vérité |
 | Miniatures | `%LOCALAPPDATA%\com.palawi.palaclips\cache\` (miniatures : `thumbnails\<nom du clip>.jpg`, 480 px, dernière image clé, écrites à la sauvegarde) ; avec `PALACLIPS_CONFIG_DIR`, `<dossier>\local\cache\`, pour qu'aucun fichier de test ne sorte du dossier isolé |
@@ -659,9 +690,14 @@ Raccourci global : `global-hotkey` 0.11 ; `Alt+F10` →
 
 ## 8. Légèreté
 
-- Fenêtre détruite à la fermeture ; sortie via "Quitter" uniquement.
+- Fenêtre détruite à la fermeture ; l'app reste dans la zone de notification, sauf si le réglage "À la
+  fermeture de la fenêtre" (`Settings::on_close`) demande de quitter. `window::leave` décide, et une
+  notification dit la première fois que l'app reste active (`closing.rs`). Quitter pendant un
+  enregistrement, un clip en cours, un export ou une compression pose la question dans la fenêtre
+  (`AppCore::quit_question`, `view/quit.rs`, `ui/quit-dialog.slint`), rouverte au besoin.
 - Sondes (sessions audio, crêtes) arrêtées quand l'UI est fermée, sauf rattachement en attente.
 - Pas de polling : notifications Windows (périphériques audio, fichiers). Exceptions bornées :
   une piste d'appli qui attend son appli cherche le processus chaque seconde (Toolhelp) ; une
   appli rattachée est suivie par son handle de processus (attente, pas de polling) ; la piste
-  "Jeu" est réveillée par les événements de premier plan (`SetWinEventHook`).
+  "Jeu" est réveillée par les événements de premier plan (`SetWinEventHook`) ; l'armement automatique
+  aussi, et il vérifie toutes les 5 s le jeu qu'il suit, seulement tant qu'il en suit un.

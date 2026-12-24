@@ -1,11 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use palaclips_app_core::hotkeys::Shortcut;
-use palaclips_app_core::i18n::Language;
-use palaclips_app_core::{AppEvent, Shell, TrayState};
+use palaclips_app_core::notice::Notice;
+use palaclips_app_core::tray::TrayView;
+use palaclips_app_core::{AppEvent, Shell};
 use palaclips_engine::chime::{self, Sound};
 use palaclips_engine::library::{copy_files_to_clipboard, move_to_recycle_bin};
 use tauri_winrt_notification::Toast;
+use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
+use windows::core::HSTRING;
 
 use crate::{app, autostart, shortcuts, window};
 
@@ -15,7 +18,7 @@ pub use palaclips_engine::paths::APP_ID;
 fn is_owed(event: &AppEvent) -> bool {
     match event {
         AppEvent::ExportFinished(_) => true,
-        AppEvent::CompressChanged(job) => !job.trouble().is_empty(),
+        AppEvent::CompressChanged(job) => job.is_finished(),
         _ => false,
     }
 }
@@ -37,23 +40,34 @@ impl Shell for NativeShell {
         app::on_main_thread(move || window::receive(event));
     }
 
-    fn toast(&self, title: &str, body: &str) {
-        let toast = Toast::new(app_id()).title(title).text1(body).sound(None);
-        if let Err(error) = toast.show() {
+    fn toast(&self, notice: &Notice) -> bool {
+        let answered = notice.clone();
+        let mut toast = Toast::new(app_id())
+            .title(&notice.title)
+            .text1(&notice.body)
+            .sound(None)
+            .on_activated(move |button| {
+                let notice = answered.clone();
+                app::on_main_thread(move || app::answer(&notice, button.is_some()));
+                Ok(())
+            });
+        if let Some(copy) = &notice.copy {
+            toast = toast.add_button(&copy.label, "copy");
+        }
+        let shown = toast.show();
+        if let Err(error) = &shown {
             tracing::warn!(%error, "notification non affichée");
         }
+        shown.is_ok() && notices_are_on()
     }
 
     fn play(&self, sound: Sound) {
         chime::play(sound);
     }
 
-    fn refresh_tray_menu(&self, language: Language, state: TrayState) {
-        app::on_main_thread(move || app::with_tray(|tray| tray.refresh_menu(language, state)));
-    }
-
-    fn refresh_tray_icon(&self, recording: bool) {
-        app::on_main_thread(move || app::with_tray(|tray| tray.refresh_icon(recording)));
+    fn refresh_tray(&self, view: &TrayView) {
+        let view = view.clone();
+        app::on_main_thread(move || app::with_tray(|tray| tray.refresh(&view)));
     }
 
     fn register_hotkey(&self, shortcut: &Shortcut) -> Result<(), String> {
@@ -81,6 +95,17 @@ impl Shell for NativeShell {
     }
 }
 
+// Windows takes a notification without an error even when someone turned off those of the app.
+fn notices_are_on() -> bool {
+    let setting = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id()))
+        .and_then(|notifier| notifier.Setting());
+    let off = matches!(&setting, Ok(setting) if *setting != NotificationSetting::Enabled);
+    if off {
+        tracing::warn!(?setting, "notifications are turned off in Windows");
+    }
+    !off
+}
+
 // Windows drops the notifications of an identifier that no installer registered.
 fn app_id() -> &'static str {
     let built_here = std::env::current_exe().is_ok_and(|exe| {
@@ -103,10 +128,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_compression_in_trouble_is_told_without_a_window() {
+    fn only_the_end_of_a_compression_is_told_without_a_window() {
         let app = TestApp::new("shell-owed");
         let owed = |state| is_owed(&AppEvent::CompressChanged(app.held_job("ace.mp4", state)));
-        assert!(!owed(JobState::Queued) && !owed(JobState::Cancelled));
+        assert!(!owed(JobState::Queued));
+        assert!(owed(JobState::Cancelled), "it may end the queue");
         let error = Localized::new("file_missing");
         assert!(owed(JobState::Failed { error }));
     }

@@ -1,18 +1,28 @@
 use super::control::{Core, Recording};
 use super::pipeline::Pipeline;
 use crate::clock::{HNS_PER_SECOND, Hns};
-use crate::error::EngineError;
+use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, EngineState, Localized, Severity};
 use crate::library::ensure_free_space;
 use crate::record::{RecordKind, RecordTarget};
 
 impl Core {
     pub(super) fn start_recording(&mut self) {
+        self.start_recording_with(|core| core.start_capture(true));
+    }
+
+    // A capture opened for the recording alone is not said to be an armed replay.
+    pub(super) fn start_recording_with(
+        &mut self,
+        open_capture: impl FnOnce(&mut Self) -> Result<()>,
+    ) {
         if self.recording.is_some() {
             return;
         }
         let replay_was_armed = self.pipeline.is_some();
-        self.arm_as(true);
+        if !replay_was_armed && let Err(error) = open_capture(self) {
+            return self.arming_failed(&error);
+        }
         let separate = replay_was_armed && self.config.records_separately();
         let exe_name = self.pipeline.as_ref().and_then(Pipeline::game_exe);
         let game = self.game_name(exe_name.as_deref());
@@ -24,6 +34,7 @@ impl Core {
         let include_replay = self.config.record.include_replay && replay_was_armed;
         let duration = (include_replay && !separate)
             .then(|| Hns(i64::from(self.config.replay.duration_secs) * HNS_PER_SECOND));
+        let mut lost = None;
         let result = match (self.pipeline.as_mut(), root) {
             (None, _) => return,
             (Some(_), Err(error)) => Err(error),
@@ -35,11 +46,9 @@ impl Core {
                     kind: RecordKind::Recording,
                 };
                 if separate {
-                    if include_replay
-                        && let Err(error) =
-                            pipeline.save(Hns::now(), &game, &self.config, &self.events)
-                    {
-                        tracing::info!(%error, "replay en cours non sauvegardé avant l'enregistrement");
+                    if include_replay {
+                        let saved = pipeline.save(Hns::now(), &game, &self.config, &self.events);
+                        lost = saved.err();
                     }
                     pipeline.request_separate_recording(target, &self.config, &self.events)
                 } else {
@@ -47,6 +56,13 @@ impl Core {
                 }
             }
         };
+        match lost {
+            Some(EngineError::ClipTooShort) => {
+                tracing::info!("nothing new in memory to save before the recording");
+            }
+            Some(error) => self.replay_not_saved(&error),
+            None => {}
+        }
         if let Err(error) = result {
             tracing::error!(%error, "enregistrement impossible");
             self.recording_failed(&error);

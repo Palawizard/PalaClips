@@ -255,14 +255,23 @@
       "autostart": "Démarrer avec Windows",
       "autostartHelp": "Dans la zone de notification, sans fenêtre.",
       "armOnStartup": "Armer le replay au démarrage",
+      "autoArm": "Armer quand un jeu se lance",
+      "autoArmHelp": "Les jeux reconnus se règlent dans la section Jeux.",
+      "autoArmDelay": "Désarmer après la fermeture du jeu",
+      "autoArmAtOnce": "Aussitôt",
+      "closing": "À la fermeture de la fenêtre",
+      "closings": {
+        "stay": "Garder en arrière-plan",
+        "quit": "Quitter"
+      },
       "sound": "Son de confirmation",
-      "soundHelp": "Joué à chaque clip sauvegardé, même en jeu.",
+      "soundHelp": "Joué à chaque clip sauvegardé, même en jeu. Un échec a son propre son, toujours joué.",
       "muteFullMix": "Couper le Mix complet à la lecture",
       "muteFullMixHelp": "Dans le lecteur, quand le clip a des pistes séparées. Les exports et la compression gardent la piste 1.",
       "playOnClick": "Lire un clip en un clic",
       "playOnClickHelp": "Dans la galerie et les derniers clips. Sinon, un double-clic ouvre le clip, en pause.",
       "toast": "Notification de confirmation",
-      "toastHelp": "Windows la retient pendant une partie en plein écran.",
+      "toastHelp": "Windows la retient pendant une partie en plein écran. Un échec est toujours signalé.",
       "theme": "Thème",
       "themes": {
         "system": "Système",
@@ -519,6 +528,10 @@
   },
   "tray": {
     "open": "Ouvrir PalaClips",
+    "folder": "Ouvrir le dossier des clips",
+    "armed": "Replay armé, {duration}",
+    "disarmed": "Replay désarmé",
+    "recording": "Enregistrement en cours",
     "save": "Sauvegarder le replay",
     "arm": "Armer le replay",
     "disarm": "Désarmer le replay",
@@ -529,11 +542,22 @@
   },
   "toast": {
     "clipSaved": "Clip sauvegardé",
+    "recordingSaved": "Enregistrement sauvegardé",
+    "exportDone": "Export terminé",
+    "compressDone": "Compression terminée",
+    "filesDone": {
+      "one": "{count} vidéo",
+      "other": "{count} vidéos"
+    },
+    "copy": "Copier",
+    "stays": "PalaClips reste actif",
+    "staysBody": "Il est dans la zone de notification, près de l'horloge. Pour le fermer : clic droit sur son icône, puis Quitter.",
     "actionFailed": "Action impossible",
     "videoIncomplete": "Vidéo incomplète",
     "clipNotSaved": "Clip non sauvegardé",
     "clipCutShort": "Clip interrompu",
     "recordingStopped": "Enregistrement arrêté",
+    "recordingNotRecovered": "Enregistrement non récupéré",
     "replayStopped": "Replay arrêté",
     "captureInterrupted": "Capture interrompue",
     "clipInProgress": "Clip en cours",
@@ -548,6 +572,7 @@
     "videos": "Vidéos"
   },
   "messages": {
+    "games_not_followed": "PalaClips ne voit pas les jeux se lancer : le replay ne s'armera pas tout seul. Relance PalaClips.",
     "app_not_started": "PalaClips n'a pas pu démarrer : {reason}",
     "app_not_answering": "PalaClips est déjà ouvert mais ne répond pas. Ferme-le dans le Gestionnaire des tâches, puis relance-le.",
     "interface_failed": "l'interface n'a pas pu s'ouvrir ({detail}). Relance PalaClips et, si le message revient, redémarre Windows.",
@@ -573,6 +598,7 @@
     "track_stopped": "la capture audio a échoué : la piste « {track} » s'est arrêtée",
     "captured_window_closed": "la source de capture n'est plus disponible : la fenêtre capturée a été fermée",
     "video_capture_stopped": "la source de capture n'est plus disponible : la capture vidéo s'est arrêtée",
+    "video_encoder_stopped": "l'encodeur vidéo s'est arrêté",
     "pc_was_asleep": "le PC était en veille ou figé",
     "disk_error": "erreur disque : {detail}",
     "calibration_busy": "un calibrage est déjà en cours",
@@ -634,7 +660,7 @@
     "clip_failed": "{clip} : {reason}",
     "clip_incomplete": "{clip} : {reason}",
     "clips_failed": "{clip} et {others} de plus : {reason}",
-    "hotkey_unavailable": "{keys} est déjà pris par une autre application, souvent l'overlay NVIDIA (Alt+F10 et Alt+Maj+F10 y servent au replay). Désactive ce raccourci dans l'overlay (Alt+Z → Paramètres → Raccourcis clavier) ou choisis-en un autre dans Réglages → Raccourcis.",
+    "hotkey_unavailable": "Déjà pris par une autre application : {keys}. C'est souvent l'overlay NVIDIA (Alt+F10 et Alt+Maj+F10 y servent au replay). Libère ces touches dans l'overlay (Alt+Z → Paramètres → Raccourcis clavier) ou choisis-en d'autres dans Réglages → Raccourcis.",
     "action_save_replay": "Sauvegarder le replay",
     "action_toggle_replay": "Armer ou désarmer le replay",
     "recording_failed": "Enregistrement arrêté : {reason}.",
@@ -875,6 +901,7 @@
       "manual": "Régler à la main"
     },
     "test": {
+      "stays": "Fenêtre fermée, PalaClips reste actif dans la zone de notification, près de l'horloge.",
       "title": "Clip de test",
       "arming": "Le replay démarre…",
       "failed": "Le replay n'a pas démarré.",
@@ -901,6 +928,20 @@
     "stay": "Rester",
     "discard": "Ne pas appliquer",
     "applyRestart": "Appliquer et redémarrer"
+  },
+  "quit": {
+    "title": "Un enregistrement est en cours",
+    "body": "Quitter l'arrête. La vidéo est gardée dans tes clips.",
+    "stay": "Continuer l'enregistrement",
+    "clipTitle": "Un clip est en cours",
+    "clipBody": "Quitter l'arrête tout de suite. Ce qui est déjà enregistré est gardé dans tes clips.",
+    "clipToo": "Le clip en cours s'arrête aussi.",
+    "clipStay": "Laisser finir le clip",
+    "filesTitle": "Des vidéos ne sont pas terminées",
+    "filesBody": "Quitter arrête l'export ou la compression en cours. Les clips d'origine sont gardés.",
+    "filesToo": "L'export ou la compression en cours s'arrête aussi.",
+    "filesStay": "Laisser finir",
+    "confirm": "Arrêter et quitter"
   },
   "compress": {
     "target": "Taille cible",

@@ -31,16 +31,20 @@ impl AppCore {
 
     // An alert that still holds is left as it is: raised again, it would come back once closed.
     fn say_unavailable(&self, failed: &[(HotkeyAction, Shortcut)]) {
-        let last = failed.last().map(|(_, keys)| hotkeys::canonical(keys));
+        let taken: Vec<String> = failed
+            .iter()
+            .map(|(_, keys)| hotkeys::canonical(keys))
+            .collect();
+        let taken = (!taken.is_empty()).then(|| taken.join(", "));
         let mut alerts = self.status().unwrap_or_default().alerts.into_iter();
         let said = alerts.find(|alert| alert.text.code == HOTKEY_UNAVAILABLE);
         let said = said.map(|alert| alert.text.params["keys"].clone());
-        if said == last.map(Into::into) {
+        if said == taken.clone().map(Into::into) {
             return;
         }
         self.clear_alert(HOTKEY_UNAVAILABLE);
-        for (_, shortcut) in failed {
-            self.publish(hotkey_unavailable(&hotkeys::canonical(shortcut)));
+        if let Some(keys) = taken {
+            self.publish(hotkey_unavailable(&keys));
         }
     }
 
@@ -99,6 +103,7 @@ impl AppCore {
         if let Ok(mut unavailable) = self.unavailable.lock() {
             *unavailable = failed.iter().map(|(action, _)| *action).collect();
         }
+        self.refresh_tray();
         failed
     }
 
@@ -356,6 +361,7 @@ mod tests {
                 .map(|alert| alert.text.params["keys"].clone())
                 .collect()
         };
+        assert_eq!(reported(), ["Alt+F10, Ctrl+Alt+F9"], "all in one alert");
         let replace = |action, keys: &str| app.core.set_hotkey(action, Some(keys.into()));
         replace(HotkeyAction::SaveReplay, "F8").expect("free");
         assert_eq!(reported(), ["Ctrl+Alt+F9"], "still taken");

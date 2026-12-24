@@ -1,3 +1,4 @@
+use palaclips_app_core::tray::TrayLook;
 use palaclips_engine::taskbar;
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
@@ -5,6 +6,8 @@ use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
 pub type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
 const RECORDING_DOT: Rgba8Pixel = Rgba8Pixel::new(0xe5, 0x2b, 0x2b, 0xff);
+
+const DISARMED_OPACITY: f32 = 0.45;
 
 struct Icons {
     small: &'static [u8],
@@ -56,18 +59,26 @@ pub fn decoded(bytes: &[u8], format: &str) -> Option<Pixels> {
     Image::load_from_data(bytes, Some(format)).ok()?.to_rgba8()
 }
 
-pub fn tray(recording: bool) -> Option<Pixels> {
+pub fn tray(look: TrayLook) -> Option<Pixels> {
     // SAFETY: reads a system metric, without any pointer.
     let side = unsafe { GetSystemMetrics(SM_CXSMICON) };
     let mut pixels = decode(Icons::current().for_tray(side))?;
-    if recording {
-        add_recording_dot(&mut pixels);
+    match look {
+        TrayLook::Disarmed => dim(&mut pixels),
+        TrayLook::Armed => {}
+        TrayLook::Recording => add_recording_dot(&mut pixels),
     }
     Some(pixels)
 }
 
 pub fn window() -> Image {
     Image::load_from_data(Icons::current().window, Some("png")).unwrap_or_default()
+}
+
+fn dim(pixels: &mut Pixels) {
+    for pixel in pixels.make_mut_slice() {
+        pixel.a = (f32::from(pixel.a) * DISARMED_OPACITY) as u8;
+    }
 }
 
 fn add_recording_dot(pixels: &mut Pixels) {
@@ -99,6 +110,21 @@ mod tests {
     }
 
     #[test]
+    fn the_tray_icon_tells_the_replay_disarmed_armed_and_recording_apart() {
+        let icon = |look| tray(look).expect("icon");
+        let opacity = |pixels: &Pixels| -> u64 {
+            pixels
+                .as_slice()
+                .iter()
+                .map(|pixel| u64::from(pixel.a))
+                .sum()
+        };
+        let armed = icon(TrayLook::Armed);
+        assert!(opacity(&icon(TrayLook::Disarmed)) < opacity(&armed));
+        assert_ne!(icon(TrayLook::Recording).as_slice(), armed.as_slice());
+    }
+
+    #[test]
     fn a_light_taskbar_gets_the_lighter_icon() {
         let brightness = |light| {
             let icon = decode(Icons::on(light).for_tray(32)).expect("icon");
@@ -108,6 +134,17 @@ mod tests {
                 .sum::<u64>()
         };
         assert!(brightness(true) > brightness(false));
+    }
+
+    #[test]
+    fn the_icon_of_a_disarmed_replay_is_the_same_one_dimmed() {
+        let armed = decode(DARK.for_tray(32)).expect("icon");
+        let mut disarmed = armed.clone();
+        dim(&mut disarmed);
+        let center = 16 * 32 + 16;
+        let (before, after) = (armed.as_slice()[center], disarmed.as_slice()[center]);
+        assert_eq!((before.r, before.g, before.b), (after.r, after.g, after.b));
+        assert!(after.a < before.a / 2 && after.a > 0);
     }
 
     #[test]

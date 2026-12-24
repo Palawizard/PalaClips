@@ -255,14 +255,23 @@
       "autostart": "Start with Windows",
       "autostartHelp": "Starts in the notification area, with no window.",
       "armOnStartup": "Arm the replay on startup",
+      "autoArm": "Arm when a game starts",
+      "autoArmHelp": "The Games section sets which apps are games.",
+      "autoArmDelay": "Disarm after the game closes",
+      "autoArmAtOnce": "At once",
+      "closing": "When the window closes",
+      "closings": {
+        "stay": "Keep running",
+        "quit": "Quit"
+      },
       "sound": "Confirmation sound",
-      "soundHelp": "Played for every saved clip, even in game.",
+      "soundHelp": "Played for every saved clip, even in game. A failure has its own sound, always played.",
       "muteFullMix": "Mute Full mix during playback",
       "muteFullMixHelp": "In the player, when the clip has separate tracks. Exports and compression keep track 1.",
       "playOnClick": "Play a clip on one click",
       "playOnClickHelp": "In the gallery and recent clips. Otherwise a double-click opens the clip, paused.",
       "toast": "Confirmation notification",
-      "toastHelp": "Windows delays it while a game is fullscreen.",
+      "toastHelp": "Windows delays it while a game is fullscreen. A failure is always shown.",
       "theme": "Theme",
       "themes": {
         "system": "System",
@@ -519,6 +528,10 @@
   },
   "tray": {
     "open": "Open PalaClips",
+    "folder": "Open the clips folder",
+    "armed": "Replay armed, {duration}",
+    "disarmed": "Replay disarmed",
+    "recording": "Recording",
     "save": "Save the replay",
     "arm": "Arm the replay",
     "disarm": "Disarm the replay",
@@ -529,11 +542,22 @@
   },
   "toast": {
     "clipSaved": "Clip saved",
+    "recordingSaved": "Recording saved",
+    "exportDone": "Export finished",
+    "compressDone": "Compression finished",
+    "filesDone": {
+      "one": "{count} video",
+      "other": "{count} videos"
+    },
+    "copy": "Copy",
+    "stays": "PalaClips is still running",
+    "staysBody": "It is in the notification area, next to the clock. To close it: right-click its icon, then Quit.",
     "actionFailed": "Action failed",
     "videoIncomplete": "Incomplete video",
     "clipNotSaved": "Clip not saved",
     "clipCutShort": "Clip interrupted",
     "recordingStopped": "Recording stopped",
+    "recordingNotRecovered": "Recording not recovered",
     "replayStopped": "Replay stopped",
     "captureInterrupted": "Capture interrupted",
     "clipInProgress": "Clip in progress",
@@ -548,6 +572,7 @@
     "videos": "Videos"
   },
   "messages": {
+    "games_not_followed": "PalaClips cannot see games start: the replay will not arm by itself. Restart PalaClips.",
     "app_not_started": "PalaClips could not start: {reason}",
     "app_not_answering": "PalaClips is already running but isn't responding. End it in Task Manager, then start it again.",
     "interface_failed": "the interface could not open ({detail}). Start PalaClips again and, if the message comes back, restart Windows.",
@@ -573,6 +598,7 @@
     "track_stopped": "audio capture failed: the “{track}” track stopped",
     "captured_window_closed": "the capture source is gone: the captured window was closed",
     "video_capture_stopped": "the capture source is gone: video capture stopped",
+    "video_encoder_stopped": "the video encoder stopped",
     "pc_was_asleep": "the PC was asleep or frozen",
     "disk_error": "disk error: {detail}",
     "calibration_busy": "a calibration is already running",
@@ -634,7 +660,7 @@
     "clip_failed": "{clip}: {reason}",
     "clip_incomplete": "{clip}: {reason}",
     "clips_failed": "{clip} and {others} more: {reason}",
-    "hotkey_unavailable": "{keys} is already used by another application, often the NVIDIA overlay (Alt+F10 and Alt+Shift+F10 are its replay keys). Turn this shortcut off in the overlay (Alt+Z → Settings → Keyboard shortcuts) or pick another one in Settings → Hotkeys.",
+    "hotkey_unavailable": "Already used by another application: {keys}. It is often the NVIDIA overlay (Alt+F10 and Alt+Shift+F10 are its replay keys). Free these keys in the overlay (Alt+Z → Settings → Keyboard shortcuts) or pick others in Settings → Hotkeys.",
     "action_save_replay": "Save the replay",
     "action_toggle_replay": "Arm or disarm the replay",
     "recording_failed": "Recording stopped: {reason}.",
@@ -875,6 +901,7 @@
       "manual": "Set up manually"
     },
     "test": {
+      "stays": "With its window closed, PalaClips keeps running in the notification area, next to the clock.",
       "title": "Test clip",
       "arming": "Starting the replay…",
       "failed": "The replay didn't start.",
@@ -901,6 +928,20 @@
     "stay": "Stay",
     "discard": "Don't apply",
     "applyRestart": "Apply and restart"
+  },
+  "quit": {
+    "title": "A recording is running",
+    "body": "Quitting stops it. The video is kept in your clips.",
+    "stay": "Keep recording",
+    "clipTitle": "A clip is in progress",
+    "clipBody": "Quitting stops it now. What is already recorded is kept in your clips.",
+    "clipToo": "The clip in progress stops too.",
+    "clipStay": "Let the clip finish",
+    "filesTitle": "Some videos are not finished",
+    "filesBody": "Quitting stops the export or compression. The original clips are kept.",
+    "filesToo": "The export or compression stops too.",
+    "filesStay": "Let them finish",
+    "confirm": "Stop and quit"
   },
   "compress": {
     "target": "Target size",

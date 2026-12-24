@@ -93,8 +93,9 @@ impl Pipeline {
         let stopped = std::thread::Builder::new()
             .name("palaclips-post-roll-stop".into())
             .spawn(move || post_roll.recorder.stop());
-        if let Err(error) = stopped {
-            tracing::warn!(%error, "fin du clip en cours sur le fil du moteur");
+        match stopped {
+            Ok(writer) => self.writers.keep(writer),
+            Err(error) => tracing::warn!(%error, "fin du clip en cours sur le fil du moteur"),
         }
         if let Some((video, audio)) = self.rings.split_first_mut() {
             forget_saved(video, audio, end);
