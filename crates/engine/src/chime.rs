@@ -1,4 +1,5 @@
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 const SAMPLE_RATE: u32 = 48_000;
 const VOLUME: f32 = 0.22;
@@ -43,12 +44,19 @@ impl Sound {
     }
 }
 
+fn length_secs(notes: &[Note]) -> f32 {
+    let ends = notes.iter().map(|(_, start, duration)| start + duration);
+    ends.fold(0.0, f32::max)
+}
+
+// Windows plays one sound at a time, and a confirmation must not cover the failure just before it.
+fn gives_way(sound: Sound, since_a_failure: Option<Duration>) -> bool {
+    let failure = Duration::from_secs_f32(length_secs(Sound::Failed.notes()));
+    sound != Sound::Failed && since_a_failure.is_some_and(|since| since < failure)
+}
+
 fn sound_samples(notes: &[Note]) -> Vec<i16> {
-    let length = notes
-        .iter()
-        .map(|(_, start, duration)| start + duration)
-        .fold(0.0, f32::max);
-    let count = (length * SAMPLE_RATE as f32) as usize;
+    let count = (length_secs(notes) * SAMPLE_RATE as f32) as usize;
     (0..count)
         .map(|index| {
             let time = index as f32 / SAMPLE_RATE as f32;
@@ -95,6 +103,15 @@ pub fn play(sound: Sound) {
     use windows::core::PCWSTR;
 
     static SOUNDS: [OnceLock<Vec<u8>>; 5] = [const { OnceLock::new() }; 5];
+    static LAST_FAILURE: Mutex<Option<Instant>> = Mutex::new(None);
+    if let Ok(mut last) = LAST_FAILURE.lock() {
+        if gives_way(sound, last.map(|last| last.elapsed())) {
+            return;
+        }
+        if sound == Sound::Failed {
+            *last = Some(Instant::now());
+        }
+    }
     let chime = SOUNDS[sound.index()].get_or_init(|| wav(&sound_samples(sound.notes())));
     // SAFETY: SND_MEMORY reads the WAV from `chime`, a static buffer that outlives the
     // asynchronous playback.
@@ -132,6 +149,16 @@ mod tests {
         }
         let indices: std::collections::HashSet<_> = ALL.map(Sound::index).into();
         assert_eq!(indices.len(), ALL.len());
+    }
+
+    #[test]
+    fn a_confirmation_does_not_cover_the_failure_just_before_it() {
+        let since = |millis| Some(Duration::from_millis(millis));
+        for sound in ALL {
+            assert!(!gives_way(sound, None));
+            assert!(!gives_way(sound, since(600)));
+            assert_eq!(gives_way(sound, since(100)), sound != Sound::Failed);
+        }
     }
 
     #[test]
