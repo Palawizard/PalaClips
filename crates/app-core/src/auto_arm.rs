@@ -2,7 +2,7 @@ use std::sync::Weak;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
-use palaclips_engine::events::{EngineState, Localized};
+use palaclips_engine::events::{EngineEvent, EngineState, Localized};
 use palaclips_engine::foreground::{CurrentGame, ForegroundWindow};
 
 use crate::AppCore;
@@ -23,6 +23,28 @@ struct Followed {
     closed: Option<Instant>,
     was_closed: bool,
     looks_like_a_game: bool,
+}
+
+// What the engine went through between two checks: a state may come and go without being seen.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Passed {
+    armed: bool,
+    idle: bool,
+    video: bool,
+}
+
+impl Passed {
+    pub(crate) fn note(&mut self, event: &EngineEvent) {
+        match event {
+            EngineEvent::StateChanged { state } => match state {
+                EngineState::Idle => self.idle = true,
+                EngineState::ReplayArmed => self.armed = true,
+                EngineState::Recording => self.video = true,
+            },
+            EngineEvent::PostRoll { .. } => self.video = true,
+            _ => {}
+        }
+    }
 }
 
 // The engine leaves out an order that comes while a video starts: it stays asked until its effect is seen.
@@ -48,6 +70,14 @@ impl Due {
             *self = Self::Wanted;
         }
     }
+
+    fn settle(&mut self, done: bool, left_out: bool) {
+        if done && *self == Self::Asked {
+            *self = Self::No;
+        } else if left_out {
+            self.ask_again();
+        }
+    }
 }
 
 // The games seen since the last disarming. One that comes back before the delay was never closed.
@@ -62,6 +92,11 @@ struct Following {
 impl Following {
     fn is_idle(&self) -> bool {
         self.games.is_empty() && self.disarms == Due::No
+    }
+
+    fn went_through(&mut self, passed: Passed) {
+        self.arms.settle(passed.armed, passed.video);
+        self.disarms.settle(passed.idle, passed.video);
     }
 
     fn sees(&mut self, exe: &str, is_a_game: bool) {
@@ -187,6 +222,11 @@ impl AppCore {
         window: Option<&ForegroundWindow>,
         now: Instant,
     ) -> Option<Action> {
+        let passed = self
+            .passed
+            .lock()
+            .map(|mut passed| std::mem::take(&mut *passed));
+        following.went_through(passed.unwrap_or_default());
         let game = CurrentGame::of(&self.config());
         if let Some(window) = window {
             following.sees(&window.exe_name, game.is_shown_by(window));

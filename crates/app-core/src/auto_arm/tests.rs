@@ -247,6 +247,44 @@ fn an_order_left_out_because_a_video_was_starting_is_given_again() {
 }
 
 #[test]
+fn a_replay_disarmed_by_hand_before_the_next_check_stays_so_after_a_recording() {
+    let mut play = Play::new("auto-arm-by-hand-fast");
+    assert_eq!(play.launch(0, GAME), Some(Action::Arm));
+    play.state(EngineState::ReplayArmed);
+    play.state(EngineState::Idle);
+    assert_eq!(play.at(5, None), None);
+    play.state(EngineState::Recording);
+    assert_eq!(play.at(10, None), None);
+    play.state(EngineState::Idle);
+    assert_eq!(play.at(15, None), None);
+    assert_eq!(play.launch(20, NEXT), Some(Action::Arm));
+}
+
+#[test]
+fn a_disarming_left_out_for_a_video_already_over_at_the_next_check_is_given_again() {
+    let clip = |ends_in_secs| EngineEvent::PostRoll { ends_in_secs };
+    let state = |state| EngineEvent::StateChanged { state };
+    let recording = [
+        state(EngineState::Recording),
+        state(EngineState::ReplayArmed),
+    ];
+    for video in [recording, [clip(Some(3.0)), clip(None)]] {
+        let mut play = Play::new("auto-arm-short-video");
+        play.launch(0, GAME);
+        play.state(EngineState::ReplayArmed);
+        play.close(GAME);
+        play.at(5, None);
+        assert_eq!(play.at(65, None), Some(Action::EndReplay));
+        video.into_iter().for_each(|event| play.app.receive(event));
+        assert_eq!(play.at(70, None), Some(Action::EndReplay));
+        play.state(EngineState::Idle);
+        play.state(EngineState::ReplayArmed);
+        assert_eq!(play.at(75, None), None, "armed again by hand");
+        assert!(play.following.is_idle());
+    }
+}
+
+#[test]
 fn an_arming_that_fails_is_not_tried_again_in_a_loop() {
     let mut play = Play::new("auto-arm-fails");
     assert_eq!(play.launch(0, GAME), Some(Action::Arm));
@@ -470,7 +508,7 @@ enum Step {
     Wait(u64),
     Record(bool),
     Clip(bool),
-    RecordJustBeforeTheOrder,
+    RecordJustBeforeTheOrder { over_at_once: bool },
 }
 
 fn steps() -> impl Strategy<Value = Vec<Step>> {
@@ -480,7 +518,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
         3 => (1..100_u64).prop_map(Step::Wait),
         1 => any::<bool>().prop_map(Step::Record),
         1 => any::<bool>().prop_map(Step::Clip),
-        1 => Just(Step::RecordJustBeforeTheOrder),
+        1 => any::<bool>().prop_map(|over_at_once| Step::RecordJustBeforeTheOrder { over_at_once }),
     ];
     prop::collection::vec(step, 1..60)
 }
@@ -491,7 +529,8 @@ struct Simulated {
     armed: bool,
     recording: bool,
     clip: bool,
-    records_first: bool,
+    records_first: Option<bool>,
+    passed: Passed,
 }
 
 impl Simulated {
@@ -507,10 +546,13 @@ impl Simulated {
         if order.is_none() {
             return;
         }
-        if std::mem::take(&mut self.records_first) {
-            self.recording = true;
+        if let Some(over_at_once) = self.records_first.take() {
+            self.recording = !over_at_once;
+            self.passed.video = true;
         } else {
             self.armed = order == Some(Action::Arm);
+            self.passed.armed |= self.armed;
+            self.passed.idle |= !self.armed;
         }
     }
 }
@@ -528,12 +570,9 @@ proptest! {
             let now = start + Duration::from_secs(secs);
             let named = |exe: &str| exe.parse::<usize>().expect("index");
             following.check(now, Duration::from_secs(DELAY), |exe| open[named(exe)]);
+            following.went_through(std::mem::take(&mut engine.passed));
             let order = following.order(engine.state(), engine.clip, false);
             engine.follow(order);
-            // The recording that came first lasts until the next look at the state.
-            if order.is_some() && engine.recording {
-                following.order(engine.state(), engine.clip, false);
-            }
             order
         };
         for step in steps {
@@ -544,9 +583,14 @@ proptest! {
                 }
                 Step::Close(game) => open[game] = false,
                 Step::Wait(more) => secs += more,
-                Step::Record(on) => engine.recording = on,
+                Step::Record(on) => {
+                    engine.recording = on;
+                    engine.passed.video |= on;
+                }
                 Step::Clip(on) => engine.clip = on && engine.armed,
-                Step::RecordJustBeforeTheOrder => engine.records_first = true,
+                Step::RecordJustBeforeTheOrder { over_at_once } => {
+                    engine.records_first = Some(over_at_once);
+                }
             }
             if open.contains(&true) {
                 last_open = secs;
@@ -557,7 +601,7 @@ proptest! {
             }
         }
         pass(&mut following, &mut engine, secs, open);
-        engine = Simulated { armed: engine.armed, ..Simulated::default() };
+        engine = Simulated { armed: engine.armed, passed: engine.passed, ..Simulated::default() };
         pass(&mut following, &mut engine, secs, open);
         if open.contains(&true) {
             prop_assert!(engine.armed);

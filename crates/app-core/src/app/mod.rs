@@ -18,6 +18,7 @@ use palaclips_engine::library::{Library, LibraryWatch};
 use palaclips_engine::record::Journal;
 use palaclips_engine::{EngineConfig, EngineError, diagnostic, migrate, paths};
 
+use crate::auto_arm::Passed;
 use crate::compress::CompressQueue;
 use crate::hotkeys::{HotkeyAction, Shortcut};
 use crate::library::{LibraryState, PreviewedQuota};
@@ -125,6 +126,7 @@ pub struct AppCore {
     pub(crate) cut: Mutex<Vec<Localized>>,
     pub(crate) tray: Mutex<Option<TrayView>>,
     pub(crate) game_watch: Mutex<Option<Box<dyn WindowWatch>>>,
+    pub(crate) passed: Mutex<Passed>,
     events_heard: Mutex<Option<Receiver<()>>>,
 }
 
@@ -212,6 +214,7 @@ impl AppCore {
             cut: Mutex::default(),
             tray: Mutex::default(),
             game_watch: Mutex::default(),
+            passed: Mutex::default(),
             events_heard: Mutex::default(),
         });
         (core, loaded.problem)
@@ -288,6 +291,9 @@ impl AppCore {
             && let Ok(mut captured) = self.captured.lock()
         {
             *captured = Some((**config).clone());
+        }
+        if let Ok(mut passed) = self.passed.lock() {
+            passed.note(&event);
         }
         self.react(&event);
         self.publish(event);
