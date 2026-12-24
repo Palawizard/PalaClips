@@ -232,6 +232,7 @@ fn a_video_being_written_is_finished_before_the_replay_is_disarmed() {
 fn an_order_left_out_because_a_video_was_starting_is_given_again() {
     let mut play = Play::new("auto-arm-left-out");
     assert_eq!(play.launch(0, GAME), Some(Action::Arm));
+    play.state(EngineState::ReplayArmed);
     play.state(EngineState::Recording);
     assert_eq!(play.at(5, None), None);
     play.state(EngineState::Idle);
@@ -258,6 +259,29 @@ fn a_replay_disarmed_by_hand_before_the_next_check_stays_so_after_a_recording() 
     play.state(EngineState::Idle);
     assert_eq!(play.at(15, None), None);
     assert_eq!(play.launch(20, NEXT), Some(Action::Arm));
+}
+
+#[test]
+fn an_arming_left_out_for_a_recording_already_over_at_the_next_check_is_given_again() {
+    let mut play = Play::new("auto-arm-short-recording");
+    assert_eq!(play.launch(0, GAME), Some(Action::Arm));
+    play.state(EngineState::ReplayArmed);
+    play.state(EngineState::Recording);
+    play.state(EngineState::Idle);
+    assert_eq!(play.at(5, None), Some(Action::Arm));
+}
+
+#[test]
+fn a_replay_disarmed_by_hand_right_after_a_recording_stays_so() {
+    let mut play = Play::new("auto-arm-by-hand-after-recording");
+    assert_eq!(play.launch(0, GAME), Some(Action::Arm));
+    play.state(EngineState::ReplayArmed);
+    play.state(EngineState::Recording);
+    assert_eq!(play.at(5, None), None);
+    play.state(EngineState::ReplayArmed);
+    play.state(EngineState::Idle);
+    assert_eq!(play.at(10, None), None);
+    assert_eq!(play.at(15, None), None);
 }
 
 #[test]
@@ -523,7 +547,8 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     prop::collection::vec(step, 1..60)
 }
 
-// Like the engine: nothing arms nor disarms while a video is being written.
+// Like the engine: nothing arms nor disarms while a video is being written, and a recording
+// started with the replay off arms it first, then disarms it.
 #[derive(Debug, Default)]
 struct Simulated {
     armed: bool,
@@ -542,17 +567,33 @@ impl Simulated {
         }
     }
 
+    fn tells(&mut self, state: EngineState) {
+        self.passed.note(&EngineEvent::StateChanged { state });
+    }
+
+    fn record(&mut self, on: bool) {
+        if on == self.recording {
+            return;
+        }
+        if on && !self.armed {
+            self.tells(EngineState::ReplayArmed);
+        }
+        self.recording = on;
+        self.tells(self.state());
+    }
+
     fn follow(&mut self, order: Option<Action>) {
         if order.is_none() {
             return;
         }
         if let Some(over_at_once) = self.records_first.take() {
-            self.recording = !over_at_once;
-            self.passed.video = true;
+            self.record(true);
+            if over_at_once {
+                self.record(false);
+            }
         } else {
             self.armed = order == Some(Action::Arm);
-            self.passed.armed |= self.armed;
-            self.passed.idle |= !self.armed;
+            self.tells(self.state());
         }
     }
 }
@@ -566,27 +607,28 @@ proptest! {
         let mut engine = Simulated::default();
         let mut open = [false; 3];
         let mut last_open = 0;
-        let pass = |following: &mut Following, engine: &mut Simulated, secs, open: [bool; 3]| {
+        let pass = |following: &mut Following, engine: &mut Simulated, secs, open: [bool; 3], shown: Option<usize>| {
             let now = start + Duration::from_secs(secs);
             let named = |exe: &str| exe.parse::<usize>().expect("index");
-            following.check(now, Duration::from_secs(DELAY), |exe| open[named(exe)]);
             following.went_through(std::mem::take(&mut engine.passed));
+            if let Some(game) = shown {
+                following.sees(&game.to_string(), true);
+            }
+            following.check(now, Duration::from_secs(DELAY), |exe| open[named(exe)]);
             let order = following.order(engine.state(), engine.clip, false);
             engine.follow(order);
             order
         };
         for step in steps {
+            let mut shown = None;
             match step {
                 Step::Show(game) => {
                     open[game] = true;
-                    following.sees(&game.to_string(), true);
+                    shown = Some(game);
                 }
                 Step::Close(game) => open[game] = false,
                 Step::Wait(more) => secs += more,
-                Step::Record(on) => {
-                    engine.recording = on;
-                    engine.passed.video |= on;
-                }
+                Step::Record(on) => engine.record(on),
                 Step::Clip(on) => engine.clip = on && engine.armed,
                 Step::RecordJustBeforeTheOrder { over_at_once } => {
                     engine.records_first = Some(over_at_once);
@@ -595,19 +637,20 @@ proptest! {
             if open.contains(&true) {
                 last_open = secs;
             }
-            if pass(&mut following, &mut engine, secs, open) == Some(Action::EndReplay) {
+            if pass(&mut following, &mut engine, secs, open, shown) == Some(Action::EndReplay) {
                 prop_assert!(!open.contains(&true));
                 prop_assert!(secs - last_open >= DELAY);
             }
         }
-        pass(&mut following, &mut engine, secs, open);
+        pass(&mut following, &mut engine, secs, open, None);
+        engine.record(false);
         engine = Simulated { armed: engine.armed, passed: engine.passed, ..Simulated::default() };
-        pass(&mut following, &mut engine, secs, open);
+        pass(&mut following, &mut engine, secs, open, None);
         if open.contains(&true) {
             prop_assert!(engine.armed);
         }
         for wait in [0, DELAY, DELAY] {
-            pass(&mut following, &mut engine, secs + wait, [false; 3]);
+            pass(&mut following, &mut engine, secs + wait, [false; 3], None);
         }
         prop_assert!(following.is_idle());
         prop_assert!(!engine.armed);

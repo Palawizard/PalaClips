@@ -19,7 +19,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ### Modifié
 - Un échec (replay désarmé, clip non sauvegardé, enregistrement arrêté...) a son propre son et sa
-  notification, même quand le son et la notification de confirmation sont coupés.
+  notification, même quand le son et la notification de confirmation sont coupés. Un enregistrement
+  interrompu qui ne peut pas être récupéré au démarrage est signalé de la même façon.
 - Quitter pendant un enregistrement, un clip en cours, un export ou une compression demande d'abord
   confirmation.
 - Un enregistrement terminé s'annonce "Enregistrement sauvegardé" au lieu de "Clip sauvegardé".

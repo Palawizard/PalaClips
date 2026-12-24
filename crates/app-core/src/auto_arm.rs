@@ -28,6 +28,7 @@ struct Followed {
 // What the engine went through between two checks: a state may come and go without being seen.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Passed {
+    arming: bool,
     armed: bool,
     idle: bool,
     video: bool,
@@ -37,13 +38,24 @@ impl Passed {
     pub(crate) fn note(&mut self, event: &EngineEvent) {
         match event {
             EngineEvent::StateChanged { state } => match state {
-                EngineState::Idle => self.idle = true,
-                EngineState::ReplayArmed => self.armed = true,
-                EngineState::Recording => self.video = true,
+                EngineState::ReplayArmed => self.arming = true,
+                EngineState::Idle => {
+                    self.idle = true;
+                    self.armed |= std::mem::take(&mut self.arming);
+                }
+                // A recording started with the replay off arms it for a moment: that is not the order.
+                EngineState::Recording => {
+                    self.video = true;
+                    self.arming = false;
+                }
             },
             EngineEvent::PostRoll { .. } => self.video = true,
             _ => {}
         }
+    }
+
+    fn was_armed(self) -> bool {
+        self.armed || self.arming
     }
 }
 
@@ -72,7 +84,7 @@ impl Due {
     }
 
     fn settle(&mut self, done: bool, left_out: bool) {
-        if done && *self == Self::Asked {
+        if done {
             *self = Self::No;
         } else if left_out {
             self.ask_again();
@@ -95,7 +107,7 @@ impl Following {
     }
 
     fn went_through(&mut self, passed: Passed) {
-        self.arms.settle(passed.armed, passed.video);
+        self.arms.settle(passed.was_armed(), passed.video);
         self.disarms.settle(passed.idle, passed.video);
     }
 
