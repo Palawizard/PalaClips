@@ -138,7 +138,8 @@
     "seek": "Flechas izquierda y derecha",
     "frame": "Coma y punto",
     "cutPoints": "I y O",
-    "jumpCut": "Inicio y Fin"
+    "jumpCut": "Inicio y Fin",
+    "fullscreen": "F"
   },
   "alerts": {
     "label": "Avisos",
@@ -746,6 +747,9 @@
     "cutStop": "Detenerse al final del recorte",
     "cutRepeat": "Repetir el recorte en bucle",
     "tracksHeight": "Altura del panel de las pistas",
+    "fullscreen": "Pantalla completa",
+    "leaveFullscreen": "Salir de la pantalla completa",
+    "moreActions": "Más acciones",
     "noOutput": "Este PC no tiene salida de audio: el clip se reproduce sin sonido.",
     "unreadableImage": "No se puede leer la imagen en este punto del clip.",
     "incomplete": "Archivo incompleto: la reproducción se ha detenido antes del final.",
@@ -792,6 +796,7 @@
     "frame": "Fotograma anterior o siguiente",
     "cutPoints": "Marcar el inicio o el final del recorte en la posición actual",
     "jumpCut": "Ir al inicio o al final del recorte",
+    "fullscreen": "Pantalla completa",
     "back": "Volver a la galería",
     "select": "Seleccionar o no el clip",
     "selectRange": "Ampliar la selección",

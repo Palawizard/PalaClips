@@ -1,0 +1,72 @@
+import { Theme, Rule } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Modal, FocusRing } from "../controls.slint";
+import { Player } from "model.slint";
+
+component Grip inherits Rectangle {
+    in property <color> tone;
+    width: 32px;
+    height: 5px;
+    Rectangle { y: 0px; height: 1px; background: root.tone; }
+    Rectangle { y: 4px; height: 1px; background: root.tone; }
+}
+
+// It gives more height to the video or to the tracks.
+component Splitter inherits Rectangle {
+    in property <length> room;
+    in property <length> video;
+    accessible-role: slider;
+    accessible-label: Texts.t("player.tracksHeight");
+    accessible-value: round((root.room - root.video) / 1px);
+    accessible-action-increment => { root.by(16px); }
+    accessible-action-decrement => { root.by(-16px); }
+
+    function by(more: length) {
+        Player.resize-tracks(root.room, root.video - more);
+        Player.tracks-resized();
+    }
+
+    scope := FocusScope {
+        width: 0px;
+        enabled: !Modal.open;
+        key-pressed(event) => {
+            if event.text == Key.UpArrow { root.by(16px); return accept; }
+            if event.text == Key.DownArrow { root.by(-16px); return accept; }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        property <length> grab;
+        mouse-cursor: ns-resize;
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left { return; }
+            if event.kind == PointerEventKind.down {
+                self.grab = root.absolute-position.y + self.mouse-y - root.video;
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                Player.tracks-resized();
+            }
+        }
+        moved => { Player.resize-tracks(root.room, root.absolute-position.y + self.mouse-y - self.grab); }
+    }
+    Rectangle {
+        width: 48px;
+        height: 16px;
+        Grip { tone: touch.has-hover || touch.pressed ? Theme.ink : Theme.ink-3; }
+        if scope.has-focus: FocusRing { }
+    }
+}
+
+export component TracksBar inherits Rectangle {
+    in property <length> room;
+    in property <length> video;
+    height: 24px;
+    background: Theme.surface;
+    Splitter {
+        width: 100%;
+        height: 100%;
+        room: root.room;
+        video: root.video;
+    }
+    Rule { y: 0px; }
+    Rule { y: parent.height - 1px; }
+}

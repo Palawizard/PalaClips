@@ -9,6 +9,7 @@ pub enum Command {
     Frames(f64),
     GoTo(CutEdge),
     Cut(CutEdge),
+    Fullscreen,
     Back,
 }
 
@@ -24,6 +25,7 @@ pub fn command(event: &KeyEvent) -> Option<Command> {
         "." => Command::Frames(1.0),
         "i" => Command::Cut(CutEdge::Start),
         "o" => Command::Cut(CutEdge::End),
+        "f" => Command::Fullscreen,
         _ if is(Key::LeftArrow) => Command::Seconds(-1.0),
         _ if is(Key::RightArrow) => Command::Seconds(1.0),
         _ if is(Key::Home) => Command::GoTo(CutEdge::Start),
@@ -31,7 +33,10 @@ pub fn command(event: &KeyEvent) -> Option<Command> {
         _ if is(Key::Escape) => Command::Back,
         _ => return None,
     };
-    let once = matches!(command, Command::Toggle | Command::Back);
+    let once = matches!(
+        command,
+        Command::Toggle | Command::Fullscreen | Command::Back
+    );
     (!once || !event.repeat).then_some(command)
 }
 
@@ -75,6 +80,7 @@ mod tests {
                 "shortcuts.frame" => vec![Command::Frames(-1.0), Command::Frames(1.0)],
                 "shortcuts.cutPoints" => [CutEdge::Start, CutEdge::End].map(Command::Cut).into(),
                 "shortcuts.jumpCut" => [CutEdge::Start, CutEdge::End].map(Command::GoTo).into(),
+                "shortcuts.fullscreen" => vec![Command::Fullscreen],
                 "shortcuts.back" => vec![Command::Back],
                 other => panic!("line of the help without its key: {other}"),
             };

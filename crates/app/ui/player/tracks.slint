@@ -172,52 +172,9 @@ component Lane inherits Rectangle {
     Rule { y: parent.height - 1px; }
 }
 
-// The bar between the video and the tracks: it gives more height to one or to the other.
-export component Splitter inherits Rectangle {
-    in property <length> room;
-    in property <length> video;
-    height: 9px;
-    accessible-role: slider;
-    accessible-label: Texts.t("player.tracksHeight");
-    accessible-value: round((root.room - root.video) / 1px);
-    accessible-action-increment => { root.by(16px); }
-    accessible-action-decrement => { root.by(-16px); }
-
-    function by(more: length) {
-        Player.resize-tracks(root.room, root.video - more);
-        Player.tracks-resized();
-    }
-
-    scope := FocusScope {
-        width: 0px;
-        enabled: !Modal.open;
-        key-pressed(event) => {
-            if event.text == Key.UpArrow { root.by(16px); return accept; }
-            if event.text == Key.DownArrow { root.by(-16px); return accept; }
-            return reject;
-        }
-    }
-    touch := TouchArea {
-        property <length> grab;
-        mouse-cursor: ns-resize;
-        pointer-event(event) => {
-            if event.button != PointerEventButton.left { return; }
-            if event.kind == PointerEventKind.down {
-                self.grab = root.absolute-position.y + self.mouse-y - root.video;
-            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                Player.tracks-resized();
-            }
-        }
-        moved => { Player.resize-tracks(root.room, root.absolute-position.y + self.mouse-y - self.grab); }
-    }
-    Rectangle {
-        height: touch.has-hover || touch.pressed || scope.has-focus ? 3px : 1px;
-        background: touch.has-hover || touch.pressed ? Theme.ink-3 : scope.has-focus ? Theme.focus : Theme.line;
-    }
-}
-
 export component Tracks inherits Rectangle {
     property <length> wave-width: Columns.wave-width(root.width);
+    out property <length> lanes-height: max(1, Player.tracks.length) * 53px;
     callback retried();
     init => { Player.waves-sized(self.wave-width); }
     changed wave-width => { Player.waves-sized(self.wave-width); }

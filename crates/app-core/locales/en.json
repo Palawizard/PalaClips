@@ -138,7 +138,8 @@
     "seek": "Left and Right arrows",
     "frame": "Comma and Period",
     "cutPoints": "I and O",
-    "jumpCut": "Home and End"
+    "jumpCut": "Home and End",
+    "fullscreen": "F"
   },
   "alerts": {
     "label": "Alerts",
@@ -746,6 +747,9 @@
     "cutStop": "Stop at the end of the cut",
     "cutRepeat": "Play the cut in a loop",
     "tracksHeight": "Height of the track panel",
+    "fullscreen": "Full screen",
+    "leaveFullscreen": "Exit full screen",
+    "moreActions": "More actions",
     "noOutput": "No audio output on this PC: the clip plays without sound.",
     "unreadableImage": "The picture can't be read at this point of the clip.",
     "incomplete": "Incomplete file: playback stopped before the end.",
@@ -792,6 +796,7 @@
     "frame": "Previous or next frame",
     "cutPoints": "Set trim start or end at the current position",
     "jumpCut": "Go to the trim start or end",
+    "fullscreen": "Full screen",
     "back": "Back to the gallery",
     "select": "Select or unselect the clip",
     "selectRange": "Extend the selection",

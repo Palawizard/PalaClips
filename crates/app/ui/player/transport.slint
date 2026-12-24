@@ -2,7 +2,7 @@ import { Theme, Icon, Hint, Score } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable } from "../controls.slint";
 import { MenuOwner } from "../menu.slint";
-import { Player } from "model.slint";
+import { Player, Tips } from "model.slint";
 import { Columns } from "columns.slint";
 import { Timeline } from "timeline.slint";
 
@@ -81,9 +81,32 @@ component Clock inherits Rectangle {
     }
 }
 
+component FullscreenButton inherits Pressable {
+    width: 36px;
+    height: 36px;
+    label: Player.fullscreen ? Texts.t("player.leaveFullscreen") : Texts.t("player.fullscreen");
+    outline: Theme.line-strong;
+    fill: root.hovered ? Theme.surface-hover : transparent;
+    clicked => { Player.toggle-fullscreen(); }
+    changed hovered => {
+        if self.hovered {
+            Tips.ask(self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
+        } else {
+            Tips.leave(self.label);
+        }
+    }
+    Icon {
+        source: Player.fullscreen ? @image-url("../icons/minimize.svg") : @image-url("../icons/maximize.svg");
+        colorize: root.hovered ? Theme.ink : Theme.ink-2;
+    }
+}
+
 export component Transport inherits Rectangle {
     public function take-focus() {
         play.take-focus();
+    }
+    public function take-focus-by-mouse() {
+        play.take-focus-by-mouse();
     }
     height: 56px;
     play := PlayButton { x: Columns.edge; }
@@ -95,5 +118,12 @@ export component Transport inherits Rectangle {
         x: Columns.wave-start(root.width);
         width: Columns.wave-width(root.width);
     }
-    AtCutEnd { x: root.width - Columns.edge - self.width; }
+    HorizontalLayout {
+        x: root.width - Columns.edge - self.width;
+        width: self.preferred-width;
+        height: 36px;
+        spacing: 8px;
+        AtCutEnd { }
+        FullscreenButton { }
+    }
 }

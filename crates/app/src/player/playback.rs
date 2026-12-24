@@ -133,6 +133,8 @@ impl PlayerPage {
             Command::Cut(edge) => {
                 self.change(|opened| opened.move_edge(edge, opened.position()));
             }
+            Command::Fullscreen => self.toggle_fullscreen(),
+            Command::Back if Shown::get(&self.ui).get_fullscreen() => self.set_fullscreen(false),
             Command::Back => Shown::get(&self.ui).invoke_back(),
         }
         true

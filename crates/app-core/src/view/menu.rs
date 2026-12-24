@@ -103,12 +103,13 @@ pub const GALLERY_HELP: [(&str, &str); 11] = [
     ("keys.escape", "shortcuts.clearSelection"),
 ];
 
-pub const PLAYER_HELP: [(&str, &str); 6] = [
+pub const PLAYER_HELP: [(&str, &str); 7] = [
     ("keys.space", "shortcuts.playPause"),
     ("keys.seek", "shortcuts.seek"),
     ("keys.frame", "shortcuts.frame"),
     ("keys.cutPoints", "shortcuts.cutPoints"),
     ("keys.jumpCut", "shortcuts.jumpCut"),
+    ("keys.fullscreen", "shortcuts.fullscreen"),
     ("keys.escape", "shortcuts.back"),
 ];
 

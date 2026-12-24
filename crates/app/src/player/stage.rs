@@ -18,9 +18,10 @@ use crate::wiring::{handler, with};
 impl PlayerPage {
     pub(super) fn connect_stage(self: &Rc<Self>) {
         let shown = Shown::get(&self.ui);
-        shown.on_video_height(|window, room, tracks| {
-            video_height(window, room, u32::try_from(tracks).ok())
+        shown.on_video_height(|window, room, lanes, tracks| {
+            video_height(window, room, lanes, u32::try_from(tracks).ok())
         });
+        shown.on_toggle_fullscreen(handler(self, |page| page.toggle_fullscreen()));
         let page = Rc::downgrade(self);
         shown.on_video_placed(move |x, y, width, height| {
             with(&page, |page| {
@@ -47,6 +48,19 @@ impl PlayerPage {
         cover.on_menu(self.covers(0));
         cover.on_tip(self.covers(1));
         cover.on_dialog(self.covers(2));
+        cover.on_controls(self.covers(3));
+    }
+
+    pub(super) fn toggle_fullscreen(&self) {
+        self.set_fullscreen(!Shown::get(&self.ui).get_fullscreen());
+    }
+
+    pub(super) fn set_fullscreen(&self, fullscreen: bool) {
+        let shown = Shown::get(&self.ui);
+        if shown.get_fullscreen() != fullscreen {
+            self.ui.window().set_fullscreen(fullscreen);
+            shown.set_fullscreen(fullscreen);
+        }
     }
 
     fn covers(self: &Rc<Self>, which: usize) -> impl Fn(f32, f32, f32, f32) + 'static {

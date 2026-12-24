@@ -24,6 +24,7 @@ use crate::ui::{Compress, CutSide, Gallery, Place, Shell};
 use palaclips_app_core::view::export::Export;
 
 mod endings;
+mod fullscreen;
 mod outcomes;
 mod scale;
 mod waves;
@@ -498,15 +499,15 @@ fn the_height_given_to_the_tracks_is_kept_for_the_next_clip() {
     let height = || opened.player_shown().get_tracks_height() as u32;
 
     let (x, start) = top(&opened);
-    opened.drag((x, start), (x, start - 60.0));
-    assert_eq!(top(&opened).1, start - 60.0);
+    opened.drag((x, start), (x, start + 60.0));
+    assert_eq!(top(&opened).1, start + 60.0);
     kept(height());
 
     let dragged = height();
     assert!(ask_focus(opened.window(), &bar(&opened)));
     opened.press(Key::DownArrow);
     assert_eq!(height(), dragged - 16);
-    assert_eq!(top(&opened).1, start - 44.0);
+    assert_eq!(top(&opened).1, start + 76.0);
     kept(dragged - 16);
     opened.press(Key::UpArrow);
     kept(dragged);
@@ -514,7 +515,7 @@ fn the_height_given_to_the_tracks_is_kept_for_the_next_clip() {
     opened.press(Key::Escape);
     opened.player_shown().set_tracks_height(-1);
     opened.play(clip());
-    assert_eq!(top(&opened).1, start - 60.0);
+    assert_eq!(top(&opened).1, start + 60.0);
 }
 
 #[test]

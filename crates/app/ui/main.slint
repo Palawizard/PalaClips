@@ -63,7 +63,7 @@ export component MainWindow inherits Window {
     }
 
     if !Onboarding.open: HorizontalLayout {
-        Rail { }
+        if !Player.fullscreen: Rail { }
         Rectangle {
             horizontal-stretch: 1;
             accessible-role: main;

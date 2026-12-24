@@ -1,7 +1,7 @@
 import { Theme, Icon, Hint, Rule } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, ReadingStop } from "../controls.slint";
-import { Shortcuts } from "../shortcuts.slint";
+import { MenuOwner, MenuIcon, MenuPlace } from "../menu.slint";
 import { Player, Tips } from "model.slint";
 import { Cover } from "../cover.slint";
 
@@ -39,6 +39,36 @@ component Tool inherits Pressable {
             font-weight: 500;
             vertical-alignment: center;
             accessible-role: none;
+        }
+    }
+}
+
+component MoreActions inherits Tool {
+    text: Texts.t("player.moreActions");
+    icon: @image-url("../icons/ellipsis.svg");
+    icon-only: true;
+    on: menu.open;
+    accessible-expandable: true;
+    accessible-expanded: menu.open;
+    accessible-action-expand => { root.clicked(); }
+    property <MenuPlace> place: {
+        x: root.absolute-position.x,
+        y: root.absolute-position.y,
+        width: root.width,
+        height: root.height,
+        from-end: true,
+    };
+    clicked => {
+        menu.show([
+            { text: Texts.t("gallery.reveal"), icon: MenuIcon.folder },
+            { text: Texts.t("shortcuts.title"), icon: MenuIcon.keyboard },
+        ], root.label, root.place, -1, root.ringed);
+    }
+    menu := MenuOwner {
+        closed => { root.take-focus(); }
+        chosen(row) => {
+            if row == 0 { Player.reveal(); }
+            if row == 1 { self.show-help(Player.shortcuts, Texts.t("shortcuts.title"), root.place); }
         }
     }
 }
@@ -146,23 +176,7 @@ export component Header inherits Rectangle {
                 icon-only: root.narrow;
                 clicked => { Player.copy(); }
             }
-            Tool {
-                text: Texts.t("gallery.reveal");
-                icon: @image-url("../icons/folder-open.svg");
-                icon-only: root.narrow;
-                clicked => { Player.reveal(); }
-            }
-            Shortcuts {
-                rows: Player.shortcuts;
-                own-tip: false;
-                changed hovered => {
-                    if self.hovered {
-                        Tips.ask(self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
-                    } else {
-                        Tips.leave(self.label);
-                    }
-                }
-            }
+            MoreActions { }
         }
         Rectangle {
             width: 1px;

@@ -84,11 +84,14 @@ export global Player {
     callback compress();
     callback key(KeyEvent) -> bool;
 
-    pure callback video-height(length, length, int) -> length;
+    pure callback video-height(length, length, length, int) -> length;
     callback video-placed(length, length, length, length);
     callback resize-tracks(length, length);
     callback tracks-resized();
     callback waves-sized(length);
+
+    in-out property <bool> fullscreen;
+    callback toggle-fullscreen();
 
     callback toggle();
     callback retry();

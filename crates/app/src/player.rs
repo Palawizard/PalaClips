@@ -74,7 +74,7 @@ pub struct PlayerPage {
     closing: RefCell<Vec<(u64, Surface)>>,
     ends: Cell<u64>,
     area: Cell<Area>,
-    covers: Cell<[Area; 3]>,
+    covers: Cell<[Area; 4]>,
     models: Models,
     timers: Timers,
 }
@@ -136,6 +136,7 @@ impl PlayerPage {
         self.reading.take();
         self.area.take();
         self.timers.time.stop();
+        self.set_fullscreen(false);
         Shown::get(&self.ui).set_open(false);
         self.let_go(opened.media.stop(), opened.surface.take());
         Some(opened.clip)
