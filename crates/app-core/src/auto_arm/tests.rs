@@ -293,6 +293,26 @@ fn a_game_that_took_the_replay_down_arms_it_again_when_it_comes_back() {
 }
 
 #[test]
+fn a_game_seen_running_again_before_its_window_still_arms_the_replay() {
+    let mut play = Play::new("auto-arm-slow-start");
+    play.launch(0, GAME);
+    play.state(EngineState::ReplayArmed);
+    play.at(5, None);
+    play.close(GAME);
+    play.state(EngineState::Idle);
+    play.app.receive(EngineEvent::Alert {
+        severity: Severity::Error,
+        text: Localized::new(REPLAY_STOPPED),
+        message: String::new(),
+    });
+    play.at(10, None);
+    play.app.shell.launch(GAME);
+    assert_eq!(play.at(30, Some(windowed("Launcher.exe"))), None);
+    assert_eq!(play.at(35, None), None);
+    assert_eq!(play.at(40, Some(full_screen(GAME))), Some(Action::Arm));
+}
+
+#[test]
 fn the_app_that_was_chosen_is_the_game_even_when_it_is_ignored() {
     let mut play = Play::new("auto-arm-chosen");
     let chosen = |settings: &mut crate::settings::Settings| {

@@ -21,6 +21,7 @@ const NOT_FOLLOWED: &str = "games_not_followed";
 struct Followed {
     exe: String,
     closed: Option<Instant>,
+    was_closed: bool,
     looks_like_a_game: bool,
 }
 
@@ -70,7 +71,8 @@ impl Following {
                 let game = &mut self.games[place];
                 game.looks_like_a_game = is_a_game;
                 if is_a_game {
-                    self.came_back |= game.closed.take().is_some();
+                    game.closed = None;
+                    self.came_back |= std::mem::take(&mut game.was_closed);
                 }
             }
             None if is_a_game => {
@@ -79,6 +81,7 @@ impl Following {
                 self.games.push(Followed {
                     exe: exe.to_owned(),
                     closed: None,
+                    was_closed: false,
                     looks_like_a_game: true,
                 });
             }
@@ -99,6 +102,7 @@ impl Following {
                 game.closed = None;
                 return true;
             }
+            game.was_closed = true;
             now.duration_since(*game.closed.get_or_insert(now)) < delay
         });
         if self.games.is_empty() {
