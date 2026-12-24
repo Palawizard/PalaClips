@@ -5,6 +5,28 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+### Ajouté
+- Réglages → Général : "Armer quand un jeu se lance", désactivé par défaut. Le replay s'arme quand un jeu
+  passe au premier plan et se désarme une minute après sa fermeture ; le délai se choisit (#173).
+- Notifications : un clic sur celle d'un clip l'ouvre dans le lecteur, et son bouton "Copier" met le
+  fichier dans le presse-papiers. Un clic sur celle d'un échec ouvre la page État.
+- Notifications : la fin d'un export ou d'une compression est signalée quand la fenêtre est fermée ou
+  réduite.
+- Zone de notification : l'icône et son infobulle disent si le replay est armé, avec sa durée, ou
+  désarmé. Le menu montre les raccourcis, grise ce qui est impossible et ouvre le dossier des clips.
+- Réglages → Général : "À la fermeture de la fenêtre", pour garder PalaClips en arrière-plan (par défaut)
+  ou le quitter. La première fois que la fenêtre se ferme, une notification dit que l'app reste active.
+
+### Modifié
+- Un échec (replay désarmé, clip non sauvegardé, enregistrement arrêté...) a son propre son et sa
+  notification, même quand le son et la notification de confirmation sont coupés.
+- Quitter pendant un enregistrement demande d'abord confirmation.
+- Un enregistrement terminé s'annonce "Enregistrement sauvegardé" au lieu de "Clip sauvegardé".
+
+### Corrigé
+- Raccourcis : quand plusieurs sont pris par une autre application, l'alerte les nomme tous.
+- Un encodeur vidéo qui s'arrête n'est plus annoncé comme une source de capture perdue.
+
 ## [2.0.0] - 2026-12-24
 
 ### Performances
