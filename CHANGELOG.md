@@ -18,6 +18,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   ou le quitter. La première fois que la fenêtre se ferme, une notification dit que l'app reste active.
 - Lecteur : plein écran avec F, un double-clic sur la vidéo ou un bouton. Les commandes s'effacent pendant
   la lecture et reviennent dès que la souris bouge.
+- Lecteur : le début et la fin de la découpe se tapent au clavier, au centième de seconde.
 - Lecteur : les pistes se replient pour laisser la place à la vidéo. Le choix est retenu d'un clip à
   l'autre.
 
@@ -32,8 +33,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   endroit sur les deux.
 - Lecteur : la vidéo prend la place dont les pistes n'ont pas besoin, et la barre qui les sépare se voit.
   "Ouvrir l'emplacement" et les raccourcis sont dans le menu "Plus d'actions".
+- Lecteur : déplacer la fin de la découpe montre son image, comme pour le début. Les deux se calent sur une
+  image, et les temps s'affichent au centième de seconde.
 - Export : le mode, les pistes et le nom du fichier sont réunis sous le bouton "Options". Leur résumé reste
-  affiché à côté.
+  affiché à côté quand la fenêtre est assez large.
 
 ### Corrigé
 - Un enregistrement qui doit d'abord sauvegarder le replay dans un fichier à part prévient quand cette

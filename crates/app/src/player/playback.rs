@@ -7,7 +7,7 @@ use palaclips_app_core::view::mix::player_gains;
 use palaclips_app_core::view::scrub::scrub_time;
 use palaclips_engine::player::Event;
 use slint::language::KeyEvent;
-use slint::{Global, TimerMode};
+use slint::{Global, SharedString, TimerMode};
 
 use super::PlayerPage;
 use super::keys::{Command, command, edge_step};
@@ -67,7 +67,15 @@ impl PlayerPage {
                 });
             });
         });
-        shown.on_release_cut(handler(self, |page| page.change(Opened::drop_edge)));
+        shown.on_release_cut(handler(self, |page| {
+            let at_cut_end = page.at_cut_end();
+            page.change(|opened| opened.drop_edge(at_cut_end, Instant::now()));
+        }));
+        let page = Rc::downgrade(self);
+        shown.on_type_cut(move |side, typed| {
+            let page = page.upgrade();
+            page.map_or(typed.clone(), |page| page.type_cut(edge_of(side), &typed))
+        });
         let page = Rc::downgrade(self);
         shown.on_cut_key(move |side, event| {
             page.upgrade()
@@ -147,11 +155,16 @@ impl PlayerPage {
         };
         self.change(|opened| {
             opened.move_edge(edge, opened.cut.edge(edge) + step);
-            if edge == CutEdge::Start {
-                opened.seek(opened.cut.start);
-            }
+            opened.seek(opened.cut.edge(edge));
         });
         true
+    }
+
+    fn type_cut(self: &Rc<Self>, edge: CutEdge, typed: &str) -> SharedString {
+        self.change(|opened| opened.type_edge(edge, typed));
+        let opened = self.opened.borrow();
+        let time = opened.as_ref().map(|opened| opened.edge_time(edge));
+        time.unwrap_or_default().into()
     }
 
     fn change_mix(

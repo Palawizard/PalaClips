@@ -6,10 +6,13 @@ use palaclips_app_core::clips::{ClipMix, TrackMix};
 use palaclips_app_core::export::ExportInput;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::settings;
-use palaclips_app_core::view::cut::{AtCutEnd, Cut, CutEdge, Jump, frame_secs};
+use palaclips_app_core::view::cut::{
+    AtCutEnd, Cut, CutEdge, Jump, frame_secs, image_at, nearest_image,
+};
 use palaclips_app_core::view::drafts::{DraftMix, DraftRequest};
 use palaclips_app_core::view::export::Export;
 use palaclips_app_core::view::extract::Extract;
+use palaclips_app_core::view::format::{precise_time, typed_time};
 use palaclips_app_core::view::mix::{change_track, compress_mix, heard_mix, opening_mix};
 use palaclips_app_core::view::player::Troubles;
 use palaclips_app_core::view::scrub::{ScrubMedia, ScrubSession};
@@ -232,26 +235,47 @@ impl Opened {
     }
 
     pub fn move_edge(&mut self, edge: CutEdge, seconds: f64) {
+        let seconds = if seconds < self.duration {
+            image_at(seconds, self.clip.fps)
+        } else {
+            self.duration
+        };
         self.cut = self.cut.moved(edge, seconds, self.duration);
     }
 
-    // The picture follows the start of the cut, to show what the extract begins with.
-    pub fn drag_edge(&mut self, edge: CutEdge, seconds: f64, now: Instant) {
-        self.move_edge(edge, seconds);
-        if edge == CutEdge::End {
+    pub fn edge_time(&self, edge: CutEdge) -> String {
+        precise_time(self.cut.edge(edge), self.clip.fps)
+    }
+
+    pub fn type_edge(&mut self, edge: CutEdge, typed: &str) {
+        if typed.trim() == self.edge_time(edge) {
             return;
         }
-        let start = self.cut.start;
-        if self.cut_held {
-            self.scrub.move_to(&mut self.media, start, now);
-        } else {
-            self.cut_held = true;
-            self.scrub.start(&mut self.media, start, now);
+        if let Some(seconds) = typed_time(typed) {
+            self.move_edge(edge, nearest_image(seconds, self.clip.fps));
+            self.seek(self.cut.edge(edge));
         }
     }
 
-    pub fn drop_edge(&mut self) {
+    // The picture follows the edge, to show where the extract begins or ends.
+    pub fn drag_edge(&mut self, edge: CutEdge, seconds: f64, now: Instant) {
+        self.move_edge(edge, seconds);
+        let seconds = self.cut.edge(edge);
+        if self.cut_held {
+            self.scrub.move_to(&mut self.media, seconds, now);
+        } else {
+            self.cut_held = true;
+            self.scrub.start(&mut self.media, seconds, now);
+        }
+    }
+
+    // A clip that was playing does not go on past the end it was given.
+    pub fn drop_edge(&mut self, at_cut_end: AtCutEnd, now: Instant) {
         if std::mem::take(&mut self.cut_held) {
+            let from = at_cut_end.play_from(self.cut, self.scrub.position(), self.frame());
+            if let Some(from) = from.filter(|_| self.scrub.resumes()) {
+                self.scrub.move_to(&mut self.media, from, now);
+            }
             self.scrub.end(&mut self.media);
         }
     }

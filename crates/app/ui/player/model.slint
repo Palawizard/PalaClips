@@ -56,7 +56,6 @@ export global Player {
     in property <bool> tracks-folded;
     in property <length> wave-height;
 
-    in property <string> extract-range;
     in property <string> extract-label;
     in property <string> extract-length;
     in property <[MenuRow]> modes;
@@ -103,6 +102,7 @@ export global Player {
     callback step(float);
     callback move-cut(CutSide, length, length);
     callback release-cut();
+    callback type-cut(CutSide, string) -> string;
     callback cut-key(CutSide, KeyEvent) -> bool;
     callback pick-cut-end(int);
 

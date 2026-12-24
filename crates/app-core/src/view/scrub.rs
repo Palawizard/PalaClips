@@ -43,6 +43,10 @@ impl ScrubSession {
         self.position
     }
 
+    pub fn resumes(&self) -> bool {
+        self.active && self.resume
+    }
+
     pub fn settles_at(&self) -> Option<Instant> {
         self.settles_at
     }

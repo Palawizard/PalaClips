@@ -1,9 +1,9 @@
 import { Theme, Icon, Rule, Prose, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Button, ButtonKind, OwnId } from "../controls.slint";
-import { TextField, Segments } from "../fields.slint";
+import { TextField, NameField, Segments } from "../fields.slint";
 import { Progress } from "../progress.slint";
-import { Player, PlayerTrack } from "model.slint";
+import { Player, PlayerTrack, CutSide } from "model.slint";
 
 component ExportedTrack inherits Pressable {
     in property <PlayerTrack> track;
@@ -215,11 +215,21 @@ component Actions inherits HorizontalLayout {
     }
 }
 
+component EdgeField inherits NameField {
+    in property <CutSide> side;
+    width: 86px;
+    font-family: Theme.score-font;
+    font-size: 17px;
+    font-weight: 500;
+    horizontal-alignment: center;
+    rename(typed) => { return Player.type-cut(self.side, typed); }
+}
+
 component Range inherits HorizontalLayout {
     alignment: start;
-    spacing: 10px;
+    spacing: 8px;
     cross-axis-alignment: center;
-    accessible-role: text;
+    accessible-role: groupbox;
     accessible-label: Player.extract-label;
     Text {
         text: Texts.t("export.title");
@@ -229,14 +239,21 @@ component Range inherits HorizontalLayout {
         vertical-alignment: center;
         accessible-role: none;
     }
+    EdgeField {
+        side: CutSide.start;
+        label: Texts.t("player.cutStart");
+        name: Player.cut-start;
+    }
     Text {
-        text: Player.extract-range;
-        color: Theme.ink;
-        font-family: Theme.score-font;
-        font-size: 17px;
-        font-weight: 500;
+        text: "→";
+        color: Theme.ink-3;
         vertical-alignment: center;
         accessible-role: none;
+    }
+    EdgeField {
+        side: CutSide.end;
+        label: Texts.t("player.cutEnd");
+        name: Player.cut-end;
     }
     Text {
         text: Player.extract-length;
@@ -269,7 +286,7 @@ export component Export inherits Rectangle {
                     x: range.width + 16px;
                     width: self.preferred-width;
                 }
-                Text {
+                if root.width >= 1000px: Text {
                     x: options.x + options.width + 8px;
                     width: max(0px, actions.x - self.x - 16px);
                     text: Player.summary;

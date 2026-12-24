@@ -7,7 +7,7 @@ use crate::export::ExportInput;
 use crate::i18n::{Language, phrase, text};
 use crate::view::alerts::message;
 use crate::view::cut::Cut;
-use crate::view::format::{clock, precise_time};
+use crate::view::format::precise_time;
 use crate::view::mix::audible_tracks;
 
 pub fn mode_key(precise: bool) -> &'static str {
@@ -49,7 +49,6 @@ pub fn export_troubles(
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExtractTexts {
-    pub range: String,
     pub length: String,
     pub label: String,
     pub mode_help: String,
@@ -129,13 +128,7 @@ impl Extract {
         kinds: &[TrackKind],
         mix: &ClipMix,
     ) -> ExtractTexts {
-        let time = |seconds| {
-            if self.precise {
-                precise_time(seconds, fps)
-            } else {
-                clock(seconds)
-            }
-        };
+        let time = |seconds| precise_time(seconds, fps);
         let range = format!("{} → {}", time(cut.start), time(cut.end));
         let length = [("value", time(cut.length()).into())];
         let length = phrase(language, "export.duration", &length);
@@ -146,7 +139,6 @@ impl Extract {
         let warning = self.warning(kinds, mix);
         ExtractTexts {
             label: range_label(language, &range, &length),
-            range,
             length,
             mode_help: text(
                 language,
@@ -208,23 +200,23 @@ mod tests {
     }
 
     #[test]
-    fn the_extract_is_described_with_the_precision_of_its_mode() {
+    fn the_extract_is_described_to_the_hundredth_in_both_modes() {
         let mut extract = extract();
         let fast = extract.texts(Language::Fr, CUT, 60.0, &KINDS, &quiet_app());
-        assert_eq!(fast.range, format!("{} → {}", clock(2.0), clock(5.0)));
-        assert_eq!(fast.length, format!("Durée {}", clock(3.0)));
+        assert_eq!(fast.length, "Durée 00:03.00");
         assert_eq!(
             fast.label,
-            range_label(Language::Fr, &fast.range, &fast.length)
+            range_label(Language::Fr, "00:02.00 → 00:05.00", &fast.length)
         );
         assert_eq!(fast.summary, "Rapide · Séparées · Pistes 2/3");
         assert!(fast.mode_help.starts_with("Rapide"));
         assert_eq!(fast.warning, "");
         extract.precise = true;
         let precise = extract.texts(Language::Fr, CUT, 60.0, &KINDS, &quiet_app());
-        let time = |seconds| precise_time(seconds, 60.0);
-        assert_eq!(precise.range, format!("{} → {}", time(2.0), time(5.0)));
-        assert_ne!(precise.range, fast.range);
+        assert_eq!(
+            (&precise.label, &precise.length),
+            (&fast.label, &fast.length)
+        );
         assert!(precise.mode_help.starts_with("Précise"));
     }
 

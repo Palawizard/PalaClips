@@ -1,8 +1,9 @@
 use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::settings;
 use palaclips_app_core::view::alerts::message;
+use palaclips_app_core::view::cut::CutEdge;
 use palaclips_app_core::view::extract::{export_troubles, exported_label};
-use palaclips_app_core::view::format::{bytes, clock, percent, precise_time, track_number};
+use palaclips_app_core::view::format::{bytes, clock, percent, track_number};
 use palaclips_app_core::view::gallery::{
     Calendar, clip_title, game_beside_the_title, read_together,
 };
@@ -46,10 +47,6 @@ impl Scene<'_> {
         percent(self.language(), share * 100.0, 0).into()
     }
 
-    fn precise(&self, seconds: f64) -> SharedString {
-        precise_time(seconds, self.opened.clip.fps).into()
-    }
-
     pub fn show_clip(&self, shown: &Player<'_>) {
         let (opened, language) = (self.opened, self.language());
         let clip = &opened.clip;
@@ -81,8 +78,8 @@ impl Scene<'_> {
         shown.set_duration(clock(duration).into());
         shown.set_cut_from(share(cut.start));
         shown.set_cut_to(share(cut.end));
-        shown.set_cut_start(self.precise(cut.start));
-        shown.set_cut_end(self.precise(cut.end));
+        shown.set_cut_start(self.opened.edge_time(CutEdge::Start).into());
+        shown.set_cut_end(self.opened.edge_time(CutEdge::End).into());
         shown.set_cut_end_chosen(self.player.at_cut_end.changes_the_playback());
     }
 
@@ -181,7 +178,6 @@ impl Scene<'_> {
         let done = done.map(|path| exported_label(language, path));
         let told = export_troubles(language, export.error.as_ref(), &export.warnings);
         shown.set_extract_label(texts.label.into());
-        shown.set_extract_range(texts.range.into());
         shown.set_extract_length(texts.length.into());
         shown.set_mode_help(texts.mode_help.into());
         shown.set_summary(texts.summary.into());

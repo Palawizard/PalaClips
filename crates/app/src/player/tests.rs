@@ -13,7 +13,7 @@ use palaclips_engine::events::{EngineEvent, EngineState};
 use palaclips_engine::player::Event;
 use slint::Model;
 use slint::platform::Key;
-use slint::private_unstable_api::re_exports::AccessibleRole;
+use slint::private_unstable_api::re_exports::{AccessibleRole, AccessibleStringProperty};
 
 use super::media::Playback;
 use super::*;
@@ -156,7 +156,7 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     opened.play(clip());
     opened.player_shown().set_options_open(true);
     opened.settle();
-    assert_eq!(opened.reach_every_control(), 43);
+    assert_eq!(opened.reach_every_control(), 45);
     opened.resize(900, 600);
     opened.assert_every_language_fits(&app);
 }
@@ -201,7 +201,8 @@ fn the_keys_play_move_and_cut() {
     player.reaches(40.0);
     opened.press("o");
     let shown = opened.player_shown();
-    assert_eq!(shown.get_extract_range(), "00:20 → 00:40");
+    assert_eq!(shown.get_cut_start(), "00:20.00");
+    assert_eq!(shown.get_cut_end(), "00:40.00");
     opened.press(Key::Home);
     assert_eq!(player.told().position, 20.0);
     opened.press(Key::End);
@@ -226,7 +227,7 @@ fn a_name_being_typed_does_not_play_the_clip() {
 }
 
 #[test]
-fn dragging_the_start_of_the_cut_shows_its_picture() {
+fn dragging_an_edge_of_the_cut_shows_its_picture() {
     let app = TestApp::new("player-drag");
     let opened = OnScreen::at(&app, Place::Gallery);
     let player = opened.play(clip());
@@ -238,10 +239,67 @@ fn dragging_the_start_of_the_cut_shows_its_picture() {
     assert_eq!(player.at(), (15.0, false));
     opened.player().event(Event::Shown { at_secs: 15.0 });
     assert!(player.told().playing, "the clip played before the drag");
-    let seeks = player.told().seeks;
     shown.invoke_move_cut(CutSide::End, 75.0, 100.0);
+    assert_eq!((shown.get_cut_to(), player.told().playing), (0.75, false));
     shown.invoke_release_cut();
-    assert_eq!((shown.get_cut_to(), player.told().seeks), (0.75, seeks));
+    assert_eq!(player.at(), (45.0, false));
+    opened.player().event(Event::Shown { at_secs: 45.0 });
+    assert!(player.told().playing);
+}
+
+#[test]
+fn a_clip_that_stops_with_the_cut_plays_the_cut_again_after_its_end_was_moved() {
+    let app = TestApp::new("player-drag-end");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    let player = opened.play(clip());
+    let stop = |settings: &mut palaclips_app_core::settings::Settings| {
+        settings.player.at_cut_end = AtCutEnd::Stop;
+    };
+    app.core.update(stop).expect("settings");
+    opened
+        .player()
+        .change(|opened| opened.move_edge(CutEdge::Start, 10.0));
+    let shown = opened.player_shown();
+    for (playing, position) in [(false, 45.0), (true, 10.0)] {
+        player.told().playing = playing;
+        shown.invoke_move_cut(CutSide::End, 75.0, 100.0);
+        shown.invoke_release_cut();
+        let at_secs = player.told().position;
+        opened.player().event(Event::Shown { at_secs });
+        assert_eq!(player.at(), (position, playing));
+    }
+}
+
+#[test]
+fn the_times_of_the_cut_are_typed() {
+    let app = TestApp::new("player-typed-cut");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    let player = opened.play(clip());
+    let shown = opened.player_shown();
+    let times = || (shown.get_cut_start(), shown.get_cut_end());
+    let type_in = |name: &str, typed: &str| {
+        let field = opened.item(AccessibleRole::TextInput, name);
+        assert!(ask_focus(opened.window(), &field));
+        opened.type_over(typed);
+        assert!(!player.told().playing);
+        opened.press(Key::Return);
+        opened.settle();
+        String::from(
+            field
+                .accessible_string_property(AccessibleStringProperty::Value)
+                .unwrap_or_default(),
+        )
+    };
+    assert_eq!(type_in("Début", "12,34"), "00:12.33");
+    assert_eq!(player.told().position, 740.0 / 60.0);
+    assert_eq!(type_in("Fin", "0:41.2"), "00:41.20");
+    assert_eq!(player.told().position, 41.2);
+    assert_eq!(times(), ("00:12.33".into(), "00:41.20".into()));
+    let seeks = player.told().seeks;
+    assert_eq!(type_in("Fin", "bientôt"), "00:41.20", "nothing to read");
+    assert_eq!(player.told().seeks, seeks);
+    assert_eq!(type_in("Fin", "5"), "00:12.83", "after the start");
+    assert_eq!(type_in("Fin", "9:00"), "01:00.00", "in the clip");
 }
 
 #[test]
