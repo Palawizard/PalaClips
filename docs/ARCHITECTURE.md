@@ -313,7 +313,7 @@ tenu pendant un appel système bloquant.
 | Audio × N (`palaclips-audio-<piste>`, un par source) | WASAPI | `AVPacket` AAC (canal borné) | 48 kHz stéréo f32, `WaitForMultipleObjects` (arrêt, données, défaut changé), réveil après 50 ms sans paquet pour combler ; gain, décalage de synchro, `GapFiller`, AAC dans le même fil |
 | Moteur (`palaclips-engine`) | commandes (`EngineHandle`) + paquets de tous les flux + alertes des pistes | un `PacketRing` par flux, événements | un seul fil : armer, désarmer, sauvegarder, reconfigurer ; `select` sur les canaux, réveil chaque seconde pour `replay_stats` ; paquets partagés par référence FFmpeg (`av_packet_clone`), sans copie, pour le replay et (phase 6) l'enregistreur |
 | Écriture replay (`palaclips-replay-save`) | instantané du `PacketRing` | MP4 | lancée à la sauvegarde, n'arrête pas la capture ; un fil par sauvegarde, attendu à l'arrêt du moteur |
-| Enregistreur | paquets | MP4 hybride | écriture continue |
+| Enregistreur | paquets | MP4 hybride | écriture continue ; la fin d'un enregistrement ou d'un clip prolongé s'écrit dans son propre fil, attendu à l'arrêt du moteur |
 | Sources | sondes Windows | listes + crêtes | actif seulement si l'UI est ouverte ou rattachement en attente |
 | Bibliothèque | dossier des clips | index SQLite + miniatures | notifications de fichiers, pas de polling |
 | Lecteur, fichier (`player-file`) | MP4 | paquets vidéo, échantillons par piste | seul à lire le fichier ; s'arrête à 0,5 s de son et 8 images d'avance, à 10 s de son si seules des images manquent, ou à 96 Mo de paquets |

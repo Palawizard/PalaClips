@@ -1,4 +1,3 @@
-use std::thread::JoinHandle;
 use std::time::Duration;
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
@@ -10,6 +9,7 @@ use super::pipeline::Pipeline;
 use super::recovery::RECOVERY_DELAYS;
 use super::tracks::track_descriptors;
 use super::tries::Tries;
+use super::writers::Writers;
 use super::{Command, LevelRate};
 use crate::clock::Hns;
 use crate::config::EngineConfig;
@@ -29,7 +29,7 @@ pub(super) struct Core {
     pub(super) recording: Option<Recording>,
     pub(super) restart_pending: bool,
     pub(super) tries: Tries,
-    pub(super) saves: Vec<JoinHandle<()>>,
+    pub(super) writers: Writers,
 }
 
 pub(super) struct Recording {
@@ -110,22 +110,10 @@ impl Core {
             }
         }
         self.disarm();
-        self.end_saves();
+        self.writers.finish();
     }
 
-    // An MP4 without its end cannot be read.
-    fn end_saves(&mut self) {
-        for save in self.saves.drain(..) {
-            save.join().ok();
-        }
-    }
-
-    pub(super) fn keep_save(&mut self, save: JoinHandle<()>) {
-        self.saves.retain(|save| !save.is_finished());
-        self.saves.push(save);
-    }
-
-    fn finish_clip(&mut self) {
+    pub(super) fn finish_clip(&mut self) {
         if let Some(pipeline) = self.pipeline.as_mut() {
             pipeline.finish_post_roll_at(Hns::now());
         }
@@ -250,9 +238,10 @@ impl Core {
     fn stop_capture(&mut self) -> bool {
         self.recording = None;
         self.restart_pending = false;
-        let Some(pipeline) = self.pipeline.take() else {
+        let Some(mut pipeline) = self.pipeline.take() else {
             return false;
         };
+        self.writers.take_from(&mut pipeline.writers);
         let post_roll = pipeline.post_roll_running();
         pipeline.stop();
         if post_roll {

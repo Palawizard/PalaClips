@@ -32,7 +32,7 @@ fn stopped_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
         recording: None,
         restart_pending: false,
         tries: Tries::default(),
-        saves: Vec::new(),
+        writers: Writers::default(),
     };
     (core, received)
 }
@@ -73,7 +73,7 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
         spool: None,
         game: Arc::new(Mutex::new(CurrentGame::of(config))),
         _foreground: None,
-        next_stats: Hns::ZERO,
+        next_stats: Hns::now() + Hns(60 * HNS_PER_SECOND),
         awake: AwakeWatch::new(Hns::now()),
         recorder: None,
         pending_record: None,
@@ -87,6 +87,7 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
             failure: None,
         },
         performance: None,
+        writers: Writers::default(),
     }
 }
 

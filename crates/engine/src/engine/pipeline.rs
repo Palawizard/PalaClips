@@ -7,6 +7,7 @@ use rsmpeg::avutil::AVRational;
 
 use super::estimate::ring_window;
 use super::tracks::{audio_sources, mixdowns, track_descriptors};
+use super::writers::Writers;
 use crate::audio::{AudioTrack, PeakMeter, TrackSpec};
 use crate::awake::AwakeWatch;
 use crate::capture::{VideoCapture, VideoOutput, VideoStream};
@@ -53,6 +54,7 @@ pub(in crate::engine) struct Pipeline {
     pub(in crate::engine) post_roll: Option<PostRoll>,
     pub(in crate::engine) encoder: EncoderInfo,
     pub(in crate::engine) performance: Option<(ProcessUsage, FrameHistory)>,
+    pub(in crate::engine) writers: Writers,
 }
 
 pub(in crate::engine) struct RecordOutput {
@@ -131,6 +133,7 @@ impl Pipeline {
             post_roll: None,
             encoder,
             performance: None,
+            writers: Writers::default(),
         })
     }
 

@@ -264,10 +264,10 @@ pub(crate) fn share_packet(packet: &AVPacket) -> Result<AVPacket> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn packet(bytes: &[u8], pts: i64) -> AVPacket {
+    pub(crate) fn packet(bytes: &[u8], pts: i64) -> AVPacket {
         let mut packet = AVPacket::new();
         // SAFETY: av_new_packet allocates `len` bytes owned by `packet`.
         let status = unsafe { ffi::av_new_packet(packet.as_mut_ptr(), bytes.len() as i32) };

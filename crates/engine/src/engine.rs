@@ -21,12 +21,14 @@ mod recovery;
 mod saving;
 mod tracks;
 mod tries;
+mod writers;
 
 pub use changes::needs_restart;
 use control::Core;
 pub use estimate::{ReplayEstimate, estimate_replay, estimate_replay_of, try_video_output};
 pub use tracks::{audio_sources, mixdowns, track_descriptors};
 use tries::Tries;
+use writers::Writers;
 
 const COMMAND_QUEUE: usize = 16;
 const EVENT_QUEUE: usize = 256;
@@ -127,7 +129,7 @@ impl Engine {
                     recording: None,
                     restart_pending: false,
                     tries: Tries::default(),
-                    saves: Vec::new(),
+                    writers: Writers::default(),
                 }
                 .run(&command_rx)
             })?;

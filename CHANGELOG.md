@@ -28,7 +28,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Un enregistrement qui doit d'abord sauvegarder le replay dans un fichier à part prévient quand cette
   sauvegarde échoue.
 - Raccourcis : quand plusieurs sont pris par une autre application, l'alerte les nomme tous.
-- Quitter juste après avoir sauvegardé un replay ne laisse plus un clip illisible.
+- Quitter juste après avoir sauvegardé un replay ou arrêté un enregistrement ne laisse plus une vidéo
+  illisible.
 - Un encodeur vidéo qui s'arrête n'est plus annoncé comme une source de capture perdue.
 
 ## [2.0.0] - 2026-12-24
