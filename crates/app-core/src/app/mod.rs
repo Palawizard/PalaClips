@@ -24,7 +24,7 @@ use crate::hotkeys::{HotkeyAction, Shortcut};
 use crate::library::{LibraryState, PreviewedQuota};
 use crate::settings::{self, Settings};
 use crate::shell::{AppEvent, Shell, WindowWatch};
-use crate::status::{AppStatus, TrackInfo, alert};
+use crate::status::{ActiveAlert, AppStatus, TrackInfo, alert};
 use crate::tray::TrayView;
 use crate::{explorer, internal_error};
 
@@ -313,13 +313,19 @@ impl AppCore {
     }
 
     pub(crate) fn clear_alert(&self, code: &'static str) {
-        let shown = self
-            .status
-            .lock()
-            .is_ok_and(|status| status.alerts.iter().any(|alert| alert.text.code == code));
-        if shown {
-            self.publish(EngineEvent::AlertCleared { code });
-        }
+        self.take_alert(code);
+    }
+
+    pub(crate) fn take_alert(&self, code: &'static str) -> Option<ActiveAlert> {
+        let shown = |status: AppStatus| {
+            status
+                .alerts
+                .into_iter()
+                .find(|alert| alert.text.code == code)
+        };
+        let taken = self.status().ok().and_then(shown)?;
+        self.publish(EngineEvent::AlertCleared { code });
+        Some(taken)
     }
 
     pub fn status(&self) -> Result<AppStatus, Localized> {

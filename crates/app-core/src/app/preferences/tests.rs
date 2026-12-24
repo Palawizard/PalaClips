@@ -2,6 +2,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use palaclips_engine::encode::EncoderInfo;
+use palaclips_engine::events::{EngineEvent, Severity};
 
 use super::*;
 use crate::actions::Action;
@@ -418,6 +419,33 @@ fn a_quota_agreed_to_in_a_folder_deletes_nothing_in_another() {
     set_quota(&app, 1);
     assert_eq!(alerts(&app), ["quota_deleted"]);
     assert!(!videos.exists());
+}
+
+// The library may turn the new quota off before the change is over.
+#[test]
+fn the_alert_of_the_last_quota_leaves_before_the_next_one_is_saved() {
+    let app = TestApp::with_engine("quota-alert-order");
+    app.core
+        .publish(alert(Severity::Warning, Localized::new(QUOTA_TURNED_OFF)));
+    app.shell.clear();
+    set_quota(&app, 1);
+    let events = app.shell.events();
+    let place = |wanted: fn(&AppEvent) -> bool| events.iter().position(wanted).expect("event");
+    let cleared = place(
+        |event| matches!(event, AppEvent::Engine(EngineEvent::AlertCleared { code }) if *code == QUOTA_TURNED_OFF),
+    );
+    let saved = place(|event| matches!(event, AppEvent::ConfigChanged(_)));
+    assert!(cleared < saved);
+}
+
+#[test]
+fn a_quota_that_is_refused_leaves_the_alert_of_the_last_one() {
+    let app = TestApp::new("quota-alert-refused");
+    app.core
+        .publish(alert(Severity::Warning, Localized::new(QUOTA_TURNED_OFF)));
+    let quota = serde_json::json!({ "storage": { "quota_gb": 1 } });
+    app.core.set_config(quota).expect_err("no engine");
+    assert_eq!(alerts(&app), [QUOTA_TURNED_OFF]);
 }
 
 #[test]
