@@ -126,6 +126,7 @@ jobs:
           if ($found -notmatch "release not found") { throw "impossible de savoir si la release $env:TAG existe : $found" }
           $title = if ($env:TAG.StartsWith("test-")) { "TEST - PalaClips v$env:VERSION (à supprimer)" } else { "PalaClips v$env:VERSION" }
           $installer = "target/installer/PalaClips_$($env:VERSION)_x64-setup.exe"
-          $kind = if ($env:TAG.StartsWith("test-")) { @("--prerelease") } else { @() }
-          gh release create $env:TAG $installer "$installer.sig" target/installer/latest.json --repo $env:GITHUB_REPOSITORY --draft @kind --verify-tag --title $title --notes-file target/installer/notes.md
+          $kind = @("--draft")
+          if ($env:TAG.StartsWith("test-")) { $kind += "--prerelease" }
+          gh release create $env:TAG $installer "$installer.sig" target/installer/latest.json --repo $env:GITHUB_REPOSITORY @kind --verify-tag --title $title --notes-file target/installer/notes.md
           if ($LASTEXITCODE -ne 0) { throw "brouillon non créé" }
