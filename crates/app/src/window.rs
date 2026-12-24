@@ -130,8 +130,8 @@ pub fn apply_theme(ui: &MainWindow, theme: Theme) {
 // False when the window has a question to ask first.
 pub fn leave(page: &Page) -> bool {
     if page.core().on_close() == OnClose::Quit {
-        if page.core().asks_before_quitting() {
-            page.ask_to_quit();
+        if let Some(question) = page.core().quit_question() {
+            page.ask_to_quit(question);
             return false;
         }
         app::quit();
@@ -275,19 +275,21 @@ fn rate_after(event: &WindowEvent, minimized: impl Fn() -> bool) -> Option<Level
     }
 }
 
+pub fn close_requested(page: &Weak<Page>) -> CloseRequestResponse {
+    let goes = page
+        .upgrade()
+        .is_none_or(|page| page.may_close() && leave(&page));
+    if goes {
+        CloseRequestResponse::HideWindow
+    } else {
+        CloseRequestResponse::KeepWindowShown
+    }
+}
+
 fn watch(page: &Rc<Page>) {
     let window = page.ui().window();
     let asked: Weak<Page> = Rc::downgrade(page);
-    window.on_close_requested(move || {
-        let goes = asked
-            .upgrade()
-            .is_none_or(|page| page.may_close() && leave(&page));
-        if goes {
-            CloseRequestResponse::HideWindow
-        } else {
-            CloseRequestResponse::KeepWindowShown
-        }
-    });
+    window.on_close_requested(move || close_requested(&asked));
     let watched = Rc::downgrade(page);
     let mut keyboard = Keyboard::default();
     window.on_winit_window_event(move |window, event| {

@@ -932,6 +932,10 @@
     "title": "Hay una grabación en curso",
     "body": "Al salir se detiene. El vídeo se guarda en tus clips.",
     "stay": "Seguir grabando",
+    "filesTitle": "Hay vídeos sin terminar",
+    "filesBody": "Al salir se detiene la exportación o la compresión. Los clips originales se conservan.",
+    "filesToo": "También se detiene la exportación o la compresión.",
+    "filesStay": "Dejar que terminen",
     "confirm": "Detener y salir"
   },
   "compress": {

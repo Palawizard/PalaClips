@@ -932,6 +932,10 @@
     "title": "A recording is running",
     "body": "Quitting stops it. The video is kept in your clips.",
     "stay": "Keep recording",
+    "filesTitle": "Some videos are not finished",
+    "filesBody": "Quitting stops the export or compression. The original clips are kept.",
+    "filesToo": "The export or compression stops too.",
+    "filesStay": "Let them finish",
     "confirm": "Stop and quit"
   },
   "compress": {

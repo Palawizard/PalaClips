@@ -2,10 +2,9 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use palaclips_app_core::i18n;
+use palaclips_app_core::AppCore;
 use palaclips_app_core::notice::Notice;
 use palaclips_app_core::tray::{TrayAction, WindowRequest};
-use palaclips_app_core::{AppCore, Shell};
 use palaclips_engine::events::Localized;
 use palaclips_engine::{EngineError, taskbar};
 use slint::BackendSelector;
@@ -179,11 +178,7 @@ pub fn open_window() {
         && let Err(error) = window::open(&core)
     {
         tracing::warn!(%error, "ouverture de la fenêtre impossible");
-        let language = core.language();
-        NativeShell.toast(&Notice::failure(
-            i18n::text(language, "app.name"),
-            i18n::render(language, &StartError::from(error).localized()),
-        ));
+        core.tell_without_a_window(&[], &StartError::from(error).localized());
     }
 }
 
@@ -207,11 +202,11 @@ pub fn run_tray(action: TrayAction) {
 }
 
 fn ask_to_quit() {
-    if !core().is_some_and(|core| core.asks_before_quitting()) {
+    let Some(question) = core().and_then(|core| core.quit_question()) else {
         return quit();
-    }
+    };
     open_window();
-    window::with_page(|page| page.ask_to_quit());
+    window::with_page(|page| page.ask_to_quit(question));
 }
 
 fn run_hotkey(id: u32) {
@@ -237,8 +232,13 @@ mod tests {
     use palaclips_app_core::export::ExportFinished;
     use palaclips_app_core::notice::CopyButton;
     use palaclips_app_core::testing::TestApp;
+    use palaclips_engine::events::{EngineEvent, EngineState};
+    use slint::Global;
 
     use super::*;
+    use crate::page::Page;
+    use crate::testing::draw_without_a_screen;
+    use crate::ui::Shell;
 
     #[test]
     fn an_export_or_a_compression_that_fails_after_the_window_is_told_with_its_clip() {
@@ -278,6 +278,75 @@ mod tests {
                 (&"Manche.mp4".into(), &"over_target".into()),
             ]
         );
+    }
+
+    #[test]
+    fn what_ends_after_the_window_is_told_as_done_or_as_incomplete() {
+        let app = TestApp::new("done-after-window");
+        let kept = app.core.clone();
+        let compressed = |warnings| JobState::Done {
+            path: r"C:\Clips\small.mp4".into(),
+            bytes: 9_800_000,
+            attempts: 1,
+            warnings,
+        };
+        let short = Localized::new("export_shorter").with("seconds", 2);
+        let whole = app.held_job("Manche.mp4", compressed(Vec::new()));
+        let cut = app.held_job("Manche.mp4", compressed(vec![short.clone()]));
+        std::thread::spawn(move || {
+            CORE.with(|slot| slot.set(kept)).ok();
+            let exported = |warnings| {
+                AppEvent::ExportFinished(ExportFinished {
+                    id: 1,
+                    source: r"C:\Clips\Victoire.mp4".into(),
+                    path: Some(r"C:\Clips\extrait.mp4".into()),
+                    error: None,
+                    warnings,
+                })
+            };
+            window::receive(exported(Vec::new()));
+            window::receive(exported(vec![short]));
+            window::receive(AppEvent::CompressChanged(whole));
+            window::receive(AppEvent::CompressChanged(cut));
+        })
+        .join()
+        .expect("events");
+        let told = app.shell.toasts().into_iter().map(|(title, _)| title);
+        assert_eq!(
+            told.collect::<Vec<_>>(),
+            [
+                "Export terminé",
+                "Vidéo incomplète",
+                "Compression terminée",
+                "Vidéo incomplète",
+            ]
+        );
+        assert_eq!(app.shell.sounds().len(), 2, "one for each failure");
+    }
+
+    #[test]
+    fn quitting_from_the_tray_asks_only_when_it_stops_something() {
+        for (state, asks) in [
+            (EngineState::ReplayArmed, false),
+            (EngineState::Recording, true),
+        ] {
+            let app = TestApp::new("tray-quits");
+            app.receive(EngineEvent::StateChanged { state });
+            let kept = app.core.clone();
+            std::thread::spawn(move || {
+                CORE.with(|slot| slot.set(kept.clone())).ok();
+                let _screen = draw_without_a_screen();
+                let page = Page::new(&kept).expect("page");
+                window::listen(&page);
+                run_tray(TrayAction::Quit);
+                assert_eq!(QUIT.take(), !asks, "{state:?}");
+                let asked = Shell::get(page.ui()).get_quit_asked().open;
+                assert_eq!(asked, asks, "{state:?}");
+                window::close();
+            })
+            .join()
+            .expect("tray");
+        }
     }
 
     #[test]

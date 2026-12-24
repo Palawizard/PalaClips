@@ -932,6 +932,10 @@
     "title": "Un enregistrement est en cours",
     "body": "Quitter l'arrête. La vidéo est gardée dans tes clips.",
     "stay": "Continuer l'enregistrement",
+    "filesTitle": "Des vidéos ne sont pas terminées",
+    "filesBody": "Quitter arrête l'export ou la compression en cours. Les clips d'origine sont gardés.",
+    "filesToo": "L'export ou la compression en cours s'arrête aussi.",
+    "filesStay": "Laisser finir",
     "confirm": "Arrêter et quitter"
   },
   "compress": {

@@ -1,3 +1,4 @@
+use palaclips_app_core::compress::JobState;
 use palaclips_app_core::export::ExportFinished;
 use palaclips_app_core::i18n::text;
 use palaclips_app_core::settings::{OnClose, Theme};
@@ -7,7 +8,10 @@ use palaclips_engine::events::{EngineEvent, EngineState, Severity, TrackKind};
 use slint::language::ColorScheme;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::private_unstable_api::re_exports::{AccessibleRole, ItemRc, WindowInner};
-use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, Rgb8Pixel, SharedString, VecModel};
+use slint::{
+    CloseRequestResponse, ComponentHandle, LogicalPosition, Model, ModelRc, Rgb8Pixel,
+    SharedString, VecModel,
+};
 
 use super::*;
 use crate::testing::{
@@ -349,19 +353,71 @@ fn quitting_when_closed(name: &str, state: EngineState) -> TestApp {
     app
 }
 
+fn goes(page: &Rc<Page>) -> bool {
+    let answer = crate::window::close_requested(&Rc::downgrade(page));
+    matches!(answer, CloseRequestResponse::HideWindow)
+}
+
+fn ask(page: &Page) {
+    page.ask_to_quit(page.core().quit_question().expect("something to stop"));
+}
+
 #[test]
 fn the_cross_closes_the_window_or_quits_as_chosen() {
     let app = quitting_when_closed("page-close-quits", EngineState::ReplayArmed);
     let (page, _screen) = page_on_screen(&app);
-    assert!(crate::window::leave(&page));
+    assert!(goes(&page));
     assert!(crate::app::QUIT.take());
     assert!(app.shell.toasts().is_empty());
 
     app.core
         .update(|settings| settings.on_close = OnClose::Stay)
         .expect("settings");
-    assert!(crate::window::leave(&page));
+    assert!(goes(&page));
     assert!(!crate::app::QUIT.take());
+    assert_eq!(app.shell.toasts().len(), 1);
+}
+
+fn closed_with_a_draft(name: &str, on_close: OnClose, state: EngineState) -> (TestApp, bool, bool) {
+    let app = quitting_when_closed(name, state);
+    app.core
+        .update(|settings| settings.on_close = on_close)
+        .expect("settings");
+    let (page, _screen) = page_on_screen(&app);
+    let shell = Shell::get(page.ui());
+    page.leaving.expect_a_change(PendingChange {
+        page: "nav.audio",
+        restarts: true,
+        recording: false,
+    });
+    assert!(!goes(&page));
+    assert!(shell.get_leave().open && !shell.get_quit_asked().open);
+    assert!(!crate::app::QUIT.get());
+    shell.invoke_discard();
+    assert!(!shell.get_leave().open);
+    let asks = shell.get_quit_asked().open;
+    (app, crate::app::QUIT.take(), asks)
+}
+
+#[test]
+fn a_draft_given_up_by_the_cross_lets_the_app_quit() {
+    let (_app, quits, asks) =
+        closed_with_a_draft("draft-quits", OnClose::Quit, EngineState::ReplayArmed);
+    assert!(quits && !asks);
+}
+
+#[test]
+fn a_draft_given_up_by_the_cross_leaves_the_question_about_the_recording() {
+    let (_app, quits, asks) =
+        closed_with_a_draft("draft-asks", OnClose::Quit, EngineState::Recording);
+    assert!(!quits && asks);
+}
+
+#[test]
+fn a_draft_given_up_by_the_cross_keeps_the_app_running_when_it_stays() {
+    let (app, quits, asks) =
+        closed_with_a_draft("draft-stays", OnClose::Stay, EngineState::Recording);
+    assert!(!quits && !asks);
     assert_eq!(app.shell.toasts().len(), 1);
 }
 
@@ -370,21 +426,54 @@ fn quitting_during_a_recording_is_asked_first() {
     let app = quitting_when_closed("page-quit-asks", EngineState::Recording);
     let (page, screen) = page_on_screen(&app);
     let shell = Shell::get(page.ui());
-    assert!(!crate::window::leave(&page));
-    assert!(shell.get_quitting());
+    assert!(!goes(&page));
+    assert!(shell.get_quit_asked().open);
     screen.pass(0);
     screen.send(WindowEvent::KeyPressed {
         text: Key::Escape.into(),
     });
-    assert!(!shell.get_quitting());
+    assert!(!shell.get_quit_asked().open);
     assert!(!crate::app::QUIT.take());
 
-    page.ask_to_quit();
-    page.engine_state(EngineState::Idle);
-    assert!(!shell.get_quitting(), "the recording ended by itself");
+    ask(&page);
+    let idle = EngineEvent::StateChanged {
+        state: EngineState::Idle,
+    };
+    app.receive(idle.clone());
+    page.receive(AppEvent::Engine(idle));
+    assert!(
+        !shell.get_quit_asked().open,
+        "the recording ended by itself"
+    );
 
-    page.ask_to_quit();
+    app.receive(EngineEvent::StateChanged {
+        state: EngineState::Recording,
+    });
+    ask(&page);
     shell.invoke_quit();
+    assert!(crate::app::QUIT.take());
+}
+
+#[test]
+fn quitting_during_a_compression_is_asked_until_it_ends() {
+    let app = quitting_when_closed("page-quit-files", EngineState::Recording);
+    let (page, _screen) = page_on_screen(&app);
+    let shell = Shell::get(page.ui());
+    let job = app.held_job("a.mp4", JobState::Queued);
+    assert!(!goes(&page));
+    let both = shell.get_quit_asked();
+    let armed = EngineEvent::StateChanged {
+        state: EngineState::ReplayArmed,
+    };
+    app.receive(armed.clone());
+    page.receive(AppEvent::Engine(armed));
+    let files = shell.get_quit_asked();
+    assert!(files.open);
+    assert_ne!(files.title, both.title);
+    let ended = app.move_job(job.id, JobState::Cancelled);
+    page.receive(AppEvent::CompressChanged(ended));
+    assert!(!shell.get_quit_asked().open);
+    assert!(goes(&page));
     assert!(crate::app::QUIT.take());
 }
 
@@ -393,9 +482,13 @@ fn every_language_fits_in_the_dialog_that_asks_before_quitting() {
     let app = TestApp::new("page-quit-languages");
     let opened = Opened::at(&app, Place::Gallery);
     opened.resize(900, 600);
-    opened.page.ask_to_quit();
-    assert!(Shell::get(opened.page.ui()).get_quitting());
-    opened.assert_every_language_fits(&app);
+    app.held_job("a.mp4", JobState::Queued);
+    for state in [EngineState::Idle, EngineState::Recording] {
+        app.receive(EngineEvent::StateChanged { state });
+        ask(&opened.page);
+        assert!(Shell::get(opened.page.ui()).get_quit_asked().open);
+        opened.assert_every_language_fits(&app);
+    }
 }
 
 #[test]

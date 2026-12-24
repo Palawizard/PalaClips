@@ -2,13 +2,14 @@ use std::cell::RefCell;
 
 use palaclips_app_core::view::destination::{Destination, Section};
 use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveGuard, LeaveStep, LeaveText};
+use palaclips_app_core::view::quit::QuitText;
 use palaclips_engine::events::Localized;
 use slint::Global;
 
 use super::Page;
 use crate::draft::Owner;
 use crate::player::ClipToPlay;
-use crate::ui::{LeaveRequest, Shell, Typing};
+use crate::ui::{LeaveRequest, QuitRequest, Shell, Typing};
 use crate::window;
 
 #[cfg(test)]
@@ -94,10 +95,19 @@ impl Page {
     }
 
     // One question at a time: changes that are being applied keep theirs.
-    pub fn ask_to_quit(&self) {
+    pub fn ask_to_quit(&self, question: QuitText) {
         self.choose(LeaveChoice::Stay);
         if self.leaving.guard.borrow().asking().is_none() {
-            Shell::get(&self.ui).set_quitting(true);
+            Shell::get(&self.ui).set_quit_asked(question.into());
+        }
+    }
+
+    // What quitting would stop may end while the question is on screen.
+    pub fn refresh_quit_question(&self) {
+        let shell = Shell::get(&self.ui);
+        if shell.get_quit_asked().open {
+            let question = self.core.quit_question();
+            shell.set_quit_asked(question.map(QuitRequest::from).unwrap_or_default());
         }
     }
 
@@ -195,6 +205,17 @@ impl Page {
         let mut request = request.map(LeaveRequest::from).unwrap_or_default();
         request.applying = self.leaving.applying.borrow().is_some();
         Shell::get(&self.ui).set_leave(request);
+    }
+}
+
+impl From<QuitText> for QuitRequest {
+    fn from(text: QuitText) -> Self {
+        Self {
+            open: true,
+            title: text.title.into(),
+            body: text.body.into(),
+            stay: text.stay.into(),
+        }
     }
 }
 

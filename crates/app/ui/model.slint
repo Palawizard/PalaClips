@@ -113,6 +113,13 @@ export struct LeaveRequest {
     applying: bool,
 }
 
+export struct QuitRequest {
+    open: bool,
+    title: string,
+    body: string,
+    stay: string,
+}
+
 export global Status {
     in property <[AlertRow]> alerts;
     in property <ReplayCell> replay;
@@ -160,13 +167,13 @@ export global Shell {
     in property <string> view-name;
     in property <[RailRow]> views;
     in property <LeaveRequest> leave;
-    in property <bool> quitting;
+    in property <QuitRequest> quit-asked;
     in-out property <bool> rail-asked;
 
     callback open-view(Place);
     callback stay();
     callback discard();
     callback apply();
-    callback keep-recording();
+    callback stay-open();
     callback quit();
 }

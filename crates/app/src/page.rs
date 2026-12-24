@@ -36,7 +36,8 @@ use crate::player::{ClipToPlay, PlayerPage};
 use crate::settings::{SettingsPage, section_of};
 use crate::status::StatusPage;
 use crate::ui::{
-    Capture, Footer, Gallery, MainWindow, Place, Player, RailRow, Settings, Shell, Status,
+    Capture, Footer, Gallery, MainWindow, Place, Player, QuitRequest, RailRow, Settings, Shell,
+    Status,
 };
 use crate::wiring::{handler, with};
 use crate::worker::{Worker, noted};
@@ -270,17 +271,19 @@ impl Page {
             AppEvent::ExportProgress(progress) => self.player.export_moved(&progress),
             AppEvent::ExportFinished(finished) => {
                 self.fail_all(self.player.export_finished(finished));
+                self.refresh_quit_question();
             }
-            AppEvent::CompressChanged(job) => self.fail_all(self.compress.job_changed(&job)),
+            AppEvent::CompressChanged(job) => {
+                self.fail_all(self.compress.job_changed(&job));
+                self.refresh_quit_question();
+            }
         }
     }
 
     pub fn engine_state(&self, state: EngineState) {
         let drafts = self.drafts();
         drafts.iter().for_each(|draft| draft.engine_state(state));
-        if state != EngineState::Recording {
-            Shell::get(&self.ui).set_quitting(false);
-        }
+        self.refresh_quit_question();
     }
 
     pub fn set_rate(&self, rate: LevelRate) {
@@ -314,6 +317,7 @@ impl Page {
         self.parts().iter().for_each(|part| part.refresh());
         self.player.refresh();
         self.onboarding.refresh();
+        self.refresh_quit_question();
     }
 
     fn open(&self, destination: Destination) {
@@ -541,8 +545,8 @@ impl Page {
         shell.on_stay(handler(self, |page| page.choose(LeaveChoice::Stay)));
         shell.on_discard(handler(self, |page| page.choose(LeaveChoice::Discard)));
         shell.on_apply(handler(self, |page| page.choose(LeaveChoice::Apply)));
-        shell.on_keep_recording(handler(self, |page| {
-            Shell::get(&page.ui).set_quitting(false);
+        shell.on_stay_open(handler(self, |page| {
+            Shell::get(&page.ui).set_quit_asked(QuitRequest::default());
         }));
         shell.on_quit(app::quit);
         let footer = Footer::get(&self.ui);
