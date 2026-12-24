@@ -7,7 +7,33 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [2.0.0] - 2026-12-24
 
+### Performances
+
+| | 1.5 | 2.0 |
+|---|---|---|
+| Mémoire, page État | 130 Mo | 23 Mo |
+| Mémoire, galerie de 500 clips, fenêtre en arrière-plan | 133 Mo | 31 Mo |
+| Mémoire, lecture d'un clip à 3 pistes audio | 384 Mo | 120 Mo |
+| Processeur, lecture d'un clip à 3 pistes audio | 3,0 % | 0,5 % |
+| Cache audio du lecteur sur le disque | jusqu'à 2 Go | aucun |
+| Taille de l'installeur (1.5.4 et 2.0.0) | 55 Mo | 59 Mo |
+
+Mémoire et processeur : mesurés sur le même PC portable (i7-13650HX, Intel UHD et RTX 4060), replay
+désarmé, avec la 1.5.1 et des versions de développement de la 2.0. La mémoire de la 1.5 compte ses
+processus WebView2 et c'est une médiane ; celle de la 2.0 est la valeur la plus haute. Le processeur est
+en part de la machine entière. Les clips lus ne sont pas les mêmes : un clip d'essai en 1440p à
+60 images par seconde pour la 1.5, un replay d'une minute pour la 2.0.
+
 ### Ajouté
+- Galerie : plusieurs clips se sélectionnent pour les compresser ou les envoyer à la Corbeille
+  ensemble, avec une seule annulation. Adapté du code de JosueMeserom (#160).
+- Lecteur : une barre entre la vidéo et les pistes audio se glisse pour agrandir l'une ou l'autre, à la
+  souris ou avec les flèches. La hauteur choisie reste d'un clip à l'autre (#144). JosueMeserom avait
+  aussi proposé du code pour cette barre (#161).
+- Lecteur : à la fin de la découpe, la lecture peut continuer, s'arrêter ou reprendre en boucle.
+  Adapté du code de JosueMeserom (#160).
+- Réglages → Général : "Lire un clip en un clic", désactivé par défaut, ouvre et lance un clip d'un seul
+  clic dans la galerie et dans "Derniers clips". Adapté du code de JosueMeserom (#160).
 - Réglages → Replay & qualité : le débit de chaque préréglage s'affiche en Mb/s, à la
   résolution et aux images par seconde choisies (ENC-02). Adapté du code de JosueMeserom (#160).
 - Réglages → Replay & qualité → Commun : débit audio des pistes, le même pour toutes, de 64 à
@@ -31,10 +57,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Mise à jour : la progression du téléchargement s'affiche.
 
 ### Modifié
-- L'interface est réécrite en natif : PalaClips n'utilise plus WebView2. Sur le même PC portable, replay
-  désarmé, la page État passe de 130 à 23 Mo de mémoire au plus, et la galerie avec 500 clips de 160 à
-  31 Mo. La mise à jour depuis une version 1.5 garde les réglages, les clips, les raccourcis du menu
-  Démarrer et du bureau, et le démarrage avec Windows.
+- L'interface est réécrite en natif : PalaClips n'utilise plus WebView2. La mise à jour
+  depuis une version 1.5 garde les réglages, les clips, les raccourcis du menu Démarrer et du bureau, et
+  le démarrage avec Windows.
 - Lecteur : les formes d'onde sont lues directement dans le clip. PalaClips n'extrait plus les pistes
   audio dans son cache, qui pouvait prendre jusqu'à 2 Go.
 - Premier lancement après la mise à jour : les données de l'ancienne interface et ce cache de pistes
