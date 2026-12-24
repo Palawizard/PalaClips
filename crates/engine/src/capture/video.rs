@@ -35,8 +35,12 @@ use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, SourceMode, tell};
 use crate::perf::CaptureCounters;
 
+mod output;
 #[cfg(test)]
 mod testing;
+
+pub use output::VideoOutput;
+use output::why_it_ended;
 
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(3);
 const SEND_RETRY: Duration = Duration::from_millis(100);
@@ -298,6 +302,10 @@ impl VideoCapture {
         self.shutdown()
     }
 
+    pub(crate) fn why_it_ended(&mut self) -> EngineError {
+        why_it_ended(&mut self.encoder_thread)
+    }
+
     fn shutdown(&mut self) -> Result<VideoCaptureStats> {
         self.shared.stop.store(true, Ordering::Relaxed);
         let stats = match self.encoder_thread.take() {
@@ -330,60 +338,6 @@ impl Drop for VideoCapture {
             && let Err(error) = self.shutdown()
         {
             tracing::warn!(%error, "arrêt de la capture vidéo");
-        }
-    }
-}
-
-pub struct VideoOutput {
-    stream: VideoStream,
-    packets: Receiver<AVPacket>,
-    alerts: Receiver<EngineEvent>,
-    stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<Result<VideoCaptureStats>>>,
-}
-
-impl VideoOutput {
-    pub fn stream(&self) -> &VideoStream {
-        &self.stream
-    }
-
-    pub fn packets(&self) -> &Receiver<AVPacket> {
-        &self.packets
-    }
-
-    pub fn alerts(&self) -> &Receiver<EngineEvent> {
-        &self.alerts
-    }
-
-    pub fn stop(mut self) -> Result<VideoCaptureStats> {
-        self.shutdown()
-    }
-
-    fn shutdown(&mut self) -> Result<VideoCaptureStats> {
-        self.stop.store(true, Ordering::Relaxed);
-        match self.thread.take() {
-            Some(thread) => thread
-                .join()
-                .map_err(|_| EngineError::Encoder("le 2e fil d'encodage a paniqué".into()))?,
-            None => Ok(VideoCaptureStats::default()),
-        }
-    }
-}
-
-impl std::fmt::Debug for VideoOutput {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("VideoOutput")
-            .field("stream", &self.stream)
-            .finish_non_exhaustive()
-    }
-}
-
-impl Drop for VideoOutput {
-    fn drop(&mut self) {
-        if self.thread.is_some()
-            && let Err(error) = self.shutdown()
-        {
-            tracing::warn!(%error, "arrêt de la 2e sortie vidéo");
         }
     }
 }

@@ -573,6 +573,7 @@
     "track_stopped": "ha fallado la captura de audio: la pista «{track}» se ha detenido",
     "captured_window_closed": "ya no está el origen de la captura: se ha cerrado la ventana capturada",
     "video_capture_stopped": "ya no está el origen de la captura: la captura de vídeo se ha detenido",
+    "video_encoder_stopped": "el codificador de vídeo se ha detenido",
     "pc_was_asleep": "el PC estaba suspendido o bloqueado",
     "disk_error": "error de disco: {detail}",
     "calibration_busy": "ya hay una calibración en curso",

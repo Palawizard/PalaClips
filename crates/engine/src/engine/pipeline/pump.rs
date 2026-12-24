@@ -111,14 +111,17 @@ impl Pipeline {
         events: &Sender<EngineEvent>,
     ) -> Result<Command> {
         self.awake.check(Hns::now())?;
-        tracing::error!("le 2e encodage s'est arrêté : fin de l'enregistrement");
+        let output = self.record_output.as_mut();
+        let reason = output.map_or(EngineError::VideoCaptureStopped, |record| {
+            record.output.why_it_ended()
+        });
+        tracing::error!(%reason, "le 2e encodage s'est arrêté : fin de l'enregistrement");
         tell(
             events,
             EngineEvent::Alert {
                 severity: Severity::Error,
-                text: Localized::new("recording_failed")
-                    .with("reason", EngineError::VideoCaptureStopped.localized()),
-                message: "Enregistrement arrêté : le 2e encodage s'est arrêté.".into(),
+                text: Localized::new("recording_failed").with("reason", reason.localized()),
+                message: format!("Enregistrement arrêté : {reason}."),
             },
         );
         self.stop_recording();
@@ -129,7 +132,7 @@ impl Pipeline {
         if let Err(asleep) = self.awake.check(Hns::now()) {
             asleep
         } else if stream == 0 {
-            EngineError::VideoCaptureStopped
+            self.capture.why_it_ended()
         } else {
             EngineError::TrackStopped(self.specs[stream].title.clone().unwrap_or_default())
         }
