@@ -1,0 +1,307 @@
+use std::sync::Arc;
+
+use crossbeam_channel::{Receiver, Select, Sender};
+use parking_lot::Mutex;
+use rsmpeg::avcodec::AVPacket;
+use rsmpeg::avutil::AVRational;
+
+use super::estimate::ring_window;
+use super::tracks::{audio_sources, current_game, mixdowns, track_descriptors};
+use crate::audio::{AudioTrack, PeakMeter, TrackSpec};
+use crate::awake::AwakeWatch;
+use crate::capture::{VideoCapture, VideoOutput, VideoStream};
+use crate::clock::Hns;
+use crate::config::{CaptureTarget, EngineConfig, ReplayStorage};
+use crate::encode::{EncoderInfo, working_encoder};
+use crate::error::Result;
+use crate::events::{EngineEvent, Localized, SourceMode, tell};
+use crate::foreground::{CurrentGame, ForegroundWatch};
+use crate::mux::MuxStream;
+use crate::perf::{FrameHistory, ProcessUsage};
+use crate::record::{RecordLayout, RecordTarget, Recorder};
+use crate::replay::{PacketRing, PostRollCut, ReplayPacket, Spool};
+use crate::{paths, sources};
+
+mod clip;
+mod measures;
+mod post_roll;
+mod pump;
+mod recording;
+
+const STATS_INTERVAL: Hns = Hns::from_millis(1_000);
+
+pub(in crate::engine) struct Pipeline {
+    pub(in crate::engine) capture: VideoCapture,
+    pub(in crate::engine) tracks: Vec<AudioTrack>,
+    pub(in crate::engine) video: VideoStream,
+    pub(in crate::engine) specs: Vec<MuxStream>,
+    pub(in crate::engine) time_bases: Vec<AVRational>,
+    pub(in crate::engine) receivers: Vec<Receiver<AVPacket>>,
+    pub(in crate::engine) alerts: Vec<Receiver<EngineEvent>>,
+    pub(in crate::engine) meters: Vec<PeakMeter>,
+    pub(in crate::engine) level_interval: Option<Hns>,
+    pub(in crate::engine) next_levels: Hns,
+    pub(in crate::engine) rings: Vec<PacketRing<ReplayPacket>>,
+    pub(in crate::engine) spool: Option<Spool>,
+    pub(in crate::engine) game: Arc<Mutex<CurrentGame>>,
+    pub(in crate::engine) _foreground: Option<ForegroundWatch>,
+    pub(in crate::engine) next_stats: Hns,
+    pub(in crate::engine) awake: AwakeWatch,
+    pub(in crate::engine) recorder: Option<Recorder>,
+    pub(in crate::engine) pending_record: Option<PendingRecord>,
+    pub(in crate::engine) record_output: Option<RecordOutput>,
+    pub(in crate::engine) post_roll: Option<PostRoll>,
+    pub(in crate::engine) encoder: EncoderInfo,
+    pub(in crate::engine) performance: Option<(ProcessUsage, FrameHistory)>,
+}
+
+pub(in crate::engine) struct RecordOutput {
+    pub(in crate::engine) output: VideoOutput,
+    pub(in crate::engine) time_base: AVRational,
+    pub(in crate::engine) pending: Option<PendingRecord>,
+}
+
+pub(in crate::engine) struct PostRoll {
+    pub(in crate::engine) recorder: Recorder,
+    pub(in crate::engine) cut: PostRollCut,
+}
+
+pub(in crate::engine) struct PendingRecord {
+    pub(in crate::engine) target: RecordTarget,
+    pub(in crate::engine) layout: RecordLayout,
+    pub(in crate::engine) events: Sender<EngineEvent>,
+}
+
+impl Pipeline {
+    pub(in crate::engine) fn start(
+        config: &EngineConfig,
+        events: &Sender<EngineEvent>,
+    ) -> Result<Self> {
+        let encoder = working_encoder(config.video.codec, config.video.encoder)?;
+        crate::capture::set_gpu_priority(config.video.gpu_priority);
+        let capture = VideoCapture::start(&config.capture, &config.video, &encoder.name)?;
+        if let Some(alert) = capture.alert() {
+            tell(events, alert.clone());
+        }
+        let video = capture.stream().clone();
+        let tracks = start_tracks(config, video.origin)?;
+        let specs = mux_streams(&video, &tracks);
+        let window = ring_window(config);
+        let spool = match config.replay.storage {
+            ReplayStorage::Ram => None,
+            ReplayStorage::Disk => Some(Spool::new(paths::replay_spool_dir()?)?),
+        };
+        let game = Arc::new(Mutex::new(current_game(config)));
+        let foreground = follow_foreground(&game)?;
+        tell(events, capture_started(config, &capture));
+        tracing::info!(
+            encoder = %encoder.name,
+            width = video.size.width,
+            height = video.size.height,
+            fps = video.fps,
+            tracks = tracks.len(),
+            duration_s = config.replay.duration_secs,
+            storage = ?config.replay.storage,
+            "replay armé"
+        );
+        Ok(Self {
+            time_bases: specs.iter().map(|spec| spec.time_base).collect(),
+            rings: specs.iter().map(|_| PacketRing::new(window)).collect(),
+            alerts: std::iter::once(capture.alerts().clone())
+                .chain(tracks.iter().map(|track| track.alerts().clone()))
+                .collect(),
+            receivers: std::iter::once(capture.packets().clone())
+                .chain(tracks.iter().map(|track| track.packets().clone()))
+                .collect(),
+            meters: tracks.iter().map(|track| track.meter().clone()).collect(),
+            level_interval: None,
+            next_levels: Hns::ZERO,
+            capture,
+            tracks,
+            video,
+            specs,
+            spool,
+            game,
+            _foreground: foreground,
+            next_stats: Hns::now() + STATS_INTERVAL,
+            awake: AwakeWatch::new(Hns::now()),
+            recorder: None,
+            pending_record: None,
+            record_output: None,
+            post_roll: None,
+            encoder,
+            performance: None,
+        })
+    }
+
+    pub(in crate::engine) fn set_window(&mut self, window: Hns) {
+        for ring in &mut self.rings {
+            ring.set_window(window);
+        }
+    }
+
+    fn recheck_game(&self) {
+        let mut game = self.game.lock();
+        if game.recheck(sources::is_running) {
+            tracing::info!(game = ?game.exe_name(), "jeu en cours, l'ancien est fermé");
+        }
+    }
+
+    pub(in crate::engine) fn game_exe(&self) -> Option<String> {
+        self.recheck_game();
+        self.game.lock().exe_name().map(str::to_owned)
+    }
+
+    pub(in crate::engine) fn stop(self) {
+        let Self {
+            capture,
+            tracks,
+            receivers,
+            recorder,
+            post_roll,
+            ..
+        } = self;
+        if let Some(recorder) = recorder {
+            recorder.stop();
+        }
+        if let Some(post_roll) = post_roll {
+            post_roll.recorder.stop();
+        }
+        let drain = std::thread::spawn(move || drain_until_closed(&receivers));
+        if let Err(error) = capture.stop() {
+            tracing::warn!(%error, "arrêt de la capture vidéo");
+        }
+        let now = Hns::now();
+        for track in tracks {
+            if let Err(error) = track.stop(now) {
+                tracing::warn!(%error, "arrêt d'une piste audio");
+            }
+        }
+        drain.join().ok();
+        tracing::info!("replay désarmé");
+    }
+}
+
+fn start_tracks(config: &EngineConfig, origin: Hns) -> Result<Vec<AudioTrack>> {
+    let sources = audio_sources(config);
+    let plan = mixdowns(&config.audio, &sources);
+    sources
+        .into_iter()
+        .zip(plan)
+        .enumerate()
+        .map(|(index, ((source, title, offset_ms), mixdown))| {
+            let spec = TrackSpec {
+                source,
+                title,
+                sync_offset: Hns::from_millis(offset_ms.into()),
+                kbps: config.audio.bitrate_kbps,
+            };
+            AudioTrack::start(index, spec, origin, mixdown)
+        })
+        .collect()
+}
+
+fn mux_streams(video: &VideoStream, tracks: &[AudioTrack]) -> Vec<MuxStream> {
+    let video = MuxStream {
+        codec_parameters: video.codec_parameters.clone(),
+        time_base: video.time_base,
+        frame_rate: Some(video.fps),
+        title: None,
+    };
+    let sounds = tracks.iter().map(|track| MuxStream {
+        codec_parameters: track.stream().codec_parameters.clone(),
+        time_base: track.stream().time_base,
+        frame_rate: None,
+        title: Some(track.stream().title.clone()),
+    });
+    std::iter::once(video).chain(sounds).collect()
+}
+
+fn follow_foreground(game: &Arc<Mutex<CurrentGame>>) -> Result<Option<ForegroundWatch>> {
+    if !game.lock().follows_foreground() {
+        return Ok(None);
+    }
+    let game = game.clone();
+    ForegroundWatch::start(move |window| {
+        let mut game = game.lock();
+        if game.on_foreground(&window, sources::is_running) {
+            tracing::info!(game = ?game.exe_name(), "jeu en cours");
+        } else if window.covers_monitor
+            && game
+                .exe_name()
+                .is_none_or(|exe| !exe.eq_ignore_ascii_case(&window.exe_name))
+        {
+            tracing::info!(?window, game = ?game.exe_name(), "fenêtre plein écran, jeu inchangé");
+        }
+    })
+    .map(Some)
+}
+
+fn capture_started(config: &EngineConfig, capture: &VideoCapture) -> EngineEvent {
+    let video = capture.stream();
+    EngineEvent::CaptureStarted {
+        source: capture_label(&config.capture, capture.alert().is_some()),
+        width: video.size.width,
+        height: video.size.height,
+        fps: video.fps,
+        source_mode: capture.source_mode().unwrap_or(SourceMode {
+            width: video.size.width,
+            height: video.size.height,
+            refresh_hz: None,
+        }),
+        tracks: track_descriptors(config),
+        config: Box::new(config.clone()),
+    }
+}
+
+fn drain_until_closed(receivers: &[Receiver<AVPacket>]) {
+    let mut select = Select::new();
+    for receiver in receivers {
+        select.recv(receiver);
+    }
+    let mut open = receivers.len();
+    while open > 0 {
+        let operation = select.select();
+        let index = operation.index();
+        if operation.recv(&receivers[index]).is_err() {
+            select.remove(index);
+            open -= 1;
+        }
+    }
+}
+
+fn capture_label(target: &CaptureTarget, fell_back: bool) -> Localized {
+    match target {
+        CaptureTarget::PrimaryMonitor => Localized::new("source_primary_screen"),
+        CaptureTarget::Monitor { device_name, .. } => {
+            Localized::new("source_screen").with("name", device_name)
+        }
+        CaptureTarget::Window { exe_name, .. } if fell_back => {
+            Localized::new("source_window_fallback").with("exe", exe_name)
+        }
+        CaptureTarget::Window { exe_name, .. } => {
+            Localized::new("source_window").with("exe", exe_name)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capture_label_names_the_window_or_its_fallback_screen() {
+        let window = CaptureTarget::Window {
+            exe_name: "FortniteClient-Win64-Shipping.exe".into(),
+            title_hint: None,
+        };
+        let direct = capture_label(&window, false);
+        assert_eq!(direct.code, "source_window");
+        assert_eq!(direct.params["exe"], "FortniteClient-Win64-Shipping.exe");
+        assert_eq!(capture_label(&window, true).code, "source_window_fallback");
+        assert_eq!(
+            capture_label(&CaptureTarget::PrimaryMonitor, false).code,
+            "source_primary_screen"
+        );
+    }
+}

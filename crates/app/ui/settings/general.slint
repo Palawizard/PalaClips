@@ -1,0 +1,154 @@
+import { AboutSlint } from "std-widgets.slint";
+import { Texts } from "../texts.slint";
+import { Scroller, ButtonKind, OwnId } from "../controls.slint";
+import { SettingRow, Switch, RowButton, AnswerButton } from "../settings.slint";
+import { Segments } from "../fields.slint";
+import { GeneralSettings } from "model.slint";
+import { UpdatesRow } from "updates.slint";
+
+component SwitchRow inherits SettingRow {
+    in property <bool> known: true;
+    in property <bool> checked;
+    callback toggled(bool);
+    if root.known: OwnId {
+        Switch {
+            label: root.label;
+            checked: root.checked;
+            toggled(checked) => { root.toggled(checked); }
+        }
+    }
+}
+
+export component DiagnosticRow inherits SettingRow {
+    in property <length> above;
+    label: Texts.t("settings.general.diagnostic");
+    help: GeneralSettings.diagnostic-help;
+    HorizontalLayout {
+        spacing: 8px;
+        if GeneralSettings.exported: RowButton {
+            heading: root.above;
+            text: Texts.t("settings.general.diagnosticOpen");
+            clicked => { GeneralSettings.open-diagnostic(); }
+        }
+        RowButton {
+            heading: root.above;
+            text: Texts.t("settings.general.diagnosticExport");
+            enabled: !GeneralSettings.exporting;
+            blocked-cursor: MouseCursor.progress;
+            clicked => { GeneralSettings.export-diagnostic(); }
+        }
+    }
+}
+
+component ResetRow inherits SettingRow {
+    property <bool> confirming;
+    property <bool> was-confirming;
+
+    function end() {
+        root.was-confirming = true;
+        root.confirming = false;
+    }
+
+    label: Texts.t("settings.general.reset");
+    help: root.confirming ? Texts.t("settings.general.resetHelp") : "";
+    HorizontalLayout {
+        spacing: 8px;
+        if root.confirming: AnswerButton {
+            text: Texts.t("settings.cancel");
+            init => { self.take-focus(); }
+            clicked => { root.end(); }
+            given-up => { root.end(); }
+        }
+        if root.confirming: AnswerButton {
+            kind: ButtonKind.primary;
+            text: Texts.t("settings.general.resetConfirm");
+            clicked => {
+                GeneralSettings.reset();
+                root.end();
+            }
+            given-up => { root.end(); }
+        }
+        if !root.confirming: RowButton {
+            text: Texts.t("settings.general.resetOpen");
+            init => {
+                if root.was-confirming { self.take-focus(); }
+            }
+            clicked => { root.confirming = true; }
+        }
+    }
+}
+
+export component GeneralSection inherits Scroller {
+    SwitchRow {
+        label: Texts.t("settings.general.autostart");
+        help: Texts.t("settings.general.autostartHelp");
+        known: GeneralSettings.autostart-known;
+        checked: GeneralSettings.autostart;
+        toggled(on) => { GeneralSettings.set-autostart(on); }
+    }
+    SwitchRow {
+        label: Texts.t("settings.general.armOnStartup");
+        checked: GeneralSettings.arm-on-startup;
+        toggled(on) => { GeneralSettings.set-arm-on-startup(on); }
+    }
+    SwitchRow {
+        label: Texts.t("settings.general.sound");
+        help: Texts.t("settings.general.soundHelp");
+        checked: GeneralSettings.sound;
+        toggled(on) => { GeneralSettings.set-sound(on); }
+    }
+    SwitchRow {
+        label: Texts.t("settings.general.toast");
+        help: Texts.t("settings.general.toastHelp");
+        checked: GeneralSettings.toast;
+        toggled(on) => { GeneralSettings.set-toast(on); }
+    }
+    SwitchRow {
+        label: Texts.t("settings.general.muteFullMix");
+        help: Texts.t("settings.general.muteFullMixHelp");
+        checked: GeneralSettings.full-mix-muted;
+        toggled(muted) => { GeneralSettings.set-full-mix-muted(muted); }
+    }
+    SwitchRow {
+        label: Texts.t("settings.general.playOnClick");
+        help: Texts.t("settings.general.playOnClickHelp");
+        checked: GeneralSettings.play-on-click;
+        toggled(plays) => { GeneralSettings.set-play-on-click(plays); }
+    }
+    SettingRow {
+        label: Texts.t("settings.general.theme");
+        Segments {
+            label: Texts.t("settings.general.theme");
+            choices: GeneralSettings.themes;
+            current: GeneralSettings.theme;
+            picked(index) => { GeneralSettings.choose-theme(index); }
+        }
+    }
+    SettingRow {
+        label: Texts.t("settings.general.language");
+        Segments {
+            label: Texts.t("settings.general.language");
+            below: 40px;
+            choices: GeneralSettings.languages;
+            current: GeneralSettings.language;
+            picked(index) => { GeneralSettings.choose-language(index); }
+        }
+    }
+    updates := UpdatesRow { }
+    DiagnosticRow { above: 40px + updates.notes-height; }
+    ResetRow { }
+    SettingRow {
+        label: Texts.t("settings.general.toolkit");
+        // The logo keeps 12px of its own on each side.
+        Rectangle {
+            width: 126px;
+            height: 108px;
+            AboutSlint {
+                x: 0;
+                width: 138px;
+                height: 108px;
+            }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}

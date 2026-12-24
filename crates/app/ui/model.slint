@@ -1,0 +1,169 @@
+export enum Place { status, gallery, capture, audio, compress, settings }
+export enum Gravity { info, warning, error }
+export enum Witness { armed, idle, failed }
+export enum TrackTone { active, faint, warning }
+export enum TrackIcon { mix, microphone, game, application }
+
+export struct HintWord {
+    text: string,
+    key: bool,
+}
+
+export struct AlertRow {
+    key: string,
+    code: string,
+    gravity: Gravity,
+    text: string,
+    fix: string,
+}
+
+export struct Quality {
+    format: string,
+    size: string,
+    label: string,
+}
+
+export struct ReplayCell {
+    witness: Witness,
+    phase: string,
+    armed: bool,
+    busy: bool,
+    buffered: string,
+    total: string,
+    memory: string,
+    quality: Quality,
+    countdown: string,
+    save: string,
+    toggle: string,
+}
+
+export struct RecordingCell {
+    running: bool,
+    locked: bool,
+    title: string,
+    action: string,
+    elapsed: string,
+    size: string,
+    quality: Quality,
+}
+
+export struct SourceCell {
+    name: string,
+    mode: string,
+    fell-back: bool,
+}
+
+export struct DiskCell {
+    free: string,
+    folder: string,
+    short-folder: string,
+}
+
+export struct TrackRow {
+    number: string,
+    title: string,
+    source: string,
+    icon: TrackIcon,
+    color: int,
+    state: string,
+    tone: TrackTone,
+}
+
+export struct ClipCard {
+    path: string,
+    name: string,
+    age: string,
+    duration: string,
+    description: string,
+    thumbnail: image,
+    waiting: bool,
+    tracks: [int],
+    fresh: bool,
+}
+
+export struct PerformanceCells {
+    unknown: string,
+    cpu: string,
+    cpu-max: string,
+    memory: string,
+    measured: bool,
+    capturing: bool,
+    lacks-encoder: bool,
+    encoder: string,
+    buffer: string,
+    buffered: string,
+    size: string,
+    lag: string,
+    repeated: string,
+    late: string,
+    late-last-minute: string,
+}
+
+export struct RailRow {
+    place: Place,
+    name: string,
+}
+
+export struct LeaveRequest {
+    open: bool,
+    pages: string,
+    warning: string,
+    apply: string,
+    restarts: bool,
+    applying: bool,
+}
+
+export global Status {
+    in property <[AlertRow]> alerts;
+    in property <ReplayCell> replay;
+    in property <RecordingCell> recording;
+    in property <SourceCell> source;
+    in property <DiskCell> disk;
+    in property <[TrackRow]> tracks;
+    pure callback track-line(TrackRow, string) -> string;
+    in property <int> saved-count;
+    in property <[ClipCard]> clips;
+    in property <bool> clips-loaded;
+    in property <string> clips-error;
+    in property <PerformanceCells> performance;
+    in property <bool> performance-open;
+    in property <string> save-keys;
+    in property <string> record-keys;
+    in property <string> empty-hint;
+    in property <[HintWord]> empty-words;
+    in property <string> action-error;
+    in property <string> notice;
+    // The key of an alert or the path of a clip: the line the focus is on, then the one that has to take it.
+    in-out property <string> held-line;
+    in-out property <string> focus-asked;
+    in-out property <bool> tracks-asked;
+
+    callback save();
+    callback toggle-replay();
+    callback finish-clip();
+    callback toggle-recording();
+    callback open-replay-quality();
+    callback open-recording-quality();
+    callback open-source();
+    callback open-audio();
+    callback open-fix(string);
+    callback dismiss(string);
+    callback open-clip(string);
+    callback toggle-performance();
+}
+
+export global Shell {
+    in property <bool> play-on-click;
+    in property <string> clip-hint;
+    in property <image> window-icon;
+    in property <Place> view;
+    in property <string> view-name;
+    in property <[RailRow]> views;
+    in property <LeaveRequest> leave;
+    in-out property <bool> rail-asked;
+
+    callback open-view(Place);
+    callback stay();
+    callback discard();
+    callback apply();
+}

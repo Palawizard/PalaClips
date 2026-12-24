@@ -1,0 +1,498 @@
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
+use palaclips_engine::EngineConfig;
+use palaclips_engine::calibrate::Calibration;
+use palaclips_engine::chime::Sound;
+use palaclips_engine::encode::{AacEncoder, EncoderInfo, video_encoders};
+use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind};
+use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan};
+use palaclips_engine::mux::{Mp4Writer, MuxStream};
+
+use crate::app::AppPaths;
+use crate::compress::{CompressInput, CompressJob, JobState, PlanInput};
+use crate::hotkeys::{self, Shortcut};
+use crate::i18n::{Language, LanguageSetting};
+use crate::{AppCore, AppEvent, Shell, TrayState};
+
+const PATIENCE: Duration = Duration::from_secs(20);
+
+// Every encoder is really opened to know if it works: once is enough for all the tests.
+static ENCODERS: LazyLock<Option<Vec<EncoderInfo>>> = LazyLock::new(|| video_encoders().ok());
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir()
+        .join("palaclips-app-core-tests")
+        .join(format!("{name}-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    std::fs::create_dir_all(&dir).expect("scratch");
+    dir
+}
+
+#[derive(Debug)]
+pub struct Scratch(PathBuf);
+
+impl Scratch {
+    pub fn new(name: &str) -> Self {
+        Self(scratch(name))
+    }
+}
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+pub fn wait_until(done: impl Fn() -> bool) {
+    let deadline = Instant::now() + PATIENCE;
+    while !done() {
+        assert!(Instant::now() < deadline, "never happened");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+pub const SCREEN: SourceMode = SourceMode {
+    width: 2560,
+    height: 1440,
+    refresh_hz: Some(240),
+};
+
+pub fn descriptors(tracks: &[(&str, TrackKind)]) -> Vec<TrackDescriptor> {
+    let described = |&(title, kind): &(&str, TrackKind)| TrackDescriptor {
+        title: title.into(),
+        kind,
+    };
+    tracks.iter().map(described).collect()
+}
+
+pub fn capture_started(tracks: &[(&str, TrackKind)]) -> EngineEvent {
+    capture_of(EngineConfig::default(), tracks)
+}
+
+pub fn capture_of(config: EngineConfig, tracks: &[(&str, TrackKind)]) -> EngineEvent {
+    EngineEvent::CaptureStarted {
+        source: Localized::new("source_primary_screen"),
+        width: SCREEN.width,
+        height: SCREEN.height,
+        fps: 60,
+        source_mode: SCREEN,
+        tracks: descriptors(tracks),
+        config: Box::new(config),
+    }
+}
+
+pub fn listed_clip(name: &str, modified_ms: u64) -> Clip {
+    Clip {
+        path: format!("C:\\Clips\\{name}.mp4"),
+        name: name.into(),
+        game: String::new(),
+        kind: ClipKind::Replay,
+        modified_ms,
+        size_bytes: 1,
+        duration_secs: 30.0,
+        fps: 60.0,
+        tracks: Vec::new(),
+        thumbnail: None,
+        favorite: false,
+    }
+}
+
+pub fn write_clip(path: &Path) {
+    std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
+    let mut encoder = AacEncoder::open(48_000, 2, 192).expect("aac");
+    let mut packets = Vec::new();
+    for chunk in vec![0.1f32; 48_000].chunks(960) {
+        encoder
+            .encode(chunk, &mut |packet| {
+                packets.push(packet);
+                Ok(())
+            })
+            .expect("encode");
+    }
+    let stream = MuxStream {
+        codec_parameters: encoder.codec_parameters(),
+        time_base: encoder.time_base(),
+        frame_rate: None,
+        title: Some("Mix".into()),
+    };
+    let mut writer = Mp4Writer::create(path, &[stream]).expect("writer");
+    for packet in packets {
+        writer.write(0, packet).expect("write");
+    }
+    writer.finish().expect("finish");
+}
+
+#[derive(Debug, Default)]
+struct Seen {
+    events: Vec<AppEvent>,
+    toasts: Vec<(String, String)>,
+    sounds: Vec<Sound>,
+    trays: Vec<TrayState>,
+    tray_language: Option<Language>,
+    icons: Vec<bool>,
+    taken: Vec<String>,
+    registered: Vec<String>,
+    autostart: bool,
+    autostart_broken: bool,
+    recycled: Vec<PathBuf>,
+    recycle_refused: bool,
+    copied: Vec<Vec<PathBuf>>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct FakeShell(Arc<Mutex<Seen>>);
+
+impl FakeShell {
+    fn with<T>(&self, action: impl FnOnce(&mut Seen) -> T) -> T {
+        action(&mut self.0.lock().expect("shell"))
+    }
+
+    pub fn clear(&self) {
+        self.with(|seen| seen.events.clear());
+    }
+
+    pub fn events(&self) -> Vec<AppEvent> {
+        self.with(|seen| seen.events.clone())
+    }
+
+    pub fn toasts(&self) -> Vec<(String, String)> {
+        self.with(|seen| seen.toasts.clone())
+    }
+
+    pub fn sounds(&self) -> Vec<Sound> {
+        self.with(|seen| seen.sounds.clone())
+    }
+
+    pub fn last_tray(&self) -> Option<TrayState> {
+        self.with(|seen| seen.trays.last().copied())
+    }
+
+    pub fn icons(&self) -> Vec<bool> {
+        self.with(|seen| seen.icons.clone())
+    }
+
+    pub fn tray_language(&self) -> Option<Language> {
+        self.with(|seen| seen.tray_language)
+    }
+
+    pub fn registered(&self) -> Vec<String> {
+        self.with(|seen| seen.registered.clone())
+    }
+
+    pub fn break_autostart(&self) {
+        self.with(|seen| seen.autostart_broken = true);
+    }
+
+    pub fn wait_for(&self, wanted: impl Fn(&AppEvent) -> bool) {
+        let deadline = Instant::now() + PATIENCE;
+        while !self.events().iter().any(&wanted) {
+            assert!(Instant::now() < deadline, "{:?}", self.events());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    pub fn wait_for_all(&self, count: usize, wanted: impl Fn(&AppEvent) -> bool) {
+        wait_until(|| self.events().iter().filter(|event| wanted(event)).count() >= count);
+    }
+
+    pub fn take_shortcut(&self, keys: &str) {
+        self.with(|seen| seen.taken.push(keys.to_owned()));
+    }
+
+    pub fn give_back_shortcuts(&self) {
+        self.with(|seen| seen.taken.clear());
+    }
+
+    pub fn refuse_recycle(&self) {
+        self.with(|seen| seen.recycle_refused = true);
+    }
+
+    pub fn recycled(&self) -> Vec<PathBuf> {
+        self.with(|seen| seen.recycled.clone())
+    }
+
+    pub fn copied(&self) -> Vec<Vec<PathBuf>> {
+        self.with(|seen| seen.copied.clone())
+    }
+
+    pub fn removed_clips(&self) -> Vec<String> {
+        self.events()
+            .into_iter()
+            .filter_map(|event| match event {
+                AppEvent::LibraryChanged(change) => Some(change.removed),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    }
+}
+
+impl Shell for FakeShell {
+    fn emit(&self, event: &AppEvent) {
+        self.with(|seen| seen.events.push(event.clone()));
+    }
+
+    fn toast(&self, title: &str, body: &str) {
+        self.with(|seen| seen.toasts.push((title.to_owned(), body.to_owned())));
+    }
+
+    fn play(&self, sound: Sound) {
+        self.with(|seen| seen.sounds.push(sound));
+    }
+
+    fn refresh_tray_menu(&self, language: Language, state: TrayState) {
+        self.with(|seen| {
+            seen.trays.push(state);
+            seen.tray_language = Some(language);
+        });
+    }
+
+    fn refresh_tray_icon(&self, recording: bool) {
+        self.with(|seen| seen.icons.push(recording));
+    }
+
+    fn register_hotkey(&self, shortcut: &Shortcut) -> Result<(), String> {
+        let keys = hotkeys::canonical(shortcut);
+        self.with(|seen| {
+            if seen.taken.contains(&keys) {
+                return Err("taken".to_owned());
+            }
+            seen.registered.push(keys);
+            Ok(())
+        })
+    }
+
+    fn unregister_hotkey(&self, shortcut: &Shortcut) {
+        let keys = hotkeys::canonical(shortcut);
+        self.with(|seen| seen.registered.retain(|registered| *registered != keys));
+    }
+
+    fn autostart(&self) -> Result<bool, String> {
+        self.with(|seen| {
+            if seen.autostart_broken {
+                return Err("denied".to_owned());
+            }
+            Ok(seen.autostart)
+        })
+    }
+
+    fn set_autostart(&self, enabled: bool) -> Result<(), String> {
+        self.with(|seen| {
+            if seen.autostart_broken {
+                return Err("denied".to_owned());
+            }
+            seen.autostart = enabled;
+            Ok(())
+        })
+    }
+
+    fn recycle(&self, path: &Path) -> palaclips_engine::Result<()> {
+        if self.with(|seen| seen.recycle_refused) {
+            return Err(std::io::Error::other("refused by the test").into());
+        }
+        std::fs::remove_file(path)?;
+        self.with(|seen| seen.recycled.push(path.to_path_buf()));
+        Ok(())
+    }
+
+    fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
+        self.with(|seen| seen.copied.push(paths.to_vec()));
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+pub struct TestApp {
+    pub core: Arc<AppCore>,
+    pub shell: FakeShell,
+    pub dir: Scratch,
+}
+
+impl Drop for TestApp {
+    fn drop(&mut self) {
+        self.core.shutdown();
+        let deadline = Instant::now() + PATIENCE;
+        while Arc::strong_count(&self.core) > 1 && !std::thread::panicking() {
+            assert!(Instant::now() < deadline, "the app is still held");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
+impl TestApp {
+    pub fn new(name: &str) -> Self {
+        let dir = Scratch::new(name);
+        let shell = FakeShell::default();
+        let (core, problem) =
+            AppCore::load(Box::new(shell.clone()), AppPaths::Inside(dir.to_path_buf()));
+        assert!(problem.is_none());
+        core.encoders_cache().clone_from(&ENCODERS);
+        core.update(|settings| {
+            settings.language = LanguageSetting::Fr;
+            settings.engine.storage.clips_dir = Some(dir.join("clips"));
+        })
+        .expect("settings");
+        shell.clear();
+        Self { core, shell, dir }
+    }
+
+    pub fn with_engine(name: &str) -> Self {
+        let app = Self::new(name);
+        app.start_engine();
+        app.open_library();
+        app.shell.clear();
+        app
+    }
+
+    pub fn start_engine(&self) {
+        self.core
+            .update(|settings| settings.engine.replay.arm_on_startup = false)
+            .expect("settings");
+        self.core.start_engine().expect("engine");
+    }
+
+    pub fn receive(&self, event: EngineEvent) {
+        self.core.receive(event);
+    }
+
+    // A real one plays a sound and listens to the microphone.
+    pub fn calibrate(
+        &self,
+        measure: impl FnOnce() -> palaclips_engine::Result<Calibration>,
+    ) -> Result<Calibration, Localized> {
+        self.core.calibrate_with(measure)
+    }
+
+    #[cfg(test)]
+    pub fn break_library(&self) {
+        rusqlite::Connection::open(self.dir.join("library.db"))
+            .and_then(|library| library.execute_batch("DROP TABLE clips"))
+            .expect("break the library");
+    }
+
+    // The changes still waiting are delivered by another thread, which holds the app weakly until it ends.
+    pub fn stop_watching(&self) {
+        let holders = Arc::weak_count(&self.core);
+        let watch = self.core.library_watch.lock().expect("watch").take();
+        if watch.is_some() {
+            drop(watch);
+            wait_until(|| Arc::weak_count(&self.core) < holders);
+        }
+    }
+
+    pub fn lose_clips_dir(&self) {
+        self.stop_watching();
+        std::fs::rename(self.clips_dir(), self.dir.join("away")).expect("move away");
+    }
+
+    pub fn find_clips_dir(&self) {
+        std::fs::rename(self.dir.join("away"), self.clips_dir()).expect("move back");
+    }
+
+    pub fn clips_dir(&self) -> PathBuf {
+        self.dir.join("clips")
+    }
+
+    pub fn open_library(&self) {
+        self.core.open_library().expect("library");
+    }
+
+    pub fn running_export(&self, id: u32) -> Arc<AtomicBool> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let running = crate::export::Running {
+            cancel: cancel.clone(),
+            output: PathBuf::new(),
+        };
+        let mut exports = self.core.exports.lock().expect("exports");
+        exports.insert(id, running);
+        cancel
+    }
+
+    // Nothing works on it: the test says how it moves.
+    pub fn held_job(&self, source: &str, state: JobState) -> CompressJob {
+        let mut queue = self.core.compress.lock().expect("queue");
+        queue.worker = true;
+        queue.next += 1;
+        let job = CompressJob {
+            id: queue.next,
+            source: source.into(),
+            target_bytes: 10_000_000,
+            codec: CompressCodec::H264,
+            plan: CompressPlan {
+                width: 1280,
+                height: 720,
+                fps: 60,
+                video_kbps: 1_000,
+                audio_kbps: 128,
+                audio_tracks: 1,
+                copy_bytes: None,
+            },
+            state,
+        };
+        let request = CompressInput {
+            source: PlanInput {
+                path: self.dir.join(source).to_string_lossy().into_owned(),
+                target_bytes: job.target_bytes,
+                codec: job.codec,
+                all_tracks: false,
+                audio: None,
+                start_secs: 0.0,
+                end_secs: None,
+            },
+            plan: job.plan.clone(),
+        };
+        queue.requests.insert(job.id, request);
+        queue.jobs.push(job.clone());
+        job
+    }
+
+    pub fn move_job(&self, id: u32, state: JobState) -> CompressJob {
+        let mut queue = self.core.compress.lock().expect("queue");
+        let mut jobs = queue.jobs.iter_mut();
+        let job = jobs.find(|job| job.id == id).expect("job");
+        job.state = state;
+        job.clone()
+    }
+
+    pub fn video_clip(&self, name: &str) -> PathBuf {
+        let path = self.clips_dir().join("Jeu").join(format!("{name}.mp4"));
+        std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
+        let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/blank.mp4");
+        std::fs::copy(video, &path).expect("copy");
+        path
+    }
+
+    // As long as asked, without taking that room on the disk.
+    pub fn large_clip(&self, name: &str, bytes: u64) -> PathBuf {
+        let path = self.clip(name);
+        let marked = std::process::Command::new("fsutil")
+            .args(["sparse", "setflag"])
+            .arg(&path)
+            .output()
+            .expect("fsutil");
+        assert!(marked.status.success(), "{marked:?}");
+        let file = std::fs::OpenOptions::new().write(true).open(&path);
+        file.expect("clip").set_len(bytes).expect("length");
+        path
+    }
+
+    pub fn clip(&self, name: &str) -> PathBuf {
+        let path = self
+            .clips_dir()
+            .join("Jeu")
+            .join(format!("app-core-{name}.mp4"));
+        write_clip(&path);
+        path
+    }
+}

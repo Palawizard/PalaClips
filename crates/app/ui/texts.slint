@@ -1,0 +1,10 @@
+export global Texts {
+    in property <int> language;
+    // What stands for a value nobody knows, and for the level of a silent track.
+    in property <string> unknown;
+    in property <string> silence;
+    pure callback find(string, int) -> string;
+    public pure function t(key: string) -> string {
+        return find(key, language);
+    }
+}

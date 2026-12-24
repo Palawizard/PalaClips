@@ -41,7 +41,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | ID | Exigence |
 |---|---|
 | ENC-01 | Encodage matériel H.264, HEVC et AV1 selon ce que le GPU supporte (NVENC, AMF, QSV), détecté par un **encodage de test réel**. |
-| ENC-02 | Débit réglable (1-200 Mb/s), préréglages "Qualité / Équilibré / Léger" + réglage libre. |
+| ENC-02 | Débit réglable (1-200 Mb/s), préréglages "Qualité / Équilibré / Léger" + réglage libre. Débit de chaque préréglage affiché à la résolution et aux images par seconde choisies (v2.0). |
 | ENC-03 | Intervalle d'images clés réglable (défaut 1 s) pour un replay précis. |
 | ENC-04 | Aucune copie CPU des images dans le chemin nominal (texture D3D11 → encodeur). |
 | ENC-05 | Sans encodeur matériel : le premier lancement et l'app disent que le processeur encodera, avec un avertissement sur la charge en jeu ; message clair au démarrage seulement si aucun encodeur, ni matériel ni processeur, ne fonctionne (v1.1). |
@@ -70,7 +70,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | RPL-01 | Replay armé au démarrage (option), armé/désarmé par raccourci et par le menu de la zone de notification. |
 | RPL-02 | Durée réglable de 5 s à 60 min. |
 | RPL-03 | **Estimation de la RAM** affichée en direct pendant le réglage ((débit vidéo + audio) × fenêtre du tampon, + 7 % de surcharge mesurée). |
-| RPL-11 | **Estimation de la taille** (v1.3), à jour pendant le réglage : Mo par minute, taille d'un clip à la durée du replay et avec l'"après" ; pour l'enregistrement, Mo par minute et par heure. Débit vidéo effectif (résolution et fps réels de la source) + AAC × pistes enregistrées + conteneur ; encodage en CBR, donc un seul chiffre "≈", à ±10 % des vrais clips ; unités binaires comme la galerie. |
+| RPL-11 | **Estimation de la taille** (v1.3), à jour pendant le réglage : Mo par minute, taille d'un clip à la durée du replay et avec l'"après" ; pour l'enregistrement, Mo par minute et par heure. Débit vidéo effectif (résolution et fps réels de la source) + débit audio réglé × pistes enregistrées + conteneur ; encodage en CBR, donc un seul chiffre "≈", à ±10 % des vrais clips ; unités binaires comme la galerie. |
 | RPL-04 | Stockage du buffer en **RAM** (défaut) ou sur **disque** (longues durées). |
 | RPL-05 | Sauvegarde par raccourci : fichier prêt en **< 500 ms** pour 60 s à 40 Mb/s, début sur image clé, pistes alignées. |
 | RPL-06 | La sauvegarde ne vole **jamais** le focus du jeu ; confirmation par toast Windows + son (désactivable). |
@@ -95,7 +95,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 
 | ID | Exigence |
 |---|---|
-| STO-01 | MP4, vidéo H.264/HEVC/AV1, audio AAC 48 kHz stéréo, une piste par source, **CFR**, importable tel quel dans DaVinci Resolve. |
+| STO-01 | MP4, vidéo H.264/HEVC/AV1, audio AAC 48 kHz stéréo à 64-320 kb/s par piste (192 par défaut, v2.0), une piste par source, **CFR**, importable tel quel dans DaVinci Resolve. |
 | STO-02 | Dossier des clips réglable (défaut `Vidéos\PalaClips`), sous-dossier par jeu/appli. |
 | STO-03 | Nom de fichier : `<Jeu>_<AAAA-MM-JJ_HH-MM-SS>[_replay].mp4`. |
 | STO-04 | Quota disque optionnel : suppression des plus anciens clips **non favoris** au-delà du quota. |
@@ -108,7 +108,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | GAL-01 | Grille de clips avec miniature, durée, jeu, date, taille, type (replay / enregistrement). |
 | GAL-02 | Filtres (jeu, type, favoris, période), tri, recherche par nom ; fluide avec 5 000 clips. |
 | GAL-03 | Lecteur intégré avec déplacement fluide, y compris sur un fichier de 4 Go ; clic ou glisser sur la barre de temps **ou sur n'importe quelle piste audio** (v1.3.1), la tête de lecture se cale sur l'entrée et la sortie à 8 px près et suit l'entrée quand on la déplace. Pendant le glisser (v1.4), le curseur, le temps et la zone jouée suivent la souris à chaque image ; l'image est chargée quand la souris s'arrête (120 ms) et au relâchement, une seule demande à la fois (la dernière position gagne) ; l'audio se recale à la fin et la lecture reprend si elle tournait. v1.4.1 : un double-clic ou Entrée sur une carte de "Derniers clips" (État) ouvre ce clip dans le lecteur ; le fermer ramène à État ; fichier disparu → message sur État et carte retirée. |
-| GAL-04 | Dans le lecteur : **chaque piste audio** peut être coupée, isolée (solo) ou réglée en volume. v1.4 : réglage "Couper le Mix complet à la lecture" (Général, activé par défaut) : à l'ouverture d'un clip qui a une piste Jeu ou une piste d'appli, la piste 1 est coupée (jamais si le clip n'a que le mix, ou le mix et le micro) ; elle se réactive dans le lecteur. L'état muet/solo/volume est retenu par clip. L'export et la compression avec toutes les pistes ne suivent pas cette coupure automatique : la piste 1 reste dans les fichiers sauf si on l'a coupée soi-même. La compression en piste unique d'un clip dont on a touché les pistes mixe ce qu'on entend, coupure automatique comprise (CMP-04). |
+| GAL-04 | Dans le lecteur : **chaque piste audio** peut être coupée, isolée (solo) ou réglée en volume. v1.4 : réglage "Couper le Mix complet à la lecture" (Général, activé par défaut) : à l'ouverture d'un clip qui a une piste Jeu ou une piste d'appli, la piste 1 est coupée (jamais si le clip n'a que le mix, ou le mix et le micro) ; elle se réactive dans le lecteur, et la mettre en solo la fait entendre. L'état muet/solo/volume est retenu par clip. L'export et la compression avec toutes les pistes ne suivent pas cette coupure automatique : la piste 1 reste dans les fichiers sauf si on l'a coupée soi-même. La compression en piste unique d'un clip dont on a touché les pistes mixe ce qu'on entend, coupure automatique comprise (CMP-04). |
 | GAL-05 | Renommer, favori, supprimer (vers la Corbeille), ouvrir l'emplacement, **copier le fichier** dans le presse-papiers (glisser dans Discord). |
 | GAL-06 | Découpe : export **rapide** sans réencodage (sur images clés) ou **précis** (réencodage matériel). |
 | GAL-07 | Export : choix des pistes à garder, ou **mixage en une seule piste** (partage Discord/réseaux). |
@@ -123,11 +123,11 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | APP-03 | **Instance unique** : relancer l'app ouvre la fenêtre existante. |
 | APP-04 | **Démarrage avec Windows** (option), directement en zone de notification. |
 | APP-05 | Raccourcis globaux **personnalisables**, avec détection des conflits et touches réservées refusées. |
-| APP-06 | **Premier lancement guidé** : vérifications (Windows, encodeur, WebView2, dossier), choix des sources (dont le micro, "Aussi dans Mix complet" et "Audio du bureau"), du dossier des clips, du replay et des raccourcis, test de sauvegarde. |
+| APP-06 | **Premier lancement guidé** : vérifications (Windows, encodeur, dossier), affichées seulement en cas de problème, puis une question par écran : sources (dont le micro, "Aussi dans Mix complet" et "Audio du bureau"), dossier des clips, replay et raccourcis ; récapitulatif modifiable et clip de test. |
 | APP-07 | Réglages persistants, versionnés avec migration, bouton "Réinitialiser". |
-| APP-08 | Interface en **français et en anglais** (langue du système par défaut). |
+| APP-08 | Interface en **français, en anglais et en espagnol** (langue du système par défaut). |
 | APP-09 | Journaux avec rotation ; **Exporter un diagnostic** (zip : logs, réglages anonymisés, infos système). |
-| APP-10 | **Mises à jour automatiques** depuis GitHub Releases (signature Tauri vérifiée), avec notes de version. |
+| APP-10 | **Mises à jour automatiques** depuis GitHub Releases (signature minisign vérifiée avant l'installation), avec notes de version et progression du téléchargement. |
 | APP-11 | Installeur Windows (NSIS, par utilisateur, sans droits admin) ; la désinstallation conserve les clips. |
 | APP-12 | Panneau de performances : RAM/CPU du moteur, taille du buffer, images perdues, encodeur utilisé. |
 | APP-13 | Accessibilité : navigation clavier complète, contrastes conformes, `prefers-reduced-motion` respecté. |
@@ -153,6 +153,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | | PERF-01 et PERF-02 : RAM = mémoire privée réellement occupée (*private working set*, ce qu'affiche le Gestionnaire des tâches), mesurée hors pression mémoire ; la mémoire engagée (*commit*) est relevée pour information. |
 | PERF-03 | Capture 1440p60 NVENC + 4 pistes : **< 2 % CPU** sur i5 13e gen, perte de fps en jeu ≤ 2 %. |
 | PERF-04 | Fenêtre ouverte : démarrage de l'UI **< 1 s** à chaud. |
+| PERF-05 | v2.0, fenêtre ouverte, replay désarmé, app entière : RAM **≤ 60 Mo** sur les pages (galerie de 500 clips comprise) et **≤ 200 Mo** pendant la lecture d'un clip (cible 150 Mo). La page Compression se mesure au repos : pendant une compression, le décodage et l'encodage de la vidéo s'ajoutent, sans limite fixée. Les images des aperçus en direct de la page Capture ne comptent pas dans les 60 Mo : Windows en remet une en pleine taille par écran ou fenêtre, et une puce graphique intégrée la prend sur la RAM (16 à 19 Mo chacune en 2560 x 1600). Sans le focus et hors lecture, la fenêtre ajoute **< 0,1 point** de CPU, replay armé ou non. RAM mesurée comme pour PERF-01, sur la version release lancée avec une configuration isolée. |
 
 ## 3. Hors périmètre de la V1 (décisions, pas reports)
 

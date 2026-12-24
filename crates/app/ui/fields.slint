@@ -1,0 +1,484 @@
+import { Theme, Icon } from "theme.slint";
+import { Texts } from "texts.slint";
+import { Modal, FocusRing, Pressable, IconButton, Typing, BottomBar, OwnId } from "controls.slint";
+import { Menus, MenuOwner, MenuRow, MenuPlace } from "menu.slint";
+
+export global Numbers {
+    in property <int> least-offset;
+    in property <int> most-offset;
+    in property <int> least-gain;
+    in property <int> most-gain;
+    // What was typed as a whole number between two others, or the value it had when nothing readable was.
+    pure callback typed(string, int, int, int) -> int;
+}
+
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> label;
+    in property <string> placeholder;
+    in property <image> icon;
+    in property <bool> clearable;
+    in property <bool> invalid;
+    in property <bool> in-dialog;
+    // Comes into view with the field.
+    in property <length> below;
+    // Looks like a text until the mouse or the focus is on it.
+    in property <bool> quiet;
+    in property <color> ink: Theme.ink;
+    in property <string> font-family: Theme.text-font;
+    in property <length> font-size: 14px;
+    in property <int> font-weight: 400;
+    in property <TextHorizontalAlignment> horizontal-alignment;
+    out property <bool> has-focus: input.has-focus;
+    property <int> typing-ends: Typing.ends;
+    property <int> bar-moves: BottomBar.moves;
+    property <bool> at-rest: root.quiet && !input.has-focus;
+    property <length> before: root.icon.width > 0 ? 32px : root.quiet ? 8px : 10px;
+    property <length> after: root.clearable ? 32px : 10px;
+    property <int> anchor;
+    property <int> cursor;
+    callback edited();
+    // By a screen reader, which writes without the focus.
+    callback set(string);
+    callback accepted();
+    callback left();
+    callback key(KeyEvent) -> EventResult;
+
+    public function take-focus() {
+        input.focus();
+    }
+
+    public function select-all() {
+        input.select-all();
+    }
+
+    function clear() {
+        input.text = "";
+        root.edited();
+    }
+
+    function open-menu(place: MenuPlace, by-keys: bool) {
+        root.anchor = input.anchor-position-byte-offset;
+        root.cursor = input.cursor-position-byte-offset;
+        menu.show([
+            { text: Texts.t("edit.undo"), keys: Texts.t("edit.undoKeys") },
+            { text: Texts.t("edit.redo"), keys: Texts.t("edit.redoKeys") },
+            { text: Texts.t("edit.cut"), keys: Texts.t("edit.cutKeys"), disabled: !input.has-selection },
+            { text: Texts.t("edit.copy"), keys: Texts.t("edit.copyKeys"), disabled: !input.has-selection },
+            { text: Texts.t("edit.paste"), keys: Texts.t("edit.pasteKeys") },
+            { text: Texts.t("edit.selectAll"), keys: Texts.t("edit.selectAllKeys"), disabled: input.text == "" },
+        ], root.label, place, -1, by-keys);
+    }
+
+    function edit(command: int) {
+        if command == 0 { input.undo(); }
+        if command == 1 { input.redo(); }
+        if command == 2 { input.cut(); }
+        if command == 3 { input.copy(); }
+        if command == 4 { input.paste(); }
+        if command == 5 { input.select-all(); }
+    }
+
+    height: 36px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.invalid ? Theme.warn
+        : touch.has-hover && !root.quiet ? Theme.ink-2
+        : root.at-rest && !touch.has-hover ? transparent
+        : Theme.ink-3;
+    background: root.at-rest ? transparent : Theme.surface;
+    accessible-role: text-input;
+    accessible-label: root.label;
+    accessible-value: input.text;
+    accessible-placeholder-text: root.placeholder;
+    accessible-enabled: root.in-dialog || !Modal.open;
+    accessible-action-set-value(value) => { root.set(value); }
+    set(value) => {
+        input.text = value;
+        root.edited();
+    }
+    forward-focus: input;
+
+    changed typing-ends => {
+        if input.has-focus { input.clear-focus(); }
+    }
+    changed bar-moves => {
+        if input.has-focus { margin.ensure-visible(ScrollBehavior.instant); }
+    }
+
+    if root.icon.width > 0: Icon {
+        x: 10px;
+        source: root.icon;
+        colorize: Theme.ink-3;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.text;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                input.focus();
+                if event.button == PointerEventButton.right {
+                    root.open-menu({ x: self.absolute-position.x + self.mouse-x, y: self.absolute-position.y + self.mouse-y }, false);
+                }
+            }
+        }
+        Rectangle {
+            x: root.before;
+            width: root.width - root.before - root.after;
+            clip: true;
+            if input.text == "" && input.preedit-text == "": Text {
+                x: 0px;
+                text: root.placeholder;
+                color: Theme.ink-3;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            input := TextInput {
+                property <length> shift;
+                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.shift));
+                width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                height: 100%;
+                single-line: true;
+                vertical-alignment: center;
+                horizontal-alignment: root.horizontal-alignment;
+                color: root.ink;
+                font-family: root.font-family;
+                font-size: root.font-size;
+                font-weight: root.font-weight;
+                selection-background-color: Theme.focus;
+                selection-foreground-color: Theme.surface;
+                accessible-role: none;
+                cursor-position-changed(position) => {
+                    if position.x + self.shift < 0px {
+                        self.shift = -position.x;
+                    } else if position.x + self.shift > parent.width - self.text-cursor-width {
+                        self.shift = parent.width - position.x - self.text-cursor-width;
+                    }
+                }
+                edited => { root.edited(); }
+                accepted => { root.accepted(); }
+                changed has-focus => {
+                    if self.has-focus {
+                        margin.ensure-visible(ScrollBehavior.instant);
+                    } else if !menu.open {
+                        root.left();
+                    }
+                }
+                key-pressed(event) => {
+                    if Menus.asked-by(event) {
+                        root.open-menu({ x: root.absolute-position.x + root.before, y: root.absolute-position.y, height: root.height }, true);
+                        return accept;
+                    }
+                    if root.clearable && event.text == Key.Escape && input.text != "" {
+                        root.clear();
+                        return accept;
+                    }
+                    return root.key(event);
+                }
+            }
+        }
+    }
+
+    if root.clearable && input.text != "": IconButton {
+        x: root.width - 30px;
+        in-dialog: root.in-dialog;
+        tab-stop: false;
+        icon: @image-url("icons/x.svg");
+        label: Texts.t("edit.clear");
+        clicked => {
+            root.clear();
+            input.focus();
+        }
+    }
+
+    // Slint only scrolls to the cursor, not to the edge of the field: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/items/text.rs#L2134
+    margin := Rectangle {
+        y: -12px;
+        width: 0px;
+        height: root.height + root.below + 24px;
+    }
+
+    menu := MenuOwner {
+        in-dialog: root.in-dialog;
+        closed => {
+            input.focus();
+            input.set-selection-offsets(root.anchor, root.cursor);
+        }
+        chosen(command) => { root.edit(command); }
+    }
+
+    if input.has-focus: FocusRing {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        radius: 9px;
+    }
+}
+
+// Gives its value once accepted or left: the answer is what it shows next.
+export component NameField inherits TextField {
+    in property <string> name;
+    callback rename(string) -> string;
+    callback touched();
+
+    function commit() {
+        self.text = root.rename(self.text);
+    }
+
+    init => { self.text = self.name; }
+    changed name => { self.text = self.name; }
+    edited => { root.touched(); }
+    accepted => { root.commit(); }
+    left => { root.commit(); }
+    set(name) => {
+        self.text = name;
+        root.touched();
+        root.commit();
+    }
+    key(event) => {
+        if event.text == Key.Escape && self.text != root.name {
+            self.text = root.name;
+            root.touched();
+            return accept;
+        }
+        return reject;
+    }
+}
+
+component NumberInput inherits TextField {
+    in property <int> value;
+    in property <int> minimum;
+    in property <int> maximum;
+    callback picked(int);
+
+    function typed(by: int) -> int {
+        return clamp(Numbers.typed(self.text, root.minimum, root.maximum, root.value) + by, root.minimum, root.maximum);
+    }
+
+    function commit() {
+        let next = root.typed(0);
+        self.text = next;
+        if next != root.value { root.picked(next); }
+    }
+
+    width: 80px;
+    horizontal-alignment: right;
+    font-family: Theme.score-font;
+    font-size: 15px;
+    font-weight: 500;
+    accessible-role: spinbox;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    init => { self.text = self.value; }
+    changed value => { self.text = self.value; }
+    accepted => { root.commit(); }
+    left => { root.commit(); }
+    set(value) => {
+        self.text = value;
+        root.commit();
+    }
+    key(event) => {
+        if event.text == Key.UpArrow { self.text = root.typed(1); return accept; }
+        if event.text == Key.DownArrow { self.text = root.typed(-1); return accept; }
+        if event.text == Key.Escape && self.text != root.value { self.text = root.value; return accept; }
+        return reject;
+    }
+}
+
+export component NumberField inherits HorizontalLayout {
+    in property <int> value;
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <string> label;
+    in property <string> unit;
+    out property <bool> has-focus: input.has-focus;
+    callback picked(int);
+    spacing: 6px;
+    horizontal-stretch: 0;
+    input := NumberInput {
+        label: root.label;
+        value: root.value;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        picked(value) => { root.picked(value); }
+    }
+    Text {
+        text: root.unit;
+        min-width: root.unit == "" ? 0px : 32px;
+        color: Theme.ink-2;
+        font-size: 13px;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
+export component Select inherits Pressable {
+    in property <string> name;
+    in property <[MenuRow]> choices;
+    in property <int> current;
+    callback picked(int);
+
+    function step(by: int) {
+        if root.current + by >= 0 && root.current + by < root.choices.length { root.picked(root.current + by); }
+    }
+
+    label: root.name;
+    enabled: root.choices.length > 0;
+    height: 36px;
+    min-width: 140px;
+    max-width: 208px;
+    horizontal-stretch: 0;
+    fill: !root.enabled ? transparent : root.hovered ? Theme.surface-hover : Theme.surface;
+    outline: !root.enabled ? Theme.line-strong : root.hovered ? Theme.ink-2 : Theme.ink-3;
+    accessible-role: combobox;
+    accessible-value: root.choices[root.current].text;
+    accessible-expandable: true;
+    accessible-expanded: menu.open;
+    accessible-action-expand => { root.clicked(); }
+    clicked => {
+        menu.show(root.choices, root.name, {
+            x: root.absolute-position.x,
+            y: root.absolute-position.y,
+            width: root.width,
+            height: root.height,
+        }, root.current, root.ringed);
+    }
+    key(event) => {
+        if event.text == Key.UpArrow { root.step(-1); return accept; }
+        if event.text == Key.DownArrow { root.step(1); return accept; }
+        return reject;
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Text {
+            horizontal-stretch: 1;
+            text: root.choices[root.current].text;
+            color: Theme.ink;
+            overflow: elide;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Icon {
+            source: @image-url("icons/chevron-down.svg");
+            colorize: Theme.ink-3;
+        }
+    }
+    menu := MenuOwner {
+        in-dialog: root.in-dialog;
+        closed => { root.take-focus(); }
+        chosen(index) => { root.picked(index); }
+    }
+}
+
+component Segment inherits Pressable {
+    in property <string> text;
+    in property <bool> chosen;
+    in property <bool> reached-by-tab;
+    in property <int> chosen-by-keys;
+    changed chosen-by-keys => {
+        if root.chosen { root.take-focus(); }
+    }
+    label: root.text;
+    radius: 4px;
+    tab-stop: root.reached-by-tab;
+    fill: root.chosen ? Theme.surface-2 : transparent;
+    outline: root.chosen ? Theme.line-strong : transparent;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.text;
+            color: root.chosen || root.hovered ? Theme.ink : root.enabled ? Theme.ink-2 : Theme.ink-3;
+            font-size: 13px;
+            font-weight: root.chosen ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+    if !root.enabled: Rectangle {
+        x: 12px;
+        width: root.width - 24px;
+        height: 1px;
+        background: root.chosen ? Theme.ink : Theme.ink-3;
+    }
+    if root.chosen: Rectangle {
+        x: 8px;
+        y: root.height - 4px;
+        width: root.width - 16px;
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.ink;
+    }
+}
+
+export component Segments inherits Rectangle {
+    in property <string> label;
+    in property <[MenuRow]> choices;
+    in property <int> current;
+    // Reaches the control of the row above and of the one below, as a switch does.
+    in property <length> heading: 40px;
+    in property <length> below: 40px;
+    in property <bool> starts-with-focus;
+    property <int> picks-by-keys;
+    // What is chosen may not be usable any more: the keyboard then enters by the next one that is.
+    property <int> tab-stop: root.choices[root.current].disabled || root.current < 0
+        ? Menus.next(root.choices, root.current, 1)
+        : root.current;
+    callback picked(int);
+    callback took-focus();
+
+    function go(from: int, step: int) {
+        let next = Menus.next(root.choices, from, step);
+        if next >= 0 && next != root.current { root.picked(next); }
+        root.picks-by-keys += 1;
+    }
+
+    height: 36px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.line-strong;
+    horizontal-stretch: 0;
+    accessible-role: radio-group;
+    accessible-label: root.label;
+    HorizontalLayout {
+        padding: 3px;
+        for choice[index] in root.choices: OwnId {
+            Segment {
+                text: choice.text;
+                enabled: !choice.disabled;
+                chosen: index == root.current;
+                reached-by-tab: index == root.tab-stop;
+                chosen-by-keys: root.picks-by-keys;
+                heading: root.heading;
+                below: root.below;
+                init => {
+                    if root.starts-with-focus && index == root.tab-stop {
+                        self.take-focus();
+                        root.took-focus();
+                    }
+                }
+                clicked => { root.picked(index); }
+                key(event) => {
+                    if event.text == Key.LeftArrow || event.text == Key.UpArrow {
+                        root.go(index, -1);
+                    } else if event.text == Key.RightArrow || event.text == Key.DownArrow {
+                        root.go(index, 1);
+                    } else {
+                        return reject;
+                    }
+                    return accept;
+                }
+            }
+        }
+    }
+}

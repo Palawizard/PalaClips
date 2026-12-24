@@ -8,6 +8,7 @@ use windows_capture::window::Window;
 use crate::config::CaptureTarget;
 use crate::error::{EngineError, MissingTarget, Result};
 use crate::events::{EngineEvent, Localized, Severity};
+use crate::readable::readable;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -69,11 +70,12 @@ pub fn list_targets() -> Result<Vec<TargetInfo>> {
     let windows = Window::enumerate().map_err(windows_error)?;
 
     let monitor_infos = monitors.into_iter().filter_map(|monitor| {
-        let device_name = monitor.device_name().ok()?;
+        let device_name = readable("écran", monitor.device_name())?;
+        let what = format!("taille de l'écran {device_name}");
         Some(TargetInfo::Monitor {
             name: monitor.name().unwrap_or_else(|_| device_name.clone()),
-            width: monitor.width().ok()?,
-            height: monitor.height().ok()?,
+            width: readable(&what, monitor.width())?,
+            height: readable(&what, monitor.height())?,
             refresh_rate: monitor.refresh_rate().unwrap_or_default(),
             primary: primary.as_deref() == Some(device_name.as_str()),
             monitor_path: super::display::monitor_path(&device_name),
@@ -123,6 +125,14 @@ pub fn target_size(target: &CaptureTarget) -> Result<(u32, u32)> {
     }
 }
 
+// Among the windows of an application: the one with the saved title, else the first that has any.
+pub fn chosen_window(titles: &[&str], hint: Option<&str>) -> Option<usize> {
+    let hint = hint.filter(|hint| !hint.is_empty());
+    hint.and_then(|hint| titles.iter().position(|title| title.contains(hint)))
+        .or_else(|| titles.iter().position(|title| !title.is_empty()))
+        .or_else(|| (!titles.is_empty()).then_some(0))
+}
+
 pub fn resolve_target(target: &CaptureTarget) -> Result<ResolvedTarget> {
     match target {
         CaptureTarget::PrimaryMonitor => Monitor::primary()
@@ -166,13 +176,9 @@ pub fn resolve_target(target: &CaptureTarget) -> Result<ResolvedTarget> {
                 })
                 .map(|window| (window, window.title().unwrap_or_default()))
                 .collect();
-            let hinted = title_hint
-                .as_deref()
-                .and_then(|hint| candidates.iter().find(|(_, title)| title.contains(hint)));
-            hinted
-                .or_else(|| candidates.iter().find(|(_, title)| !title.is_empty()))
-                .or(candidates.first())
-                .map(|(window, _)| ResolvedTarget::Window(*window))
+            let titles: Vec<&str> = candidates.iter().map(|(_, title)| title.as_str()).collect();
+            chosen_window(&titles, title_hint.as_deref())
+                .map(|index| ResolvedTarget::Window(candidates[index].0))
                 .ok_or_else(|| EngineError::TargetNotFound(MissingTarget::Window(wanted.clone())))
         }
     }
@@ -225,6 +231,17 @@ mod tests {
 
     fn lookup(path: &str) -> Option<String> {
         (path == r"\\?\DISPLAY#GSM5B7F#UID4352").then(|| r"\\.\DISPLAY1".to_owned())
+    }
+
+    #[test]
+    fn a_window_is_chosen_by_its_saved_title_then_by_having_one() {
+        let titles = ["", "Game - menu", "Game - match"];
+        assert_eq!(chosen_window(&titles, Some("match")), Some(2));
+        assert_eq!(chosen_window(&titles, Some("lobby")), Some(1));
+        assert_eq!(chosen_window(&titles, Some("")), Some(1));
+        assert_eq!(chosen_window(&titles, None), Some(1));
+        assert_eq!(chosen_window(&["", ""], Some("menu")), Some(0));
+        assert_eq!(chosen_window(&[], Some("menu")), None);
     }
 
     #[test]

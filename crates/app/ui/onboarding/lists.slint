@@ -1,0 +1,130 @@
+import { Theme, Icon, Prose, Rule } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ButtonKind } from "../controls.slint";
+import { RowButton } from "../settings.slint";
+import { Reading } from "../reading.slint";
+import { KeyCap } from "../settings/hotkeys.slint";
+import { DiagnosticRow } from "../settings/general.slint";
+import { Onboarding } from "model.slint";
+
+export component Checks inherits VerticalLayout {
+    VerticalLayout {
+        accessible-role: list;
+        accessible-label: Onboarding.title;
+        accessible-item-count: Onboarding.checks.length;
+        Rule { }
+        for line[index] in Onboarding.checks: VerticalLayout {
+            VerticalLayout {
+                padding: 20px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                Reading {
+                    said: line.said;
+                    alignment: stretch;
+                    heading: 80px;
+                    accessible-item-index: index;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        cross-axis-alignment: start;
+                        Icon {
+                            size: 20px;
+                            source: line.trouble ? @image-url("../icons/triangle-alert.svg") : @image-url("../icons/check.svg");
+                            colorize: line.trouble ? Theme.warn : Theme.ink-2;
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                text: line.label;
+                                color: Theme.ink;
+                                font-size: 15px;
+                                font-weight: 600;
+                                accessible-role: none;
+                            }
+                            Text {
+                                text: line.detail;
+                                color: line.trouble ? Theme.warn : Theme.ink-2;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                                line-height-factor: Theme.prose-height;
+                                accessible-role: none;
+                            }
+                        }
+                    }
+                }
+            }
+            Rule { }
+        }
+    }
+    // Under the words of the checks, past their icons.
+    if Onboarding.blocked: DiagnosticRow { above: 80px; indent: 32px; }
+}
+
+export component Summary inherits VerticalLayout {
+    accessible-role: list;
+    accessible-label: Onboarding.title;
+    accessible-item-count: Onboarding.summary.length;
+    Rule { }
+    for line[index] in Onboarding.summary: VerticalLayout {
+        HorizontalLayout {
+            padding: 20px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 20px;
+            cross-axis-alignment: center;
+            Reading {
+                horizontal-stretch: 1;
+                said: line.said;
+                alignment: stretch;
+                heading: 80px;
+                accessible-item-index: index;
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 20px;
+                    cross-axis-alignment: center;
+                    Text {
+                        width: 224px;
+                        text: line.label;
+                        color: Theme.ink-2;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                    if line.keys.length > 0: HorizontalLayout {
+                        alignment: start;
+                        spacing: 4px;
+                        for key in line.keys: KeyCap { text: key; }
+                    }
+                    if line.keys.length == 0: HorizontalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 8px;
+                        cross-axis-alignment: center;
+                        if line.trouble: Icon {
+                            size: 20px;
+                            source: @image-url("../icons/triangle-alert.svg");
+                            colorize: Theme.warn;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: line.value;
+                            color: line.trouble ? Theme.warn : Theme.ink;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                    }
+                }
+            }
+            RowButton {
+                compact: true;
+                kind: ButtonKind.quiet;
+                text: Texts.t("onboarding.summary.edit");
+                label: line.edit-label;
+                clicked => { Onboarding.edit(index); }
+            }
+        }
+        Rule { }
+    }
+}

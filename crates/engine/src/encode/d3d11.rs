@@ -6,11 +6,14 @@ use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_READ,
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION,
-    D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING, D3D11CreateDevice,
-    ID3D11Device, ID3D11Multithread, ID3D11Texture2D,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_FLAG,
+    D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS,
+    D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC,
+    D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING, D3D11CreateDevice, ID3D11Device, ID3D11Multithread,
+    ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC};
+use windows::Win32::Graphics::Dxgi::IDXGIDevice3;
 use windows::core::Interface;
 
 use super::convert::Size;
@@ -38,6 +41,15 @@ struct AVD3D11VAFramesContext {
 }
 
 pub fn create_device() -> Result<ID3D11Device> {
+    device_with(D3D11_CREATE_DEVICE_FLAG(0))
+}
+
+// The driver threads this turns off take memory and bring nothing to playback.
+pub fn create_playback_device() -> Result<ID3D11Device> {
+    device_with(D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS)
+}
+
+fn device_with(extra: D3D11_CREATE_DEVICE_FLAG) -> Result<ID3D11Device> {
     let mut device = None;
     // SAFETY: all out-pointers are valid for the duration of the call.
     unsafe {
@@ -45,7 +57,7 @@ pub fn create_device() -> Result<ID3D11Device> {
             None,
             D3D_DRIVER_TYPE_HARDWARE,
             HMODULE::default(),
-            D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT | extra,
             None,
             D3D11_SDK_VERSION,
             Some(&mut device),
@@ -55,6 +67,20 @@ pub fn create_device() -> Result<ID3D11Device> {
     }
     .map_err(gpu_error)?;
     device.ok_or_else(|| EngineError::Encoder("aucun périphérique Direct3D 11".into()))
+}
+
+// Direct3D keeps the memory of a dropped device for a few seconds unless it is trimmed first.
+pub fn release_memory(device: &ID3D11Device) {
+    // SAFETY: plain COM calls on a valid device that has no more work to do.
+    let trimmed = unsafe {
+        device.GetImmediateContext().and_then(|context| {
+            context.ClearState();
+            device.cast::<IDXGIDevice3>().map(|dxgi| dxgi.Trim())
+        })
+    };
+    if let Err(error) = trimmed {
+        tracing::warn!(%error, "mémoire de la carte graphique gardée quelques secondes");
+    }
 }
 
 pub fn hw_device_context(device: &ID3D11Device) -> Result<AVHWDeviceContext> {

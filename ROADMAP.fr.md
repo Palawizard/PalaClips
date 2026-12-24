@@ -42,12 +42,15 @@ pourrait marcher :
 ## 4. Autres pistes, à décider
 
 - Signer l'installeur (Authenticode) pour que Windows SmartScreen n'avertisse plus.
-- D'autres langues que le français et l'anglais.
+- D'autres langues que le français, l'anglais et l'espagnol.
 - Vérifications sur la durée : mémoire après des centaines de sauvegardes, sessions de
   plusieurs heures.
 
 ## Fait
 
+- **Version 2.0.0** : l'interface est réécrite en natif, sans WebView2, et prend beaucoup moins de
+  mémoire ; interface et installeur en espagnol ; la piste Jeu peut suivre une appli choisie ;
+  le débit audio se règle ; F1 à F11 servent aussi seules de raccourcis.
 - **Version 1.3.0** : l'enregistrement peut avoir sa propre qualité pendant que le replay
   continue ; Replay & qualité estime la taille des clips et des enregistrements ; plus de
   maximum de pistes d'applis ; les changements de réglages se voient tout de suite partout.

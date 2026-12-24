@@ -1,0 +1,299 @@
+import { Theme, Icon, Rule, Prose, TrackPalette } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Pressable, Button, ButtonKind, OwnId } from "../controls.slint";
+import { TextField, Segments } from "../fields.slint";
+import { Progress } from "../progress.slint";
+import { Player, PlayerTrack } from "model.slint";
+
+component ExportedTrack inherits Pressable {
+    in property <PlayerTrack> track;
+    property <color> tone: TrackPalette.colors[root.track.color];
+    height: 32px;
+    label: root.track.name;
+    outline: root.track.exported ? Theme.line-strong : Theme.line;
+    fill: root.track.exported ? Theme.surface-2 : root.hovered ? Theme.surface-hover : transparent;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.track.exported;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            border-radius: 3px;
+            border-width: 1px;
+            border-color: root.track.exported ? root.tone : Theme.ink-3;
+            background: root.track.exported ? root.tone : transparent;
+            if root.track.exported: Icon {
+                size: 12px;
+                source: @image-url("../icons/check.svg");
+                colorize: Theme.ground;
+            }
+        }
+        Text {
+            text: root.track.name;
+            color: root.track.exported || root.hovered ? Theme.ink : Theme.ink-2;
+            font-size: 13px;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+component OptionsButton inherits Pressable {
+    height: 36px;
+    horizontal-stretch: 0;
+    label: Player.options;
+    fill: root.hovered ? Theme.surface-hover : transparent;
+    accessible-expandable: true;
+    accessible-expanded: Player.options-open;
+    accessible-action-expand => { root.clicked(); }
+    clicked => { Player.options-open = !Player.options-open; }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        cross-axis-alignment: center;
+        Text {
+            text: root.label;
+            color: root.hovered ? Theme.ink : Theme.ink-2;
+            font-size: 13px;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Icon {
+            size: 15px;
+            source: Player.options-open ? @image-url("../icons/chevron-up.svg") : @image-url("../icons/chevron-down.svg");
+            colorize: root.hovered ? Theme.ink : Theme.ink-2;
+        }
+    }
+}
+
+component Options inherits VerticalLayout {
+    callback followed();
+    spacing: 12px;
+    Prose { text: Player.mode-help; font-size: 13px; }
+    if Player.tracks.length > 0: FlexboxLayout {
+        alignment: start;
+        spacing-horizontal: 8px;
+        spacing-vertical: 8px;
+        for track[index] in Player.tracks: OwnId {
+            ExportedTrack {
+                track: track;
+                clicked => { Player.toggle-exported(index); }
+            }
+        }
+        if !Player.follows-mix: Button {
+            kind: ButtonKind.quiet;
+            compact: true;
+            text: Texts.t("export.followMix");
+            clicked => {
+                root.followed();
+                Player.follow-mix();
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        cross-axis-alignment: center;
+        spacing: 8px;
+        Text {
+            text: Texts.t("export.name");
+            color: Theme.ink-2;
+            font-size: 13px;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        TextField {
+            width: 416px;
+            label: Texts.t("export.name");
+            text <=> Player.extract-name;
+            edited => { Player.name-edited(); }
+            key(event) => {
+                if event.text == Key.Escape {
+                    root.followed();
+                    return accept;
+                }
+                return reject;
+            }
+        }
+        Text {
+            text: Texts.t("export.extension");
+            color: Theme.ink-3;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+component Exported inherits HorizontalLayout {
+    alignment: start;
+    cross-axis-alignment: center;
+    spacing: 12px;
+    Text {
+        min-width: 0px;
+        text: Player.exported;
+        color: Theme.ink;
+        overflow: elide;
+        vertical-alignment: center;
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+    Button {
+        text: Texts.t("export.show");
+        icon: @image-url("../icons/folder-open.svg");
+        clicked => { Player.show-exported(); }
+    }
+    Button {
+        text: Texts.t("export.copy");
+        icon: @image-url("../icons/copy.svg");
+        clicked => { Player.copy-exported(); }
+    }
+    if Player.copied: Text {
+        text: Texts.t("gallery.copied");
+        color: Theme.ink-2;
+        vertical-alignment: center;
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+}
+
+component Actions inherits HorizontalLayout {
+    property <bool> exporting: Player.exporting;
+    property <bool> cancel-keeps-focus;
+    in property <length> bar: 160px;
+    changed exporting => {
+        if !self.exporting && self.cancel-keeps-focus {
+            self.cancel-keeps-focus = false;
+            start.take-focus();
+        }
+    }
+    spacing: 12px;
+    cross-axis-alignment: center;
+    if Player.exporting: Progress {
+        bar: root.bar;
+        done: Player.progress;
+        percent: Player.percent;
+        label: Texts.t("export.progress");
+    }
+    if Player.exporting: Button {
+        text: Texts.t("settings.cancel");
+        changed keeps-focus => { root.cancel-keeps-focus = self.keeps-focus; }
+        clicked => { Player.cancel-export(); }
+    }
+    if !Player.exporting: Button {
+        text: Texts.t("gallery.compress");
+        icon: @image-url("../icons/shrink.svg");
+        clicked => { Player.compress(); }
+    }
+    start := Button {
+        kind: ButtonKind.primary;
+        text: Texts.t("export.start");
+        enabled: Player.ready && !Player.exporting;
+        clicked => { Player.export(); }
+    }
+}
+
+component Range inherits HorizontalLayout {
+    alignment: start;
+    spacing: 10px;
+    cross-axis-alignment: center;
+    accessible-role: text;
+    accessible-label: Player.extract-label;
+    Text {
+        text: Texts.t("export.title");
+        color: Theme.ink;
+        font-size: 15px;
+        font-weight: 600;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    Text {
+        text: Player.extract-range;
+        color: Theme.ink;
+        font-family: Theme.score-font;
+        font-size: 17px;
+        font-weight: 500;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    Text {
+        text: Player.extract-length;
+        color: Theme.ink-2;
+        font-size: 13px;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
+export component Export inherits Rectangle {
+    property <length> inner: root.width - 40px;
+    property <length> one-line: range.preferred-width + choices.preferred-width + actions.preferred-width + 32px;
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: Texts.t("export.title");
+    VerticalLayout {
+        Rule { }
+        VerticalLayout {
+            padding: 12px;
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 12px;
+            Rectangle {
+                height: root.one-line <= root.inner ? 36px : 80px;
+                range := Range {
+                    x: 0px;
+                    y: 0px;
+                    width: self.preferred-width;
+                    height: 36px;
+                }
+                choices := HorizontalLayout {
+                    x: root.one-line <= root.inner ? range.width + 16px : 0px;
+                    y: root.one-line <= root.inner ? 0px : 44px;
+                    width: self.preferred-width;
+                    height: 36px;
+                    spacing: 12px;
+                    Segments {
+                        label: Texts.t("export.mode");
+                        choices: Player.modes;
+                        current: Player.mode;
+                        picked(index) => { Player.pick-mode(index); }
+                    }
+                    Segments {
+                        label: Texts.t("export.audio");
+                        choices: Player.sounds;
+                        current: Player.sound;
+                        picked(index) => { Player.pick-sound(index); }
+                    }
+                    options := OptionsButton { }
+                }
+                actions := Actions {
+                    bar: root.width < 1000px ? 64px : 160px;
+                    x: parent.width - self.width;
+                    y: choices.y;
+                    width: self.preferred-width;
+                    height: 36px;
+                }
+            }
+            if Player.extract-warning != "": Prose {
+                text: Player.extract-warning;
+                color: Theme.warn;
+                font-size: 13px;
+                accessible-live-region: AccessibleLiveness.polite;
+            }
+            if Player.options-open: Options {
+                followed => { options.take-focus(); }
+            }
+            if Player.exported != "": Exported { }
+            if Player.export-error != "": Prose {
+                text: Player.export-error;
+                color: Theme.warn;
+                font-size: 13px;
+                accessible-live-region: AccessibleLiveness.assertive;
+            }
+        }
+    }
+}

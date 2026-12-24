@@ -128,7 +128,7 @@ impl SystemConverter {
                 let letterbox = letterbox(input, output);
                 let size = letterbox.map_or(output, |(_, _, size)| size);
                 let mut scaler = scaler(input, ffi::AV_PIX_FMT_BGRA, size, format)?;
-                bt709_limited_from_full_rgb(&mut scaler);
+                set_bt709_ranges(&mut scaler, true, false);
                 (scaler, letterbox)
             }
         };
@@ -260,7 +260,7 @@ fn video_processor_readback(
     })
 }
 
-fn scaler(
+pub(crate) fn scaler(
     input: Size,
     input_format: ffi::AVPixelFormat,
     output: Size,
@@ -281,11 +281,23 @@ fn scaler(
     .ok_or_else(|| EngineError::Encoder("conversion d'image par le processeur impossible".into()))
 }
 
-fn bt709_limited_from_full_rgb(scaler: &mut SwsContext) {
+pub(crate) fn set_bt709_ranges(scaler: &mut SwsContext, full_input: bool, full_output: bool) {
     // SAFETY: the context is valid; sws_getCoefficients returns a static table.
-    unsafe {
+    let status = unsafe {
         let bt709 = ffi::sws_getCoefficients(ffi::SWS_CS_ITU709 as i32);
-        ffi::sws_setColorspaceDetails(scaler.as_mut_ptr(), bt709, 1, bt709, 0, 0, 1 << 16, 1 << 16);
+        ffi::sws_setColorspaceDetails(
+            scaler.as_mut_ptr(),
+            bt709,
+            i32::from(full_input),
+            bt709,
+            i32::from(full_output),
+            0,
+            1 << 16,
+            1 << 16,
+        )
+    };
+    if status < 0 {
+        tracing::warn!(status, "couleurs BT.709 refusées par la conversion d'image");
     }
 }
 
@@ -338,7 +350,7 @@ pub(super) mod tests {
 
     const RED_BT709_LIMITED: (u8, u8, u8) = (63, 102, 240);
 
-    pub(in crate::encode) fn warp_device() -> ID3D11Device {
+    pub(crate) fn warp_device() -> ID3D11Device {
         let mut device = None;
         for flags in [
             D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
@@ -365,16 +377,53 @@ pub(super) mod tests {
         device.expect("WARP is always available")
     }
 
-    fn solid_bgra(device: &ID3D11Device, size: Size, bgra: [u8; 4]) -> ID3D11Texture2D {
-        let texture = render_texture(device, size, DXGI_FORMAT_B8G8R8A8_UNORM).expect("texture");
-        let pixels = bgra.repeat((size.width * size.height) as usize);
-        // SAFETY: the buffer holds exactly width × height BGRA pixels with the given row pitch.
+    pub(crate) fn write_rows(
+        device: &ID3D11Device,
+        texture: &ID3D11Texture2D,
+        bytes: &[u8],
+        pitch: u32,
+    ) {
+        assert_eq!(bytes.len(), (pitch * Size::of(texture).height) as usize);
+        // SAFETY: the buffer holds `pitch` bytes for each row of the texture.
         unsafe {
             device
                 .GetImmediateContext()
                 .expect("context")
-                .UpdateSubresource(&texture, 0, None, pixels.as_ptr().cast(), size.width * 4, 0);
+                .UpdateSubresource(texture, 0, None, bytes.as_ptr().cast(), pitch, 0);
         }
+    }
+
+    pub(crate) fn read_bgra(device: &ID3D11Device, texture: &ID3D11Texture2D) -> Vec<[u8; 4]> {
+        let size = Size::of(texture);
+        let staging = staging_texture(device, size, DXGI_FORMAT_B8G8R8A8_UNORM).expect("staging");
+        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+        // SAFETY: the staging texture has the size and format of the source and is read before its
+        // Unmap, row by row, within the pitch that Map gave.
+        unsafe {
+            let context = device.GetImmediateContext().expect("context");
+            context.CopyResource(&staging, texture);
+            context
+                .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
+                .expect("map");
+            let pixels = (0..size.height as usize)
+                .flat_map(|y| (0..size.width as usize).map(move |x| (x, y)))
+                .map(|(x, y)| {
+                    *mapped
+                        .pData
+                        .cast::<u8>()
+                        .add(y * mapped.RowPitch as usize + x * 4)
+                        .cast::<[u8; 4]>()
+                })
+                .collect();
+            context.Unmap(&staging, 0);
+            pixels
+        }
+    }
+
+    fn solid_bgra(device: &ID3D11Device, size: Size, bgra: [u8; 4]) -> ID3D11Texture2D {
+        let texture = render_texture(device, size, DXGI_FORMAT_B8G8R8A8_UNORM).expect("texture");
+        let pixels = bgra.repeat((size.width * size.height) as usize);
+        write_rows(device, &texture, &pixels, size.width * 4);
         texture
     }
 

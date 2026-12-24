@@ -1,0 +1,112 @@
+import { Theme, Icon, Separator } from "theme.slint";
+import { Texts } from "texts.slint";
+import { Pressable } from "controls.slint";
+import { Shell, Place } from "model.slint";
+
+export component Mark inherits Rectangle {
+    width: 32px;
+    height: 32px;
+    accessible-role: image;
+    accessible-label: Texts.t("app.name");
+    Path {
+        viewbox-width: 64;
+        viewbox-height: 64;
+        commands: "M17 10 L37.6 21.3 L17 21.3 Z M17 26.3 L46.7 26.3 L57 32 L46.7 37.7 L17 37.7 Z M17 42.7 L37.6 42.7 L17 54 Z";
+        fill: Theme.ink;
+    }
+}
+
+component RailItem inherits Pressable {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> current;
+    property <bool> asked: Shell.rail-asked && root.current;
+    property <color> tone: root.current || root.hovered ? Theme.ink : Theme.ink-3;
+    animate tone { duration: Theme.quick; easing: Theme.ease-out; }
+    fill: root.current ? Theme.surface-2 : root.hovered ? Theme.surface : transparent;
+    width: 76px;
+    height: 56px;
+    label: root.text;
+    accessible-role: list-item;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
+    function answer() {
+        if root.asked {
+            Shell.rail-asked = false;
+            root.take-focus();
+        }
+    }
+    init => { root.answer(); }
+    changed asked => { root.answer(); }
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                size: 20px;
+                source: root.icon;
+                colorize: root.tone;
+            }
+        }
+        Text {
+            text: root.text;
+            color: root.tone;
+            font-size: 12px;
+            font-weight: 500;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+export component Rail inherits Rectangle {
+    pure function icon-of(place: Place) -> image {
+        if place == Place.status { return @image-url("icons/gauge.svg"); }
+        if place == Place.gallery { return @image-url("icons/clapperboard.svg"); }
+        if place == Place.capture { return @image-url("icons/monitor.svg"); }
+        if place == Place.audio { return @image-url("icons/audio-lines.svg"); }
+        if place == Place.compress { return @image-url("icons/shrink.svg"); }
+        return @image-url("icons/sliders-horizontal.svg");
+    }
+    pure function current-icon-of(place: Place) -> image {
+        if place == Place.status { return @image-url("icons/gauge-current.svg"); }
+        if place == Place.gallery { return @image-url("icons/clapperboard-current.svg"); }
+        if place == Place.capture { return @image-url("icons/monitor-current.svg"); }
+        if place == Place.audio { return @image-url("icons/audio-lines-current.svg"); }
+        if place == Place.compress { return @image-url("icons/shrink-current.svg"); }
+        return @image-url("icons/sliders-horizontal-current.svg");
+    }
+    width: 84px;
+    background: Theme.rail;
+    accessible-role: navigation;
+    accessible-label: Texts.t("nav.label");
+    VerticalLayout {
+        alignment: start;
+        padding-top: 16px;
+        spacing: 20px;
+        HorizontalLayout {
+            alignment: center;
+            Mark { }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                accessible-role: list;
+                accessible-label: Texts.t("nav.label");
+                accessible-item-count: Shell.views.length;
+                VerticalLayout {
+                    spacing: 4px;
+                    for row[index] in Shell.views: RailItem {
+                        text: Texts.t(row.name);
+                        icon: Shell.view == row.place ? root.current-icon-of(row.place) : root.icon-of(row.place);
+                        current: Shell.view == row.place;
+                        accessible-item-index: index;
+                        clicked => { Shell.open-view(row.place); }
+                    }
+                }
+            }
+        }
+    }
+    Separator { x: parent.width - 1px; }
+}

@@ -1,0 +1,144 @@
+use std::rc::Rc;
+use std::sync::atomic::Ordering;
+
+use palaclips_app_core::export::{ExportFinished, ExportProgress};
+use palaclips_engine::events::Localized;
+use slint::Global;
+
+use super::PlayerPage;
+use super::state::{CopyOf, Opened, keep_error};
+use crate::ui::Player as Shown;
+use crate::wiring::{handler, indexed, on};
+use crate::{app, window};
+
+impl PlayerPage {
+    pub(super) fn connect_extract(self: &Rc<Self>) {
+        let shown = Shown::get(&self.ui);
+        let page = Rc::downgrade(self);
+        on!(shown, page, on_pick_mode, |page, index| {
+            if let Some(precise) = page.models.precise.at(index) {
+                page.change(|opened| opened.extract.precise = precise);
+            }
+        });
+        on!(shown, page, on_pick_sound, |page, index| {
+            if let Some(mixed) = page.models.mixed.at(index) {
+                page.change(|opened| opened.extract.mixed = mixed);
+            }
+        });
+        shown.on_toggle_exported(indexed(self, |page, index| {
+            page.change(|opened| opened.extract.toggle(index, &opened.mix));
+        }));
+        shown.on_follow_mix(handler(self, |page| {
+            page.change(|opened| opened.extract.follow_mix());
+        }));
+        shown.on_name_edited(handler(self, |page| {
+            let name = Shown::get(&page.ui).get_extract_name();
+            page.change(|opened| opened.extract.name = name.into());
+        }));
+        shown.on_export(handler(self, |page| page.export()));
+        shown.on_cancel_export(handler(self, |page| page.cancel_export()));
+        shown.on_show_exported(handler(self, |page| {
+            if let Some(path) = page.exported() {
+                page.ask(
+                    move |core| core.reveal_clip(&path),
+                    |_, opened, shown| {
+                        keep_error(&mut opened.export.error, shown);
+                    },
+                );
+            }
+        }));
+        shown.on_copy_exported(handler(self, |page| {
+            if let Some(path) = page.exported() {
+                page.ask(
+                    move |core| core.copy_clip(&path),
+                    |page, opened, copied| page.show_copied(opened, CopyOf::Export, copied),
+                );
+            }
+        }));
+    }
+
+    fn exported(&self) -> Option<String> {
+        let opened = self.opened.borrow();
+        opened.as_ref()?.export.path.clone()
+    }
+
+    fn export(self: &Rc<Self>) {
+        let language = self.core.language();
+        let request = {
+            let mut opened = self.opened.borrow_mut();
+            opened.as_mut().and_then(|opened| {
+                let request = opened.export(language)?;
+                Some((request, opened.export.cancelled.clone()))
+            })
+        };
+        let Some((request, cancelled)) = request else {
+            return;
+        };
+        self.draw();
+        let core = self.core.clone();
+        self.ask(
+            move |_| {
+                let id = core.start_export(request)?;
+                if cancelled.load(Ordering::Relaxed) {
+                    core.cancel_export(id);
+                }
+                Ok(id)
+            },
+            |page, opened, started| page.export_started(opened, started),
+        );
+    }
+
+    pub(super) fn export_started(&self, opened: &mut Opened, started: Result<u32, Localized>) {
+        match started {
+            Err(error) => {
+                tell_later(opened.export.refused(error));
+            }
+            Ok(id) => {
+                if opened.export.cancelled.load(Ordering::Relaxed) {
+                    self.core.cancel_export(id);
+                }
+                tell_later(opened.export.numbered(id));
+            }
+        }
+    }
+
+    fn cancel_export(self: &Rc<Self>) {
+        self.change(|opened| {
+            opened.export.cancelled.store(true, Ordering::Relaxed);
+            if let Some(id) = opened.export.id {
+                self.core.cancel_export(id);
+            }
+        });
+    }
+
+    pub fn export_moved(&self, progress: &ExportProgress) {
+        let mut opened = self.opened.borrow_mut();
+        let export = opened.as_mut().map(|opened| &mut opened.export);
+        if let Some(export) = export.filter(|export| export.id == Some(progress.id)) {
+            export.progress = progress.progress;
+            drop(opened);
+            self.draw();
+        }
+    }
+
+    // Gives back the error of an export whose clip is closed: someone else has to tell it.
+    pub fn export_finished(&self, finished: ExportFinished) -> Vec<Localized> {
+        let mut opened = self.opened.borrow_mut();
+        let export = opened.as_mut().map(|opened| &mut opened.export);
+        let Some(export) = export.filter(|export| export.may_be(finished.id)) else {
+            return finished.trouble();
+        };
+        export.ended(finished);
+        drop(opened);
+        self.draw();
+        Vec::new()
+    }
+}
+
+// The clip is borrowed while its export is read: the page is told once it is free.
+fn tell_later(errors: impl IntoIterator<Item = Localized>) {
+    let errors: Vec<Localized> = errors.into_iter().collect();
+    if !errors.is_empty() {
+        app::before_leaving(move || window::tell(errors));
+    }
+}

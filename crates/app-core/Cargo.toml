@@ -1,0 +1,36 @@
+[package]
+name = "palaclips-app-core"
+description = "Logique de l'application PalaClips, sans interface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+testing = []
+
+[dependencies]
+palaclips-engine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_System_Time",
+] }
+
+[dev-dependencies]
+proptest.workspace = true
+rusqlite.workspace = true
+
+[lints]
+workspace = true

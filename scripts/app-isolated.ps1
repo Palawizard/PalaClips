@@ -1,4 +1,4 @@
-param([string]$Settings = '{}', [int]$Clips = 0, [hashtable]$Fixture = @{}, [string[]]$Link = @(), [string[]]$Copy = @(), [switch]$LeftScreen, [switch]$MainScreen, [switch]$RightScreen, [switch]$Tray, [string]$ClipsDir = '')
+param([string]$Settings = '{}', [int]$Clips = 0, [hashtable]$Fixture = @{}, [string[]]$Link = @(), [string[]]$Copy = @(), [switch]$LeftScreen, [switch]$MainScreen, [switch]$RightScreen, [switch]$Tray, [string]$ClipsDir = '', [string]$Program = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $running = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -in @('palaclips-app', 'PalaClips') }
@@ -10,7 +10,7 @@ if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $dir 'clips') | Out-Null
 $json = $Settings | ConvertFrom-Json -AsHashtable
 if (-not $json.schema_version) {
-    $json.schema_version = [int]([regex]::Match((Get-Content (Join-Path $root 'app\src-tauri\src\settings.rs') -Raw), 'SETTINGS_VERSION: u32 = (\d+)').Groups[1].Value)
+    $json.schema_version = [int]([regex]::Match((Get-Content (Join-Path $root 'crates\app-core\src\settings.rs') -Raw), 'SETTINGS_VERSION: u32 = (\d+)').Groups[1].Value)
 }
 if (-not $json.engine) { $json.engine = @{} }
 if (-not $json.engine.storage) { $json.engine.storage = @{} }
@@ -39,4 +39,5 @@ if ($LeftScreen -or $MainScreen -or $RightScreen) {
 $env:PALACLIPS_CONFIG_DIR = $dir
 $env:PATH = "$root\third_party\ffmpeg\bin;$env:PATH"
 $arguments = if ($Tray) { @{ ArgumentList = '--autostart' } } else { @{} }
-Start-Process (Join-Path $root 'target\release\palaclips-app.exe') -PassThru @arguments
+if (-not $Program) { $Program = Join-Path $root "target\release\palaclips.exe" }
+Start-Process $Program -PassThru @arguments

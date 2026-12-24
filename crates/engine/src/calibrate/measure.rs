@@ -16,16 +16,25 @@ pub fn flash_times(brightness: &[(f64, f32)]) -> Vec<f64> {
         .collect()
 }
 
+pub(super) fn peak_of(samples: &[f32]) -> f32 {
+    let levels = samples.iter().map(|value| value.abs());
+    levels.fold(0.0, f32::max)
+}
+
 pub fn beep_times(samples: &[f32], start_s: f64, rate: u32) -> Vec<f64> {
-    let peak = samples
-        .iter()
-        .fold(0.0f32, |peak, value| peak.max(value.abs()));
-    let threshold = BEEP_FLOOR.max(BEEP_SHARE_OF_PEAK * peak);
+    let second = rate.max(1) as usize;
+    let peaks: Vec<f32> = samples.chunks(second).map(peak_of).collect();
+    // Against the seconds around only: the volume may change during the measure.
+    let threshold_of = |second: usize| {
+        let around = &peaks[second.saturating_sub(1)..(second + 2).min(peaks.len())];
+        BEEP_FLOOR.max(BEEP_SHARE_OF_PEAK * peak_of(around))
+    };
+    let thresholds: Vec<f32> = (0..peaks.len()).map(threshold_of).collect();
     let quiet_needed = (QUIET_BEFORE_BEEP_S * f64::from(rate)) as usize;
     let mut quiet = quiet_needed;
     let mut beeps = Vec::new();
     for (index, value) in samples.iter().enumerate() {
-        if value.abs() > threshold {
+        if value.abs() > thresholds[index / second] {
             if quiet >= quiet_needed {
                 beeps.push(start_s + index as f64 / f64::from(rate));
             }
@@ -130,6 +139,17 @@ mod tests {
         assert_eq!(beeps.len(), 3);
         assert!((beeps[0] - 11.0).abs() < 0.001);
         assert!((beeps[2] - 13.0).abs() < 0.001);
+    }
+
+    // A screen reader that speaks turns the other sounds down.
+    #[test]
+    fn beeps_turned_down_after_a_loud_sound_still_count() {
+        let mut samples = beep_track(48_000, 9, &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]);
+        for sample in &mut samples[96_000 + 24_000..] {
+            *sample *= 0.1;
+        }
+        let beeps = beep_times(&samples, 0.0, 48_000);
+        assert!(beeps.len() >= MIN_PAIRS, "{beeps:?}");
     }
 
     #[test]

@@ -11,6 +11,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+. (Join-Path $PSScriptRoot "av-sync.ps1")
 $cli = Join-Path $root "target\release\palaclips-cli.exe"
 $clips = Join-Path $root "target\$Name"
 $journalDir = Join-Path $root "target\journals"
@@ -66,7 +67,7 @@ try {
         $continuity = (python (Join-Path $PSScriptRoot "clip-continuity.py") $file.FullName) -join " ; "
         Write-Journal ("{0} : {1}, {2:N2} s | {3}" -f $file.Name, $video, [double]$duration, $continuity)
         if ($AvSync) {
-            $sync = python -I -X utf8 (Join-Path $PSScriptRoot "measure-av-sync.py") $file.FullName --audio 0 --json | ConvertFrom-Json
+            $sync = Measure-AvSync $file.FullName -Window 30
             Write-Journal ("  synchro A/V (piste 1) : {0} paires, décalage moyen {1} ms, dispersion {2} ms" -f $sync.pairs, $sync.mean_ms, $sync.fit.dispersion_ms)
         }
     }

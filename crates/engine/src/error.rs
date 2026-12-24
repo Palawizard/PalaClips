@@ -90,6 +90,18 @@ pub enum EngineError {
     #[error("la capture audio a échoué : {0}")]
     Audio(String),
 
+    #[error("lecture du fichier vidéo impossible : {0}")]
+    Read(String),
+
+    #[error("fichier vidéo abîmé : {0}")]
+    ClipDamaged(&'static str),
+
+    #[error("affichage du clip arrêté : {0}")]
+    PlaybackScreenLost(String),
+
+    #[error("arrêt du fil {0} du lecteur")]
+    PlaybackStopped(&'static str),
+
     #[error("la capture audio a échoué : la piste « {0} » s'est arrêtée")]
     TrackStopped(String),
 
@@ -117,11 +129,17 @@ pub enum EngineError {
     #[error("clip en cours de copie ou illisible : {0}")]
     ClipBusy(String),
 
+    #[error("clips impossibles à lire : {}", .0.display())]
+    ClipsUnreadable(PathBuf),
+
     #[error("le disque des clips est plein")]
     DiskFull,
 
     #[error("la découpe doit durer au moins une demi-seconde")]
     ExportTooShort,
+
+    #[error("aucune image à exporter dans cette partie du clip")]
+    ExportEmpty,
 
     #[error("export annulé")]
     ExportCancelled,
@@ -153,7 +171,7 @@ pub enum EngineError {
     #[error("aucun replay à sauvegarder : aucun flux")]
     NoStream,
 
-    #[error("moins de {} s en mémoire depuis le dernier clip", min_clip_secs())]
+    #[error("moins de {} s de plus en mémoire", min_clip_secs())]
     ClipTooShort,
 }
 
@@ -192,15 +210,7 @@ impl EngineError {
                 Localized::new("codec_unavailable").with("codec", codec.label())
             }
             Self::UnsupportedWindowsBuild => Localized::new("unsupported_windows_build"),
-            Self::TargetNotFound(MissingTarget::PrimaryMonitor) => {
-                Localized::new("primary_monitor_missing")
-            }
-            Self::TargetNotFound(MissingTarget::Monitor(name)) => {
-                Localized::new("monitor_missing").with("name", name)
-            }
-            Self::TargetNotFound(MissingTarget::Window(exe)) => {
-                Localized::new("window_missing").with("exe", exe)
-            }
+            Self::TargetNotFound(target) => target.localized(),
             Self::Capture(detail) => Localized::new("capture_failed").with("detail", detail),
             Self::OutputTooLarge {
                 codec,
@@ -225,6 +235,12 @@ impl EngineError {
             Self::Encoder(detail) => Localized::new("encoder_failed").with("detail", detail),
             Self::Mux(detail) => Localized::new("mux_failed").with("detail", detail),
             Self::Audio(detail) => Localized::new("audio_failed").with("detail", detail),
+            Self::Read(detail) => Localized::new("read_failed").with("detail", detail),
+            Self::ClipDamaged(_) => Localized::new("clip_damaged"),
+            Self::PlaybackScreenLost(detail) => {
+                Localized::new("playback_screen_lost").with("detail", detail)
+            }
+            Self::PlaybackStopped(_) => Localized::new("playback_stopped"),
             Self::TrackStopped(track) => Localized::new("track_stopped").with("track", track),
             Self::CapturedWindowClosed => Localized::new("captured_window_closed"),
             Self::VideoCaptureStopped => Localized::new("video_capture_stopped"),
@@ -236,8 +252,12 @@ impl EngineError {
                 Localized::new("clips_folder_unreachable").with("dir", dir.display().to_string())
             }
             Self::ClipBusy(name) => Localized::new("clip_busy").with("name", name),
+            Self::ClipsUnreadable(path) => {
+                Localized::new("clips_unreadable").with("path", path.display().to_string())
+            }
             Self::DiskFull => Localized::new("disk_full"),
             Self::ExportTooShort => Localized::new("export_too_short"),
+            Self::ExportEmpty => Localized::new("export_empty"),
             Self::ExportCancelled => Localized::new("export_cancelled"),
             Self::CompressCancelled => Localized::new("compress_cancelled"),
             Self::NotAVideo => Localized::new("not_a_video"),
@@ -251,6 +271,16 @@ impl EngineError {
             Self::ReplayNotArmed => Localized::new("replay_not_armed"),
             Self::NoStream => Localized::new("no_stream"),
             Self::ClipTooShort => Localized::new("clip_too_short").with("seconds", min_clip_secs()),
+        }
+    }
+}
+
+impl MissingTarget {
+    fn localized(&self) -> Localized {
+        match self {
+            Self::PrimaryMonitor => Localized::new("primary_monitor_missing"),
+            Self::Monitor(name) => Localized::new("monitor_missing").with("name", name),
+            Self::Window(exe) => Localized::new("window_missing").with("exe", exe),
         }
     }
 }

@@ -1,0 +1,93 @@
+import { Theme, Score, Prose } from "../theme.slint";
+import { Button, ButtonKind } from "../controls.slint";
+import { ClipTile, TrackPills } from "../clip-tile.slint";
+import { ClipCard } from "../model.slint";
+import { Onboarding } from "model.slint";
+
+component SavedClip inherits ClipTile {
+    in property <ClipCard> clip-card;
+    width: 360px;
+    height: root.width * 9 / 16 + 54px;
+    thumbnail: root.clip-card.thumbnail;
+    waiting: root.clip-card.waiting;
+    duration: root.clip-card.duration;
+    label: root.clip-card.description;
+    double-click: false;
+    accessible-role: button;
+    heading: 120px;
+    clicked => { Onboarding.open-clip(); }
+
+    Text {
+        x: 12px;
+        y: root.picture-height + 10px;
+        width: root.plate-width - 24px;
+        height: 20px;
+        text: root.clip-card.name;
+        color: Theme.ink;
+        font-weight: 600;
+        overflow: elide;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    TrackPills {
+        x: 12px;
+        y: root.picture-height + 36px;
+        width: root.plate-width - 24px;
+        tracks: root.clip-card.tracks;
+    }
+}
+
+export component Trial inherits VerticalLayout {
+    padding-left: 20px;
+    padding-right: 20px;
+    spacing: 16px;
+    FlexboxLayout {
+        alignment: start;
+        spacing-horizontal: 5px;
+        accessible-role: text;
+        accessible-label: Onboarding.trial-said;
+        accessible-live-region: AccessibleLiveness.polite;
+        for word in Onboarding.trial-words: Text {
+            text: word.text;
+            height: 32px;
+            vertical-alignment: center;
+            color: Theme.ink;
+            font-family: word.key ? Theme.score-font : Theme.text-font;
+            font-size: word.key ? 24px : 22px;
+            font-weight: 600;
+            accessible-role: none;
+        }
+        if Onboarding.trial-progress != "": Score {
+            height: 32px;
+            text: "  " + Onboarding.trial-progress;
+            font-size: 28px;
+            vertical-alignment: center;
+        }
+    }
+    if Onboarding.trial-failure != "": Prose {
+        text: Onboarding.trial-failure;
+        color: Theme.warn;
+        accessible-live-region: AccessibleLiveness.assertive;
+    }
+    for clip in Onboarding.trial-clip: HorizontalLayout {
+        alignment: start;
+        SavedClip { clip-card: clip; }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            kind: Onboarding.trial-done ? ButtonKind.secondary : ButtonKind.primary;
+            text: Onboarding.trial-next;
+            enabled: !Onboarding.trial-busy;
+            blocked-cursor: MouseCursor.progress;
+            heading: 120px;
+            clicked => { Onboarding.try-next(); }
+        }
+    }
+    if Onboarding.trial-error != "": Prose {
+        text: Onboarding.trial-error;
+        font-size: 13px;
+        color: Theme.warn;
+        accessible-live-region: AccessibleLiveness.assertive;
+    }
+}

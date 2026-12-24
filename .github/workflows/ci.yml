@@ -7,9 +7,15 @@ on:
   schedule:
     - cron: "17 4 * * 1,4"
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
   checks:
@@ -36,6 +42,10 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: Script de l'installeur
+        shell: pwsh
+        run: ./scripts/installer.ps1 -CheckOnly
+
   unit:
     name: Rust - tests
     runs-on: windows-latest
@@ -56,36 +66,3 @@ jobs:
 
       - name: Tests
         run: cargo test --workspace
-
-  front:
-    name: Front - types, build et tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-
-      - name: Dépendances front
-        working-directory: app
-        run: npm ci
-
-      - name: Limites et couches
-        working-directory: app
-        run: npm run lint
-
-      - name: Code mort
-        working-directory: app
-        run: npm run knip
-
-      - name: Types et build
-        working-directory: app
-        run: npm run build
-
-      - name: Tests
-        working-directory: app
-        run: npm test

@@ -9,6 +9,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+. (Join-Path $PSScriptRoot "av-sync.ps1")
 cargo build --release -p palaclips-cli
 if ($LASTEXITCODE -ne 0) { throw "compilation de palaclips-cli impossible" }
 $env:PATH = "$root\third_party\ffmpeg\bin;$env:PATH"
@@ -40,15 +41,11 @@ function Invoke-SyncCapture {
     Receive-Job $job -Wait -AutoRemoveJob
 }
 
-function Measure-Track([string]$File, [int]$Track) {
-    python -I -X utf8 (Join-Path $root "scripts\measure-av-sync.py") $File --audio $Track --window 60 --json | ConvertFrom-Json
-}
-
 $calibration = Join-Path $OutDir "t2-calibrage.mp4"
 Write-Host "Calibrage (35 s) : casque ou enceintes près du micro, écran principal libre."
 Invoke-SyncCapture -Seconds 35 -File $calibration -Extra @() -EmitAt @(8)
-$mix = Measure-Track $calibration 0
-$mic = Measure-Track $calibration 1
+$mix = Measure-AvSync $calibration 0
+$mic = Measure-AvSync $calibration 1
 if ($null -eq $mix.mean_ms) { throw "aucun bip détecté sur la piste mix : vérifie que le son sort bien de la sortie par défaut" }
 $mixOffset = [int][math]::Round(-$mix.mean_ms)
 $micOffset = 0
@@ -69,7 +66,7 @@ Invoke-SyncCapture -Seconds ($Minutes * 60 + 40) -File $file `
 
 ffprobe -v error -show_entries stream=index,codec_name,start_time,duration,nb_frames:stream_tags=handler_name -of compact $file
 foreach ($track in 0, 1) {
-    $result = Measure-Track $file $track
+    $result = Measure-AvSync $file $track
     $name = @("mix", "micro")[$track]
     if ($result.windows.Count -eq 0) { Write-Host "$name : aucun bip détecté, piste non mesurée" }
     foreach ($window in $result.windows) {

@@ -10,6 +10,8 @@ pub mod chime;
 pub mod clock;
 pub mod config;
 #[cfg(windows)]
+mod decode;
+#[cfg(windows)]
 pub mod diagnostic;
 #[cfg(windows)]
 pub mod encode;
@@ -27,14 +29,24 @@ pub mod migrate;
 #[cfg(windows)]
 pub mod mux;
 #[cfg(windows)]
+mod packets;
+#[cfg(windows)]
 pub mod paths;
 #[cfg(windows)]
 pub mod perf;
+#[cfg(windows)]
+pub mod player;
+#[cfg(windows)]
+mod readable;
 #[cfg(windows)]
 pub mod record;
 pub mod replay;
 #[cfg(windows)]
 pub mod sources;
+#[cfg(windows)]
+pub mod taskbar;
+#[cfg(test)]
+mod test_log;
 
 pub use config::EngineConfig;
 pub use error::{EngineError, Result};

@@ -1,6 +1,8 @@
 #[cfg(windows)]
 mod compress;
 #[cfg(windows)]
+mod play;
+#[cfg(windows)]
 mod probe;
 #[cfg(windows)]
 mod probe_audio;
@@ -10,6 +12,8 @@ mod probe_av;
 mod probe_exclusion;
 #[cfg(windows)]
 mod probe_gpu;
+#[cfg(windows)]
+mod probe_loopback;
 #[cfg(windows)]
 mod probe_memory;
 #[cfg(windows)]
@@ -27,6 +31,7 @@ use palaclips_engine::{
     },
     replay::{buffer_window, estimate_buffer_bytes},
 };
+use tracing_subscriber::fmt::writer::BoxMakeWriter;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -362,6 +367,26 @@ enum Command {
     },
     #[cfg(windows)]
     #[command(
+        about = "Compare l'heure d'un signal dans le loopback avec celle où l'horloge de la sortie le joue"
+    )]
+    ProbeLoopback {
+        #[arg(long, default_value_t = 12)]
+        seconds: u32,
+        #[arg(
+            long,
+            default_value_t = 40,
+            help = "Tampon de rendu demandé, en millisecondes"
+        )]
+        buffer_ms: i64,
+        #[arg(
+            long,
+            default_value_t = 0.0005,
+            help = "Amplitude du signal (0 à 1), inaudible par défaut"
+        )]
+        amplitude: f32,
+    },
+    #[cfg(windows)]
+    #[command(
         about = "Capture en même temps le loopback d'une sortie et « tout sauf ce processus » (process loopback exclusif) pendant que ce processus joue le son de PalaClips"
     )]
     ProbeExclusion {
@@ -422,6 +447,11 @@ enum Command {
         device: Option<String>,
     },
     #[cfg(windows)]
+    #[command(
+        about = "Lit une vidéo avec le lecteur natif et mesure ouverture, déplacements et mémoire (JSON)"
+    )]
+    Play(play::PlayArgs),
+    #[cfg(windows)]
     #[command(about = "Montre ce qu'une cible désigne (écran ou fenêtre retrouvée par nom d'exe)")]
     ResolveTarget {
         #[arg(long, value_parser = parse_target)]
@@ -429,15 +459,29 @@ enum Command {
     },
 }
 
+fn prints_json(command: &Command) -> bool {
+    match command {
+        #[cfg(windows)]
+        Command::Play(_) | Command::ProbeLoopback { .. } => true,
+        _ => false,
+    }
+}
+
 #[expect(clippy::too_many_lines)]
 fn main() -> Result<()> {
+    let command = Cli::parse().command;
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
+        .with_writer(if prints_json(&command) {
+            BoxMakeWriter::new(std::io::stderr)
+        } else {
+            BoxMakeWriter::new(std::io::stdout)
+        })
         .init();
 
-    match Cli::parse().command {
+    match command {
         Command::Info => {
             println!("palaclips-engine {VERSION}");
             println!(
@@ -454,11 +498,13 @@ fn main() -> Result<()> {
                 duration,
                 palaclips_engine::config::VideoSettings::default().keyframe_interval_secs,
             );
-            let bytes = estimate_buffer_bytes(video_kbps, audio_tracks, window);
+            let audio = palaclips_engine::config::AudioSettings::default();
+            let total_kbps = video_kbps.saturating_add(audio.total_kbps(audio_tracks));
+            let bytes = estimate_buffer_bytes(total_kbps, window);
             println!("≈ {:.0} Mo", bytes as f64 / 1_000_000.0);
             println!(
                 "fichier : {} octets par minute",
-                palaclips_engine::replay::estimate_file_bytes(video_kbps, audio_tracks, 60.0)
+                palaclips_engine::replay::estimate_file_bytes(total_kbps, 60.0)
             );
         }
         #[cfg(windows)]
@@ -467,7 +513,7 @@ fn main() -> Result<()> {
                 Some(dir) => dir,
                 None => palaclips_engine::paths::default_clips_dir()?,
             };
-            let clips = palaclips_engine::library::recent_clips(&root, limit);
+            let clips = palaclips_engine::library::recent_clips(&root, limit)?;
             let space = palaclips_engine::library::disk_space(&root)?;
             println!(
                 "{}",
@@ -631,7 +677,11 @@ fn main() -> Result<()> {
         Command::ProbeFullscreen { seconds } => probe::probe_fullscreen(seconds)?,
         #[cfg(windows)]
         Command::Diagnostic { out } => {
-            let entries = palaclips_engine::diagnostic::entries(&[])?;
+            let (settings, logs) = (
+                palaclips_engine::paths::settings_path()?,
+                palaclips_engine::paths::log_dir()?,
+            );
+            let entries = palaclips_engine::diagnostic::entries(&settings, &logs);
             palaclips_engine::diagnostic::write_archive(&out, &entries)?;
             for entry in &entries {
                 println!("{} ({} octets)", entry.name, entry.contents.len());
@@ -675,6 +725,12 @@ fn main() -> Result<()> {
             );
         }
         #[cfg(windows)]
+        Command::ProbeLoopback {
+            seconds,
+            buffer_ms,
+            amplitude,
+        } => probe_loopback::probe_loopback(seconds, buffer_ms, amplitude)?,
+        #[cfg(windows)]
         Command::ProbeExclusion {
             seconds,
             device,
@@ -709,6 +765,8 @@ fn main() -> Result<()> {
             seconds,
             device,
         } => probe_av::play_tone(hz, amplitude, seconds, device.as_deref(), window)?,
+        #[cfg(windows)]
+        Command::Play(args) => play::play(&args)?,
     }
     Ok(())
 }
@@ -919,7 +977,9 @@ fn audio_sources() -> Result<()> {
 
 #[cfg(windows)]
 fn preview(target: &CaptureTarget, seconds: u64, out: &std::path::Path) -> Result<()> {
-    use palaclips_engine::capture::{PreviewCapture, TargetInfo, app_icon, list_targets};
+    use palaclips_engine::capture::{
+        PreviewCapture, PreviewEvent, TargetInfo, app_icon, list_targets,
+    };
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     std::fs::create_dir_all(out)?;
@@ -946,7 +1006,11 @@ fn preview(target: &CaptureTarget, seconds: u64, out: &std::path::Path) -> Resul
     let started = std::time::Instant::now();
     let capture = PreviewCapture::start(
         target,
-        Box::new(move |jpeg| {
+        Box::new(move |told| {
+            let PreviewEvent::Picture(jpeg) = told else {
+                println!("{:>5} ms  {told:?}", started.elapsed().as_millis());
+                return;
+            };
             let index = written.fetch_add(1, Ordering::Relaxed);
             let path = dir.join(format!("preview-{index}.jpg"));
             println!(
@@ -1105,7 +1169,7 @@ fn run_capture(
     args: &CaptureArgs,
     audio: Vec<(palaclips_engine::audio::AudioSource, i32)>,
 ) -> Result<()> {
-    use palaclips_engine::audio::{AudioTrack, Mixdown, SAMPLE_RATE};
+    use palaclips_engine::audio::{AudioTrack, Mixdown, SAMPLE_RATE, TrackSpec};
     use palaclips_engine::capture::VideoCapture;
     use palaclips_engine::clock::{HNS_PER_SECOND, Hns};
     use palaclips_engine::encode::{pick_encoder, video_encoders};
@@ -1160,15 +1224,13 @@ fn run_capture(
         .into_iter()
         .enumerate()
         .map(|(index, (source, offset_ms))| {
-            let title = source.label();
-            AudioTrack::start(
-                index,
+            let spec = TrackSpec {
+                title: source.label(),
                 source,
-                title,
-                stream.origin,
-                Hns::from_millis(offset_ms.into()),
-                Mixdown::None,
-            )
+                sync_offset: Hns::from_millis(offset_ms.into()),
+                kbps: palaclips_engine::config::DEFAULT_AUDIO_KBPS,
+            };
+            AudioTrack::start(index, spec, stream.origin, Mixdown::None)
         })
         .collect::<palaclips_engine::Result<Vec<_>>>()?;
     println!(

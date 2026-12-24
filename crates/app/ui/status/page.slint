@@ -1,0 +1,48 @@
+import { Theme, Rule, Separator } from "../theme.slint";
+import { Scroller } from "../controls.slint";
+import { Status } from "../model.slint";
+import { Notice } from "../notice.slint";
+import { Alerts } from "alerts.slint";
+import { Banner } from "banner.slint";
+import { Roster } from "roster.slint";
+import { Performance } from "performance.slint";
+import { RecentClips } from "clips.slint";
+
+export component StatusPage inherits Rectangle {
+    in property <bool> narrow;
+
+    Scroller {
+        least-height: self.height;
+        Banner { narrow: root.narrow; }
+        Rule { }
+        if Status.action-error != "": Notice { text: Status.action-error; tone: Theme.warn; }
+        Alerts { }
+        if Status.notice != "": Notice { text: Status.notice; }
+        if !root.narrow: HorizontalLayout {
+            vertical-stretch: 1;
+            Scroller {
+                preferred-width: 0px;
+                horizontal-stretch: 1;
+                min-height: 240px;
+                preferred-height: 240px;
+                Roster { }
+                Performance { }
+                Rectangle { vertical-stretch: 1; }
+            }
+            Separator { }
+            Scroller {
+                width: clamp((root.width - 1px) * 0.34, 260px, 320px);
+                min-height: 240px;
+                preferred-height: 240px;
+                RecentClips { }
+            }
+        }
+        if root.narrow: VerticalLayout {
+            alignment: start;
+            Roster { }
+            performance := Performance { }
+            Rule { }
+            RecentClips { before: performance.height + 1px; }
+        }
+    }
+}

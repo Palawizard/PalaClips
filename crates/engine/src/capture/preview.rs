@@ -1,11 +1,6 @@
 use std::time::{Duration, Instant};
 
-use rsmpeg::avutil::AVFrame;
-use rsmpeg::ffi;
-use windows::Win32::Graphics::Direct3D11::{
-    D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, ID3D11Multithread, ID3D11Texture2D,
-};
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_NV12;
+use windows::Win32::Graphics::Direct3D11::ID3D11Multithread;
 use windows::core::Interface;
 use windows_capture::capture::{CaptureControl, Context, GraphicsCaptureApiHandler};
 use windows_capture::frame::Frame;
@@ -18,13 +13,22 @@ use windows_capture::settings::{
 use super::targets::{ResolvedTarget, resolve_target};
 use super::video::keep_mta_alive;
 use crate::config::CaptureTarget;
-use crate::encode::{GpuConverter, Size, encode_jpeg, render_texture, staging_texture};
+use crate::encode::{Shrinker, Size, encode_jpeg};
 use crate::error::{EngineError, Result};
 
 pub const PREVIEW_BOX: Size = Size::new(384, 216);
 const PREVIEW_INTERVAL: Duration = Duration::from_millis(900);
 
-pub type PreviewSink = Box<dyn FnMut(Vec<u8>) + Send>;
+#[derive(Debug)]
+pub enum PreviewEvent {
+    Picture(Vec<u8>),
+    // The source goes on, without a picture that can be shown.
+    Unreadable,
+    // The window was closed or the screen unplugged: nothing comes any more.
+    Closed,
+}
+
+pub type PreviewSink = Box<dyn FnMut(PreviewEvent) + Send>;
 
 pub struct PreviewCapture {
     control: Option<CaptureControl<PreviewHandler, EngineError>>,
@@ -93,18 +97,11 @@ fn preview_settings<T: TryInto<GraphicsCaptureItemType>>(
     )
 }
 
-struct Scaler {
-    input: Size,
-    copy: ID3D11Texture2D,
-    converter: GpuConverter,
-    output: ID3D11Texture2D,
-    readback: ID3D11Texture2D,
-}
-
 struct PreviewHandler {
     sink: PreviewSink,
-    scaler: Option<Scaler>,
+    shrinker: Option<Shrinker>,
     last: Option<Instant>,
+    failed: bool,
 }
 
 impl GraphicsCaptureApiHandler for PreviewHandler {
@@ -120,8 +117,9 @@ impl GraphicsCaptureApiHandler for PreviewHandler {
         let _was_protected = unsafe { multithread.SetMultithreadProtected(true) };
         Ok(Self {
             sink: context.flags,
-            scaler: None,
+            shrinker: None,
             last: None,
+            failed: false,
         })
     }
 
@@ -133,10 +131,23 @@ impl GraphicsCaptureApiHandler for PreviewHandler {
             return Ok(());
         }
         self.last = Some(Instant::now());
-        match self.snapshot(frame) {
-            Ok(jpeg) => (self.sink)(jpeg),
-            Err(error) => tracing::debug!(%error, "aperçu non produit"),
-        }
+        let told = match self.snapshot(frame) {
+            Ok(jpeg) => PreviewEvent::Picture(jpeg),
+            Err(error) => {
+                if std::mem::replace(&mut self.failed, true) {
+                    tracing::debug!(%error, "aperçu non produit");
+                } else {
+                    tracing::warn!(%error, "aperçu non produit");
+                }
+                PreviewEvent::Unreadable
+            }
+        };
+        (self.sink)(told);
+        Ok(())
+    }
+
+    fn on_closed(&mut self) -> Result<()> {
+        (self.sink)(PreviewEvent::Closed);
         Ok(())
     }
 }
@@ -144,64 +155,21 @@ impl GraphicsCaptureApiHandler for PreviewHandler {
 impl PreviewHandler {
     fn snapshot(&mut self, frame: &mut Frame) -> Result<Vec<u8>> {
         let input = Size::new(frame.width(), frame.height());
+        let output = preview_size(input);
         if self
-            .scaler
+            .shrinker
             .as_ref()
-            .is_none_or(|scaler| scaler.input != input)
+            .is_none_or(|shrinker| shrinker.input() != input)
         {
-            let output = preview_size(input);
-            let device = frame.device();
-            self.scaler = Some(Scaler {
-                input,
-                copy: render_texture(device, input, frame.desc().Format)?,
-                converter: GpuConverter::new(device, input, output, 1)?,
-                output: render_texture(device, output, DXGI_FORMAT_NV12)?,
-                readback: staging_texture(device, output, DXGI_FORMAT_NV12)?,
-            });
+            self.shrinker = Some(Shrinker::new(frame.device(), input, output)?);
         }
-        let Some(scaler) = self.scaler.as_ref() else {
-            return Err(EngineError::Capture("aperçu sans convertisseur".into()));
+        let Some(shrinker) = self.shrinker.as_ref() else {
+            return Err(EngineError::Capture("aperçu sans réduction".into()));
         };
-        let context = frame.device_context();
-        // SAFETY: both textures live on the capture device and have the same size and format.
-        unsafe { context.CopyResource(&scaler.copy, frame.as_raw_texture()) };
-        scaler.converter.convert(&scaler.copy, &scaler.output, 0)?;
-        // SAFETY: same device, same size and NV12 format on both sides.
-        unsafe { context.CopyResource(&scaler.readback, &scaler.output) };
-
-        let output = scaler.converter.output();
-        let mut picture = AVFrame::new();
-        picture.set_width(output.width as i32);
-        picture.set_height(output.height as i32);
-        picture.set_format(ffi::AV_PIX_FMT_NV12);
-        picture
-            .alloc_buffer()
-            .map_err(|error| EngineError::Capture(error.to_string()))?;
-
-        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        // SAFETY: the staging texture is CPU-readable and mapped once, then unmapped below.
-        unsafe { context.Map(&scaler.readback, 0, D3D11_MAP_READ, 0, Some(&mut mapped)) }
-            .map_err(|error| EngineError::Capture(error.message()))?;
-        let pitch = mapped.RowPitch as usize;
-        let width = output.width as usize;
-        let rows = output.height as usize;
-        for (plane, plane_rows, offset) in [(0, rows, 0), (1, rows / 2, pitch * rows)] {
-            let stride = picture.linesize[plane] as usize;
-            for row in 0..plane_rows {
-                // SAFETY: the mapped NV12 surface holds `rows` luma rows then `rows / 2` chroma
-                // rows of `pitch` bytes; the frame planes were allocated for this size.
-                unsafe {
-                    std::ptr::copy_nonoverlapping(
-                        mapped.pData.cast::<u8>().add(offset + row * pitch),
-                        picture.data[plane].add(row * stride),
-                        width,
-                    );
-                }
-            }
-        }
-        // SAFETY: matches the successful Map above.
-        unsafe { context.Unmap(&scaler.readback, 0) };
-        encode_jpeg(&picture, output.width as i32)
+        encode_jpeg(
+            &shrinker.shrink(frame.as_raw_texture())?,
+            output.width as i32,
+        )
     }
 }
 

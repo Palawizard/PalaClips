@@ -10,6 +10,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+. (Join-Path $PSScriptRoot "av-sync.ps1")
 $outDir = Join-Path $root "target\clips"
 $journalDir = Join-Path $root "target\journals"
 New-Item -ItemType Directory -Force $outDir, $journalDir | Out-Null
@@ -52,7 +53,7 @@ try {
     Write-Journal (Receive-Job $capture -Wait -AutoRemoveJob).TrimEnd()
     if (-not (Test-Path $video)) { throw "aucune vidéo produite" }
     Write-Journal (ffprobe -v error -show_entries stream=index,codec_name,duration:stream_tags=handler_name -of compact $video | Out-String).TrimEnd()
-    $result = python -I -X utf8 (Join-Path $root "scripts\measure-av-sync.py") $video --audio 0 --window 300 --json | ConvertFrom-Json
+    $result = Measure-AvSync $video -Window 300
     foreach ($window in $result.windows) {
         Write-Journal ("{0,6} s : {1,3} paires, min {2,7:+0.0;-0.0} ms, moy {3,7:+0.0;-0.0} ms, max {4,7:+0.0;-0.0} ms" -f $window.start_s, $window.pairs, $window.min_ms, $window.mean_ms, $window.max_ms)
     }

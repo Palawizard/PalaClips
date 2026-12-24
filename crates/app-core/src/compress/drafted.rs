@@ -1,0 +1,74 @@
+use std::path::Path;
+use std::sync::Arc;
+
+use palaclips_engine::events::Localized;
+
+use super::{CompressInput, CompressJob, ProbeView};
+use crate::AppCore;
+use crate::view::drafts::{DraftMix, StartJob, stored_mix};
+use crate::view::mix::CompressMix;
+
+pub type Probed = (ProbeView, Option<CompressMix>);
+
+impl AppCore {
+    pub fn compress_draft(&self, path: &str, mix: DraftMix) -> Result<Probed, Localized> {
+        let probe = self.compress_probe(path)?;
+        let mix = match mix {
+            DraftMix::Chosen(mix) => mix,
+            DraftMix::Stored => {
+                // Any video can be compressed, but the tracks muted in a clip must not come back.
+                let own = self
+                    .clips_root()
+                    .is_ok_and(|root| Path::new(path).starts_with(root));
+                let stored = match self.clip_mix(path) {
+                    Err(error) if own && error.code != "clip_unknown" => return Err(error),
+                    mix => mix.unwrap_or_default(),
+                };
+                let titles = &probe.source.audio_tracks;
+                let mute = self.player().mute_full_mix;
+                stored_mix(stored, titles, Some(&self.config().audio), mute)
+            }
+        };
+        Ok((probe, mix))
+    }
+
+    pub fn compress_start(
+        self: &Arc<Self>,
+        jobs: Vec<StartJob>,
+    ) -> Result<Vec<CompressJob>, Localized> {
+        let inputs = jobs.into_iter().map(|job| {
+            let plan = match job.plan {
+                Some(plan) => plan,
+                None => self.compress_plan(&job.source)?.plan,
+            };
+            Ok(CompressInput {
+                source: job.source,
+                plan,
+            })
+        });
+        self.compress_add(inputs.collect::<Result<_, Localized>>()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::TestApp;
+
+    #[test]
+    fn a_clip_whose_muted_tracks_cannot_be_read_is_refused() {
+        let app = TestApp::new("draft-mix-unread");
+        let clip = app.video_clip("ace");
+        let draft = |path: &Path, mix| {
+            let answer = app.core.compress_draft(&path.to_string_lossy(), mix);
+            answer.map(drop).map_err(|error| error.code)
+        };
+        assert_eq!(draft(&clip, DraftMix::Stored), Err("library_loading"));
+        assert_eq!(draft(&clip, DraftMix::Chosen(None)), Ok(()));
+        let elsewhere = app.dir.join("elsewhere.mp4");
+        std::fs::copy(&clip, &elsewhere).expect("copy");
+        assert_eq!(draft(&elsewhere, DraftMix::Stored), Ok(()));
+        app.open_library();
+        assert_eq!(draft(&clip, DraftMix::Stored), Ok(()));
+    }
+}

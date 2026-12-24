@@ -5,6 +5,183 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [2.0.0] - 2026-12-24
+
+### Ajouté
+- Réglages → Replay & qualité : le débit de chaque préréglage s'affiche en Mb/s, à la
+  résolution et aux images par seconde choisies (ENC-02). Adapté du code de JosueMeserom (#160).
+- Réglages → Replay & qualité → Commun : débit audio des pistes, le même pour toutes, de 64 à
+  320 kb/s, 192 par défaut (STO-01). Adapté du code de JosueMeserom (#160).
+- Page Audio : la piste Jeu peut suivre une application choisie au lieu du jeu au premier
+  plan (AUD-06).
+- Page Audio : une application ajoutée dont le nom est déjà pris devient "Nom (2)".
+- Page Capture : un écran choisi puis débranché garde sa carte, qui dit qu'il est absent.
+- Premier lancement guidé (APP-06). Les vérifications ne s'affichent qu'en cas de problème,
+  puis viennent une question par écran, un récapitulatif modifiable et un clip de test. Chaque réponse
+  est enregistrée tout de suite. Le récapitulatif signale un raccourci déjà pris, un micro ou un écran
+  débranché et un dossier où PalaClips ne peut pas écrire.
+- Raccourcis : F1 à F11 s'utilisent aussi seules, sans Ctrl, Alt ni Maj. Réglages → Raccourcis
+  avertit que la touche n'arrive alors plus au jeu (APP-05). Adapté du code de JosueMeserom (#160).
+- Logo : triangle plus grand et liseré, lisible aussi à 16 pixels. Quand la barre des tâches est
+  claire, l'icône de la zone de notification et celle de la fenêtre passent en version claire.
+  Adapté de la proposition de JosueMeserom (#161).
+- Interface et installeur en espagnol. Réglages → Général → Langue propose "Español", et un Windows
+  en espagnol le choisit tout seul. Les notes de version y restent en anglais. Textes repris en grande
+  partie du travail de JosueMeserom (#160, #161).
+- Mise à jour : la progression du téléchargement s'affiche.
+
+### Modifié
+- L'interface est réécrite en natif : PalaClips n'utilise plus WebView2. Sur le même PC portable, replay
+  désarmé, la page État passe de 130 à 23 Mo de mémoire au plus, et la galerie avec 500 clips de 160 à
+  31 Mo. La mise à jour depuis une version 1.5 garde les réglages, les clips, les raccourcis du menu
+  Démarrer et du bureau, et le démarrage avec Windows.
+- Lecteur : les formes d'onde sont lues directement dans le clip. PalaClips n'extrait plus les pistes
+  audio dans son cache, qui pouvait prendre jusqu'à 2 Go.
+- Premier lancement après la mise à jour : les données de l'ancienne interface et ce cache de pistes
+  audio sont supprimés. Rien d'autre ne l'est.
+- L'installeur n'a plus besoin du runtime Visual C++ sur le PC.
+
+### Corrigé
+- Raccourcis : quand la combinaison choisie est refusée, les raccourcis en place marchent de nouveau
+  tout de suite. Avant, ils restaient coupés jusqu'à la sortie des réglages.
+- Raccourcis : l'alerte "déjà pris par une autre application" disparaît dès que le raccourci est
+  remplacé, ou libéré par l'autre application puis repris par PalaClips. Avant, elle restait affichée
+  jusqu'à ce qu'on la ferme.
+- Réglages → Raccourcis : un raccourci se change même quand un autre est pris par une autre
+  application.
+- Galerie : quand le dossier des clips disparaît (disque débranché), une alerte le dit en quelques
+  secondes, et les clips reviennent dès qu'il est de nouveau là, sans relancer PalaClips. Ouvrir le
+  dossier ne le recrée plus vide.
+- Galerie : un index illisible est annoncé comme tel au lieu de "se charge encore", et un clip
+  auquel Windows refuse l'accès n'est plus annoncé comme supprimé.
+- Galerie : quand le dossier des clips change ou se recharge, l'arrêt de la surveillance en place ne peut
+  plus bloquer une autre lecture de dossier de PalaClips. Vu seulement dans les tests, sous forte charge.
+- Quota : une alerte prévient quand Windows refuse de supprimer des clips, par exemple ouverts dans
+  une autre app.
+- Export d'un extrait : le son enregistré juste avant la première image est gardé, au lieu de laisser
+  un court silence au début.
+- Export d'un extrait : un export sans aucune image échoue au lieu de laisser un fichier vide. Si le
+  clip s'arrête avant la fin de la découpe, ou si le son d'une piste mixée arrive trop tard dans le
+  fichier et manque, un message le dit à côté du fichier exporté. L'export précis garde les dernières
+  images du clip.
+- Compresser : si le son d'une piste mixée arrive trop tard dans le clip pour être gardé, la ligne du
+  fichier terminé le dit, avec les pistes concernées. Avant, rien ne le signalait.
+- Export d'un extrait : deux exports lancés avec le même nom écrivent deux fichiers (`_2`). Avant, le
+  second remplaçait le premier.
+- Compression : quand un fichier d'un lot est refusé, le message donne son nom.
+- Un journal des enregistrements illisible est signalé au démarrage au lieu de passer pour vide, et un
+  enregistrement interrompu impossible à récupérer est nommé, avec la cause (s'il y en a plusieurs,
+  tous sont nommés et les causes sont dans le journal). S'il est sur un disque débranché, PalaClips
+  réessaie au démarrage suivant au lieu de l'oublier.
+- Galerie : quand la bibliothèque ne peut pas être mise à jour après un changement du dossier des
+  clips, une alerte le dit et elle se recharge seule.
+- Échecs qui n'allaient que dans le journal, maintenant affichés : raccourcis enregistrés devenus non
+  valables, action demandée par un raccourci ou par le menu de la zone de notification, clip
+  enregistré que la galerie ne peut pas lister, quota impossible à appliquer, journal impossible à
+  écrire. Au premier lancement, un dossier des clips non inscriptible donne la cause, sans le numéro
+  d'erreur de Windows.
+- Enregistrement terminé alors que le journal des enregistrements est bloqué : la vidéo est annoncée
+  comme sauvegardée au lieu de passer pour un échec.
+- Compression : si les encodeurs ne peuvent pas être lus, le fichier échoue avec la cause au lieu de
+  passer par le processeur.
+- Notification d'un clip : la durée s'affiche en heures à partir d'une heure (1:15:00 au lieu de
+  75:00), et toujours avec deux chiffres pour les minutes (01:15 au lieu de 1:15).
+- Compression de plusieurs fichiers : si l'un d'eux est illisible, aucun n'entre dans la file. Avant,
+  ceux placés avant lui y restaient sans démarrer, et un nouvel essai les ajoutait une deuxième fois.
+- Dossier des clips inaccessible au lancement : un message dit quoi faire.
+- Bibliothèque des clips qui ne se charge pas : une alerte donne la cause, et PalaClips réessaie
+  toutes les 5 secondes. Avant, rien ne s'affichait.
+- Réglages illisibles au lancement parce qu'un autre programme tient le fichier : PalaClips n'écrit
+  plus par-dessus et demande de relancer.
+- Raccourcis : si les nouveaux ne peuvent pas être enregistrés dans les réglages, les précédents
+  reviennent tout de suite. Si ceux du fichier de réglages sont invalides, quitter la page des
+  raccourcis remet ceux par défaut au lieu de n'en laisser aucun.
+- Lecteur : mettre en solo le mix complet coupé par le réglage le fait entendre. Avant, le lecteur
+  restait muet.
+- Réglages : un changement qui attend "Appliquer" n'est plus enregistré tout seul quand le replay
+  redémarre pour en prendre un autre ou après une coupure de la capture.
+- Capture coupée puis relancée : l'alerte et une notification disent que les secondes en mémoire sont
+  perdues. Si un clip demandé juste après est trop court, le message ne parle plus du dernier clip.
+- Réglages > Capture : les aperçus en direct prennent moins de mémoire. Sur une puce graphique intégrée,
+  l'aperçu d'un écran en 2560 x 1600 passe de 68 à 23 Mo.
+- Réglages de capture et de vidéo : la mémoire prise pour essayer l'encodeur après un changement est rendue
+  tout de suite, au lieu de rester occupée 7 s.
+- Audio : "Parcourir" met entre guillemets le nom d'une appli qui a déjà sa piste.
+- Capture qui retombe moins de 10 s après chaque relance : après trois essais, le replay s'arrête et une
+  alerte le dit. Avant, PalaClips la relançait sans fin.
+- Page État : après un calibrage fait replay arrêté, elle n'affiche plus l'écran principal comme s'il
+  était capturé.
+- Enregistrement repris après une coupure : si le nouveau fichier est refusé, un replay qui n'était pas
+  armé ne le devient plus.
+- Page État : le mix complet n'affiche plus un nom interne en français ("tout sauf PalaClips").
+- Export et compression d'une partie de vidéo : sur certaines vidéos venues d'une autre app (images
+  réordonnées), le début pouvait manquer, jusqu'à une image clé entière. La partie commence
+  maintenant au bon endroit.
+- Export et compression d'une partie de vidéo : quand la première image lisible arrive plus d'une
+  demi-seconde après le début choisi, le résultat le dit au lieu de commencer plus tard sans rien
+  signaler.
+- Export : un export interrompu par une erreur interne ne laisse plus de fichier partiel, qui
+  bloquait son nom pour les exports suivants.
+- Export et compression avec plusieurs pistes mélangées : une piste plus courte que les autres
+  n'oblige plus à garder tout le son en mémoire, et l'arrondi des dates ne laisse plus de petits trous
+  dans le son.
+- Compression d'un fichier .ts : la fin de la vidéo n'est plus coupée, et le début n'attend plus une
+  seconde ou deux sans image.
+- Compression d'une partie de vidéo : quand le clip s'arrête plus d'une demi-seconde avant la fin
+  choisie, le résultat le dit.
+- Compression d'un fichier .ts ou .avi déjà sous la taille choisie : il est copié tel quel, sans perte
+  de qualité. Avant, la copie échouait et la vidéo était réencodée.
+- Compression d'un fichier .mkv : le son qui précède la première image n'est plus perdu.
+- PalaClips quitté pendant un export ou une compression : le fichier commencé (`.part.mp4`) ne reste
+  plus dans le dossier des clips.
+- Page État : pendant un export ou une compression, le fichier en cours d'écriture ne prend plus la place
+  d'un clip dans "Derniers clips", et le journal n'y ajoute plus une erreur toutes les deux secondes.
+- Capture coupée puis relancée : l'alerte disparaît dès que la capture est revenue, même si le nouveau
+  fichier d'un enregistrement est refusé. Avant, elle continuait d'annoncer une relance en cours.
+- Arrêter un enregistrement pendant que PalaClips relance la capture l'arrête vraiment. Avant, la
+  demande était prise pour un démarrage et l'enregistrement continuait.
+- Capture qui retombe : arrêter puis réarmer le replay, ou changer de source, redonne les trois essais
+  de relance.
+- Le replay démarre et repart environ 0,4 s plus vite (mesuré avec une RTX 4070 Super) : seul
+  l'encodeur choisi est essayé.
+- Journal : une sortie audio, un périphérique ou un écran que Windows ne sait pas lire est noté une
+  fois, un événement perdu est noté, et l'aperçu n'y écrit plus un avertissement par seconde.
+- Réglages : un changement refusé par le moteur revient à l'ancienne valeur, aussi dans le fichier de
+  réglages. Avant, il restait enregistré et revenait au lancement suivant.
+- Quota : quand d'anciens clips arrivent dans le dossier après l'accord, ou redeviennent lisibles, il est
+  désactivé avec une alerte au lieu de les supprimer. Un quota réglé avant cette version suit la même
+  règle : au premier lancement, il continue s'il n'a rien à supprimer.
+- Quota : il ne supprime plus rien pendant qu'une vidéo est copiée dans le dossier, sa taille et sa date
+  n'étant pas encore connues. Il s'applique à la fin de la copie.
+- Quota : quand un sous-dossier ou une vidéo est impossible à lire, le message nomme son chemin.
+- Quota : le changer pendant que PalaClips compte les clips ne vaut plus accord pour la nouvelle valeur.
+- Compression : deux parties d'une même vidéo à la même taille, ou deux vidéos de même nom, écrivent deux
+  fichiers. Avant, la seconde remplaçait la première. Un nouvel essai ne remplace plus rien non plus.
+- Compression d'une partie de vidéo sans aucune image : elle échoue et le dit, au lieu de laisser un
+  fichier sans image.
+- Réinitialiser les réglages : un raccourci par défaut déjà pris par une autre app n'empêche plus de
+  remettre le reste à zéro.
+- Compression : une erreur interne sur un fichier le marque en échec et passe au suivant. Avant, la
+  file restait bloquée jusqu'à la relance de PalaClips.
+- Mise à jour : quand l'installeur ne se lance pas ou échoue, PalaClips le dit et se rouvre. Avant, l'app
+  restait ouverte sans pouvoir enregistrer, ou fermée. L'installeur ne se termine plus normalement quand un
+  fichier n'a pas pu être remplacé.
+- Mise à jour : une erreur du serveur n'est plus annoncée comme une coupure d'Internet, un installeur
+  bloqué, par exemple par un antivirus, comme un manque de place, ni "à jour" après une recherche ratée.
+- Désinstallation : quand le programme ne peut pas être supprimé, elle s'arrête, le dit et peut être
+  relancée. Avant, elle se disait réussie et retirait son entrée de la liste des applications.
+- Installeur : fautes corrigées dans les textes en français.
+- Démarrage avec Windows activé depuis une version 1.x lancée en administrateur : la mise à jour le garde.
+  L'interrupteur ne s'affiche plus activé quand le programme inscrit n'existe plus.
+- Lecteur : une piste absente du fichier est signalée au lieu de rester en préparation, et un son en PCM ou
+  en FLAC a sa forme d'onde.
+- Réglages → Stockage : un dossier des clips où PalaClips ne peut rien écrire est refusé avec la cause.
+  Avant, il était accepté et l'échec n'apparaissait qu'à la première sauvegarde.
+- Raccourci de sauvegarde : l'assistant, la page État et la galerie vide l'annoncent de la même façon, et
+  seulement s'il marche.
+- Diagnostic : un journal ou des réglages illisibles sont nommés dans le rapport, avec la cause. Avant,
+  ils manquaient dans le fichier sans que rien ne le dise.
+
 ## [1.5.4] - 2026-12-23
 
 ### Corrigé

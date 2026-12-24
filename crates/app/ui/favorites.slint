@@ -1,0 +1,32 @@
+import { Theme, Icon } from "theme.slint";
+import { Texts } from "texts.slint";
+import { Pressable } from "controls.slint";
+
+export component FavoritesFilter inherits Pressable {
+    in property <bool> on;
+    property <color> tone: root.on || root.hovered ? Theme.ink : Theme.ink-2;
+    height: 36px;
+    horizontal-stretch: 0;
+    label: Texts.t("gallery.favorites");
+    fill: root.on ? Theme.surface-2 : root.hovered ? Theme.surface-hover : transparent;
+    outline: root.on ? Theme.ink : Theme.line-strong;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Icon {
+            source: root.on ? @image-url("icons/star-current.svg") : @image-url("icons/star.svg");
+            colorize: root.tone;
+        }
+        Text {
+            text: root.label;
+            color: root.tone;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}

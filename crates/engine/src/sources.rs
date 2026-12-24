@@ -14,8 +14,10 @@ use windows::Win32::System::Threading::{
 };
 
 use crate::error::{EngineError, Result};
+use crate::readable::readable;
 
 const SNAPSHOT_MAX_AGE: Duration = Duration::from_millis(500);
+const SESSION_OWNERS_MAX_AGE: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Process {
@@ -66,11 +68,20 @@ pub fn processes() -> Result<Vec<Process>> {
     }
 }
 
+type Snapshot = Option<(Instant, Arc<Vec<Process>>)>;
+
 pub fn recent_processes() -> Result<Arc<Vec<Process>>> {
-    static LATEST: Mutex<Option<(Instant, Arc<Vec<Process>>)>> = Mutex::new(None);
-    let mut latest = LATEST.lock();
+    processes_within(SNAPSHOT_MAX_AGE)
+}
+
+fn processes_within(max_age: Duration) -> Result<Arc<Vec<Process>>> {
+    static LATEST: Mutex<Snapshot> = Mutex::new(None);
+    kept_or_read(&mut LATEST.lock(), max_age)
+}
+
+fn kept_or_read(latest: &mut Snapshot, max_age: Duration) -> Result<Arc<Vec<Process>>> {
     if let Some((taken, list)) = latest.as_ref()
-        && taken.elapsed() < SNAPSHOT_MAX_AGE
+        && taken.elapsed() < max_age
     {
         return Ok(list.clone());
     }
@@ -172,17 +183,20 @@ pub fn audio_sessions(processes: &[Process]) -> Result<Vec<AudioSession>> {
         .get_device_collection(&Direction::Render)
         .map_err(audio_error)?
     {
-        let Ok(device) = device else { continue };
-        let Ok(name) = device.get_friendlyname() else {
+        let Some(device) = readable("sortie audio", device) else {
             continue;
         };
-        let Ok(manager) = device.get_iaudiosessionmanager() else {
+        let Some(name) = readable("nom d'une sortie audio", device.get_friendlyname()) else {
             continue;
         };
-        let Ok(list) = manager.get_audiosessionenumerator() else {
+        let list = device
+            .get_iaudiosessionmanager()
+            .and_then(|manager| manager.get_audiosessionenumerator())
+            .and_then(|list| Ok((list.get_count()?, list)));
+        let Some((count, list)) = readable(&format!("sessions de la sortie {name}"), list) else {
             continue;
         };
-        for index in 0..list.get_count().unwrap_or(0) {
+        for index in 0..count {
             let Ok(control) = list.get_session(index) else {
                 continue;
             };
@@ -209,6 +223,30 @@ pub fn audio_sessions(processes: &[Process]) -> Result<Vec<AudioSession>> {
     Ok(sessions)
 }
 
+fn without_owner(sessions: &[AudioSession]) -> HashSet<u32> {
+    let unnamed = sessions.iter().filter(|session| session.exe_name.is_none());
+    unnamed.map(|session| session.pid).collect()
+}
+
+// Reading every process costs more than reading the sessions, and a session can outlive its
+// process: an unknown owner is looked for once.
+fn name_owners(
+    kept: Arc<Vec<Process>>,
+    sessions: &mut [AudioSession],
+    ownerless: &mut HashSet<u32>,
+    read_again: impl FnOnce() -> Result<Arc<Vec<Process>>>,
+) -> Result<Arc<Vec<Process>>> {
+    if without_owner(sessions).is_subset(ownerless) {
+        return Ok(kept);
+    }
+    let processes = read_again()?;
+    for session in sessions.iter_mut() {
+        session.exe_name = exe_name_of(&processes, session.pid).map(str::to_owned);
+    }
+    *ownerless = without_owner(sessions);
+    Ok(processes)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AudioDevice {
     pub id: String,
@@ -233,8 +271,12 @@ pub fn audio_devices(input: bool) -> Result<Vec<AudioDevice>> {
         .get_device_collection(&direction)
         .map_err(audio_error)?
     {
-        let Ok(device) = device else { continue };
-        let (Ok(id), Ok(name)) = (device.get_id(), device.get_friendlyname()) else {
+        let read = device.and_then(|device| Ok((device.get_id()?, device)));
+        let Some((id, device)) = readable("périphérique audio", read) else {
+            continue;
+        };
+        let what = format!("nom du périphérique audio {id}");
+        let Some(name) = readable(&what, device.get_friendlyname()) else {
             continue;
         };
         devices.push(AudioDevice {
@@ -257,11 +299,19 @@ pub struct AppSession {
 pub fn app_sessions() -> Result<Vec<AppSession>> {
     static APP_NAMES: parking_lot::Mutex<Option<HashMap<String, String>>> =
         parking_lot::Mutex::new(None);
+    static OWNERLESS: Mutex<Option<HashSet<u32>>> = Mutex::new(None);
     let _ = wasapi::initialize_mta();
-    let processes = processes()?;
+    let kept = processes_within(SESSION_OWNERS_MAX_AGE)?;
+    let mut heard = audio_sessions(&kept)?;
+    let processes = name_owners(
+        kept,
+        &mut heard,
+        OWNERLESS.lock().get_or_insert_default(),
+        || processes_within(Duration::ZERO),
+    )?;
     let own = std::process::id();
     let mut by_exe: HashMap<String, AppSession> = HashMap::new();
-    for session in audio_sessions(&processes)? {
+    for session in heard {
         let Some(exe_name) = session.exe_name.filter(|_| session.pid != own) else {
             continue;
         };
@@ -412,6 +462,74 @@ mod tests {
         assert!(is_running(&exe));
         assert!(is_running(&exe.to_uppercase()));
         assert!(!is_running("palaclips-never-started.exe"));
+    }
+
+    #[test]
+    fn the_kept_process_list_is_read_again_once_too_old() {
+        let mut latest = None;
+        let first = kept_or_read(&mut latest, Duration::from_secs(3600)).expect("list");
+        let kept = kept_or_read(&mut latest, Duration::from_secs(3600)).expect("list");
+        assert!(Arc::ptr_eq(&first, &kept));
+        let read = kept_or_read(&mut latest, Duration::ZERO).expect("list");
+        assert!(!Arc::ptr_eq(&first, &read));
+    }
+
+    fn session(pid: u32, exe_name: Option<&str>) -> AudioSession {
+        AudioSession {
+            pid,
+            exe_name: exe_name.map(str::to_owned),
+            display_name: String::new(),
+            device: String::new(),
+            active: true,
+            peak: 0.5,
+        }
+    }
+
+    #[test]
+    fn sessions_of_known_processes_do_not_read_the_processes_again() {
+        let kept = Arc::new(browser_and_friends());
+        let mut sessions = [session(1200, Some("chrome.exe"))];
+        let used = name_owners(kept.clone(), &mut sessions, &mut HashSet::new(), || {
+            panic!("read again")
+        });
+        assert!(Arc::ptr_eq(&used.expect("list"), &kept));
+    }
+
+    #[test]
+    fn a_session_of_an_app_just_started_gets_its_name_from_a_new_list() {
+        let kept = Arc::new(browser_and_friends());
+        let mut after = browser_and_friends();
+        after.push(process(3000, 900, "vlc.exe"));
+        let after = Arc::new(after);
+        let mut sessions = [session(1200, Some("chrome.exe")), session(3000, None)];
+        let used = name_owners(kept, &mut sessions, &mut HashSet::new(), || {
+            Ok(after.clone())
+        });
+        assert!(Arc::ptr_eq(&used.expect("list"), &after));
+        let names = sessions.map(|session| session.exe_name.expect("name"));
+        assert_eq!(names, ["chrome.exe", "vlc.exe"]);
+    }
+
+    #[test]
+    fn a_session_left_by_a_closed_app_is_looked_for_only_once() {
+        let kept = Arc::new(browser_and_friends());
+        let mut ownerless = HashSet::new();
+        let mut reads = 0;
+        for _ in 0..3 {
+            let mut sessions = [session(1200, Some("chrome.exe")), session(3000, None)];
+            let used = name_owners(kept.clone(), &mut sessions, &mut ownerless, || {
+                reads += 1;
+                Ok(kept.clone())
+            });
+            assert!(used.is_ok());
+        }
+        assert_eq!(reads, 1);
+        let mut started = [session(3000, None), session(1210, None)];
+        name_owners(kept.clone(), &mut started, &mut ownerless, || {
+            Ok(kept.clone())
+        })
+        .expect("list");
+        assert_eq!(started[1].exe_name.as_deref(), Some("chrome.exe"));
     }
 
     #[test]

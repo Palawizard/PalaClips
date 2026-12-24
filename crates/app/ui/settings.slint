@@ -1,0 +1,230 @@
+import { Theme, Prose, Rule } from "theme.slint";
+import { Texts } from "texts.slint";
+import { Pressable, Button, BottomBar } from "controls.slint";
+
+// Reaches the button of the row above and of the one below, further than the margin of a focus.
+export component RowButton inherits Button {
+    heading: 40px;
+    below: 40px;
+}
+
+// One of the answers to a question: Escape gives up from any of them.
+export component AnswerButton inherits RowButton {
+    callback given-up();
+    key(event) => {
+        if event.text != Key.Escape { return reject; }
+        root.given-up();
+        return accept;
+    }
+}
+
+export component Note inherits VerticalLayout {
+    in property <string> text;
+    padding: 20px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    HorizontalLayout {
+        Prose {
+            horizontal-stretch: 0;
+            max-width: 520px;
+            text: root.text;
+            font-size: 13px;
+        }
+        Rectangle { }
+    }
+}
+
+// A question that waits for one of its buttons.
+export component AskBar inherits Rectangle {
+    in property <string> text;
+    background: Theme.surface-2;
+    HorizontalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Prose {
+            horizontal-stretch: 1;
+            text: root.text;
+            font-size: 13px;
+            color: Theme.ink;
+            vertical-alignment: center;
+            accessible-live-region: AccessibleLiveness.assertive;
+        }
+        @children
+    }
+}
+
+export component PageHead inherits VerticalLayout {
+    in property <string> title;
+    HorizontalLayout {
+        padding: 20px;
+        padding-top: 24px;
+        padding-bottom: 16px;
+        spacing: 12px;
+        height: 76px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.title;
+            font-size: 22px;
+            font-weight: 600;
+            color: Theme.ink;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        @children
+    }
+    Rule { }
+}
+
+export component Switch inherits Pressable {
+    in property <bool> checked;
+    callback toggled(bool);
+    property <float> travel: root.checked ? 1 : 0;
+    animate travel { duration: Theme.quick; easing: Theme.ease-out; }
+
+    width: 44px;
+    height: 24px;
+    radius: 12px;
+    // Reaches the switch of the row above, which is further than the margin of a focus.
+    heading: 40px;
+    horizontal-stretch: 0;
+    fill: root.checked ? Theme.ink : Theme.surface-2;
+    outline: root.checked ? Theme.ink : Theme.line-strong;
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    clicked => { root.toggled(!root.checked); }
+
+    Rectangle {
+        x: 4px + root.travel * 20px;
+        y: 4px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.checked ? Theme.ground : Theme.ink-3;
+    }
+}
+
+export component SettingRow inherits VerticalLayout {
+    in property <string> label;
+    in property <length> indent;
+    in property <string> help;
+    in property <bool> warns;
+    // A measure under the help.
+    in property <string> detail;
+    in property <string> error;
+    HorizontalLayout {
+        padding: 20px;
+        padding-left: 20px + root.indent;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 24px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.label;
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.ink;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+            if root.help != "": HorizontalLayout {
+                Prose {
+                    horizontal-stretch: 0;
+                    max-width: 520px;
+                    text: root.help;
+                    font-size: 13px;
+                    color: root.warns ? Theme.warn : Theme.ink-2;
+                }
+                Rectangle { }
+            }
+            if root.detail != "": Text {
+                text: root.detail;
+                color: Theme.ink-2;
+                font-family: Theme.score-font;
+                font-size: 14px;
+                font-weight: 500;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+    if root.error != "": VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-bottom: 12px;
+        Prose {
+            text: root.error;
+            font-size: 13px;
+            color: Theme.warn;
+            accessible-live-region: AccessibleLiveness.assertive;
+        }
+    }
+    Rule { }
+}
+
+// What a page has to say, between two rules: a failure at once, anything else when the reader is free.
+component Message inherits Rectangle {
+    in property <string> text;
+    in property <bool> failure: true;
+    in property <bool> rule-above;
+    background: Theme.surface-2;
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        Prose {
+            text: root.text;
+            font-size: 13px;
+            color: root.failure ? Theme.warn : Theme.ink;
+            accessible-live-region: root.failure ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
+        }
+    }
+    Rule { y: root.rule-above ? 0px : parent.height - 1px; }
+}
+
+export component LoadError inherits Message { }
+
+// Only the page in front has one: a change that waits belongs to it.
+export global Footer {
+    in property <string> error;
+    in property <string> warning;
+    in property <string> notice;
+    callback apply();
+    callback discard();
+}
+
+export component ConfigFooter inherits VerticalLayout {
+
+    changed height => { BottomBar.moves += 1; }
+
+    if Footer.error != "": Message {
+        text: Footer.error;
+        rule-above: true;
+    }
+    if Footer.warning != "": Rule { }
+    if Footer.warning != "": AskBar {
+        text: Footer.warning;
+        Button {
+            text: Texts.t("leave.discard");
+            clicked => { Footer.discard(); }
+        }
+        Button {
+            kind: primary;
+            text: Texts.t("settings.apply");
+            clicked => { Footer.apply(); }
+        }
+    }
+    if Footer.notice != "": Message {
+        text: Footer.notice;
+        failure: false;
+        rule-above: true;
+    }
+}

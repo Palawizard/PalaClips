@@ -21,9 +21,10 @@ use crate::sources::audio_devices;
 
 pub const SYSTEM_ENTRY: &str = "system.txt";
 pub const SETTINGS_ENTRY: &str = "settings.json";
+const LOGS_ENTRY: &str = "logs";
 const MASKED_TITLE: &str = "[titre masqué]";
 const TIME_ZONE_ID_DAYLIGHT: u32 = 2;
-pub const MIN_WINDOWS_BUILD: u32 = 20_348;
+const MIN_WINDOWS_BUILD: u32 = 20_348;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -136,37 +137,68 @@ fn replace_word(text: &str, word: &str, mask: &str) -> String {
     result
 }
 
-pub fn entries(extra: &[(&str, String)]) -> Result<Vec<Entry>> {
+pub fn entries(settings: &Path, logs: &Path) -> Vec<Entry> {
     let anonymizer = Anonymizer::from_environment();
-    let mut entries = vec![Entry {
+    let mut left_out = LeftOut::default();
+    let settings = left_out.unless_read(SETTINGS_ENTRY, std::fs::read_to_string(settings));
+    let settings = settings.map(|text| Entry {
+        name: SETTINGS_ENTRY.to_owned(),
+        contents: anonymizer.settings(&text),
+    });
+    let journals = journals(logs, &anonymizer, &mut left_out);
+    let mut report = system_report(&anonymizer);
+    left_out.tell(&mut report, &anonymizer);
+    let report = Entry {
         name: SYSTEM_ENTRY.to_owned(),
-        contents: anonymizer.mask_places(&system_report(extra, &anonymizer)),
-    }];
-    if let Ok(text) = std::fs::read_to_string(crate::paths::settings_path()?) {
-        entries.push(Entry {
-            name: SETTINGS_ENTRY.to_owned(),
-            contents: anonymizer.settings(&text),
-        });
-    }
-    let mut logs: Vec<_> = match std::fs::read_dir(crate::paths::log_dir()?) {
-        Ok(dir) => dir
-            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .filter(|path| path.is_file())
-            .collect(),
-        Err(_) => Vec::new(),
+        contents: anonymizer.mask_places(&report),
     };
-    logs.sort();
-    for path in logs {
-        let Ok(bytes) = std::fs::read(&path) else {
-            continue;
-        };
+    [report]
+        .into_iter()
+        .chain(settings)
+        .chain(journals)
+        .collect()
+}
+
+fn journals(logs: &Path, anonymizer: &Anonymizer, left_out: &mut LeftOut) -> Vec<Entry> {
+    let found = left_out.unless_read(LOGS_ENTRY, std::fs::read_dir(logs));
+    let mut paths: Vec<_> = found
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| left_out.unless_read(LOGS_ENTRY, entry))
+        .map(|entry| entry.path())
+        .filter(|path| !path.is_dir())
+        .collect();
+    paths.sort();
+    let read = paths.into_iter().filter_map(|path| {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        entries.push(Entry {
-            name: format!("logs/{name}"),
+        let name = format!("{LOGS_ENTRY}/{name}");
+        let bytes = left_out.unless_read(&name, std::fs::read(&path))?;
+        Some(Entry {
+            name,
             contents: anonymizer.apply(&String::from_utf8_lossy(&bytes)),
-        });
+        })
+    });
+    read.collect()
+}
+
+#[derive(Default)]
+struct LeftOut(Vec<String>);
+
+impl LeftOut {
+    fn unless_read<T>(&mut self, name: &str, read: std::io::Result<T>) -> Option<T> {
+        read.inspect_err(|error| self.0.push(format!("{name} : {error}")))
+            .ok()
     }
-    Ok(entries)
+
+    fn tell(&self, report: &mut String, anonymizer: &Anonymizer) {
+        if self.0.is_empty() {
+            return;
+        }
+        let _ = writeln!(report, "Fichiers omis :");
+        for line in &self.0 {
+            let _ = writeln!(report, "  {}", anonymizer.mask_names(line));
+        }
+    }
 }
 
 pub fn write_archive(out: &Path, entries: &[Entry]) -> Result<()> {
@@ -188,7 +220,7 @@ fn archive_error(error: zip::result::ZipError) -> EngineError {
 }
 
 #[expect(clippy::too_many_lines)]
-pub fn system_report(extra: &[(&str, String)], anonymizer: &Anonymizer) -> String {
+fn system_report(anonymizer: &Anonymizer) -> String {
     let mut report = String::new();
     let _ = writeln!(report, "PalaClips {}", crate::VERSION);
     let _ = writeln!(report, "Date : {}", crate::paths::local_timestamp());
@@ -272,9 +304,6 @@ pub fn system_report(extra: &[(&str, String)], anonymizer: &Anonymizer) -> Strin
                 if device.default { " (par défaut)" } else { "" }
             );
         }
-    }
-    for (label, value) in extra {
-        let _ = writeln!(report, "{label} : {value}");
     }
     report
 }
@@ -453,6 +482,8 @@ fn registry_dword(key: PCWSTR, value: PCWSTR) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt as _;
+
     use super::*;
 
     #[test]
@@ -464,6 +495,65 @@ mod tests {
             ),
             r"%USERPROFILE%\Videos et %USERPROFILE%/x, RTX 4070 SUPER sur [pc]."
         );
+    }
+
+    #[test]
+    fn the_settings_and_the_journals_are_read_where_they_are_kept() {
+        let dir = std::env::temp_dir().join(format!("palaclips-diagnostic-{}", std::process::id()));
+        let logs = dir.join("logs");
+        std::fs::create_dir_all(&logs).expect("folder");
+        let settings = dir.join("settings.json");
+        std::fs::write(logs.join("palaclips.log"), "started").expect("journal");
+        let names = || -> Vec<String> {
+            let entries = entries(&settings, &logs).into_iter();
+            entries.map(|entry| entry.name).collect()
+        };
+        assert_eq!(names(), [SYSTEM_ENTRY, "logs/palaclips.log"]);
+        std::fs::write(&settings, "{}").expect("settings");
+        assert_eq!(names()[1], SETTINGS_ENTRY);
+        std::fs::remove_dir_all(&dir).expect("cleaned");
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_told_in_the_report_with_the_reason() {
+        let dir = std::env::temp_dir().join(format!("palaclips-omitted-{}", std::process::id()));
+        let logs = dir.join("logs");
+        std::fs::create_dir_all(&logs).expect("folder");
+        let settings = dir.join("settings.json");
+        std::fs::write(&settings, [0xff]).expect("settings");
+        std::fs::write(logs.join("read.log"), "started").expect("journal");
+        let locked = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .share_mode(0)
+            .open(logs.join("locked.log"))
+            .expect("journal");
+        let kept = entries(&settings, &logs);
+        let names: Vec<_> = kept.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names, [SYSTEM_ENTRY, "logs/read.log"]);
+        let told = |entries: &[Entry]| -> Vec<String> {
+            let lines = entries[0].contents.lines();
+            let lines = lines.skip_while(|line| *line != "Fichiers omis :").skip(1);
+            lines.map(str::to_owned).collect()
+        };
+        let omitted = told(&kept);
+        assert_eq!(omitted.len(), 2, "{omitted:?}");
+        assert!(omitted[0].starts_with("  settings.json : "), "{omitted:?}");
+        assert!(
+            omitted[1].starts_with("  logs/locked.log : "),
+            "{omitted:?}"
+        );
+        assert!(omitted[1].contains("os error 32"), "{omitted:?}");
+        let folder = dir.to_string_lossy();
+        assert!(omitted.iter().all(|line| !line.contains(&*folder)));
+
+        drop(locked);
+        std::fs::write(&settings, "{}").expect("settings");
+        assert_eq!(told(&entries(&settings, &logs)), [""; 0]);
+        let no_folder = told(&entries(&settings, &dir.join("none")));
+        assert!(no_folder[0].starts_with("  logs : "), "{no_folder:?}");
+        std::fs::remove_dir_all(&dir).expect("cleaned");
     }
 
     #[test]

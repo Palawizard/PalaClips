@@ -1,0 +1,323 @@
+import { Theme, Icon, Score, Prose, Hint, Rule, Separator } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Button, ButtonKind, Pressable } from "../controls.slint";
+import { Status, Witness, Quality } from "../model.slint";
+import { Reading } from "../reading.slint";
+
+component Cell inherits Rectangle {
+    out property <length> above-button: max(0px, root.height - 52px);
+    preferred-width: 0px;
+    accessible-role: region;
+    VerticalLayout {
+        padding: 16px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 8px;
+        @children
+    }
+}
+
+component CellTitle inherits Text {
+    font-size: 15px;
+    font-weight: 600;
+    color: Theme.ink;
+    vertical-alignment: center;
+}
+
+component Dot inherits Rectangle {
+    in property <color> tone;
+    in property <bool> filled;
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    border-width: 2px;
+    border-color: root.tone;
+    background: root.filled ? root.tone : transparent;
+}
+
+component Start inherits HorizontalLayout {
+    alignment: start;
+    spacing: 8px;
+}
+
+component QualityText inherits Rectangle {
+    in property <string> text;
+    in property <color> tone;
+    HorizontalLayout {
+        Text {
+            text: root.text;
+            color: root.tone;
+            font-family: Theme.score-font;
+            font-size: 15px;
+            font-weight: 500;
+            letter-spacing: 0.15px;
+            accessible-role: none;
+        }
+    }
+}
+
+component QualityLink inherits Pressable {
+    in property <Quality> quality;
+    property <color> tone: root.hovered ? Theme.ink : Theme.ink-2;
+    animate tone { duration: Theme.quick; easing: Theme.ease-out; }
+    spread: 6px;
+    fill: root.hovered ? Theme.surface-hover : transparent;
+    label: root.quality.label;
+    FlexboxLayout {
+        alignment: start;
+        padding-top: 2px;
+        padding-bottom: 2px;
+        spacing-horizontal: 4px;
+        QualityText { text: root.quality.format; tone: root.tone; }
+        HorizontalLayout {
+            spacing: 4px;
+            cross-axis-alignment: center;
+            QualityText { text: root.quality.size; tone: root.tone; }
+            Icon {
+                source: @image-url("../icons/chevron-right.svg");
+                colorize: root.hovered ? Theme.ink : Theme.ink-3;
+                animate colorize { duration: Theme.quick; easing: Theme.ease-out; }
+            }
+        }
+    }
+}
+
+component Replay inherits Cell {
+    accessible-label: Texts.t("status.replay");
+    HorizontalLayout {
+        spacing: 10px;
+        cross-axis-alignment: center;
+        Dot {
+            tone: Status.replay.witness == Witness.armed ? Theme.rec
+                : Status.replay.witness == Witness.failed ? Theme.warn
+                : Theme.ink-3;
+        }
+        CellTitle {
+            text: Status.replay.phase;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+    }
+    Reading {
+        spacing: 8px;
+        said: Status.replay.buffered + " / " + Status.replay.total + " " + Texts.t("status.inMemory") + ", "
+            + Status.replay.memory + " " + Texts.t("status.inRam");
+        Score {
+            text: Status.replay.buffered;
+            font-size: 40px;
+            line-height-factor: 0.85;
+            color: Status.replay.armed ? Theme.ink : Theme.ink-3;
+        }
+        Score {
+            text: "/ " + Status.replay.total;
+            font-size: 20px;
+            font-weight: 500;
+            color: Theme.ink-3;
+        }
+        VerticalLayout {
+            padding-bottom: 1px;
+            Text { text: Texts.t("status.inMemory"); color: Theme.ink-2; }
+        }
+        Rectangle { width: 8px; }
+        Score {
+            text: Status.replay.memory;
+            font-size: 17px;
+            font-weight: 500;
+        }
+        VerticalLayout {
+            padding-bottom: 1px;
+            Text { text: Texts.t("status.inRam"); color: Theme.ink-2; }
+        }
+    }
+    if Status.replay.quality.label != "": Start {
+        QualityLink {
+            quality: Status.replay.quality;
+            clicked => { Status.open-replay-quality(); }
+        }
+    }
+    if Status.replay.countdown != "": Start {
+        spacing: 10px;
+        cross-axis-alignment: center;
+        Rectangle {
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: Theme.rec;
+        }
+        Text {
+            text: Texts.t("status.clipInProgress");
+            font-weight: 600;
+            color: Theme.ink;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+        Reading {
+            said: Status.replay.countdown;
+            Score { text: Status.replay.countdown; font-size: 20px; }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+    FlexboxLayout {
+        alignment: start;
+        spacing: 8px;
+        Button {
+            kind: ButtonKind.primary;
+            icon: @image-url("../icons/save.svg");
+            text: Status.replay.save;
+            keys: Status.save-keys;
+            enabled: Status.replay.armed;
+            clicked => { Status.save(); }
+        }
+        if Status.replay.countdown != "": Button {
+            text: Texts.t("status.finishClip");
+            clicked => { Status.finish-clip(); }
+        }
+        Button {
+            text: Status.replay.toggle;
+            enabled: !Status.replay.busy;
+            blocked-cursor: MouseCursor.wait;
+            clicked => { Status.toggle-replay(); }
+        }
+    }
+}
+
+component Recording inherits Cell {
+    accessible-label: Texts.t("status.recording");
+    HorizontalLayout {
+        spacing: 10px;
+        cross-axis-alignment: center;
+        Dot {
+            tone: Status.recording.running ? Theme.rec : Theme.ink-3;
+            filled: Status.recording.running;
+        }
+        CellTitle {
+            text: Status.recording.title;
+            color: Status.recording.running ? Theme.ink : Theme.ink-2;
+            wrap: word-wrap;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+    }
+    Reading {
+        spacing: 8px;
+        said: Status.recording.elapsed + (Status.recording.running ? ", " + Status.recording.size : "");
+        Score {
+            text: Status.recording.elapsed;
+            font-size: 28px;
+            color: Status.recording.running ? Theme.ink : Theme.ink-3;
+        }
+        if Status.recording.running: VerticalLayout {
+            padding-bottom: 3px;
+            Score {
+                text: Status.recording.size;
+                font-size: 15px;
+                font-weight: 500;
+                color: Theme.ink-2;
+            }
+        }
+    }
+    if Status.recording.quality.label != "": QualityLink {
+        quality: Status.recording.quality;
+        max-width: self.preferred-width;
+        clicked => { Status.open-recording-quality(); }
+    }
+    Rectangle { vertical-stretch: 1; }
+    Start {
+        Button {
+            text: Status.recording.action;
+            keys: Status.record-keys;
+            enabled: !Status.recording.locked;
+            blocked-cursor: MouseCursor.wait;
+            heading: root.above-button;
+            clicked => { Status.toggle-recording(); }
+        }
+    }
+}
+
+component Source inherits Cell {
+    accessible-label: Texts.t("status.source");
+    HorizontalLayout {
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Icon {
+            source: @image-url("../icons/monitor.svg");
+            colorize: Theme.ink-3;
+        }
+        CellTitle {
+            text: Status.source.name;
+            overflow: elide;
+            Tooltip { Hint { text: Status.source.name; } }
+        }
+    }
+    Score {
+        text: Status.source.mode;
+        font-size: 17px;
+        font-weight: 500;
+        color: Theme.ink-2;
+        overflow: elide;
+    }
+    if Status.source.fell-back: Prose {
+        text: Texts.t("status.fellBack");
+        font-size: 13px;
+        color: Theme.warn;
+    }
+    Rectangle { vertical-stretch: 1; }
+    Start {
+        Button {
+            text: Texts.t("status.changeSource");
+            heading: root.above-button;
+            clicked => { Status.open-source(); }
+        }
+    }
+}
+
+component Disk inherits Cell {
+    accessible-label: Texts.t("status.disk");
+    Start {
+        cross-axis-alignment: center;
+        Icon {
+            source: @image-url("../icons/hard-drive.svg");
+            colorize: Theme.ink-3;
+        }
+        Score { text: Status.disk.free; font-size: 20px; }
+        Text {
+            text: Texts.t("status.free");
+            color: Theme.ink-2;
+            font-size: 15px;
+        }
+    }
+    Text {
+        text: Status.disk.short-folder;
+        font-size: 13px;
+        color: Theme.ink-3;
+        overflow: elide;
+        accessible-label: Status.disk.folder;
+        Tooltip { Hint { text: Status.disk.folder; } }
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
+export component Banner inherits Rectangle {
+    in property <bool> narrow;
+    property <length> share: (root.width - 3px) / 5.2;
+    property <length> third: (root.width - 2px) / 3;
+    background: Theme.surface;
+    vertical-stretch: 0;
+    VerticalLayout {
+        if !root.narrow: HorizontalLayout {
+            Replay { width: root.share * 2.2; }
+            Separator { }
+            Recording { width: root.share; }
+            Separator { }
+            Source { width: root.share; }
+            Separator { }
+            Disk { width: root.share; }
+        }
+        if root.narrow: Replay { }
+        if root.narrow: Rule { }
+        if root.narrow: HorizontalLayout {
+            Recording { width: root.third; }
+            Separator { }
+            Source { width: root.third; }
+            Separator { }
+            Disk { width: root.third; }
+        }
+    }
+}

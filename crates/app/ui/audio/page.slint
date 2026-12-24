@@ -1,0 +1,88 @@
+import { Theme, Rule, Motion } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Button, Scroller, ReadingStop } from "../controls.slint";
+import { PageHead, ConfigFooter } from "../settings.slint";
+import { AppName, AddApp } from "../apps.slint";
+import { Audio, AudioCandidate } from "model.slint";
+import { CalibrationPanel } from "calibration.slint";
+import { Tracks } from "tracks.slint";
+
+component Candidate inherits Rectangle {
+    in property <AudioCandidate> candidate;
+    in property <float> level;
+    in property <length> above;
+    property <bool> held: stop.keeps-focus || add.keeps-focus;
+    height: 53px;
+    accessible-role: list-item;
+    accessible-label: root.candidate.label;
+
+    changed held => { Audio.hold(root.candidate.exe, root.held); }
+
+    stop := ReadingStop {
+        line-height: root.height;
+        heading: root.above;
+    }
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 16px;
+        cross-axis-alignment: center;
+        AppName {
+            name: root.candidate.name;
+            exe: root.candidate.exe;
+            picture: root.candidate.picture;
+        }
+        Rectangle {
+            width: 150px;
+            height: 8px;
+            border-radius: 2px;
+            background: Theme.meter-ground;
+            clip: true;
+            if root.candidate.has-level: Rectangle {
+                x: 0px;
+                width: parent.width * root.level;
+                background: Theme.ink-2;
+                animate width { duration: Motion.allowed ? 90ms : 0ms; }
+            }
+        }
+        add := Button {
+            text: Audio.choosing-game ? Texts.t("settings.audio.choose") : Texts.t("settings.audio.add");
+            label: root.candidate.action-label;
+            clicked => { Audio.add(root.candidate.exe); }
+        }
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+export component AudioPage inherits Rectangle {
+    property <int> search-requests: Audio.search-requests;
+    changed search-requests => { add-app.take-focus(); }
+    VerticalLayout {
+        PageHead { title: Texts.t("nav.audio"); }
+        Scroller {
+            vertical-stretch: 1;
+            CalibrationPanel { }
+            Tracks { next-heading: add-app.head-height; }
+            add-app := AddApp {
+                title: Audio.choosing-game ? Audio.choose-game-label : Texts.t("settings.audio.addApp");
+                can-be-left: Audio.choosing-game;
+                search <=> Audio.search;
+                apps-error: Audio.apps-error;
+                browse-error: Audio.browse-error;
+                nothing: Audio.no-candidate;
+                count: Audio.candidates.length;
+                searched => { Audio.searched(); }
+                browse => { Audio.browse(); }
+                left => { Audio.leave-game-choice(); }
+                for candidate[index] in Audio.candidates: Candidate {
+                    candidate: candidate;
+                    level: Audio.candidate-levels[index];
+                    above: index == 0 ? add-app.above-the-rows : 0px;
+                    accessible-item-index: index;
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+        ConfigFooter { }
+    }
+}

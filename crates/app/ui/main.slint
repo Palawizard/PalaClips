@@ -1,0 +1,94 @@
+import { Theme, Motion, TrackPalette } from "theme.slint";
+import { Texts } from "texts.slint";
+import { Modal, Typing } from "controls.slint";
+import { Status, Shell, Place } from "model.slint";
+import { Levels } from "meter.slint";
+import { Rail } from "rail.slint";
+import { LeaveDialog } from "leave-dialog.slint";
+import { Menus, MenuLayer } from "menu.slint";
+import { StatusPage } from "status/page.slint";
+import { Gallery } from "gallery/model.slint";
+import { GalleryPage } from "gallery/page.slint";
+import { Player } from "player/model.slint";
+import { Cover } from "cover.slint";
+import { Capture } from "capture/model.slint";
+import { CapturePage } from "capture/page.slint";
+import { Audio } from "audio/model.slint";
+import { Calibration } from "audio/calibration.slint";
+import { AudioPage } from "audio/page.slint";
+import { Numbers } from "fields.slint";
+import { Footer } from "settings.slint";
+import { Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, ListedApp, OtherApp, HotkeyRow, GameFolder } from "settings/model.slint";
+import { Updates, UpdateRow } from "settings/model.slint";
+import { SettingsPage } from "settings/page.slint";
+import { PlayerPage } from "player/page.slint";
+import { Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard } from "compress/model.slint";
+import { CompressPage } from "compress/page.slint";
+import { ClipPickerDialog } from "compress/picker.slint";
+import { Onboarding, OnboardingStep, CheckLine, AnswerRow, SummaryLine } from "onboarding/model.slint";
+import { OnboardingPage } from "onboarding/page.slint";
+import { Palette } from "std-widgets.slint";
+
+export { Status, Shell, Levels, Gallery, Player, Capture, Audio, Calibration, Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, Updates, UpdateRow, ListedApp, OtherApp, HotkeyRow, GameFolder, Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard, Onboarding, OnboardingStep, CheckLine, AnswerRow, SummaryLine, Cover, Footer, Menus, Numbers, Typing, Texts, Motion, TrackPalette, Palette }
+
+export component MainWindow inherits Window {
+    property <bool> leaving: Shell.leave.open;
+    property <bool> picking: ClipPicker.open;
+    title: Texts.t("app.name");
+    icon: Shell.window-icon;
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    min-width: 900px;
+    min-height: 600px;
+    background: Theme.ground;
+    default-font-family: Theme.text-font;
+    default-font-size: 14px;
+
+    changed leaving => {
+        if root.leaving {
+            Menus.close(-1);
+        } else {
+            Modal.dialog = root.picking;
+            if !Player.open { Shell.rail-asked = true; }
+        }
+    }
+    changed picking => {
+        if !root.picking {
+            Menus.close(-1);
+            Modal.dialog = root.leaving;
+            // Once the page under the box can have the focus again.
+            Compress.pick-requests += 1;
+        }
+    }
+
+    if !Onboarding.open: HorizontalLayout {
+        Rail { }
+        Rectangle {
+            horizontal-stretch: 1;
+            accessible-role: main;
+            accessible-label: Texts.t(Shell.view-name);
+            if Shell.view == Place.status: StatusPage { x: 0px; width: 100%; height: 100%; narrow: root.width < 1000px; }
+            if Shell.view == Place.gallery && !Player.open: GalleryPage { x: 0px; width: 100%; height: 100%; }
+            if Shell.view == Place.gallery && Player.open: PlayerPage {
+                x: 0px;
+                width: 100%;
+                height: 100%;
+                narrow: root.width < 1100px;
+                window-height: root.height;
+            }
+            if Shell.view == Place.capture: CapturePage { x: 0px; width: 100%; height: 100%; }
+            if Shell.view == Place.audio: AudioPage { x: 0px; width: 100%; height: 100%; }
+            if Shell.view == Place.settings: SettingsPage { x: 0px; width: 100%; height: 100%; }
+            if Shell.view == Place.compress: CompressPage { x: 0px; width: 100%; height: 100%; }
+        }
+    }
+
+    if Onboarding.open: OnboardingPage {
+        width: 100%;
+        height: 100%;
+    }
+
+    if root.picking: ClipPickerDialog { }
+    if Menus.open: MenuLayer { }
+    if root.leaving: LeaveDialog { }
+}

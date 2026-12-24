@@ -23,7 +23,7 @@ use crate::awake::AwakeWatch;
 use crate::clock::Hns;
 use crate::encode::AacEncoder;
 use crate::error::{EngineError, Result};
-use crate::events::{EngineEvent, Localized, Severity, TrackState};
+use crate::events::{EngineEvent, Localized, Severity, TrackState, tell};
 use crate::foreground::{ForegroundWatch, ForegroundWindow};
 use crate::sources;
 
@@ -77,17 +77,23 @@ impl std::fmt::Debug for AudioTrack {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackSpec {
+    pub source: AudioSource,
+    pub title: String,
+    pub sync_offset: Hns,
+    pub kbps: u32,
+}
+
 impl AudioTrack {
-    pub fn start(
-        index: usize,
-        source: AudioSource,
-        title: impl Into<String>,
-        origin: Hns,
-        sync_offset: Hns,
-        mixdown: Mixdown,
-    ) -> Result<Self> {
-        let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS)?;
-        let title = title.into();
+    pub fn start(index: usize, spec: TrackSpec, origin: Hns, mixdown: Mixdown) -> Result<Self> {
+        let TrackSpec {
+            source,
+            title,
+            sync_offset,
+            kbps,
+        } = spec;
+        let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS, kbps)?;
         let stream = AudioStream {
             codec_parameters: encoder.codec_parameters(),
             time_base: encoder.time_base(),
@@ -377,7 +383,7 @@ impl Worker {
                 _ => streams[0].name.clone(),
             };
             self.sum.reset(streams.len(), self.filler.written_frames());
-            self.report(TrackState::Capturing, Some(name.clone()));
+            self.report(TrackState::Capturing, shown_source(&self.source, &name));
             if self.source.is_application() {
                 tracing::info!(track = %self.title, app = %name, instances = streams.len(), "application rattachée");
                 if current_device.is_some() {
@@ -683,14 +689,15 @@ impl Worker {
             return;
         }
         self.reported = reported;
-        self.alerts
-            .try_send(EngineEvent::TrackChanged {
+        tell(
+            &self.alerts,
+            EngineEvent::TrackChanged {
                 track: self.index,
                 title: self.title.clone(),
                 state,
                 source,
-            })
-            .ok();
+            },
+        );
     }
 
     fn on_packet(&mut self, input: usize, qpc: Hns, data: &mut [f32]) -> Result<()> {
@@ -806,13 +813,14 @@ impl Worker {
     }
 
     fn alert(&self, severity: Severity, text: Localized, message: String) {
-        self.alerts
-            .try_send(EngineEvent::Alert {
+        tell(
+            &self.alerts,
+            EngineEvent::Alert {
                 severity,
                 text,
                 message,
-            })
-            .ok();
+            },
+        );
     }
 }
 
@@ -862,6 +870,10 @@ impl Drop for CaptureStream {
     fn drop(&mut self) {
         self.client.stop_stream().ok();
     }
+}
+
+fn shown_source(source: &AudioSource, name: &str) -> Option<String> {
+    (*source != AudioSource::DesktopExceptPalaClips).then(|| name.to_owned())
 }
 
 fn open_stream(
@@ -1062,9 +1074,14 @@ mod tests {
     }
 
     fn track_that_slept(source: AudioSource) -> (AudioTrack, JoinHandle<usize>) {
+        let spec = TrackSpec {
+            source,
+            title: "App".into(),
+            sync_offset: Hns::ZERO,
+            kbps: 128,
+        };
         let before_the_sleep = Hns::now() - Hns::from_millis(60_000);
-        let track = AudioTrack::start(1, source, "App", before_the_sleep, Hns::ZERO, Mixdown::None)
-            .expect("track");
+        let track = AudioTrack::start(1, spec, before_the_sleep, Mixdown::None).expect("track");
         let packets = track.packets().clone();
         (track, std::thread::spawn(move || packets.iter().count()))
     }
@@ -1100,7 +1117,7 @@ mod tests {
 
     #[test]
     fn a_packet_from_after_a_sleep_ends_the_track_before_it_is_written() {
-        let (packets, written) = bounded(PACKET_QUEUE);
+        let (packets, written) = crossbeam_channel::unbounded();
         let (alerts, _told) = bounded(ALERT_QUEUE);
         let mut worker = Worker {
             index: 1,
@@ -1116,7 +1133,7 @@ mod tests {
             stats: AudioTrackStats::default(),
             filled: Vec::new(),
             mixing: Mixing::None,
-            encoder: AacEncoder::open(SAMPLE_RATE, CHANNELS).expect("encoder"),
+            encoder: AacEncoder::open(SAMPLE_RATE, CHANNELS, 128).expect("encoder"),
             packets,
             alerts,
             stop: Arc::new(Waitable::event().expect("event")),
@@ -1138,7 +1155,7 @@ mod tests {
         let sent = written.try_iter().count();
         assert!(before.1 > 0 && sent > 0, "{before:?}, {sent} sent");
 
-        let after = ORIGIN + Hns::from_millis(3_600_000);
+        let after = ORIGIN + Hns::from_millis(60_000);
         let slept = heard(&mut worker, after);
         assert!(
             matches!(slept, Err(EngineError::PcWasAsleep(_))),
@@ -1148,6 +1165,19 @@ mod tests {
         assert_eq!(left, before);
         assert!(worker.filled.is_empty());
         assert_eq!(written.try_iter().count(), 0);
+    }
+
+    #[test]
+    fn the_desktop_without_palaclips_shows_no_source_name() {
+        let device = AudioSource::SystemMix { device_id: None };
+        assert_eq!(
+            shown_source(&device, "Speakers").as_deref(),
+            Some("Speakers")
+        );
+        assert_eq!(
+            shown_source(&AudioSource::DesktopExceptPalaClips, "internal"),
+            None
+        );
     }
 
     #[test]

@@ -1,0 +1,114 @@
+import { Theme, Motion, Title, Prose, Hint } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ClipTile, TrackPills } from "../clip-tile.slint";
+import { NoClips } from "../empty.slint";
+import { Shell, Status, ClipCard } from "../model.slint";
+
+component Card inherits ClipTile {
+    in property <ClipCard> clip-card;
+    property <float> arrival: root.clip-card.fresh ? 0 : 1;
+
+    thumbnail: root.clip-card.thumbnail;
+    waiting: root.clip-card.waiting;
+    duration: root.clip-card.duration;
+    label: root.clip-card.description;
+    property <string> hint: Shell.clip-hint;
+    accessible-description: root.hint;
+    drawn-back: 1 - root.arrival;
+    property <bool> asked: Status.focus-asked == root.clip-card.path;
+
+    function answer() {
+        if root.asked {
+            Status.focus-asked = "";
+            root.take-focus();
+        }
+    }
+
+    init => {
+        self.arrival = 1;
+        root.answer();
+    }
+    changed asked => { root.answer(); }
+    changed keeps-focus => {
+        if root.keeps-focus {
+            Status.held-line = root.clip-card.path;
+        } else if Status.held-line == root.clip-card.path {
+            Status.held-line = "";
+        }
+    }
+    animate arrival { duration: Motion.allowed ? 240ms : 0ms; easing: Theme.ease-out; }
+
+    HorizontalLayout {
+        x: 12px;
+        y: root.picture-height + 10px;
+        width: root.plate-width - 24px;
+        height: 20px;
+        spacing: 8px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.clip-card.name;
+            color: Theme.ink;
+            font-weight: 600;
+            overflow: elide;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Text {
+            text: root.clip-card.age;
+            color: root.hovered ? Theme.ink-2 : Theme.ink-3;
+            animate color { duration: Theme.quick; easing: Theme.ease-out; }
+            font-size: 12px;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    TrackPills {
+        x: 12px;
+        y: root.picture-height + 36px;
+        width: root.plate-width - 24px;
+        tracks: root.clip-card.tracks;
+    }
+    Tooltip { Hint { text: root.hint; } }
+}
+
+export component RecentClips inherits Rectangle {
+    in property <length> before;
+    property <length> gap: 12px;
+    property <length> inner: root.width - 40px;
+    property <int> columns: max(1, floor((root.inner + root.gap) / (220px + root.gap)));
+    property <length> card-width: (root.inner - (root.columns - 1) * root.gap) / root.columns;
+    property <length> card-height: root.card-width * 9 / 16 + 54px;
+    property <int> lines: ceil(Status.clips.length / root.columns);
+
+    accessible-role: region;
+    accessible-label: Texts.t("clips.title");
+
+    VerticalLayout {
+        alignment: start;
+        padding: 20px;
+        padding-bottom: 24px;
+        spacing: 12px;
+        Title { text: Texts.t("clips.title"); }
+        if Status.clips-error != "": Prose {
+            text: Status.clips-error;
+            color: Theme.warn;
+        }
+        if Status.clips-error == "" && Status.clips-loaded && Status.clips.length == 0: NoClips { }
+        if Status.clips.length > 0: Rectangle {
+            height: root.lines * (root.card-height + root.gap) - root.gap;
+            accessible-role: list;
+            accessible-label: Texts.t("clips.title");
+            accessible-item-count: Status.clips.length;
+            for clip[index] in Status.clips: Card {
+                x: mod(index, root.columns) * (root.card-width + root.gap);
+                y: floor(index / root.columns) * (root.card-height + root.gap);
+                width: root.card-width;
+                height: root.card-height;
+                clip-card: clip;
+                heading: root.before > 0px && index < root.columns ? root.before + 56px : 0px;
+                accessible-item-index: index;
+                clicked => { Status.open-clip(clip.path); }
+            }
+        }
+    }
+}

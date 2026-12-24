@@ -1,0 +1,38 @@
+export struct CaptureCard {
+    key: string,
+    index: int,
+    name: string,
+    detail: string,
+    label: string,
+    description: string,
+    placeholder: string,
+    frame: image,
+    live: bool,
+    icon: image,
+    monitor: bool,
+    selected: bool,
+    capturing: bool,
+    offers-preview: bool,
+    preview-label: string,
+}
+
+export global Capture {
+    in property <bool> ready;
+    in property <string> list-error;
+    in property <[CaptureCard]> monitors;
+    in property <[CaptureCard]> windows;
+    in property <bool> cursor;
+    in property <bool> border;
+    in property <bool> recording;
+    in property <int> tab-stop;
+    in property <int> focus-requests;
+    in property <int> wanted;
+
+    callback set-cursor(bool);
+    callback set-border(bool);
+    callback choose(string);
+    callback preview(string);
+    callback focus-card(string);
+    callback step(int, KeyEvent, int) -> bool;
+    callback open-quality();
+}

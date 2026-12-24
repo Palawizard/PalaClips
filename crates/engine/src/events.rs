@@ -1,5 +1,8 @@
+use crossbeam_channel::{Sender, TrySendError};
 use serde::Serialize;
 use serde_json::{Map, Value};
+
+use crate::config::EngineConfig;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Localized {
@@ -115,6 +118,8 @@ pub enum EngineEvent {
         fps: u32,
         source_mode: SourceMode,
         tracks: Vec<TrackDescriptor>,
+        #[serde(skip)]
+        config: Box<EngineConfig>,
     },
     SourceChanged {
         source_mode: SourceMode,
@@ -172,14 +177,62 @@ pub enum EngineEvent {
     },
 }
 
+impl EngineEvent {
+    fn is_measure(&self) -> bool {
+        matches!(
+            self,
+            Self::AudioLevels { .. }
+                | Self::ReplayStats { .. }
+                | Self::PerformanceStats { .. }
+                | Self::RecordingStats { .. }
+        )
+    }
+}
+
+// The next measure replaces a lost one: only what is said once is worth a line.
+pub(crate) fn tell(events: &Sender<EngineEvent>, event: EngineEvent) {
+    if let Err(TrySendError::Full(lost)) = events.try_send(event)
+        && !lost.is_measure()
+    {
+        let lost = serde_json::to_string(&lost).unwrap_or_default();
+        tracing::warn!(%lost, "événement perdu : l'app ne vide plus la file du moteur");
+    }
+}
+
 pub const ALERT_RATE_LIMITED: &str = "capture_source_rate_limited";
 pub const ALERT_GPU_SATURATED: &str = "capture_gpu_saturated";
 pub const ALERT_CPU_ENCODER_OVERLOADED: &str = "cpu_encoder_overloaded";
 pub const ALERT_EXCLUSIVE_FULLSCREEN: &str = "capture_exclusive_fullscreen";
+pub const ALERT_REPLAY_RESTARTED: &str = "replay_restarted";
 pub const CAPTURE_ALERTS: &[&str] = &[
     ALERT_RATE_LIMITED,
     ALERT_GPU_SATURATED,
     ALERT_CPU_ENCODER_OVERLOADED,
     ALERT_EXCLUSIVE_FULLSCREEN,
-    "replay_restarted",
+    ALERT_REPLAY_RESTARTED,
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_log::logged;
+
+    #[test]
+    fn an_event_lost_in_a_full_queue_is_logged_unless_the_next_one_replaces_it() {
+        let (events, received) = crossbeam_channel::bounded(1);
+        let recording = || EngineEvent::StateChanged {
+            state: EngineState::Recording,
+        };
+        assert!(logged(|| tell(&events, recording())).is_empty());
+        let lost = logged(|| tell(&events, recording()));
+        assert_eq!(lost.len(), 1);
+        assert!(
+            lost[0].starts_with("WARN") && lost[0].contains("state_changed"),
+            "{lost:?}"
+        );
+        let measure = EngineEvent::AudioLevels { levels: vec![0.5] };
+        assert!(logged(|| tell(&events, measure)).is_empty());
+        drop(received);
+        assert!(logged(|| tell(&events, recording())).is_empty());
+    }
+}

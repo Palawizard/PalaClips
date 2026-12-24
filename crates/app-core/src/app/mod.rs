@@ -1,0 +1,440 @@
+mod bindings;
+mod preferences;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use palaclips_engine::calibrate::Calibration;
+use palaclips_engine::capture::PreviewCapture;
+use palaclips_engine::config::StorageSettings;
+use palaclips_engine::encode::{EncoderInfo, video_encoders};
+use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptors};
+use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
+use palaclips_engine::library::{Library, LibraryWatch};
+use palaclips_engine::record::Journal;
+use palaclips_engine::{EngineConfig, EngineError, diagnostic, migrate, paths};
+
+use crate::compress::CompressQueue;
+use crate::hotkeys::{HotkeyAction, Shortcut};
+use crate::library::{LibraryState, PreviewedQuota};
+use crate::settings::{self, Settings};
+use crate::shell::{AppEvent, Shell, TrayState};
+use crate::status::{AppStatus, TrackInfo, alert};
+use crate::{explorer, internal_error};
+
+pub const MAX_PREVIEWS: usize = 12;
+const LAST_WRITES: Duration = Duration::from_secs(3);
+
+#[derive(Debug)]
+pub(crate) enum AppPaths {
+    Installed,
+    #[cfg(any(test, feature = "testing"))]
+    Inside(PathBuf),
+}
+
+impl AppPaths {
+    pub(crate) fn settings(&self) -> palaclips_engine::Result<PathBuf> {
+        match self {
+            Self::Installed => paths::settings_path(),
+            #[cfg(any(test, feature = "testing"))]
+            Self::Inside(dir) => Ok(dir.join("settings.json")),
+        }
+    }
+
+    pub(crate) fn logs(&self) -> palaclips_engine::Result<PathBuf> {
+        match self {
+            Self::Installed => paths::log_dir(),
+            #[cfg(any(test, feature = "testing"))]
+            Self::Inside(dir) => Ok(dir.join("logs")),
+        }
+    }
+
+    pub(crate) fn library_db(&self) -> palaclips_engine::Result<PathBuf> {
+        match self {
+            Self::Installed => paths::library_db(),
+            #[cfg(any(test, feature = "testing"))]
+            Self::Inside(dir) => Ok(dir.join("library.db")),
+        }
+    }
+
+    pub(crate) fn thumbnails(&self) -> palaclips_engine::Result<PathBuf> {
+        match self {
+            Self::Installed => paths::thumbnail_dir(),
+            #[cfg(any(test, feature = "testing"))]
+            Self::Inside(dir) => Ok(dir.join("thumbnails")),
+        }
+    }
+
+    fn clips_root(&self, storage: &StorageSettings) -> palaclips_engine::Result<PathBuf> {
+        match self {
+            Self::Installed => storage.clips_root(),
+            #[cfg(any(test, feature = "testing"))]
+            Self::Inside(dir) => Ok(storage
+                .clips_dir
+                .clone()
+                .unwrap_or_else(|| dir.join("default-clips"))),
+        }
+    }
+
+    pub(crate) fn recordings(&self) -> Option<Journal> {
+        match self {
+            Self::Installed => Journal::open_default().ok(),
+            #[cfg(any(test, feature = "testing"))]
+            Self::Inside(dir) => Some(Journal::at(dir.join("recordings.json"))),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct AppCore {
+    pub(crate) shell: Box<dyn Shell>,
+    pub(crate) paths: AppPaths,
+    pub(crate) isolated: bool,
+    settings_path: Option<PathBuf>,
+    settings_writable: bool,
+    settings: Mutex<Settings>,
+    shortcuts: Mutex<Vec<(HotkeyAction, Shortcut)>>,
+    unavailable: Mutex<Vec<HotkeyAction>>,
+    encoders: Mutex<Option<Vec<EncoderInfo>>>,
+    previews: Mutex<HashMap<u32, PreviewCapture>>,
+    next_preview: AtomicU32,
+    performance_panel: AtomicBool,
+    engine: Mutex<Option<Engine>>,
+    handle: OnceLock<EngineHandle>,
+    status: Mutex<AppStatus>,
+    captured: Mutex<Option<EngineConfig>>,
+    pub(crate) library: Mutex<Option<Library>>,
+    pub(crate) library_state: Mutex<LibraryState>,
+    pub(crate) library_opening: Mutex<()>,
+    pub(crate) library_watch: Mutex<Option<LibraryWatch>>,
+    pub(crate) previewed_quota: Mutex<Option<PreviewedQuota>>,
+    pub(crate) exports: Mutex<HashMap<u32, crate::export::Running>>,
+    pub(crate) next_export: AtomicU32,
+    pub(crate) compress: Mutex<CompressQueue>,
+    pub(crate) writers: Arc<()>,
+    pub(crate) last_diagnostic: Mutex<Option<PathBuf>>,
+    calibration: Mutex<LastCalibration>,
+    pub(crate) cut: Mutex<Vec<Localized>>,
+}
+
+#[derive(Debug, Default)]
+struct LastCalibration {
+    runs: bool,
+    result: Option<Calibration>,
+}
+
+impl AppCore {
+    pub fn start(
+        shell: Box<dyn Shell>,
+        log_problem: Option<Localized>,
+    ) -> palaclips_engine::Result<Arc<Self>> {
+        migrate_data();
+        let (core, problem) = Self::load(shell, AppPaths::Installed);
+        core.start_engine()?;
+        core.warn_at_start(
+            log_problem.into_iter().chain(problem),
+            diagnostic::windows_build(),
+        );
+        core.start_hotkeys();
+        Ok(core)
+    }
+
+    pub(crate) fn warn_at_start(
+        &self,
+        problems: impl IntoIterator<Item = Localized>,
+        windows_build: Option<u32>,
+    ) {
+        let too_old = diagnostic::windows_too_old(windows_build)
+            .then(|| EngineError::UnsupportedWindowsBuild.localized());
+        for problem in problems.into_iter().chain(too_old) {
+            self.publish(alert(Severity::Warning, problem));
+        }
+    }
+
+    pub(crate) fn load(shell: Box<dyn Shell>, paths: AppPaths) -> (Arc<Self>, Option<Localized>) {
+        let settings_path = paths.settings().ok();
+        let mut loaded = settings_path.as_deref().map_or_else(
+            || settings::Loaded {
+                settings: Settings::default(),
+                writable: false,
+                problem: Some(Localized::new("settings_dir_missing")),
+            },
+            settings::load,
+        );
+        loaded.settings.name_the_tracks();
+        let core = Self {
+            shell,
+            paths,
+            isolated: paths::isolated_dir().is_some(),
+            settings_path,
+            settings_writable: loaded.writable,
+            settings: Mutex::new(loaded.settings),
+            shortcuts: Mutex::default(),
+            unavailable: Mutex::default(),
+            encoders: Mutex::default(),
+            previews: Mutex::default(),
+            next_preview: AtomicU32::new(1),
+            performance_panel: AtomicBool::new(false),
+            engine: Mutex::default(),
+            handle: OnceLock::new(),
+            status: Mutex::default(),
+            captured: Mutex::default(),
+            library: Mutex::default(),
+            library_state: Mutex::default(),
+            library_opening: Mutex::default(),
+            library_watch: Mutex::default(),
+            previewed_quota: Mutex::default(),
+            exports: Mutex::default(),
+            next_export: AtomicU32::new(1),
+            compress: Mutex::default(),
+            writers: Arc::default(),
+            last_diagnostic: Mutex::default(),
+            calibration: Mutex::default(),
+            cut: Mutex::default(),
+        };
+        (Arc::new(core), loaded.problem)
+    }
+
+    pub(crate) fn start_engine(self: &Arc<Self>) -> palaclips_engine::Result<()> {
+        let config = self.config();
+        let arm = config.replay.arm_on_startup;
+        let engine = Engine::start_with_journal(config.clone(), self.paths.recordings())?;
+        let handle = engine.handle();
+        if let Ok(mut status) = self.status.lock() {
+            status.tracks = track_descriptors(&config)
+                .into_iter()
+                .map(TrackInfo::named)
+                .collect();
+        }
+        self.handle.set(handle.clone()).ok();
+        let events = engine.events().clone();
+        let core = Arc::downgrade(self);
+        std::thread::Builder::new()
+            .name("palaclips-events".into())
+            .spawn(move || {
+                for event in events.iter() {
+                    let Some(core) = core.upgrade() else { return };
+                    core.receive(event);
+                }
+            })?;
+        if let Ok(mut slot) = self.engine.lock() {
+            *slot = Some(engine);
+        }
+        if arm {
+            handle.arm()?;
+        }
+        Ok(())
+    }
+
+    pub fn engine(&self) -> palaclips_engine::Result<&EngineHandle> {
+        self.handle.get().ok_or(EngineError::Stopped)
+    }
+
+    pub fn shutdown(&self) {
+        let engine = self.engine.lock().ok().and_then(|mut engine| engine.take());
+        drop(engine);
+        self.tell_the_cut();
+        self.stop_writing(LAST_WRITES);
+    }
+
+    pub(crate) fn receive(self: &Arc<Self>, event: EngineEvent) {
+        if let EngineEvent::CaptureStarted { config, .. } = &event
+            && let Ok(mut captured) = self.captured.lock()
+        {
+            *captured = Some((**config).clone());
+        }
+        self.react(&event);
+        self.publish(event);
+    }
+
+    pub(crate) fn publish(&self, event: EngineEvent) {
+        if let Ok(mut status) = self.status.lock() {
+            status.apply(&event);
+        }
+        self.shell.emit(&AppEvent::Engine(event));
+    }
+
+    pub(crate) fn clear_alert(&self, code: &'static str) {
+        let shown = self
+            .status
+            .lock()
+            .is_ok_and(|status| status.alerts.iter().any(|alert| alert.text.code == code));
+        if shown {
+            self.publish(EngineEvent::AlertCleared { code });
+        }
+    }
+
+    pub fn status(&self) -> Result<AppStatus, Localized> {
+        self.status
+            .lock()
+            .map(|status| status.clone())
+            .map_err(|_| internal_error())
+    }
+
+    // During a recording, new settings only reach the capture once it is over.
+    pub fn captured_config(&self) -> EngineConfig {
+        let captured = self.captured.lock().ok();
+        captured
+            .and_then(|captured| captured.clone())
+            .unwrap_or_else(|| self.config())
+    }
+
+    pub fn state(&self) -> EngineState {
+        self.status
+            .lock()
+            .map(|status| status.state)
+            .unwrap_or_default()
+    }
+
+    pub fn tray_state(&self) -> TrayState {
+        self.status
+            .lock()
+            .map(|status| TrayState {
+                recording: status.state == EngineState::Recording,
+                clip_in_progress: status.clip_ends_at_ms.is_some(),
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn calibrate(&self) -> Result<Calibration, Localized> {
+        self.calibrate_with(|| self.engine().and_then(EngineHandle::calibrate))
+    }
+
+    // A window can close during the measure, or before its result is applied or ignored: the next one shows it again.
+    pub(crate) fn calibrate_with(
+        &self,
+        measure: impl FnOnce() -> palaclips_engine::Result<Calibration>,
+    ) -> Result<Calibration, Localized> {
+        let refused = |error: EngineError| {
+            Localized::new("calibration_failed").with("reason", error.localized())
+        };
+        let last = || self.calibration.lock().map_err(|_| internal_error());
+        if std::mem::replace(&mut last()?.runs, true) {
+            return Err(refused(EngineError::CalibrationBusy));
+        }
+        let answer = measure();
+        let mut last = last()?;
+        last.runs = false;
+        if let Ok(calibration) = &answer {
+            last.result = Some(calibration.clone());
+        }
+        answer.map_err(refused)
+    }
+
+    pub fn is_calibrating(&self) -> bool {
+        self.calibration.lock().is_ok_and(|last| last.runs)
+    }
+
+    pub fn last_calibration(&self) -> Option<Calibration> {
+        self.calibration.lock().ok()?.result.clone()
+    }
+
+    pub fn forget_calibration(&self) {
+        if let Ok(mut last) = self.calibration.lock() {
+            last.result = None;
+        }
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn encoders_cache(&self) -> std::sync::MutexGuard<'_, Option<Vec<EncoderInfo>>> {
+        self.encoders.lock().expect("encoders")
+    }
+
+    pub fn encoders(&self) -> Result<Vec<EncoderInfo>, Localized> {
+        if let Some(encoders) = self.encoders.lock().ok().and_then(|cache| cache.clone()) {
+            return Ok(encoders);
+        }
+        let encoders = video_encoders()?;
+        if let Ok(mut cache) = self.encoders.lock() {
+            *cache = Some(encoders.clone());
+        }
+        Ok(encoders)
+    }
+}
+
+impl AppCore {
+    pub fn add_preview(&self, preview: PreviewCapture) -> Result<u32, Localized> {
+        let mut previews = self.previews.lock().map_err(|_| internal_error())?;
+        if previews.len() >= MAX_PREVIEWS {
+            return Err(Localized::new("too_many_previews"));
+        }
+        let id = self.next_preview.fetch_add(1, Ordering::Relaxed);
+        previews.insert(id, preview);
+        Ok(id)
+    }
+
+    pub fn stop_preview(&self, id: u32) {
+        let removed = self
+            .previews
+            .lock()
+            .ok()
+            .and_then(|mut previews| previews.remove(&id));
+        drop(removed);
+    }
+
+    pub fn stop_previews(&self) {
+        let removed: Vec<_> = self
+            .previews
+            .lock()
+            .map(|mut previews| previews.drain().map(|(_, preview)| preview).collect())
+            .unwrap_or_default();
+        drop(removed);
+    }
+
+    pub fn window_closed(&self) {
+        self.stop_previews();
+        self.performance_panel.store(false, Ordering::Relaxed);
+    }
+
+    pub fn set_level_rate(&self, rate: LevelRate) {
+        if let Err(error) = self.engine().and_then(|engine| engine.set_level_rate(rate)) {
+            tracing::warn!(%error, "niveaux audio non transmis");
+        }
+    }
+
+    pub fn set_performance_panel(&self, open: bool) {
+        self.performance_panel.store(open, Ordering::Relaxed);
+        self.apply_performance(true);
+    }
+
+    pub fn apply_performance(&self, visible: bool) {
+        let enabled = visible && self.performance_panel.load(Ordering::Relaxed);
+        if let Err(error) = self
+            .engine()
+            .and_then(|engine| engine.set_performance(enabled))
+        {
+            tracing::warn!(%error, "mesures de performances non transmises");
+        }
+    }
+
+    pub fn clips_root(&self) -> palaclips_engine::Result<PathBuf> {
+        self.paths.clips_root(&self.config().storage)
+    }
+
+    pub fn open_clips_dir(&self) -> Result<(), Localized> {
+        let root = self.clips_root()?;
+        self.check_folder(&root)?;
+        std::fs::create_dir_all(&root).map_err(|error| {
+            Localized::new("clips_dir_not_created").with("detail", error.to_string())
+        })?;
+        explorer::open(&root)
+    }
+}
+
+fn migrate_data() {
+    match paths::data_dirs_to_migrate() {
+        Ok(Some((old, new))) => {
+            if let Err(error) = migrate::migrate_data(&old, &new) {
+                tracing::warn!(%error, "déplacement des données impossible");
+            }
+        }
+        Ok(None) => {}
+        Err(error) => tracing::warn!(%error, "dossiers de données introuvables"),
+    }
+}
+
+#[cfg(test)]
+mod tests;

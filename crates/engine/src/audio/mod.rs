@@ -7,13 +7,20 @@ mod track;
 pub use filler::{FillStats, GapFiller};
 pub use meter::PeakMeter;
 pub use mixdown::{MixBus, Mixdown, mix_lag_ms};
-pub use track::{AudioStream, AudioTrack, AudioTrackStats};
+pub use track::{AudioStream, AudioTrack, AudioTrackStats, TrackSpec};
 
 use crate::events::TrackKind;
 use crate::foreground::CurrentGame;
 
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const CHANNELS: usize = 2;
+pub(crate) const JITTER_FRAMES: u64 = 240;
+
+pub(crate) fn bounded_gain(asked: Option<f32>, otherwise: f32) -> f32 {
+    asked
+        .filter(|gain| gain.is_finite())
+        .map_or(otherwise, |gain| gain.clamp(0.0, 1.0))
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum AudioSource {

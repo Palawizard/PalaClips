@@ -2,8 +2,9 @@ use std::ffi::CString;
 use std::path::Path;
 
 use rsmpeg::avcodec::{AVCodecParameters, AVPacket};
-use rsmpeg::avformat::AVFormatContextOutput;
+use rsmpeg::avformat::{AVFormatContextOutput, AVOutputFormatRef};
 use rsmpeg::avutil::{AVDictionary, AVRational, ra};
+use rsmpeg::ffi;
 
 use crate::encode::route_ffmpeg_logs;
 use crate::error::{EngineError, Result};
@@ -44,14 +45,24 @@ impl Mp4Writer {
         Self::open(path, streams, Some(options))
     }
 
+    #[cfg(test)]
+    pub(crate) fn create_faststart(path: &Path, streams: &[MuxStream]) -> Result<Self> {
+        Self::open(
+            path,
+            streams,
+            Some(AVDictionary::new(c"movflags", c"+faststart", 0)),
+        )
+    }
+
     fn open(path: &Path, streams: &[MuxStream], mut options: Option<AVDictionary>) -> Result<Self> {
         route_ffmpeg_logs();
         let filename = CString::new(path.to_string_lossy().as_bytes())
             .map_err(|_| EngineError::Mux("chemin de fichier invalide".into()))?;
         let mut output = AVFormatContextOutput::create(&filename).map_err(mux_error)?;
+        let oformat = output.oformat();
         for spec in streams {
             let mut stream = output.new_stream();
-            stream.set_codecpar(spec.codec_parameters.clone());
+            stream.set_codecpar(known_to(&oformat, spec.codec_parameters.clone()));
             stream.set_time_base(spec.time_base);
             if let Some(fps) = spec.frame_rate {
                 stream.set_avg_frame_rate(ra(fps as i32, 1));
@@ -124,6 +135,18 @@ impl Mp4Writer {
     }
 }
 
+// Another container marks its streams its own way, and a mark that the file does not know is refused.
+fn known_to(format: &AVOutputFormatRef, mut parameters: AVCodecParameters) -> AVCodecParameters {
+    // SAFETY: the tag table is static, and the field is written on an owned copy.
+    unsafe {
+        let raw = &mut *parameters.as_mut_ptr();
+        if ffi::av_codec_get_id(format.codec_tag, raw.codec_tag) != raw.codec_id {
+            raw.codec_tag = 0;
+        }
+    }
+    parameters
+}
+
 fn mux_error(error: rsmpeg::error::RsmpegError) -> EngineError {
     if error.raw_error() == Some(NO_SPACE_LEFT) {
         return EngineError::DiskFull;
@@ -133,13 +156,12 @@ fn mux_error(error: rsmpeg::error::RsmpegError) -> EngineError {
 
 #[cfg(test)]
 mod tests {
-    use rsmpeg::avformat::AVFormatContextInput;
-
     use super::*;
+    use crate::decode::{ffmpeg_error, open_input};
     use crate::encode::AacEncoder;
 
     fn tone_packets(seconds: usize) -> Result<(MuxStream, Vec<AVPacket>)> {
-        let mut encoder = AacEncoder::open(48_000, 2)?;
+        let mut encoder = AacEncoder::open(48_000, 2, 192)?;
         let tone: Vec<f32> = (0..48_000 * 2 * seconds)
             .map(|index| ((index / 2) as f32 * 0.05).sin() * 0.3)
             .collect();
@@ -160,11 +182,9 @@ mod tests {
     }
 
     fn readable_packets(path: &Path) -> Result<usize> {
-        let url = CString::new(path.to_string_lossy().as_bytes())
-            .map_err(|_| EngineError::Mux("chemin".into()))?;
-        let mut input = AVFormatContextInput::open(&url).map_err(mux_error)?;
+        let mut input = open_input(path)?;
         let mut count = 0;
-        while input.read_packet().map_err(mux_error)?.is_some() {
+        while input.read_packet().map_err(ffmpeg_error)?.is_some() {
             count += 1;
         }
         Ok(count)
