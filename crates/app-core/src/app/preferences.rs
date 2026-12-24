@@ -170,6 +170,7 @@ impl AppCore {
             self.update(|settings| {
                 *settings = Settings {
                     onboarded: settings.onboarded,
+                    told_it_stays: settings.told_it_stays,
                     hotkeys: settings.hotkeys.clone(),
                     language: settings.language,
                     engine: settings.engine.clone(),

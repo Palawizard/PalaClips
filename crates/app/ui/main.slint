@@ -5,6 +5,7 @@ import { Status, Shell, Place } from "model.slint";
 import { Levels } from "meter.slint";
 import { Rail } from "rail.slint";
 import { LeaveDialog } from "leave-dialog.slint";
+import { QuitDialog } from "quit-dialog.slint";
 import { Menus, MenuLayer } from "menu.slint";
 import { StatusPage } from "status/page.slint";
 import { Gallery } from "gallery/model.slint";
@@ -32,7 +33,7 @@ import { Palette } from "std-widgets.slint";
 export { Status, Shell, Levels, Gallery, Player, Capture, Audio, Calibration, Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, Updates, UpdateRow, ListedApp, OtherApp, HotkeyRow, GameFolder, Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard, Onboarding, OnboardingStep, CheckLine, AnswerRow, SummaryLine, Cover, Footer, Menus, Numbers, Typing, Texts, Motion, TrackPalette, Palette }
 
 export component MainWindow inherits Window {
-    property <bool> leaving: Shell.leave.open;
+    property <bool> leaving: Shell.leave.open || Shell.quitting;
     property <bool> picking: ClipPicker.open;
     title: Texts.t("app.name");
     icon: Shell.window-icon;
@@ -90,5 +91,6 @@ export component MainWindow inherits Window {
 
     if root.picking: ClipPickerDialog { }
     if Menus.open: MenuLayer { }
-    if root.leaving: LeaveDialog { }
+    if Shell.leave.open: LeaveDialog { }
+    if Shell.quitting: QuitDialog { }
 }

@@ -3,9 +3,10 @@ use serde_json::json;
 
 use crate::AppCore;
 use crate::i18n::{Language, LanguageSetting, phrase, text};
-use crate::settings::Theme;
+use crate::settings::{OnClose, Theme};
 
 pub const THEMES: [Theme; 3] = [Theme::System, Theme::Dark, Theme::Light];
+pub const CLOSINGS: [OnClose; 2] = [OnClose::Stay, OnClose::Quit];
 pub const LANGUAGES: [LanguageSetting; 4] = [
     LanguageSetting::System,
     LanguageSetting::Fr,
@@ -18,6 +19,13 @@ pub fn theme_key(theme: Theme) -> &'static str {
         Theme::System => "settings.general.themes.system",
         Theme::Dark => "settings.general.themes.dark",
         Theme::Light => "settings.general.themes.light",
+    }
+}
+
+pub fn closing_key(on_close: OnClose) -> &'static str {
+    match on_close {
+        OnClose::Stay => "settings.general.closings.stay",
+        OnClose::Quit => "settings.general.closings.quit",
     }
 }
 
@@ -37,6 +45,7 @@ pub enum Choice {
     Toast(bool),
     FullMixMuted(bool),
     PlayOnClick(bool),
+    OnClose(OnClose),
     Theme(Theme),
     Language(LanguageSetting),
 }
@@ -51,6 +60,7 @@ impl Choice {
             Self::PlayOnClick(plays) => {
                 core.update(|settings| settings.player.play_on_click = plays)
             }
+            Self::OnClose(on_close) => core.update(|settings| settings.on_close = on_close),
             Self::Theme(theme) => core.update(|settings| settings.theme = theme),
             Self::Language(language) => core.set_language(language).map(|_| ()),
         }
@@ -65,6 +75,7 @@ pub struct Preferences {
     pub toast: bool,
     pub full_mix_muted: bool,
     pub play_on_click: bool,
+    pub on_close: OnClose,
     pub theme: Theme,
     pub language: LanguageSetting,
 }
@@ -79,6 +90,7 @@ impl Preferences {
             toast: feedback.toast,
             full_mix_muted: player.mute_full_mix,
             play_on_click: player.play_on_click,
+            on_close: core.on_close(),
             theme: core.theme(),
             language: core.language_setting(),
         }
@@ -91,6 +103,7 @@ impl Preferences {
             Choice::Toast(on) => self.toast = on,
             Choice::FullMixMuted(muted) => self.full_mix_muted = muted,
             Choice::PlayOnClick(plays) => self.play_on_click = plays,
+            Choice::OnClose(on_close) => self.on_close = on_close,
             Choice::Theme(theme) => self.theme = theme,
             Choice::Language(language) => self.language = language,
         }
@@ -123,6 +136,7 @@ mod tests {
             Choice::Toast(!before.toast),
             Choice::FullMixMuted(!before.full_mix_muted),
             Choice::PlayOnClick(!before.play_on_click),
+            Choice::OnClose(OnClose::Quit),
             Choice::Theme(Theme::Light),
             Choice::Language(LanguageSetting::En),
             Choice::Language(LanguageSetting::Es),

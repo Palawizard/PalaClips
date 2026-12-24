@@ -183,6 +183,8 @@ export global GeneralSettings {
     in property <bool> toast;
     in property <bool> full-mix-muted;
     in property <bool> play-on-click;
+    in property <[MenuRow]> closings;
+    in property <int> closing;
     in property <[MenuRow]> themes;
     in property <int> theme;
     in property <[MenuRow]> languages;
@@ -197,6 +199,7 @@ export global GeneralSettings {
     callback set-toast(bool);
     callback set-full-mix-muted(bool);
     callback set-play-on-click(bool);
+    callback choose-closing(int);
     callback choose-theme(int);
     callback choose-language(int);
     callback export-diagnostic();

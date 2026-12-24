@@ -1,6 +1,6 @@
 use palaclips_app_core::export::ExportFinished;
 use palaclips_app_core::i18n::text;
-use palaclips_app_core::settings::Theme;
+use palaclips_app_core::settings::{OnClose, Theme};
 use palaclips_app_core::testing::{TestApp, capture_started, listed_clip};
 use palaclips_app_core::view::leave_guard::{LeaveText, PendingChange};
 use palaclips_engine::events::{EngineEvent, EngineState, Severity, TrackKind};
@@ -336,6 +336,65 @@ fn every_language_fits_in_the_dialog_that_keeps_the_page() {
     let shell = Shell::get(opened.page.ui());
     shell.invoke_open_view(Place::Status);
     assert!(shell.get_leave().open);
+    opened.assert_every_language_fits(&app);
+}
+
+fn quitting_when_closed(name: &str, state: EngineState) -> TestApp {
+    let app = TestApp::new(name);
+    app.core
+        .update(|settings| settings.on_close = OnClose::Quit)
+        .expect("settings");
+    app.receive(EngineEvent::StateChanged { state });
+    crate::app::QUIT.set(false);
+    app
+}
+
+#[test]
+fn the_cross_closes_the_window_or_quits_as_chosen() {
+    let app = quitting_when_closed("page-close-quits", EngineState::ReplayArmed);
+    let (page, _screen) = page_on_screen(&app);
+    assert!(crate::window::leave(&page));
+    assert!(crate::app::QUIT.take());
+    assert!(app.shell.toasts().is_empty());
+
+    app.core
+        .update(|settings| settings.on_close = OnClose::Stay)
+        .expect("settings");
+    assert!(crate::window::leave(&page));
+    assert!(!crate::app::QUIT.take());
+    assert_eq!(app.shell.toasts().len(), 1);
+}
+
+#[test]
+fn quitting_during_a_recording_is_asked_first() {
+    let app = quitting_when_closed("page-quit-asks", EngineState::Recording);
+    let (page, screen) = page_on_screen(&app);
+    let shell = Shell::get(page.ui());
+    assert!(!crate::window::leave(&page));
+    assert!(shell.get_quitting());
+    screen.pass(0);
+    screen.send(WindowEvent::KeyPressed {
+        text: Key::Escape.into(),
+    });
+    assert!(!shell.get_quitting());
+    assert!(!crate::app::QUIT.take());
+
+    page.ask_to_quit();
+    page.engine_state(EngineState::Idle);
+    assert!(!shell.get_quitting(), "the recording ended by itself");
+
+    page.ask_to_quit();
+    shell.invoke_quit();
+    assert!(crate::app::QUIT.take());
+}
+
+#[test]
+fn every_language_fits_in_the_dialog_that_asks_before_quitting() {
+    let app = TestApp::new("page-quit-languages");
+    let opened = Opened::at(&app, Place::Gallery);
+    opened.resize(900, 600);
+    opened.page.ask_to_quit();
+    assert!(Shell::get(opened.page.ui()).get_quitting());
     opened.assert_every_language_fits(&app);
 }
 

@@ -2,6 +2,7 @@ pub mod actions;
 mod app;
 pub mod checks;
 pub mod clips;
+mod closing;
 pub mod compress;
 mod explorer;
 pub mod export;

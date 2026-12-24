@@ -255,6 +255,11 @@
       "autostart": "Start with Windows",
       "autostartHelp": "Starts in the notification area, with no window.",
       "armOnStartup": "Arm the replay on startup",
+      "closing": "When the window closes",
+      "closings": {
+        "stay": "Keep running",
+        "quit": "Quit"
+      },
       "sound": "Confirmation sound",
       "soundHelp": "Played for every saved clip, even in game. A failure has its own sound, always played.",
       "muteFullMix": "Mute Full mix during playback",
@@ -541,6 +546,8 @@
       "other": "{count} videos"
     },
     "copy": "Copy",
+    "stays": "PalaClips is still running",
+    "staysBody": "It is in the notification area, next to the clock. To close it: right-click its icon, then Quit.",
     "actionFailed": "Action failed",
     "videoIncomplete": "Incomplete video",
     "clipNotSaved": "Clip not saved",
@@ -888,6 +895,7 @@
       "manual": "Set up manually"
     },
     "test": {
+      "stays": "With its window closed, PalaClips keeps running in the notification area, next to the clock.",
       "title": "Test clip",
       "arming": "Starting the replay…",
       "failed": "The replay didn't start.",
@@ -914,6 +922,12 @@
     "stay": "Stay",
     "discard": "Don't apply",
     "applyRestart": "Apply and restart"
+  },
+  "quit": {
+    "title": "A recording is running",
+    "body": "Quitting stops it. The video is kept in your clips.",
+    "stay": "Keep recording",
+    "confirm": "Stop and quit"
   },
   "compress": {
     "target": "Target size",

@@ -19,6 +19,14 @@ pub enum AtCutEnd {
     Repeat,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnClose {
+    #[default]
+    Stay,
+    Quit,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -29,6 +37,8 @@ pub struct Settings {
     pub hotkeys: crate::hotkeys::Hotkeys,
     pub theme: Theme,
     pub language: LanguageSetting,
+    pub on_close: OnClose,
+    pub told_it_stays: bool,
     pub performance_open: bool,
     pub onboarded: bool,
     // Where the quota may delete clips: someone saw there what it would delete.
@@ -55,6 +65,8 @@ impl Default for Settings {
             hotkeys: crate::hotkeys::Hotkeys::default(),
             theme: Theme::default(),
             language: LanguageSetting::default(),
+            on_close: OnClose::default(),
+            told_it_stays: false,
             performance_open: false,
             onboarded: false,
             quota_folder: None,

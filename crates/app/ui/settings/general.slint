@@ -91,6 +91,15 @@ export component GeneralSection inherits Scroller {
         checked: GeneralSettings.arm-on-startup;
         toggled(on) => { GeneralSettings.set-arm-on-startup(on); }
     }
+    SettingRow {
+        label: Texts.t("settings.general.closing");
+        Segments {
+            label: Texts.t("settings.general.closing");
+            choices: GeneralSettings.closings;
+            current: GeneralSettings.closing;
+            picked(index) => { GeneralSettings.choose-closing(index); }
+        }
+    }
     SwitchRow {
         label: Texts.t("settings.general.sound");
         help: Texts.t("settings.general.soundHelp");

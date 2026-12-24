@@ -255,6 +255,11 @@
       "autostart": "Iniciar con Windows",
       "autostartHelp": "Se inicia en el área de notificación, sin ventana.",
       "armOnStartup": "Activar la repetición al iniciar",
+      "closing": "Al cerrar la ventana",
+      "closings": {
+        "stay": "Seguir en segundo plano",
+        "quit": "Salir"
+      },
       "sound": "Sonido de confirmación",
       "soundHelp": "Suena con cada clip guardado, también en el juego. Un fallo tiene su propio sonido y siempre suena.",
       "muteFullMix": "Silenciar la mezcla completa al reproducir",
@@ -541,6 +546,8 @@
       "other": "{count} vídeos"
     },
     "copy": "Copiar",
+    "stays": "PalaClips sigue activo",
+    "staysBody": "Está en el área de notificación, junto al reloj. Para cerrarlo: clic derecho en su icono y luego Salir.",
     "actionFailed": "Acción imposible",
     "videoIncomplete": "Vídeo incompleto",
     "clipNotSaved": "Clip no guardado",
@@ -888,6 +895,7 @@
       "manual": "Configurar a mano"
     },
     "test": {
+      "stays": "Con la ventana cerrada, PalaClips sigue activo en el área de notificación, junto al reloj.",
       "title": "Clip de prueba",
       "arming": "Iniciando la repetición…",
       "failed": "La repetición no se ha iniciado.",
@@ -914,6 +922,12 @@
     "stay": "Quedarme",
     "discard": "No aplicar",
     "applyRestart": "Aplicar y reiniciar"
+  },
+  "quit": {
+    "title": "Hay una grabación en curso",
+    "body": "Al salir se detiene. El vídeo se guarda en tus clips.",
+    "stay": "Seguir grabando",
+    "confirm": "Detener y salir"
   },
   "compress": {
     "target": "Tamaño objetivo",

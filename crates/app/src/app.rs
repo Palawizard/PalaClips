@@ -89,7 +89,18 @@ pub fn end_session() {
     on_main_thread(quit);
 }
 
-fn quit() {
+#[cfg(test)]
+thread_local! {
+    pub static QUIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub fn quit() {
+    QUIT.set(true);
+}
+
+#[cfg(not(test))]
+pub fn quit() {
     if let Err(error) = slint::quit_event_loop() {
         tracing::warn!(%error, "fermeture de PalaClips impossible");
     }
@@ -190,9 +201,17 @@ pub fn answer(notice: &Notice, wants_a_copy: bool) {
 pub fn run_tray(action: TrayAction) {
     match core().and_then(|core| core.run_tray(action)) {
         Some(WindowRequest::Open) => open_window(),
-        Some(WindowRequest::Quit) => quit(),
+        Some(WindowRequest::Quit) => ask_to_quit(),
         None => {}
     }
+}
+
+fn ask_to_quit() {
+    if !core().is_some_and(|core| core.asks_before_quitting()) {
+        return quit();
+    }
+    open_window();
+    window::with_page(|page| page.ask_to_quit());
 }
 
 fn run_hotkey(id: u32) {

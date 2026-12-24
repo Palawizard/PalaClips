@@ -93,6 +93,14 @@ impl Page {
         self.asked_to_leave(LeaveAction::Close).is_some()
     }
 
+    // One question at a time: changes that are being applied keep theirs.
+    pub fn ask_to_quit(&self) {
+        self.choose(LeaveChoice::Stay);
+        if self.leaving.guard.borrow().asking().is_none() {
+            Shell::get(&self.ui).set_quitting(true);
+        }
+    }
+
     fn asked_to_leave(&self, action: LeaveAction) -> Option<LeaveAction> {
         self.end_typing();
         let allowed = self.leaving.guard.borrow_mut().leave(action);
@@ -120,7 +128,7 @@ impl Page {
     fn follow(&self, action: LeaveAction) {
         match action {
             LeaveAction::Close => {
-                crate::app::on_main_thread(window::close);
+                window::leave(self);
             }
             LeaveAction::Play(found) => self.play(*found),
             LeaveAction::Open(destination) => self.go_to(&destination),

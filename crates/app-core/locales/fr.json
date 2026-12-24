@@ -255,6 +255,11 @@
       "autostart": "Démarrer avec Windows",
       "autostartHelp": "Dans la zone de notification, sans fenêtre.",
       "armOnStartup": "Armer le replay au démarrage",
+      "closing": "À la fermeture de la fenêtre",
+      "closings": {
+        "stay": "Garder en arrière-plan",
+        "quit": "Quitter"
+      },
       "sound": "Son de confirmation",
       "soundHelp": "Joué à chaque clip sauvegardé, même en jeu. Un échec a son propre son, toujours joué.",
       "muteFullMix": "Couper le Mix complet à la lecture",
@@ -541,6 +546,8 @@
       "other": "{count} vidéos"
     },
     "copy": "Copier",
+    "stays": "PalaClips reste actif",
+    "staysBody": "Il est dans la zone de notification, près de l'horloge. Pour le fermer : clic droit sur son icône, puis Quitter.",
     "actionFailed": "Action impossible",
     "videoIncomplete": "Vidéo incomplète",
     "clipNotSaved": "Clip non sauvegardé",
@@ -888,6 +895,7 @@
       "manual": "Régler à la main"
     },
     "test": {
+      "stays": "Fenêtre fermée, PalaClips reste actif dans la zone de notification, près de l'horloge.",
       "title": "Clip de test",
       "arming": "Le replay démarre…",
       "failed": "Le replay n'a pas démarré.",
@@ -914,6 +922,12 @@
     "stay": "Rester",
     "discard": "Ne pas appliquer",
     "applyRestart": "Appliquer et redémarrer"
+  },
+  "quit": {
+    "title": "Un enregistrement est en cours",
+    "body": "Quitter l'arrête. La vidéo est gardée dans tes clips.",
+    "stay": "Continuer l'enregistrement",
+    "confirm": "Arrêter et quitter"
   },
   "compress": {
     "target": "Taille cible",

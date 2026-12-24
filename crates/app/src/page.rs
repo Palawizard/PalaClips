@@ -40,7 +40,7 @@ use crate::ui::{
 };
 use crate::wiring::{handler, with};
 use crate::worker::{Worker, noted};
-use crate::{menus, texts, window};
+use crate::{app, menus, texts, window};
 
 mod leaving;
 mod part;
@@ -278,6 +278,9 @@ impl Page {
     pub fn engine_state(&self, state: EngineState) {
         let drafts = self.drafts();
         drafts.iter().for_each(|draft| draft.engine_state(state));
+        if state != EngineState::Recording {
+            Shell::get(&self.ui).set_quitting(false);
+        }
     }
 
     pub fn set_rate(&self, rate: LevelRate) {
@@ -538,6 +541,10 @@ impl Page {
         shell.on_stay(handler(self, |page| page.choose(LeaveChoice::Stay)));
         shell.on_discard(handler(self, |page| page.choose(LeaveChoice::Discard)));
         shell.on_apply(handler(self, |page| page.choose(LeaveChoice::Apply)));
+        shell.on_keep_recording(handler(self, |page| {
+            Shell::get(&page.ui).set_quitting(false);
+        }));
+        shell.on_quit(app::quit);
         let footer = Footer::get(&self.ui);
         footer.on_apply(handler(self, |page| page.end_draft(true)));
         footer.on_discard(handler(self, |page| page.end_draft(false)));

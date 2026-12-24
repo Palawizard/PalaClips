@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use palaclips_app_core::settings::Theme;
+use palaclips_app_core::settings::{OnClose, Theme};
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::Localized;
@@ -125,6 +125,21 @@ pub fn apply_theme(ui: &MainWindow, theme: Theme) {
     Palette::get(ui).set_color_scheme(shown);
     ui.window()
         .with_winit_window(|window| window.set_theme(Some(title_bar(shown))));
+}
+
+// False when the window has a question to ask first.
+pub fn leave(page: &Page) -> bool {
+    if page.core().on_close() == OnClose::Quit {
+        if page.core().asks_before_quitting() {
+            page.ask_to_quit();
+            return false;
+        }
+        app::quit();
+        return true;
+    }
+    page.core().tell_it_stays();
+    app::on_main_thread(close);
+    true
 }
 
 pub fn close() {
@@ -264,11 +279,14 @@ fn watch(page: &Rc<Page>) {
     let window = page.ui().window();
     let asked: Weak<Page> = Rc::downgrade(page);
     window.on_close_requested(move || {
-        if asked.upgrade().is_some_and(|page| !page.may_close()) {
-            return CloseRequestResponse::KeepWindowShown;
+        let goes = asked
+            .upgrade()
+            .is_none_or(|page| page.may_close() && leave(&page));
+        if goes {
+            CloseRequestResponse::HideWindow
+        } else {
+            CloseRequestResponse::KeepWindowShown
         }
-        app::on_main_thread(close);
-        CloseRequestResponse::HideWindow
     });
     let watched = Rc::downgrade(page);
     let mut keyboard = Keyboard::default();

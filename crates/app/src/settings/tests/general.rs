@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use palaclips_app_core::hotkeys::Hotkeys;
 use palaclips_app_core::i18n::{LanguageSetting, text};
-use palaclips_app_core::settings::Theme;
+use palaclips_app_core::settings::{OnClose, Theme};
 use palaclips_engine::events::Localized;
 use slint::language::ColorScheme;
 use slint::platform::Key;
@@ -78,6 +78,18 @@ fn one_click_plays_a_clip_as_soon_as_it_is_chosen() {
     let (plays, one_click) = shown();
     assert!(plays);
     assert_ne!(one_click, two_clicks);
+}
+
+#[test]
+fn what_the_cross_does_is_chosen_and_saved() {
+    let app = TestApp::new("general-closing");
+    let opened = Opened::on_settings(&app, Section::General);
+    let group = "À la fermeture";
+    assert_eq!(chosen(&opened, group), "Garder en arrière-plan");
+    opened.click_on(AccessibleRole::RadioButton, "Quitter");
+    opened.work_done();
+    assert_eq!(chosen(&opened, group), "Quitter");
+    assert_eq!(app.core.on_close(), OnClose::Quit);
 }
 
 #[test]
