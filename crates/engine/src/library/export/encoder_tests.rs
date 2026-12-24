@@ -108,6 +108,13 @@ fn a_precise_cut_on_the_processor_starts_on_the_exact_frame() -> Result<()> {
 }
 
 #[test]
+fn a_precise_cut_keeps_the_image_that_a_rounded_time_points_at() -> Result<()> {
+    let cut = precise_cut(&svt(), VideoCodec::Av1, "rounded", (1.500_3, 3.000_3))?;
+    starts_on_the_exact_frame(&cut);
+    Ok(())
+}
+
+#[test]
 fn a_precise_cut_keeps_the_last_images_of_the_clip_and_tells_it_is_shorter() -> Result<()> {
     let cut = precise_cut(&svt(), VideoCodec::Av1, "last", (1.5, 6.0))?;
     assert!((cut.duration - 3.5).abs() < 0.05, "{}", cut.duration);

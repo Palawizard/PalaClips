@@ -67,6 +67,8 @@ pub struct DiskSpace {
 
 // How far from the edges of a file a cut still means the whole of it.
 pub const WHOLE_SLACK_SECS: f64 = 0.05;
+// Two times this close are those of the same image: files round their dates.
+pub const SAME_IMAGE_SECS: f64 = 0.000_5;
 
 pub fn probe_clip(path: &Path) -> Result<ClipInfo> {
     let streams = Streams::of(&open_input(path)?);
