@@ -573,24 +573,27 @@ Une coupure de la capture peut lever plusieurs alertes à la suite (`recording_f
 titrée d'après la plus grave.
 
 Un échec (`AppCore::tell_failure`) a toujours sa notification et son propre son (`Sound::Failed`) ; les
-réglages « Son de confirmation » et « Notification de confirmation » ne coupent que les confirmations.
+réglages "Son de confirmation" et "Notification de confirmation" ne coupent que les confirmations.
 
 Une notification est un `Notice` (`notice.rs`) : titre, texte, ce que son clic ouvre (`Opens` : État,
-Compression ou un clip dans le lecteur) et, pour un fichier écrit, son bouton « Copier ». Le clic et le bouton
+Compression ou un clip dans le lecteur) et, pour un fichier écrit, son bouton "Copier". Le clic et le bouton
 reviennent au fil principal (`app::answer`) ; sans eux, la fenêtre ne s'ouvre jamais. La fin d'un export ou
 d'une compression est notifiée quand la fenêtre est fermée ou réduite (`AppCore::work_moved`), une seule fois
 pour toute la file de compression.
 
 La zone de notification affiche une `TrayView` (`tray.rs`) calculée d'un bloc : icône (désarmé, estompée ; armé ;
-enregistrement, point rouge), infobulle, et entrées avec leur raccourci. « Sauvegarder » est grisé replay
-désarmé, « Désarmer » pendant un enregistrement. `AppCore::refresh_tray` la recalcule après un changement d'état,
+enregistrement, point rouge), infobulle, et entrées avec leur raccourci. "Sauvegarder" est grisé replay
+désarmé, "Désarmer" pendant un enregistrement. `AppCore::refresh_tray` la recalcule après un changement d'état,
 de réglage ou de raccourci et ne l'envoie au shell que si elle a changé.
 
 L'armement automatique (`auto_arm.rs`, réglage `Settings::auto_arm`, désactivé par défaut) n'existe que quand
 il est activé : `Shell::watch_windows` signale la fenêtre passée au premier plan, `CurrentGame` dit si c'est le
-jeu de la piste « Jeu », et un jeu nouveau arme le replay. Le fil dort tant qu'aucun jeu n'est suivi ; ensuite il
+jeu de la piste "Jeu", et un jeu nouveau arme le replay. Le fil dort tant qu'aucun jeu n'est suivi ; ensuite il
 vérifie toutes les 5 s que le jeu tourne encore, et désarme une fois le délai passé, après l'enregistrement ou le
-clip en cours. Un jeu relancé avant la fin du délai n'a jamais été fermé pour lui.
+clip en cours (`EngineHandle::end_replay`, que le moteur ignore tant qu'une vidéo s'écrit). Un jeu relancé
+avant la fin du délai n'a jamais été fermé pour lui, et un jeu lancé pendant un enregistrement arme le replay à
+la fin de celui-ci. Une application vue une fois en plein écran, comme un navigateur, n'est plus suivie dès
+qu'elle repasse en fenêtre à côté d'un vrai jeu.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `no_hardware_encoder`, `no_video_encoder`,
@@ -602,7 +605,7 @@ démarrage, REC-06), `recording_not_recovered { name, reason }` (remuxage imposs
 chaque démarrage tant que le fichier existe), `recordings_not_recovered { names }` (le même échec pour
 plusieurs fichiers, en une seule alerte), `clip_too_short` (info :
 moins de 3 s à sauvegarder, aucun clip ; pas de notification), `calibration_running` (info :
-sauvegarde demandée pendant un calibrage, rien n'est sauvegardé), `settings_unreadable { detail }`
+sauvegarde demandée pendant un calibrage, rien n'est sauvegardé ; notifiée comme un échec), `settings_unreadable { detail }`
 (fichier de réglages impossible à lire : laissé intact, réglages par défaut en lecture seule),
 `settings_unreadable_kept` (contenu illisible, mis de côté en `settings.json.bak`),
 `settings_newer` (version plus récente, fichier laissé intact), `settings_dir_missing`,
@@ -684,7 +687,8 @@ Raccourci global : `global-hotkey` 0.11 ; `Alt+F10` →
 - Fenêtre détruite à la fermeture ; l'app reste dans la zone de notification, sauf si le réglage "À la
   fermeture de la fenêtre" (`Settings::on_close`) demande de quitter. `window::leave` décide, et une
   notification dit la première fois que l'app reste active (`closing.rs`). Quitter pendant un
-  enregistrement pose la question dans la fenêtre (`ui/quit-dialog.slint`), rouverte au besoin.
+  enregistrement, un export ou une compression pose la question dans la fenêtre
+  (`AppCore::quit_question`, `view/quit.rs`, `ui/quit-dialog.slint`), rouverte au besoin.
 - Sondes (sessions audio, crêtes) arrêtées quand l'UI est fermée, sauf rattachement en attente.
 - Pas de polling : notifications Windows (périphériques audio, fichiers). Exceptions bornées :
   une piste d'appli qui attend son appli cherche le processus chaque seconde (Toolhelp) ; une
