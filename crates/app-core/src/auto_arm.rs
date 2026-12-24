@@ -31,14 +31,24 @@ pub(crate) struct Passed {
     armed: bool,
     idle: bool,
     video: bool,
+    // Kept from one check to the next: a recording does not say what goes on under it.
+    replay_on: bool,
 }
 
 impl Passed {
+    fn read(&mut self) -> Self {
+        let next = Self {
+            replay_on: self.replay_on,
+            ..Self::default()
+        };
+        std::mem::replace(self, next)
+    }
+
     pub(crate) fn note(&mut self, event: &EngineEvent) {
         match event {
             EngineEvent::StateChanged { state } => match state {
-                EngineState::ReplayArmed => self.armed = true,
-                EngineState::Idle => self.idle = true,
+                EngineState::ReplayArmed => (self.armed, self.replay_on) = (true, true),
+                EngineState::Idle => (self.idle, self.replay_on) = (true, false),
                 EngineState::Recording => self.video = true,
             },
             EngineEvent::PostRoll { .. } => self.video = true,
@@ -87,6 +97,7 @@ struct Following {
     arms: Due,
     disarms: Due,
     came_back: bool,
+    replay_on: bool,
 }
 
 impl Following {
@@ -95,6 +106,7 @@ impl Following {
     }
 
     fn went_through(&mut self, passed: Passed) {
+        self.replay_on = passed.replay_on;
         self.arms.settle(passed.armed, passed.video);
         // A calibration looks idle too, then arms the replay again.
         let disarmed = passed.idle && self.disarms == Due::Asked;
@@ -151,6 +163,9 @@ impl Following {
 
     // `lost` tells a replay that broke, often with its game, from one that someone disarmed.
     fn order(&mut self, state: EngineState, clip_in_progress: bool, lost: bool) -> Option<Action> {
+        if self.replay_on {
+            self.arms = Due::No;
+        }
         if state == EngineState::Recording || clip_in_progress {
             self.arms.ask_again();
             self.disarms.ask_again();
@@ -221,10 +236,7 @@ impl AppCore {
         window: Option<&ForegroundWindow>,
         now: Instant,
     ) -> Option<Action> {
-        let passed = self
-            .passed
-            .lock()
-            .map(|mut passed| std::mem::take(&mut *passed));
+        let passed = self.passed.lock().map(|mut passed| passed.read());
         following.went_through(passed.unwrap_or_default());
         let game = CurrentGame::of(&self.config());
         if let Some(window) = window {

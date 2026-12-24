@@ -295,6 +295,34 @@ fn a_replay_disarmed_by_hand_while_it_records_stays_so() {
 }
 
 #[test]
+fn a_replay_disarmed_by_hand_stays_so_when_the_game_came_during_a_recording() {
+    let mut play = Play::new("auto-arm-off-after-recording");
+    play.state(EngineState::ReplayArmed);
+    play.at(0, None);
+    play.state(EngineState::Recording);
+    assert_eq!(play.launch(5, GAME), None);
+    assert_eq!(play.at(1800, None), None);
+    play.state(EngineState::Idle);
+    assert_eq!(play.at(1805, None), None);
+    assert_eq!(play.launch(1810, NEXT), Some(Action::Arm));
+}
+
+#[test]
+fn a_replay_disarmed_by_hand_stays_so_when_the_game_came_during_a_clip() {
+    let mut play = Play::new("auto-arm-off-after-clip");
+    play.state(EngineState::ReplayArmed);
+    play.app.receive(EngineEvent::PostRoll {
+        ends_in_secs: Some(5.0),
+    });
+    assert_eq!(play.launch(0, GAME), None);
+    play.app
+        .receive(EngineEvent::PostRoll { ends_in_secs: None });
+    play.state(EngineState::Idle);
+    assert_eq!(play.at(5, None), None);
+    assert_eq!(play.launch(10, NEXT), Some(Action::Arm));
+}
+
+#[test]
 fn a_replay_armed_by_hand_after_the_game_is_not_disarmed_by_an_old_order() {
     let mut play = Play::new("auto-arm-old-order");
     play.launch(0, GAME);
@@ -666,7 +694,7 @@ proptest! {
         let mut engine = Simulated::default();
         let mut open = [false; 3];
         let mut last_open = 0;
-        let (mut by_hand, mut ended) = (false, false);
+        let (mut kept_off, mut kept_on, mut ended) = (false, false, false);
         let pass = |
             following: &mut Following,
             engine: &mut Simulated,
@@ -676,7 +704,7 @@ proptest! {
         | {
             let now = start + Duration::from_secs(secs);
             let named = |exe: &str| exe.parse::<usize>().expect("index");
-            following.went_through(std::mem::take(&mut engine.passed));
+            following.went_through(engine.passed.read());
             if let Some(game) = shown {
                 following.sees(&game.to_string(), true);
             }
@@ -692,6 +720,10 @@ proptest! {
                     open[game] = true;
                     shown = Some(game);
                     ended = false;
+                    let exe = game.to_string();
+                    if !following.games.iter().any(|known| known.exe == exe) {
+                        (kept_off, kept_on) = (false, false);
+                    }
                 }
                 Step::Close(game) => open[game] = false,
                 Step::Wait(more) => secs += more,
@@ -701,14 +733,20 @@ proptest! {
                     engine.records_first = Some(over_at_once);
                 }
                 Step::ByHand { arms } => {
-                    by_hand = true;
+                    let was_armed = engine.armed;
                     engine.arm_by_hand(arms);
+                    if engine.armed != was_armed {
+                        kept_off = !arms;
+                        kept_on = arms && following.games.is_empty();
+                    }
                 }
             }
             if open.contains(&true) {
                 last_open = secs;
             }
-            if pass(&mut following, &mut engine, secs, open, shown) == Some(Action::EndReplay) {
+            let order = pass(&mut following, &mut engine, secs, open, shown);
+            prop_assert!(!kept_off || order != Some(Action::Arm), "disarmed by hand");
+            if order == Some(Action::EndReplay) {
                 prop_assert!(!open.contains(&true));
                 prop_assert!(secs - last_open >= DELAY);
                 prop_assert!(!ended, "the replay armed since is not the one of a game");
@@ -718,14 +756,15 @@ proptest! {
         pass(&mut following, &mut engine, secs, open, None);
         engine.record(false);
         engine = Simulated { armed: engine.armed, passed: engine.passed, ..Simulated::default() };
-        pass(&mut following, &mut engine, secs, open, None);
-        if open.contains(&true) && !by_hand {
+        let order = pass(&mut following, &mut engine, secs, open, None);
+        prop_assert!(!kept_off || order != Some(Action::Arm), "disarmed by hand");
+        if open.contains(&true) && !kept_off {
             prop_assert!(engine.armed);
         }
         for wait in [0, DELAY, DELAY] {
             pass(&mut following, &mut engine, secs + wait, [false; 3], None);
         }
         prop_assert!(following.is_idle());
-        prop_assert!(!engine.armed || by_hand);
+        prop_assert!(!engine.armed || kept_on);
     }
 }
