@@ -110,6 +110,21 @@ mod tests {
     }
 
     #[test]
+    fn the_tray_icon_tells_the_replay_disarmed_armed_and_recording_apart() {
+        let icon = |look| tray(look).expect("icon");
+        let opacity = |pixels: &Pixels| -> u64 {
+            pixels
+                .as_slice()
+                .iter()
+                .map(|pixel| u64::from(pixel.a))
+                .sum()
+        };
+        let armed = icon(TrayLook::Armed);
+        assert!(opacity(&icon(TrayLook::Disarmed)) < opacity(&armed));
+        assert_ne!(icon(TrayLook::Recording).as_slice(), armed.as_slice());
+    }
+
+    #[test]
     fn a_light_taskbar_gets_the_lighter_icon() {
         let brightness = |light| {
             let icon = decode(Icons::on(light).for_tray(32)).expect("icon");
