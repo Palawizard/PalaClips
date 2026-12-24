@@ -255,6 +255,10 @@
       "autostart": "Démarrer avec Windows",
       "autostartHelp": "Dans la zone de notification, sans fenêtre.",
       "armOnStartup": "Armer le replay au démarrage",
+      "autoArm": "Armer quand un jeu se lance",
+      "autoArmHelp": "Les jeux reconnus se règlent dans la section Jeux.",
+      "autoArmDelay": "Désarmer après la fermeture du jeu",
+      "autoArmAtOnce": "Aussitôt",
       "closing": "À la fermeture de la fenêtre",
       "closings": {
         "stay": "Garder en arrière-plan",
@@ -567,6 +571,7 @@
     "videos": "Vidéos"
   },
   "messages": {
+    "games_not_followed": "PalaClips ne voit pas les jeux se lancer : le replay ne s'armera pas tout seul. {reason}",
     "app_not_started": "PalaClips n'a pas pu démarrer : {reason}",
     "app_not_answering": "PalaClips est déjà ouvert mais ne répond pas. Ferme-le dans le Gestionnaire des tâches, puis relance-le.",
     "interface_failed": "l'interface n'a pas pu s'ouvrir ({detail}). Relance PalaClips et, si le message revient, redémarre Windows.",

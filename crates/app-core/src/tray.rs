@@ -49,7 +49,7 @@ impl TrayAction {
         Self::ALL.into_iter().find(|action| action.id() == id)
     }
 
-    fn name(self, language: Language, engine: EngineState) -> String {
+    pub(crate) fn name(self, language: Language, engine: EngineState) -> String {
         let key = match self {
             Self::Open => "tray.open",
             Self::OpenFolder => "tray.folder",

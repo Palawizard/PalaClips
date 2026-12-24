@@ -3,9 +3,11 @@ use serde_json::json;
 
 use crate::AppCore;
 use crate::i18n::{Language, LanguageSetting, phrase, text};
-use crate::settings::{OnClose, Theme};
+use crate::settings::{AutoArm, OnClose, Theme};
+use crate::view::choices::Offer;
 
 pub const THEMES: [Theme; 3] = [Theme::System, Theme::Dark, Theme::Light];
+const DELAYS: [u32; 4] = [0, 30, 60, 300];
 pub const CLOSINGS: [OnClose; 2] = [OnClose::Stay, OnClose::Quit];
 pub const LANGUAGES: [LanguageSetting; 4] = [
     LanguageSetting::System,
@@ -29,6 +31,25 @@ pub fn closing_key(on_close: OnClose) -> &'static str {
     }
 }
 
+// A delay written by hand in the file stays in the list.
+pub fn delays(language: Language, saved: u32) -> Vec<Offer<u32>> {
+    let mut known = DELAYS.to_vec();
+    if let Err(place) = known.binary_search(&saved) {
+        known.insert(place, saved);
+    }
+    let named = |delay: u32| match delay {
+        0 => text(language, "settings.general.autoArmAtOnce"),
+        minutes if minutes % 60 == 0 => {
+            phrase(language, "units.minutes", &[("value", json!(minutes / 60))])
+        }
+        seconds => phrase(language, "units.seconds", &[("value", json!(seconds))]),
+    };
+    let offers = known.into_iter();
+    offers
+        .map(|delay| Offer::new(delay, named(delay)))
+        .collect()
+}
+
 pub fn language_key(language: LanguageSetting) -> &'static str {
     match language {
         LanguageSetting::System => "settings.general.languages.system",
@@ -45,6 +66,8 @@ pub enum Choice {
     Toast(bool),
     FullMixMuted(bool),
     PlayOnClick(bool),
+    AutoArm(bool),
+    AutoArmDelay(u32),
     OnClose(OnClose),
     Theme(Theme),
     Language(LanguageSetting),
@@ -60,6 +83,8 @@ impl Choice {
             Self::PlayOnClick(plays) => {
                 core.update(|settings| settings.player.play_on_click = plays)
             }
+            Self::AutoArm(on) => core.update(|settings| settings.auto_arm.enabled = on),
+            Self::AutoArmDelay(secs) => core.update(|settings| settings.auto_arm.delay_secs = secs),
             Self::OnClose(on_close) => core.update(|settings| settings.on_close = on_close),
             Self::Theme(theme) => core.update(|settings| settings.theme = theme),
             Self::Language(language) => core.set_language(language).map(|_| ()),
@@ -75,6 +100,7 @@ pub struct Preferences {
     pub toast: bool,
     pub full_mix_muted: bool,
     pub play_on_click: bool,
+    pub auto_arm: AutoArm,
     pub on_close: OnClose,
     pub theme: Theme,
     pub language: LanguageSetting,
@@ -90,6 +116,7 @@ impl Preferences {
             toast: feedback.toast,
             full_mix_muted: player.mute_full_mix,
             play_on_click: player.play_on_click,
+            auto_arm: core.auto_arm(),
             on_close: core.on_close(),
             theme: core.theme(),
             language: core.language_setting(),
@@ -103,6 +130,8 @@ impl Preferences {
             Choice::Toast(on) => self.toast = on,
             Choice::FullMixMuted(muted) => self.full_mix_muted = muted,
             Choice::PlayOnClick(plays) => self.play_on_click = plays,
+            Choice::AutoArm(on) => self.auto_arm.enabled = on,
+            Choice::AutoArmDelay(secs) => self.auto_arm.delay_secs = secs,
             Choice::OnClose(on_close) => self.on_close = on_close,
             Choice::Theme(theme) => self.theme = theme,
             Choice::Language(language) => self.language = language,
@@ -136,6 +165,8 @@ mod tests {
             Choice::Toast(!before.toast),
             Choice::FullMixMuted(!before.full_mix_muted),
             Choice::PlayOnClick(!before.play_on_click),
+            Choice::AutoArm(true),
+            Choice::AutoArmDelay(300),
             Choice::OnClose(OnClose::Quit),
             Choice::Theme(Theme::Light),
             Choice::Language(LanguageSetting::En),
@@ -169,6 +200,16 @@ mod tests {
         assert_eq!(names(Language::En), english);
         let spanish = expected(["Sistema", "Oscuro", "Claro"], "Sistema");
         assert_eq!(names(Language::Es), spanish);
+    }
+
+    #[test]
+    fn a_delay_written_by_hand_keeps_its_place_among_the_others() {
+        let said = |saved| {
+            let offers = delays(Language::Fr, saved).into_iter();
+            offers.map(|offer| offer.text).collect::<Vec<_>>()
+        };
+        assert_eq!(said(60), ["Aussitôt", "30 s", "1 min", "5 min"]);
+        assert_eq!(said(90), ["Aussitôt", "30 s", "1 min", "90 s", "5 min"]);
     }
 
     #[test]

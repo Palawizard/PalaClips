@@ -43,7 +43,7 @@ pub fn audio_sources(config: &EngineConfig) -> Vec<(AudioSource, String, i32)> {
     }
     if audio.auto_game_track {
         sources.push((
-            AudioSource::Game(current_game(config)),
+            AudioSource::Game(CurrentGame::of(config)),
             audio.game_title().to_owned(),
             audio.game_sync_offset_ms,
         ));
@@ -111,11 +111,6 @@ pub fn track_descriptors(config: &EngineConfig) -> Vec<TrackDescriptor> {
             title,
         })
         .collect()
-}
-
-pub(super) fn current_game(config: &EngineConfig) -> CurrentGame {
-    CurrentGame::new(config.audio.game_exe.clone(), &config.capture)
-        .with_lists(config.games.clone())
 }
 
 pub(super) fn titled(specs: &[MuxStream], config: &EngineConfig) -> Vec<MuxStream> {

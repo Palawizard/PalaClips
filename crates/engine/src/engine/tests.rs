@@ -6,13 +6,13 @@ use super::calibrating::PendingCalibration;
 use super::control::Recording;
 use super::pipeline::{Pipeline, PostRoll};
 use super::recovery::RECOVERY_DELAYS;
-use super::tracks::current_game;
 use super::*;
 use crate::awake::AwakeWatch;
 use crate::capture::VideoCapture;
 use crate::config::{CaptureTarget, VideoCodec};
 use crate::encode::EncoderInfo;
 use crate::events::EngineState;
+use crate::foreground::CurrentGame;
 use crate::record::Recorder;
 use crate::replay::PostRollCut;
 
@@ -68,7 +68,7 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
         next_levels: Hns::ZERO,
         rings: Vec::new(),
         spool: None,
-        game: Arc::new(Mutex::new(current_game(config))),
+        game: Arc::new(Mutex::new(CurrentGame::of(config))),
         _foreground: None,
         next_stats: Hns::ZERO,
         awake: AwakeWatch::new(Hns::now()),

@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -8,6 +9,7 @@ use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::{AacEncoder, EncoderInfo, video_encoders};
 use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind};
+use palaclips_engine::foreground::ForegroundWindow;
 use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan};
 use palaclips_engine::mux::{Mp4Writer, MuxStream};
 
@@ -16,6 +18,7 @@ use crate::compress::{CompressInput, CompressJob, JobState, PlanInput};
 use crate::hotkeys::{self, Shortcut};
 use crate::i18n::LanguageSetting;
 use crate::notice::Notice;
+use crate::shell::WindowWatch;
 use crate::tray::TrayView;
 use crate::{AppCore, AppEvent, Shell};
 
@@ -148,6 +151,8 @@ struct Seen {
     recycled: Vec<PathBuf>,
     recycle_refused: bool,
     copied: Vec<Vec<PathBuf>>,
+    running: Vec<String>,
+    watching: Option<Sender<ForegroundWindow>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -223,6 +228,22 @@ impl FakeShell {
         self.with(|seen| seen.copied.clone())
     }
 
+    pub fn launch(&self, exe: &str) {
+        self.with(|seen| seen.running.push(exe.to_owned()));
+    }
+
+    pub fn close(&self, exe: &str) {
+        self.with(|seen| seen.running.retain(|running| running != exe));
+    }
+
+    // False when nobody watches the windows.
+    pub fn shows(&self, window: ForegroundWindow) -> bool {
+        self.with(|seen| {
+            let watching = seen.watching.as_ref();
+            watching.is_some_and(|watching| watching.send(window).is_ok())
+        })
+    }
+
     pub fn removed_clips(&self) -> Vec<String> {
         self.events()
             .into_iter()
@@ -232,6 +253,17 @@ impl FakeShell {
             })
             .flatten()
             .collect()
+    }
+}
+
+#[derive(Debug)]
+struct FakeWatch(FakeShell);
+
+impl WindowWatch for FakeWatch {}
+
+impl Drop for FakeWatch {
+    fn drop(&mut self) {
+        self.0.with(|seen| seen.watching = None);
     }
 }
 
@@ -299,6 +331,18 @@ impl Shell for FakeShell {
     fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
         self.with(|seen| seen.copied.push(paths.to_vec()));
         Ok(())
+    }
+
+    fn watch_windows(
+        &self,
+        seen: Sender<ForegroundWindow>,
+    ) -> palaclips_engine::Result<Box<dyn WindowWatch>> {
+        self.with(|shell| shell.watching = Some(seen));
+        Ok(Box::new(FakeWatch(self.clone())))
+    }
+
+    fn is_running(&self, exe_name: &str) -> bool {
+        self.with(|seen| seen.running.iter().any(|running| running == exe_name))
     }
 }
 

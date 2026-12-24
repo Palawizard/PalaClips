@@ -255,6 +255,10 @@
       "autostart": "Iniciar con Windows",
       "autostartHelp": "Se inicia en el área de notificación, sin ventana.",
       "armOnStartup": "Activar la repetición al iniciar",
+      "autoArm": "Activar cuando se inicie un juego",
+      "autoArmHelp": "Los juegos reconocidos se ajustan en la sección Juegos.",
+      "autoArmDelay": "Desactivar tras cerrar el juego",
+      "autoArmAtOnce": "Al momento",
       "closing": "Al cerrar la ventana",
       "closings": {
         "stay": "Seguir en segundo plano",
@@ -567,6 +571,7 @@
     "videos": "Vídeos"
   },
   "messages": {
+    "games_not_followed": "PalaClips no ve cuándo se inicia un juego: la repetición no se activará sola. {reason}",
     "app_not_started": "PalaClips no ha podido iniciarse: {reason}",
     "app_not_answering": "PalaClips ya está abierto, pero no responde. Ciérralo en el Administrador de tareas y vuelve a abrirlo.",
     "interface_failed": "la interfaz no ha podido abrirse ({detail}). Vuelve a abrir PalaClips y, si el mensaje aparece otra vez, reinicia Windows.",

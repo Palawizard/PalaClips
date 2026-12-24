@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TRANSPARENT,
 };
 
-use crate::config::{CaptureTarget, GameSettings};
+use crate::config::{CaptureTarget, EngineConfig, GameSettings};
 use crate::error::{EngineError, Result};
 use crate::sources::{exe_name_of, processes};
 
@@ -62,6 +62,10 @@ pub struct CurrentGame {
 }
 
 impl CurrentGame {
+    pub fn of(config: &EngineConfig) -> Self {
+        Self::new(config.audio.game_exe.clone(), &config.capture).with_lists(config.games.clone())
+    }
+
     pub fn new(pinned: Option<String>, target: &CaptureTarget) -> Self {
         let fixed = pinned.or_else(|| match target {
             CaptureTarget::Window { exe_name, .. } => Some(exe_name.clone()),
@@ -119,6 +123,13 @@ impl CurrentGame {
         self.refused
             .take()
             .is_some_and(|window| self.consider(&window, is_running))
+    }
+
+    pub fn is_shown_by(&self, window: &ForegroundWindow) -> bool {
+        match &self.fixed {
+            Some(exe) => exe.eq_ignore_ascii_case(&window.exe_name),
+            None => self.recognizes(window),
+        }
     }
 
     fn recognizes(&self, window: &ForegroundWindow) -> bool {

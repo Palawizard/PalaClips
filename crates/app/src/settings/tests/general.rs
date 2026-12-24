@@ -81,6 +81,29 @@ fn one_click_plays_a_clip_as_soon_as_it_is_chosen() {
 }
 
 #[test]
+fn arming_with_a_game_shows_its_delay_and_saves_both() {
+    let app = TestApp::new("general-auto-arm");
+    let opened = Opened::on_settings(&app, Section::General);
+    let delay = "Désarmer après";
+    let offered = || {
+        let groups = opened.items(AccessibleRole::RadioGroup);
+        groups.iter().any(|group| label(group).starts_with(delay))
+    };
+    assert!(!offered());
+    opened.click_on(AccessibleRole::Switch, "Armer quand un jeu");
+    opened.work_done();
+    assert!(app.core.auto_arm().enabled);
+    assert_eq!(chosen(&opened, delay), "1 min");
+    opened.click_on(AccessibleRole::RadioButton, "5 min");
+    opened.work_done();
+    assert_eq!(app.core.auto_arm().delay_secs, 300);
+    opened.click_on(AccessibleRole::Switch, "Armer quand un jeu");
+    opened.work_done();
+    assert!(!offered());
+    assert!(!app.core.auto_arm().enabled);
+}
+
+#[test]
 fn what_the_cross_does_is_chosen_and_saved() {
     let app = TestApp::new("general-closing");
     let opened = Opened::on_settings(&app, Section::General);
@@ -114,7 +137,7 @@ fn the_start_with_windows_has_no_switch_while_windows_does_not_answer() {
     let opened = Opened::on_settings(&app, Section::General);
     let switches = opened.items(AccessibleRole::Switch);
     assert!(switches.iter().all(|item| !label(item).contains("Windows")));
-    assert_eq!(switches.len(), 5);
+    assert_eq!(switches.len(), 6);
     assert_ne!(opened.footer().get_error(), "");
 }
 
@@ -216,6 +239,7 @@ fn a_diagnostic_that_cannot_be_written_says_why() {
 fn a_reset_is_confirmed_and_the_focus_never_gets_lost() {
     let app = TestApp::with_engine("general-reset");
     let opened = Opened::on_settings(&app, Section::General);
+    opened.show_the_whole_section();
     let change = app.core.update(|settings| {
         settings.theme = Theme::Light;
         settings.feedback.sound = false;
@@ -253,6 +277,7 @@ fn a_reset_that_fails_in_part_shows_what_it_changed() {
     app.core.set_autostart(true).expect("autostart");
     app.shell.take_shortcut("Alt+F10");
     let opened = Opened::on_settings(&app, Section::General);
+    opened.show_the_whole_section();
     assert!(checked(&opened, "Démarrer avec Windows"));
     opened.click_on(AccessibleRole::Button, "Réinitialiser…");
     opened.click_on(AccessibleRole::Button, "Réinitialiser");

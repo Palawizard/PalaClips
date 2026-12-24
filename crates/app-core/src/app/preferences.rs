@@ -76,6 +76,7 @@ impl AppCore {
         }
         let engine_changed = current.engine != changed.engine;
         let hotkeys_changed = current.hotkeys != changed.hotkeys;
+        let auto_arm_changed = current.auto_arm.enabled != changed.auto_arm.enabled;
         *current = changed;
         let engine = current.engine.clone();
         drop(current);
@@ -84,6 +85,9 @@ impl AppCore {
         }
         if hotkeys_changed {
             self.shell.emit(&AppEvent::HotkeysChanged);
+        }
+        if auto_arm_changed {
+            self.follow_games();
         }
         self.refresh_tray();
         Ok(())
@@ -754,12 +758,15 @@ mod tests {
 
     #[test]
     fn isolated_data_never_touches_the_start_with_windows() {
-        let mut app = TestApp::new("autostart-isolated");
-        app.core.set_autostart(true).expect("enable");
-        Arc::get_mut(&mut app.core).expect("only owner").isolated = true;
-        assert_eq!(app.core.autostart(), Ok(false));
-        app.core.set_autostart(false).expect("ignored");
-        assert_eq!(app.shell.autostart(), Ok(true));
+        let dir = Scratch::new("autostart-isolated");
+        let shell = FakeShell::default();
+        let (core, _) = AppCore::load(Box::new(shell.clone()), AppPaths::Inside(dir.to_path_buf()));
+        core.set_autostart(true).expect("enable");
+        let mut core = Arc::into_inner(core).expect("only owner");
+        core.isolated = true;
+        assert_eq!(core.autostart(), Ok(false));
+        core.set_autostart(false).expect("ignored");
+        assert_eq!(shell.autostart(), Ok(true));
     }
 
     #[test]

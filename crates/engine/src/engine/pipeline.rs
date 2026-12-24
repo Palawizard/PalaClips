@@ -6,7 +6,7 @@ use rsmpeg::avcodec::AVPacket;
 use rsmpeg::avutil::AVRational;
 
 use super::estimate::ring_window;
-use super::tracks::{audio_sources, current_game, mixdowns, track_descriptors};
+use super::tracks::{audio_sources, mixdowns, track_descriptors};
 use crate::audio::{AudioTrack, PeakMeter, TrackSpec};
 use crate::awake::AwakeWatch;
 use crate::capture::{VideoCapture, VideoOutput, VideoStream};
@@ -91,7 +91,7 @@ impl Pipeline {
             ReplayStorage::Ram => None,
             ReplayStorage::Disk => Some(Spool::new(paths::replay_spool_dir()?)?),
         };
-        let game = Arc::new(Mutex::new(current_game(config)));
+        let game = Arc::new(Mutex::new(CurrentGame::of(config)));
         let foreground = follow_foreground(&game)?;
         tell(events, capture_started(config, &capture));
         tracing::info!(

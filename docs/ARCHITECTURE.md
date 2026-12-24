@@ -586,6 +586,12 @@ enregistrement, point rouge), infobulle, et entrées avec leur raccourci. « Sau
 désarmé, « Désarmer » pendant un enregistrement. `AppCore::refresh_tray` la recalcule après un changement d'état,
 de réglage ou de raccourci et ne l'envoie au shell que si elle a changé.
 
+L'armement automatique (`auto_arm.rs`, réglage `Settings::auto_arm`, désactivé par défaut) n'existe que quand
+il est activé : `Shell::watch_windows` signale la fenêtre passée au premier plan, `CurrentGame` dit si c'est le
+jeu de la piste « Jeu », et un jeu nouveau arme le replay. Le fil dort tant qu'aucun jeu n'est suivi ; ensuite il
+vérifie toutes les 5 s que le jeu tourne encore, et désarme une fois le délai passé, après l'enregistrement ou le
+clip en cours. Un jeu relancé avant la fin du délai n'a jamais été fermé pour lui.
+
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `no_hardware_encoder`, `no_video_encoder`,
 `hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
@@ -610,7 +616,8 @@ illisible au démarrage), `clip_not_listed { name, reason }` (clip enregistré m
 galerie ; rien si la bibliothèque charge ou a déjà sa propre alerte), `hotkeys_invalid { reason }`
 (raccourcis enregistrés non valables, ceux par défaut les remplacent ; retirée quand de nouveaux sont
 choisis), `action_failed { action, reason }` (action demandée par un raccourci ou par la zone de
-notification ; retirée par la prochaine action réussie), `log_unavailable { detail }` (journal
+notification, ou par l'armement automatique ; retirée par la prochaine action réussie), `games_not_followed
+{ reason }` (Windows refuse le suivi du premier plan : le replay ne s'armera pas tout seul), `log_unavailable { detail }` (journal
 impossible à écrire),
 `clips_folder_unreachable { dir }`, `library_unreadable { detail }` (index SQLite illisible) et
 `library_failed { detail }` (bibliothèque non chargée ou non mise à jour, rechargée toutes les 5 s ;
@@ -660,7 +667,7 @@ Raccourci global : `global-hotkey` 0.11 ; `Alt+F10` →
 
 | Quoi | Où |
 |---|---|
-| Réglages (`settings.json` : `{ schema_version, engine, feedback, hotkeys, player, theme, language, on_close, onboarded, … }`, format 2 : noms de pistes par défaut à `null`, versionné ; contenu illisible → `.bak` + défauts ; lecture impossible → défauts sans écraser ; version plus récente → défauts sans écraser) | `%APPDATA%\com.palawi.palaclips\` |
+| Réglages (`settings.json` : `{ schema_version, engine, feedback, hotkeys, player, theme, language, auto_arm, on_close, onboarded, … }`, format 2 : noms de pistes par défaut à `null`, versionné ; contenu illisible → `.bak` + défauts ; lecture impossible → défauts sans écraser ; version plus récente → défauts sans écraser) | `%APPDATA%\com.palawi.palaclips\` |
 | Journaux (`tracing` sans couleurs, filtre `warn,palaclips=info,palaclips_engine=info,palaclips_app_core=info` ou `RUST_LOG` ; un fichier `palaclips.AAAA-MM-JJ.log` par jour, 7 gardés ; les paniques y sont écrites) | `%LOCALAPPDATA%\com.palawi.palaclips\logs\` (ou `<dossier>\local\logs\`) |
 | Index de la bibliothèque (SQLite, table `clips` : chemin, nom, jeu, type, date, taille, durée, pistes, miniature, favori, mixage ; table `missing_clips` : favori et mixage des clips introuvables, rendus à leur retour ; WAL) | `library.db` à côté de `settings.json` (`%APPDATA%\com.palawi.palaclips\`, ou `PALACLIPS_CONFIG_DIR`) ; le dossier des clips reste la source de vérité |
 | Miniatures | `%LOCALAPPDATA%\com.palawi.palaclips\cache\` (miniatures : `thumbnails\<nom du clip>.jpg`, 480 px, dernière image clé, écrites à la sauvegarde) ; avec `PALACLIPS_CONFIG_DIR`, `<dossier>\local\cache\`, pour qu'aucun fichier de test ne sorte du dossier isolé |
@@ -682,4 +689,5 @@ Raccourci global : `global-hotkey` 0.11 ; `Alt+F10` →
 - Pas de polling : notifications Windows (périphériques audio, fichiers). Exceptions bornées :
   une piste d'appli qui attend son appli cherche le processus chaque seconde (Toolhelp) ; une
   appli rattachée est suivie par son handle de processus (attente, pas de polling) ; la piste
-  "Jeu" est réveillée par les événements de premier plan (`SetWinEventHook`).
+  "Jeu" est réveillée par les événements de premier plan (`SetWinEventHook`) ; l'armement automatique
+  aussi, et il vérifie toutes les 5 s le jeu qu'il suit, seulement tant qu'il en suit un.

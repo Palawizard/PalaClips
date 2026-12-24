@@ -27,6 +27,22 @@ pub enum OnClose {
     Quit,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutoArm {
+    pub enabled: bool,
+    pub delay_secs: u32,
+}
+
+impl Default for AutoArm {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            delay_secs: 60,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -37,6 +53,7 @@ pub struct Settings {
     pub hotkeys: crate::hotkeys::Hotkeys,
     pub theme: Theme,
     pub language: LanguageSetting,
+    pub auto_arm: AutoArm,
     pub on_close: OnClose,
     pub told_it_stays: bool,
     pub performance_open: bool,
@@ -65,6 +82,7 @@ impl Default for Settings {
             hotkeys: crate::hotkeys::Hotkeys::default(),
             theme: Theme::default(),
             language: LanguageSetting::default(),
+            auto_arm: AutoArm::default(),
             on_close: OnClose::default(),
             told_it_stays: false,
             performance_open: false,

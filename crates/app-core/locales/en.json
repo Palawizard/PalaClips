@@ -255,6 +255,10 @@
       "autostart": "Start with Windows",
       "autostartHelp": "Starts in the notification area, with no window.",
       "armOnStartup": "Arm the replay on startup",
+      "autoArm": "Arm when a game starts",
+      "autoArmHelp": "The Games section sets which apps are games.",
+      "autoArmDelay": "Disarm after the game closes",
+      "autoArmAtOnce": "At once",
       "closing": "When the window closes",
       "closings": {
         "stay": "Keep running",
@@ -567,6 +571,7 @@
     "videos": "Videos"
   },
   "messages": {
+    "games_not_followed": "PalaClips cannot see games start: the replay will not arm by itself. {reason}",
     "app_not_started": "PalaClips could not start: {reason}",
     "app_not_answering": "PalaClips is already running but isn't responding. End it in Task Manager, then start it again.",
     "interface_failed": "the interface could not open ({detail}). Start PalaClips again and, if the message comes back, restart Windows.",

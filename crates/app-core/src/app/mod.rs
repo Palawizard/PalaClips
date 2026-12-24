@@ -4,7 +4,7 @@ mod preferences;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use palaclips_engine::calibrate::Calibration;
@@ -21,7 +21,7 @@ use crate::compress::CompressQueue;
 use crate::hotkeys::{HotkeyAction, Shortcut};
 use crate::library::{LibraryState, PreviewedQuota};
 use crate::settings::{self, Settings};
-use crate::shell::{AppEvent, Shell};
+use crate::shell::{AppEvent, Shell, WindowWatch};
 use crate::status::{AppStatus, TrackInfo, alert};
 use crate::tray::TrayView;
 use crate::{explorer, internal_error};
@@ -91,6 +91,7 @@ impl AppPaths {
 
 #[derive(Debug)]
 pub struct AppCore {
+    pub(crate) me: Weak<Self>,
     pub(crate) shell: Box<dyn Shell>,
     pub(crate) paths: AppPaths,
     pub(crate) isolated: bool,
@@ -121,6 +122,7 @@ pub struct AppCore {
     calibration: Mutex<LastCalibration>,
     pub(crate) cut: Mutex<Vec<Localized>>,
     pub(crate) tray: Mutex<Option<TrayView>>,
+    pub(crate) game_watch: Mutex<Option<Box<dyn WindowWatch>>>,
 }
 
 #[derive(Debug, Default)]
@@ -142,6 +144,7 @@ impl AppCore {
             diagnostic::windows_build(),
         );
         core.start_hotkeys();
+        core.follow_games();
         Ok(core)
     }
 
@@ -168,7 +171,8 @@ impl AppCore {
             settings::load,
         );
         loaded.settings.name_the_tracks();
-        let core = Self {
+        let core = Arc::new_cyclic(|me| Self {
+            me: me.clone(),
             shell,
             paths,
             isolated: paths::isolated_dir().is_some(),
@@ -199,8 +203,9 @@ impl AppCore {
             calibration: Mutex::default(),
             cut: Mutex::default(),
             tray: Mutex::default(),
-        };
-        (Arc::new(core), loaded.problem)
+            game_watch: Mutex::default(),
+        });
+        (core, loaded.problem)
     }
 
     pub(crate) fn start_engine(self: &Arc<Self>) -> palaclips_engine::Result<()> {
@@ -239,6 +244,7 @@ impl AppCore {
     }
 
     pub fn shutdown(&self) {
+        self.stop_following_games();
         let engine = self.engine.lock().ok().and_then(|mut engine| engine.take());
         drop(engine);
         self.tell_the_cut();

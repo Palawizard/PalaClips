@@ -1,5 +1,6 @@
 pub mod actions;
 mod app;
+mod auto_arm;
 pub mod checks;
 pub mod clips;
 mod closing;
@@ -24,7 +25,7 @@ pub mod updates;
 pub mod view;
 
 pub use app::{AppCore, MAX_PREVIEWS};
-pub use shell::{AppEvent, Shell};
+pub use shell::{AppEvent, Shell, WindowWatch};
 
 use palaclips_engine::events::Localized;
 
