@@ -20,13 +20,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ### Modifié
 - Un échec (replay désarmé, clip non sauvegardé, enregistrement arrêté...) a son propre son et sa
   notification, même quand le son et la notification de confirmation sont coupés.
-- Quitter pendant un enregistrement, un export ou une compression demande d'abord confirmation.
+- Quitter pendant un enregistrement, un clip en cours, un export ou une compression demande d'abord
+  confirmation.
 - Un enregistrement terminé s'annonce "Enregistrement sauvegardé" au lieu de "Clip sauvegardé".
 
 ### Corrigé
 - Un enregistrement qui doit d'abord sauvegarder le replay dans un fichier à part prévient quand cette
   sauvegarde échoue.
 - Raccourcis : quand plusieurs sont pris par une autre application, l'alerte les nomme tous.
+- Quitter juste après avoir sauvegardé un replay ne laisse plus un clip illisible.
 - Un encodeur vidéo qui s'arrête n'est plus annoncé comme une source de capture perdue.
 
 ## [2.0.0] - 2026-12-24

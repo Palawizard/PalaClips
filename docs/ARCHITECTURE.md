@@ -312,7 +312,7 @@ tenu pendant un appel système bloquant.
 | Vidéo (`palaclips-video`) | dernière image | `AVPacket` vidéo (canal borné) | pacer CFR sur QPC + conversion GPU + encodeur : une seule session matérielle |
 | Audio × N (`palaclips-audio-<piste>`, un par source) | WASAPI | `AVPacket` AAC (canal borné) | 48 kHz stéréo f32, `WaitForMultipleObjects` (arrêt, données, défaut changé), réveil après 50 ms sans paquet pour combler ; gain, décalage de synchro, `GapFiller`, AAC dans le même fil |
 | Moteur (`palaclips-engine`) | commandes (`EngineHandle`) + paquets de tous les flux + alertes des pistes | un `PacketRing` par flux, événements | un seul fil : armer, désarmer, sauvegarder, reconfigurer ; `select` sur les canaux, réveil chaque seconde pour `replay_stats` ; paquets partagés par référence FFmpeg (`av_packet_clone`), sans copie, pour le replay et (phase 6) l'enregistreur |
-| Écriture replay (`palaclips-replay-save`) | instantané du `PacketRing` | MP4 | lancée à la sauvegarde, n'arrête pas la capture ; un fil par sauvegarde |
+| Écriture replay (`palaclips-replay-save`) | instantané du `PacketRing` | MP4 | lancée à la sauvegarde, n'arrête pas la capture ; un fil par sauvegarde, attendu à l'arrêt du moteur |
 | Enregistreur | paquets | MP4 hybride | écriture continue |
 | Sources | sondes Windows | listes + crêtes | actif seulement si l'UI est ouverte ou rattachement en attente |
 | Bibliothèque | dossier des clips | index SQLite + miniatures | notifications de fichiers, pas de polling |
@@ -573,13 +573,15 @@ Une coupure de la capture peut lever plusieurs alertes à la suite (`recording_f
 titrée d'après la plus grave.
 
 Un échec (`AppCore::tell_failure`) a toujours sa notification et son propre son (`Sound::Failed`) ; les
-réglages "Son de confirmation" et "Notification de confirmation" ne coupent que les confirmations.
+réglages "Son de confirmation" et "Notification de confirmation" ne coupent que les confirmations. Windows ne joue
+qu'un son à la fois : une confirmation ne remplace jamais un son d'échec qui joue encore (`chime.rs`). À la sortie,
+`AppCore::shutdown` traite les derniers événements du moteur (2 s au plus) avant de rendre la main.
 
 Une notification est un `Notice` (`notice.rs`) : titre, texte, ce que son clic ouvre (`Opens` : État,
 Compression ou un clip dans le lecteur) et, pour un fichier écrit, son bouton "Copier". Le clic et le bouton
 reviennent au fil principal (`app::answer`) ; sans eux, la fenêtre ne s'ouvre jamais. La fin d'un export ou
 d'une compression est notifiée quand la fenêtre est fermée ou réduite (`AppCore::work_moved`), une seule fois
-pour toute la file de compression.
+pour toute la file de compression ; leur échec l'est aussi quand la fenêtre n'a pas le focus.
 
 La zone de notification affiche une `TrayView` (`tray.rs`) calculée d'un bloc : icône (désarmé, estompée ; armé ;
 enregistrement, point rouge), infobulle, et entrées avec leur raccourci. "Sauvegarder" est grisé replay
@@ -590,9 +592,10 @@ L'armement automatique (`auto_arm.rs`, réglage `Settings::auto_arm`, désactiv�
 il est activé : `Shell::watch_windows` signale la fenêtre passée au premier plan, `CurrentGame` dit si c'est le
 jeu de la piste "Jeu", et un jeu nouveau arme le replay. Le fil dort tant qu'aucun jeu n'est suivi ; ensuite il
 vérifie toutes les 5 s que le jeu tourne encore, et désarme une fois le délai passé, après l'enregistrement ou le
-clip en cours (`EngineHandle::end_replay`, que le moteur ignore tant qu'une vidéo s'écrit). Un jeu relancé
+clip en cours (`EngineHandle::end_replay`, que le moteur ignore tant qu'une vidéo s'écrit). Un ordre reste dû
+jusqu'à ce que son effet se voie dans l'état : ignoré parce qu'une vidéo commençait, il est redonné après elle. Un jeu relancé
 avant la fin du délai n'a jamais été fermé pour lui, et un jeu lancé pendant un enregistrement arme le replay à
-la fin de celui-ci. Une application vue une fois en plein écran, comme un navigateur, n'est plus suivie dès
+la fin de celui-ci. Un replay arrêté par une panne (`replay_stopped`) se réarme quand le jeu revient. Une application vue une fois en plein écran, comme un navigateur, n'est plus suivie dès
 qu'elle repasse en fenêtre à côté d'un vrai jeu.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
@@ -619,8 +622,8 @@ illisible au démarrage), `clip_not_listed { name, reason }` (clip enregistré m
 galerie ; rien si la bibliothèque charge ou a déjà sa propre alerte), `hotkeys_invalid { reason }`
 (raccourcis enregistrés non valables, ceux par défaut les remplacent ; retirée quand de nouveaux sont
 choisis), `action_failed { action, reason }` (action demandée par un raccourci ou par la zone de
-notification, ou par l'armement automatique ; retirée par la prochaine action réussie), `games_not_followed
-{ reason }` (Windows refuse le suivi du premier plan : le replay ne s'armera pas tout seul), `log_unavailable { detail }` (journal
+notification, ou par l'armement automatique ; retirée par la prochaine action réussie), `games_not_followed`
+(Windows refuse le suivi du premier plan : le replay ne s'armera pas tout seul), `log_unavailable { detail }` (journal
 impossible à écrire),
 `clips_folder_unreachable { dir }`, `library_unreadable { detail }` (index SQLite illisible) et
 `library_failed { detail }` (bibliothèque non chargée ou non mise à jour, rechargée toutes les 5 s ;
@@ -687,7 +690,7 @@ Raccourci global : `global-hotkey` 0.11 ; `Alt+F10` →
 - Fenêtre détruite à la fermeture ; l'app reste dans la zone de notification, sauf si le réglage "À la
   fermeture de la fenêtre" (`Settings::on_close`) demande de quitter. `window::leave` décide, et une
   notification dit la première fois que l'app reste active (`closing.rs`). Quitter pendant un
-  enregistrement, un export ou une compression pose la question dans la fenêtre
+  enregistrement, un clip en cours, un export ou une compression pose la question dans la fenêtre
   (`AppCore::quit_question`, `view/quit.rs`, `ui/quit-dialog.slint`), rouverte au besoin.
 - Sondes (sessions audio, crêtes) arrêtées quand l'UI est fermée, sauf rattachement en attente.
 - Pas de polling : notifications Windows (périphériques audio, fichiers). Exceptions bornées :
