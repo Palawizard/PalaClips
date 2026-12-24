@@ -21,8 +21,9 @@ use crate::compress::CompressQueue;
 use crate::hotkeys::{HotkeyAction, Shortcut};
 use crate::library::{LibraryState, PreviewedQuota};
 use crate::settings::{self, Settings};
-use crate::shell::{AppEvent, Shell, TrayState};
+use crate::shell::{AppEvent, Shell};
 use crate::status::{AppStatus, TrackInfo, alert};
+use crate::tray::TrayView;
 use crate::{explorer, internal_error};
 
 pub const MAX_PREVIEWS: usize = 12;
@@ -119,6 +120,7 @@ pub struct AppCore {
     pub(crate) last_diagnostic: Mutex<Option<PathBuf>>,
     calibration: Mutex<LastCalibration>,
     pub(crate) cut: Mutex<Vec<Localized>>,
+    pub(crate) tray: Mutex<Option<TrayView>>,
 }
 
 #[derive(Debug, Default)]
@@ -196,6 +198,7 @@ impl AppCore {
             last_diagnostic: Mutex::default(),
             calibration: Mutex::default(),
             cut: Mutex::default(),
+            tray: Mutex::default(),
         };
         (Arc::new(core), loaded.problem)
     }
@@ -256,6 +259,12 @@ impl AppCore {
         if let Ok(mut status) = self.status.lock() {
             status.apply(&event);
         }
+        if matches!(
+            event,
+            EngineEvent::StateChanged { .. } | EngineEvent::PostRoll { .. }
+        ) {
+            self.refresh_tray();
+        }
         self.shell.emit(&AppEvent::Engine(event));
     }
 
@@ -288,16 +297,6 @@ impl AppCore {
         self.status
             .lock()
             .map(|status| status.state)
-            .unwrap_or_default()
-    }
-
-    pub fn tray_state(&self) -> TrayState {
-        self.status
-            .lock()
-            .map(|status| TrayState {
-                recording: status.state == EngineState::Recording,
-                clip_in_progress: status.clip_ends_at_ms.is_some(),
-            })
             .unwrap_or_default()
     }
 

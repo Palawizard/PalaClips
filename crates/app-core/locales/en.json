@@ -519,6 +519,10 @@
   },
   "tray": {
     "open": "Open PalaClips",
+    "folder": "Open the clips folder",
+    "armed": "Replay armed, {duration}",
+    "disarmed": "Replay disarmed",
+    "recording": "Recording",
     "save": "Save the replay",
     "arm": "Arm the replay",
     "disarm": "Disarm the replay",

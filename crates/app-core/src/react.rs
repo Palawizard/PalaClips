@@ -8,7 +8,6 @@ use palaclips_engine::events::{EngineEvent, EngineState, Localized, SaveOrigin, 
 use crate::AppCore;
 use crate::i18n;
 use crate::notice::Opens;
-use crate::shell::TrayState;
 use crate::status::{CLIP_NOT_LISTED, alert};
 use crate::view::format::clock;
 
@@ -105,21 +104,9 @@ impl AppCore {
                 Sound::RecordingStopped
             });
         }
-        let tray = TrayState {
-            recording,
-            ..self.tray_state()
-        };
-        self.shell.refresh_tray_menu(self.language(), tray);
-        self.shell.refresh_tray_icon(recording);
     }
 
     fn post_roll_changed(&self, ends_in_secs: Option<f64>) {
-        let language = self.language();
-        let tray = TrayState {
-            clip_in_progress: ends_in_secs.is_some(),
-            ..self.tray_state()
-        };
-        self.shell.refresh_tray_menu(language, tray);
         let Some(seconds) = ends_in_secs else {
             return;
         };
@@ -127,7 +114,7 @@ impl AppCore {
         self.confirm(
             "toast.clipInProgress",
             i18n::phrase(
-                language,
+                self.language(),
                 "toast.clipInProgressBody",
                 &[("seconds", (seconds.round() as u64).into())],
             ),
@@ -206,6 +193,7 @@ mod tests {
     use super::*;
     use crate::settings::Feedback;
     use crate::testing::{TestApp, wait_until};
+    use crate::tray::{TrayAction, TrayEntry, TrayLook};
 
     fn state(state: EngineState) -> EngineEvent {
         EngineEvent::StateChanged { state }
@@ -245,14 +233,21 @@ mod tests {
         assert!(app.shell.sounds().is_empty());
         app.core.receive(state(EngineState::Recording));
         app.core.receive(state(EngineState::Recording));
-        assert_eq!(app.shell.last_tray().map(|tray| tray.recording), Some(true));
         app.core.receive(state(EngineState::ReplayArmed));
         assert_eq!(
             app.shell.sounds(),
             [Sound::RecordingStarted, Sound::RecordingStopped]
         );
-        assert_eq!(app.shell.last_tray(), Some(TrayState::default()));
-        assert_eq!(app.shell.icons(), [false, true, true, false]);
+        let looks: Vec<TrayLook> = app.shell.trays().iter().map(|tray| tray.look).collect();
+        assert_eq!(
+            looks,
+            [
+                TrayLook::Disarmed,
+                TrayLook::Armed,
+                TrayLook::Recording,
+                TrayLook::Armed
+            ]
+        );
     }
 
     #[test]
@@ -354,20 +349,30 @@ mod tests {
     #[test]
     fn a_clip_still_being_filled_shows_in_the_tray_until_it_ends() {
         let app = TestApp::new("post-roll");
+        let offers_to_finish = || {
+            let tray = app.shell.trays().pop().expect("tray");
+            let finish = |entry: &TrayEntry| {
+                matches!(
+                    entry,
+                    TrayEntry::Item {
+                        action: TrayAction::Finish,
+                        ..
+                    }
+                )
+            };
+            tray.entries.iter().any(finish)
+        };
         app.core.receive(EngineEvent::PostRoll {
             ends_in_secs: Some(14.6),
         });
-        assert_eq!(
-            app.shell.last_tray().map(|tray| tray.clip_in_progress),
-            Some(true)
-        );
+        assert!(offers_to_finish());
         assert_eq!(
             app.shell.toasts(),
             [("Clip en cours".to_owned(), "+15 s".to_owned())]
         );
         app.core
             .receive(EngineEvent::PostRoll { ends_in_secs: None });
-        assert_eq!(app.shell.last_tray(), Some(TrayState::default()));
+        assert!(!offers_to_finish());
         assert_eq!(app.shell.toasts().len(), 1);
     }
 

@@ -7,9 +7,9 @@ use palaclips_engine::events::EngineEvent;
 use crate::compress::CompressJob;
 use crate::export::{ExportFinished, ExportProgress};
 use crate::hotkeys::Shortcut;
-use crate::i18n::Language;
 use crate::library::LibraryChange;
 use crate::notice::Notice;
+use crate::tray::TrayView;
 
 #[derive(Debug, Clone)]
 pub enum AppEvent {
@@ -22,18 +22,11 @@ pub enum AppEvent {
     ExportFinished(ExportFinished),
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct TrayState {
-    pub recording: bool,
-    pub clip_in_progress: bool,
-}
-
 pub trait Shell: std::fmt::Debug + Send + Sync + 'static {
     fn emit(&self, event: &AppEvent);
     fn toast(&self, notice: &Notice);
     fn play(&self, sound: Sound);
-    fn refresh_tray_menu(&self, language: Language, state: TrayState);
-    fn refresh_tray_icon(&self, recording: bool);
+    fn refresh_tray(&self, view: &TrayView);
     fn register_hotkey(&self, shortcut: &Shortcut) -> Result<(), String>;
     fn unregister_hotkey(&self, shortcut: &Shortcut);
     fn autostart(&self) -> Result<bool, String>;

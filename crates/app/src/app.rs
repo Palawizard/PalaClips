@@ -6,7 +6,7 @@ use palaclips_app_core::i18n;
 use palaclips_app_core::notice::Notice;
 use palaclips_app_core::tray::{TrayAction, WindowRequest};
 use palaclips_app_core::{AppCore, Shell};
-use palaclips_engine::events::{EngineState, Localized};
+use palaclips_engine::events::Localized;
 use palaclips_engine::{EngineError, taskbar};
 use slint::BackendSelector;
 
@@ -65,7 +65,7 @@ pub fn run(log_problem: Option<Localized>) -> Result<(), StartError> {
 }
 
 fn present(core: &Arc<AppCore>) -> Result<(), StartError> {
-    let tray = Tray::new(core.language(), core.tray_state()).map_err(StartError::Windows)?;
+    let tray = Tray::new(&core.tray_view()).map_err(StartError::Windows)?;
     TRAY.set(Some(tray));
     if let Err(error) = taskbar::on_theme_change(|| {
         on_main_thread(theme_of_windows_changed);
@@ -204,8 +204,9 @@ fn run_hotkey(id: u32) {
 }
 
 fn theme_of_windows_changed() {
-    let recording = core().is_some_and(|core| core.state() == EngineState::Recording);
-    with_tray(|tray| tray.refresh_icon(recording));
+    if let Some(core) = core() {
+        with_tray(|tray| tray.refresh_icon(core.tray_view().look));
+    }
     window::theme_of_windows_changed();
 }
 

@@ -519,6 +519,10 @@
   },
   "tray": {
     "open": "Abrir PalaClips",
+    "folder": "Abrir la carpeta de clips",
+    "armed": "Repetición activada, {duration}",
+    "disarmed": "Repetición desactivada",
+    "recording": "Grabación en curso",
     "save": "Guardar la repetición",
     "arm": "Activar la repetición",
     "disarm": "Desactivar la repetición",

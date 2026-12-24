@@ -85,6 +85,7 @@ impl AppCore {
         if hotkeys_changed {
             self.shell.emit(&AppEvent::HotkeysChanged);
         }
+        self.refresh_tray();
         Ok(())
     }
 
@@ -156,7 +157,6 @@ impl AppCore {
     pub fn set_language(&self, language: LanguageSetting) -> Result<Language, Localized> {
         let resolved = language.resolve();
         self.reconfigure(|settings| settings.language = language)?;
-        self.shell.refresh_tray_menu(resolved, self.tray_state());
         Ok(resolved)
     }
 
@@ -178,8 +178,6 @@ impl AppCore {
             }),
             self.set_autostart(false),
         ];
-        self.shell
-            .refresh_tray_menu(self.language(), self.tray_state());
         let mut failures = steps.into_iter().filter_map(Result::err);
         let first = failures.next();
         failures.for_each(|error| self.keep_failure(error));
@@ -661,7 +659,8 @@ mod tests {
             app.core.config().audio.default_names,
             settings::default_names(Language::En)
         );
-        assert_eq!(app.shell.tray_language(), Some(Language::En));
+        let tray = app.shell.trays().pop().expect("tray");
+        assert!(tray.tooltip.contains("Replay disarmed"), "{tray:?}");
     }
 
     #[test]

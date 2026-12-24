@@ -103,6 +103,7 @@ impl AppCore {
         if let Ok(mut unavailable) = self.unavailable.lock() {
             *unavailable = failed.iter().map(|(action, _)| *action).collect();
         }
+        self.refresh_tray();
         failed
     }
 

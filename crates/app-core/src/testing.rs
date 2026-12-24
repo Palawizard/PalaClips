@@ -14,9 +14,10 @@ use palaclips_engine::mux::{Mp4Writer, MuxStream};
 use crate::app::AppPaths;
 use crate::compress::{CompressInput, CompressJob, JobState, PlanInput};
 use crate::hotkeys::{self, Shortcut};
-use crate::i18n::{Language, LanguageSetting};
+use crate::i18n::LanguageSetting;
 use crate::notice::Notice;
-use crate::{AppCore, AppEvent, Shell, TrayState};
+use crate::tray::TrayView;
+use crate::{AppCore, AppEvent, Shell};
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -139,9 +140,7 @@ struct Seen {
     events: Vec<AppEvent>,
     notices: Vec<Notice>,
     sounds: Vec<Sound>,
-    trays: Vec<TrayState>,
-    tray_language: Option<Language>,
-    icons: Vec<bool>,
+    trays: Vec<TrayView>,
     taken: Vec<String>,
     registered: Vec<String>,
     autostart: bool,
@@ -180,16 +179,8 @@ impl FakeShell {
         self.with(|seen| seen.sounds.clone())
     }
 
-    pub fn last_tray(&self) -> Option<TrayState> {
-        self.with(|seen| seen.trays.last().copied())
-    }
-
-    pub fn icons(&self) -> Vec<bool> {
-        self.with(|seen| seen.icons.clone())
-    }
-
-    pub fn tray_language(&self) -> Option<Language> {
-        self.with(|seen| seen.tray_language)
+    pub fn trays(&self) -> Vec<TrayView> {
+        self.with(|seen| seen.trays.clone())
     }
 
     pub fn registered(&self) -> Vec<String> {
@@ -257,15 +248,8 @@ impl Shell for FakeShell {
         self.with(|seen| seen.sounds.push(sound));
     }
 
-    fn refresh_tray_menu(&self, language: Language, state: TrayState) {
-        self.with(|seen| {
-            seen.trays.push(state);
-            seen.tray_language = Some(language);
-        });
-    }
-
-    fn refresh_tray_icon(&self, recording: bool) {
-        self.with(|seen| seen.icons.push(recording));
+    fn refresh_tray(&self, view: &TrayView) {
+        self.with(|seen| seen.trays.push(view.clone()));
     }
 
     fn register_hotkey(&self, shortcut: &Shortcut) -> Result<(), String> {

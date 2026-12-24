@@ -469,7 +469,7 @@ d'une erreur système.
 | `autostart` / `set_autostart` | démarrage avec Windows (APP-04, clé `Run` de l'utilisateur, `crates/app/src/autostart.rs`) ; lancé avec `--autostart` : zone de notification seulement, aucune fenêtre, puis "armer au démarrage" comme d'habitude |
 | `feedback` | confirmation de sauvegarde : `{ sound, toast }` (RPL-06), enregistrée dans `settings.json` |
 | `reset` | tous les réglages par défaut (APP-07) : moteur, confirmation, raccourcis, thème, démarrage avec Windows désactivé |
-| `language` / `set_language` | APP-08 : `system` / `fr` / `en` / `es` ; `system` = français ou espagnol si Windows s'affiche dans cette langue, anglais sinon ; `set_language` retraduit le menu de la zone de notification |
+| `language` / `set_language` | APP-08 : `system` / `fr` / `en` / `es` ; `system` = français ou espagnol si Windows s'affiche dans cette langue, anglais sinon ; `set_language` retraduit le menu et l'infobulle de la zone de notification |
 | `suspend_hotkeys` / `resume_hotkeys` | pendant la saisie d'un raccourci : sinon `RegisterHotKey` intercepte la combinaison avant la fenêtre |
 | `calibrate` | assistant de calibrage (AUD-11) : capture temporaire de l'écran principal, flash + bip 10 s, mesure par piste ; l'état passe par `idle` à la fin, puis le replay qui était armé est réarmé (après une capture coupée, la réponse part d'abord, puis trois essais après 1, 2 et 5 s, et `replay_arm_failed` s'ils échouent) ; renvoie mesures et décalages proposés (rien n'est appliqué) |
 | `compress_plan` | plan de compression d'un clip, modifiable ; avec les pistes gardées et les volumes du lecteur (mixées en une piste sans `all_tracks`), plus de copie sans réencodage |
@@ -580,6 +580,11 @@ Compression ou un clip dans le lecteur) et, pour un fichier écrit, son bouton �
 reviennent au fil principal (`app::answer`) ; sans eux, la fenêtre ne s'ouvre jamais. La fin d'un export ou
 d'une compression est notifiée quand la fenêtre est fermée ou réduite (`AppCore::work_moved`), une seule fois
 pour toute la file de compression.
+
+La zone de notification affiche une `TrayView` (`tray.rs`) calculée d'un bloc : icône (désarmé, estompée ; armé ;
+enregistrement, point rouge), infobulle, et entrées avec leur raccourci. « Sauvegarder » est grisé replay
+désarmé, « Désarmer » pendant un enregistrement. `AppCore::refresh_tray` la recalcule après un changement d'état,
+de réglage ou de raccourci et ne l'envoie au shell que si elle a changé.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `no_hardware_encoder`, `no_video_encoder`,

@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use palaclips_app_core::hotkeys::Shortcut;
-use palaclips_app_core::i18n::Language;
 use palaclips_app_core::notice::Notice;
-use palaclips_app_core::{AppEvent, Shell, TrayState};
+use palaclips_app_core::tray::TrayView;
+use palaclips_app_core::{AppEvent, Shell};
 use palaclips_engine::chime::{self, Sound};
 use palaclips_engine::library::{copy_files_to_clipboard, move_to_recycle_bin};
 use tauri_winrt_notification::Toast;
@@ -61,12 +61,9 @@ impl Shell for NativeShell {
         chime::play(sound);
     }
 
-    fn refresh_tray_menu(&self, language: Language, state: TrayState) {
-        app::on_main_thread(move || app::with_tray(|tray| tray.refresh_menu(language, state)));
-    }
-
-    fn refresh_tray_icon(&self, recording: bool) {
-        app::on_main_thread(move || app::with_tray(|tray| tray.refresh_icon(recording)));
+    fn refresh_tray(&self, view: &TrayView) {
+        let view = view.clone();
+        app::on_main_thread(move || app::with_tray(|tray| tray.refresh(&view)));
     }
 
     fn register_hotkey(&self, shortcut: &Shortcut) -> Result<(), String> {

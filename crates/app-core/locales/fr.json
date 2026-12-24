@@ -519,6 +519,10 @@
   },
   "tray": {
     "open": "Ouvrir PalaClips",
+    "folder": "Ouvrir le dossier des clips",
+    "armed": "Replay armé, {duration}",
+    "disarmed": "Replay désarmé",
+    "recording": "Enregistrement en cours",
     "save": "Sauvegarder le replay",
     "arm": "Armer le replay",
     "disarm": "Désarmer le replay",
