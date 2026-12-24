@@ -635,7 +635,7 @@
     "clip_failed": "{clip}: {reason}",
     "clip_incomplete": "{clip}: {reason}",
     "clips_failed": "{clip} and {others} more: {reason}",
-    "hotkey_unavailable": "{keys} is already used by another application, often the NVIDIA overlay (Alt+F10 and Alt+Shift+F10 are its replay keys). Turn this shortcut off in the overlay (Alt+Z → Settings → Keyboard shortcuts) or pick another one in Settings → Hotkeys.",
+    "hotkey_unavailable": "Already used by another application: {keys}. It is often the NVIDIA overlay (Alt+F10 and Alt+Shift+F10 are its replay keys). Free these keys in the overlay (Alt+Z → Settings → Keyboard shortcuts) or pick others in Settings → Hotkeys.",
     "action_save_replay": "Save the replay",
     "action_toggle_replay": "Arm or disarm the replay",
     "recording_failed": "Recording stopped: {reason}.",

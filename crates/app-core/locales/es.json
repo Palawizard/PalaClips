@@ -635,7 +635,7 @@
     "clip_failed": "{clip}: {reason}",
     "clip_incomplete": "{clip}: {reason}",
     "clips_failed": "{clip} y {others} más: {reason}",
-    "hotkey_unavailable": "{keys} ya lo usa otra aplicación, a menudo la superposición de NVIDIA (Alt+F10 y Alt+Mayús+F10 son sus atajos de repetición). Desactiva ese atajo en la superposición (Alt+Z → Configuración → Atajos de teclado) o elige otro en Ajustes → Atajos.",
+    "hotkey_unavailable": "Ya en uso por otra aplicación: {keys}. Suele ser la superposición de NVIDIA (Alt+F10 y Alt+Mayús+F10 son sus atajos de repetición). Libera esas teclas en la superposición (Alt+Z → Configuración → Atajos de teclado) o elige otras en Ajustes → Atajos.",
     "action_save_replay": "Guardar la repetición",
     "action_toggle_replay": "Activar o desactivar la repetición",
     "recording_failed": "La grabación se ha detenido: {reason}.",

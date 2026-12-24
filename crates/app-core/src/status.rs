@@ -407,7 +407,7 @@ mod tests {
         status.apply(&hotkey_unavailable("Alt+F9"));
         assert_eq!(status.alerts.len(), 1);
         assert_eq!(status.alerts[0].text.params["keys"], "Alt+F9");
-        assert!(status.alerts[0].message.starts_with("Alt+F9 est déjà pris"));
+        assert!(status.alerts[0].message.contains(": Alt+F9."));
     }
 
     #[test]
