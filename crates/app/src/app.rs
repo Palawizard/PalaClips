@@ -206,7 +206,11 @@ fn ask_to_quit() {
         return quit();
     };
     open_window();
-    window::with_page(|page| page.ask_to_quit(question));
+    match window::page() {
+        Some(page) => page.ask_to_quit(question),
+        // Nobody can be asked: quitting still has to work.
+        None => quit(),
+    }
 }
 
 fn run_hotkey(id: u32) {
@@ -347,6 +351,31 @@ mod tests {
             .join()
             .expect("tray");
         }
+    }
+
+    #[test]
+    fn the_tray_and_a_notification_open_the_window_that_is_closed() {
+        let app = TestApp::new("tray-quits-closed");
+        app.receive(EngineEvent::StateChanged {
+            state: EngineState::Recording,
+        });
+        let kept = app.core.clone();
+        std::thread::spawn(move || {
+            CORE.with(|slot| slot.set(kept.clone())).ok();
+            kept.finish_onboarding().expect("onboarded");
+            let _screen = draw_without_a_screen();
+            run_tray(TrayAction::Quit);
+            let page = window::page().expect("opened to ask");
+            assert!(Shell::get(page.ui()).get_quit_asked().open && !QUIT.take());
+            window::close();
+
+            answer(&Notice::failure(String::new(), String::new()), false);
+            let page = window::page().expect("opened by the click");
+            assert_eq!(Shell::get(page.ui()).get_view(), Place::Status);
+            window::close();
+        })
+        .join()
+        .expect("opened");
     }
 
     #[test]
