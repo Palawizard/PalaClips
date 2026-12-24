@@ -230,7 +230,7 @@ mod tests {
     use palaclips_app_core::actions::Action;
     use palaclips_app_core::compress::JobState;
     use palaclips_app_core::export::ExportFinished;
-    use palaclips_app_core::notice::CopyButton;
+    use palaclips_app_core::notice::{CopyButton, Opens};
     use palaclips_app_core::testing::TestApp;
     use palaclips_engine::events::{EngineEvent, EngineState};
     use slint::Global;
@@ -238,7 +238,7 @@ mod tests {
     use super::*;
     use crate::page::Page;
     use crate::testing::draw_without_a_screen;
-    use crate::ui::Shell;
+    use crate::ui::{Place, Shell};
 
     #[test]
     fn an_export_or_a_compression_that_fails_after_the_window_is_told_with_its_clip() {
@@ -369,6 +369,31 @@ mod tests {
         .join()
         .expect("answer");
         assert_eq!(app.shell.copied(), [vec![clip]]);
+    }
+
+    #[test]
+    fn a_click_on_a_notification_opens_what_it_tells_about() {
+        let app = TestApp::new("notice-opens");
+        let kept = app.core.clone();
+        std::thread::spawn(move || {
+            CORE.with(|slot| slot.set(kept.clone())).ok();
+            kept.finish_onboarding().expect("onboarded");
+            let _screen = draw_without_a_screen();
+            let page = Page::new(&kept).expect("page");
+            window::listen(&page);
+            for (opens, place) in [
+                (Opens::Compress, Place::Compress),
+                (Opens::Status, Place::Status),
+            ] {
+                let mut notice = Notice::failure(String::new(), String::new());
+                notice.opens = opens;
+                answer(&notice, false);
+                assert_eq!(Shell::get(page.ui()).get_view(), place);
+            }
+            window::close();
+        })
+        .join()
+        .expect("answer");
     }
 
     #[test]

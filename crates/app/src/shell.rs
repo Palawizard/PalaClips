@@ -7,6 +7,8 @@ use palaclips_app_core::{AppEvent, Shell};
 use palaclips_engine::chime::{self, Sound};
 use palaclips_engine::library::{copy_files_to_clipboard, move_to_recycle_bin};
 use tauri_winrt_notification::Toast;
+use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
+use windows::core::HSTRING;
 
 use crate::{app, autostart, shortcuts, window};
 
@@ -56,7 +58,7 @@ impl Shell for NativeShell {
         if let Err(error) = &shown {
             tracing::warn!(%error, "notification non affichée");
         }
-        shown.is_ok()
+        shown.is_ok() && notices_are_on()
     }
 
     fn play(&self, sound: Sound) {
@@ -91,6 +93,17 @@ impl Shell for NativeShell {
     fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
         copy_files_to_clipboard(paths)
     }
+}
+
+// Windows takes a notification without an error even when someone turned off those of the app.
+fn notices_are_on() -> bool {
+    let setting = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id()))
+        .and_then(|notifier| notifier.Setting());
+    let off = matches!(&setting, Ok(setting) if *setting != NotificationSetting::Enabled);
+    if off {
+        tracing::warn!(?setting, "notifications are turned off in Windows");
+    }
+    !off
 }
 
 // Windows drops the notifications of an identifier that no installer registered.

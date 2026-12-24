@@ -185,7 +185,7 @@ pub fn receive(event: AppEvent) {
         .map_or_else(app::core, |page| Some(page.core().clone()));
     if let Some(core) = core {
         core.work_moved(&event, in_sight);
-        if page.is_some() && !in_sight {
+        if page.as_ref().is_some_and(|page| !is_in_front(page)) {
             trouble(&event)
                 .iter()
                 .for_each(|told| core.tell_without_a_window(&[], told));
@@ -208,6 +208,7 @@ fn trouble(event: &AppEvent) -> Vec<Localized> {
 #[cfg(test)]
 thread_local! {
     pub static MINIMIZED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub static BEHIND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -218,6 +219,20 @@ fn is_minimized(_page: &Page) -> bool {
 #[cfg(not(test))]
 fn is_minimized(page: &Page) -> bool {
     minimized(page.ui().window())
+}
+
+#[cfg(test)]
+fn is_in_front(page: &Page) -> bool {
+    !is_minimized(page) && !BEHIND.get()
+}
+
+// A failure must not wait behind a game: only a window that has the focus is sure to be looked at.
+#[cfg(not(test))]
+fn is_in_front(page: &Page) -> bool {
+    page.ui()
+        .window()
+        .with_winit_window(|window| window.has_focus())
+        .unwrap_or(true)
 }
 
 fn minimized(window: &slint::Window) -> bool {
