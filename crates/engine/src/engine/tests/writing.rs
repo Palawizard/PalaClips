@@ -171,6 +171,20 @@ fn a_recording_and_a_longer_clip_that_just_ended_are_waited_for() {
 }
 
 #[test]
+fn a_recording_started_with_the_replay_off_never_says_that_it_is_armed() {
+    let mut config = without_its_window();
+    config.storage.clips_dir = Some(std::env::temp_dir());
+    let (mut core, received) = stopped_core(config);
+    core.start_recording_with(start_again);
+    core.recording_ended();
+    assert_eq!(said(&received), ["Recording", "Idle"]);
+
+    core.start_recording_with(|_| Err(EngineError::VideoCaptureStopped));
+    assert_eq!(said(&received), ["replay_arm_failed"]);
+    assert!(core.recording.is_none());
+}
+
+#[test]
 fn the_end_of_a_game_waits_for_the_recording_in_the_queue_of_the_engine() {
     let (mut core, received) = running_core(without_its_window());
     core.recording = Some(Recording {

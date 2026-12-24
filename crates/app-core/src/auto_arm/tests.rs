@@ -232,7 +232,6 @@ fn a_video_being_written_is_finished_before_the_replay_is_disarmed() {
 fn an_order_left_out_because_a_video_was_starting_is_given_again() {
     let mut play = Play::new("auto-arm-left-out");
     assert_eq!(play.launch(0, GAME), Some(Action::Arm));
-    play.state(EngineState::ReplayArmed);
     play.state(EngineState::Recording);
     assert_eq!(play.at(5, None), None);
     play.state(EngineState::Idle);
@@ -265,7 +264,6 @@ fn a_replay_disarmed_by_hand_before_the_next_check_stays_so_after_a_recording() 
 fn an_arming_left_out_for_a_recording_already_over_at_the_next_check_is_given_again() {
     let mut play = Play::new("auto-arm-short-recording");
     assert_eq!(play.launch(0, GAME), Some(Action::Arm));
-    play.state(EngineState::ReplayArmed);
     play.state(EngineState::Recording);
     play.state(EngineState::Idle);
     assert_eq!(play.at(5, None), Some(Action::Arm));
@@ -282,6 +280,34 @@ fn a_replay_disarmed_by_hand_right_after_a_recording_stays_so() {
     play.state(EngineState::Idle);
     assert_eq!(play.at(10, None), None);
     assert_eq!(play.at(15, None), None);
+}
+
+#[test]
+fn a_replay_disarmed_by_hand_while_it_records_stays_so() {
+    let mut play = Play::new("auto-arm-by-hand-while-recording");
+    assert_eq!(play.launch(0, GAME), Some(Action::Arm));
+    play.state(EngineState::ReplayArmed);
+    play.state(EngineState::Recording);
+    assert_eq!(play.at(5, None), None);
+    play.state(EngineState::Idle);
+    assert_eq!(play.at(10, None), None);
+    assert_eq!(play.at(15, None), None);
+}
+
+#[test]
+fn a_calibration_during_a_clip_does_not_forget_that_the_game_is_over() {
+    let mut play = Play::new("auto-arm-calibration-clip");
+    play.launch(0, GAME);
+    play.state(EngineState::ReplayArmed);
+    play.close(GAME);
+    play.at(5, None);
+    let post_roll = |ends_in_secs| EngineEvent::PostRoll { ends_in_secs };
+    play.app.receive(post_roll(Some(10.0)));
+    assert_eq!(play.at(65, None), None);
+    play.app.receive(post_roll(None));
+    play.state(EngineState::Idle);
+    play.state(EngineState::ReplayArmed);
+    assert_eq!(play.at(70, None), Some(Action::EndReplay));
 }
 
 #[test]
@@ -547,8 +573,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     prop::collection::vec(step, 1..60)
 }
 
-// Like the engine: nothing arms nor disarms while a video is being written, and a recording
-// started with the replay off arms it first, then disarms it.
+// Like the engine: nothing arms nor disarms while a video is being written.
 #[derive(Debug, Default)]
 struct Simulated {
     armed: bool,
@@ -574,9 +599,6 @@ impl Simulated {
     fn record(&mut self, on: bool) {
         if on == self.recording {
             return;
-        }
-        if on && !self.armed {
-            self.tells(EngineState::ReplayArmed);
         }
         self.recording = on;
         self.tells(self.state());
@@ -607,7 +629,13 @@ proptest! {
         let mut engine = Simulated::default();
         let mut open = [false; 3];
         let mut last_open = 0;
-        let pass = |following: &mut Following, engine: &mut Simulated, secs, open: [bool; 3], shown: Option<usize>| {
+        let pass = |
+            following: &mut Following,
+            engine: &mut Simulated,
+            secs,
+            open: [bool; 3],
+            shown: Option<usize>,
+        | {
             let now = start + Duration::from_secs(secs);
             let named = |exe: &str| exe.parse::<usize>().expect("index");
             following.went_through(std::mem::take(&mut engine.passed));

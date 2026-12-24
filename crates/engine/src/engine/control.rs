@@ -120,14 +120,10 @@ impl Core {
     }
 
     pub(super) fn arm(&mut self) {
-        self.arm_as(false);
-    }
-
-    pub(super) fn arm_as(&mut self, recording_only: bool) {
         if self.pipeline.is_some() {
             return;
         }
-        match self.start_capture(recording_only) {
+        match self.start_replay() {
             Ok(()) => self.changed_to(EngineState::ReplayArmed),
             Err(error) => self.arming_failed(&error),
         }
@@ -167,7 +163,7 @@ impl Core {
         self.start_capture(false)
     }
 
-    fn start_capture(&mut self, recording_only: bool) -> Result<()> {
+    pub(super) fn start_capture(&mut self, recording_only: bool) -> Result<()> {
         let mut pipeline = if recording_only {
             Pipeline::start(&self.config.for_recording(), &self.events)?
         } else {

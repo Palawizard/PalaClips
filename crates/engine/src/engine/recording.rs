@@ -1,18 +1,28 @@
 use super::control::{Core, Recording};
 use super::pipeline::Pipeline;
 use crate::clock::{HNS_PER_SECOND, Hns};
-use crate::error::EngineError;
+use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, EngineState, Localized, Severity};
 use crate::library::ensure_free_space;
 use crate::record::{RecordKind, RecordTarget};
 
 impl Core {
     pub(super) fn start_recording(&mut self) {
+        self.start_recording_with(|core| core.start_capture(true));
+    }
+
+    // A capture opened for the recording alone is not said to be an armed replay.
+    pub(super) fn start_recording_with(
+        &mut self,
+        open_capture: impl FnOnce(&mut Self) -> Result<()>,
+    ) {
         if self.recording.is_some() {
             return;
         }
         let replay_was_armed = self.pipeline.is_some();
-        self.arm_as(true);
+        if !replay_was_armed && let Err(error) = open_capture(self) {
+            return self.arming_failed(&error);
+        }
         let separate = replay_was_armed && self.config.records_separately();
         let exe_name = self.pipeline.as_ref().and_then(Pipeline::game_exe);
         let game = self.game_name(exe_name.as_deref());
