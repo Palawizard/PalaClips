@@ -184,6 +184,10 @@ fn a_work_that_ends_while_the_window_is_minimized_is_notified() {
     let titles: Vec<String> = ended(Some("disk_full")).collect();
     assert_eq!(titles, ["Export terminé", "Action impossible"]);
     window::MINIMIZED.set(false);
+    window::BEHIND.set(true);
+    assert_eq!(ended(None).count(), 2, "a success is seen later");
+    assert_eq!(ended(Some("disk_full")).count(), 3);
+    window::BEHIND.set(false);
 }
 
 #[test]
@@ -452,6 +456,63 @@ fn quitting_during_a_recording_is_asked_first() {
     ask(&page);
     shell.invoke_quit();
     assert!(crate::app::QUIT.take());
+}
+
+#[test]
+fn quitting_during_a_clip_is_asked_until_it_ends() {
+    let app = quitting_when_closed("page-quit-clip", EngineState::ReplayArmed);
+    let (page, _screen) = page_on_screen(&app);
+    let clip = |ends_in_secs| {
+        let event = EngineEvent::PostRoll { ends_in_secs };
+        app.receive(event.clone());
+        page.receive(AppEvent::Engine(event));
+    };
+    clip(Some(10.0));
+    assert!(!goes(&page));
+    clip(None);
+    assert!(!Shell::get(page.ui()).get_quit_asked().open);
+    assert!(goes(&page));
+    assert!(crate::app::QUIT.take());
+}
+
+#[test]
+fn enter_never_quits_unless_the_button_was_reached() {
+    let app = quitting_when_closed("page-quit-keys", EngineState::Recording);
+    let opened = Opened::at(&app, Place::Gallery);
+    let asked = || Shell::get(opened.page.ui()).get_quit_asked().open;
+    for (tabs, quits) in [(0, false), (1, true), (2, false)] {
+        ask(&opened.page);
+        opened.settle();
+        for _ in 0..tabs {
+            opened.press(Key::Tab);
+        }
+        opened.press(Key::Return);
+        assert_eq!(crate::app::QUIT.take(), quits, "{tabs}");
+        assert_eq!(asked(), quits, "{tabs}");
+        Shell::get(opened.page.ui()).invoke_stay_open();
+        opened.settle();
+    }
+    for (button, quits) in [("quit.stay", false), ("quit.confirm", true)] {
+        ask(&opened.page);
+        opened.settle();
+        opened.click_on(AccessibleRole::Button, &text(app.core.language(), button));
+        assert_eq!(crate::app::QUIT.take(), quits, "{button}");
+    }
+}
+
+#[test]
+fn a_question_about_a_draft_takes_the_place_of_the_one_about_quitting() {
+    let app = quitting_when_closed("page-one-question", EngineState::Recording);
+    let (page, _screen) = page_on_screen(&app);
+    let shell = Shell::get(page.ui());
+    ask(&page);
+    page.leaving.expect_a_change(PendingChange {
+        page: "nav.audio",
+        restarts: true,
+        recording: false,
+    });
+    assert!(!goes(&page));
+    assert!(shell.get_leave().open && !shell.get_quit_asked().open);
 }
 
 #[test]

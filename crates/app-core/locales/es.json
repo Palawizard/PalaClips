@@ -571,7 +571,7 @@
     "videos": "Vídeos"
   },
   "messages": {
-    "games_not_followed": "PalaClips no ve cuándo se inicia un juego: la repetición no se activará sola. {reason}",
+    "games_not_followed": "PalaClips no ve cuándo se inicia un juego: la repetición no se activará sola. Reinicia PalaClips.",
     "app_not_started": "PalaClips no ha podido iniciarse: {reason}",
     "app_not_answering": "PalaClips ya está abierto, pero no responde. Ciérralo en el Administrador de tareas y vuelve a abrirlo.",
     "interface_failed": "la interfaz no ha podido abrirse ({detail}). Vuelve a abrir PalaClips y, si el mensaje aparece otra vez, reinicia Windows.",
@@ -932,6 +932,10 @@
     "title": "Hay una grabación en curso",
     "body": "Al salir se detiene. El vídeo se guarda en tus clips.",
     "stay": "Seguir grabando",
+    "clipTitle": "Hay un clip en curso",
+    "clipBody": "Al salir se detiene ahora. Lo que ya está grabado se guarda en tus clips.",
+    "clipToo": "También se detiene el clip en curso.",
+    "clipStay": "Dejar que termine el clip",
     "filesTitle": "Hay vídeos sin terminar",
     "filesBody": "Al salir se detiene la exportación o la compresión. Los clips originales se conservan.",
     "filesToo": "También se detiene la exportación o la compresión.",

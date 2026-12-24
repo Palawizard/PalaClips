@@ -254,6 +254,9 @@ impl Page {
                 if let EngineEvent::StateChanged { state } = &event {
                     self.engine_state(*state);
                 }
+                if let EngineEvent::PostRoll { .. } = &event {
+                    self.refresh_quit_question();
+                }
                 self.meters.receive(&event);
                 self.parts().iter().for_each(|part| part.receive(&event));
                 self.onboarding.receive(&event);

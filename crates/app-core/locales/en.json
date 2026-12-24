@@ -571,7 +571,7 @@
     "videos": "Videos"
   },
   "messages": {
-    "games_not_followed": "PalaClips cannot see games start: the replay will not arm by itself. {reason}",
+    "games_not_followed": "PalaClips cannot see games start: the replay will not arm by itself. Restart PalaClips.",
     "app_not_started": "PalaClips could not start: {reason}",
     "app_not_answering": "PalaClips is already running but isn't responding. End it in Task Manager, then start it again.",
     "interface_failed": "the interface could not open ({detail}). Start PalaClips again and, if the message comes back, restart Windows.",
@@ -932,6 +932,10 @@
     "title": "A recording is running",
     "body": "Quitting stops it. The video is kept in your clips.",
     "stay": "Keep recording",
+    "clipTitle": "A clip is in progress",
+    "clipBody": "Quitting stops it now. What is already recorded is kept in your clips.",
+    "clipToo": "The clip in progress stops too.",
+    "clipStay": "Let the clip finish",
     "filesTitle": "Some videos are not finished",
     "filesBody": "Quitting stops the export or compression. The original clips are kept.",
     "filesToo": "The export or compression stops too.",

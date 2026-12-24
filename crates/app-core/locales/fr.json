@@ -571,7 +571,7 @@
     "videos": "Vidéos"
   },
   "messages": {
-    "games_not_followed": "PalaClips ne voit pas les jeux se lancer : le replay ne s'armera pas tout seul. {reason}",
+    "games_not_followed": "PalaClips ne voit pas les jeux se lancer : le replay ne s'armera pas tout seul. Relance PalaClips.",
     "app_not_started": "PalaClips n'a pas pu démarrer : {reason}",
     "app_not_answering": "PalaClips est déjà ouvert mais ne répond pas. Ferme-le dans le Gestionnaire des tâches, puis relance-le.",
     "interface_failed": "l'interface n'a pas pu s'ouvrir ({detail}). Relance PalaClips et, si le message revient, redémarre Windows.",
@@ -932,6 +932,10 @@
     "title": "Un enregistrement est en cours",
     "body": "Quitter l'arrête. La vidéo est gardée dans tes clips.",
     "stay": "Continuer l'enregistrement",
+    "clipTitle": "Un clip est en cours",
+    "clipBody": "Quitter l'arrête tout de suite. Ce qui est déjà enregistré est gardé dans tes clips.",
+    "clipToo": "Le clip en cours s'arrête aussi.",
+    "clipStay": "Laisser finir le clip",
     "filesTitle": "Des vidéos ne sont pas terminées",
     "filesBody": "Quitter arrête l'export ou la compression en cours. Les clips d'origine sont gardés.",
     "filesToo": "L'export ou la compression en cours s'arrête aussi.",

@@ -114,6 +114,9 @@ impl Page {
     fn asked_to_leave(&self, action: LeaveAction) -> Option<LeaveAction> {
         self.end_typing();
         let allowed = self.leaving.guard.borrow_mut().leave(action);
+        if allowed.is_none() {
+            Shell::get(&self.ui).set_quit_asked(QuitRequest::default());
+        }
         self.show_leave_request();
         allowed
     }

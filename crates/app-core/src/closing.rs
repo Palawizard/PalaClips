@@ -2,7 +2,7 @@ use palaclips_engine::events::EngineState;
 
 use crate::notice::Opens;
 use crate::settings::OnClose;
-use crate::view::quit::QuitText;
+use crate::view::quit::{QuitText, Stops};
 use crate::{AppCore, i18n};
 
 impl AppCore {
@@ -12,8 +12,13 @@ impl AppCore {
 
     // None when quitting stops nothing that someone started.
     pub fn quit_question(&self) -> Option<QuitText> {
-        let recording = self.state() == EngineState::Recording;
-        QuitText::new(self.language(), recording, self.is_writing_files())
+        let status = self.status().unwrap_or_default();
+        let stops = Stops {
+            recording: status.state == EngineState::Recording,
+            clip: status.clip_ends_at_ms.is_some(),
+            files: self.is_writing_files(),
+        };
+        QuitText::new(self.language(), stops)
     }
 
     fn is_writing_files(&self) -> bool {
@@ -98,6 +103,11 @@ mod tests {
             state: EngineState::Idle,
         });
         let asks = || app.core.quit_question().is_some();
+        let clip = |ends_in_secs| app.receive(EngineEvent::PostRoll { ends_in_secs });
+        clip(Some(10.0));
+        assert!(asks());
+        clip(None);
+        assert!(!asks());
         app.running_export(7);
         assert!(asks());
         app.core.exports.lock().expect("exports").clear();
