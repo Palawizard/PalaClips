@@ -295,6 +295,25 @@ fn a_replay_disarmed_by_hand_while_it_records_stays_so() {
 }
 
 #[test]
+fn a_replay_armed_by_hand_after_the_game_is_not_disarmed_by_an_old_order() {
+    let mut play = Play::new("auto-arm-old-order");
+    play.launch(0, GAME);
+    play.state(EngineState::ReplayArmed);
+    play.at(5, None);
+    play.state(EngineState::Idle);
+    play.close(GAME);
+    play.at(10, None);
+    assert_eq!(play.at(70, None), Some(Action::EndReplay));
+    assert!(play.following.is_idle(), "nothing is left to disarm");
+    play.state(EngineState::ReplayArmed);
+    assert_eq!(play.at(75, None), None);
+    play.state(EngineState::Recording);
+    assert_eq!(play.at(80, None), None);
+    play.state(EngineState::ReplayArmed);
+    assert_eq!(play.at(3700, None), None);
+}
+
+#[test]
 fn a_calibration_during_a_clip_does_not_forget_that_the_game_is_over() {
     let mut play = Play::new("auto-arm-calibration-clip");
     play.launch(0, GAME);
@@ -559,6 +578,7 @@ enum Step {
     Record(bool),
     Clip(bool),
     RecordJustBeforeTheOrder { over_at_once: bool },
+    ByHand { arms: bool },
 }
 
 fn steps() -> impl Strategy<Value = Vec<Step>> {
@@ -569,11 +589,12 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
         1 => any::<bool>().prop_map(Step::Record),
         1 => any::<bool>().prop_map(Step::Clip),
         1 => any::<bool>().prop_map(|over_at_once| Step::RecordJustBeforeTheOrder { over_at_once }),
+        1 => any::<bool>().prop_map(|arms| Step::ByHand { arms }),
     ];
     prop::collection::vec(step, 1..60)
 }
 
-// Like the engine: nothing arms nor disarms while a video is being written.
+// Like the engine: no order is followed while a video is written, nor said when it changes nothing.
 #[derive(Debug, Default)]
 struct Simulated {
     armed: bool,
@@ -614,8 +635,24 @@ impl Simulated {
                 self.record(false);
             }
         } else {
-            self.armed = order == Some(Action::Arm);
+            self.arm(order == Some(Action::Arm));
+        }
+    }
+
+    fn arm(&mut self, armed: bool) {
+        if self.armed != armed {
+            self.armed = armed;
             self.tells(self.state());
+        }
+    }
+
+    // Someone who disarms the replay also stops what it writes.
+    fn arm_by_hand(&mut self, arms: bool) {
+        if arms && !self.recording {
+            self.arm(true);
+        } else if !arms && self.state() != EngineState::Idle {
+            (self.armed, self.recording, self.clip) = (false, false, false);
+            self.tells(EngineState::Idle);
         }
     }
 }
@@ -629,6 +666,7 @@ proptest! {
         let mut engine = Simulated::default();
         let mut open = [false; 3];
         let mut last_open = 0;
+        let (mut by_hand, mut ended) = (false, false);
         let pass = |
             following: &mut Following,
             engine: &mut Simulated,
@@ -653,6 +691,7 @@ proptest! {
                 Step::Show(game) => {
                     open[game] = true;
                     shown = Some(game);
+                    ended = false;
                 }
                 Step::Close(game) => open[game] = false,
                 Step::Wait(more) => secs += more,
@@ -661,6 +700,10 @@ proptest! {
                 Step::RecordJustBeforeTheOrder { over_at_once } => {
                     engine.records_first = Some(over_at_once);
                 }
+                Step::ByHand { arms } => {
+                    by_hand = true;
+                    engine.arm_by_hand(arms);
+                }
             }
             if open.contains(&true) {
                 last_open = secs;
@@ -668,19 +711,21 @@ proptest! {
             if pass(&mut following, &mut engine, secs, open, shown) == Some(Action::EndReplay) {
                 prop_assert!(!open.contains(&true));
                 prop_assert!(secs - last_open >= DELAY);
+                prop_assert!(!ended, "the replay armed since is not the one of a game");
+                ended = !engine.armed;
             }
         }
         pass(&mut following, &mut engine, secs, open, None);
         engine.record(false);
         engine = Simulated { armed: engine.armed, passed: engine.passed, ..Simulated::default() };
         pass(&mut following, &mut engine, secs, open, None);
-        if open.contains(&true) {
+        if open.contains(&true) && !by_hand {
             prop_assert!(engine.armed);
         }
         for wait in [0, DELAY, DELAY] {
             pass(&mut following, &mut engine, secs + wait, [false; 3], None);
         }
         prop_assert!(following.is_idle());
-        prop_assert!(!engine.armed);
+        prop_assert!(!engine.armed || by_hand);
     }
 }

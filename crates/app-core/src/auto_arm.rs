@@ -167,12 +167,9 @@ impl Following {
         if self.arms.ask() {
             return Some(Action::Arm);
         }
-        // A calibration may look idle, and arms the replay again unless it is told not to.
-        if self.disarms.ask() {
-            return Some(Action::EndReplay);
-        }
-        self.disarms = Due::No;
-        None
+        // Said once: only a calibration, which looks idle, would arm the replay again.
+        let disarms = std::mem::take(&mut self.disarms);
+        (disarms == Due::Wanted).then_some(Action::EndReplay)
     }
 }
 
