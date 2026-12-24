@@ -51,3 +51,22 @@ fn a_second_calibration_is_refused_and_the_first_one_goes_on() {
         .expect_err("refusal");
     assert!(!app.core.is_calibrating());
 }
+
+#[test]
+fn a_failure_said_while_the_engine_stops_is_told_before_the_app_ends() {
+    let app = TestApp::new("last-events");
+    let (sender, events) = channel();
+    app.core.hear(events).expect("heard");
+    let engine = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        let said = sender.send(EngineEvent::Alert {
+            severity: Severity::Error,
+            text: Localized::new("clip_save_failed").with("reason", Localized::new("disk_full")),
+            message: String::new(),
+        });
+        said.expect("said");
+    });
+    app.core.shutdown();
+    engine.join().expect("engine");
+    assert_eq!(app.shell.toasts().len(), 1);
+}

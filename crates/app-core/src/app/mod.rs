@@ -4,6 +4,7 @@ mod preferences;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
@@ -28,6 +29,7 @@ use crate::{explorer, internal_error};
 
 pub const MAX_PREVIEWS: usize = 12;
 const LAST_WRITES: Duration = Duration::from_secs(3);
+const LAST_EVENTS: Duration = Duration::from_secs(2);
 
 #[derive(Debug)]
 pub(crate) enum AppPaths {
@@ -123,6 +125,7 @@ pub struct AppCore {
     pub(crate) cut: Mutex<Vec<Localized>>,
     pub(crate) tray: Mutex<Option<TrayView>>,
     pub(crate) game_watch: Mutex<Option<Box<dyn WindowWatch>>>,
+    events_heard: Mutex<Option<Receiver<()>>>,
 }
 
 #[derive(Debug, Default)]
@@ -209,6 +212,7 @@ impl AppCore {
             cut: Mutex::default(),
             tray: Mutex::default(),
             game_watch: Mutex::default(),
+            events_heard: Mutex::default(),
         });
         (core, loaded.problem)
     }
@@ -225,16 +229,7 @@ impl AppCore {
                 .collect();
         }
         self.handle.set(handle.clone()).ok();
-        let events = engine.events().clone();
-        let core = Arc::downgrade(self);
-        std::thread::Builder::new()
-            .name("palaclips-events".into())
-            .spawn(move || {
-                for event in events.iter() {
-                    let Some(core) = core.upgrade() else { return };
-                    core.receive(event);
-                }
-            })?;
+        self.hear(engine.events().clone())?;
         if let Ok(mut slot) = self.engine.lock() {
             *slot = Some(engine);
         }
@@ -242,6 +237,37 @@ impl AppCore {
             handle.arm()?;
         }
         Ok(())
+    }
+
+    fn hear(
+        self: &Arc<Self>,
+        events: impl IntoIterator<Item = EngineEvent> + Send + 'static,
+    ) -> palaclips_engine::Result<()> {
+        let (heard, all_heard) = channel::<()>();
+        let core = Arc::downgrade(self);
+        std::thread::Builder::new()
+            .name("palaclips-events".into())
+            .spawn(move || {
+                let _heard = heard;
+                for event in events {
+                    let Some(core) = core.upgrade() else { return };
+                    core.receive(event);
+                }
+            })?;
+        if let Ok(mut slot) = self.events_heard.lock() {
+            *slot = Some(all_heard);
+        }
+        Ok(())
+    }
+
+    // What the engine says while it stops may be a failure, that nobody would hear after the app.
+    fn wait_for_the_last_events(&self) {
+        let heard = self.events_heard.lock().ok();
+        if let Some(heard) = heard.and_then(|mut slot| slot.take())
+            && heard.recv_timeout(LAST_EVENTS) == Err(RecvTimeoutError::Timeout)
+        {
+            tracing::warn!("the engine still had something to say when the app ended");
+        }
     }
 
     pub fn engine(&self) -> palaclips_engine::Result<&EngineHandle> {
@@ -252,6 +278,7 @@ impl AppCore {
         self.stop_following_games();
         let engine = self.engine.lock().ok().and_then(|mut engine| engine.take());
         drop(engine);
+        self.wait_for_the_last_events();
         self.tell_the_cut();
         self.stop_writing(LAST_WRITES);
     }
