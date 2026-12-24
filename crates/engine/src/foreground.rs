@@ -196,6 +196,7 @@ fn is_overlay(ex_style: u32) -> bool {
 
 pub struct ForegroundWatch {
     thread_id: u32,
+    complete: bool,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -248,11 +249,12 @@ impl ForegroundWatch {
                             WINEVENT_OUTOFCONTEXT,
                         )
                     });
-                if hooks.iter().any(HWINEVENTHOOK::is_invalid) {
+                let complete = !hooks.iter().any(HWINEVENTHOOK::is_invalid);
+                if !complete {
                     tracing::warn!("suivi du premier plan incomplet : un changement de jeu peut passer inaperçu");
                 }
                 report_foreground();
-                ready_tx.send(thread_id).ok();
+                ready_tx.send((thread_id, complete)).ok();
                 // SAFETY: standard message loop on the thread that owns the hooks.
                 unsafe {
                     while GetMessageW(&mut message, None, 0, 0).as_bool() {
@@ -264,13 +266,21 @@ impl ForegroundWatch {
                 }
                 WATCH.with_borrow_mut(Option::take);
             })?;
-        let thread_id = ready
+        let (thread_id, complete) = ready
             .recv()
             .map_err(|_| EngineError::Audio("suivi du premier plan impossible".into()))?;
         Ok(Self {
             thread_id,
+            complete,
             thread: Some(thread),
         })
+    }
+}
+
+impl ForegroundWatch {
+    // False when Windows refused a hook: some windows come to the front without a word.
+    pub fn sees_every_window(&self) -> bool {
+        self.complete
     }
 }
 

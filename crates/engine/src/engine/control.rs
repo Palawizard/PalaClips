@@ -64,7 +64,7 @@ impl Core {
                     Command::Calibrate(reply) => {
                         reply.send(Err(EngineError::CalibrationBusy)).ok();
                     }
-                    Command::Arm | Command::Disarm => {
+                    Command::Arm | Command::Disarm | Command::EndReplay => {
                         if let Some(pending) = self.calibration.as_mut() {
                             pending.was_armed = matches!(command, Command::Arm);
                         }
@@ -90,15 +90,12 @@ impl Core {
             match command {
                 Command::Arm => self.arm(),
                 Command::Disarm => self.disarm(),
+                Command::EndReplay => self.end_replay(),
                 Command::SaveReplay => self.save_replay(),
                 Command::StartRecording => self.start_recording(),
                 Command::StopRecording => self.stop_recording(),
                 Command::RecordingEnded => self.recording_ended(),
-                Command::FinishClip => {
-                    if let Some(pipeline) = self.pipeline.as_mut() {
-                        pipeline.finish_post_roll_at(Hns::now());
-                    }
-                }
+                Command::FinishClip => self.finish_clip(),
                 Command::PostRollEnded => self.post_roll_ended(),
                 Command::Configure(config) => self.configure(*config),
                 Command::Calibrate(reply) => self.start_calibration(reply),
@@ -115,6 +112,12 @@ impl Core {
                     break;
                 }
             }
+        }
+    }
+
+    fn finish_clip(&mut self) {
+        if let Some(pipeline) = self.pipeline.as_mut() {
+            pipeline.finish_post_roll_at(Hns::now());
         }
     }
 
@@ -204,6 +207,15 @@ impl Core {
             capture: None,
         };
         self.emit(event);
+    }
+
+    // Decided here: a recording asked just before may not have said yet that it runs.
+    pub(super) fn end_replay(&mut self) {
+        if self.recording.is_some() || self.cuts_a_clip() {
+            tracing::info!("the replay stays armed: a video is being written");
+        } else {
+            self.disarm();
+        }
     }
 
     pub(super) fn disarm(&mut self) {

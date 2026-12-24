@@ -6,6 +6,15 @@ use crate::events::{EngineEvent, Localized, Severity, tell};
 use crate::games;
 
 impl Core {
+    pub(super) fn replay_not_saved(&self, error: &EngineError) {
+        tracing::warn!(%error, "sauvegarde du replay impossible");
+        self.alert(
+            Severity::Warning,
+            Localized::new("clip_save_failed").with("reason", error.localized()),
+            format!("Clip non sauvegardé : {error}."),
+        );
+    }
+
     pub(super) fn save_replay(&mut self) {
         let requested = Hns::now();
         let after = Hns(i64::from(self.config.replay.after_secs) * HNS_PER_SECOND);
@@ -45,12 +54,7 @@ impl Core {
                 );
             }
             Err(error) => {
-                tracing::warn!(%error, "sauvegarde du replay impossible");
-                self.alert(
-                    Severity::Warning,
-                    Localized::new("clip_save_failed").with("reason", error.localized()),
-                    format!("Clip non sauvegardé : {error}."),
-                );
+                self.replay_not_saved(&error);
             }
         }
     }

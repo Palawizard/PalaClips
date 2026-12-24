@@ -9,12 +9,14 @@ use super::recovery::RECOVERY_DELAYS;
 use super::*;
 use crate::awake::AwakeWatch;
 use crate::capture::VideoCapture;
-use crate::config::{CaptureTarget, VideoCodec};
+use crate::config::{CaptureTarget, RecordVideo, VideoCodec};
 use crate::encode::EncoderInfo;
 use crate::events::EngineState;
 use crate::foreground::CurrentGame;
 use crate::record::Recorder;
 use crate::replay::PostRollCut;
+
+mod writing;
 
 fn stopped_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
     let (events, received) = bounded(EVENT_QUEUE);

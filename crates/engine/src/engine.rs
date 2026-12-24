@@ -57,6 +57,7 @@ const CALIBRATION_TIMEOUT: Duration = Duration::from_secs(90);
 enum Command {
     Arm,
     Disarm,
+    EndReplay,
     SaveReplay,
     StartRecording,
     StopRecording,
@@ -163,6 +164,11 @@ impl EngineHandle {
 
     pub fn disarm(&self) -> Result<()> {
         self.send(Command::Disarm)
+    }
+
+    // Does nothing while a video is being written.
+    pub fn end_replay(&self) -> Result<()> {
+        self.send(Command::EndReplay)
     }
 
     pub fn save_replay(&self) -> Result<()> {

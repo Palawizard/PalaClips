@@ -24,6 +24,7 @@ impl Core {
         let include_replay = self.config.record.include_replay && replay_was_armed;
         let duration = (include_replay && !separate)
             .then(|| Hns(i64::from(self.config.replay.duration_secs) * HNS_PER_SECOND));
+        let mut lost = None;
         let result = match (self.pipeline.as_mut(), root) {
             (None, _) => return,
             (Some(_), Err(error)) => Err(error),
@@ -35,11 +36,9 @@ impl Core {
                     kind: RecordKind::Recording,
                 };
                 if separate {
-                    if include_replay
-                        && let Err(error) =
-                            pipeline.save(Hns::now(), &game, &self.config, &self.events)
-                    {
-                        tracing::info!(%error, "replay en cours non sauvegardé avant l'enregistrement");
+                    if include_replay {
+                        let saved = pipeline.save(Hns::now(), &game, &self.config, &self.events);
+                        lost = saved.err();
                     }
                     pipeline.request_separate_recording(target, &self.config, &self.events)
                 } else {
@@ -47,6 +46,13 @@ impl Core {
                 }
             }
         };
+        match lost {
+            Some(EngineError::ClipTooShort) => {
+                tracing::info!("nothing new in memory to save before the recording");
+            }
+            Some(error) => self.replay_not_saved(&error),
+            None => {}
+        }
         if let Err(error) = result {
             tracing::error!(%error, "enregistrement impossible");
             self.recording_failed(&error);
