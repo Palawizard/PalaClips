@@ -1,9 +1,10 @@
 use palaclips_engine::config::CaptureTarget;
 use palaclips_engine::events::{EngineEvent, Localized, Severity};
-use proptest::prelude::*;
 
 use super::*;
 use crate::testing::{TestApp, wait_until};
+
+mod sequences;
 
 const GAME: &str = "Game.exe";
 const NEXT: &str = "Next.exe";
@@ -31,6 +32,7 @@ struct Play {
     app: TestApp,
     following: Following,
     start: Instant,
+    pid: u32,
 }
 
 impl Play {
@@ -43,6 +45,7 @@ impl Play {
             app,
             following: Following::default(),
             start: Instant::now(),
+            pid: 1,
         }
     }
 
@@ -58,7 +61,31 @@ impl Play {
 
     fn launch(&mut self, secs: u64, exe: &str) -> Option<Action> {
         self.app.shell.launch(exe);
-        self.at(secs, Some(full_screen(exe)))
+        self.pid += 1;
+        self.at(secs, Some(self.shown(exe)))
+    }
+
+    fn shown(&self, exe: &str) -> ForegroundWindow {
+        ForegroundWindow {
+            pid: self.pid,
+            ..full_screen(exe)
+        }
+    }
+
+    fn disarm_by_hand(&self) {
+        let mut passed = self.app.core.passed.lock().expect("passed");
+        passed.ordered(Action::Disarm);
+        drop(passed);
+        self.state(EngineState::Idle);
+    }
+
+    fn breaks(&self) {
+        self.app.receive(EngineEvent::Alert {
+            severity: Severity::Error,
+            text: Localized::new("replay_stopped"),
+            message: String::new(),
+        });
+        self.state(EngineState::Idle);
     }
 
     fn close(&self, exe: &str) {
@@ -134,12 +161,12 @@ fn a_replay_disarmed_by_hand_stays_so_until_the_next_game() {
     play.launch(0, GAME);
     play.state(EngineState::ReplayArmed);
     play.at(5, None);
-    play.state(EngineState::Idle);
-    assert_eq!(play.at(20, Some(full_screen(GAME))), None);
+    play.disarm_by_hand();
+    assert_eq!(play.at(20, Some(play.shown(GAME))), None);
     assert_eq!(play.launch(30, NEXT), Some(Action::Arm));
     play.state(EngineState::ReplayArmed);
     play.at(35, None);
-    play.state(EngineState::Idle);
+    play.disarm_by_hand();
     play.close(NEXT);
     play.at(40, None);
     assert_eq!(play.launch(50, NEXT), None, "still the same game");
@@ -200,6 +227,19 @@ fn a_browser_left_open_after_a_video_does_not_outlive_the_game() {
 }
 
 #[test]
+fn a_game_back_in_full_screen_keeps_the_replay_armed_after_the_other_one() {
+    let mut play = Play::new("auto-arm-back");
+    play.launch(0, GAME);
+    play.state(EngineState::ReplayArmed);
+    play.launch(5, NEXT);
+    play.at(10, Some(windowed(GAME)));
+    play.at(15, Some(full_screen(GAME)));
+    play.close(NEXT);
+    play.at(20, None);
+    assert_eq!(play.at(200, None), None);
+}
+
+#[test]
 fn an_app_ignored_meanwhile_is_no_longer_a_game() {
     let mut play = Play::new("auto-arm-ignored");
     play.launch(0, BROWSER);
@@ -251,7 +291,7 @@ fn a_replay_disarmed_by_hand_before_the_next_check_stays_so_after_a_recording() 
     let mut play = Play::new("auto-arm-by-hand-fast");
     assert_eq!(play.launch(0, GAME), Some(Action::Arm));
     play.state(EngineState::ReplayArmed);
-    play.state(EngineState::Idle);
+    play.disarm_by_hand();
     assert_eq!(play.at(5, None), None);
     play.state(EngineState::Recording);
     assert_eq!(play.at(10, None), None);
@@ -277,7 +317,7 @@ fn a_replay_disarmed_by_hand_right_after_a_recording_stays_so() {
     play.state(EngineState::Recording);
     assert_eq!(play.at(5, None), None);
     play.state(EngineState::ReplayArmed);
-    play.state(EngineState::Idle);
+    play.disarm_by_hand();
     assert_eq!(play.at(10, None), None);
     assert_eq!(play.at(15, None), None);
 }
@@ -289,7 +329,7 @@ fn a_replay_disarmed_by_hand_while_it_records_stays_so() {
     play.state(EngineState::ReplayArmed);
     play.state(EngineState::Recording);
     assert_eq!(play.at(5, None), None);
-    play.state(EngineState::Idle);
+    play.disarm_by_hand();
     assert_eq!(play.at(10, None), None);
     assert_eq!(play.at(15, None), None);
 }
@@ -302,7 +342,7 @@ fn a_replay_disarmed_by_hand_stays_so_when_the_game_came_during_a_recording() {
     play.state(EngineState::Recording);
     assert_eq!(play.launch(5, GAME), None);
     assert_eq!(play.at(1800, None), None);
-    play.state(EngineState::Idle);
+    play.disarm_by_hand();
     assert_eq!(play.at(1805, None), None);
     assert_eq!(play.launch(1810, NEXT), Some(Action::Arm));
 }
@@ -317,7 +357,7 @@ fn a_replay_disarmed_by_hand_stays_so_when_the_game_came_during_a_clip() {
     assert_eq!(play.launch(0, GAME), None);
     play.app
         .receive(EngineEvent::PostRoll { ends_in_secs: None });
-    play.state(EngineState::Idle);
+    play.disarm_by_hand();
     assert_eq!(play.at(5, None), None);
     assert_eq!(play.launch(10, NEXT), Some(Action::Arm));
 }
@@ -328,7 +368,7 @@ fn a_replay_armed_by_hand_after_the_game_is_not_disarmed_by_an_old_order() {
     play.launch(0, GAME);
     play.state(EngineState::ReplayArmed);
     play.at(5, None);
-    play.state(EngineState::Idle);
+    play.disarm_by_hand();
     play.close(GAME);
     play.at(10, None);
     assert_eq!(play.at(70, None), Some(Action::EndReplay));
@@ -407,24 +447,97 @@ fn a_game_that_ends_during_a_calibration_still_disarms_the_replay() {
 
 #[test]
 fn a_game_that_took_the_replay_down_arms_it_again_when_it_comes_back() {
-    for broke in [true, false] {
+    for seen_closed in [true, false] {
         let mut play = Play::new("auto-arm-crash");
         play.launch(0, GAME);
         play.state(EngineState::ReplayArmed);
         play.at(5, None);
         play.close(GAME);
-        play.state(EngineState::Idle);
-        if broke {
-            play.app.receive(EngineEvent::Alert {
-                severity: Severity::Error,
-                text: Localized::new(REPLAY_STOPPED),
-                message: String::new(),
-            });
+        play.breaks();
+        if seen_closed {
+            assert_eq!(play.at(10, None), None);
         }
-        assert_eq!(play.at(10, None), None);
-        assert_eq!(play.launch(30, GAME), broke.then_some(Action::Arm));
+        assert_eq!(play.launch(12, GAME), Some(Action::Arm), "{seen_closed}");
         assert_eq!(play.at(35, None), None);
     }
+}
+
+#[test]
+fn a_replay_that_broke_waits_for_the_game_to_be_launched_again() {
+    let mut play = Play::new("auto-arm-broke");
+    play.launch(0, GAME);
+    play.state(EngineState::ReplayArmed);
+    play.at(5, None);
+    play.breaks();
+    assert_eq!(play.at(10, Some(windowed(GAME))), None);
+    assert_eq!(play.at(15, Some(play.shown(GAME))), None);
+}
+
+#[test]
+fn a_game_launched_again_during_a_recording_arms_the_replay_that_broke_before() {
+    let mut play = Play::new("auto-arm-broke-then-records");
+    play.launch(0, GAME);
+    play.state(EngineState::ReplayArmed);
+    play.at(5, None);
+    play.close(GAME);
+    play.breaks();
+    play.at(10, None);
+    play.state(EngineState::Recording);
+    assert_eq!(play.launch(20, GAME), None);
+    play.state(EngineState::Idle);
+    assert_eq!(play.at(25, None), Some(Action::Arm));
+}
+
+#[test]
+fn a_replay_that_could_not_start_again_is_armed_with_the_next_launch() {
+    let mut play = Play::new("auto-arm-not-restarted");
+    play.launch(0, GAME);
+    play.state(EngineState::ReplayArmed);
+    play.at(5, None);
+    play.state(EngineState::Idle);
+    play.app.receive(EngineEvent::Alert {
+        severity: Severity::Error,
+        text: Localized::new("replay_arm_failed"),
+        message: String::new(),
+    });
+    play.close(GAME);
+    assert_eq!(play.at(10, None), None);
+    assert_eq!(play.launch(20, GAME), Some(Action::Arm));
+}
+
+#[test]
+fn a_game_back_in_full_screen_beside_another_leaves_a_disarmed_replay_off() {
+    let mut play = Play::new("auto-arm-back-in-front");
+    play.launch(0, NEXT);
+    play.state(EngineState::ReplayArmed);
+    play.launch(5, GAME);
+    play.disarm_by_hand();
+    assert_eq!(play.at(10, Some(windowed(GAME))), None);
+    assert_eq!(play.at(15, Some(play.shown(GAME))), None);
+    assert_eq!(play.launch(20, "Third.exe"), Some(Action::Arm));
+}
+
+#[test]
+fn disarming_a_recording_alone_leaves_the_replay_off_until_the_next_game() {
+    let mut play = Play::new("auto-arm-disarmed-recording");
+    play.state(EngineState::Recording);
+    assert_eq!(play.launch(0, GAME), None);
+    play.disarm_by_hand();
+    assert_eq!(play.at(5, None), None);
+    assert_eq!(play.launch(10, NEXT), Some(Action::Arm));
+}
+
+#[test]
+fn an_order_given_by_hand_is_noted_with_the_one_that_gave_it() {
+    let app = TestApp::with_engine("auto-arm-noted");
+    let noted = || {
+        let mut passed = app.core.passed.lock().expect("passed");
+        passed.read().disarmed_by_hand
+    };
+    app.core.run(Action::Disarm).expect("disarm");
+    assert_eq!(noted(), Some(true));
+    app.core.run(Action::EndReplay).expect("end");
+    assert_eq!(noted(), None);
 }
 
 #[test]
@@ -434,17 +547,13 @@ fn a_game_seen_running_again_before_its_window_still_arms_the_replay() {
     play.state(EngineState::ReplayArmed);
     play.at(5, None);
     play.close(GAME);
-    play.state(EngineState::Idle);
-    play.app.receive(EngineEvent::Alert {
-        severity: Severity::Error,
-        text: Localized::new(REPLAY_STOPPED),
-        message: String::new(),
-    });
+    play.breaks();
     play.at(10, None);
     play.app.shell.launch(GAME);
+    play.pid += 1;
     assert_eq!(play.at(30, Some(windowed("Launcher.exe"))), None);
     assert_eq!(play.at(35, None), None);
-    assert_eq!(play.at(40, Some(full_screen(GAME))), Some(Action::Arm));
+    assert_eq!(play.at(40, Some(play.shown(GAME))), Some(Action::Arm));
 }
 
 #[test]
@@ -596,175 +705,4 @@ fn a_watch_that_windows_refuses_is_told_and_tried_again() {
     set(true);
     assert!(!alerted());
     assert!(app.shell.shows(windowed(GAME)));
-}
-
-#[derive(Debug, Clone)]
-enum Step {
-    Show(usize),
-    Close(usize),
-    Wait(u64),
-    Record(bool),
-    Clip(bool),
-    RecordJustBeforeTheOrder { over_at_once: bool },
-    ByHand { arms: bool },
-}
-
-fn steps() -> impl Strategy<Value = Vec<Step>> {
-    let step = prop_oneof![
-        3 => (0..3_usize).prop_map(Step::Show),
-        3 => (0..3_usize).prop_map(Step::Close),
-        3 => (1..100_u64).prop_map(Step::Wait),
-        1 => any::<bool>().prop_map(Step::Record),
-        1 => any::<bool>().prop_map(Step::Clip),
-        1 => any::<bool>().prop_map(|over_at_once| Step::RecordJustBeforeTheOrder { over_at_once }),
-        1 => any::<bool>().prop_map(|arms| Step::ByHand { arms }),
-    ];
-    prop::collection::vec(step, 1..60)
-}
-
-// Like the engine: no order is followed while a video is written, nor said when it changes nothing.
-#[derive(Debug, Default)]
-struct Simulated {
-    armed: bool,
-    recording: bool,
-    clip: bool,
-    records_first: Option<bool>,
-    passed: Passed,
-}
-
-impl Simulated {
-    fn state(&self) -> EngineState {
-        match (self.recording, self.armed) {
-            (true, _) => EngineState::Recording,
-            (false, true) => EngineState::ReplayArmed,
-            (false, false) => EngineState::Idle,
-        }
-    }
-
-    fn tells(&mut self, state: EngineState) {
-        self.passed.note(&EngineEvent::StateChanged { state });
-    }
-
-    fn record(&mut self, on: bool) {
-        if on == self.recording {
-            return;
-        }
-        self.recording = on;
-        self.tells(self.state());
-    }
-
-    fn follow(&mut self, order: Option<Action>) {
-        if order.is_none() {
-            return;
-        }
-        if let Some(over_at_once) = self.records_first.take() {
-            self.record(true);
-            if over_at_once {
-                self.record(false);
-            }
-        } else {
-            self.arm(order == Some(Action::Arm));
-        }
-    }
-
-    fn arm(&mut self, armed: bool) {
-        if self.armed != armed {
-            self.armed = armed;
-            self.tells(self.state());
-        }
-    }
-
-    // Someone who disarms the replay also stops what it writes.
-    fn arm_by_hand(&mut self, arms: bool) {
-        if arms && !self.recording {
-            self.arm(true);
-        } else if !arms && self.state() != EngineState::Idle {
-            (self.armed, self.recording, self.clip) = (false, false, false);
-            self.tells(EngineState::Idle);
-        }
-    }
-}
-
-proptest! {
-    #[test]
-    fn the_replay_follows_the_games_whatever_is_written_meanwhile(steps in steps()) {
-        const DELAY: u64 = 60;
-        let (start, mut secs) = (Instant::now(), 0);
-        let mut following = Following::default();
-        let mut engine = Simulated::default();
-        let mut open = [false; 3];
-        let mut last_open = 0;
-        let (mut kept_off, mut kept_on, mut ended) = (false, false, false);
-        let pass = |
-            following: &mut Following,
-            engine: &mut Simulated,
-            secs,
-            open: [bool; 3],
-            shown: Option<usize>,
-        | {
-            let now = start + Duration::from_secs(secs);
-            let named = |exe: &str| exe.parse::<usize>().expect("index");
-            following.went_through(engine.passed.read());
-            if let Some(game) = shown {
-                following.sees(&game.to_string(), true);
-            }
-            following.check(now, Duration::from_secs(DELAY), |exe| open[named(exe)]);
-            let order = following.order(engine.state(), engine.clip, false);
-            engine.follow(order);
-            order
-        };
-        for step in steps {
-            let mut shown = None;
-            match step {
-                Step::Show(game) => {
-                    open[game] = true;
-                    shown = Some(game);
-                    ended = false;
-                    let exe = game.to_string();
-                    if !following.games.iter().any(|known| known.exe == exe) {
-                        (kept_off, kept_on) = (false, false);
-                    }
-                }
-                Step::Close(game) => open[game] = false,
-                Step::Wait(more) => secs += more,
-                Step::Record(on) => engine.record(on),
-                Step::Clip(on) => engine.clip = on && engine.armed,
-                Step::RecordJustBeforeTheOrder { over_at_once } => {
-                    engine.records_first = Some(over_at_once);
-                }
-                Step::ByHand { arms } => {
-                    let was_armed = engine.armed;
-                    engine.arm_by_hand(arms);
-                    if engine.armed != was_armed {
-                        kept_off = !arms;
-                        kept_on = arms && following.games.is_empty();
-                    }
-                }
-            }
-            if open.contains(&true) {
-                last_open = secs;
-            }
-            let order = pass(&mut following, &mut engine, secs, open, shown);
-            prop_assert!(!kept_off || order != Some(Action::Arm), "disarmed by hand");
-            if order == Some(Action::EndReplay) {
-                prop_assert!(!open.contains(&true));
-                prop_assert!(secs - last_open >= DELAY);
-                prop_assert!(!ended, "the replay armed since is not the one of a game");
-                ended = !engine.armed;
-            }
-        }
-        pass(&mut following, &mut engine, secs, open, None);
-        engine.record(false);
-        engine = Simulated { armed: engine.armed, passed: engine.passed, ..Simulated::default() };
-        let order = pass(&mut following, &mut engine, secs, open, None);
-        prop_assert!(!kept_off || order != Some(Action::Arm), "disarmed by hand");
-        if open.contains(&true) && !kept_off {
-            prop_assert!(engine.armed);
-        }
-        for wait in [0, DELAY, DELAY] {
-            pass(&mut following, &mut engine, secs + wait, [false; 3], None);
-        }
-        prop_assert!(following.is_idle());
-        prop_assert!(!engine.armed || kept_on);
-    }
 }

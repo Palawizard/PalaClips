@@ -84,6 +84,10 @@ pub fn of_hotkey(hotkey: HotkeyAction, state: EngineState) -> Action {
 impl AppCore {
     pub fn run(&self, action: Action) -> Result<()> {
         let engine = self.engine()?;
+        // Before the engine answers: its events do not say who disarmed the replay.
+        if let Ok(mut passed) = self.passed.lock() {
+            passed.ordered(action);
+        }
         match action {
             Action::Arm => engine.arm(),
             Action::Disarm => engine.disarm(),

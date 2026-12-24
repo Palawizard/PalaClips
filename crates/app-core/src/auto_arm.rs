@@ -8,7 +8,6 @@ use palaclips_engine::foreground::{CurrentGame, ForegroundWindow};
 use crate::AppCore;
 use crate::actions::Action;
 use crate::settings::AutoArm;
-use crate::status::{ActiveAlert, REPLAY_STOPPED};
 use crate::tray::TrayAction;
 
 #[cfg(not(test))]
@@ -20,9 +19,11 @@ const NOT_FOLLOWED: &str = "games_not_followed";
 #[derive(Debug)]
 struct Followed {
     exe: String,
+    pid: u32,
     closed: Option<Instant>,
-    was_closed: bool,
     looks_like_a_game: bool,
+    // Known, but no longer enough to keep the replay armed.
+    aside: bool,
 }
 
 // What the engine went through between two checks: a state may come and go without being seen.
@@ -33,9 +34,18 @@ pub(crate) struct Passed {
     video: bool,
     // Kept from one check to the next: a recording does not say what goes on under it.
     replay_on: bool,
+    disarmed_by_hand: Option<bool>,
 }
 
 impl Passed {
+    pub(crate) fn ordered(&mut self, action: Action) {
+        match action {
+            Action::Arm => self.disarmed_by_hand = Some(false),
+            Action::Disarm => self.disarmed_by_hand = Some(true),
+            _ => {}
+        }
+    }
+
     fn read(&mut self) -> Self {
         let next = Self {
             replay_on: self.replay_on,
@@ -90,14 +100,14 @@ impl Due {
     }
 }
 
-// The games seen since the last disarming. One that comes back before the delay was never closed.
+// The games seen since the last disarming. One that comes back before the delay keeps it from happening.
 #[derive(Debug, Default)]
 struct Following {
     games: Vec<Followed>,
     arms: Due,
     disarms: Due,
-    came_back: bool,
     replay_on: bool,
+    kept_off: bool,
 }
 
 impl Following {
@@ -107,38 +117,46 @@ impl Following {
 
     fn went_through(&mut self, passed: Passed) {
         self.replay_on = passed.replay_on;
-        self.arms.settle(passed.armed, passed.video);
+        self.kept_off = passed.disarmed_by_hand.unwrap_or(self.kept_off);
+        self.arms
+            .settle(passed.armed || self.kept_off, passed.video);
         // A calibration looks idle too, then arms the replay again.
         let disarmed = passed.idle && self.disarms == Due::Asked;
         self.disarms.settle(disarmed, passed.video);
     }
 
-    fn sees(&mut self, exe: &str, is_a_game: bool) {
-        let place = self.games.iter().position(|game| same(&game.exe, exe));
-        match place {
-            Some(place) => {
-                let game = &mut self.games[place];
-                game.looks_like_a_game = is_a_game;
-                if is_a_game {
-                    game.closed = None;
-                    self.came_back |= std::mem::take(&mut game.was_closed);
+    fn sees(&mut self, exe: &str, pid: u32, is_a_game: bool) {
+        let known = self.games.iter_mut().find(|game| same(&game.exe, exe));
+        match known {
+            Some(game) if is_a_game => {
+                // Launched again: a replay that broke starts again, one disarmed by hand stays off.
+                if std::mem::replace(&mut game.pid, pid) != pid && !self.kept_off {
+                    self.arms = Due::Wanted;
                 }
+                game.closed = None;
+                game.aside = false;
+                game.looks_like_a_game = true;
             }
+            Some(game) => game.looks_like_a_game = false,
             None if is_a_game => {
                 self.disarms = Due::No;
                 self.arms = Due::Wanted;
+                self.kept_off = false;
                 self.games.push(Followed {
                     exe: exe.to_owned(),
+                    pid,
                     closed: None,
-                    was_closed: false,
                     looks_like_a_game: true,
+                    aside: false,
                 });
             }
             None => {}
         }
         // A browser left open after a video in full screen must not outlive the real game.
         if self.games.iter().any(|game| game.looks_like_a_game) {
-            self.games.retain(|game| game.looks_like_a_game);
+            for game in &mut self.games {
+                game.aside |= !game.looks_like_a_game;
+            }
         }
     }
 
@@ -151,18 +169,16 @@ impl Following {
                 game.closed = None;
                 return true;
             }
-            game.was_closed = true;
             now.duration_since(*game.closed.get_or_insert(now)) < delay
         });
-        if self.games.is_empty() {
+        if self.games.iter().all(|game| game.aside) {
+            self.games.clear();
             self.arms = Due::No;
             self.disarms = Due::Wanted;
-            self.came_back = false;
         }
     }
 
-    // `lost` tells a replay that broke, often with its game, from one that someone disarmed.
-    fn order(&mut self, state: EngineState, clip_in_progress: bool, lost: bool) -> Option<Action> {
+    fn order(&mut self, state: EngineState, clip_in_progress: bool) -> Option<Action> {
         if self.replay_on {
             self.arms = Due::No;
         }
@@ -173,11 +189,7 @@ impl Following {
         }
         if state == EngineState::ReplayArmed {
             self.arms = Due::No;
-            self.came_back = false;
             return self.disarms.ask().then_some(Action::EndReplay);
-        }
-        if std::mem::take(&mut self.came_back) && lost {
-            self.arms = Due::Wanted;
         }
         if self.arms.ask() {
             return Some(Action::Arm);
@@ -240,19 +252,14 @@ impl AppCore {
         following.went_through(passed.unwrap_or_default());
         let game = CurrentGame::of(&self.config());
         if let Some(window) = window {
-            following.sees(&window.exe_name, game.is_shown_by(window));
+            following.sees(&window.exe_name, window.pid, game.is_shown_by(window));
         }
         let delay = Duration::from_secs(self.auto_arm().delay_secs.into());
         following.check(now, delay, |exe| {
             game.may_be(exe) && self.shell.is_running(exe)
         });
         let status = self.status().ok()?;
-        let lost = |alert: &ActiveAlert| alert.text.code == REPLAY_STOPPED;
-        following.order(
-            status.state,
-            status.clip_ends_at_ms.is_some(),
-            status.alerts.iter().any(lost),
-        )
+        following.order(status.state, status.clip_ends_at_ms.is_some())
     }
 
     fn run_for_the_games(&self, order: Action) {
