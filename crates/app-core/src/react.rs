@@ -11,10 +11,13 @@ use crate::notice::Opens;
 use crate::status::{CLIP_NOT_LISTED, alert};
 use crate::view::format::clock;
 
-// These failures come after the action was accepted, often while a game hides the window.
+// Nobody looks at the app when these come: after an accepted action, or as it starts with Windows.
 fn failure_title(code: &str) -> Option<&'static str> {
     match code {
         "clip_save_failed" => Some("toast.clipNotSaved"),
+        "recording_not_recovered" | "recordings_not_recovered" | "recordings_unreadable" => {
+            Some("toast.recordingNotRecovered")
+        }
         "replay_arm_failed" | "calibration_running" => Some("toast.actionFailed"),
         _ => None,
     }
@@ -395,6 +398,9 @@ mod tests {
             "recording_failed",
             "replay_stopped",
             "encoder_reset",
+            "recording_not_recovered",
+            "recordings_not_recovered",
+            "recordings_unreadable",
         ] {
             let app = quiet(&format!("quiet-failure-{code}"));
             fails(&app, code);

@@ -557,6 +557,7 @@
     "clipNotSaved": "Clip not saved",
     "clipCutShort": "Clip interrupted",
     "recordingStopped": "Recording stopped",
+    "recordingNotRecovered": "Recording not recovered",
     "replayStopped": "Replay stopped",
     "captureInterrupted": "Capture interrupted",
     "clipInProgress": "Clip in progress",

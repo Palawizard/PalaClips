@@ -100,7 +100,7 @@ le pied des pages Capture, Audio et Réglages. Hors de l'assistant, `view::failu
 décide. Un réglage refusé ou un calibrage raté se dit
 dans le pied de la page affichée, même s'il vient d'une autre (`fail_from` dans `page.rs`). Si la fenêtre est
 fermée, `window.rs` et `worker.rs` l'envoient en notification ; un export ou une compression en échec en
-reçoit aussi une quand la fenêtre est réduite.
+reçoit aussi une quand la fenêtre n'a pas le focus.
 
 Les textes viennent de `crates/app-core/locales/` (`fr.json`, `en.json`, `es.json`). Les tests de
 `i18n/catalogue_tests.rs` refusent un texte écrit dans un fichier `.slint`, une clé inconnue ou inutilisée, et
