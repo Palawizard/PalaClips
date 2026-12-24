@@ -7,7 +7,8 @@ use serde::Serialize;
 use crate::actions::{CLIP_FAILED, CLIP_INCOMPLETE, CLIPS_FAILED};
 use crate::i18n::{self, Language};
 
-pub const REPLAY_FAILURES: [&str; 2] = ["replay_arm_failed", "replay_stopped"];
+pub(crate) const REPLAY_STOPPED: &str = "replay_stopped";
+pub const REPLAY_FAILURES: [&str; 2] = ["replay_arm_failed", REPLAY_STOPPED];
 pub const CLIP_NOT_LISTED: &str = "clip_not_listed";
 pub(crate) const HOTKEY_UNAVAILABLE: &str = "hotkey_unavailable";
 pub const HOTKEYS_TAKEN: &str = "hotkeys_taken";

@@ -8,6 +8,7 @@ use palaclips_engine::foreground::{CurrentGame, ForegroundWindow};
 use crate::AppCore;
 use crate::actions::Action;
 use crate::settings::AutoArm;
+use crate::status::{ActiveAlert, REPLAY_STOPPED};
 use crate::tray::TrayAction;
 
 #[cfg(not(test))]
@@ -23,17 +24,43 @@ struct Followed {
     looks_like_a_game: bool,
 }
 
+// The engine leaves out an order that comes while a video starts: it stays asked until its effect is seen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Due {
+    #[default]
+    No,
+    Wanted,
+    Asked,
+}
+
+impl Due {
+    fn ask(&mut self) -> bool {
+        let wanted = *self == Self::Wanted;
+        if wanted {
+            *self = Self::Asked;
+        }
+        wanted
+    }
+
+    fn ask_again(&mut self) {
+        if *self == Self::Asked {
+            *self = Self::Wanted;
+        }
+    }
+}
+
 // The games seen since the last disarming. One that comes back before the delay was never closed.
 #[derive(Debug, Default)]
 struct Following {
     games: Vec<Followed>,
-    arms: bool,
-    disarms: bool,
+    arms: Due,
+    disarms: Due,
+    came_back: bool,
 }
 
 impl Following {
     fn is_idle(&self) -> bool {
-        self.games.is_empty() && !self.disarms
+        self.games.is_empty() && self.disarms == Due::No
     }
 
     fn sees(&mut self, exe: &str, is_a_game: bool) {
@@ -43,12 +70,12 @@ impl Following {
                 let game = &mut self.games[place];
                 game.looks_like_a_game = is_a_game;
                 if is_a_game {
-                    game.closed = None;
+                    self.came_back |= game.closed.take().is_some();
                 }
             }
             None if is_a_game => {
-                self.disarms = false;
-                self.arms = true;
+                self.disarms = Due::No;
+                self.arms = Due::Wanted;
                 self.games.push(Followed {
                     exe: exe.to_owned(),
                     closed: None,
@@ -75,25 +102,36 @@ impl Following {
             now.duration_since(*game.closed.get_or_insert(now)) < delay
         });
         if self.games.is_empty() {
-            self.arms = false;
-            self.disarms = true;
+            self.arms = Due::No;
+            self.disarms = Due::Wanted;
+            self.came_back = false;
         }
     }
 
-    // What waits for the end of a video being written stays due.
-    fn order(&mut self, state: EngineState, clip_in_progress: bool) -> Option<Action> {
+    // `lost` tells a replay that broke, often with its game, from one that someone disarmed.
+    fn order(&mut self, state: EngineState, clip_in_progress: bool, lost: bool) -> Option<Action> {
         if state == EngineState::Recording || clip_in_progress {
+            self.arms.ask_again();
+            self.disarms.ask_again();
             return None;
         }
-        let (arms, disarms) = (
-            std::mem::take(&mut self.arms),
-            std::mem::take(&mut self.disarms),
-        );
-        match state {
-            EngineState::Idle if arms => Some(Action::Arm),
-            EngineState::ReplayArmed if disarms => Some(Action::EndReplay),
-            _ => None,
+        if state == EngineState::ReplayArmed {
+            self.arms = Due::No;
+            self.came_back = false;
+            return self.disarms.ask().then_some(Action::EndReplay);
         }
+        if std::mem::take(&mut self.came_back) && lost {
+            self.arms = Due::Wanted;
+        }
+        if self.arms.ask() {
+            return Some(Action::Arm);
+        }
+        // A calibration may look idle, and arms the replay again unless it is told not to.
+        if self.disarms.ask() {
+            return Some(Action::EndReplay);
+        }
+        self.disarms = Due::No;
+        None
     }
 }
 
@@ -126,8 +164,8 @@ impl AppCore {
                 Ok(started) => *watch = Some(started),
                 Err(error) => {
                     drop(watch);
-                    let text = Localized::new(NOT_FOLLOWED).with("reason", error.localized());
-                    self.tell_without_a_window(&[], &text);
+                    tracing::warn!(%error, "windows coming to the front are not followed");
+                    self.tell_without_a_window(&[], &Localized::new(NOT_FOLLOWED));
                 }
             }
         }
@@ -145,17 +183,21 @@ impl AppCore {
         window: Option<&ForegroundWindow>,
         now: Instant,
     ) -> Option<Action> {
-        let config = self.config();
+        let game = CurrentGame::of(&self.config());
         if let Some(window) = window {
-            let is_a_game = CurrentGame::of(&config).is_shown_by(window);
-            following.sees(&window.exe_name, is_a_game);
+            following.sees(&window.exe_name, game.is_shown_by(window));
         }
         let delay = Duration::from_secs(self.auto_arm().delay_secs.into());
         following.check(now, delay, |exe| {
-            !config.games.is_ignored(exe) && self.shell.is_running(exe)
+            game.may_be(exe) && self.shell.is_running(exe)
         });
         let status = self.status().ok()?;
-        following.order(status.state, status.clip_ends_at_ms.is_some())
+        let lost = |alert: &ActiveAlert| alert.text.code == REPLAY_STOPPED;
+        following.order(
+            status.state,
+            status.clip_ends_at_ms.is_some(),
+            status.alerts.iter().any(lost),
+        )
     }
 
     fn run_for_the_games(&self, order: Action) {

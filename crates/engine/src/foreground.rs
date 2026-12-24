@@ -132,6 +132,12 @@ impl CurrentGame {
         }
     }
 
+    // For an app already seen as the game: the one that was chosen counts even when it is ignored.
+    pub fn may_be(&self, exe: &str) -> bool {
+        let chosen = self.fixed.as_ref();
+        chosen.is_some_and(|fixed| fixed.eq_ignore_ascii_case(exe)) || !self.lists.is_ignored(exe)
+    }
+
     fn recognizes(&self, window: &ForegroundWindow) -> bool {
         if self.lists.is_always(&window.exe_name) {
             return window.pid != std::process::id();
