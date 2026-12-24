@@ -99,7 +99,8 @@ Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et 
 le pied des pages Capture, Audio et Réglages. Hors de l'assistant, `view::failures` en
 décide. Un réglage refusé ou un calibrage raté se dit
 dans le pied de la page affichée, même s'il vient d'une autre (`fail_from` dans `page.rs`). Si la fenêtre est
-fermée, `window.rs` et `worker.rs` l'envoient en notification.
+fermée, `window.rs` et `worker.rs` l'envoient en notification ; un export ou une compression en échec en
+reçoit aussi une quand la fenêtre est réduite.
 
 Les textes viennent de `crates/app-core/locales/` (`fr.json`, `en.json`, `es.json`). Les tests de
 `i18n/catalogue_tests.rs` refusent un texte écrit dans un fichier `.slint`, une clé inconnue ou inutilisée, et
@@ -573,6 +574,12 @@ titrée d'après la plus grave.
 
 Un échec (`AppCore::tell_failure`) a toujours sa notification et son propre son (`Sound::Failed`) ; les
 réglages « Son de confirmation » et « Notification de confirmation » ne coupent que les confirmations.
+
+Une notification est un `Notice` (`notice.rs`) : titre, texte, ce que son clic ouvre (`Opens` : État,
+Compression ou un clip dans le lecteur) et, pour un fichier écrit, son bouton « Copier ». Le clic et le bouton
+reviennent au fil principal (`app::answer`) ; sans eux, la fenêtre ne s'ouvre jamais. La fin d'un export ou
+d'une compression est notifiée quand la fenêtre est fermée ou réduite (`AppCore::work_moved`), une seule fois
+pour toute la file de compression.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `no_hardware_encoder`, `no_video_encoder`,

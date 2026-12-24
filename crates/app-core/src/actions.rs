@@ -38,7 +38,7 @@ pub(crate) fn incomplete_clip(source: &str, reason: &Localized) -> Localized {
         .with("reason", reason)
 }
 
-fn file_name(path: &str) -> String {
+pub(crate) fn file_name(path: &str) -> String {
     let name = Path::new(path).file_name();
     name.map_or_else(
         || path.to_owned(),
@@ -104,7 +104,7 @@ impl AppCore {
         let text = Localized::new(ACTION_FAILED)
             .with("action", name)
             .with("reason", error.localized());
-        self.tell_failure("toast.actionFailed", &i18n::render(self.language(), &text));
+        self.tell_failure("toast.actionFailed", i18n::render(self.language(), &text));
         self.publish(alert(Severity::Warning, text));
     }
 
@@ -116,12 +116,7 @@ impl AppCore {
     // For what ends after the window is closed, with no page left to say it.
     pub fn tell_without_a_window(&self, clips: &[String], error: &Localized) {
         let told = about_clips(clips, error);
-        let title = if told.code == CLIP_INCOMPLETE {
-            "toast.videoIncomplete"
-        } else {
-            "toast.actionFailed"
-        };
-        self.tell_failure(title, &i18n::render(self.language(), &told));
+        self.tell_trouble(&told);
         self.publish(alert(Severity::Warning, told));
     }
 }

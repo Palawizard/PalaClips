@@ -9,6 +9,7 @@ use crate::export::{ExportFinished, ExportProgress};
 use crate::hotkeys::Shortcut;
 use crate::i18n::Language;
 use crate::library::LibraryChange;
+use crate::notice::Notice;
 
 #[derive(Debug, Clone)]
 pub enum AppEvent {
@@ -29,7 +30,7 @@ pub struct TrayState {
 
 pub trait Shell: std::fmt::Debug + Send + Sync + 'static {
     fn emit(&self, event: &AppEvent);
-    fn toast(&self, title: &str, body: &str);
+    fn toast(&self, notice: &Notice);
     fn play(&self, sound: Sound);
     fn refresh_tray_menu(&self, language: Language, state: TrayState);
     fn refresh_tray_icon(&self, recording: bool);

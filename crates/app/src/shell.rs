@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use palaclips_app_core::hotkeys::Shortcut;
 use palaclips_app_core::i18n::Language;
+use palaclips_app_core::notice::Notice;
 use palaclips_app_core::{AppEvent, Shell, TrayState};
 use palaclips_engine::chime::{self, Sound};
 use palaclips_engine::library::{copy_files_to_clipboard, move_to_recycle_bin};
@@ -15,7 +16,7 @@ pub use palaclips_engine::paths::APP_ID;
 fn is_owed(event: &AppEvent) -> bool {
     match event {
         AppEvent::ExportFinished(_) => true,
-        AppEvent::CompressChanged(job) => !job.trouble().is_empty(),
+        AppEvent::CompressChanged(job) => job.is_finished(),
         _ => false,
     }
 }
@@ -37,8 +38,20 @@ impl Shell for NativeShell {
         app::on_main_thread(move || window::receive(event));
     }
 
-    fn toast(&self, title: &str, body: &str) {
-        let toast = Toast::new(app_id()).title(title).text1(body).sound(None);
+    fn toast(&self, notice: &Notice) {
+        let answered = notice.clone();
+        let mut toast = Toast::new(app_id())
+            .title(&notice.title)
+            .text1(&notice.body)
+            .sound(None)
+            .on_activated(move |button| {
+                let notice = answered.clone();
+                app::on_main_thread(move || app::answer(&notice, button.is_some()));
+                Ok(())
+            });
+        if let Some(copy) = &notice.copy {
+            toast = toast.add_button(&copy.label, "copy");
+        }
         if let Err(error) = toast.show() {
             tracing::warn!(%error, "notification non affichée");
         }
@@ -103,10 +116,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_compression_in_trouble_is_told_without_a_window() {
+    fn only_the_end_of_a_compression_is_told_without_a_window() {
         let app = TestApp::new("shell-owed");
         let owed = |state| is_owed(&AppEvent::CompressChanged(app.held_job("ace.mp4", state)));
-        assert!(!owed(JobState::Queued) && !owed(JobState::Cancelled));
+        assert!(!owed(JobState::Queued));
+        assert!(owed(JobState::Cancelled), "it may end the queue");
         let error = Localized::new("file_missing");
         assert!(owed(JobState::Failed { error }));
     }

@@ -7,6 +7,7 @@ use palaclips_engine::events::{EngineEvent, EngineState, Localized, SaveOrigin, 
 
 use crate::AppCore;
 use crate::i18n;
+use crate::notice::Opens;
 use crate::shell::TrayState;
 use crate::status::{CLIP_NOT_LISTED, alert};
 use crate::view::format::clock;
@@ -46,7 +47,7 @@ impl AppCore {
             }
             EngineEvent::Alert { text, .. } => {
                 if let Some(title) = failure_title(text.code) {
-                    self.tell_failure(title, &i18n::render(self.language(), text));
+                    self.tell_failure(title, i18n::render(self.language(), text));
                 }
             }
             _ => {}
@@ -91,7 +92,7 @@ impl AppCore {
             return;
         };
         let bodies: Vec<&str> = told.iter().map(|(_, body)| body.as_str()).collect();
-        self.tell_failure(title, &bodies.join("\n"));
+        self.tell_failure(title, bodies.join("\n"));
     }
 
     fn state_changed(&self, state: EngineState) {
@@ -125,11 +126,13 @@ impl AppCore {
         self.chime(Sound::Saved);
         self.confirm(
             "toast.clipInProgress",
-            &i18n::phrase(
+            i18n::phrase(
                 language,
                 "toast.clipInProgressBody",
                 &[("seconds", (seconds.round() as u64).into())],
             ),
+            Opens::Status,
+            Vec::new(),
         );
     }
 
@@ -164,9 +167,15 @@ impl AppCore {
             .and_then(Path::file_name)
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
+        let title = match origin {
+            SaveOrigin::Recording => "toast.recordingSaved",
+            SaveOrigin::Replay | SaveOrigin::PostRoll => "toast.clipSaved",
+        };
         self.confirm(
-            "toast.clipSaved",
-            &format!("{game} · {}", clock(duration_secs.round())),
+            title,
+            format!("{game} · {}", clock(duration_secs.round())),
+            Opens::Clip(path.to_string_lossy().into_owned()),
+            vec![path.to_path_buf()],
         );
     }
 
@@ -189,18 +198,6 @@ impl AppCore {
         if self.feedback().sound {
             self.shell.play(sound);
         }
-    }
-
-    fn confirm(&self, title: &str, body: &str) {
-        if self.feedback().toast {
-            self.shell.toast(&i18n::text(self.language(), title), body);
-        }
-    }
-
-    // The settings only silence confirmations: a clip must not be lost without a word.
-    pub(crate) fn tell_failure(&self, title: &str, body: &str) {
-        self.shell.play(Sound::Failed);
-        self.shell.toast(&i18n::text(self.language(), title), body);
     }
 }
 
@@ -270,6 +267,22 @@ mod tests {
             app.shell.toasts(),
             [("Clip sauvegardé".to_owned(), "Jeu · 01:15".to_owned())]
         );
+        let notice = app.shell.notices().remove(0);
+        assert_eq!(
+            notice.opens,
+            Opens::Clip(clip.to_string_lossy().into_owned())
+        );
+        assert_eq!(notice.copy.expect("button").paths, [clip]);
+    }
+
+    #[test]
+    fn a_saved_recording_is_not_called_a_clip() {
+        let app = TestApp::new("saved-recording");
+        let path = app.clip("recording");
+        app.core.receive(saved(&path, SaveOrigin::Recording));
+        app.core.receive(saved(&path, SaveOrigin::PostRoll));
+        let titles: Vec<String> = app.shell.toasts().into_iter().map(|told| told.0).collect();
+        assert_eq!(titles, ["Enregistrement sauvegardé", "Clip sauvegardé"]);
     }
 
     #[test]
@@ -423,6 +436,8 @@ mod tests {
                 panic!("{code}: {:?}", app.shell.toasts());
             };
             assert_eq!(said, title);
+            assert_eq!(app.shell.notices()[0].opens, Opens::Status);
+            assert_eq!(app.shell.notices()[0].copy, None);
             assert!(body.contains("le disque des clips est plein"), "{body}");
         }
     }

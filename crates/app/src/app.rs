@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use palaclips_app_core::i18n;
+use palaclips_app_core::notice::Notice;
 use palaclips_app_core::tray::{TrayAction, WindowRequest};
 use palaclips_app_core::{AppCore, Shell};
 use palaclips_engine::events::{EngineState, Localized};
@@ -168,11 +169,22 @@ pub fn open_window() {
     {
         tracing::warn!(%error, "ouverture de la fenêtre impossible");
         let language = core.language();
-        NativeShell.toast(
-            &i18n::text(language, "app.name"),
-            &i18n::render(language, &StartError::from(error).localized()),
-        );
+        NativeShell.toast(&Notice::failure(
+            i18n::text(language, "app.name"),
+            i18n::render(language, &StartError::from(error).localized()),
+        ));
     }
+}
+
+pub fn answer(notice: &Notice, wants_a_copy: bool) {
+    if wants_a_copy {
+        if let (Some(core), Some(copy)) = (core(), &notice.copy) {
+            core.copy_noticed(&copy.paths);
+        }
+        return;
+    }
+    open_window();
+    window::with_page(|page| page.show_noticed(&notice.opens));
 }
 
 pub fn run_tray(action: TrayAction) {
@@ -203,6 +215,7 @@ mod tests {
     use palaclips_app_core::actions::Action;
     use palaclips_app_core::compress::JobState;
     use palaclips_app_core::export::ExportFinished;
+    use palaclips_app_core::notice::CopyButton;
     use palaclips_app_core::testing::TestApp;
 
     use super::*;
@@ -245,6 +258,28 @@ mod tests {
                 (&"Manche.mp4".into(), &"over_target".into()),
             ]
         );
+    }
+
+    #[test]
+    fn the_copy_button_of_a_notification_copies_without_opening_the_window() {
+        let app = TestApp::new("notice-copied");
+        let clip = app.clip("copied");
+        let notice = Notice {
+            copy: Some(CopyButton {
+                label: "Copier".into(),
+                paths: vec![clip.clone()],
+            }),
+            ..Notice::failure(String::new(), String::new())
+        };
+        let kept = app.core.clone();
+        std::thread::spawn(move || {
+            CORE.with(|slot| slot.set(kept)).ok();
+            answer(&notice, true);
+            assert!(window::page().is_none());
+        })
+        .join()
+        .expect("answer");
+        assert_eq!(app.shell.copied(), [vec![clip]]);
     }
 
     #[test]

@@ -15,6 +15,7 @@ use crate::app::AppPaths;
 use crate::compress::{CompressInput, CompressJob, JobState, PlanInput};
 use crate::hotkeys::{self, Shortcut};
 use crate::i18n::{Language, LanguageSetting};
+use crate::notice::Notice;
 use crate::{AppCore, AppEvent, Shell, TrayState};
 
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -136,7 +137,7 @@ pub fn write_clip(path: &Path) {
 #[derive(Debug, Default)]
 struct Seen {
     events: Vec<AppEvent>,
-    toasts: Vec<(String, String)>,
+    notices: Vec<Notice>,
     sounds: Vec<Sound>,
     trays: Vec<TrayState>,
     tray_language: Option<Language>,
@@ -167,7 +168,12 @@ impl FakeShell {
     }
 
     pub fn toasts(&self) -> Vec<(String, String)> {
-        self.with(|seen| seen.toasts.clone())
+        let told = |notice: Notice| (notice.title, notice.body);
+        self.notices().into_iter().map(told).collect()
+    }
+
+    pub fn notices(&self) -> Vec<Notice> {
+        self.with(|seen| seen.notices.clone())
     }
 
     pub fn sounds(&self) -> Vec<Sound> {
@@ -243,8 +249,8 @@ impl Shell for FakeShell {
         self.with(|seen| seen.events.push(event.clone()));
     }
 
-    fn toast(&self, title: &str, body: &str) {
-        self.with(|seen| seen.toasts.push((title.to_owned(), body.to_owned())));
+    fn toast(&self, notice: &Notice) {
+        self.with(|seen| seen.notices.push(notice.clone()));
     }
 
     fn play(&self, sound: Sound) {

@@ -161,14 +161,55 @@ pub fn tell(errors: Vec<Localized>) {
     }
 }
 
-// An export or a compression may end after the window: its trouble is the only news still to tell.
+// An export or a compression may end with nobody to see it: a notification says how it went.
 pub fn receive(event: AppEvent) {
-    match (page(), event) {
-        (Some(page), event) => page.receive(event),
-        (None, AppEvent::ExportFinished(finished)) => tell(finished.trouble()),
-        (None, AppEvent::CompressChanged(job)) => tell(job.trouble()),
-        (None, _) => {}
+    let page = page();
+    let in_sight = page.as_ref().is_some_and(|page| !is_minimized(page));
+    let core = page
+        .as_ref()
+        .map_or_else(app::core, |page| Some(page.core().clone()));
+    if let Some(core) = core {
+        core.work_moved(&event, in_sight);
+        if page.is_some() && !in_sight {
+            trouble(&event)
+                .iter()
+                .for_each(|told| core.tell_trouble(told));
+        }
     }
+    match page {
+        Some(page) => page.receive(event),
+        None => tell(trouble(&event)),
+    }
+}
+
+fn trouble(event: &AppEvent) -> Vec<Localized> {
+    match event {
+        AppEvent::ExportFinished(finished) => finished.clone().trouble(),
+        AppEvent::CompressChanged(job) => job.trouble(),
+        _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    pub static MINIMIZED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn is_minimized(_page: &Page) -> bool {
+    MINIMIZED.get()
+}
+
+#[cfg(not(test))]
+fn is_minimized(page: &Page) -> bool {
+    minimized(page.ui().window())
+}
+
+fn minimized(window: &slint::Window) -> bool {
+    window
+        .with_winit_window(|window| window.is_minimized())
+        .flatten()
+        .unwrap_or(false)
 }
 
 pub fn page() -> Option<Rc<Page>> {
@@ -232,12 +273,6 @@ fn watch(page: &Rc<Page>) {
     let watched = Rc::downgrade(page);
     let mut keyboard = Keyboard::default();
     window.on_winit_window_event(move |window, event| {
-        let minimized = || {
-            window
-                .with_winit_window(|window| window.is_minimized())
-                .flatten()
-                .unwrap_or(false)
-        };
         if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
             app::on_main_thread(|| with_page(|page| page.player().rescale()));
         }
@@ -248,7 +283,7 @@ fn watch(page: &Rc<Page>) {
         {
             return EventResult::PreventDefault;
         }
-        let Some(rate) = rate_after(event, minimized) else {
+        let Some(rate) = rate_after(event, || minimized(window)) else {
             return EventResult::Propagate;
         };
         if let Some(page) = watched.upgrade() {

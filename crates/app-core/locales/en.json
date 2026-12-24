@@ -529,6 +529,14 @@
   },
   "toast": {
     "clipSaved": "Clip saved",
+    "recordingSaved": "Recording saved",
+    "exportDone": "Export finished",
+    "compressDone": "Compression finished",
+    "filesDone": {
+      "one": "{count} video",
+      "other": "{count} videos"
+    },
+    "copy": "Copy",
     "actionFailed": "Action failed",
     "videoIncomplete": "Incomplete video",
     "clipNotSaved": "Clip not saved",

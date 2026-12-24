@@ -3,6 +3,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use palaclips_app_core::i18n;
+use palaclips_app_core::notice::Opens;
 use palaclips_app_core::view::alerts::fixed_in;
 use palaclips_app_core::view::config_draft::Save;
 use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
@@ -431,6 +432,17 @@ impl Page {
         let shell = Shell::get(&self.ui);
         shell.set_view_name(view.name_key().into());
         shell.set_view(place_of(view));
+    }
+
+    pub fn show_noticed(self: &Rc<Self>, opens: &Opens) {
+        if self.onboarding.is_open() {
+            return;
+        }
+        match opens {
+            Opens::Status => self.open(Destination::page(View::Status)),
+            Opens::Compress => self.open(Destination::page(View::Compress)),
+            Opens::Clip(path) => self.open_clip(path.clone()),
+        }
     }
 
     fn open_clip(self: &Rc<Self>, path: String) {

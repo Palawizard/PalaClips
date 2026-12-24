@@ -1,3 +1,4 @@
+use palaclips_app_core::export::ExportFinished;
 use palaclips_app_core::i18n::text;
 use palaclips_app_core::settings::Theme;
 use palaclips_app_core::testing::{TestApp, capture_started, listed_clip};
@@ -127,6 +128,58 @@ fn a_clip_opens_or_says_why_it_does_not() {
         plays: false,
     }));
     assert_eq!(shell.get_view(), Place::Gallery);
+}
+
+#[test]
+fn a_clicked_notification_opens_what_it_talks_about() {
+    let app = TestApp::with_engine("page-noticed");
+    let clip = app.clip("noticed").to_string_lossy().into_owned();
+    app.open_library();
+    let opened = Opened::at(&app, Place::Audio);
+    let shell = Shell::get(opened.page.ui());
+    let after = |opens| {
+        opened.page.show_noticed(&opens);
+        opened.work_done();
+        (shell.get_view(), Player::get(opened.page.ui()).get_open())
+    };
+    assert_eq!(after(Opens::Compress), (Place::Compress, false));
+    assert_eq!(after(Opens::Clip(clip)), (Place::Gallery, true));
+    assert_eq!(after(Opens::Status), (Place::Status, false));
+}
+
+#[test]
+fn a_clicked_notification_leaves_the_first_launch_in_place() {
+    let app = TestApp::new("page-noticed-first");
+    let opened = Opened::first_launch(&app);
+    opened.page.show_noticed(&Opens::Compress);
+    assert!(opened.page.onboarding().is_open());
+    let view = opened.page.navigation.borrow().view();
+    assert_eq!(view, View::Status);
+}
+
+#[test]
+fn a_work_that_ends_while_the_window_is_minimized_is_notified() {
+    let app = TestApp::with_engine("page-minimized");
+    let clip = app.clip("minimized");
+    let _opened = Opened::at(&app, Place::Status);
+    let ended = |error: Option<&'static str>| {
+        let path = error.is_none().then(|| clip.to_string_lossy().into());
+        window::receive(AppEvent::ExportFinished(ExportFinished {
+            id: 1,
+            source: clip.to_string_lossy().into(),
+            path,
+            error: error.map(Localized::new),
+            warnings: Vec::new(),
+        }));
+        app.shell.toasts().into_iter().map(|told| told.0)
+    };
+    assert_eq!(ended(None).count(), 0, "in sight");
+    window::MINIMIZED.set(true);
+    let titles: Vec<String> = ended(None).collect();
+    assert_eq!(titles, ["Export terminé"]);
+    let titles: Vec<String> = ended(Some("disk_full")).collect();
+    assert_eq!(titles, ["Export terminé", "Action impossible"]);
+    window::MINIMIZED.set(false);
 }
 
 #[test]
