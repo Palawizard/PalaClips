@@ -156,7 +156,7 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     opened.play(clip());
     opened.player_shown().set_options_open(true);
     opened.settle();
-    assert_eq!(opened.reach_every_control(), 42);
+    assert_eq!(opened.reach_every_control(), 43);
     opened.resize(900, 600);
     opened.assert_every_language_fits(&app);
 }
@@ -516,6 +516,35 @@ fn the_height_given_to_the_tracks_is_kept_for_the_next_clip() {
     opened.player_shown().set_tracks_height(-1);
     opened.play(clip());
     assert_eq!(top(&opened).1, start + 60.0);
+}
+
+#[test]
+fn the_folded_tracks_leave_their_room_to_the_video_and_stay_so_for_the_next_clip() {
+    let app = TestApp::new("player-tracks-folded");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    let micro = |opened: &OnScreen| {
+        let buttons = opened.items(AccessibleRole::Button);
+        buttons.iter().any(|item| label(item) == "Couper Micro")
+    };
+    let height = || opened.player().area.get().height;
+    let open = height();
+    assert!(micro(&opened));
+    opened.click_on(AccessibleRole::Button, "Pistes");
+    assert!(!micro(&opened));
+    assert!(height() > open + 200.0, "{} then {}", open, height());
+    wait_until(|| app.core.player().tracks_folded);
+
+    opened.player().event(Event::Audible(false));
+    opened.settle();
+    opened.item(AccessibleRole::Text, "Aucune sortie audio");
+
+    opened.press(Key::Escape);
+    opened.play(clip());
+    assert!(!micro(&opened));
+    opened.click_on(AccessibleRole::Button, "Pistes");
+    assert!(micro(&opened));
+    wait_until(|| !app.core.player().tracks_folded);
 }
 
 #[test]

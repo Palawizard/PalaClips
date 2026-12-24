@@ -746,6 +746,7 @@
     "cutContinue": "Seguir reproduciendo",
     "cutStop": "Detenerse al final del recorte",
     "cutRepeat": "Repetir el recorte en bucle",
+    "tracksBar": "Pistas",
     "tracksHeight": "Altura del panel de las pistas",
     "fullscreen": "Pantalla completa",
     "leaveFullscreen": "Salir de la pantalla completa",
@@ -777,7 +778,8 @@
     "show": "Mostrar en la carpeta",
     "copy": "Copiar",
     "duration": "Duración {value}",
-    "options": "Pistas {count}/{total}",
+    "options": "Opciones",
+    "kept": "Pistas {count}/{total}",
     "mixDoubled": "La mezcla completa ya incluye las pistas de las aplicaciones: con «Mezcladas», su sonido suena dos veces.",
     "followMix": "Usar la mezcla del reproductor",
     "extension": ".mp4"

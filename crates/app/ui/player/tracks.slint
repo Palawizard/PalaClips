@@ -174,38 +174,12 @@ component Lane inherits Rectangle {
 
 export component Tracks inherits Rectangle {
     property <length> wave-width: Columns.wave-width(root.width);
-    out property <length> lanes-height: max(1, Player.tracks.length) * 53px;
-    callback retried();
     init => { Player.waves-sized(self.wave-width); }
     changed wave-width => { Player.waves-sized(self.wave-width); }
     Scroller {
         to-the-ends: false;
         VerticalLayout {
             alignment: start;
-            for trouble in Player.troubles: Line {
-                Prose {
-                    text: trouble;
-                    color: Theme.warn;
-                    accessible-live-region: AccessibleLiveness.polite;
-                }
-            }
-            if Player.waves-error != "": Line {
-                spacing: 12px;
-                cross-axis-alignment: center;
-                Prose {
-                    horizontal-stretch: 1;
-                    text: Player.waves-error;
-                    color: Theme.warn;
-                    accessible-live-region: AccessibleLiveness.polite;
-                }
-                TitleButton {
-                    text: Texts.t("player.retry");
-                    clicked => {
-                        root.retried();
-                        Player.retry-waves();
-                    }
-                }
-            }
             if Player.tracks.length == 0: Line {
                 Prose { text: Texts.t("player.noAudio"); }
             }
@@ -219,6 +193,35 @@ export component Tracks inherits Rectangle {
                         index: index;
                     }
                 }
+            }
+        }
+    }
+}
+
+// What goes wrong with the clip stays in view when the tracks are folded.
+export component Troubles inherits VerticalLayout {
+    callback retried();
+    for trouble in Player.troubles: Line {
+        Prose {
+            text: trouble;
+            color: Theme.warn;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+    }
+    if Player.waves-error != "": Line {
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Prose {
+            horizontal-stretch: 1;
+            text: Player.waves-error;
+            color: Theme.warn;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+        TitleButton {
+            text: Texts.t("player.retry");
+            clicked => {
+                root.retried();
+                Player.retry-waves();
             }
         }
     }

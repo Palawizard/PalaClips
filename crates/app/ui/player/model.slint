@@ -53,6 +53,7 @@ export global Player {
     in property <string> waves-error;
     in property <[PlayerTrack]> tracks;
     in property <int> tracks-height: -1;
+    in property <bool> tracks-folded;
     in property <length> wave-height;
 
     in property <string> extract-range;
@@ -62,7 +63,7 @@ export global Player {
     in property <int> mode;
     in property <[MenuRow]> sounds;
     in property <int> sound;
-    in property <string> options;
+    in property <string> summary;
     in-out property <bool> options-open;
     in property <string> mode-help;
     in property <bool> follows-mix: true;
@@ -88,6 +89,7 @@ export global Player {
     callback video-placed(length, length, length, length);
     callback resize-tracks(length, length);
     callback tracks-resized();
+    callback toggle-tracks();
     callback waves-sized(length);
 
     in-out property <bool> fullscreen;

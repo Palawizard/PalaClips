@@ -19,6 +19,7 @@ fn muting_the_full_mix_keeps_the_other_choices_of_the_player() {
         play_on_click: true,
         at_cut_end: AtCutEnd::Repeat,
         tracks_height: Some(310),
+        tracks_folded: true,
     };
     app.core
         .update(|settings| settings.player = chosen)

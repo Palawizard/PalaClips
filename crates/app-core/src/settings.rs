@@ -130,6 +130,7 @@ pub struct Player {
     pub play_on_click: bool,
     pub at_cut_end: AtCutEnd,
     pub tracks_height: Option<u32>,
+    pub tracks_folded: bool,
 }
 
 impl Default for Player {
@@ -139,6 +140,7 @@ impl Default for Player {
             play_on_click: false,
             at_cut_end: AtCutEnd::default(),
             tracks_height: None,
+            tracks_folded: false,
         }
     }
 }
@@ -644,6 +646,7 @@ mod tests {
             play_on_click: false,
             at_cut_end: AtCutEnd::Continue,
             tracks_height: None,
+            tracks_folded: false,
         };
         assert_eq!(loaded.settings.player, expected);
     }
@@ -651,12 +654,13 @@ mod tests {
     #[test]
     fn player_choices_are_read_back_as_they_were_written() {
         let path = scratch("player-written");
-        let text = r#"{ "schema_version": 3, "player": { "play_on_click": true, "at_cut_end": "repeat", "tracks_height": 310 } }"#;
+        let text = r#"{ "schema_version": 3, "player": { "play_on_click": true, "at_cut_end": "repeat", "tracks_height": 310, "tracks_folded": true } }"#;
         std::fs::write(&path, text).expect("write");
         let player = load(&path).settings.player;
         assert!(player.mute_full_mix && player.play_on_click);
         assert_eq!(player.at_cut_end, AtCutEnd::Repeat);
         assert_eq!(player.tracks_height, Some(310));
+        assert!(player.tracks_folded);
     }
 
     #[test]

@@ -47,15 +47,16 @@ component ExportedTrack inherits Pressable {
 component OptionsButton inherits Pressable {
     height: 36px;
     horizontal-stretch: 0;
-    label: Player.options;
+    label: Texts.t("export.options");
+    outline: Theme.line-strong;
     fill: root.hovered ? Theme.surface-hover : transparent;
     accessible-expandable: true;
     accessible-expanded: Player.options-open;
     accessible-action-expand => { root.clicked(); }
     clicked => { Player.options-open = !Player.options-open; }
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
+        padding-left: 12px;
+        padding-right: 10px;
         spacing: 6px;
         cross-axis-alignment: center;
         Text {
@@ -77,11 +78,28 @@ component OptionsButton inherits Pressable {
 component Options inherits VerticalLayout {
     callback followed();
     spacing: 12px;
-    Prose { text: Player.mode-help; font-size: 13px; }
+    HorizontalLayout {
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Segments {
+            label: Texts.t("export.mode");
+            choices: Player.modes;
+            current: Player.mode;
+            picked(index) => { Player.pick-mode(index); }
+        }
+        Prose { horizontal-stretch: 1; text: Player.mode-help; font-size: 13px; }
+    }
     if Player.tracks.length > 0: FlexboxLayout {
         alignment: start;
         spacing-horizontal: 8px;
         spacing-vertical: 8px;
+        cross-axis-alignment: center;
+        Segments {
+            label: Texts.t("export.audio");
+            choices: Player.sounds;
+            current: Player.sound;
+            picked(index) => { Player.pick-sound(index); }
+        }
         for track[index] in Player.tracks: OwnId {
             ExportedTrack {
                 track: track;
@@ -230,8 +248,6 @@ component Range inherits HorizontalLayout {
 }
 
 export component Export inherits Rectangle {
-    property <length> inner: root.width - 40px;
-    property <length> one-line: range.preferred-width + choices.preferred-width + actions.preferred-width + 32px;
     background: Theme.surface;
     accessible-role: groupbox;
     accessible-label: Texts.t("export.title");
@@ -243,37 +259,28 @@ export component Export inherits Rectangle {
             padding-right: 20px;
             spacing: 12px;
             Rectangle {
-                height: root.one-line <= root.inner ? 36px : 80px;
+                height: 36px;
                 range := Range {
                     x: 0px;
-                    y: 0px;
                     width: self.preferred-width;
                     height: 36px;
                 }
-                choices := HorizontalLayout {
-                    x: root.one-line <= root.inner ? range.width + 16px : 0px;
-                    y: root.one-line <= root.inner ? 0px : 44px;
+                options := OptionsButton {
+                    x: range.width + 16px;
                     width: self.preferred-width;
-                    height: 36px;
-                    spacing: 12px;
-                    Segments {
-                        label: Texts.t("export.mode");
-                        choices: Player.modes;
-                        current: Player.mode;
-                        picked(index) => { Player.pick-mode(index); }
-                    }
-                    Segments {
-                        label: Texts.t("export.audio");
-                        choices: Player.sounds;
-                        current: Player.sound;
-                        picked(index) => { Player.pick-sound(index); }
-                    }
-                    options := OptionsButton { }
+                }
+                Text {
+                    x: options.x + options.width + 8px;
+                    width: max(0px, actions.x - self.x - 16px);
+                    text: Player.summary;
+                    color: Theme.ink-2;
+                    font-size: 13px;
+                    overflow: elide;
+                    vertical-alignment: center;
                 }
                 actions := Actions {
                     bar: root.width < 1000px ? 64px : 160px;
                     x: parent.width - self.width;
-                    y: choices.y;
                     width: self.preferred-width;
                     height: 36px;
                 }

@@ -184,7 +184,7 @@ impl Scene<'_> {
         shown.set_extract_range(texts.range.into());
         shown.set_extract_length(texts.length.into());
         shown.set_mode_help(texts.mode_help.into());
-        shown.set_options(texts.options.into());
+        shown.set_summary(texts.summary.into());
         shown.set_follows_mix(extract.follows_mix());
         shown.set_extract_warning(texts.warning.into());
         shown.set_ready(extract.is_ready());

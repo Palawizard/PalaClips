@@ -44,6 +44,12 @@ impl PlayerPage {
             let height = Shown::get(&page.ui).get_tracks_height();
             page.keep(move |player| player.tracks_height = u32::try_from(height).ok());
         }));
+        shown.on_toggle_tracks(handler(self, |page| {
+            let shown = Shown::get(&page.ui);
+            let folded = !shown.get_tracks_folded();
+            shown.set_tracks_folded(folded);
+            page.keep(move |player| player.tracks_folded = folded);
+        }));
         let cover = Cover::get(&self.ui);
         cover.on_menu(self.covers(0));
         cover.on_tip(self.covers(1));

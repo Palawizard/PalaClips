@@ -746,6 +746,7 @@
     "cutContinue": "Continuer la lecture",
     "cutStop": "S'arrêter à la fin de la découpe",
     "cutRepeat": "Relire la découpe en boucle",
+    "tracksBar": "Pistes",
     "tracksHeight": "Hauteur du panneau des pistes",
     "fullscreen": "Plein écran",
     "leaveFullscreen": "Quitter le plein écran",
@@ -777,7 +778,8 @@
     "show": "Montrer",
     "copy": "Copier",
     "duration": "Durée {value}",
-    "options": "Pistes {count}/{total}",
+    "options": "Options",
+    "kept": "Pistes {count}/{total}",
     "mixDoubled": "Le mix complet contient déjà le son des applis : en « Mixées », elles seront doublées.",
     "followMix": "Suivre le mixage du lecteur",
     "extension": ".mp4"

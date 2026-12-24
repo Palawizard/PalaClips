@@ -111,8 +111,9 @@ impl PlayerPage {
         let shown = Shown::get(&self.ui);
         shown.set_extract_name(opened.extract.name.as_str().into());
         shown.set_options_open(false);
-        let height = self.core.player().tracks_height;
-        shown.set_tracks_height(height.map_or(-1, |height| height as i32));
+        let player = self.core.player();
+        shown.set_tracks_folded(player.tracks_folded);
+        shown.set_tracks_height(player.tracks_height.map_or(-1, |height| height as i32));
         self.opened.replace(Some(opened));
         self.refresh();
         shown.set_open(true);

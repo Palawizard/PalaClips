@@ -53,7 +53,7 @@ pub struct ExtractTexts {
     pub length: String,
     pub label: String,
     pub mode_help: String,
-    pub options: String,
+    pub summary: String,
     pub warning: String,
 }
 
@@ -139,7 +139,7 @@ impl Extract {
         let range = format!("{} → {}", time(cut.start), time(cut.end));
         let length = [("value", time(cut.length()).into())];
         let length = phrase(language, "export.duration", &length);
-        let options = [
+        let kept = [
             ("count", self.tracks(mix).len().into()),
             ("total", kinds.len().into()),
         ];
@@ -156,7 +156,12 @@ impl Extract {
                     "export.fastHelp"
                 },
             ),
-            options: phrase(language, "export.options", &options),
+            summary: [
+                text(language, mode_key(self.precise)),
+                text(language, sound_key(self.mixed)),
+                phrase(language, "export.kept", &kept),
+            ]
+            .join(" · "),
             warning: warning.map(|key| text(language, key)).unwrap_or_default(),
         }
     }
@@ -212,7 +217,7 @@ mod tests {
             fast.label,
             range_label(Language::Fr, &fast.range, &fast.length)
         );
-        assert_eq!(fast.options, "Pistes 2/3");
+        assert_eq!(fast.summary, "Rapide · Séparées · Pistes 2/3");
         assert!(fast.mode_help.starts_with("Rapide"));
         assert_eq!(fast.warning, "");
         extract.precise = true;

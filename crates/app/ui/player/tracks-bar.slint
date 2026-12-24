@@ -1,7 +1,8 @@
-import { Theme, Rule } from "../theme.slint";
+import { Theme, Rule, Icon, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { Modal, FocusRing } from "../controls.slint";
-import { Player } from "model.slint";
+import { Modal, FocusRing, Pressable } from "../controls.slint";
+import { Player, PlayerTrack } from "model.slint";
+import { Columns } from "columns.slint";
 
 component Grip inherits Rectangle {
     in property <color> tone;
@@ -56,16 +57,75 @@ component Splitter inherits Rectangle {
     }
 }
 
+component FoldButton inherits Pressable {
+    height: 28px;
+    label: Texts.t("player.tracksBar");
+    fill: root.hovered ? Theme.surface-hover : transparent;
+    accessible-expandable: true;
+    accessible-expanded: !Player.tracks-folded;
+    accessible-action-expand => { root.clicked(); }
+    clicked => { Player.toggle-tracks(); }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 6px;
+        cross-axis-alignment: center;
+        Icon {
+            size: 15px;
+            source: Player.tracks-folded ? @image-url("../icons/chevron-right.svg") : @image-url("../icons/chevron-down.svg");
+            colorize: root.hovered ? Theme.ink : Theme.ink-2;
+        }
+        Text {
+            text: root.label;
+            color: root.hovered ? Theme.ink : Theme.ink-2;
+            font-size: 13px;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+component SmallPlate inherits Rectangle {
+    in property <PlayerTrack> track;
+    property <color> tone: TrackPalette.colors[root.track.color];
+    width: 28px;
+    height: 20px;
+    border-radius: 3px;
+    border-width: root.track.warns || !root.track.audible ? 1px : 0px;
+    border-color: root.track.warns ? Theme.warn : Theme.line-strong;
+    background: root.track.audible ? root.tone : Theme.surface-2;
+    Text {
+        text: root.track.number;
+        color: root.track.audible ? Theme.ground : Theme.ink-2;
+        font-family: Theme.score-font;
+        font-size: 14px;
+        font-weight: 600;
+        accessible-role: none;
+    }
+}
+
 export component TracksBar inherits Rectangle {
     in property <length> room;
     in property <length> video;
-    height: 24px;
+    height: 32px;
     background: Theme.surface;
-    Splitter {
+    if !Player.tracks-folded: Splitter {
         width: 100%;
         height: 100%;
         room: root.room;
         video: root.video;
+    }
+    FoldButton {
+        x: Columns.edge - 8px;
+        width: self.preferred-width;
+    }
+    if Player.tracks-folded: HorizontalLayout {
+        x: Columns.wave-start(root.width);
+        height: 20px;
+        width: self.preferred-width;
+        spacing: 6px;
+        for track in Player.tracks: SmallPlate { track: track; }
     }
     Rule { y: 0px; }
     Rule { y: parent.height - 1px; }

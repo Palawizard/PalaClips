@@ -746,6 +746,7 @@
     "cutContinue": "Keep playing",
     "cutStop": "Stop at the end of the cut",
     "cutRepeat": "Play the cut in a loop",
+    "tracksBar": "Tracks",
     "tracksHeight": "Height of the track panel",
     "fullscreen": "Full screen",
     "leaveFullscreen": "Exit full screen",
@@ -777,7 +778,8 @@
     "show": "Show in folder",
     "copy": "Copy",
     "duration": "Length {value}",
-    "options": "Tracks {count}/{total}",
+    "options": "Options",
+    "kept": "Tracks {count}/{total}",
     "mixDoubled": "The full mix already includes the app tracks: with “Mixed”, their sound plays twice.",
     "followMix": "Use the player's mix",
     "extension": ".mp4"

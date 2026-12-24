@@ -7,7 +7,7 @@ import { Cover } from "../cover.slint";
 import { Header, Tip } from "header.slint";
 import { Transport } from "transport.slint";
 import { TracksBar } from "tracks-bar.slint";
-import { Tracks } from "tracks.slint";
+import { Tracks, Troubles } from "tracks.slint";
 import { FullscreenControls } from "fullscreen.slint";
 import { Export } from "export.slint";
 
@@ -82,7 +82,9 @@ component Stage inherits Rectangle {
 export component PlayerPage inherits Rectangle {
     in property <bool> narrow;
     in property <length> window-height;
-    property <length> room: root.height - header.height - notices.preferred-height - transport.height - bar.height - export.preferred-height;
+    property <length> room: root.height - header.height - notices.preferred-height - transport.height - bar.height - export.preferred-height
+        - (Player.tracks-folded ? troubles.preferred-height : 0px);
+    property <length> lanes: Player.tracks-folded ? 0px : max(1, Player.tracks.length) * 53px;
 
     property <bool> dialog: Modal.dialog;
     property <bool> fullscreen: Player.fullscreen;
@@ -142,22 +144,25 @@ export component PlayerPage inherits Rectangle {
                     if Player.notice != "": Notice { text: Player.notice; }
                 }
                 place := Rectangle {
-                    height: Player.video-height(root.window-height, root.room, tracks.lanes-height, Player.tracks-height);
+                    height: Player.video-height(root.window-height, root.room, root.lanes, Player.tracks-height);
                 }
                 transport := Transport { }
                 bar := TracksBar {
                     room: root.room;
                     video: place.height;
                 }
+                troubles := Troubles {
+                    vertical-stretch: 0;
+                    retried => { transport.take-focus(); }
+                }
                 Rectangle {
                     vertical-stretch: 1;
                     min-height: 0px;
                     preferred-height: 0px;
-                    tracks := Tracks {
+                    if !Player.tracks-folded: Tracks {
                         y: 0px;
                         width: 100%;
                         height: 100%;
-                        retried => { transport.take-focus(); }
                     }
                 }
                 export := Export { vertical-stretch: 0; }
