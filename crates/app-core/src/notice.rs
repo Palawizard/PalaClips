@@ -30,6 +30,40 @@ pub struct Notice {
     pub copy: Option<CopyButton>,
 }
 
+// What someone sees of the window when a work ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sight {
+    Closed,
+    Minimized,
+    Behind,
+    Front,
+}
+
+impl Sight {
+    fn shows_the_page(self) -> bool {
+        matches!(self, Self::Behind | Self::Front)
+    }
+}
+
+impl AppEvent {
+    // Told even when no window is left to show it.
+    pub fn ends_a_work(&self) -> bool {
+        match self {
+            Self::ExportFinished(_) => true,
+            Self::CompressChanged(job) => job.is_finished(),
+            _ => false,
+        }
+    }
+
+    fn trouble(&self) -> Vec<Localized> {
+        match self {
+            Self::ExportFinished(finished) => finished.clone().trouble(),
+            Self::CompressChanged(job) => job.trouble(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 impl Notice {
     pub fn failure(title: String, body: String) -> Self {
         Self {
@@ -93,11 +127,19 @@ impl AppCore {
         }
     }
 
-    pub fn work_moved(&self, event: &AppEvent, in_sight: bool) {
+    // The page also shows what it can: a failure must not wait there behind a game.
+    pub fn work_moved(&self, event: &AppEvent, sight: Sight) {
+        if sight != Sight::Front {
+            for told in event.trouble() {
+                self.tell_without_a_window(&[], &told);
+            }
+        }
         match event {
-            AppEvent::ExportFinished(finished) if !in_sight => self.export_done(finished),
+            AppEvent::ExportFinished(finished) if !sight.shows_the_page() => {
+                self.export_done(finished);
+            }
             AppEvent::CompressChanged(job) if job.is_finished() => {
-                self.compression_done(job, in_sight);
+                self.compression_done(job, sight.shows_the_page());
             }
             _ => {}
         }
@@ -198,21 +240,72 @@ mod tests {
         }
     }
 
-    fn told(app: &TestApp, job: CompressJob, in_sight: bool) {
-        app.core
-            .work_moved(&AppEvent::CompressChanged(job), in_sight);
+    fn told(app: &TestApp, job: CompressJob, sight: Sight) {
+        app.core.work_moved(&AppEvent::CompressChanged(job), sight);
+    }
+
+    #[test]
+    fn a_failure_is_told_unless_the_page_that_shows_it_is_in_front() {
+        for (sight, notices) in [
+            (Sight::Closed, 1),
+            (Sight::Minimized, 1),
+            (Sight::Behind, 1),
+            (Sight::Front, 0),
+        ] {
+            let app = TestApp::new("work-failed");
+            app.core
+                .work_moved(&exported(None, Some("disk_full")), sight);
+            assert_eq!(app.shell.notices().len(), notices, "{sight:?}");
+            let error = Localized::new("over_target");
+            told(
+                &app,
+                app.held_job("a.mp4", JobState::Failed { error }),
+                sight,
+            );
+            assert_eq!(app.shell.notices().len(), notices * 2, "{sight:?}");
+        }
+    }
+
+    #[test]
+    fn a_success_is_told_only_when_the_page_cannot_be_seen() {
+        for (sight, notices) in [
+            (Sight::Closed, 2),
+            (Sight::Minimized, 2),
+            (Sight::Behind, 0),
+            (Sight::Front, 0),
+        ] {
+            let app = TestApp::new("work-done");
+            let path = app.clip("done");
+            app.core.work_moved(&exported(Some(&path), None), sight);
+            told(&app, app.held_job("a.mp4", done(r"C:\out\a.mp4")), sight);
+            assert_eq!(app.shell.notices().len(), notices, "{sight:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_end_of_a_work_is_owed_without_a_window() {
+        let app = TestApp::new("work-owed");
+        let owed = |state| AppEvent::CompressChanged(app.held_job("ace.mp4", state)).ends_a_work();
+        assert!(!owed(JobState::Queued));
+        assert!(owed(JobState::Cancelled), "it may end the queue");
+        let error = Localized::new("file_missing");
+        assert!(owed(JobState::Failed { error }));
+        assert!(exported(None, Some("disk_full")).ends_a_work());
+        assert!(!AppEvent::HotkeysChanged.ends_a_work());
     }
 
     #[test]
     fn an_export_that_ends_out_of_sight_opens_and_copies_its_file() {
         let app = TestApp::new("export-out-of-sight");
         let path = app.clip("extract");
-        app.core.work_moved(&exported(Some(&path), None), true);
+        app.core
+            .work_moved(&exported(Some(&path), None), Sight::Front);
         assert!(app.shell.notices().is_empty(), "the window says it");
         app.core
-            .work_moved(&exported(None, Some("export_cancelled")), false);
+            .work_moved(&exported(None, Some("export_cancelled")), Sight::Closed);
         assert!(app.shell.notices().is_empty(), "nothing was written");
-        app.core.work_moved(&exported(Some(&path), None), false);
+        app.core
+            .work_moved(&exported(Some(&path), None), Sight::Closed);
         assert_eq!(
             app.shell.notices(),
             [Notice {
@@ -232,9 +325,17 @@ mod tests {
         let app = TestApp::new("queue-out-of-sight");
         let first = app.held_job("a.mp4", JobState::Queued);
         let second = app.held_job("b.mp4", JobState::Queued);
-        told(&app, app.move_job(first.id, done(r"C:\out\a.mp4")), false);
+        told(
+            &app,
+            app.move_job(first.id, done(r"C:\out\a.mp4")),
+            Sight::Closed,
+        );
         assert!(app.shell.notices().is_empty(), "one is still to come");
-        told(&app, app.move_job(second.id, done(r"C:\out\b.mp4")), false);
+        told(
+            &app,
+            app.move_job(second.id, done(r"C:\out\b.mp4")),
+            Sight::Closed,
+        );
         let [notice] = &app.shell.notices()[..] else {
             panic!("{:?}", app.shell.notices());
         };
@@ -252,11 +353,13 @@ mod tests {
         for last in [JobState::Cancelled, failed] {
             let app = TestApp::new("queue-ends-badly");
             let next = app.held_job("b.mp4", JobState::Queued);
-            told(&app, app.held_job("a.mp4", done(r"C:\out\a.mp4")), false);
-            told(&app, app.move_job(next.id, last), false);
-            let [notice] = &app.shell.notices()[..] else {
-                panic!("{:?}", app.shell.notices());
-            };
+            told(
+                &app,
+                app.held_job("a.mp4", done(r"C:\out\a.mp4")),
+                Sight::Closed,
+            );
+            told(&app, app.move_job(next.id, last), Sight::Closed);
+            let notice = app.shell.notices().pop().expect("the files that are done");
             assert_eq!(notice.title, "Compression terminée");
             assert!(notice.body.starts_with("a.mp4"), "{}", notice.body);
         }
@@ -274,7 +377,7 @@ mod tests {
             (clip.as_str(), Opens::Clip(clip.clone())),
             (r"C:\out\elsewhere.mp4", Opens::Compress),
         ] {
-            told(&app, app.held_job("a.mp4", done(path)), false);
+            told(&app, app.held_job("a.mp4", done(path)), Sight::Closed);
             let notice = app.shell.notices().pop().expect("told");
             assert_eq!(notice.opens, opens);
             assert!(notice.body.starts_with(&file_name(path)), "{}", notice.body);
@@ -286,9 +389,21 @@ mod tests {
     fn what_was_compressed_in_sight_is_not_told_later() {
         let app = TestApp::new("queue-seen");
         let next = app.held_job("b.mp4", JobState::Queued);
-        told(&app, app.held_job("a.mp4", done(r"C:\out\a.mp4")), false);
-        told(&app, app.move_job(next.id, done(r"C:\out\b.mp4")), true);
-        told(&app, app.held_job("c.mp4", JobState::Cancelled), false);
+        told(
+            &app,
+            app.held_job("a.mp4", done(r"C:\out\a.mp4")),
+            Sight::Closed,
+        );
+        told(
+            &app,
+            app.move_job(next.id, done(r"C:\out\b.mp4")),
+            Sight::Front,
+        );
+        told(
+            &app,
+            app.held_job("c.mp4", JobState::Cancelled),
+            Sight::Closed,
+        );
         assert!(app.shell.notices().is_empty());
     }
 
@@ -299,8 +414,13 @@ mod tests {
             .update(|settings| settings.feedback.toast = false)
             .expect("settings");
         let path = app.clip("quiet");
-        app.core.work_moved(&exported(Some(&path), None), false);
-        told(&app, app.held_job("a.mp4", done(r"C:\out\a.mp4")), false);
+        app.core
+            .work_moved(&exported(Some(&path), None), Sight::Closed);
+        told(
+            &app,
+            app.held_job("a.mp4", done(r"C:\out\a.mp4")),
+            Sight::Closed,
+        );
         assert!(app.shell.notices().is_empty());
     }
 
