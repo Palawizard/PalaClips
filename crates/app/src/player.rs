@@ -74,7 +74,7 @@ pub struct PlayerPage {
     closing: RefCell<Vec<(u64, Surface)>>,
     ends: Cell<u64>,
     area: Cell<Area>,
-    covers: Cell<[Area; 2]>,
+    covers: Cell<[Area; 3]>,
     models: Models,
     timers: Timers,
 }

@@ -46,6 +46,7 @@ impl PlayerPage {
         let cover = Cover::get(&self.ui);
         cover.on_menu(self.covers(0));
         cover.on_tip(self.covers(1));
+        cover.on_dialog(self.covers(2));
     }
 
     fn covers(self: &Rc<Self>, which: usize) -> impl Fn(f32, f32, f32, f32) + 'static {

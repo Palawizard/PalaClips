@@ -61,7 +61,17 @@ export component PlayerPage inherits Rectangle {
     in property <length> window-height;
     property <length> room: root.height - header.height - notices.preferred-height - transport.preferred-height - export.preferred-height;
 
-    init => { header.take-focus(); }
+    property <bool> dialog: Modal.dialog;
+
+    init => {
+        header.take-focus();
+        self.show-the-dialog();
+    }
+    changed dialog => { self.show-the-dialog(); }
+
+    function show-the-dialog() {
+        Cover.dialog(0px, 0px, self.dialog ? 100000px : 0px, self.dialog ? 100000px : 0px);
+    }
 
     FocusScope {
         focus-on-tab-navigation: false;
