@@ -4,7 +4,8 @@ use serde_json::json;
 use crate::AppCore;
 use crate::i18n::{Language, LanguageSetting, phrase, text};
 use crate::settings::{AutoArm, OnClose, Theme};
-use crate::view::choices::Offer;
+use crate::view::choices::{Offer, with_current};
+use crate::view::settings::quality::duration;
 
 pub const THEMES: [Theme; 3] = [Theme::System, Theme::Dark, Theme::Light];
 const DELAYS: [u32; 4] = [0, 30, 60, 300];
@@ -31,20 +32,12 @@ pub fn closing_key(on_close: OnClose) -> &'static str {
     }
 }
 
-// A delay written by hand in the file stays in the list.
 pub fn delays(language: Language, saved: u32) -> Vec<Offer<u32>> {
-    let mut known = DELAYS.to_vec();
-    if let Err(place) = known.binary_search(&saved) {
-        known.insert(place, saved);
-    }
     let named = |delay: u32| match delay {
         0 => text(language, "settings.general.autoArmAtOnce"),
-        minutes if minutes % 60 == 0 => {
-            phrase(language, "units.minutes", &[("value", json!(minutes / 60))])
-        }
-        seconds => phrase(language, "units.seconds", &[("value", json!(seconds))]),
+        seconds => duration(language, seconds),
     };
-    let offers = known.into_iter();
+    let offers = with_current(&DELAYS, saved).into_iter();
     offers
         .map(|delay| Offer::new(delay, named(delay)))
         .collect()
@@ -209,7 +202,10 @@ mod tests {
             offers.map(|offer| offer.text).collect::<Vec<_>>()
         };
         assert_eq!(said(60), ["Aussitôt", "30 s", "1 min", "5 min"]);
-        assert_eq!(said(90), ["Aussitôt", "30 s", "1 min", "90 s", "5 min"]);
+        assert_eq!(
+            said(90),
+            ["Aussitôt", "30 s", "1 min", "1 min 30 s", "5 min"]
+        );
     }
 
     #[test]
