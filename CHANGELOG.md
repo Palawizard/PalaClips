@@ -16,19 +16,20 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 | Mémoire, lecture d'un clip à 3 pistes audio | 384 Mo | 120 Mo |
 | Processeur, lecture d'un clip à 3 pistes audio | 3,0 % | 0,5 % |
 | Cache audio du lecteur sur le disque | jusqu'à 2 Go | aucun |
-| Taille de l'installeur (1.5.4 et 2.0.0) | 58 Mo | 62 Mo |
+| Taille de l'installeur (1.5.4 et 2.0.0) | 55 Mo | 59 Mo |
 
 Mémoire et processeur : mesurés sur le même PC portable (i7-13650HX, Intel UHD et RTX 4060), replay
-désarmé, avec la 1.5.1 et des versions de développement de la 2.0. La mémoire est celle de PalaClips et
-de ses processus WebView2 : la médiane pour la 1.5, la valeur la plus haute pour la 2.0. Le processeur
-est en part de la machine entière. Les clips lus ne sont pas les mêmes : un clip d'essai en 1440p à
+désarmé, avec la 1.5.1 et des versions de développement de la 2.0. La mémoire de la 1.5 compte ses
+processus WebView2 et c'est une médiane ; celle de la 2.0 est la valeur la plus haute. Le processeur est
+en part de la machine entière. Les clips lus ne sont pas les mêmes : un clip d'essai en 1440p à
 60 images par seconde pour la 1.5, un replay d'une minute pour la 2.0.
 
 ### Ajouté
 - Galerie : plusieurs clips se sélectionnent pour les compresser ou les envoyer à la Corbeille
   ensemble, avec une seule annulation. Adapté du code de JosueMeserom (#160).
 - Lecteur : une barre entre la vidéo et les pistes audio se glisse pour agrandir l'une ou l'autre, à la
-  souris ou avec les flèches. La hauteur choisie reste d'un clip à l'autre (#144).
+  souris ou avec les flèches. La hauteur choisie reste d'un clip à l'autre (#144). JosueMeserom avait
+  aussi proposé du code pour cette barre (#161).
 - Lecteur : à la fin de la découpe, la lecture peut continuer, s'arrêter ou reprendre en boucle.
   Adapté du code de JosueMeserom (#160).
 - Réglages → Général : "Lire un clip en un clic", désactivé par défaut, ouvre et lance un clip d'un seul
