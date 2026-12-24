@@ -230,10 +230,15 @@ fn a_browser_left_open_after_a_video_does_not_outlive_the_game() {
 fn a_game_back_in_full_screen_keeps_the_replay_armed_after_the_other_one() {
     let mut play = Play::new("auto-arm-back");
     play.launch(0, GAME);
+    let first = play.pid;
     play.state(EngineState::ReplayArmed);
     play.launch(5, NEXT);
     play.at(10, Some(windowed(GAME)));
-    play.at(15, Some(full_screen(GAME)));
+    let back = ForegroundWindow {
+        pid: first,
+        ..full_screen(GAME)
+    };
+    play.at(15, Some(back));
     play.close(NEXT);
     play.at(20, None);
     assert_eq!(play.at(200, None), None);
@@ -471,6 +476,21 @@ fn a_replay_that_broke_waits_for_the_game_to_be_launched_again() {
     play.breaks();
     assert_eq!(play.at(10, Some(windowed(GAME))), None);
     assert_eq!(play.at(15, Some(play.shown(GAME))), None);
+}
+
+#[test]
+fn a_replay_armed_again_by_hand_is_followed_again() {
+    let mut play = Play::new("auto-arm-by-hand-again");
+    play.launch(0, GAME);
+    play.state(EngineState::ReplayArmed);
+    play.disarm_by_hand();
+    play.at(5, None);
+    let core = &play.app.core;
+    core.passed.lock().expect("passed").ordered(Action::Arm);
+    play.state(EngineState::ReplayArmed);
+    play.at(10, None);
+    play.breaks();
+    assert_eq!(play.launch(15, GAME), Some(Action::Arm));
 }
 
 #[test]

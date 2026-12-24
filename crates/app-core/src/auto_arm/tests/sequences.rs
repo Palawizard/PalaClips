@@ -113,6 +113,7 @@ enum Off {
 #[derive(Debug, Default)]
 struct Expected {
     open: [bool; 3],
+    known: [bool; 3],
     full_screen: [bool; 3],
     closed_at: [u64; 3],
     pids: [u32; 3],
@@ -122,16 +123,22 @@ struct Expected {
 }
 
 impl Expected {
-    fn shows(&mut self, game: usize, known: Option<u32>) {
-        if !std::mem::replace(&mut self.open[game], true) {
-            self.pids[game] += 1;
-        }
+    fn shows(&mut self, game: usize) {
+        let launched = !std::mem::replace(&mut self.open[game], true);
+        self.pids[game] += u32::from(launched);
         self.full_screen[game] = true;
         self.ended = false;
-        if known.is_none() {
+        if !std::mem::replace(&mut self.known[game], true) {
             (self.off, self.armed_alone) = (None, false);
-        } else if known != Some(self.pids[game]) && self.off == Some(Off::Broken) {
+        } else if launched && self.off == Some(Off::Broken) {
             self.off = None;
+        }
+    }
+
+    fn forgets(&mut self, secs: u64, all_over: bool) {
+        for game in 0..3 {
+            let long_closed = secs - self.closed_at[game] >= Session::DELAY;
+            self.known[game] &= !all_over && (self.open[game] || !long_closed);
         }
     }
 
@@ -154,12 +161,6 @@ struct Session {
 
 impl Session {
     const DELAY: u64 = 60;
-
-    fn known(&self, game: usize) -> Option<u32> {
-        let exe = game.to_string();
-        let mut games = self.following.games.iter();
-        games.find(|known| known.exe == exe).map(|known| known.pid)
-    }
 
     fn pass(&mut self, open: [bool; 3], window: Option<(usize, u32, bool)>) -> Passes {
         let now = self.start + Duration::from_secs(self.secs);
@@ -212,7 +213,7 @@ proptest! {
             let mut window = None;
             match step {
                 Step::Show(game) => {
-                    expected.shows(game, session.known(game));
+                    expected.shows(game);
                     window = Some((game, expected.pids[game], true));
                 }
                 Step::Window(game) if expected.open[game] => {
@@ -222,7 +223,7 @@ proptest! {
                 Step::Window(_) => {}
                 Step::Relaunch(game) => {
                     expected.open[game] = false;
-                    expected.shows(game, session.known(game));
+                    expected.shows(game);
                     window = Some((game, expected.pids[game], true));
                 }
                 Step::Close(game) => {
@@ -250,6 +251,7 @@ proptest! {
             }
             let passes = session.pass(expected.open, window);
             passes.holds(&expected, session.secs)?;
+            expected.forgets(session.secs, session.following.games.is_empty());
             if passes.order == Some(Action::EndReplay) {
                 prop_assert!(!expected.ended, "the replay armed since is not the one of a game");
                 expected.ended = !session.engine.armed;
