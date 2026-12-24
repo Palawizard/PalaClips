@@ -188,7 +188,7 @@ pub fn receive(event: AppEvent) {
         if page.is_some() && !in_sight {
             trouble(&event)
                 .iter()
-                .for_each(|told| core.tell_trouble(told));
+                .for_each(|told| core.tell_without_a_window(&[], told));
         }
     }
     match page {

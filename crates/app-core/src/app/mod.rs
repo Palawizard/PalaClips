@@ -138,14 +138,19 @@ impl AppCore {
     ) -> palaclips_engine::Result<Arc<Self>> {
         migrate_data();
         let (core, problem) = Self::load(shell, AppPaths::Installed);
-        core.start_engine()?;
-        core.warn_at_start(
-            log_problem.into_iter().chain(problem),
-            diagnostic::windows_build(),
-        );
-        core.start_hotkeys();
-        core.follow_games();
+        core.begin(log_problem.into_iter().chain(problem))?;
         Ok(core)
+    }
+
+    pub(crate) fn begin(
+        self: &Arc<Self>,
+        problems: impl IntoIterator<Item = Localized>,
+    ) -> palaclips_engine::Result<()> {
+        self.start_engine()?;
+        self.warn_at_start(problems, diagnostic::windows_build());
+        self.start_hotkeys();
+        self.follow_games();
+        Ok(())
     }
 
     pub(crate) fn warn_at_start(

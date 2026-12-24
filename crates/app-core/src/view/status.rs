@@ -57,7 +57,7 @@ impl PendingActions {
     pub fn started(&mut self, action: Action) {
         match action {
             Action::Arm => self.replay = Some(ReplayPhase::Arming),
-            Action::Disarm => self.replay = Some(ReplayPhase::Disarming),
+            Action::Disarm | Action::EndReplay => self.replay = Some(ReplayPhase::Disarming),
             Action::StartRecording | Action::StopRecording => self.recording = true,
             Action::Save | Action::FinishClip => {}
         }

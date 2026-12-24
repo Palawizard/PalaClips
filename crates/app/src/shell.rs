@@ -38,7 +38,7 @@ impl Shell for NativeShell {
         app::on_main_thread(move || window::receive(event));
     }
 
-    fn toast(&self, notice: &Notice) {
+    fn toast(&self, notice: &Notice) -> bool {
         let answered = notice.clone();
         let mut toast = Toast::new(app_id())
             .title(&notice.title)
@@ -52,9 +52,11 @@ impl Shell for NativeShell {
         if let Some(copy) = &notice.copy {
             toast = toast.add_button(&copy.label, "copy");
         }
-        if let Err(error) = toast.show() {
+        let shown = toast.show();
+        if let Err(error) = &shown {
             tracing::warn!(%error, "notification non affichée");
         }
+        shown.is_ok()
     }
 
     fn play(&self, sound: Sound) {

@@ -1,0 +1,416 @@
+use palaclips_engine::config::CaptureTarget;
+use palaclips_engine::events::EngineEvent;
+use proptest::prelude::*;
+
+use super::*;
+use crate::testing::{TestApp, wait_until};
+
+const GAME: &str = "Game.exe";
+const NEXT: &str = "Next.exe";
+const BROWSER: &str = "Browser.exe";
+
+fn full_screen(exe: &str) -> ForegroundWindow {
+    ForegroundWindow {
+        pid: 1,
+        exe_name: exe.into(),
+        covers_monitor: true,
+        has_caption: false,
+        overlay: false,
+    }
+}
+
+fn windowed(exe: &str) -> ForegroundWindow {
+    ForegroundWindow {
+        covers_monitor: false,
+        has_caption: true,
+        ..full_screen(exe)
+    }
+}
+
+struct Play {
+    app: TestApp,
+    following: Following,
+    start: Instant,
+}
+
+impl Play {
+    fn new(name: &str) -> Self {
+        let app = TestApp::new(name);
+        app.core
+            .update(|settings| settings.auto_arm.enabled = true)
+            .expect("settings");
+        Self {
+            app,
+            following: Following::default(),
+            start: Instant::now(),
+        }
+    }
+
+    fn state(&self, state: EngineState) {
+        self.app.receive(EngineEvent::StateChanged { state });
+    }
+
+    fn at(&mut self, secs: u64, window: Option<ForegroundWindow>) -> Option<Action> {
+        let now = self.start + Duration::from_secs(secs);
+        let core = &self.app.core;
+        core.order_for_the_games(&mut self.following, window.as_ref(), now)
+    }
+
+    fn launch(&mut self, secs: u64, exe: &str) -> Option<Action> {
+        self.app.shell.launch(exe);
+        self.at(secs, Some(full_screen(exe)))
+    }
+
+    fn close(&self, exe: &str) {
+        self.app.shell.close(exe);
+    }
+
+    fn wait_after_a_game(&self, delay_secs: u32) {
+        let change = |settings: &mut crate::settings::Settings| {
+            settings.auto_arm.delay_secs = delay_secs;
+        };
+        self.app.core.update(change).expect("settings");
+    }
+}
+
+#[test]
+fn a_game_arms_the_replay_and_its_end_disarms_it_after_the_delay() {
+    let mut play = Play::new("auto-arm");
+    assert_eq!(play.launch(0, GAME), Some(Action::Arm));
+    play.state(EngineState::ReplayArmed);
+    assert_eq!(play.at(5, None), None);
+    play.close(GAME);
+    assert_eq!(play.at(10, None), None);
+    assert_eq!(play.at(69, None), None);
+    assert_eq!(play.at(70, None), Some(Action::EndReplay));
+    assert!(play.following.is_idle());
+    assert_eq!(play.at(200, None), None);
+}
+
+#[test]
+fn the_delay_is_the_one_of_the_settings_even_changed_meanwhile() {
+    let mut play = Play::new("auto-arm-delay");
+    play.wait_after_a_game(0);
+    play.launch(0, GAME);
+    play.state(EngineState::ReplayArmed);
+    play.close(GAME);
+    assert_eq!(play.at(5, None), Some(Action::EndReplay));
+
+    play.wait_after_a_game(300);
+    play.launch(10, GAME);
+    play.close(GAME);
+    assert_eq!(play.at(20, None), None);
+    assert_eq!(play.at(319, None), None);
+    assert_eq!(play.at(320, None), Some(Action::EndReplay));
+
+    play.launch(400, GAME);
+    play.close(GAME);
+    assert_eq!(play.at(410, None), None);
+    play.wait_after_a_game(30);
+    assert_eq!(play.at(440, None), Some(Action::EndReplay));
+}
+
+#[test]
+fn a_game_launched_again_before_the_delay_keeps_the_replay_armed() {
+    let mut play = Play::new("auto-arm-again");
+    play.launch(0, GAME);
+    play.state(EngineState::ReplayArmed);
+    play.close(GAME);
+    play.at(5, None);
+    assert_eq!(play.launch(60, GAME), None);
+    assert_eq!(play.at(100, None), None);
+    play.close(GAME);
+    play.at(105, None);
+    assert_eq!(play.at(164, None), None);
+    assert_eq!(play.at(165, None), Some(Action::EndReplay));
+}
+
+#[test]
+fn a_replay_disarmed_by_hand_stays_so_until_the_next_game() {
+    let mut play = Play::new("auto-arm-by-hand");
+    play.launch(0, GAME);
+    play.state(EngineState::ReplayArmed);
+    play.at(5, None);
+    play.state(EngineState::Idle);
+    assert_eq!(play.at(20, Some(full_screen(GAME))), None);
+    assert_eq!(play.launch(30, NEXT), Some(Action::Arm));
+    play.state(EngineState::Idle);
+    play.close(GAME);
+    play.close(NEXT);
+    play.at(40, None);
+    assert_eq!(play.at(100, None), None, "nothing left to disarm");
+}
+
+#[test]
+fn the_replay_stays_armed_while_another_game_runs() {
+    let mut play = Play::new("auto-arm-two");
+    play.launch(0, GAME);
+    play.state(EngineState::ReplayArmed);
+    assert_eq!(play.launch(5, NEXT), None);
+    play.close(GAME);
+    play.at(10, None);
+    assert_eq!(play.at(300, None), None);
+    play.close(NEXT);
+    play.at(310, None);
+    assert_eq!(play.at(370, None), Some(Action::EndReplay));
+}
+
+#[test]
+fn a_game_launched_during_a_recording_arms_the_replay_once_it_is_over() {
+    let mut play = Play::new("auto-arm-late");
+    play.state(EngineState::Recording);
+    assert_eq!(play.launch(0, GAME), None);
+    assert_eq!(play.at(5, None), None);
+    play.state(EngineState::Idle);
+    assert_eq!(play.at(10, None), Some(Action::Arm));
+    assert_eq!(play.at(15, None), None);
+
+    play.state(EngineState::Recording);
+    play.launch(20, NEXT);
+    play.close(GAME);
+    play.close(NEXT);
+    play.at(25, None);
+    play.at(85, None);
+    play.state(EngineState::Idle);
+    assert_eq!(play.at(90, None), None, "the game is already over");
+}
+
+#[test]
+fn a_browser_left_open_after_a_video_does_not_outlive_the_game() {
+    for left_before_the_game in [true, false] {
+        let mut play = Play::new("auto-arm-browser");
+        assert_eq!(play.launch(0, BROWSER), Some(Action::Arm));
+        play.state(EngineState::ReplayArmed);
+        if left_before_the_game {
+            play.at(5, Some(windowed(BROWSER)));
+            assert_eq!(play.at(200, None), None, "it may be a game in a window");
+        }
+        play.launch(210, GAME);
+        if !left_before_the_game {
+            play.at(220, Some(windowed(BROWSER)));
+        }
+        play.close(GAME);
+        play.at(230, None);
+        assert_eq!(play.at(290, None), Some(Action::EndReplay));
+    }
+}
+
+#[test]
+fn an_app_ignored_meanwhile_is_no_longer_a_game() {
+    let mut play = Play::new("auto-arm-ignored");
+    play.launch(0, BROWSER);
+    play.state(EngineState::ReplayArmed);
+    let ignored = |settings: &mut crate::settings::Settings| {
+        settings.engine.games.ignored = vec![BROWSER.into()];
+    };
+    play.app.core.update(ignored).expect("settings");
+    assert_eq!(play.at(5, None), None);
+    assert_eq!(play.at(65, None), Some(Action::EndReplay));
+}
+
+#[test]
+fn a_video_being_written_is_finished_before_the_replay_is_disarmed() {
+    let mut play = Play::new("auto-arm-recording");
+    play.launch(0, GAME);
+    play.state(EngineState::Recording);
+    play.close(GAME);
+    play.at(5, None);
+    assert_eq!(play.at(65, None), None);
+    play.state(EngineState::ReplayArmed);
+    let post_roll = |ends_in_secs| EngineEvent::PostRoll { ends_in_secs };
+    play.app.receive(post_roll(Some(10.0)));
+    assert_eq!(play.at(70, None), None);
+    play.app.receive(post_roll(None));
+    assert_eq!(play.at(75, None), Some(Action::EndReplay));
+}
+
+#[test]
+fn a_disarming_that_waits_is_given_up_when_a_game_starts() {
+    let mut play = Play::new("auto-arm-given-up");
+    play.launch(0, GAME);
+    play.state(EngineState::Recording);
+    play.close(GAME);
+    play.at(5, None);
+    play.at(65, None);
+    play.launch(70, NEXT);
+    play.state(EngineState::ReplayArmed);
+    assert_eq!(play.at(75, None), None);
+}
+
+#[test]
+fn only_what_the_game_track_follows_is_a_game() {
+    let mut play = Play::new("auto-arm-lists");
+    let listed = |settings: &mut crate::settings::Settings| {
+        settings.engine.games.always = vec!["Small.exe".into()];
+        settings.engine.games.ignored = vec!["Slides.exe".into()];
+    };
+    play.app.core.update(listed).expect("settings");
+    for exe in ["Small.exe", "Slides.exe", "Notes.exe"] {
+        play.app.shell.launch(exe);
+    }
+    assert_eq!(play.at(0, Some(windowed("Notes.exe"))), None);
+    assert_eq!(play.at(1, Some(full_screen("Slides.exe"))), None);
+    let small = windowed("Small.exe");
+    assert_eq!(play.at(2, Some(small)), Some(Action::Arm));
+
+    let captured = |settings: &mut crate::settings::Settings| {
+        settings.engine.capture = CaptureTarget::Window {
+            exe_name: "notes.exe".into(),
+            title_hint: None,
+        };
+    };
+    play.app.core.update(captured).expect("settings");
+    assert_eq!(play.launch(3, "Other.exe"), None);
+    let notes = windowed("Notes.exe");
+    assert_eq!(play.at(4, Some(notes)), Some(Action::Arm));
+}
+
+#[test]
+fn games_are_only_followed_once_the_setting_is_on() {
+    let app = TestApp::new("auto-arm-setting");
+    let set = |on| {
+        app.core
+            .update(|settings| settings.auto_arm.enabled = on)
+            .expect("settings");
+    };
+    app.core.follow_games();
+    assert!(!app.shell.shows(full_screen(GAME)));
+    set(true);
+    assert!(app.shell.shows(windowed(GAME)));
+    set(false);
+    assert!(!app.shell.shows(full_screen(GAME)));
+    set(true);
+    app.core.reset().ok();
+    assert!(!app.core.auto_arm().enabled);
+    assert!(!app.shell.shows(full_screen(GAME)));
+}
+
+#[test]
+fn games_are_followed_from_the_start_when_the_setting_is_on() {
+    for on in [true, false] {
+        let app = TestApp::new("auto-arm-start");
+        let set = |settings: &mut crate::settings::Settings| {
+            settings.auto_arm.enabled = on;
+            settings.engine.replay.arm_on_startup = false;
+        };
+        app.core.update(set).expect("settings");
+        app.core.stop_following_games();
+        app.core.begin([]).expect("start");
+        assert_eq!(app.shell.shows(windowed(GAME)), on);
+        app.core.shutdown();
+        assert!(!app.shell.shows(windowed(GAME)));
+    }
+}
+
+// Without an engine every order fails, and the notification names it.
+#[test]
+fn a_game_that_closes_is_seen_without_any_window_coming_to_the_front() {
+    let app = TestApp::new("auto-arm-thread");
+    app.core
+        .update(|settings| {
+            settings.auto_arm = AutoArm {
+                enabled: true,
+                delay_secs: 0,
+            };
+        })
+        .expect("settings");
+    let ordered = || {
+        let toasts = app.shell.toasts().into_iter();
+        toasts.map(|(_, body)| body).collect::<Vec<_>>()
+    };
+    app.shell.launch(GAME);
+    assert!(app.shell.shows(full_screen(GAME)));
+    wait_until(|| ordered().len() == 1);
+    assert!(ordered()[0].contains("Armer"), "{:?}", ordered());
+    app.receive(EngineEvent::StateChanged {
+        state: EngineState::ReplayArmed,
+    });
+    app.shell.close(GAME);
+    wait_until(|| ordered().len() == 2);
+    assert!(ordered()[1].contains("Désarmer"), "{:?}", ordered());
+}
+
+#[test]
+fn a_watch_that_windows_refuses_is_told_and_tried_again() {
+    let app = TestApp::new("auto-arm-refused");
+    let set = |on| {
+        app.core
+            .update(|settings| settings.auto_arm.enabled = on)
+            .expect("settings");
+    };
+    let alerted = || {
+        let alerts = app.core.status().expect("status").alerts;
+        alerts.iter().any(|alert| alert.text.code == NOT_FOLLOWED)
+    };
+    app.shell.refuse_to_watch(true);
+    set(true);
+    assert!(alerted());
+    assert_eq!(app.shell.toasts().len(), 1);
+    app.shell.refuse_to_watch(false);
+    set(false);
+    assert!(!alerted());
+    set(true);
+    assert!(!alerted());
+    assert!(app.shell.shows(windowed(GAME)));
+}
+
+#[derive(Debug, Clone)]
+enum Step {
+    Show(usize),
+    Close(usize),
+    Wait(u64),
+}
+
+fn steps() -> impl Strategy<Value = Vec<Step>> {
+    let step = prop_oneof![
+        (0..3_usize).prop_map(Step::Show),
+        (0..3_usize).prop_map(Step::Close),
+        (1..100_u64).prop_map(Step::Wait),
+    ];
+    prop::collection::vec(step, 1..60)
+}
+
+proptest! {
+    #[test]
+    fn the_replay_is_only_disarmed_once_every_game_was_closed_for_the_delay(steps in steps()) {
+        const DELAY: u64 = 60;
+        let (start, mut secs) = (Instant::now(), 0);
+        let mut following = Following::default();
+        let mut state = EngineState::Idle;
+        let mut open = [false; 3];
+        let mut last_open = 0;
+        let mut pass = |following: &mut Following, secs: u64, open: [bool; 3]| {
+            let now = start + Duration::from_secs(secs);
+            let named = |exe: &str| exe.parse::<usize>().expect("index");
+            following.check(now, Duration::from_secs(DELAY), |exe| open[named(exe)]);
+            let order = following.order(state, false);
+            match order {
+                Some(Action::Arm) => state = EngineState::ReplayArmed,
+                Some(_) => state = EngineState::Idle,
+                None => {}
+            }
+            order
+        };
+        for step in steps {
+            match step {
+                Step::Show(game) => {
+                    open[game] = true;
+                    following.sees(&game.to_string(), true);
+                }
+                Step::Close(game) => open[game] = false,
+                Step::Wait(more) => secs += more,
+            }
+            if open.contains(&true) {
+                last_open = secs;
+            }
+            if pass(&mut following, secs, open) == Some(Action::EndReplay) {
+                prop_assert!(!open.contains(&true));
+                prop_assert!(secs - last_open >= DELAY);
+            }
+        }
+        pass(&mut following, secs, [false; 3]);
+        pass(&mut following, secs + DELAY, [false; 3]);
+        prop_assert!(following.is_idle());
+        prop_assert_eq!(state, EngineState::Idle);
+    }
+}

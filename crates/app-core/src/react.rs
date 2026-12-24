@@ -15,7 +15,7 @@ use crate::view::format::clock;
 fn failure_title(code: &str) -> Option<&'static str> {
     match code {
         "clip_save_failed" => Some("toast.clipNotSaved"),
-        "replay_arm_failed" => Some("toast.actionFailed"),
+        "replay_arm_failed" | "calibration_running" => Some("toast.actionFailed"),
         _ => None,
     }
 }
@@ -481,6 +481,18 @@ mod tests {
         ends("replay_stopped", Duration::ZERO);
         wait_until(|| app.shell.toasts().len() == 2);
         assert_eq!(app.shell.toasts()[1].0, "Replay arrêté");
+    }
+
+    #[test]
+    fn a_save_refused_by_a_calibration_is_heard() {
+        let app = TestApp::new("failure-calibration");
+        app.receive(EngineEvent::Alert {
+            severity: Severity::Info,
+            text: Localized::new("calibration_running"),
+            message: String::new(),
+        });
+        assert_eq!(app.shell.toasts()[0].0, "Action impossible");
+        assert_eq!(app.shell.sounds(), [Sound::Failed]);
     }
 
     #[test]

@@ -42,9 +42,16 @@ impl Notice {
 }
 
 impl AppCore {
-    pub(crate) fn confirm(&self, title: &str, body: String, opens: Opens, copies: Vec<PathBuf>) {
+    // False when nobody can have seen it.
+    pub(crate) fn confirm(
+        &self,
+        title: &str,
+        body: String,
+        opens: Opens,
+        copies: Vec<PathBuf>,
+    ) -> bool {
         if !self.feedback().toast {
-            return;
+            return false;
         }
         let text = |key| i18n::text(self.language(), key);
         self.shell.toast(&Notice {
@@ -55,7 +62,7 @@ impl AppCore {
                 label: text("toast.copy"),
                 paths: copies,
             }),
-        });
+        })
     }
 
     // The settings only silence confirmations: a clip must not be lost without a word.
@@ -65,7 +72,7 @@ impl AppCore {
         self.shell.toast(&Notice::failure(title, body));
     }
 
-    pub fn tell_trouble(&self, trouble: &Localized) {
+    pub(crate) fn tell_trouble(&self, trouble: &Localized) {
         let title = if trouble.code == CLIP_INCOMPLETE {
             "toast.videoIncomplete"
         } else {
@@ -82,7 +89,7 @@ impl AppCore {
         };
         if let Err(error) = copied {
             tracing::warn!(code = error.code, "copy asked from a notification failed");
-            self.tell_trouble(&error);
+            self.tell_without_a_window(&[], &error);
         }
     }
 
@@ -235,6 +242,24 @@ mod tests {
         assert_eq!(notice.body, "2 vidéos");
         assert_eq!(notice.opens, Opens::Compress);
         assert_eq!(notice.copy.as_ref().map(|copy| copy.paths.len()), Some(2));
+    }
+
+    #[test]
+    fn a_queue_that_ends_badly_still_tells_the_files_that_are_done() {
+        let failed = JobState::Failed {
+            error: Localized::new("over_target"),
+        };
+        for last in [JobState::Cancelled, failed] {
+            let app = TestApp::new("queue-ends-badly");
+            let next = app.held_job("b.mp4", JobState::Queued);
+            told(&app, app.held_job("a.mp4", done(r"C:\out\a.mp4")), false);
+            told(&app, app.move_job(next.id, last), false);
+            let [notice] = &app.shell.notices()[..] else {
+                panic!("{:?}", app.shell.notices());
+            };
+            assert_eq!(notice.title, "Compression terminée");
+            assert!(notice.body.starts_with("a.mp4"), "{}", notice.body);
+        }
     }
 
     #[test]

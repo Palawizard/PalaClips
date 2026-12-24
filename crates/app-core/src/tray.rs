@@ -49,6 +49,18 @@ impl TrayAction {
         Self::ALL.into_iter().find(|action| action.id() == id)
     }
 
+    // None for what the window or the disk does, not the engine.
+    fn order(self, engine: EngineState) -> Option<Action> {
+        match self {
+            Self::Save => Some(Action::Save),
+            Self::Finish => Some(Action::FinishClip),
+            Self::Record => Some(recording_toggle(engine)),
+            Self::Arm => Some(Action::Arm),
+            Self::Disarm => Some(Action::Disarm),
+            Self::Open | Self::OpenFolder | Self::Quit => None,
+        }
+    }
+
     pub(crate) fn name(self, language: Language, engine: EngineState) -> String {
         let key = match self {
             Self::Open => "tray.open",
@@ -206,20 +218,16 @@ impl AppCore {
     }
 
     pub fn run_tray(self: &Arc<Self>, action: TrayAction) -> Option<WindowRequest> {
-        let wanted = match action {
+        let state = self.state();
+        if let Some(order) = action.order(state) {
+            self.run_from_outside(order, action.name(self.language(), state));
+        }
+        match action {
             TrayAction::Open => return Some(WindowRequest::Open),
             TrayAction::Quit => return Some(WindowRequest::Quit),
-            TrayAction::OpenFolder => {
-                self.open_folder_from_tray();
-                return None;
-            }
-            TrayAction::Save => Action::Save,
-            TrayAction::Finish => Action::FinishClip,
-            TrayAction::Record => recording_toggle(self.state()),
-            TrayAction::Arm => Action::Arm,
-            TrayAction::Disarm => Action::Disarm,
-        };
-        self.run_from_outside(wanted, action.name(self.language(), self.state()));
+            TrayAction::OpenFolder => self.open_folder_from_tray(),
+            _ => {}
+        }
         None
     }
 
@@ -346,6 +354,30 @@ mod tests {
             assert_eq!(TrayAction::from_id(action.id()), Some(action));
         }
         assert_eq!(TrayAction::from_id("other"), None);
+    }
+
+    #[test]
+    fn every_item_does_what_it_says() {
+        use EngineState::{Idle, Recording, ReplayArmed};
+        for state in [Idle, ReplayArmed, Recording] {
+            let recording = if state == Recording {
+                Action::StopRecording
+            } else {
+                Action::StartRecording
+            };
+            for (item, expected) in [
+                (TrayAction::Save, Some(Action::Save)),
+                (TrayAction::Finish, Some(Action::FinishClip)),
+                (TrayAction::Record, Some(recording)),
+                (TrayAction::Arm, Some(Action::Arm)),
+                (TrayAction::Disarm, Some(Action::Disarm)),
+                (TrayAction::Open, None),
+                (TrayAction::OpenFolder, None),
+                (TrayAction::Quit, None),
+            ] {
+                assert_eq!(item.order(state), expected, "{item:?} {state:?}");
+            }
+        }
     }
 
     #[test]

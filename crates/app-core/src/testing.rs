@@ -4,7 +4,6 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::chime::Sound;
 use palaclips_engine::encode::{AacEncoder, EncoderInfo, video_encoders};
@@ -12,6 +11,7 @@ use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescript
 use palaclips_engine::foreground::ForegroundWindow;
 use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan};
 use palaclips_engine::mux::{Mp4Writer, MuxStream};
+use palaclips_engine::{EngineConfig, EngineError};
 
 use crate::app::AppPaths;
 use crate::compress::{CompressInput, CompressJob, JobState, PlanInput};
@@ -153,6 +153,8 @@ struct Seen {
     copied: Vec<Vec<PathBuf>>,
     running: Vec<String>,
     watching: Option<Sender<ForegroundWindow>>,
+    refuses_notices: bool,
+    refuses_to_watch: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -228,6 +230,14 @@ impl FakeShell {
         self.with(|seen| seen.copied.clone())
     }
 
+    pub fn refuse_notices(&self, refuses: bool) {
+        self.with(|seen| seen.refuses_notices = refuses);
+    }
+
+    pub fn refuse_to_watch(&self, refuses: bool) {
+        self.with(|seen| seen.refuses_to_watch = refuses);
+    }
+
     pub fn launch(&self, exe: &str) {
         self.with(|seen| seen.running.push(exe.to_owned()));
     }
@@ -272,8 +282,13 @@ impl Shell for FakeShell {
         self.with(|seen| seen.events.push(event.clone()));
     }
 
-    fn toast(&self, notice: &Notice) {
-        self.with(|seen| seen.notices.push(notice.clone()));
+    fn toast(&self, notice: &Notice) -> bool {
+        self.with(|seen| {
+            if !seen.refuses_notices {
+                seen.notices.push(notice.clone());
+            }
+            !seen.refuses_notices
+        })
     }
 
     fn play(&self, sound: Sound) {
@@ -337,6 +352,9 @@ impl Shell for FakeShell {
         &self,
         seen: Sender<ForegroundWindow>,
     ) -> palaclips_engine::Result<Box<dyn WindowWatch>> {
+        if self.with(|shell| shell.refuses_to_watch) {
+            return Err(EngineError::Io(std::io::Error::other("hook")));
+        }
         self.with(|shell| shell.watching = Some(seen));
         Ok(Box::new(FakeWatch(self.clone())))
     }

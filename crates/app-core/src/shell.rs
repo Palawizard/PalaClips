@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
 use palaclips_engine::EngineConfig;
+use palaclips_engine::EngineError;
 use palaclips_engine::chime::Sound;
 use palaclips_engine::events::EngineEvent;
 use palaclips_engine::foreground::{ForegroundWatch, ForegroundWindow};
@@ -31,7 +32,8 @@ impl WindowWatch for ForegroundWatch {}
 
 pub trait Shell: std::fmt::Debug + Send + Sync + 'static {
     fn emit(&self, event: &AppEvent);
-    fn toast(&self, notice: &Notice);
+    // False when Windows refused to show it.
+    fn toast(&self, notice: &Notice) -> bool;
     fn play(&self, sound: Sound);
     fn refresh_tray(&self, view: &TrayView);
     fn register_hotkey(&self, shortcut: &Shortcut) -> Result<(), String>;
@@ -48,6 +50,9 @@ pub trait Shell: std::fmt::Debug + Send + Sync + 'static {
         let watch = ForegroundWatch::start(move |window| {
             seen.send(window).ok();
         })?;
+        if !watch.sees_every_window() {
+            return Err(EngineError::Io(std::io::Error::other("SetWinEventHook")));
+        }
         Ok(Box::new(watch))
     }
 

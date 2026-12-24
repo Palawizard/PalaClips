@@ -50,6 +50,7 @@ pub(crate) fn file_name(path: &str) -> String {
 pub enum Action {
     Arm,
     Disarm,
+    EndReplay,
     Save,
     FinishClip,
     StartRecording,
@@ -86,6 +87,7 @@ impl AppCore {
         match action {
             Action::Arm => engine.arm(),
             Action::Disarm => engine.disarm(),
+            Action::EndReplay => engine.end_replay(),
             Action::Save => engine.save_replay(),
             Action::FinishClip => engine.finish_clip(),
             Action::StartRecording => engine.start_recording(),

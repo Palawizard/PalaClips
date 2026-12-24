@@ -430,6 +430,22 @@ mod tests {
         );
     }
 
+    // What 2.0 writes on its first start.
+    const SETTINGS_2_0: &str = include_str!("../fixtures/settings-2.0.json");
+
+    #[test]
+    fn settings_from_2_0_change_nothing_about_games_and_the_cross() {
+        let path = scratch("from-2-0");
+        std::fs::write(&path, SETTINGS_2_0).expect("write");
+        let loaded = load(&path);
+        assert!(loaded.problem.is_none());
+        let settings = loaded.settings;
+        assert!(!settings.auto_arm.enabled);
+        assert_eq!(settings.auto_arm.delay_secs, 60);
+        assert_eq!(settings.on_close, OnClose::Stay);
+        assert!(!settings.told_it_stays);
+    }
+
     #[test]
     fn a_quota_is_agreed_to_in_a_folder_only_with_the_date_of_the_agreement() {
         let path = scratch("quota-agreed");
