@@ -25,6 +25,7 @@ use palaclips_app_core::view::export::Export;
 
 mod endings;
 mod outcomes;
+mod scale;
 mod waves;
 
 const LENGTH: f64 = 60.0;

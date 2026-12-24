@@ -59,7 +59,7 @@ component Stage inherits Rectangle {
 export component PlayerPage inherits Rectangle {
     in property <bool> narrow;
     in property <length> window-height;
-    property <length> room: root.height - header.height - notices.preferred-height - transport.preferred-height - export.preferred-height;
+    property <length> room: root.height - header.height - notices.preferred-height - transport.height - export.preferred-height;
 
     property <bool> dialog: Modal.dialog;
 

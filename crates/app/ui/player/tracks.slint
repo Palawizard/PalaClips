@@ -3,6 +3,7 @@ import { Texts } from "../texts.slint";
 import { Modal, Pressable, TitleButton, Scroller } from "../controls.slint";
 import { Slider } from "../slider.slint";
 import { Player, PlayerTrack } from "model.slint";
+import { Columns } from "columns.slint";
 
 component Line inherits HorizontalLayout {
     padding: 10px;
@@ -86,20 +87,18 @@ component Letter inherits Pressable {
 component Lane inherits Rectangle {
     in property <PlayerTrack> track;
     in property <int> index;
-    in property <length> name-width;
-    in property <length> volume-width;
     property <color> tone: TrackPalette.colors[root.track.color];
     height: 53px;
     accessible-role: groupbox;
     accessible-label: root.track.name;
     HorizontalLayout {
         padding: 8px;
-        padding-left: 20px;
-        padding-right: 20px;
-        spacing: 16px;
+        padding-left: Columns.edge;
+        padding-right: Columns.edge;
+        spacing: Columns.gap;
         cross-axis-alignment: center;
         Rectangle {
-            width: 44px;
+            width: Columns.plate;
             height: 32px;
             border-radius: 4px;
             border-width: root.track.audible ? 0px : 1px;
@@ -115,7 +114,7 @@ component Lane inherits Rectangle {
             }
         }
         Text {
-            width: root.name-width;
+            width: Columns.name-width(root.width);
             text: root.track.name;
             color: root.track.audible ? Theme.ink : Theme.ink-2;
             font-size: 15px;
@@ -125,11 +124,12 @@ component Lane inherits Rectangle {
             accessible-role: none;
         }
         Wave {
-            horizontal-stretch: 1;
+            width: Columns.wave-width(root.width);
             track: root.track;
             tone: root.tone;
         }
         HorizontalLayout {
+            width: Columns.letters;
             spacing: 6px;
             Letter {
                 text: Texts.t("player.muteShort");
@@ -146,7 +146,7 @@ component Lane inherits Rectangle {
             }
         }
         HorizontalLayout {
-            width: root.volume-width;
+            width: Columns.volume-width(root.width);
             spacing: 10px;
             cross-axis-alignment: center;
             Slider {
@@ -217,9 +217,7 @@ export component Splitter inherits Rectangle {
 }
 
 export component Tracks inherits Rectangle {
-    property <length> name-width: clamp(root.width * 0.16, 110px, 180px);
-    property <length> volume-width: clamp(root.width * 0.15, 130px, 170px);
-    property <length> wave-width: root.width - 40px - 44px - 70px - 64px - root.name-width - root.volume-width;
+    property <length> wave-width: Columns.wave-width(root.width);
     callback retried();
     init => { Player.waves-sized(self.wave-width); }
     changed wave-width => { Player.waves-sized(self.wave-width); }
@@ -262,8 +260,6 @@ export component Tracks inherits Rectangle {
                     for track[index] in Player.tracks: Lane {
                         track: track;
                         index: index;
-                        name-width: root.name-width;
-                        volume-width: root.volume-width;
                     }
                 }
             }
