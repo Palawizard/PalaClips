@@ -571,9 +571,12 @@ Une coupure de la capture peut lever plusieurs alertes à la suite (`recording_f
 `clip_cut_short`, `encoder_reset`). `react.rs` les regroupe pendant une seconde en une seule notification,
 titrée d'après la plus grave.
 
+Un échec (`AppCore::tell_failure`) a toujours sa notification et son propre son (`Sound::Failed`) ; les
+réglages « Son de confirmation » et « Notification de confirmation » ne coupent que les confirmations.
+
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `no_hardware_encoder`, `no_video_encoder`,
-`hotkey_unavailable` (raccourci global déjà pris ; cite l'overlay NVIDIA), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
+`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
 enregistrement, une fois), `recording_recovered { name }` (enregistrement interrompu remuxé au

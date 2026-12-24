@@ -104,7 +104,7 @@ impl AppCore {
         let text = Localized::new(ACTION_FAILED)
             .with("action", name)
             .with("reason", error.localized());
-        self.toast("toast.actionFailed", &i18n::render(self.language(), &text));
+        self.tell_failure("toast.actionFailed", &i18n::render(self.language(), &text));
         self.publish(alert(Severity::Warning, text));
     }
 
@@ -121,7 +121,7 @@ impl AppCore {
         } else {
             "toast.actionFailed"
         };
-        self.toast(title, &i18n::render(self.language(), &told));
+        self.tell_failure(title, &i18n::render(self.language(), &told));
         self.publish(alert(Severity::Warning, told));
     }
 }
@@ -129,6 +129,7 @@ impl AppCore {
 #[cfg(test)]
 mod tests {
     use palaclips_engine::EngineError;
+    use palaclips_engine::chime::Sound;
 
     use super::*;
     use crate::hotkeys;
@@ -214,14 +215,15 @@ mod tests {
     }
 
     #[test]
-    fn what_fails_with_no_window_is_kept_for_the_status_page() {
+    fn what_fails_with_no_window_is_told_and_kept_for_the_status_page() {
         let app = TestApp::new("no-window");
         app.core
             .update(|settings| settings.feedback.toast = false)
             .expect("settings");
         app.core
             .tell_without_a_window(&[], &Localized::new("disk_full"));
-        assert!(app.shell.toasts().is_empty());
+        assert_eq!(app.shell.toasts().len(), 1, "only confirmations are off");
+        assert_eq!(app.shell.sounds(), [Sound::Failed]);
         let alerts = app.core.status().expect("status").alerts;
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].text.code, "disk_full");

@@ -46,7 +46,7 @@ impl AppCore {
             }
             EngineEvent::Alert { text, .. } => {
                 if let Some(title) = failure_title(text.code) {
-                    self.toast(title, &i18n::render(self.language(), text));
+                    self.tell_failure(title, &i18n::render(self.language(), text));
                 }
             }
             _ => {}
@@ -91,7 +91,7 @@ impl AppCore {
             return;
         };
         let bodies: Vec<&str> = told.iter().map(|(_, body)| body.as_str()).collect();
-        self.toast(title, &bodies.join("\n"));
+        self.tell_failure(title, &bodies.join("\n"));
     }
 
     fn state_changed(&self, state: EngineState) {
@@ -123,7 +123,7 @@ impl AppCore {
             return;
         };
         self.chime(Sound::Saved);
-        self.toast(
+        self.confirm(
             "toast.clipInProgress",
             &i18n::phrase(
                 language,
@@ -164,7 +164,7 @@ impl AppCore {
             .and_then(Path::file_name)
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        self.toast(
+        self.confirm(
             "toast.clipSaved",
             &format!("{game} · {}", clock(duration_secs.round())),
         );
@@ -191,10 +191,16 @@ impl AppCore {
         }
     }
 
-    pub(crate) fn toast(&self, title: &str, body: &str) {
+    fn confirm(&self, title: &str, body: &str) {
         if self.feedback().toast {
             self.shell.toast(&i18n::text(self.language(), title), body);
         }
+    }
+
+    // The settings only silence confirmations: a clip must not be lost without a word.
+    pub(crate) fn tell_failure(&self, title: &str, body: &str) {
+        self.shell.play(Sound::Failed);
+        self.shell.toast(&i18n::text(self.language(), title), body);
     }
 }
 
@@ -216,6 +222,23 @@ mod tests {
             thumbnail: None,
             origin,
         }
+    }
+
+    fn silence(app: &TestApp) {
+        app.core
+            .update(|settings| {
+                settings.feedback = Feedback {
+                    sound: false,
+                    toast: false,
+                };
+            })
+            .expect("settings");
+    }
+
+    fn quiet(name: &str) -> TestApp {
+        let app = TestApp::new(name);
+        silence(&app);
+        app
     }
 
     #[test]
@@ -336,25 +359,45 @@ mod tests {
     }
 
     #[test]
-    fn sounds_and_notifications_stay_quiet_when_turned_off() {
-        let app = TestApp::new("quiet");
-        app.core
-            .update(|settings| {
-                settings.feedback = Feedback {
-                    sound: false,
-                    toast: false,
-                };
-            })
-            .expect("settings");
+    fn confirmations_stay_quiet_when_turned_off() {
+        let app = quiet("quiet");
         app.core.receive(state(EngineState::Recording));
         app.core
             .receive(saved(&app.clip("quiet"), SaveOrigin::Replay));
-        app.core.receive(crate::status::alert(
-            palaclips_engine::events::Severity::Error,
-            Localized::new("clip_save_failed"),
-        ));
         assert!(app.shell.sounds().is_empty());
         assert!(app.shell.toasts().is_empty());
+    }
+
+    #[test]
+    fn a_failure_is_seen_and_heard_with_confirmations_turned_off() {
+        for code in [
+            "clip_save_failed",
+            "replay_arm_failed",
+            "clip_cut_short",
+            "recording_failed",
+            "replay_stopped",
+            "encoder_reset",
+        ] {
+            let app = quiet(&format!("quiet-failure-{code}"));
+            fails(&app, code);
+            app.core.tell_the_cut();
+            assert_eq!(app.shell.toasts().len(), 1, "{code}");
+            assert_eq!(app.shell.sounds(), [Sound::Failed], "{code}");
+        }
+    }
+
+    #[test]
+    fn saving_while_the_replay_is_disarmed_is_seen_and_heard() {
+        let app = TestApp::with_engine("quiet-disarmed");
+        silence(&app);
+        app.core.run(crate::actions::Action::Save).expect("asked");
+        wait_until(|| !app.shell.toasts().is_empty());
+        let [(title, body)] = &app.shell.toasts()[..] else {
+            panic!("{:?}", app.shell.toasts());
+        };
+        assert_eq!(title, "Clip non sauvegardé");
+        assert!(body.contains("le replay n'est pas armé"), "{body}");
+        assert_eq!(app.shell.sounds(), [Sound::Failed]);
     }
 
     fn fails(app: &TestApp, code: &'static str) {

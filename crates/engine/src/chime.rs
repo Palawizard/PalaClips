@@ -10,6 +10,7 @@ pub enum Sound {
     RecordingStarted,
     RecordingStopped,
     ClipFinished,
+    Failed,
 }
 
 impl Sound {
@@ -23,6 +24,11 @@ impl Sound {
                 (1318.5, 0.075, 0.1),
                 (1760.0, 0.15, 0.22),
             ],
+            Self::Failed => &[
+                (311.13, 0.0, 0.13),
+                (311.13, 0.16, 0.13),
+                (207.65, 0.32, 0.26),
+            ],
         }
     }
 
@@ -32,6 +38,7 @@ impl Sound {
             Self::RecordingStarted => 1,
             Self::RecordingStopped => 2,
             Self::ClipFinished => 3,
+            Self::Failed => 4,
         }
     }
 }
@@ -87,7 +94,7 @@ pub fn play(sound: Sound) {
     use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
     use windows::core::PCWSTR;
 
-    static SOUNDS: [OnceLock<Vec<u8>>; 4] = [const { OnceLock::new() }; 4];
+    static SOUNDS: [OnceLock<Vec<u8>>; 5] = [const { OnceLock::new() }; 5];
     let chime = SOUNDS[sound.index()].get_or_init(|| wav(&sound_samples(sound.notes())));
     // SAFETY: SND_MEMORY reads the WAV from `chime`, a static buffer that outlives the
     // asynchronous playback.
@@ -99,7 +106,7 @@ pub fn play(sound: Sound) {
         )
     };
     if !played.as_bool() {
-        tracing::warn!("son de confirmation non joué");
+        tracing::warn!("son non joué");
     }
 }
 
@@ -107,11 +114,12 @@ pub fn play(sound: Sound) {
 mod tests {
     use super::*;
 
-    const ALL: [Sound; 4] = [
+    const ALL: [Sound; 5] = [
         Sound::Saved,
         Sound::RecordingStarted,
         Sound::RecordingStopped,
         Sound::ClipFinished,
+        Sound::Failed,
     ];
 
     #[test]
