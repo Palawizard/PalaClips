@@ -156,6 +156,7 @@ pub struct Library {
     root: PathBuf,
     thumbnails: PathBuf,
     journal: Option<Journal>,
+    spared: HashSet<PathBuf>,
 }
 
 impl std::fmt::Debug for Library {
@@ -209,6 +210,7 @@ impl Library {
             root,
             thumbnails,
             journal,
+            spared: HashSet::new(),
         })
     }
 

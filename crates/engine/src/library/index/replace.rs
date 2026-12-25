@@ -17,10 +17,11 @@ impl Library {
         recycle: impl Fn(&Path) -> Result<()>,
     ) -> Result<()> {
         let written = modified(extract)?;
-        date(extract, modified(clip)?)?;
-        let swapped = swap(clip, extract, aside, recycle);
+        let dated = modified(clip)?;
+        self.know_aside(clip, aside)?;
+        let swapped = date(extract, dated).and_then(|()| swap(clip, extract, aside, recycle));
         let took_the_place = match &swapped {
-            Ok(()) => true,
+            Ok(()) | Err(EngineError::OriginalMaybeLost) => true,
             Err(EngineError::OriginalAside(_)) => !extract.exists(),
             Err(_) => false,
         };
@@ -31,7 +32,27 @@ impl Library {
         } else if let Err(error) = self.replaced(clip, extract, keeps_mix) {
             tracing::warn!(%error, clip = %clip.display(), "clip remplacé mal relu");
         }
+        if !matches!(swapped, Err(EngineError::OriginalAside(_)))
+            && let Err(error) = self.forget_deleted(aside)
+        {
+            tracing::warn!(%error, aside = %aside.display(), "nom provisoire encore dans l'index");
+        }
         swapped
+    }
+
+    // Written before anything moves: an original left there, even by a power cut, is still a favorite.
+    pub(super) fn know_aside(&self, clip: &Path, aside: &Path) -> Result<()> {
+        let name = aside.file_stem().unwrap_or_default().to_string_lossy();
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO clips
+                     (path, name, game, kind, modified_ms, size_bytes, duration_secs, fps, tracks, favorite, mix)
+                 SELECT ?2, ?3, game, kind, 0, size_bytes, duration_secs, fps, tracks, favorite, mix
+                 FROM clips WHERE path = ?1",
+                params![key(clip), key(aside), name],
+            )
+            .map_err(db_error)?;
+        Ok(())
     }
 
     // A quota was agreed to with this clip: a new size does not make it a clip nobody counted.
@@ -101,6 +122,7 @@ fn swap(
     rename(clip, aside).map_err(|error| refused(clip, error))?;
     if let Err(error) = rename(extract, clip) {
         let error = refused(extract, error);
+        tracing::warn!(%error, extract = %extract.display(), "extrait non mis à la place du clip");
         return Err(put_back(&[(aside, clip)], aside).err().unwrap_or(error));
     }
     let recycled = recycle(aside);
@@ -110,11 +132,13 @@ fn swap(
         Ok(()) if gone => Ok(()),
         Err(error) if gone => {
             tracing::warn!(%error, clip = %clip.display(), "original parti malgré une erreur de la Corbeille");
-            Ok(())
+            Err(EngineError::OriginalMaybeLost)
         }
         recycled => {
+            let error = recycled.err().unwrap_or(EngineError::NoRecycleBin);
+            tracing::warn!(%error, clip = %clip.display(), "original non mis à la Corbeille");
             put_back(&[(clip, extract), (aside, clip)], aside)?;
-            Err(recycled.err().unwrap_or(EngineError::NoRecycleBin))
+            Err(error)
         }
     }
 }

@@ -160,6 +160,7 @@ struct Seen {
     autostart_broken: bool,
     recycled: Vec<PathBuf>,
     recycle_refused: bool,
+    recycle_loses: bool,
     recycle_holds: Option<PathBuf>,
     held: Option<File>,
     copied: Vec<Vec<PathBuf>>,
@@ -238,6 +239,15 @@ impl FakeShell {
     // The recycle bin refuses while another program holds this clip: nothing can move it back.
     pub fn hold_when_recycled(&self, clip: &Path) {
         self.with(|seen| seen.recycle_holds = Some(clip.to_path_buf()));
+    }
+
+    pub fn let_go(&self) {
+        self.with(|seen| seen.held = None);
+    }
+
+    // The file goes away, and Windows still answers with an error.
+    pub fn lose_when_recycled(&self) {
+        self.with(|seen| seen.recycle_loses = true);
     }
 
     pub fn recycled(&self) -> Vec<PathBuf> {
@@ -373,7 +383,11 @@ impl Shell for FakeShell {
         if holds || self.with(|seen| seen.recycle_refused) {
             return Err(EngineError::NoRecycleBin);
         }
-        self.recycle(path)
+        self.recycle(path)?;
+        if self.with(|seen| seen.recycle_loses) {
+            return Err(EngineError::NotRecycled("told by the test".into()));
+        }
+        Ok(())
     }
 
     fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
@@ -566,9 +580,14 @@ impl TestApp {
     }
 
     pub fn video_clip(&self, name: &str) -> PathBuf {
+        self.copy_of("blank.mp4", name)
+    }
+
+    fn copy_of(&self, fixture: &str, name: &str) -> PathBuf {
         let path = self.clips_dir().join("Jeu").join(format!("{name}.mp4"));
         std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
-        let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/blank.mp4");
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let video = fixtures.join(fixture);
         std::fs::copy(video, &path).expect("copy");
         path
     }

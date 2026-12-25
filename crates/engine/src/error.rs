@@ -159,6 +159,12 @@ pub enum EngineError {
     #[error("Windows ne peut pas mettre ce fichier à la Corbeille")]
     NoRecycleBin,
 
+    #[error("Windows n'a pas mis ce fichier à la Corbeille : {0}")]
+    NotRecycled(String),
+
+    #[error("l'original est remplacé, mais la mise à la Corbeille a signalé une erreur")]
+    OriginalMaybeLost,
+
     #[error("l'original n'a pas repris sa place, il est gardé sous le nom {0}")]
     OriginalAside(String),
 
@@ -271,10 +277,10 @@ impl EngineError {
             Self::NotAVideo => Localized::new("not_a_video"),
             Self::FileMissing => Localized::new("file_missing"),
             Self::NoRecycleBin => Localized::new("replace_no_bin"),
+            Self::NotRecycled(_) => Localized::new("not_recycled"),
+            Self::OriginalMaybeLost => Localized::new("replace_maybe_lost"),
             Self::Clipboard(detail) => Localized::new("clipboard_failed").with("detail", detail),
-            Self::OriginalAside(name) => {
-                Localized::new("replace_original_aside").with("name", name)
-            }
+            Self::OriginalAside(new) => Localized::new("replace_original_aside").with("name", new),
             Self::TargetTooSmall { min_mb } => {
                 Localized::new("target_too_small").with("min_mb", *min_mb)
             }

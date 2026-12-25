@@ -15,6 +15,8 @@ use crate::shell::AppEvent;
 const PATIENCE: Duration = Duration::from_secs(5);
 const NEXT_TRY: Duration = Duration::from_millis(50);
 
+const MAYBE_LOST: &str = "replace_maybe_lost";
+
 pub(crate) struct Replacement {
     pub(crate) path: Option<PathBuf>,
     pub(crate) replaced: bool,
@@ -55,7 +57,11 @@ impl AppCore {
         if cancelled {
             drop_extract(extract);
         }
-        let replaced = aside.is_some() && !extract.exists() && clip.exists();
+        let moved = aside.is_some() || error.code == MAYBE_LOST;
+        let replaced = moved && !extract.exists() && clip.exists();
+        if replaced {
+            self.forget_tries_on(clip);
+        }
         let left = if replaced { clip } else { extract };
         changed.extend(aside);
         Replacement {
@@ -120,6 +126,7 @@ fn refused(error: &EngineError, request: &ExportRequest) -> Refused {
     tracing::warn!(%error, %clip, %extract, "original non remplacé");
     match error {
         EngineError::ClipBusy(_) => Localized::new("replace_in_use").into(),
+        EngineError::NotRecycled(_) => Localized::new("replace_not_recycled").into(),
         EngineError::Io(error) => Localized::new("replace_failed")
             .with("detail", error.to_string())
             .into(),
@@ -361,8 +368,10 @@ mod tests {
     fn an_original_left_aside_is_named_and_listed_beside_its_extract() {
         let (app, clip, before) = with_a_clip("replace-aside");
         app.shell.hold_when_recycled(&clip);
+        app.held_job(&text(&clip), JobState::Cancelled);
         let finished = export(&app, &clip);
         assert_eq!(code(&finished), "replace_original_aside");
+        assert!(app.core.compress_jobs().is_empty());
         assert!(finished.replaced && finished.path == Some(text(&clip)));
         let aside = clip.with_file_name("clip_original.mp4");
         assert_eq!(std::fs::read(&aside).expect("original"), before);
@@ -418,5 +427,78 @@ mod tests {
         drop(playing);
         assert!(ended(&app).replaced);
         assert!(!large.exists());
+    }
+
+    // The clips are written after the quota is agreed to, and one more extract goes over it.
+    fn near_the_quota(name: &str, favorite: bool) -> (TestApp, PathBuf, Vec<u8>) {
+        let app = TestApp::new(name);
+        app.open_library();
+        app.start_engine();
+        app.stop_watching();
+        app.core
+            .set_config(serde_json::json!({ "storage": { "quota_gb": 1 } }))
+            .expect("quota");
+        let clip = app.video_clip("clip");
+        let before = std::fs::read(&clip).expect("clip");
+        let large = app.large_clip("large", 1_000_000_000 - before.len() as u64 - 1000);
+        std::thread::sleep(NEXT_TRY);
+        for path in [&clip, &large] {
+            let file = std::fs::File::options().write(true).open(path);
+            file.and_then(|file| file.set_modified(std::time::SystemTime::now()))
+                .expect("date");
+        }
+        app.core.library_changed(&[clip.clone(), large.clone()]);
+        app.core
+            .set_clip_favorite(&text(&large), true)
+            .expect("favorite");
+        app.core
+            .set_clip_favorite(&text(&clip), favorite)
+            .expect("favorite");
+        (app, clip, before)
+    }
+
+    #[test]
+    fn the_quota_never_takes_the_original_of_a_replacement_that_failed() {
+        for favorite in [false, true] {
+            for cause in ["refused", "aside", "incomplete"] {
+                let name = format!("replace-quota-{cause}-{favorite}");
+                let (app, clip, before) = near_the_quota(&name, favorite);
+                match cause {
+                    "refused" => app.shell.refuse_recycle(),
+                    "aside" => app.shell.hold_when_recycled(&clip),
+                    _ => {}
+                }
+                let end_secs = if cause == "incomplete" { 30.0 } else { 0.5 };
+                let input = ExportInput {
+                    end_secs,
+                    ..replaces(&clip)
+                };
+                app.core.start_export(input).expect("export");
+                let finished = ended(&app);
+                assert!(finished.failure().is_some(), "{name}");
+                let original = match cause {
+                    "aside" => clip.with_file_name("clip_original.mp4"),
+                    _ => clip.clone(),
+                };
+                app.shell.let_go();
+                app.core.library_changed(std::slice::from_ref(&original));
+                let extract = finished.path.expect("extract");
+                assert!(Path::new(&extract).exists(), "{name}");
+                let kept = std::fs::read(&original).ok();
+                assert!(kept.as_ref() == Some(&before), "{name}");
+                let listed = app.core.get_clip(&text(&original)).expect("listed");
+                assert_eq!(listed.favorite, favorite, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_original_that_may_not_be_in_the_recycle_bin_is_said() {
+        let (app, clip, before) = with_a_clip("replace-maybe-lost");
+        app.shell.lose_when_recycled();
+        let finished = export(&app, &clip);
+        assert_eq!(code(&finished), "replace_maybe_lost");
+        assert!(finished.replaced && finished.path == Some(text(&clip)));
+        assert_ne!(std::fs::read(&clip).expect("extract"), before);
     }
 }

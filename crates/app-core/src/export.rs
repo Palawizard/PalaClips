@@ -197,6 +197,10 @@ impl AppCore {
                 (ended.path, ended.error)
             }
         };
+        // The quota may already be over: it would take the original that was just said to be kept.
+        if replaces.is_some() && error.is_some() {
+            self.spare_originals(changed.iter().chain([&request.source]));
+        }
         self.forget_export(id);
         // The quota waited for the end of a replacement, whatever this end is.
         if path.is_some() || replaces.is_some() {
@@ -210,6 +214,16 @@ impl AppCore {
             error,
             warnings,
         }));
+    }
+
+    fn spare_originals<'a>(&self, files: impl Iterator<Item = &'a PathBuf>) {
+        let spared = self.with_library(|library| {
+            files.for_each(|file| library.spare(file.clone()));
+            Ok(())
+        });
+        if let Err(error) = spared {
+            tracing::warn!(%error, "original non protégé du quota");
+        }
     }
 
     // The extract is beside its clip until it takes its place: together, they would push another clip out.

@@ -45,7 +45,8 @@ pub fn recycle_or_refuse(path: &Path) -> Result<()> {
 }
 
 fn not_recycled(why: String) -> EngineError {
-    EngineError::Io(std::io::Error::other(format!("Corbeille : {why}")))
+    tracing::warn!(why, "échec de la Corbeille");
+    EngineError::NotRecycled(why)
 }
 
 struct Apartment;

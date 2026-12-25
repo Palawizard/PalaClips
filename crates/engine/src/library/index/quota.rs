@@ -36,6 +36,11 @@ impl Library {
         Ok(others.any(|file| is_being_written(&file.path)))
     }
 
+    // The app just said that it kept this file: the quota does not take it before the next start.
+    pub fn spare(&mut self, path: PathBuf) {
+        self.spared.insert(path);
+    }
+
     pub fn plan_quota(&self, quota_bytes: u64) -> Result<QuotaPlan> {
         let clips = self.oldest_on_disk()?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -106,7 +111,8 @@ impl Library {
             if excess == 0 {
                 break;
             }
-            if clip.favorite || in_progress.contains(Path::new(&clip.path)) {
+            let path = Path::new(&clip.path);
+            if clip.favorite || in_progress.contains(path) || self.spared.contains(path) {
                 continue;
             }
             excess = excess.saturating_sub(clip.size_bytes);

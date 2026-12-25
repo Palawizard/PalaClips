@@ -204,12 +204,40 @@ fn only_a_file_that_is_gone_counts_as_recycled() {
     let refused = test.replace(true, |_| Ok(()));
     assert!(matches!(refused, Err(EngineError::NoRecycleBin)));
     test.stays_whole(&before);
-    test.replace(true, |path| {
+    let gone = test.replace(true, |path| {
         std::fs::remove_file(path)?;
-        Err(EngineError::NoRecycleBin)
-    })
-    .expect("the original is gone and the extract in its place");
+        Err(EngineError::NotRecycled("code 5".into()))
+    });
+    assert!(
+        matches!(gone, Err(EngineError::OriginalMaybeLost)),
+        "{gone:?}"
+    );
     assert!(test.clip.exists() && !test.extract.exists());
+    let clip = test.library.clip(&test.clip).expect("read").expect("clip");
+    assert!(clip.duration_secs < 2.0, "read again");
+}
+
+#[test]
+fn the_other_name_of_the_original_leaves_the_library_with_it() {
+    let test = Replaced::new("replace-forgotten");
+    test.replace(true, |_| Err(EngineError::NoRecycleBin))
+        .expect_err("refused");
+    assert!(!test.library.contains(&test.aside).expect("read"));
+    test.replace(true, |path| Ok(std::fs::remove_file(path)?))
+        .expect("replaced");
+    assert!(!test.library.contains(&test.aside).expect("read"));
+    let left = test.library.query(&ClipQuery::default()).expect("clips");
+    assert_eq!(left.len(), 1);
+}
+
+#[test]
+fn a_file_the_app_said_it_kept_is_not_taken_by_the_quota() {
+    let mut test = Replaced::new("replace-spared");
+    test.library.set_favorite(&test.clip, false).expect("star");
+    test.library.spare(test.clip.clone());
+    let plan = test.library.plan_quota(0).expect("plan");
+    let deleted: Vec<_> = plan.deleted.iter().map(|clip| clip.path.clone()).collect();
+    assert_eq!(deleted, [key(&test.extract)]);
 }
 
 #[test]
@@ -232,13 +260,17 @@ fn a_replacement_that_nothing_finished_leaves_the_original_whole_and_listed() {
     for moves in [1, 2] {
         let mut test = Replaced::new(&format!("replace-cut-{moves}"));
         let original = std::fs::read(&test.clip).expect("clip");
-        std::fs::rename(&test.clip, &test.aside).expect("first move");
+        let (clip, aside) = (&test.clip, &test.aside);
+        test.library.know_aside(clip, aside).expect("known");
+        std::fs::rename(clip, aside).expect("first move");
         if moves == 2 {
             std::fs::rename(&test.extract, &test.clip).expect("second move");
         }
         test.library.sync().expect("sync");
         assert_eq!(std::fs::read(&test.aside).expect("original"), original);
-        assert!(test.library.contains(&test.aside).expect("listed"));
+        let kept = test.library.clip(&test.aside).expect("read");
+        let kept = kept.expect("listed");
+        assert!(kept.favorite && kept.duration_secs > 2.0, "after {moves}");
         let listed = test.library.query(&ClipQuery::default()).expect("clips");
         assert_eq!(listed.len(), 2, "after {moves}");
     }
