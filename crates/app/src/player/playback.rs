@@ -233,9 +233,7 @@ impl PlayerPage {
             Event::Failed(error) => {
                 tracing::warn!(%error, path = opened.clip.path, "lecture arrêtée");
                 opened.failure = Some(error.localized());
-                let player = opened.media.stop();
-                self.let_go(player, opened.surface.take());
-                opened.scrub.loaded(&mut opened.media);
+                self.stop_reading(opened);
             }
         });
     }

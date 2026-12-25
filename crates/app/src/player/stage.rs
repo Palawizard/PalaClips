@@ -167,6 +167,12 @@ impl PlayerPage {
     }
 
     // The player waits for its threads: that is not the time of the window, but destroying the surface is.
+    pub(super) fn stop_reading(&self, opened: &mut Opened) {
+        self.let_go(opened.media.stop(), opened.surface.take());
+        // The image that the mouse waited for will never come.
+        opened.scrub.loaded(&mut opened.media);
+    }
+
     pub(super) fn let_go(&self, player: Option<Box<dyn Playback>>, surface: Option<Surface>) {
         // A clip opened again after a failure has a second player: each one ends on its own.
         let id = self.ends.get() + 1;

@@ -15,8 +15,18 @@ impl Exported {
         Self::on(TestApp::new(name))
     }
 
+    fn on_a_clip_with_sound(name: &str) -> Self {
+        let app = TestApp::new(name);
+        let clip = app.video_clip_with_sound("clip");
+        Self::of(app, clip)
+    }
+
     pub fn on(app: TestApp) -> Self {
         let clip = app.video_clip("clip");
+        Self::of(app, clip)
+    }
+
+    fn of(app: TestApp, clip: PathBuf) -> Self {
         app.open_library();
         let opened = OnScreen::at(&app, Place::Gallery);
         let found = ClipToPlay::read(&app.core, &clip.to_string_lossy(), false);
@@ -221,6 +231,28 @@ fn a_player_that_reads_the_clip_does_not_stop_its_replacement() {
     let opened = page.opened.borrow();
     let opened = opened.as_ref().expect("clip");
     assert!(opened.export.replaced && opened.duration < 0.8 && !opened.released);
+}
+
+#[test]
+fn a_volume_changed_during_a_replacement_does_not_go_on_the_extract() {
+    let test = Exported::on_a_clip_with_sound("player-replace-volume");
+    let page = test.opened.player();
+    let path = test.clip.to_string_lossy().into_owned();
+    page.release(&path);
+    test.opened.player_shown().invoke_set_volume(0, 50.0);
+    assert!(page.opened.borrow().as_ref().expect("clip").mix_unsaved);
+    page.export_finished(ExportFinished {
+        id: 9,
+        source: path.clone(),
+        path: Some(path.clone()),
+        replaced: true,
+        error: None,
+        warnings: Vec::new(),
+    });
+    test.opened.work_done();
+    test.opened.screen.pass(1_000);
+    test.opened.work_done();
+    assert_eq!(test.app.core.clip_mix(&path).expect("mix"), None);
 }
 
 #[test]
