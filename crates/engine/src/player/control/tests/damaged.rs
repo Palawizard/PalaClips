@@ -257,13 +257,15 @@ fn images_dated_too_late_do_not_freeze_the_next_ones() {
         let bench = misdated_clip(&format!("player-misdated-{index}"), image_pts);
         bench.player().play();
         let started = Instant::now();
-        while bench.player().position_secs() < 1.5 {
+        let next_ones = |stats: &Stats| stats.shown + stats.skipped > 30;
+        while !next_ones(&bench.player().stats()) {
             assert!(started.elapsed() < PATIENCE);
             std::thread::sleep(Duration::from_millis(5));
         }
-        let stats = bench.player().stats();
-        assert!(stats.shown + stats.skipped > 30, "{stats:?}");
-        assert_eq!(stats.unreadable, 10);
+        // Frozen on the first wrong date, they would only come after 6 s.
+        let position = bench.player().position_secs();
+        assert!(position < 4.0, "{position}");
+        assert_eq!(bench.player().stats().unreadable, 10);
     }
 }
 
