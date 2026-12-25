@@ -1,5 +1,6 @@
 pub const MIN_VIDEO_HEIGHT: f32 = 112.0;
-pub const MIN_TRACKS_HEIGHT: f32 = 106.0;
+pub const LANE_HEIGHT: f32 = 53.0;
+pub const MIN_TRACKS_HEIGHT: f32 = 2.0 * LANE_HEIGHT;
 const VIDEO_SHARE: f32 = 0.4;
 const VIDEO_SHARE_OF_ROOM: f32 = 0.6;
 const OTHER_ROWS: f32 = 380.0;

@@ -84,7 +84,7 @@ export component PlayerPage inherits Rectangle {
     in property <length> window-height;
     property <length> room: root.height - header.height - notices.preferred-height - transport.height - bar.height - export.preferred-height
         - (Player.tracks-folded ? troubles.preferred-height : 0px);
-    property <length> lanes: Player.tracks-folded ? 0px : max(1, Player.tracks.length) * 53px;
+    property <length> lanes: Player.tracks-folded ? 0px : max(1, Player.tracks.length) * Player.lane-height;
 
     property <bool> dialog: Modal.dialog;
     property <bool> fullscreen: Player.fullscreen;

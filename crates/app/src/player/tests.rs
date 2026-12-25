@@ -378,8 +378,8 @@ fn a_player_that_fails_keeps_the_place_in_the_clip() {
         opened.waves_error = Some(Localized::new("file_missing"));
         opened.troubles.no_output = true;
     });
-    let said_below = [shown.get_waves_error(), shown.get_trouble()];
-    assert_eq!(said_below, ["", ""], "the page says why once");
+    assert_eq!(shown.get_trouble(), "", "the page says why once");
+    assert!(!shown.get_waves_failed());
     let play = opened.item(AccessibleRole::Button, "Lecture");
     let enabled = play.accessible_string_property(AccessibleStringProperty::Enabled);
     assert_eq!(enabled.as_deref(), Some("false"));
@@ -387,7 +387,7 @@ fn a_player_that_fails_keeps_the_place_in_the_clip() {
     assert!(!shown.get_playing());
 
     shown.invoke_retry();
-    assert_eq!(shown.get_waves_error(), "", "read again too");
+    assert!(!shown.get_waves_failed(), "read again too");
     assert_eq!(shown.get_failure(), "");
     let kept = opened.player().opened.borrow();
     assert_eq!(kept.as_ref().map(Opened::position), Some(12.0));

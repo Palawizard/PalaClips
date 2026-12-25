@@ -93,7 +93,7 @@ component Lane inherits Rectangle {
     in property <PlayerTrack> track;
     in property <int> index;
     property <color> tone: TrackPalette.colors[root.track.color];
-    height: 53px;
+    height: Player.lane-height;
     accessible-role: groupbox;
     accessible-label: root.track.name;
     HorizontalLayout {
@@ -218,17 +218,16 @@ export component Tracks inherits Rectangle {
 // What goes wrong with the clip stays in view when the tracks are folded.
 export component Troubles inherits VerticalLayout {
     callback retried();
-    property <string> trouble: Player.trouble + (Player.trouble != "" && Player.waves-error != "" ? " " : "") + Player.waves-error;
-    if root.trouble != "": Line {
+    if Player.trouble != "": Line {
         spacing: 12px;
         cross-axis-alignment: center;
         Prose {
             horizontal-stretch: 1;
-            text: root.trouble;
+            text: Player.trouble;
             color: Theme.warn;
             accessible-live-region: AccessibleLiveness.polite;
         }
-        if Player.waves-error != "": TitleButton {
+        if Player.waves-failed: TitleButton {
             text: Texts.t("player.retry");
             clicked => {
                 root.retried();

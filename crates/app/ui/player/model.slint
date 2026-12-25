@@ -58,11 +58,12 @@ export global Player {
     in-out property <bool> position-focused;
 
     in property <string> trouble;
-    in property <string> waves-error;
+    in property <bool> waves-failed;
     in property <[PlayerTrack]> tracks;
     in property <int> tracks-height: -1;
     in property <bool> tracks-folded;
     in property <length> wave-height;
+    in property <length> lane-height;
 
     in property <string> extract-label;
     in property <string> extract-length;

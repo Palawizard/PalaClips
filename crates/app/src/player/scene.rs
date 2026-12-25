@@ -13,6 +13,7 @@ use palaclips_app_core::view::player::{
 };
 use palaclips_app_core::view::scrub::ScrubMedia;
 use palaclips_app_core::view::sharing::{Sharing, SharingLine, progress_label};
+use palaclips_app_core::view::stage::LANE_HEIGHT;
 use palaclips_app_core::view::tracks::{app_order, track_color};
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::events::Localized;
@@ -64,15 +65,16 @@ impl Scene<'_> {
         shown.set_game(game.into());
         shown.set_favorite(clip.favorite);
         shown.set_wave_height(waves::HEIGHT);
+        shown.set_lane_height(LANE_HEIGHT);
         shown.set_error(self.message(opened.error.as_ref()));
         shown.set_failure(self.message(opened.failure.as_ref()));
         // A clip that does not play says why once, over the video.
         let plays = opened.failure.is_none();
-        let waves_error = opened.waves_error.as_ref().filter(|_| plays);
-        shown.set_waves_error(self.message(waves_error));
+        let waves = opened.waves_error.as_ref();
+        shown.set_waves_failed(plays && waves.is_some());
         let has_sound = !opened.kinds.is_empty();
         shown.set_trouble(if plays {
-            opened.troubles.text(language, has_sound).into()
+            opened.troubles.text(language, has_sound, waves).into()
         } else {
             SharedString::default()
         });

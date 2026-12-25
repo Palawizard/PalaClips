@@ -1,4 +1,7 @@
+use palaclips_engine::events::Localized;
+
 use crate::i18n::{Language, phrase, text};
+use crate::view::alerts::message;
 use crate::view::format::{clock, precise_time};
 use crate::view::zoom::Zoom;
 
@@ -14,7 +17,7 @@ pub struct Troubles {
 
 impl Troubles {
     // A clip without any sound track has nothing to say about the output.
-    pub fn text(self, language: Language, has_sound: bool) -> String {
+    pub fn text(self, language: Language, has_sound: bool, waves: Option<&Localized>) -> String {
         let texts = [
             (self.unreadable_image, "player.unreadableImage"),
             (self.incomplete, "player.incomplete"),
@@ -23,7 +26,8 @@ impl Troubles {
         .into_iter()
         .filter(|(there, _)| *there)
         .map(|(_, key)| text(language, key));
-        texts.collect::<Vec<_>>().join(" ")
+        let waves = waves.map(|error| message(language, error));
+        texts.chain(waves).collect::<Vec<_>>().join(" ")
     }
 }
 
@@ -181,15 +185,21 @@ mod tests {
             incomplete: false,
         };
         assert_eq!(
-            troubles.text(Language::Fr, true),
+            troubles.text(Language::Fr, true, None),
             "Image illisible à cet endroit du clip. \
              Aucune sortie audio sur ce PC : le clip est lu sans son."
         );
         assert_eq!(
-            troubles.text(Language::Fr, false),
+            troubles.text(Language::Fr, false, None),
             "Image illisible à cet endroit du clip."
         );
-        assert_eq!(Troubles::default().text(Language::Fr, true), "");
+        assert_eq!(Troubles::default().text(Language::Fr, true, None), "");
+        let waves = Localized::new("file_missing");
+        assert_eq!(
+            troubles.text(Language::Fr, false, Some(&waves)),
+            "Image illisible à cet endroit du clip. \
+             Ce fichier n'existe plus : il a été supprimé ou déplacé."
+        );
     }
 
     #[test]
