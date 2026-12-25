@@ -75,6 +75,27 @@ impl AppCore {
         self.with_library(|library| library.query(query))
     }
 
+    // A clip the filters hide has its neighbours in the whole library.
+    pub fn clip_beside(
+        &self,
+        query: &ClipQuery,
+        path: &str,
+        step: isize,
+    ) -> Result<Option<String>, Localized> {
+        let place = |clips: &[Clip]| clips.iter().position(|clip| clip.path == path);
+        let mut clips = self.list_clips(query)?;
+        if place(&clips).is_none() {
+            clips = self.list_clips(&ClipQuery {
+                sort: query.sort,
+                ..ClipQuery::default()
+            })?;
+        }
+        let beside = place(&clips).and_then(|place| place.checked_add_signed(step));
+        Ok(beside
+            .and_then(|place| clips.get(place))
+            .map(|clip| clip.path.clone()))
+    }
+
     pub fn clip_games(&self) -> Result<Vec<String>, Localized> {
         self.with_library(|library| library.games())
     }
@@ -338,6 +359,33 @@ mod tests {
         assert!(app.shell.removed_clips().is_empty());
         let listed = app.core.list_clips(&ClipQuery::default()).expect("clips");
         assert_eq!(listed.len(), 1);
+    }
+
+    #[test]
+    fn a_clip_hidden_by_the_filters_has_its_neighbours_in_the_whole_library() {
+        let app = TestApp::new("clips-beside");
+        for name in ["first", "second", "third"] {
+            app.clip(name);
+        }
+        app.open_library();
+        let whole = ClipQuery::default();
+        let clips = app.core.list_clips(&whole).expect("clips");
+        let path = |index: usize| clips[index].path.clone();
+        app.core.set_clip_favorite(&path(0), true).expect("first");
+        app.core.set_clip_favorite(&path(2), true).expect("third");
+        let favorites = ClipQuery {
+            favorites: true,
+            ..ClipQuery::default()
+        };
+        let beside = |query, index, step| {
+            let beside = app.core.clip_beside(query, &path(index), step);
+            beside.expect("beside")
+        };
+        assert_eq!(beside(&whole, 0, 1), Some(path(1)));
+        assert_eq!(beside(&favorites, 0, 1), Some(path(2)));
+        assert_eq!(beside(&favorites, 1, 1), Some(path(2)));
+        assert_eq!(beside(&whole, 0, -1), None);
+        assert_eq!(beside(&whole, 2, 1), None);
     }
 
     #[test]

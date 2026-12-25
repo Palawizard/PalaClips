@@ -14,16 +14,16 @@ pub struct Troubles {
 
 impl Troubles {
     // A clip without any sound track has nothing to say about the output.
-    pub fn texts(self, language: Language, has_sound: bool) -> Vec<String> {
-        [
+    pub fn text(self, language: Language, has_sound: bool) -> String {
+        let texts = [
             (self.unreadable_image, "player.unreadableImage"),
             (self.incomplete, "player.incomplete"),
             (self.no_output && has_sound, "player.noOutput"),
         ]
         .into_iter()
         .filter(|(there, _)| *there)
-        .map(|(_, key)| text(language, key))
-        .collect()
+        .map(|(_, key)| text(language, key));
+        texts.collect::<Vec<_>>().join(" ")
     }
 }
 
@@ -181,17 +181,15 @@ mod tests {
             incomplete: false,
         };
         assert_eq!(
-            troubles.texts(Language::Fr, true),
-            [
-                "Image illisible à cet endroit du clip.",
-                "Aucune sortie audio sur ce PC : le clip est lu sans son."
-            ]
+            troubles.text(Language::Fr, true),
+            "Image illisible à cet endroit du clip. \
+             Aucune sortie audio sur ce PC : le clip est lu sans son."
         );
         assert_eq!(
-            troubles.texts(Language::Fr, false),
-            ["Image illisible à cet endroit du clip."]
+            troubles.text(Language::Fr, false),
+            "Image illisible à cet endroit du clip."
         );
-        assert!(Troubles::default().texts(Language::Fr, true).is_empty());
+        assert_eq!(Troubles::default().text(Language::Fr, true), "");
     }
 
     #[test]

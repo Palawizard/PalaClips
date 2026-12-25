@@ -18,6 +18,7 @@ export struct PlayerTrack {
     solo-label: string,
     volume-label: string,
     exported: bool,
+    aside: string,
 }
 
 export global Player {
@@ -47,11 +48,16 @@ export global Player {
     in property <[MenuRow]> cut-ends;
     in property <int> at-cut-end;
     in property <bool> cut-end-chosen;
+    in property <float> overall-volume: 100;
+    in property <string> overall-percent;
+    in property <bool> muted;
+    in property <bool> silent;
+    in property <string> mute-label;
     in property <bool> can-zoom-in;
     in property <bool> can-zoom-out;
     in-out property <bool> position-focused;
 
-    in property <[string]> troubles;
+    in property <string> trouble;
     in property <string> waves-error;
     in property <[PlayerTrack]> tracks;
     in property <int> tracks-height: -1;
@@ -89,6 +95,7 @@ export global Player {
     callback copy();
     callback reveal();
     callback trash();
+    callback open-beside(int);
     callback compress();
     callback share(bool);
     callback key(KeyEvent) -> bool;
@@ -118,6 +125,8 @@ export global Player {
     callback zoom-out();
     callback wheel(length, length, PointerScrollEvent, bool) -> bool;
     callback pick-cut-end(int);
+    callback toggle-sound();
+    callback set-overall-volume(float);
 
     callback mute(int);
     callback solo(int);

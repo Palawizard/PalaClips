@@ -16,7 +16,7 @@ use palaclips_app_core::view::gallery::state::{FocusTo, State};
 use palaclips_app_core::view::gallery::{Calendar, Listed, Period, counted, error_shown, listed};
 use palaclips_app_core::view::grid::{DAY_HEIGHT, GAP, INSET, Viewport};
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{Clip, ClipKind, ClipSort};
+use palaclips_engine::library::{Clip, ClipKind, ClipQuery, ClipSort};
 use slint::{ComponentHandle, Global, SharedString, Timer};
 
 use crate::menus::Choices;
@@ -136,6 +136,10 @@ impl GalleryPage {
 
     fn calendar(&self) -> Calendar {
         Calendar::now(self.core.language())
+    }
+
+    pub fn query(&self) -> ClipQuery {
+        self.state.borrow().filters.query(&self.calendar())
     }
 
     pub fn library_changed(self: &Rc<Self>, change: LibraryChange) {

@@ -12,12 +12,13 @@ use palaclips_app_core::view::drafts::DraftRequest;
 use palaclips_app_core::view::extract::{mode_key, sound_key};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::menu::player_shortcuts;
+use palaclips_app_core::view::mix::Loudness;
 use palaclips_app_core::view::sharing::Sharing;
 use palaclips_app_core::view::zoom::Zoom;
 use palaclips_app_core::{AppCore, settings};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::Clip;
-use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
+use slint::{ComponentHandle, Global, Timer, TimerMode};
 
 use crate::menus::{self, Choices};
 use crate::rows::Rows;
@@ -37,6 +38,7 @@ mod sharing;
 mod stage;
 mod state;
 mod surface;
+mod volume;
 mod waves;
 mod zoom;
 
@@ -52,7 +54,6 @@ const LAST_WAIT: Duration = Duration::from_millis(500);
 #[derive(Default)]
 struct Models {
     tracks: Rows<PlayerTrack>,
-    troubles: Rows<SharedString>,
     shortcuts: Rows<MenuRow>,
     precise: Choices<bool>,
     mixed: Choices<bool>,
@@ -63,6 +64,7 @@ struct Models {
 struct Timers {
     time: Timer,
     mix: Timer,
+    volume: Timer,
     notice: Timer,
     export: Timer,
     drawing: Timer,
@@ -75,6 +77,7 @@ pub struct PlayerPage {
     worker: Rc<Worker>,
     reading: RefCell<Option<Reading>>,
     wave_width: Cell<f32>,
+    loudness: Cell<Loudness>,
     opened: RefCell<Option<Opened>>,
     sharing: RefCell<Sharing>,
     closing: RefCell<Vec<(u64, Surface)>>,
@@ -94,6 +97,7 @@ impl PlayerPage {
             worker: worker.clone(),
             reading: RefCell::default(),
             wave_width: Cell::default(),
+            loudness: Cell::new(Loudness::kept(core.player().volume)),
             opened: RefCell::default(),
             sharing: RefCell::default(),
             closing: RefCell::default(),
@@ -113,6 +117,11 @@ impl PlayerPage {
 
     pub fn open(&self, found: ClipToPlay) {
         self.set_fullscreen(false);
+        self.go_on_with(found);
+    }
+
+    // Another clip on the same page, in full screen or not.
+    pub fn go_on_with(&self, found: ClipToPlay) {
         Shown::get(&self.ui).set_options_open(false);
         self.sharing.take();
         self.replace(found, |_| {});
@@ -121,6 +130,7 @@ impl PlayerPage {
     // Takes the place of the clip on the page, which stays as it is around it.
     fn replace(&self, found: ClipToPlay, prepare: impl FnOnce(&mut Opened)) {
         self.save_mix();
+        self.save_volume();
         let area = self.area.get();
         let replaces = self.put_away().is_some();
         let mut opened = Opened::new(found, &self.core.config().audio, self.core.language());
@@ -143,6 +153,7 @@ impl PlayerPage {
 
     pub fn close(&self) -> Option<Clip> {
         self.save_mix();
+        self.save_volume();
         self.discard()
     }
 
@@ -167,6 +178,7 @@ impl PlayerPage {
 
     // The app may stop right after the window, before the worker had time to do it.
     pub fn close_with_the_window(&self) {
+        self.save_volume_now();
         let Some(mut opened) = self.opened.take() else {
             return;
         };
@@ -254,7 +266,7 @@ impl PlayerPage {
         scene.show_extract(&shown);
         scene.show_time(&shown, self.wave_pixels());
         self.show_choices(&shown, opened);
-        self.models.troubles.replace(scene.troubles());
+        self.show_loudness(&shown);
         self.models.tracks.replace(scene.tracks());
         self.watch_time(opened);
     }
@@ -411,7 +423,6 @@ impl PlayerPage {
     fn connect_models(&self) {
         let shown = Shown::get(&self.ui);
         shown.set_tracks(self.models.tracks.model());
-        shown.set_troubles(self.models.troubles.model());
         shown.set_shortcuts(self.models.shortcuts.model());
         shown.set_modes(self.models.precise.model());
         shown.set_sounds(self.models.mixed.model());

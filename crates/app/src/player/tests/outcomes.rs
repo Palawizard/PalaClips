@@ -178,7 +178,7 @@ fn trying_again_forgets_what_went_wrong_before() {
     page.event(Event::Failed(EngineError::PlaybackStopped("son")));
     opened.player_shown().invoke_retry();
     let shown = opened.player_shown();
-    assert_eq!(shown.get_troubles().row_count(), 0);
+    assert_eq!(shown.get_trouble(), "");
     assert!(shown.get_tracks().iter().all(|track| !track.warns));
 }
 

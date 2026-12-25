@@ -2,6 +2,7 @@ import { Theme, Icon, Hint, Score } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable } from "../controls.slint";
 import { MenuOwner } from "../menu.slint";
+import { Slider } from "../slider.slint";
 import { Player, Tips } from "model.slint";
 import { Columns } from "columns.slint";
 import { Timeline } from "timeline.slint";
@@ -81,13 +82,10 @@ component Clock inherits Rectangle {
     }
 }
 
-component FullscreenButton inherits Pressable {
+component Tipped inherits Pressable {
     width: 36px;
     height: 36px;
-    label: Player.fullscreen ? Texts.t("player.leaveFullscreen") : Texts.t("player.fullscreen");
-    outline: Theme.line-strong;
     fill: root.hovered ? Theme.surface-hover : transparent;
-    clicked => { Player.toggle-fullscreen(); }
     changed hovered => {
         if self.hovered {
             Tips.ask(self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
@@ -95,6 +93,24 @@ component FullscreenButton inherits Pressable {
             Tips.leave(self.label);
         }
     }
+}
+
+component SoundButton inherits Tipped {
+    label: Player.mute-label;
+    clicked => {
+        Tips.leave(self.label);
+        Player.toggle-sound();
+    }
+    Icon {
+        source: Player.silent ? @image-url("../icons/volume-x.svg") : @image-url("../icons/volume-2.svg");
+        colorize: root.hovered || Player.silent ? Theme.ink : Theme.ink-2;
+    }
+}
+
+component FullscreenButton inherits Tipped {
+    label: Player.fullscreen ? Texts.t("player.leaveFullscreen") : Texts.t("player.fullscreen");
+    outline: Theme.line-strong;
+    clicked => { Player.toggle-fullscreen(); }
     Icon {
         source: Player.fullscreen ? @image-url("../icons/minimize.svg") : @image-url("../icons/maximize.svg");
         colorize: root.hovered ? Theme.ink : Theme.ink-2;
@@ -120,9 +136,19 @@ export component Transport inherits Rectangle {
     }
     HorizontalLayout {
         x: root.width - Columns.edge - self.width;
-        width: self.preferred-width;
+        width: Columns.letters + Columns.gap + Columns.volume-width(root.width);
         height: 36px;
         spacing: 8px;
+        cross-axis-alignment: center;
+        SoundButton { }
+        Slider {
+            horizontal-stretch: 1;
+            label: Texts.t("player.overallVolume");
+            spoken: Player.overall-percent;
+            value: Player.overall-volume;
+            tone: Player.muted ? Theme.ink-3 : Theme.ink;
+            moved(value) => { Player.set-overall-volume(value); }
+        }
         AtCutEnd { }
         FullscreenButton { }
     }

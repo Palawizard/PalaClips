@@ -45,6 +45,7 @@ use crate::wiring::{handler, with};
 use crate::worker::{Worker, noted};
 use crate::{app, menus, texts, window};
 
+mod beside;
 mod leaving;
 mod part;
 #[cfg(test)]
@@ -507,6 +508,8 @@ impl Page {
         let player = Player::get(&self.ui);
         player.on_back(handler(self, |page| page.leave_player()));
         player.on_trash(handler(self, |page| page.trash_played()));
+        let page = Rc::downgrade(self);
+        player.on_open_beside(move |step| with(&page, |page| page.open_beside(step)));
         player.on_compress(handler(self, |page| {
             page.compress_videos(page.player.to_compress().into_iter().collect());
         }));

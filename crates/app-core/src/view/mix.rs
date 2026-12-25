@@ -68,8 +68,66 @@ pub fn audible_tracks(mix: &[TrackMix]) -> Vec<bool> {
         .collect()
 }
 
-pub fn player_gains(mix: &[TrackMix]) -> Vec<f32> {
-    let gain = |(audible, track): (bool, &TrackMix)| if audible { track.volume } else { 0.0 };
+// How loud every clip is played: what leaves the player does not follow it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Loudness {
+    pub percent: u8,
+    pub muted: bool,
+}
+
+impl Loudness {
+    pub fn kept(percent: u8) -> Self {
+        Self {
+            percent: percent.min(100),
+            muted: false,
+        }
+    }
+
+    // Someone who picks a volume wants to hear it.
+    pub fn at(percent: f32) -> Self {
+        Self::kept(percent.round().clamp(0.0, 100.0) as u8)
+    }
+
+    pub fn moved(self, by: f32) -> Self {
+        Self::at(f32::from(self.percent) + by)
+    }
+
+    pub fn turned(self) -> Self {
+        Self {
+            muted: !self.muted,
+            ..self
+        }
+    }
+
+    pub fn is_silent(self) -> bool {
+        self.muted || self.percent == 0
+    }
+
+    pub fn mute_key(self) -> &'static str {
+        if self.muted {
+            "player.unmuteAll"
+        } else {
+            "player.muteAll"
+        }
+    }
+
+    fn gain(self) -> f32 {
+        if self.muted {
+            0.0
+        } else {
+            f32::from(self.percent) / 100.0
+        }
+    }
+}
+
+pub fn player_gains(mix: &[TrackMix], loudness: Loudness) -> Vec<f32> {
+    let gain = |(audible, track): (bool, &TrackMix)| {
+        if audible {
+            track.volume * loudness.gain()
+        } else {
+            0.0
+        }
+    };
     audible_tracks(mix).into_iter().zip(mix).map(gain).collect()
 }
 
@@ -298,7 +356,24 @@ mod tests {
         state.tracks[1].volume = 0.4;
         state.tracks[3].mute = true;
         let heard = heard_mix(&SEPARATE, &state, true);
-        assert_eq!(player_gains(&heard), [0.0, 0.4, 1.0, 0.0]);
+        let full = Loudness::kept(100);
+        assert_eq!(player_gains(&heard, full), [0.0, 0.4, 1.0, 0.0]);
+        assert_eq!(
+            player_gains(&heard, Loudness::kept(50)),
+            [0.0, 0.2, 0.5, 0.0]
+        );
+        assert_eq!(player_gains(&heard, full.turned()), [0.0; 4]);
+    }
+
+    #[test]
+    fn picking_a_volume_brings_the_sound_back() {
+        let quiet = Loudness::kept(98);
+        assert_eq!(quiet.moved(5.0), Loudness::kept(100));
+        assert_eq!(Loudness::kept(3).moved(-5.0), Loudness::kept(0));
+        assert_eq!(quiet.turned().moved(-8.0), Loudness::kept(90));
+        assert_eq!(quiet.turned().turned(), quiet);
+        assert!(quiet.turned().is_silent() && Loudness::kept(0).is_silent());
+        assert_ne!(quiet.mute_key(), quiet.turned().mute_key());
     }
 
     #[test]

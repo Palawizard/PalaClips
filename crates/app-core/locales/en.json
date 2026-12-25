@@ -139,7 +139,12 @@
     "frame": "Comma and Period",
     "cutPoints": "I and O",
     "jumpCut": "Home and End",
-    "fullscreen": "F"
+    "fullscreen": "F",
+    "seekFurther": "Shift+Left and Right arrows",
+    "mute": "M",
+    "volume": "Up and Down arrows",
+    "export": "E",
+    "beside": "Page Up and Page Down"
   },
   "alerts": {
     "label": "Alerts",
@@ -743,6 +748,10 @@
     "solo": "Solo {name}",
     "soloShort": "S",
     "volume": "{name} volume",
+    "muteAll": "Mute",
+    "unmuteAll": "Unmute",
+    "overallVolume": "Overall volume",
+    "inExport": "In the export",
     "position": "Playback position",
     "retry": "Retry",
     "atCutEnd": "At the end of the cut",
@@ -821,7 +830,12 @@
     "select": "Select or unselect the clip",
     "selectRange": "Extend the selection",
     "selectAll": "Select all",
-    "clearSelection": "Clear the selection"
+    "clearSelection": "Clear the selection",
+    "seekFurther": "Back or forward 5 seconds",
+    "mute": "Mute or unmute",
+    "volume": "Raise or lower the overall volume",
+    "export": "Export the trimmed clip",
+    "beside": "Previous or next clip"
   },
   "onboarding": {
     "title": "First launch",

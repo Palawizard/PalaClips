@@ -116,15 +116,23 @@ component Lane inherits Rectangle {
                 accessible-role: none;
             }
         }
-        Text {
+        VerticalLayout {
             width: Columns.name-width(root.width);
-            text: root.track.name;
-            color: root.track.audible ? Theme.ink : Theme.ink-2;
-            font-size: 15px;
-            font-weight: 600;
-            overflow: elide;
-            vertical-alignment: center;
-            accessible-role: none;
+            alignment: center;
+            Text {
+                text: root.track.name;
+                color: root.track.audible ? Theme.ink : Theme.ink-2;
+                font-size: 15px;
+                font-weight: 600;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if root.track.aside != "": Text {
+                text: root.track.aside;
+                color: Theme.ink-2;
+                font-size: 13px;
+                overflow: elide;
+            }
         }
         Wave {
             width: Columns.wave-width(root.width);
@@ -138,6 +146,7 @@ component Lane inherits Rectangle {
                 text: Texts.t("player.muteShort");
                 label: root.track.mute-label;
                 on: root.track.mute;
+                accessible-description: root.track.aside;
                 clicked => { Player.mute(root.index); }
             }
             Letter {
@@ -204,23 +213,17 @@ export component Tracks inherits Rectangle {
 // What goes wrong with the clip stays in view when the tracks are folded.
 export component Troubles inherits VerticalLayout {
     callback retried();
-    for trouble in Player.troubles: Line {
-        Prose {
-            text: trouble;
-            color: Theme.warn;
-            accessible-live-region: AccessibleLiveness.polite;
-        }
-    }
-    if Player.waves-error != "": Line {
+    property <string> trouble: Player.trouble + (Player.trouble != "" && Player.waves-error != "" ? " " : "") + Player.waves-error;
+    if root.trouble != "": Line {
         spacing: 12px;
         cross-axis-alignment: center;
         Prose {
             horizontal-stretch: 1;
-            text: Player.waves-error;
+            text: root.trouble;
             color: Theme.warn;
             accessible-live-region: AccessibleLiveness.polite;
         }
-        TitleButton {
+        if Player.waves-error != "": TitleButton {
             text: Texts.t("player.retry");
             clicked => {
                 root.retried();

@@ -28,10 +28,10 @@ fn the_end_of_the_file_does_what_was_chosen_when_the_cut_reaches_it() {
         page.event(Event::Ended { incomplete: false });
         assert_eq!(player.at(), (position, playing), "{choice:?} {end}");
     }
-    let troubles = || opened.player_shown().get_troubles().row_count();
-    assert_eq!(troubles(), 0);
+    let trouble = || opened.player_shown().get_trouble();
+    assert_eq!(trouble(), "");
     page.event(Event::Ended { incomplete: true });
-    assert_eq!(troubles(), 1, "a clip cut short says so");
+    assert_ne!(trouble(), "", "a clip cut short says so");
 }
 
 #[test]

@@ -1,7 +1,6 @@
 use std::path::Path;
 use std::rc::Rc;
 
-use palaclips_app_core::view::mix::player_gains;
 use palaclips_app_core::view::stage::{tracks_height, video_height};
 use palaclips_engine::EngineError;
 use palaclips_engine::player::Player;
@@ -132,8 +131,7 @@ impl PlayerPage {
     }
 
     pub(super) fn first_sound(&self, opened: &Opened) -> (Vec<f32>, f64) {
-        let gains = player_gains(&opened.heard(self.core.player()).tracks);
-        (gains, opened.media.position())
+        (self.gains(opened), opened.media.position())
     }
 
     pub(super) fn started(

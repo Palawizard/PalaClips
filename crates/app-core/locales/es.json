@@ -139,7 +139,12 @@
     "frame": "Coma y punto",
     "cutPoints": "I y O",
     "jumpCut": "Inicio y Fin",
-    "fullscreen": "F"
+    "fullscreen": "F",
+    "seekFurther": "Mayús+Flechas izquierda y derecha",
+    "mute": "M",
+    "volume": "Flechas arriba y abajo",
+    "export": "E",
+    "beside": "Re Pág y Av Pág"
   },
   "alerts": {
     "label": "Avisos",
@@ -743,6 +748,10 @@
     "solo": "Solo {name}",
     "soloShort": "S",
     "volume": "Volumen de {name}",
+    "muteAll": "Silenciar",
+    "unmuteAll": "Activar el sonido",
+    "overallVolume": "Volumen general",
+    "inExport": "En el recorte",
     "position": "Posición de la reproducción",
     "retry": "Reintentar",
     "atCutEnd": "Al llegar al final del recorte",
@@ -821,7 +830,12 @@
     "select": "Seleccionar o no el clip",
     "selectRange": "Ampliar la selección",
     "selectAll": "Seleccionar todo",
-    "clearSelection": "Anular la selección"
+    "clearSelection": "Anular la selección",
+    "seekFurther": "5 segundos atrás o adelante",
+    "mute": "Silenciar o activar el sonido",
+    "volume": "Subir o bajar el volumen general",
+    "export": "Exportar el recorte",
+    "beside": "Clip anterior o siguiente"
   },
   "onboarding": {
     "title": "Primer inicio",

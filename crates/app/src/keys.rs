@@ -49,6 +49,8 @@ pub mod help {
             "Right" => Key::RightArrow,
             "Up" => Key::UpArrow,
             "Down" => Key::DownArrow,
+            "Page Up" => Key::PageUp,
+            "Page Down" => Key::PageDown,
             "Home" => Key::Home,
             "End" => Key::End,
             "Enter" => Key::Return,

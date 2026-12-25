@@ -19,7 +19,7 @@ impl OnScreen {
 
     fn turn_the_wheel(&self, (x, y): (f32, f32), held: Option<Key>, delta_y: f32) {
         let position = LogicalPosition::new(x, y);
-        let text = held.map(SharedString::from);
+        let text = held.map(slint::SharedString::from);
         self.screen.send(WindowEvent::PointerMoved { position });
         if let Some(text) = text.clone() {
             self.screen.send(WindowEvent::KeyPressed { text });

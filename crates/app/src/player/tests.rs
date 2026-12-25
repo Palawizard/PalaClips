@@ -23,12 +23,14 @@ use crate::testing::{
 use crate::ui::{Compress, CutSide, Gallery, Place, Shell};
 use palaclips_app_core::view::export::Export;
 
+mod beside;
 mod endings;
 mod fullscreen;
 mod origin;
 mod outcomes;
 mod scale;
 mod sharing;
+mod volume;
 mod waves;
 mod zoom;
 
@@ -159,7 +161,7 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     opened.play(clip());
     opened.player_shown().set_options_open(true);
     opened.settle();
-    assert_eq!(opened.reach_every_control(), 48);
+    assert_eq!(opened.reach_every_control(), 50);
     opened.resize(900, 600);
     opened.assert_every_language_fits(&app);
 }
@@ -382,13 +384,14 @@ fn what_goes_wrong_is_said_next_to_what_it_touches() {
     let app = TestApp::new("player-troubles");
     let opened = OnScreen::at(&app, Place::Gallery);
     opened.play(clip());
-    let troubles = || opened.player_shown().get_troubles().row_count();
+    let trouble = || opened.player_shown().get_trouble();
     opened.player().event(Event::Audible(false));
     opened.player().event(Event::Unreadable { at_secs: 3.0 });
-    assert_eq!(troubles(), 2);
+    assert!(trouble().starts_with("Image illisible"));
+    assert!(trouble().contains("Aucune sortie audio"), "on one line");
     opened.player().event(Event::Shown { at_secs: 4.0 });
     opened.player().event(Event::Audible(true));
-    assert_eq!(troubles(), 0);
+    assert_eq!(trouble(), "");
     opened.player().event(Event::TrackTooLate { track: 1 });
     let tracks = opened.player_shown().get_tracks();
     let warns: Vec<bool> = tracks.iter().map(|track| track.warns).collect();

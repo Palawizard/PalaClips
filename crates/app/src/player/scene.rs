@@ -67,6 +67,8 @@ impl Scene<'_> {
         shown.set_error(self.message(opened.error.as_ref()));
         shown.set_failure(self.message(opened.failure.as_ref()));
         shown.set_waves_error(self.message(opened.waves_error.as_ref()));
+        let has_sound = !opened.kinds.is_empty();
+        shown.set_trouble(opened.troubles.text(language, has_sound).into());
         shown.set_notice(if opened.copied {
             self.text("gallery.copied")
         } else {
@@ -100,12 +102,6 @@ impl Scene<'_> {
             shown.set_playing(playing);
             shown.set_play_label(text(self.language(), play_key(playing)).into());
         }
-    }
-
-    pub fn troubles(&self) -> Vec<SharedString> {
-        let has_sound = !self.opened.kinds.is_empty();
-        let texts = self.opened.troubles.texts(self.language(), has_sound);
-        texts.into_iter().map(Into::into).collect()
     }
 
     pub fn tracks(&self) -> Vec<PlayerTrack> {
@@ -147,6 +143,11 @@ impl Scene<'_> {
                     solo_label: named("player.solo"),
                     volume_label: named("player.volume"),
                     exported: kept.contains(&index),
+                    aside: if !audible && kept.contains(&index) {
+                        self.text("player.inExport")
+                    } else {
+                        SharedString::default()
+                    },
                     name: name.into(),
                 }
             })

@@ -29,6 +29,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   clip. Le lecteur reste ouvert et montre l'avancement. "Autres réglages" ouvre la page Compression.
 - Lecteur : zoom sur la barre de lecture et les ondes, jusqu'à une seconde, avec les boutons de la barre
   des pistes ou la molette. Sur les ondes, Ctrl+molette zoome ; Maj+molette fait défiler.
+- Lecteur : volume général, retenu d'un clip à l'autre et sans effet sur l'export, avec un bouton pour
+  couper le son.
+- Lecteur : touches M (couper le son), flèches haut et bas (volume), Maj+flèches (5 secondes), E (exporter),
+  Ctrl+C (copier), Suppr (Corbeille), Page préc. et Page suiv. (clip précédent ou suivant de la galerie).
+- Lecteur : une piste qu'on n'entend pas mais qui part dans l'export le dit sous son nom. C'est le cas du
+  Mix complet, coupé à la lecture par défaut.
 - Lecteur : les pistes se replient pour laisser la place à la vidéo. Le choix est retenu d'un clip à
   l'autre.
 
@@ -45,6 +51,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   "Ouvrir l'emplacement" et les raccourcis sont dans le menu "Plus d'actions".
 - Lecteur : déplacer la fin de la découpe montre son image, comme pour le début. Les deux se calent sur une
   image, et les temps s'affichent au centième de seconde.
+- Lecteur : les avertissements sur le clip tiennent en un seul message au lieu d'un par ligne, et les pistes
+  restent visibles.
 - Export : le mode, les pistes et le nom du fichier sont réunis sous le bouton "Options". Leur résumé reste
   affiché à côté quand la fenêtre est assez large.
 

@@ -3,7 +3,6 @@ use std::time::{Duration, Instant};
 
 use palaclips_app_core::settings::AtCutEnd;
 use palaclips_app_core::view::cut::CutEdge;
-use palaclips_app_core::view::mix::player_gains;
 use palaclips_app_core::view::scrub::scrub_time;
 use palaclips_engine::player::Event;
 use slint::language::KeyEvent;
@@ -56,6 +55,7 @@ impl PlayerPage {
         self.connect_zoom(&shown);
         self.connect_cut(&shown);
         self.connect_mix(&shown);
+        self.connect_volume(&shown);
     }
 
     fn connect_cut(self: &Rc<Self>, shown: &Shown<'_>) {
@@ -132,6 +132,7 @@ impl PlayerPage {
         let Some(command) = command(event) else {
             return false;
         };
+        let shown = Shown::get(&self.ui);
         match command {
             Command::Toggle => self.toggle(),
             Command::Seconds(by) => self.change(|opened| opened.seek(opened.position() + by)),
@@ -142,9 +143,19 @@ impl PlayerPage {
             Command::Cut(edge) => {
                 self.change(|opened| opened.move_edge(edge, opened.position()));
             }
+            Command::Sound => self.set_loudness(self.loudness.get().turned()),
+            Command::Louder(by) => self.set_loudness(self.loudness.get().moved(by)),
             Command::Fullscreen => self.toggle_fullscreen(),
-            Command::Back if Shown::get(&self.ui).get_fullscreen() => self.set_fullscreen(false),
-            Command::Back => Shown::get(&self.ui).invoke_back(),
+            Command::Export => {
+                // What it says about itself is on the page, not over the video.
+                self.set_fullscreen(false);
+                shown.invoke_export();
+            }
+            Command::Copy => shown.invoke_copy(),
+            Command::Trash => shown.invoke_trash(),
+            Command::Beside(step) => shown.invoke_open_beside(step),
+            Command::Back if shown.get_fullscreen() => self.set_fullscreen(false),
+            Command::Back => shown.invoke_back(),
         }
         true
     }
@@ -175,8 +186,7 @@ impl PlayerPage {
         let player = self.core.player();
         self.change(|opened| {
             change(opened, player);
-            let gains = player_gains(&opened.heard(player).tracks);
-            opened.media.set_gains(&gains);
+            self.play_the_mix(opened);
         });
         after(&self.itself, &self.timers.mix, MIX_PAUSE, |page| {
             page.save_mix()
