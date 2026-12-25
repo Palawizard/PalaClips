@@ -65,21 +65,28 @@ fn recycle_in_apartment(path: &Path) -> Result<()> {
         .ok()
         .map_err(|error| not_recycled(error.to_string()))?;
     let _apartment = Apartment;
-    let refused = Arc::new(AtomicBool::new(false));
-    let recycled = recycle(path, OnlyRecycles(refused.clone()));
-    if refused.load(Ordering::Relaxed) {
+    let seen = Arc::new(Seen::default());
+    let recycled = recycle(path, OnlyRecycles(seen.clone()));
+    if seen.refused.load(Ordering::Relaxed) {
         return Err(EngineError::NoRecycleBin);
     }
-    recycled.map_err(|error| not_recycled(error.to_string()))
+    recycled.map_err(|error| not_recycled(error.to_string()))?;
+    if seen.in_the_bin.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    Err(not_recycled("absent".to_owned()))
 }
 
 fn recycle(path: &Path, guard: OnlyRecycles) -> Answer<()> {
     let guard: IFileOperationProgressSink = guard.into();
+    // Windows only takes a whole path here, written with its own separators.
+    let whole = std::path::absolute(path)?;
     // SAFETY: COM is ready on this thread and every argument outlives the calls.
     unsafe {
         let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
         operation.SetOperationFlags(FOF_NO_UI | FOFX_RECYCLEONDELETE | FOFX_EARLYFAILURE)?;
-        let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path.as_os_str()), None)?;
+        let item: IShellItem =
+            SHCreateItemFromParsingName(&HSTRING::from(whole.as_os_str()), None)?;
         operation.DeleteItem(&item, &guard)?;
         operation.PerformOperations()?;
         if operation.GetAnyOperationsAborted()?.as_bool() {
@@ -89,8 +96,14 @@ fn recycle(path: &Path, guard: OnlyRecycles) -> Answer<()> {
     Ok(())
 }
 
+#[derive(Debug, Default)]
+struct Seen {
+    refused: AtomicBool,
+    in_the_bin: AtomicBool,
+}
+
 #[implement(IFileOperationProgressSink)]
-struct OnlyRecycles(Arc<AtomicBool>);
+struct OnlyRecycles(Arc<Seen>);
 
 type Name = PCWSTR;
 type Item<'a> = Ref<'a, IShellItem>;
@@ -98,13 +111,16 @@ type Item<'a> = Ref<'a, IShellItem>;
 impl IFileOperationProgressSink_Impl for OnlyRecycles_Impl {
     fn PreDeleteItem(&self, flags: u32, _: Item) -> Answer<()> {
         if flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 == 0 {
-            self.0.store(true, Ordering::Relaxed);
+            self.0.refused.store(true, Ordering::Relaxed);
             return Err(E_ABORT.into());
         }
         Ok(())
     }
 
-    fn PostDeleteItem(&self, _: u32, _: Item, _: HRESULT, _: Item) -> Answer<()> {
+    // Windows gives the file as it is in the recycle bin, or nothing when it deleted it for good.
+    fn PostDeleteItem(&self, _: u32, _: Item, ended: HRESULT, binned: Item) -> Answer<()> {
+        let kept = ended.is_ok() && binned.is_some();
+        self.0.in_the_bin.store(kept, Ordering::Relaxed);
         Ok(())
     }
 
@@ -176,17 +192,42 @@ impl IFileOperationProgressSink_Impl for OnlyRecycles_Impl {
 
 #[cfg(test)]
 mod tests {
+    use windows::Win32::Foundation::S_OK;
+
     use super::*;
 
     #[test]
     fn a_file_that_windows_would_delete_for_good_is_refused() {
         for (flags, refuses) in [(0, true), (TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32, false)] {
-            let refused = Arc::new(AtomicBool::new(false));
-            let sink: IFileOperationProgressSink = OnlyRecycles(refused.clone()).into();
+            let seen = Arc::new(Seen::default());
+            let sink: IFileOperationProgressSink = OnlyRecycles(seen.clone()).into();
             // SAFETY: the sink lives until the end of this turn, and does not read the missing item.
             let answer = unsafe { sink.PreDeleteItem(flags, None) };
             assert_eq!(answer.is_err(), refuses, "{flags}");
-            assert_eq!(refused.load(Ordering::Relaxed), refuses, "{flags}");
+            assert_eq!(seen.refused.load(Ordering::Relaxed), refuses, "{flags}");
+        }
+    }
+
+    #[test]
+    fn a_file_is_in_the_recycle_bin_only_when_windows_gives_it_back() {
+        let folder = HSTRING::from(std::env::temp_dir().as_os_str());
+        // SAFETY: COM is started for this thread, and the path outlives the call.
+        let item: IShellItem = unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+                .ok()
+                .expect("com");
+            SHCreateItemFromParsingName(&folder, None).expect("item")
+        };
+        for (ended, binned, proves) in [
+            (S_OK, Some(&item), true),
+            (S_OK, None, false),
+            (E_ABORT, Some(&item), false),
+        ] {
+            let seen = Arc::new(Seen::default());
+            let sink: IFileOperationProgressSink = OnlyRecycles(seen.clone()).into();
+            // SAFETY: the sink and the items live until the end of this turn.
+            unsafe { sink.PostDeleteItem(0, None, ended, binned) }.expect("told");
+            assert_eq!(seen.in_the_bin.load(Ordering::Relaxed), proves, "{ended}");
         }
     }
 }
