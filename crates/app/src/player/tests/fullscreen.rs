@@ -91,6 +91,37 @@ fn the_tip_of_a_button_goes_away_when_the_button_changes_its_name() {
 }
 
 #[test]
+fn a_tip_does_not_outlive_the_clip_it_was_shown_on() {
+    let app = TestApp::new("player-tip-left");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.resize(900, 600);
+    let named = |name: &str| Clip {
+        path: format!("C:\\Clips\\{name}.mp4"),
+        name: name.into(),
+        ..clip()
+    };
+    opened.play(named("first"));
+    opened.shows_a_tip_at((250.0, 30.0));
+    opened.play(named("next"));
+    opened.screen.pass(1000);
+    opened.settle();
+    assert!(!opened.has_a_tip(), "the name of the last clip");
+
+    let favorite = opened.item(AccessibleRole::Button, "Ajouter aux favoris");
+    opened.shows_a_tip_at(inside(&favorite, 0.5, 0.5));
+    opened.press(Key::Escape);
+    opened.settle();
+    assert!(!opened.player_shown().get_open());
+    opened.play(named("next"));
+    opened.screen.pass(1000);
+    opened.settle();
+    assert!(
+        !opened.has_a_tip(),
+        "the button of a player that was closed"
+    );
+}
+
+#[test]
 fn a_double_click_on_the_video_goes_to_full_screen_and_back() {
     let app = TestApp::new("player-double-click");
     let opened = OnScreen::at(&app, Place::Gallery);

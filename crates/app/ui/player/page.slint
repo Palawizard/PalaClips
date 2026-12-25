@@ -91,7 +91,13 @@ export component PlayerPage inherits Rectangle {
     property <bool> awake: true;
     property <bool> over-the-controls;
 
+    // What was under the mouse may be gone, or have another name.
+    function forget-the-tip() {
+        Tips.leave(Tips.text);
+    }
+
     init => {
+        self.forget-the-tip();
         header.take-focus();
         self.show-the-dialog();
     }
@@ -106,9 +112,11 @@ export component PlayerPage inherits Rectangle {
         rest.restart();
     }
 
+    property <string> file: Player.file-name;
+    changed file => { self.forget-the-tip(); }
+
     changed fullscreen => {
-        // The button under the mouse changes its name, or goes away.
-        Tips.leave(Tips.text);
+        self.forget-the-tip();
         if self.fullscreen {
             self.wake();
         } else {
