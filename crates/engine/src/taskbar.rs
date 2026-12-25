@@ -71,7 +71,7 @@ pub fn on_theme_change(changed: impl Fn() + Send + 'static) -> Result<()> {
         .name("palaclips-theme".into())
         .spawn(move || {
             if let Err(error) = follow(HKEY_CURRENT_USER, &changed) {
-                tracing::warn!(%error, "thème de Windows non suivi");
+                tracing::warn!(%error, "Windows theme not followed");
             }
         })?;
     Ok(())

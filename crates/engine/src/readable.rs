@@ -8,7 +8,7 @@ pub(crate) fn readable<T, E: Display>(what: &str, read: Result<T, E>) -> Option<
     static TOLD: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
     read.map_err(|error| {
         if TOLD.lock().insert(format!("{what}: {error}")) {
-            tracing::warn!(%what, %error, "illisible, absent de la liste");
+            tracing::warn!(%what, %error, "can not be read, missing from the list");
         }
     })
     .ok()

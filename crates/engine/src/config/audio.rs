@@ -1,11 +1,41 @@
 use serde::{Deserialize, Serialize};
 
+use crate::audio::SAMPLE_RATE;
+use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::error::{EngineError, Result};
 
 pub const SYNC_OFFSET_RANGE_MS: std::ops::RangeInclusive<i32> = -1_000..=1_000;
 pub const MICROPHONE_GAIN_RANGE_DB: std::ops::RangeInclusive<f32> = -20.0..=20.0;
 pub const AUDIO_KBPS: std::ops::RangeInclusive<u32> = 64..=320;
 pub const DEFAULT_AUDIO_KBPS: u32 = 192;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioCodec {
+    #[default]
+    Aac,
+    Opus,
+}
+
+impl AudioCodec {
+    pub const ALL: [Self; 2] = [Self::Aac, Self::Opus];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Aac => "AAC",
+            Self::Opus => "Opus",
+        }
+    }
+
+    // How long one packet lasts.
+    pub(crate) fn packet(self) -> Hns {
+        let samples = match self {
+            Self::Aac => 1_024,
+            Self::Opus => 960,
+        };
+        Hns(samples * HNS_PER_SECOND / i64::from(SAMPLE_RATE))
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppTrack {
@@ -38,6 +68,7 @@ impl Default for DefaultNames {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioSettings {
+    pub codec: AudioCodec,
     pub bitrate_kbps: u32,
     pub record_full_mix: bool,
     pub full_mix_label: Option<String>,
@@ -63,6 +94,7 @@ pub struct AudioSettings {
 impl Default for AudioSettings {
     fn default() -> Self {
         Self {
+            codec: AudioCodec::default(),
             bitrate_kbps: DEFAULT_AUDIO_KBPS,
             record_full_mix: true,
             full_mix_label: None,
@@ -136,19 +168,19 @@ impl AudioSettings {
         for track in &self.app_tracks {
             if !seen.insert(track.exe_name.to_ascii_lowercase()) {
                 return Err(EngineError::InvalidConfig(format!(
-                    "l'application {} est sélectionnée deux fois",
+                    "the application {} is selected twice",
                     track.exe_name
                 )));
             }
         }
         if !AUDIO_KBPS.contains(&self.bitrate_kbps) {
             return Err(EngineError::InvalidConfig(
-                "le débit audio doit être entre 64 et 320 kb/s".into(),
+                "the audio bitrate must be between 64 and 320 kb/s".into(),
             ));
         }
         if !MICROPHONE_GAIN_RANGE_DB.contains(&self.microphone_gain_db) {
             return Err(EngineError::InvalidConfig(
-                "le gain du micro doit être entre -20 et +20 dB".into(),
+                "the microphone gain must be between -20 and +20 dB".into(),
             ));
         }
         let labels = [
@@ -162,7 +194,7 @@ impl AudioSettings {
         for label in labels {
             if label.trim().is_empty() {
                 return Err(EngineError::InvalidConfig(
-                    "le nom d'une piste ne peut pas être vide".into(),
+                    "the name of a track can not be empty".into(),
                 ));
             }
         }
@@ -176,7 +208,7 @@ impl AudioSettings {
         for offset in offsets {
             if !SYNC_OFFSET_RANGE_MS.contains(&offset) {
                 return Err(EngineError::InvalidConfig(
-                    "le décalage de synchro d'une piste doit être entre -1000 et +1000 ms".into(),
+                    "the sync offset of a track must be between -1000 and +1000 ms".into(),
                 ));
             }
         }

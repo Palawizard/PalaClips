@@ -396,7 +396,7 @@ fn nothing_to_play_with_a_full_memory_stops_the_player_once() {
     let bench = playing_with_full_memory("player-stuck", 0);
     match bench.event() {
         Event::Failed(EngineError::ClipDamaged(detail)) => {
-            assert_eq!(detail, "images et son trop éloignés dans le fichier");
+            assert_eq!(detail, "images and sound are too far apart in the file");
         }
         other => panic!("{other:?}"),
     }

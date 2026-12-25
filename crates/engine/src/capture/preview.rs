@@ -66,7 +66,7 @@ impl Drop for PreviewCapture {
         if let Some(control) = self.control.take()
             && let Err(error) = control.stop()
         {
-            tracing::debug!(%error, "aperçu déjà arrêté");
+            tracing::debug!(%error, "preview already stopped");
         }
     }
 }
@@ -135,9 +135,9 @@ impl GraphicsCaptureApiHandler for PreviewHandler {
             Ok(jpeg) => PreviewEvent::Picture(jpeg),
             Err(error) => {
                 if std::mem::replace(&mut self.failed, true) {
-                    tracing::debug!(%error, "aperçu non produit");
+                    tracing::debug!(%error, "preview not produced");
                 } else {
-                    tracing::warn!(%error, "aperçu non produit");
+                    tracing::warn!(%error, "preview not produced");
                 }
                 PreviewEvent::Unreadable
             }
@@ -164,7 +164,7 @@ impl PreviewHandler {
             self.shrinker = Some(Shrinker::new(frame.device(), input, output)?);
         }
         let Some(shrinker) = self.shrinker.as_ref() else {
-            return Err(EngineError::Capture("aperçu sans réduction".into()));
+            return Err(EngineError::Capture("preview without downscaling".into()));
         };
         encode_jpeg(
             &shrinker.shrink(frame.as_raw_texture())?,

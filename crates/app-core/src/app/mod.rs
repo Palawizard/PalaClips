@@ -4,7 +4,8 @@ mod preferences;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use palaclips_engine::calibrate::Calibration;
@@ -17,16 +18,19 @@ use palaclips_engine::library::{Library, LibraryWatch};
 use palaclips_engine::record::Journal;
 use palaclips_engine::{EngineConfig, EngineError, diagnostic, migrate, paths};
 
+use crate::auto_arm::Passed;
 use crate::compress::CompressQueue;
 use crate::hotkeys::{HotkeyAction, Shortcut};
 use crate::library::{LibraryState, PreviewedQuota};
 use crate::settings::{self, Settings};
-use crate::shell::{AppEvent, Shell, TrayState};
-use crate::status::{AppStatus, TrackInfo, alert};
+use crate::shell::{AppEvent, Shell, WindowWatch};
+use crate::status::{ActiveAlert, AppStatus, TrackInfo, alert};
+use crate::tray::TrayView;
 use crate::{explorer, internal_error};
 
 pub const MAX_PREVIEWS: usize = 12;
 const LAST_WRITES: Duration = Duration::from_secs(3);
+const LAST_EVENTS: Duration = Duration::from_secs(2);
 
 #[derive(Debug)]
 pub(crate) enum AppPaths {
@@ -68,6 +72,14 @@ impl AppPaths {
         }
     }
 
+    pub(crate) fn copies(&self) -> palaclips_engine::Result<PathBuf> {
+        match self {
+            Self::Installed => paths::copies_dir(),
+            #[cfg(any(test, feature = "testing"))]
+            Self::Inside(dir) => Ok(dir.join("copies")),
+        }
+    }
+
     fn clips_root(&self, storage: &StorageSettings) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => storage.clips_root(),
@@ -90,6 +102,7 @@ impl AppPaths {
 
 #[derive(Debug)]
 pub struct AppCore {
+    pub(crate) me: Weak<Self>,
     pub(crate) shell: Box<dyn Shell>,
     pub(crate) paths: AppPaths,
     pub(crate) isolated: bool,
@@ -114,10 +127,15 @@ pub struct AppCore {
     pub(crate) exports: Mutex<HashMap<u32, crate::export::Running>>,
     pub(crate) next_export: AtomicU32,
     pub(crate) compress: Mutex<CompressQueue>,
+    pub(crate) compressed_unseen: Mutex<Vec<(String, u64)>>,
     pub(crate) writers: Arc<()>,
     pub(crate) last_diagnostic: Mutex<Option<PathBuf>>,
     calibration: Mutex<LastCalibration>,
     pub(crate) cut: Mutex<Vec<Localized>>,
+    pub(crate) tray: Mutex<Option<TrayView>>,
+    pub(crate) game_watch: Mutex<Option<Box<dyn WindowWatch>>>,
+    pub(crate) passed: Mutex<Passed>,
+    events_heard: Mutex<Option<Receiver<()>>>,
 }
 
 #[derive(Debug, Default)]
@@ -133,13 +151,19 @@ impl AppCore {
     ) -> palaclips_engine::Result<Arc<Self>> {
         migrate_data();
         let (core, problem) = Self::load(shell, AppPaths::Installed);
-        core.start_engine()?;
-        core.warn_at_start(
-            log_problem.into_iter().chain(problem),
-            diagnostic::windows_build(),
-        );
-        core.start_hotkeys();
+        core.begin(log_problem.into_iter().chain(problem))?;
         Ok(core)
+    }
+
+    pub(crate) fn begin(
+        self: &Arc<Self>,
+        problems: impl IntoIterator<Item = Localized>,
+    ) -> palaclips_engine::Result<()> {
+        self.start_engine()?;
+        self.warn_at_start(problems, diagnostic::windows_build());
+        self.start_hotkeys();
+        self.follow_games();
+        Ok(())
     }
 
     pub(crate) fn warn_at_start(
@@ -165,7 +189,8 @@ impl AppCore {
             settings::load,
         );
         loaded.settings.name_the_tracks();
-        let core = Self {
+        let core = Arc::new_cyclic(|me| Self {
+            me: me.clone(),
             shell,
             paths,
             isolated: paths::isolated_dir().is_some(),
@@ -190,12 +215,17 @@ impl AppCore {
             exports: Mutex::default(),
             next_export: AtomicU32::new(1),
             compress: Mutex::default(),
+            compressed_unseen: Mutex::default(),
             writers: Arc::default(),
             last_diagnostic: Mutex::default(),
             calibration: Mutex::default(),
             cut: Mutex::default(),
-        };
-        (Arc::new(core), loaded.problem)
+            tray: Mutex::default(),
+            game_watch: Mutex::default(),
+            passed: Mutex::default(),
+            events_heard: Mutex::default(),
+        });
+        (core, loaded.problem)
     }
 
     pub(crate) fn start_engine(self: &Arc<Self>) -> palaclips_engine::Result<()> {
@@ -210,16 +240,7 @@ impl AppCore {
                 .collect();
         }
         self.handle.set(handle.clone()).ok();
-        let events = engine.events().clone();
-        let core = Arc::downgrade(self);
-        std::thread::Builder::new()
-            .name("palaclips-events".into())
-            .spawn(move || {
-                for event in events.iter() {
-                    let Some(core) = core.upgrade() else { return };
-                    core.receive(event);
-                }
-            })?;
+        self.hear(engine.events().clone())?;
         if let Ok(mut slot) = self.engine.lock() {
             *slot = Some(engine);
         }
@@ -229,13 +250,46 @@ impl AppCore {
         Ok(())
     }
 
+    fn hear(
+        self: &Arc<Self>,
+        events: impl IntoIterator<Item = EngineEvent> + Send + 'static,
+    ) -> palaclips_engine::Result<()> {
+        let (heard, all_heard) = channel::<()>();
+        let core = Arc::downgrade(self);
+        std::thread::Builder::new()
+            .name("palaclips-events".into())
+            .spawn(move || {
+                let _heard = heard;
+                for event in events {
+                    let Some(core) = core.upgrade() else { return };
+                    core.receive(event);
+                }
+            })?;
+        if let Ok(mut slot) = self.events_heard.lock() {
+            *slot = Some(all_heard);
+        }
+        Ok(())
+    }
+
+    // What the engine says while it stops may be a failure, that nobody would hear after the app.
+    fn wait_for_the_last_events(&self) {
+        let heard = self.events_heard.lock().ok();
+        if let Some(heard) = heard.and_then(|mut slot| slot.take())
+            && heard.recv_timeout(LAST_EVENTS) == Err(RecvTimeoutError::Timeout)
+        {
+            tracing::warn!("the engine still had something to say when the app ended");
+        }
+    }
+
     pub fn engine(&self) -> palaclips_engine::Result<&EngineHandle> {
         self.handle.get().ok_or(EngineError::Stopped)
     }
 
     pub fn shutdown(&self) {
+        self.stop_following_games();
         let engine = self.engine.lock().ok().and_then(|mut engine| engine.take());
         drop(engine);
+        self.wait_for_the_last_events();
         self.tell_the_cut();
         self.stop_writing(LAST_WRITES);
     }
@@ -246,6 +300,9 @@ impl AppCore {
         {
             *captured = Some((**config).clone());
         }
+        if let Ok(mut passed) = self.passed.lock() {
+            passed.note(&event);
+        }
         self.react(&event);
         self.publish(event);
     }
@@ -254,17 +311,29 @@ impl AppCore {
         if let Ok(mut status) = self.status.lock() {
             status.apply(&event);
         }
+        if matches!(
+            event,
+            EngineEvent::StateChanged { .. } | EngineEvent::PostRoll { .. }
+        ) {
+            self.refresh_tray();
+        }
         self.shell.emit(&AppEvent::Engine(event));
     }
 
     pub(crate) fn clear_alert(&self, code: &'static str) {
-        let shown = self
-            .status
-            .lock()
-            .is_ok_and(|status| status.alerts.iter().any(|alert| alert.text.code == code));
-        if shown {
-            self.publish(EngineEvent::AlertCleared { code });
-        }
+        self.take_alert(code);
+    }
+
+    pub(crate) fn take_alert(&self, code: &'static str) -> Option<ActiveAlert> {
+        let shown = |status: AppStatus| {
+            status
+                .alerts
+                .into_iter()
+                .find(|alert| alert.text.code == code)
+        };
+        let taken = self.status().ok().and_then(shown)?;
+        self.publish(EngineEvent::AlertCleared { code });
+        Some(taken)
     }
 
     pub fn status(&self) -> Result<AppStatus, Localized> {
@@ -286,16 +355,6 @@ impl AppCore {
         self.status
             .lock()
             .map(|status| status.state)
-            .unwrap_or_default()
-    }
-
-    pub fn tray_state(&self) -> TrayState {
-        self.status
-            .lock()
-            .map(|status| TrayState {
-                recording: status.state == EngineState::Recording,
-                clip_in_progress: status.clip_ends_at_ms.is_some(),
-            })
             .unwrap_or_default()
     }
 
@@ -391,7 +450,7 @@ impl AppCore {
 
     pub fn set_level_rate(&self, rate: LevelRate) {
         if let Err(error) = self.engine().and_then(|engine| engine.set_level_rate(rate)) {
-            tracing::warn!(%error, "niveaux audio non transmis");
+            tracing::warn!(%error, "audio levels not sent");
         }
     }
 
@@ -406,7 +465,7 @@ impl AppCore {
             .engine()
             .and_then(|engine| engine.set_performance(enabled))
         {
-            tracing::warn!(%error, "mesures de performances non transmises");
+            tracing::warn!(%error, "performance figures not sent");
         }
     }
 
@@ -428,11 +487,11 @@ fn migrate_data() {
     match paths::data_dirs_to_migrate() {
         Ok(Some((old, new))) => {
             if let Err(error) = migrate::migrate_data(&old, &new) {
-                tracing::warn!(%error, "déplacement des données impossible");
+                tracing::warn!(%error, "the data could not be moved");
             }
         }
         Ok(None) => {}
-        Err(error) => tracing::warn!(%error, "dossiers de données introuvables"),
+        Err(error) => tracing::warn!(%error, "data folders not found"),
     }
 }
 

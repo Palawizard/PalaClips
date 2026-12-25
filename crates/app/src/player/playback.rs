@@ -3,14 +3,13 @@ use std::time::{Duration, Instant};
 
 use palaclips_app_core::settings::AtCutEnd;
 use palaclips_app_core::view::cut::CutEdge;
-use palaclips_app_core::view::mix::player_gains;
 use palaclips_app_core::view::scrub::scrub_time;
 use palaclips_engine::player::Event;
 use slint::language::KeyEvent;
-use slint::{Global, TimerMode};
+use slint::{Global, SharedString, TimerMode};
 
 use super::PlayerPage;
-use super::keys::{Command, command, edge_step};
+use super::keys::{Command, command, edge_step, stays_on_a_slider};
 use super::state::Opened;
 use crate::ui::{CutSide, Player as Shown};
 use crate::wiring::{after, handler, indexed, on, with};
@@ -43,9 +42,16 @@ impl PlayerPage {
         });
         let page = Rc::downgrade(self);
         shown.on_key(move |event| page.upgrade().is_some_and(|page| page.key(&event)));
+        shown.on_stays_on_a_slider(|event| stays_on_a_slider(&event));
         shown.on_retry(handler(self, |page| {
             page.change(Opened::forget_failure);
             page.place();
+            let opened = page.opened.borrow();
+            let waves_failed = opened.as_ref().is_some_and(|it| it.waves_error.is_some());
+            drop(opened);
+            if waves_failed {
+                page.retry_waves();
+            }
         }));
         let page = Rc::downgrade(self);
         on!(shown, page, on_pick_cut_end, |page, index| {
@@ -53,8 +59,10 @@ impl PlayerPage {
                 page.keep(move |player| player.at_cut_end = at_cut_end);
             }
         });
+        self.connect_zoom(&shown);
         self.connect_cut(&shown);
         self.connect_mix(&shown);
+        self.connect_volume(&shown);
     }
 
     fn connect_cut(self: &Rc<Self>, shown: &Shown<'_>) {
@@ -62,12 +70,20 @@ impl PlayerPage {
         shown.on_move_cut(move |side, x, width| {
             with(&page, |page| {
                 page.change(|opened| {
-                    let seconds = scrub_time(x.into(), width.into(), opened.duration, &[]);
+                    let seconds = scrub_time(x.into(), width.into(), opened.zoom, &[]);
                     opened.drag_edge(edge_of(side), seconds, Instant::now());
                 });
             });
         });
-        shown.on_release_cut(handler(self, |page| page.change(Opened::drop_edge)));
+        shown.on_release_cut(handler(self, |page| {
+            let at_cut_end = page.at_cut_end();
+            page.change(|opened| opened.drop_edge(at_cut_end, Instant::now()));
+        }));
+        let page = Rc::downgrade(self);
+        shown.on_type_cut(move |side, typed| {
+            let page = page.upgrade();
+            page.map_or(typed.clone(), |page| page.type_cut(edge_of(side), &typed))
+        });
         let page = Rc::downgrade(self);
         shown.on_cut_key(move |side, event| {
             page.upgrade()
@@ -103,7 +119,7 @@ impl PlayerPage {
             with(&page, |page| {
                 page.change(|opened| {
                     let edges = [opened.cut.start, opened.cut.end];
-                    let seconds = scrub_time(x.into(), width.into(), opened.duration, &edges);
+                    let seconds = scrub_time(x.into(), width.into(), opened.zoom, &edges);
                     act(opened, seconds);
                 });
             });
@@ -116,13 +132,18 @@ impl PlayerPage {
 
     fn toggle(self: &Rc<Self>) {
         let at_cut_end = self.at_cut_end();
-        self.change(|opened| opened.toggle(at_cut_end));
+        self.change(|opened| {
+            if opened.failure.is_none() {
+                opened.toggle(at_cut_end);
+            }
+        });
     }
 
     fn key(self: &Rc<Self>, event: &KeyEvent) -> bool {
         let Some(command) = command(event) else {
             return false;
         };
+        let shown = Shown::get(&self.ui);
         match command {
             Command::Toggle => self.toggle(),
             Command::Seconds(by) => self.change(|opened| opened.seek(opened.position() + by)),
@@ -133,7 +154,19 @@ impl PlayerPage {
             Command::Cut(edge) => {
                 self.change(|opened| opened.move_edge(edge, opened.position()));
             }
-            Command::Back => Shown::get(&self.ui).invoke_back(),
+            Command::Sound => self.set_loudness(self.loudness.get().turned()),
+            Command::Louder(by) => self.set_loudness(self.loudness.get().moved(by)),
+            Command::Fullscreen => self.toggle_fullscreen(),
+            Command::Export => {
+                // What it says about itself is on the page, not over the video.
+                self.set_fullscreen(false);
+                shown.invoke_export();
+            }
+            Command::Copy => shown.invoke_copy(),
+            Command::Trash => shown.invoke_trash(),
+            Command::Beside(step) => shown.invoke_open_beside(step),
+            Command::Back if shown.get_fullscreen() => self.set_fullscreen(false),
+            Command::Back => shown.invoke_back(),
         }
         true
     }
@@ -145,11 +178,16 @@ impl PlayerPage {
         };
         self.change(|opened| {
             opened.move_edge(edge, opened.cut.edge(edge) + step);
-            if edge == CutEdge::Start {
-                opened.seek(opened.cut.start);
-            }
+            opened.seek(opened.cut.edge(edge));
         });
         true
+    }
+
+    fn type_cut(self: &Rc<Self>, edge: CutEdge, typed: &str) -> SharedString {
+        self.change(|opened| opened.type_edge(edge, typed));
+        let opened = self.opened.borrow();
+        let time = opened.as_ref().map(|opened| opened.edge_time(edge));
+        time.unwrap_or_default().into()
     }
 
     fn change_mix(
@@ -159,8 +197,7 @@ impl PlayerPage {
         let player = self.core.player();
         self.change(|opened| {
             change(opened, player);
-            let gains = player_gains(&opened.heard(player).tracks);
-            opened.media.set_gains(&gains);
+            self.play_the_mix(opened);
         });
         after(&self.itself, &self.timers.mix, MIX_PAUSE, |page| {
             page.save_mix()
@@ -194,11 +231,9 @@ impl PlayerPage {
                 opened.ended(at_cut_end);
             }
             Event::Failed(error) => {
-                tracing::warn!(%error, path = opened.clip.path, "lecture arrêtée");
+                tracing::warn!(%error, path = opened.clip.path, "playback stopped");
                 opened.failure = Some(error.localized());
-                let player = opened.media.stop();
-                self.let_go(player, opened.surface.take());
-                opened.scrub.loaded(&mut opened.media);
+                self.stop_reading(opened);
             }
         });
     }
@@ -221,13 +256,19 @@ impl PlayerPage {
         let Some(opened) = &mut *opened else {
             return self.timers.time.stop();
         };
+        let zoom = opened.zoom;
         opened.tick(at_cut_end, Instant::now());
-        self.show_time(opened);
+        if opened.zoom == zoom {
+            self.show_time(opened);
+        } else {
+            self.draw_waves(opened);
+            self.draw_later();
+        }
         self.watch_time(opened);
     }
 }
 
-fn edge_of(side: CutSide) -> CutEdge {
+pub(super) fn edge_of(side: CutSide) -> CutEdge {
     match side {
         CutSide::Start => CutEdge::Start,
         CutSide::End => CutEdge::End,

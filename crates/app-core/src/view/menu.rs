@@ -103,12 +103,20 @@ pub const GALLERY_HELP: [(&str, &str); 11] = [
     ("keys.escape", "shortcuts.clearSelection"),
 ];
 
-pub const PLAYER_HELP: [(&str, &str); 6] = [
+pub const PLAYER_HELP: [(&str, &str); 14] = [
     ("keys.space", "shortcuts.playPause"),
     ("keys.seek", "shortcuts.seek"),
+    ("keys.seekFurther", "shortcuts.seekFurther"),
     ("keys.frame", "shortcuts.frame"),
     ("keys.cutPoints", "shortcuts.cutPoints"),
     ("keys.jumpCut", "shortcuts.jumpCut"),
+    ("keys.mute", "shortcuts.mute"),
+    ("keys.volume", "shortcuts.volume"),
+    ("keys.fullscreen", "shortcuts.fullscreen"),
+    ("keys.export", "shortcuts.export"),
+    ("keys.copy", "shortcuts.copy"),
+    ("keys.delete", "shortcuts.trash"),
+    ("keys.beside", "shortcuts.beside"),
     ("keys.escape", "shortcuts.back"),
 ];
 

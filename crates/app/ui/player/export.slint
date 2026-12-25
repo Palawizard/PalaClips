@@ -1,20 +1,21 @@
 import { Theme, Icon, Rule, Prose, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Button, ButtonKind, OwnId } from "../controls.slint";
-import { TextField, Segments } from "../fields.slint";
+import { TextField, NameField, Segments } from "../fields.slint";
 import { Progress } from "../progress.slint";
-import { Player, PlayerTrack } from "model.slint";
+import { MenuOwner, MenuIcon } from "../menu.slint";
+import { Player, CutSide } from "model.slint";
 
-component ExportedTrack inherits Pressable {
-    in property <PlayerTrack> track;
-    property <color> tone: TrackPalette.colors[root.track.color];
+component Check inherits Pressable {
+    in property <bool> on;
+    in property <color> tone: Theme.ink;
     height: 32px;
-    label: root.track.name;
-    outline: root.track.exported ? Theme.line-strong : Theme.line;
-    fill: root.track.exported ? Theme.surface-2 : root.hovered ? Theme.surface-hover : transparent;
+    horizontal-stretch: 0;
+    outline: root.on ? Theme.line-strong : Theme.line;
+    fill: root.on ? Theme.surface-2 : root.hovered ? Theme.surface-hover : transparent;
     accessible-role: checkbox;
     accessible-checkable: true;
-    accessible-checked: root.track.exported;
+    accessible-checked: root.on;
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
@@ -25,17 +26,17 @@ component ExportedTrack inherits Pressable {
             height: 16px;
             border-radius: 3px;
             border-width: 1px;
-            border-color: root.track.exported ? root.tone : Theme.ink-3;
-            background: root.track.exported ? root.tone : transparent;
-            if root.track.exported: Icon {
+            border-color: root.on ? root.tone : Theme.ink-3;
+            background: root.on ? root.tone : transparent;
+            if root.on: Icon {
                 size: 12px;
                 source: @image-url("../icons/check.svg");
                 colorize: Theme.ground;
             }
         }
         Text {
-            text: root.track.name;
-            color: root.track.exported || root.hovered ? Theme.ink : Theme.ink-2;
+            text: root.label;
+            color: root.on || root.hovered ? Theme.ink : Theme.ink-2;
             font-size: 13px;
             font-weight: 500;
             vertical-alignment: center;
@@ -44,23 +45,30 @@ component ExportedTrack inherits Pressable {
     }
 }
 
-component OptionsButton inherits Pressable {
+component Dropdown inherits Pressable {
+    in property <image> icon;
+    in property <bool> unfolded;
+    in property <image> chevron: @image-url("../icons/chevron-down.svg");
+    property <color> tone: root.hovered || root.unfolded ? Theme.ink : Theme.ink-2;
     height: 36px;
     horizontal-stretch: 0;
-    label: Player.options;
+    outline: Theme.line-strong;
     fill: root.hovered ? Theme.surface-hover : transparent;
     accessible-expandable: true;
-    accessible-expanded: Player.options-open;
+    accessible-expanded: root.unfolded;
     accessible-action-expand => { root.clicked(); }
-    clicked => { Player.options-open = !Player.options-open; }
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
+        padding-left: 12px;
+        padding-right: 10px;
         spacing: 6px;
         cross-axis-alignment: center;
+        if root.icon.width > 0: Icon {
+            source: root.icon;
+            colorize: root.tone;
+        }
         Text {
             text: root.label;
-            color: root.hovered ? Theme.ink : Theme.ink-2;
+            color: root.tone;
             font-size: 13px;
             font-weight: 500;
             vertical-alignment: center;
@@ -68,8 +76,46 @@ component OptionsButton inherits Pressable {
         }
         Icon {
             size: 15px;
-            source: Player.options-open ? @image-url("../icons/chevron-up.svg") : @image-url("../icons/chevron-down.svg");
-            colorize: root.hovered ? Theme.ink : Theme.ink-2;
+            source: root.chevron;
+            colorize: root.tone;
+        }
+    }
+}
+
+component OptionsButton inherits Dropdown {
+    label: Texts.t("export.options");
+    unfolded: Player.options-open;
+    chevron: Player.options-open ? @image-url("../icons/chevron-up.svg") : @image-url("../icons/chevron-down.svg");
+    clicked => { Player.options-open = !Player.options-open; }
+}
+
+component CompressButton inherits Dropdown {
+    callback shared();
+    label: Texts.t("gallery.compress");
+    icon: @image-url("../icons/shrink.svg");
+    unfolded: menu.open;
+    clicked => {
+        menu.show([
+            { text: Texts.t("sharing.copy"), keys: Player.compress-target, icon: MenuIcon.copy },
+            { text: Texts.t("sharing.save"), keys: Player.compress-target, icon: MenuIcon.shrink },
+            { text: Texts.t("sharing.more"), icon: MenuIcon.settings },
+        ], root.label, {
+            x: root.absolute-position.x,
+            y: root.absolute-position.y,
+            width: root.width,
+            height: root.height,
+            from-end: true,
+        }, -1, root.ringed);
+    }
+    menu := MenuOwner {
+        closed => { root.take-focus(); }
+        chosen(row) => {
+            if row == 2 {
+                Player.compress();
+            } else {
+                root.shared();
+                Player.share(row == 0);
+            }
         }
     }
 }
@@ -77,14 +123,33 @@ component OptionsButton inherits Pressable {
 component Options inherits VerticalLayout {
     callback followed();
     spacing: 12px;
-    Prose { text: Player.mode-help; font-size: 13px; }
+    HorizontalLayout {
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Segments {
+            label: Texts.t("export.mode");
+            choices: Player.modes;
+            current: Player.mode;
+            picked(index) => { Player.pick-mode(index); }
+        }
+        Prose { horizontal-stretch: 1; text: Player.mode-help; font-size: 13px; }
+    }
     if Player.tracks.length > 0: FlexboxLayout {
         alignment: start;
         spacing-horizontal: 8px;
         spacing-vertical: 8px;
+        cross-axis-alignment: center;
+        Segments {
+            label: Texts.t("export.audio");
+            choices: Player.sounds;
+            current: Player.sound;
+            picked(index) => { Player.pick-sound(index); }
+        }
         for track[index] in Player.tracks: OwnId {
-            ExportedTrack {
-                track: track;
+            Check {
+                label: track.name;
+                on: track.exported;
+                tone: TrackPalette.colors[track.color];
                 clicked => { Player.toggle-exported(index); }
             }
         }
@@ -99,18 +164,27 @@ component Options inherits VerticalLayout {
         }
     }
     HorizontalLayout {
-        alignment: start;
         cross-axis-alignment: center;
         spacing: 8px;
-        Text {
+        Check {
+            label: Texts.t("export.replaceOriginal");
+            on: Player.replaces;
+            clicked => { Player.toggle-replaces(); }
+        }
+        if Player.replaces: Prose {
+            horizontal-stretch: 1;
+            text: Texts.t("export.replaceHelp");
+            font-size: 13px;
+        }
+        if !Player.replaces: Text {
             text: Texts.t("export.name");
             color: Theme.ink-2;
             font-size: 13px;
             vertical-alignment: center;
             accessible-role: none;
         }
-        TextField {
-            width: 416px;
+        if !Player.replaces: TextField {
+            width: 360px;
             label: Texts.t("export.name");
             text <=> Player.extract-name;
             edited => { Player.name-edited(); }
@@ -122,7 +196,8 @@ component Options inherits VerticalLayout {
                 return reject;
             }
         }
-        Text {
+        if !Player.replaces: Text {
+            horizontal-stretch: 1;
             text: Texts.t("export.extension");
             color: Theme.ink-3;
             vertical-alignment: center;
@@ -132,10 +207,11 @@ component Options inherits VerticalLayout {
 }
 
 component Exported inherits HorizontalLayout {
+    callback returned();
     alignment: start;
     cross-axis-alignment: center;
     spacing: 12px;
-    Text {
+    if Player.exported != "": Text {
         min-width: 0px;
         text: Player.exported;
         color: Theme.ink;
@@ -143,15 +219,23 @@ component Exported inherits HorizontalLayout {
         vertical-alignment: center;
         accessible-live-region: AccessibleLiveness.polite;
     }
-    Button {
+    if Player.exported != "" && Player.shows-file: Button {
         text: Texts.t("export.show");
         icon: @image-url("../icons/folder-open.svg");
         clicked => { Player.show-exported(); }
     }
-    Button {
+    if Player.exported != "": Button {
         text: Texts.t("export.copy");
         icon: @image-url("../icons/copy.svg");
         clicked => { Player.copy-exported(); }
+    }
+    if Player.from-original: Button {
+        text: Texts.t("export.original");
+        icon: @image-url("../icons/arrow-left.svg");
+        clicked => {
+            root.returned();
+            Player.back-to-original();
+        }
     }
     if Player.copied: Text {
         text: Texts.t("gallery.copied");
@@ -173,35 +257,50 @@ component Actions inherits HorizontalLayout {
     }
     spacing: 12px;
     cross-axis-alignment: center;
-    if Player.exporting: Progress {
+    if Player.exporting && Player.waits: Text {
+        text: Texts.t("compress.waiting");
+        color: Theme.ink-2;
+        font-size: 13px;
+        vertical-alignment: center;
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+    if Player.exporting && !Player.waits: Progress {
         bar: root.bar;
         done: Player.progress;
         percent: Player.percent;
-        label: Texts.t("export.progress");
+        label: Player.progress-label;
     }
     if Player.exporting: Button {
         text: Texts.t("settings.cancel");
         changed keeps-focus => { root.cancel-keeps-focus = self.keeps-focus; }
         clicked => { Player.cancel-export(); }
     }
-    if !Player.exporting: Button {
-        text: Texts.t("gallery.compress");
-        icon: @image-url("../icons/shrink.svg");
-        clicked => { Player.compress(); }
+    if !Player.exporting: CompressButton {
+        shared => { start.take-focus(); }
     }
     start := Button {
         kind: ButtonKind.primary;
-        text: Texts.t("export.start");
+        text: Player.replaces ? Texts.t("export.replace") : Texts.t("export.start");
         enabled: Player.ready && !Player.exporting;
         clicked => { Player.export(); }
     }
 }
 
+component EdgeField inherits NameField {
+    in property <CutSide> side;
+    width: 86px;
+    font-family: Theme.score-font;
+    font-size: 17px;
+    font-weight: 500;
+    horizontal-alignment: center;
+    rename(typed) => { return Player.type-cut(self.side, typed); }
+}
+
 component Range inherits HorizontalLayout {
     alignment: start;
-    spacing: 10px;
+    spacing: 8px;
     cross-axis-alignment: center;
-    accessible-role: text;
+    accessible-role: groupbox;
     accessible-label: Player.extract-label;
     Text {
         text: Texts.t("export.title");
@@ -211,14 +310,21 @@ component Range inherits HorizontalLayout {
         vertical-alignment: center;
         accessible-role: none;
     }
+    EdgeField {
+        side: CutSide.start;
+        label: Texts.t("player.cutStart");
+        name: Player.cut-start;
+    }
     Text {
-        text: Player.extract-range;
-        color: Theme.ink;
-        font-family: Theme.score-font;
-        font-size: 17px;
-        font-weight: 500;
+        text: "→";
+        color: Theme.ink-3;
         vertical-alignment: center;
         accessible-role: none;
+    }
+    EdgeField {
+        side: CutSide.end;
+        label: Texts.t("player.cutEnd");
+        name: Player.cut-end;
     }
     Text {
         text: Player.extract-length;
@@ -230,8 +336,6 @@ component Range inherits HorizontalLayout {
 }
 
 export component Export inherits Rectangle {
-    property <length> inner: root.width - 40px;
-    property <length> one-line: range.preferred-width + choices.preferred-width + actions.preferred-width + 32px;
     background: Theme.surface;
     accessible-role: groupbox;
     accessible-label: Texts.t("export.title");
@@ -243,37 +347,28 @@ export component Export inherits Rectangle {
             padding-right: 20px;
             spacing: 12px;
             Rectangle {
-                height: root.one-line <= root.inner ? 36px : 80px;
+                height: 36px;
                 range := Range {
                     x: 0px;
-                    y: 0px;
                     width: self.preferred-width;
                     height: 36px;
                 }
-                choices := HorizontalLayout {
-                    x: root.one-line <= root.inner ? range.width + 16px : 0px;
-                    y: root.one-line <= root.inner ? 0px : 44px;
+                options := OptionsButton {
+                    x: range.width + 16px;
                     width: self.preferred-width;
-                    height: 36px;
-                    spacing: 12px;
-                    Segments {
-                        label: Texts.t("export.mode");
-                        choices: Player.modes;
-                        current: Player.mode;
-                        picked(index) => { Player.pick-mode(index); }
-                    }
-                    Segments {
-                        label: Texts.t("export.audio");
-                        choices: Player.sounds;
-                        current: Player.sound;
-                        picked(index) => { Player.pick-sound(index); }
-                    }
-                    options := OptionsButton { }
+                }
+                if root.width >= 1000px: Text {
+                    x: options.x + options.width + 8px;
+                    width: max(0px, actions.x - self.x - 16px);
+                    text: Player.summary;
+                    color: Theme.ink-2;
+                    font-size: 13px;
+                    overflow: elide;
+                    vertical-alignment: center;
                 }
                 actions := Actions {
                     bar: root.width < 1000px ? 64px : 160px;
                     x: parent.width - self.width;
-                    y: choices.y;
                     width: self.preferred-width;
                     height: 36px;
                 }
@@ -287,7 +382,15 @@ export component Export inherits Rectangle {
             if Player.options-open: Options {
                 followed => { options.take-focus(); }
             }
-            if Player.exported != "": Exported { }
+            if Player.exported != "" || Player.from-original: Exported {
+                returned => { options.take-focus(); }
+            }
+            if Player.stopped != "": Prose {
+                text: Player.stopped;
+                color: Theme.ink-2;
+                font-size: 13px;
+                accessible-live-region: AccessibleLiveness.polite;
+            }
             if Player.export-error != "": Prose {
                 text: Player.export-error;
                 color: Theme.warn;

@@ -3,9 +3,11 @@ use std::os::windows::fs::OpenOptionsExt;
 use rsmpeg::avcodec::AVPacket;
 
 use super::*;
-use crate::encode::AacEncoder;
+use crate::config::AudioCodec;
+use crate::encode::SoundEncoder;
 use crate::mux::{Mp4Writer, MuxStream};
 
+mod replace;
 mod whole;
 
 fn scratch(name: &str) -> PathBuf {
@@ -19,7 +21,7 @@ fn scratch(name: &str) -> PathBuf {
 
 fn write_clip(path: &Path, seconds: usize, age_days: u64) {
     std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
-    let mut encoder = AacEncoder::open(48_000, 2, 192).expect("aac");
+    let mut encoder = SoundEncoder::open(AudioCodec::Aac, 48_000, 2, 192).expect("aac");
     let samples = vec![0.1f32; 48_000 * 2 * seconds];
     let mut packets: Vec<AVPacket> = Vec::new();
     for chunk in samples.chunks(960) {

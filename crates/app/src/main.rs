@@ -43,6 +43,7 @@ mod worker;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use palaclips_app_core::compress::forget_copies;
 use palaclips_app_core::i18n::{self, system_language};
 use palaclips_app_core::logging;
 use palaclips_engine::events::Localized;
@@ -69,19 +70,21 @@ fn main() -> ExitCode {
         Err(error) => Err(error),
     };
     let log_problem = logging::init().err();
-    tracing::info!(version = program::VERSION, "démarrage de PalaClips");
+    tracing::info!(version = program::VERSION, "PalaClips starts");
     if let Some(error) = claim.as_ref().map_or_else(Some, Instance::unreachable) {
-        tracing::warn!(%error, "un second lancement n'ouvrira pas la fenêtre de celui-ci");
+        tracing::warn!(%error, "a second start will not open the window of this one");
     }
     if instance::is_alone(&claim) {
+        // Before the window: a copy made meanwhile would go with the old ones.
+        forget_copies();
         std::thread::spawn(remove_web_data);
     } else if claim.is_ok() {
-        tracing::warn!("un autre PalaClips est ouvert et ne reçoit pas les messages");
+        tracing::warn!("another PalaClips is open and does not receive messages");
     }
     match app::run(log_problem) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            tracing::error!(%error, "PalaClips n'a pas pu démarrer");
+            tracing::error!(%error, "PalaClips could not start");
             show_failure(&error.localized());
             ExitCode::FAILURE
         }
@@ -92,10 +95,10 @@ fn remove_web_data() {
     match paths::local_dir() {
         Ok(local) => {
             for (dir, error) in migrate::remove_web_data(&local) {
-                tracing::warn!(%error, dir = %dir.display(), "données de l'ancienne interface gardées");
+                tracing::warn!(%error, dir = %dir.display(), "data of the old interface kept");
             }
         }
-        Err(error) => tracing::warn!(%error, "dossier local introuvable"),
+        Err(error) => tracing::warn!(%error, "local folder not found"),
     }
 }
 

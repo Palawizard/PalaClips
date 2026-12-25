@@ -11,7 +11,7 @@ use palaclips_app_core::hotkeys::{Modifiers, Shortcut};
 use crate::app;
 
 const PATIENCE: Duration = Duration::from_secs(2);
-const NOT_ANSWERED: &str = "pas de réponse du fil de la fenêtre";
+const NOT_ANSWERED: &str = "no answer from the window thread";
 
 thread_local! {
     static MANAGER: OnceCell<GlobalHotKeyManager> = const { OnceCell::new() };
@@ -48,7 +48,7 @@ pub fn unregister(shortcut: &Shortcut) {
     } else if in_the_window(move || unregister_here(&shortcut)).is_none() {
         tracing::warn!(
             key = shortcut.key.code(),
-            "raccourci non libéré : {NOT_ANSWERED}"
+            "hotkey not released: {NOT_ANSWERED}"
         );
     }
 }
@@ -80,7 +80,7 @@ fn unregister_here(shortcut: &Shortcut) {
     };
     REGISTERED.with_borrow_mut(|registered| registered.remove(&hotkey.id()));
     if let Err(error) = with_manager(|manager| manager.unregister(hotkey)) {
-        tracing::warn!(%error, %hotkey, "raccourci non libéré");
+        tracing::warn!(%error, %hotkey, "hotkey not released");
     }
 }
 
@@ -90,7 +90,7 @@ fn with_manager(
     MANAGER.with(|slot| {
         let manager = slot
             .get()
-            .ok_or("raccourcis demandés hors du fil de la fenêtre")?;
+            .ok_or("hotkeys asked outside the window thread")?;
         action(manager).map_err(|error| error.to_string())
     })
 }

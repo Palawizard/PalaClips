@@ -6,7 +6,6 @@ use super::{PendingRecord, Pipeline, RecordOutput};
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::config::{EncoderChoice, EngineConfig, VideoSettings};
 use crate::encode::working_encoder;
-use crate::engine::AAC_PACKET;
 use crate::engine::tracks::titled;
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, Localized, Severity, tell};
@@ -28,7 +27,7 @@ impl Pipeline {
         let output = match opened {
             Ok(output) => output,
             Err(error) if settings.encoder != EncoderChoice::Cpu => {
-                tracing::warn!(%error, "2e encodage refusé par la carte graphique : enregistrement sur le processeur");
+                tracing::warn!(%error, "second encoding refused by the graphics card: the processor records");
                 let cpu = VideoSettings {
                     encoder: EncoderChoice::Cpu,
                     ..settings
@@ -42,7 +41,7 @@ impl Pipeline {
                         text: Localized::new("record_encoder_cpu")
                             .with("reason", error.localized()),
                         message: format!(
-                            "La carte graphique a refusé un 2e encodage ({error}) : l'enregistrement est encodé par le processeur."
+                            "The graphics card refused a second encoding ({error}): the processor encodes the recording."
                         ),
                     },
                 );
@@ -64,7 +63,7 @@ impl Pipeline {
             width = stream.size.width,
             height = stream.size.height,
             fps = stream.fps,
-            "enregistrement dans sa propre qualité : 2e encodage"
+            "recording in its own quality: second encoding"
         );
         self.record_output = Some(RecordOutput {
             output,
@@ -162,7 +161,8 @@ impl Pipeline {
         match replay {
             Some(duration) => {
                 let frame = Hns(HNS_PER_SECOND / i64::from(self.video.fps));
-                plan_clip(video, audio, duration, frame, AAC_PACKET).map(|plan| plan.video_from)
+                plan_clip(video, audio, duration, frame, self.sound_packet)
+                    .map(|plan| plan.video_from)
             }
             None => video.start_index(video.newest()?),
         }
@@ -173,7 +173,7 @@ impl Pipeline {
             specs: titled(&self.specs, config),
             time_bases: self.time_bases.clone(),
             frame: Hns(HNS_PER_SECOND / i64::from(self.video.fps)),
-            audio_packet: AAC_PACKET,
+            audio_packet: self.sound_packet,
         }
     }
 
@@ -230,8 +230,9 @@ impl Pipeline {
                     recorder.stop();
                 }
             });
-        if let Err(error) = stopped {
-            tracing::warn!(%error, "fin de l'enregistrement sur le fil du moteur");
+        match stopped {
+            Ok(writer) => self.writers.keep(writer),
+            Err(error) => tracing::warn!(%error, "end of the recording on the engine thread"),
         }
     }
 }

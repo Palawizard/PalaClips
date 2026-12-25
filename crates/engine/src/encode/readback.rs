@@ -43,8 +43,9 @@ impl FrameConverter {
     pub fn convert(&mut self, source: &ID3D11Texture2D, frame: &mut AVFrame) -> Result<()> {
         match self {
             Self::Hardware(converter) => {
-                let (texture, slice) = frame_texture(frame)
-                    .ok_or_else(|| EngineError::Encoder("image matérielle sans texture".into()))?;
+                let (texture, slice) = frame_texture(frame).ok_or_else(|| {
+                    EngineError::Encoder("hardware image without a texture".into())
+                })?;
                 converter.convert(source, texture, slice)
             }
             Self::System(converter) => converter.convert(source, frame),
@@ -95,7 +96,7 @@ impl SystemConverter {
         match video_processor_readback(device, input, output, fps) {
             Ok(readback) => Self::build(device, readback, input, output, format),
             Err(error) => {
-                tracing::info!(%error, "pas de Video Processor : conversion des images par le processeur");
+                tracing::info!(%error, "no Video Processor: the processor converts the images");
                 Self::without_video_processor(device, input, output, format)
             }
         }
@@ -151,7 +152,7 @@ impl SystemConverter {
     pub fn convert(&mut self, source: &ID3D11Texture2D, frame: &mut AVFrame) -> Result<()> {
         match self.read_into(source, frame) {
             Err(error) if self.uses_video_processor() => {
-                tracing::warn!(%error, "Video Processor en échec : conversion des images par le processeur");
+                tracing::warn!(%error, "Video Processor failed: the processor converts the images");
                 *self = Self::without_video_processor(
                     &self.device,
                     self.input,
@@ -278,7 +279,7 @@ pub(crate) fn scaler(
         None,
         None,
     )
-    .ok_or_else(|| EngineError::Encoder("conversion d'image par le processeur impossible".into()))
+    .ok_or_else(|| EngineError::Encoder("image conversion by the processor failed".into()))
 }
 
 pub(crate) fn set_bt709_ranges(scaler: &mut SwsContext, full_input: bool, full_output: bool) {
@@ -297,7 +298,7 @@ pub(crate) fn set_bt709_ranges(scaler: &mut SwsContext, full_input: bool, full_o
         )
     };
     if status < 0 {
-        tracing::warn!(status, "couleurs BT.709 refusées par la conversion d'image");
+        tracing::warn!(status, "BT.709 colors refused by the image conversion");
     }
 }
 
@@ -315,7 +316,7 @@ fn fill_black(frame: &mut AVFrame, format: ffi::AVPixelFormat) -> Result<()> {
         )
     };
     if status < 0 {
-        return Err(EngineError::Encoder("image noire impossible".into()));
+        return Err(EngineError::Encoder("black image failed".into()));
     }
     Ok(())
 }

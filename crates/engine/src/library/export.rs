@@ -7,6 +7,7 @@ use rsmpeg::ffi;
 use rsmpeg::swscale::SwsContext;
 use serde::Deserialize;
 
+use super::SAME_IMAGE_SECS;
 use super::losses::Losses;
 use super::sounds::{MixedTrack, Part, Sounds};
 use super::streams::{Stream, Streams, UNKNOWN_FPS};
@@ -44,7 +45,7 @@ pub(super) fn publish(partial: &Path, output: &Path) -> Result<()> {
     if renamed.is_err()
         && let Err(error) = std::fs::remove_file(partial)
     {
-        tracing::warn!(%error, partial = %partial.display(), "fichier partiel non retiré");
+        tracing::warn!(%error, partial = %partial.display(), "partial file not removed");
     }
     Ok(renamed?)
 }
@@ -96,8 +97,9 @@ impl PreciseVideo {
     fn open(source: &Path, streams: &Streams, encoders: &[EncoderInfo]) -> Result<Self> {
         let video = streams.video()?;
         let parameters = &video.parameters;
-        let codec = codec_of_id(parameters.codec_id)
-            .ok_or_else(|| EngineError::Encoder("codec vidéo de ce clip non réencodable".into()))?;
+        let codec = codec_of_id(parameters.codec_id).ok_or_else(|| {
+            EngineError::Encoder("the video codec of this clip can not be encoded again".into())
+        })?;
         let encoder = pick_encoder_for_file(encoders, codec)?;
         let size = Size::new(parameters.width as u32, parameters.height as u32);
         Ok(Self {
@@ -254,15 +256,15 @@ impl<'a> Export<'a> {
         let mut finished = false;
         for frame in frames(&mut video.decoder, packet)? {
             let at = seconds(frame.best_effort_timestamp, base);
-            if at < start {
+            if at < start - SAME_IMAGE_SECS {
                 continue;
             }
-            if at >= end {
+            if at >= end - SAME_IMAGE_SECS {
                 finished = true;
                 continue;
             }
             let mut converted = to_encoder_format(&frame, video)?;
-            converted.set_pts(timestamp(at - start, base));
+            converted.set_pts(timestamp((at - start).max(0.0), base));
             let writer = &mut self.writer;
             video
                 .encoder
@@ -308,7 +310,7 @@ fn to_encoder_format(frame: &AVFrame, video: &mut PreciseVideo) -> Result<AVFram
     let scaler = video
         .scaler
         .as_mut()
-        .ok_or_else(|| EngineError::Encoder("conversion d'image impossible".into()))?;
+        .ok_or_else(|| EngineError::Encoder("image conversion failed".into()))?;
     let mut converted = AVFrame::new();
     converted.set_width(width);
     converted.set_height(height);

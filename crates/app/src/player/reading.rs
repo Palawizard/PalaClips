@@ -43,11 +43,16 @@ impl PlayerPage {
                 self.read_wave(0);
             }
             Err(error) => {
-                tracing::error!(%error, "formes d'onde non lues");
+                tracing::error!(%error, "waveforms not read");
                 let error = Localized::new("internal_error");
                 self.change(|opened| opened.waves_error = Some(error));
             }
         }
+    }
+
+    pub(super) fn retry_waves(&self) {
+        self.change(|opened| opened.waves_error = None);
+        self.read_waves();
     }
 
     fn read_wave(&self, index: usize) {
@@ -80,7 +85,7 @@ impl PlayerPage {
             Ok(peaks) => {
                 if let Some(wave) = opened.waves.get_mut(index) {
                     *wave = peaks.map_or(Wave::Missing, |peaks| {
-                        let picture = self.picture(&peaks);
+                        let picture = self.picture(&peaks, opened.zoom);
                         Wave::Read { peaks, picture }
                     });
                 }

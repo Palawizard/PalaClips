@@ -7,15 +7,18 @@ use palaclips_engine::events::{EngineEvent, EngineState, Localized, SaveOrigin, 
 
 use crate::AppCore;
 use crate::i18n;
-use crate::shell::TrayState;
+use crate::notice::Opens;
 use crate::status::{CLIP_NOT_LISTED, alert};
 use crate::view::format::clock;
 
-// These failures come after the action was accepted, often while a game hides the window.
+// Nobody looks at the app when these come: after an accepted action, or as it starts with Windows.
 fn failure_title(code: &str) -> Option<&'static str> {
     match code {
         "clip_save_failed" => Some("toast.clipNotSaved"),
-        "replay_arm_failed" => Some("toast.actionFailed"),
+        "recording_not_recovered" | "recordings_not_recovered" | "recordings_unreadable" => {
+            Some("toast.recordingNotRecovered")
+        }
+        "replay_arm_failed" | "calibration_running" => Some("toast.actionFailed"),
         _ => None,
     }
 }
@@ -46,7 +49,7 @@ impl AppCore {
             }
             EngineEvent::Alert { text, .. } => {
                 if let Some(title) = failure_title(text.code) {
-                    self.toast(title, &i18n::render(self.language(), text));
+                    self.tell_failure(title, i18n::render(self.language(), text));
                 }
             }
             _ => {}
@@ -91,7 +94,7 @@ impl AppCore {
             return;
         };
         let bodies: Vec<&str> = told.iter().map(|(_, body)| body.as_str()).collect();
-        self.toast(title, &bodies.join("\n"));
+        self.tell_failure(title, bodies.join("\n"));
     }
 
     fn state_changed(&self, state: EngineState) {
@@ -104,32 +107,22 @@ impl AppCore {
                 Sound::RecordingStopped
             });
         }
-        let tray = TrayState {
-            recording,
-            ..self.tray_state()
-        };
-        self.shell.refresh_tray_menu(self.language(), tray);
-        self.shell.refresh_tray_icon(recording);
     }
 
     fn post_roll_changed(&self, ends_in_secs: Option<f64>) {
-        let language = self.language();
-        let tray = TrayState {
-            clip_in_progress: ends_in_secs.is_some(),
-            ..self.tray_state()
-        };
-        self.shell.refresh_tray_menu(language, tray);
         let Some(seconds) = ends_in_secs else {
             return;
         };
         self.chime(Sound::Saved);
-        self.toast(
+        self.confirm(
             "toast.clipInProgress",
-            &i18n::phrase(
-                language,
+            i18n::phrase(
+                self.language(),
                 "toast.clipInProgressBody",
                 &[("seconds", (seconds.round() as u64).into())],
             ),
+            Opens::Status,
+            Vec::new(),
         );
     }
 
@@ -142,7 +135,7 @@ impl AppCore {
                 .insert(exe_name.to_owned(), name.to_owned());
         });
         if let Err(error) = saved {
-            tracing::warn!(%error, "nom de jeu non enregistré");
+            tracing::warn!(%error, "game name not saved");
         }
     }
 
@@ -164,9 +157,15 @@ impl AppCore {
             .and_then(Path::file_name)
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        self.toast(
-            "toast.clipSaved",
-            &format!("{game} · {}", clock(duration_secs.round())),
+        let title = match origin {
+            SaveOrigin::Recording => "toast.recordingSaved",
+            SaveOrigin::Replay | SaveOrigin::PostRoll => "toast.clipSaved",
+        };
+        self.confirm(
+            title,
+            format!("{game} · {}", clock(duration_secs.round())),
+            Opens::Clip(path.to_string_lossy().into_owned()),
+            vec![path.to_path_buf()],
         );
     }
 
@@ -190,12 +189,6 @@ impl AppCore {
             self.shell.play(sound);
         }
     }
-
-    pub(crate) fn toast(&self, title: &str, body: &str) {
-        if self.feedback().toast {
-            self.shell.toast(&i18n::text(self.language(), title), body);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -203,6 +196,7 @@ mod tests {
     use super::*;
     use crate::settings::Feedback;
     use crate::testing::{TestApp, wait_until};
+    use crate::tray::{TrayAction, TrayEntry, TrayLook};
 
     fn state(state: EngineState) -> EngineEvent {
         EngineEvent::StateChanged { state }
@@ -218,6 +212,23 @@ mod tests {
         }
     }
 
+    fn silence(app: &TestApp) {
+        app.core
+            .update(|settings| {
+                settings.feedback = Feedback {
+                    sound: false,
+                    toast: false,
+                };
+            })
+            .expect("settings");
+    }
+
+    fn quiet(name: &str) -> TestApp {
+        let app = TestApp::new(name);
+        silence(&app);
+        app
+    }
+
     #[test]
     fn a_recording_chimes_once_when_it_starts_and_once_when_it_stops() {
         let app = TestApp::new("recording-chime");
@@ -225,14 +236,21 @@ mod tests {
         assert!(app.shell.sounds().is_empty());
         app.core.receive(state(EngineState::Recording));
         app.core.receive(state(EngineState::Recording));
-        assert_eq!(app.shell.last_tray().map(|tray| tray.recording), Some(true));
         app.core.receive(state(EngineState::ReplayArmed));
         assert_eq!(
             app.shell.sounds(),
             [Sound::RecordingStarted, Sound::RecordingStopped]
         );
-        assert_eq!(app.shell.last_tray(), Some(TrayState::default()));
-        assert_eq!(app.shell.icons(), [false, true, true, false]);
+        let looks: Vec<TrayLook> = app.shell.trays().iter().map(|tray| tray.look).collect();
+        assert_eq!(
+            looks,
+            [
+                TrayLook::Disarmed,
+                TrayLook::Armed,
+                TrayLook::Recording,
+                TrayLook::Armed
+            ]
+        );
     }
 
     #[test]
@@ -247,6 +265,22 @@ mod tests {
             app.shell.toasts(),
             [("Clip sauvegardé".to_owned(), "Jeu · 01:15".to_owned())]
         );
+        let notice = app.shell.notices().remove(0);
+        assert_eq!(
+            notice.opens,
+            Opens::Clip(clip.to_string_lossy().into_owned())
+        );
+        assert_eq!(notice.copy.expect("button").paths, [clip]);
+    }
+
+    #[test]
+    fn a_saved_recording_is_not_called_a_clip() {
+        let app = TestApp::new("saved-recording");
+        let path = app.clip("recording");
+        app.core.receive(saved(&path, SaveOrigin::Recording));
+        app.core.receive(saved(&path, SaveOrigin::PostRoll));
+        let titles: Vec<String> = app.shell.toasts().into_iter().map(|told| told.0).collect();
+        assert_eq!(titles, ["Enregistrement sauvegardé", "Clip sauvegardé"]);
     }
 
     #[test]
@@ -318,43 +352,76 @@ mod tests {
     #[test]
     fn a_clip_still_being_filled_shows_in_the_tray_until_it_ends() {
         let app = TestApp::new("post-roll");
+        let offers_to_finish = || {
+            let tray = app.shell.trays().pop().expect("tray");
+            let finish = |entry: &TrayEntry| {
+                matches!(
+                    entry,
+                    TrayEntry::Item {
+                        action: TrayAction::Finish,
+                        ..
+                    }
+                )
+            };
+            tray.entries.iter().any(finish)
+        };
         app.core.receive(EngineEvent::PostRoll {
             ends_in_secs: Some(14.6),
         });
-        assert_eq!(
-            app.shell.last_tray().map(|tray| tray.clip_in_progress),
-            Some(true)
-        );
+        assert!(offers_to_finish());
         assert_eq!(
             app.shell.toasts(),
             [("Clip en cours".to_owned(), "+15 s".to_owned())]
         );
         app.core
             .receive(EngineEvent::PostRoll { ends_in_secs: None });
-        assert_eq!(app.shell.last_tray(), Some(TrayState::default()));
+        assert!(!offers_to_finish());
         assert_eq!(app.shell.toasts().len(), 1);
     }
 
     #[test]
-    fn sounds_and_notifications_stay_quiet_when_turned_off() {
-        let app = TestApp::new("quiet");
-        app.core
-            .update(|settings| {
-                settings.feedback = Feedback {
-                    sound: false,
-                    toast: false,
-                };
-            })
-            .expect("settings");
+    fn confirmations_stay_quiet_when_turned_off() {
+        let app = quiet("quiet");
         app.core.receive(state(EngineState::Recording));
         app.core
             .receive(saved(&app.clip("quiet"), SaveOrigin::Replay));
-        app.core.receive(crate::status::alert(
-            palaclips_engine::events::Severity::Error,
-            Localized::new("clip_save_failed"),
-        ));
         assert!(app.shell.sounds().is_empty());
         assert!(app.shell.toasts().is_empty());
+    }
+
+    #[test]
+    fn a_failure_is_seen_and_heard_with_confirmations_turned_off() {
+        for code in [
+            "clip_save_failed",
+            "replay_arm_failed",
+            "clip_cut_short",
+            "recording_failed",
+            "replay_stopped",
+            "encoder_reset",
+            "recording_not_recovered",
+            "recordings_not_recovered",
+            "recordings_unreadable",
+        ] {
+            let app = quiet(&format!("quiet-failure-{code}"));
+            fails(&app, code);
+            app.core.tell_the_cut();
+            assert_eq!(app.shell.toasts().len(), 1, "{code}");
+            assert_eq!(app.shell.sounds(), [Sound::Failed], "{code}");
+        }
+    }
+
+    #[test]
+    fn saving_while_the_replay_is_disarmed_is_seen_and_heard() {
+        let app = TestApp::with_engine("quiet-disarmed");
+        silence(&app);
+        app.core.run(crate::actions::Action::Save).expect("asked");
+        wait_until(|| !app.shell.toasts().is_empty());
+        let [(title, body)] = &app.shell.toasts()[..] else {
+            panic!("{:?}", app.shell.toasts());
+        };
+        assert_eq!(title, "Clip non sauvegardé");
+        assert!(body.contains("le replay n'est pas armé"), "{body}");
+        assert_eq!(app.shell.sounds(), [Sound::Failed]);
     }
 
     fn fails(app: &TestApp, code: &'static str) {
@@ -380,6 +447,8 @@ mod tests {
                 panic!("{code}: {:?}", app.shell.toasts());
             };
             assert_eq!(said, title);
+            assert_eq!(app.shell.notices()[0].opens, Opens::Status);
+            assert_eq!(app.shell.notices()[0].copy, None);
             assert!(body.contains("le disque des clips est plein"), "{body}");
         }
     }
@@ -418,6 +487,18 @@ mod tests {
         ends("replay_stopped", Duration::ZERO);
         wait_until(|| app.shell.toasts().len() == 2);
         assert_eq!(app.shell.toasts()[1].0, "Replay arrêté");
+    }
+
+    #[test]
+    fn a_save_refused_by_a_calibration_is_heard() {
+        let app = TestApp::new("failure-calibration");
+        app.receive(EngineEvent::Alert {
+            severity: Severity::Info,
+            text: Localized::new("calibration_running"),
+            message: String::new(),
+        });
+        assert_eq!(app.shell.toasts()[0].0, "Action impossible");
+        assert_eq!(app.shell.sounds(), [Sound::Failed]);
     }
 
     #[test]

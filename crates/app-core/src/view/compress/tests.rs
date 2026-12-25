@@ -165,6 +165,7 @@ fn job(state: JobState) -> CompressJob {
         target_bytes: TARGET,
         codec: CompressCodec::H264,
         plan: plan(4000),
+        asked: None,
         state,
     }
 }

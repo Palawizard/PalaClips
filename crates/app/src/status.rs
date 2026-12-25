@@ -190,7 +190,7 @@ impl StatusPage {
         let status = match self.core.status() {
             Ok(status) => status,
             Err(error) => {
-                tracing::warn!(code = error.code, "état du moteur illisible");
+                tracing::warn!(code = error.code, "the engine status can not be read");
                 let message = message(language, &error);
                 Status::get(&self.ui).set_action_error(message.into());
                 return;
@@ -351,7 +351,7 @@ impl StatusPage {
             .core
             .update(|settings| settings.performance_open = open);
         if let Err(error) = saved {
-            tracing::warn!(code = error.code, "ouverture du panneau non retenue");
+            tracing::warn!(code = error.code, "opening of the panel not remembered");
         }
         self.apply_performance_panel();
         self.refresh();
@@ -405,12 +405,12 @@ impl StatusPage {
 
 fn read_clips(core: &AppCore) -> Result<Vec<ClipSummary>, Localized> {
     core.recent_clips(RECENT_CLIPS)
-        .inspect_err(|error| tracing::warn!(code = error.code, "derniers clips illisibles"))
+        .inspect_err(|error| tracing::warn!(code = error.code, "latest clips can not be read"))
 }
 
 fn read_storage(core: &AppCore) -> Option<StorageStatus> {
     core.storage_status()
-        .inspect_err(|error| tracing::warn!(code = error.code, "espace disque illisible"))
+        .inspect_err(|error| tracing::warn!(code = error.code, "disk space can not be read"))
         .ok()
 }
 

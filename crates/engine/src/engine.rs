@@ -3,9 +3,8 @@ use std::time::Duration;
 
 use crossbeam_channel::{Receiver, Sender, bounded};
 
-use crate::audio::SAMPLE_RATE;
 use crate::calibrate::Calibration;
-use crate::clock::{HNS_PER_SECOND, Hns};
+use crate::clock::Hns;
 use crate::config::EngineConfig;
 use crate::error::{EngineError, Result};
 use crate::events::EngineEvent;
@@ -21,18 +20,19 @@ mod recovery;
 mod saving;
 mod tracks;
 mod tries;
+mod writers;
 
 pub use changes::needs_restart;
 use control::Core;
 pub use estimate::{ReplayEstimate, estimate_replay, estimate_replay_of, try_video_output};
 pub use tracks::{audio_sources, mixdowns, track_descriptors};
 use tries::Tries;
+use writers::Writers;
 
 const COMMAND_QUEUE: usize = 16;
 const EVENT_QUEUE: usize = 256;
 const LEVELS_FOCUSED: Hns = Hns::from_millis(50);
 const LEVELS_BACKGROUND: Hns = Hns::from_millis(500);
-pub(crate) const AAC_PACKET: Hns = Hns(1_024 * HNS_PER_SECOND / SAMPLE_RATE as i64);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LevelRate {
@@ -57,6 +57,7 @@ const CALIBRATION_TIMEOUT: Duration = Duration::from_secs(90);
 enum Command {
     Arm,
     Disarm,
+    EndReplay,
     SaveReplay,
     StartRecording,
     StopRecording,
@@ -126,6 +127,7 @@ impl Engine {
                     recording: None,
                     restart_pending: false,
                     tries: Tries::default(),
+                    writers: Writers::default(),
                 }
                 .run(&command_rx)
             })?;
@@ -163,6 +165,11 @@ impl EngineHandle {
 
     pub fn disarm(&self) -> Result<()> {
         self.send(Command::Disarm)
+    }
+
+    // Does nothing while a video is being written.
+    pub fn end_replay(&self) -> Result<()> {
+        self.send(Command::EndReplay)
     }
 
     pub fn save_replay(&self) -> Result<()> {

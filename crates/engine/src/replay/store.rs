@@ -1,6 +1,6 @@
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::sync::Arc;
 
@@ -8,11 +8,11 @@ use rsmpeg::avcodec::AVPacket;
 use rsmpeg::ffi;
 
 use super::TimedPacket;
+use super::place::{Place, remove_segment};
 use crate::clock::Hns;
 use crate::error::{EngineError, Result};
 
 const SEGMENT_DURATION: Hns = Hns::from_millis(4_000);
-const SEGMENT_EXTENSION: &str = "seg";
 
 pub struct ReplayPacket {
     pts: Hns,
@@ -107,7 +107,7 @@ impl ReplayPacket {
 
 #[derive(Debug, Default)]
 pub struct PacketReader {
-    open: Option<(Arc<Segment>, File)>,
+    open: Option<(File, Arc<Segment>)>,
 }
 
 impl PacketReader {
@@ -123,20 +123,20 @@ impl PacketReader {
         if self
             .open
             .as_ref()
-            .is_none_or(|(open, _)| !Arc::ptr_eq(open, &segment))
+            .is_none_or(|(_, open)| !Arc::ptr_eq(open, &segment))
         {
             let file = File::open(&segment.path)?;
-            self.open = Some((segment, file));
+            self.open = Some((file, segment));
         }
-        let Some((_, file)) = self.open.as_mut() else {
-            return Err(EngineError::Mux("segment de replay introuvable".into()));
+        let Some((file, _)) = self.open.as_mut() else {
+            return Err(EngineError::Mux("replay segment not found".into()));
         };
         let mut restored = AVPacket::new();
         // SAFETY: av_new_packet allocates `size` bytes (plus padding) owned by `restored`.
         let status = unsafe { ffi::av_new_packet(restored.as_mut_ptr(), packet.size as i32) };
         if status < 0 {
             return Err(EngineError::Mux(
-                "mémoire insuffisante pour relire le replay".into(),
+                "not enough memory to read the replay".into(),
             ));
         }
         if packet.size > 0 {
@@ -156,41 +156,36 @@ impl PacketReader {
 #[derive(Debug)]
 struct Segment {
     path: PathBuf,
+    // Last: the folder goes once its segments are gone.
+    _place: Arc<Place>,
 }
 
 impl Drop for Segment {
     fn drop(&mut self) {
-        fs::remove_file(&self.path).ok();
+        remove_segment(&self.path);
     }
 }
 
 #[derive(Debug)]
 struct OpenSegment {
-    segment: Arc<Segment>,
     writer: BufWriter<File>,
+    segment: Arc<Segment>,
     offset: u64,
     started: Hns,
 }
 
 #[derive(Debug)]
 pub struct Spool {
-    dir: PathBuf,
     current: Option<OpenSegment>,
+    place: Arc<Place>,
     next_id: u64,
 }
 
 impl Spool {
-    pub fn new(dir: PathBuf) -> Result<Self> {
-        fs::create_dir_all(&dir)?;
-        for entry in fs::read_dir(&dir)?.flatten() {
-            let path = entry.path();
-            if path.extension().is_some_and(|ext| ext == SEGMENT_EXTENSION) {
-                fs::remove_file(path).ok();
-            }
-        }
+    pub fn new(dir: &Path) -> Result<Self> {
         Ok(Self {
-            dir,
             current: None,
+            place: Arc::new(Place::take(dir)?),
             next_id: 0,
         })
     }
@@ -204,7 +199,7 @@ impl Spool {
             self.rotate(pts)?;
         }
         let Some(open) = self.current.as_mut() else {
-            return Err(EngineError::Mux("segment de replay non ouvert".into()));
+            return Err(EngineError::Mux("replay segment not opened".into()));
         };
         let data = packet_data(&packet);
         open.writer.write_all(data)?;
@@ -231,14 +226,15 @@ impl Spool {
 
     fn rotate(&mut self, started: Hns) -> Result<()> {
         self.flush()?;
-        let path = self
-            .dir
-            .join(format!("{:08}.{SEGMENT_EXTENSION}", self.next_id));
+        let path = self.place.segment(self.next_id);
         self.next_id += 1;
         let writer = BufWriter::new(File::create(&path)?);
         self.current = Some(OpenSegment {
-            segment: Arc::new(Segment { path }),
             writer,
+            segment: Arc::new(Segment {
+                path,
+                _place: self.place.clone(),
+            }),
             offset: 0,
             started,
         });
@@ -260,14 +256,16 @@ pub(crate) fn share_packet(packet: &AVPacket) -> Result<AVPacket> {
     NonNull::new(cloned)
         // SAFETY: `cloned` was just allocated by FFmpeg and is owned by the returned wrapper.
         .map(|cloned| unsafe { AVPacket::from_raw(cloned) })
-        .ok_or_else(|| EngineError::Mux("mémoire insuffisante pour copier un paquet".into()))
+        .ok_or_else(|| EngineError::Mux("not enough memory to copy a packet".into()))
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::fs;
+
     use super::*;
 
-    fn packet(bytes: &[u8], pts: i64) -> AVPacket {
+    pub(crate) fn packet(bytes: &[u8], pts: i64) -> AVPacket {
         let mut packet = AVPacket::new();
         // SAFETY: av_new_packet allocates `len` bytes owned by `packet`.
         let status = unsafe { ffi::av_new_packet(packet.as_mut_ptr(), bytes.len() as i32) };
@@ -297,7 +295,7 @@ mod tests {
     #[test]
     fn disk_packets_read_back_identical() {
         let dir = spool_dir("read");
-        let mut spool = Spool::new(dir.clone()).expect("spool");
+        let mut spool = Spool::new(&dir).expect("spool");
         let first = spool
             .store(packet(b"first", 1), Hns(0), true)
             .expect("store");
@@ -316,14 +314,33 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_being_saved_keeps_its_images_when_the_replay_starts_again() {
+        let dir = spool_dir("again");
+        let mut spool = Spool::new(&dir).expect("spool");
+        let saved = spool.store(packet(b"old", 0), Hns(0), true).expect("store");
+        spool.flush().expect("flush");
+        drop(spool);
+        let mut again = Spool::new(&dir).expect("again");
+        let new = again.store(packet(b"new", 0), Hns(0), true).expect("store");
+        again.flush().expect("flush");
+        let mut reader = PacketReader::default();
+        let read = reader.read(saved).expect("saved");
+        assert_eq!(packet_data(&read), b"old");
+        let read = reader.read(new.share().expect("share")).expect("new");
+        assert_eq!(packet_data(&read), b"new");
+        drop((reader, new, again));
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
     fn purged_segments_are_deleted_from_disk() {
         let dir = spool_dir("purge");
-        let mut spool = Spool::new(dir.clone()).expect("spool");
+        let mut spool = Spool::new(&dir).expect("spool");
         let old = spool.store(packet(b"old", 0), Hns(0), true).expect("store");
         let new = spool
             .store(packet(b"new", 1), SEGMENT_DURATION, true)
             .expect("store");
-        let count = || fs::read_dir(&dir).expect("dir").count();
+        let count = || fs::read_dir(dir.join("0")).map_or(0, Iterator::count);
         assert_eq!(count(), 2);
         drop(old);
         assert_eq!(count(), 1);

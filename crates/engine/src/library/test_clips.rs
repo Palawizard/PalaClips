@@ -5,8 +5,9 @@ use rsmpeg::avutil::{AVDictionary, ra};
 use rsmpeg::ffi;
 
 use crate::audio::{CHANNELS, SAMPLE_RATE};
+use crate::config::AudioCodec;
 use crate::decode::{decoder, ffmpeg_error, frames, open_input, timestamp};
-use crate::encode::{AacEncoder, plain_image};
+use crate::encode::{SoundEncoder, plain_image};
 use crate::error::Result;
 use crate::mux::{Mp4Writer, MuxStream};
 use crate::packets::shift_back;
@@ -71,6 +72,7 @@ pub(crate) struct Source {
     pub(crate) sound_secs: fn(usize, i32) -> (f64, f64),
     pub(crate) image_pts: fn(i64) -> i64,
     pub(crate) container: Container,
+    pub(crate) codec: AudioCodec,
     pub(crate) tracks: usize,
     pub(crate) reordered: i32,
     pub(crate) clock_starts_at_secs: f64,
@@ -85,6 +87,7 @@ impl Source {
             sound_secs: |_, seconds| (0.0, seconds.into()),
             image_pts: |pts| pts,
             container: Container::Usual,
+            codec: AudioCodec::Aac,
             tracks: 2,
             reordered: 0,
             clock_starts_at_secs: 0.0,
@@ -130,7 +133,8 @@ impl Source {
                 .map(|frame| (self.level)(track, frame as f64 / f64::from(SAMPLE_RATE)))
                 .flat_map(|level| [level; CHANNELS])
                 .collect();
-            let mut encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS, 192).expect("aac");
+            let mut encoder =
+                SoundEncoder::open(self.codec, SAMPLE_RATE, CHANNELS, 192).expect("encoder");
             for chunk in samples.chunks(960) {
                 encoder
                     .encode(chunk, &mut |mut packet| {
@@ -181,6 +185,15 @@ pub(crate) fn first_luma(path: &Path) -> Result<u8> {
         }
         assert!(packet.is_some(), "no image");
     }
+}
+
+pub(crate) fn image_count(path: &Path) -> Result<usize> {
+    let mut input = open_input(path)?;
+    let mut count = 0;
+    while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
+        count += usize::from(packet.stream_index == 0);
+    }
+    Ok(count)
 }
 
 pub(crate) fn scratch_dir(group: &str, name: &str) -> PathBuf {

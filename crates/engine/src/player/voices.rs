@@ -118,7 +118,7 @@ impl Voices {
             tracing::warn!(
                 track = track + 1,
                 at_secs,
-                "son mal daté, remplacé par du silence"
+                "sound with a wrong date, replaced by silence"
             );
         }
         voice.misplaced = misplaced;
@@ -129,12 +129,12 @@ impl Voices {
         let repeated = known > 0 && self.position > self.origin;
         let late = repeated && first < self.position;
         if late && !voice.late {
-            tracing::warn!(track = track + 1, "son arrivé trop tard, passé");
+            tracing::warn!(track = track + 1, "sound came too late, skipped");
         }
         voice.late = late;
         let overlapping = repeated && !late;
         if overlapping && !voice.overlapping {
-            tracing::warn!(track = track + 1, "son qui en chevauche un autre, passé");
+            tracing::warn!(track = track + 1, "sound over another one, skipped");
         }
         voice.overlapping = overlapping;
         if late {
@@ -163,7 +163,10 @@ impl Voices {
             if !voice.left_behind && voice.frames() < least {
                 voice.left_behind = true;
                 left = true;
-                tracing::warn!(track = index + 1, "piste audio en retard, plus attendue");
+                tracing::warn!(
+                    track = index + 1,
+                    "audio track is late, no longer waited for"
+                );
             }
         }
         left

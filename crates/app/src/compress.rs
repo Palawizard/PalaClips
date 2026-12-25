@@ -112,6 +112,10 @@ impl CompressPage {
         self.picker.draw();
     }
 
+    pub fn options(&self) -> CompressOptions {
+        self.state.borrow().drafts.options().clone()
+    }
+
     pub fn picker(&self) -> &Rc<PickerBox> {
         &self.picker
     }
@@ -129,6 +133,11 @@ impl CompressPage {
         jobs.into_iter().for_each(|job| self.probe(job));
         self.draw();
         self.picker.library_changed(change.clone());
+    }
+
+    pub fn clip_replaced(&self, path: &str) {
+        self.state.borrow_mut().drafts.forget_replaced(path);
+        self.draw();
     }
 
     // Gives back the trouble of a file nobody sees in the queue: someone else has to tell it.

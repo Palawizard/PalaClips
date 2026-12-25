@@ -109,10 +109,7 @@ impl ConfigDraft {
         self.patch = change_between(&agreed, &self.draft(config));
         self.sending = None;
         if change_between(config, &agreed).is_some() {
-            tracing::warn!(
-                number = save.number,
-                "changement non repris par les réglages"
-            );
+            tracing::warn!(number = save.number, "change not taken by the settings");
         }
     }
 
@@ -169,9 +166,7 @@ fn change_between(before: &EngineConfig, after: &EngineConfig) -> Option<Value> 
 
 fn readable<T>(settings: serde_json::Result<T>) -> Option<T> {
     settings
-        .inspect_err(
-            |error| tracing::error!(%error, "réglages en cours de modification illisibles"),
-        )
+        .inspect_err(|error| tracing::error!(%error, "the settings being changed can not be read"))
         .ok()
 }
 

@@ -36,6 +36,11 @@ impl Library {
         Ok(others.any(|file| is_being_written(&file.path)))
     }
 
+    // The app just said that it kept this file: the quota does not take it before the next start.
+    pub fn spare(&mut self, path: PathBuf) {
+        self.spared.insert(path);
+    }
+
     pub fn plan_quota(&self, quota_bytes: u64) -> Result<QuotaPlan> {
         let clips = self.oldest_on_disk()?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -56,26 +61,26 @@ impl Library {
         surprise.retain(|clip| uncounted.contains(&clip.path));
         let victims = self.over_quota(clips, quota_bytes)?;
         if !surprise.is_empty() && !victims.is_empty() {
-            log_unseen(&surprise, "clips jamais comptés par un aperçu du quota");
+            log_unseen(&surprise, "clips never counted by a quota preview");
             return Ok(None);
         }
         let mut outcome = QuotaOutcome::default();
         if !victims.is_empty() && self.is_being_filled()? {
-            tracing::info!("clip en cours d'écriture, quota pas encore appliqué");
+            tracing::info!("a clip is being written, quota not applied yet");
             return Ok(Some(outcome));
         }
         for clip in victims {
             let path = PathBuf::from(&clip.path);
             match std::fs::remove_file(&path) {
                 Ok(()) => {
-                    tracing::info!(path = %path.display(), "clip supprimé par le quota");
+                    tracing::info!(path = %path.display(), "clip deleted by the quota");
                     if let Err(error) = self.forget_deleted(&path) {
-                        tracing::warn!(%error, path = %path.display(), "clip supprimé encore dans l'index");
+                        tracing::warn!(%error, path = %path.display(), "deleted clip still in the index");
                     }
                     outcome.deleted.push(clip);
                 }
                 Err(error) => {
-                    tracing::warn!(%error, path = %path.display(), "clip du quota non supprimé");
+                    tracing::warn!(%error, path = %path.display(), "clip of the quota not deleted");
                     if error.kind() != ErrorKind::NotFound {
                         outcome.refused.push(clip);
                     }
@@ -106,7 +111,8 @@ impl Library {
             if excess == 0 {
                 break;
             }
-            if clip.favorite || in_progress.contains(Path::new(&clip.path)) {
+            let path = Path::new(&clip.path);
+            if clip.favorite || in_progress.contains(path) || self.spared.contains(path) {
                 continue;
             }
             excess = excess.saturating_sub(clip.size_bytes);

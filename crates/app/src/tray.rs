@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
-use palaclips_app_core::TrayState;
-use palaclips_app_core::i18n::{self, Language};
-use palaclips_app_core::tray::{self, TrayAction};
-use tray_icon::menu::{Menu, MenuEvent, MenuItem};
+use palaclips_app_core::tray::{TrayAction, TrayEntry, TrayLook, TrayView};
+use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use crate::{app, icons};
@@ -11,12 +9,12 @@ use crate::{app, icons};
 pub struct Tray(TrayIcon);
 
 impl Tray {
-    pub fn new(language: Language, state: TrayState) -> Result<Self, String> {
+    pub fn new(view: &TrayView) -> Result<Self, String> {
         let tray = TrayIconBuilder::new()
-            .with_tooltip(i18n::text(language, "app.name"))
-            .with_menu(Box::new(menu(language, state)?))
+            .with_tooltip(&view.tooltip)
+            .with_menu(Box::new(menu(&view.entries)?))
             .with_menu_on_left_click(false)
-            .with_icon(icon(state.recording)?)
+            .with_icon(icon(view.look)?)
             .build()
             .map_err(|error| error.to_string())?;
         MenuEvent::set_event_handler(Some(Arc::new(|event: MenuEvent| {
@@ -37,38 +35,49 @@ impl Tray {
         Ok(Self(tray))
     }
 
-    pub fn refresh_menu(&self, language: Language, state: TrayState) {
-        match menu(language, state) {
+    pub fn refresh(&self, view: &TrayView) {
+        self.refresh_icon(view.look);
+        if let Err(error) = self.0.set_tooltip(Some(&view.tooltip)) {
+            tracing::warn!(%error, "tooltip of the tray icon not changed");
+        }
+        match menu(&view.entries) {
             Ok(menu) => self.0.set_menu(Some(Box::new(menu))),
             Err(error) => {
-                tracing::warn!(%error, "menu de la zone de notification non changé");
+                tracing::warn!(%error, "menu of the tray icon not changed");
             }
         }
     }
 
-    pub fn refresh_icon(&self, recording: bool) {
-        let changed = icon(recording).and_then(|icon| {
+    pub fn refresh_icon(&self, look: TrayLook) {
+        let changed = icon(look).and_then(|icon| {
             self.0
                 .set_icon(Some(icon))
                 .map_err(|error| error.to_string())
         });
         if let Err(error) = changed {
-            tracing::warn!(%error, "icône de la zone de notification non changée");
+            tracing::warn!(%error, "tray icon not changed");
         }
     }
 }
 
-fn menu(language: Language, state: TrayState) -> Result<Menu, String> {
+fn menu(entries: &[TrayEntry]) -> Result<Menu, String> {
     let menu = Menu::new();
-    for (action, label) in tray::menu(language, state) {
-        menu.append(&MenuItem::with_id(action.id(), label, true, None))
-            .map_err(|error| error.to_string())?;
+    for entry in entries {
+        match entry {
+            TrayEntry::Item {
+                action,
+                label,
+                enabled,
+            } => menu.append(&MenuItem::with_id(action.id(), label, *enabled, None)),
+            TrayEntry::Separator => menu.append(&PredefinedMenuItem::separator()),
+        }
+        .map_err(|error| error.to_string())?;
     }
     Ok(menu)
 }
 
-fn icon(recording: bool) -> Result<Icon, String> {
-    let pixels = icons::tray(recording).ok_or("image illisible")?;
+fn icon(look: TrayLook) -> Result<Icon, String> {
+    let pixels = icons::tray(look).ok_or("unreadable image")?;
     Icon::from_rgba(pixels.as_bytes().to_vec(), pixels.width(), pixels.height())
         .map_err(|error| error.to_string())
 }

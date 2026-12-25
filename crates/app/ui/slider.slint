@@ -11,6 +11,8 @@ export component Slider inherits Rectangle {
     property <length> travel: root.width - root.thumb;
     property <bool> ring;
     callback moved(float);
+    // The other keys pressed while the keyboard moves it.
+    callback key(KeyEvent) -> EventResult;
 
     function go(value: float) {
         root.moved(clamp(round(value), 0, root.maximum));
@@ -51,7 +53,7 @@ export component Slider inherits Rectangle {
             if event.text == Key.PageUp { root.go(root.value + 10); return accept; }
             if event.text == Key.Home { root.go(0); return accept; }
             if event.text == Key.End { root.go(root.maximum); return accept; }
-            return reject;
+            return root.ring ? root.key(event) : reject;
         }
     }
 

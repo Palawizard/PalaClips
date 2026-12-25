@@ -5,9 +5,122 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
-## [2.0.0] - 2026-12-24
+## [2.1.0] - 2026-12-25
 
 ### Ajouté
+- Réglages → Général : "Armer quand un jeu se lance", désactivé par défaut. Le replay s'arme quand un jeu
+  passe au premier plan et se désarme une minute après sa fermeture ; le délai se choisit (#173).
+- Réglages → Replay & qualité : le dossier du tampon se choisit quand le tampon est sur le disque. PalaClips
+  y crée son propre sous-dossier et n'efface rien d'autre. Si le dossier a disparu au moment d'armer, le
+  dossier par défaut sert à sa place et une alerte le dit (#182).
+- Réglages → Replay & qualité → Commun : "Codec audio", AAC (par défaut) ou Opus, pour les clips et les
+  enregistrements. Une découpe garde l'Opus tel quel ; un mixage en une piste et une compression qui
+  réencode écrivent de l'AAC. Adapté du code de JosueMeserom (#160).
+- Notifications : un clic sur celle d'un clip l'ouvre dans le lecteur, et son bouton "Copier" met le
+  fichier dans le presse-papiers. Un clic sur celle d'un échec ouvre la page État, ou la page Compression
+  si c'est une copie que le presse-papiers a refusée.
+- Notifications : la fin d'un export ou d'une compression est signalée quand la fenêtre est fermée ou
+  réduite.
+- Zone de notification : l'icône et son infobulle disent si le replay est armé, avec sa durée, ou
+  désarmé. Le menu montre les raccourcis, grise ce qui est impossible et ouvre le dossier des clips.
+- Réglages → Général : "À la fermeture de la fenêtre", pour garder PalaClips en arrière-plan (par défaut)
+  ou le quitter. La première fois que la fenêtre se ferme, une notification dit que l'app reste active.
+- Lecteur : plein écran avec F, un double-clic sur la vidéo ou un bouton. Les commandes s'effacent pendant
+  la lecture et reviennent dès que la souris bouge.
+- Lecteur : le début et la fin de la découpe se tapent au clavier, au centième de seconde.
+- Lecteur : après un export, l'extrait s'ouvre à la place du clip. "Revenir à l'original" rend le clip avec
+  sa découpe et ses options (#173).
+- Lecteur : "Remplacer l'original", dans les options d'export. L'extrait prend le nom, la date et le favori
+  du clip, et l'ancien fichier va à la Corbeille. Si Windows ne peut pas l'y mettre, ou s'il manque une
+  partie de l'extrait, le clip reste en place et le quota ne l'efface pas avant le prochain démarrage.
+  Après un remplacement, les vidéos de ce clip préparées dans la page Compression quittent la file (#173).
+- Lecteur : le bouton "Compresser" ouvre un menu. "Compresser et copier" met la vidéo compressée dans le
+  presse-papiers sans rien ajouter au dossier des clips ; "Compresser et enregistrer" l'écrit à côté du
+  clip. Le lecteur reste ouvert et montre l'avancement. "Autres réglages" ouvre la page Compression.
+- Lecteur : zoom sur la barre de lecture et les ondes, jusqu'à une seconde, avec les boutons de la barre
+  des pistes ou la molette. Sur les ondes, Ctrl+molette zoome ; Maj+molette fait défiler.
+- Lecteur : volume général, retenu d'un clip à l'autre et sans effet sur l'export, avec un bouton pour
+  couper le son.
+- Lecteur : touches M (couper le son), flèches haut et bas (volume), Maj+flèches (5 secondes), E (exporter),
+  Ctrl+C (copier), Suppr (Corbeille), Page préc. et Page suiv. (clip précédent ou suivant de la galerie).
+- Lecteur : une piste qu'on n'entend pas mais qui part dans l'export le dit sous son nom. C'est le cas du
+  Mix complet, coupé à la lecture par défaut.
+- Réglages → Général : "Son à l'ouverture d'un clip" remplace "Couper le Mix complet à la lecture", avec un
+  troisième choix, le Mix complet seul. Le choix fait avant est gardé. Adapté du code de JosueMeserom (#160).
+- Lecteur : les pistes se replient pour laisser la place à la vidéo. Le choix est retenu d'un clip à
+  l'autre.
+
+### Modifié
+- Installeur : en anglais quand Windows n'est ni en français, ni en anglais, ni en espagnol. Il était en français (#173, #184).
+- Journaux et rapport de diagnostic en anglais (#173). Le détail technique d'une erreur affichée dans l'app est
+  donc en anglais aussi, dans les trois langues.
+- Un échec (replay désarmé, clip non sauvegardé, enregistrement arrêté...) a son propre son et sa
+  notification, même quand le son et la notification de confirmation sont coupés. Un enregistrement
+  interrompu qui ne peut pas être récupéré au démarrage est signalé de la même façon.
+- Quitter pendant un enregistrement, un clip en cours, un export ou une compression demande d'abord
+  confirmation.
+- Un enregistrement terminé s'annonce "Enregistrement sauvegardé" au lieu de "Clip sauvegardé".
+- Lecteur : la barre de lecture et les ondes des pistes sont à la même échelle, un même instant est au même
+  endroit sur les deux.
+- Lecteur : la vidéo prend la place dont les pistes n'ont pas besoin, et la barre qui les sépare se voit.
+  "Ouvrir l'emplacement" et les raccourcis sont dans le menu "Plus d'actions".
+- Lecteur : déplacer la fin de la découpe montre son image, comme pour le début. Les deux se calent sur une
+  image, et les temps s'affichent au centième de seconde.
+- Lecteur : les avertissements sur le clip tiennent en un seul message au lieu d'un par ligne, et les pistes
+  restent visibles.
+- Lecteur : le bouton des favoris dit ce qu'il fait, et les boutons M et S ont une infobulle.
+- Lecteur : annuler un export ou une compression affiche "Export annulé" ou "Compression annulée".
+- Lecteur : un clip qui ne se lit pas dit pourquoi une seule fois, et le bouton Lecture est grisé.
+- Lecteur : Espace, virgule, point, I et O n'agissent plus sur le clip pendant qu'on règle un volume ou une
+  poignée au clavier.
+- Export : le mode, les pistes et le nom du fichier sont réunis sous le bouton "Options". Leur résumé reste
+  affiché à côté quand la fenêtre est assez large.
+
+### Corrigé
+- Tampon sur le disque : changer un réglage pendant la sauvegarde d'un clip pouvait effacer les images que
+  la sauvegarde n'avait pas encore lues.
+- Raccourcis : Maj+F12 est refusé avec la vraie raison, comme F12 seule. Windows garde ces touches pour les
+  débogueurs, et l'app annonçait qu'une autre application les avait prises.
+- "Copier" réessaie pendant une demi-seconde quand une autre application occupe le presse-papiers, et dit
+  que rien n'a été copié si cela ne suffit pas.
+- Un enregistrement qui doit d'abord sauvegarder le replay dans un fichier à part prévient quand cette
+  sauvegarde échoue.
+- Raccourcis : quand plusieurs sont pris par une autre application, l'alerte les nomme tous.
+- Le quota pouvait se désactiver sans alerte quand un clip arrivait dans le dossier au moment où il
+  était changé.
+- Quitter juste après avoir sauvegardé un replay ou arrêté un enregistrement ne laisse plus une vidéo
+  illisible.
+- Un encodeur vidéo qui s'arrête n'est plus annoncé comme une source de capture perdue.
+
+## [2.0.0] - 2026-12-24
+
+### Performances
+
+| | 1.5 | 2.0 |
+|---|---|---|
+| Mémoire, page État | 130 Mo | 23 Mo |
+| Mémoire, galerie de 500 clips, fenêtre en arrière-plan | 133 Mo | 31 Mo |
+| Mémoire, lecture d'un clip à 3 pistes audio | 384 Mo | 120 Mo |
+| Processeur, lecture d'un clip à 3 pistes audio | 3,0 % | 0,5 % |
+| Cache audio du lecteur sur le disque | jusqu'à 2 Go | aucun |
+| Taille de l'installeur (1.5.4 et 2.0.0) | 55 Mo | 59 Mo |
+
+Mémoire et processeur : mesurés sur le même PC portable (i7-13650HX, Intel UHD et RTX 4060), replay
+désarmé, avec la 1.5.1 et des versions de développement de la 2.0. La mémoire de la 1.5 compte ses
+processus WebView2 et c'est une médiane ; celle de la 2.0 est la valeur la plus haute. Le processeur est
+en part de la machine entière. Les clips lus ne sont pas les mêmes : un clip d'essai en 1440p à
+60 images par seconde pour la 1.5, un replay d'une minute pour la 2.0.
+
+### Ajouté
+- Galerie : plusieurs clips se sélectionnent pour les compresser ou les envoyer à la Corbeille
+  ensemble, avec une seule annulation. Adapté du code de JosueMeserom (#160).
+- Lecteur : une barre entre la vidéo et les pistes audio se glisse pour agrandir l'une ou l'autre, à la
+  souris ou avec les flèches. La hauteur choisie reste d'un clip à l'autre (#144). JosueMeserom avait
+  aussi proposé du code pour cette barre (#161).
+- Lecteur : à la fin de la découpe, la lecture peut continuer, s'arrêter ou reprendre en boucle.
+  Adapté du code de JosueMeserom (#160).
+- Réglages → Général : "Lire un clip en un clic", désactivé par défaut, ouvre et lance un clip d'un seul
+  clic dans la galerie et dans "Derniers clips". Adapté du code de JosueMeserom (#160).
 - Réglages → Replay & qualité : le débit de chaque préréglage s'affiche en Mb/s, à la
   résolution et aux images par seconde choisies (ENC-02). Adapté du code de JosueMeserom (#160).
 - Réglages → Replay & qualité → Commun : débit audio des pistes, le même pour toutes, de 64 à
@@ -31,10 +144,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Mise à jour : la progression du téléchargement s'affiche.
 
 ### Modifié
-- L'interface est réécrite en natif : PalaClips n'utilise plus WebView2. Sur le même PC portable, replay
-  désarmé, la page État passe de 130 à 23 Mo de mémoire au plus, et la galerie avec 500 clips de 160 à
-  31 Mo. La mise à jour depuis une version 1.5 garde les réglages, les clips, les raccourcis du menu
-  Démarrer et du bureau, et le démarrage avec Windows.
+- L'interface est réécrite en natif : PalaClips n'utilise plus WebView2. La mise à jour
+  depuis une version 1.5 garde les réglages, les clips, les raccourcis du menu Démarrer et du bureau, et
+  le démarrage avec Windows.
 - Lecteur : les formes d'onde sont lues directement dans le clip. PalaClips n'extrait plus les pistes
   audio dans son cache, qui pouvait prendre jusqu'à 2 Go.
 - Premier lancement après la mise à jour : les données de l'ancienne interface et ce cache de pistes

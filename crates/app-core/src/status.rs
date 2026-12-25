@@ -7,7 +7,8 @@ use serde::Serialize;
 use crate::actions::{CLIP_FAILED, CLIP_INCOMPLETE, CLIPS_FAILED};
 use crate::i18n::{self, Language};
 
-pub const REPLAY_FAILURES: [&str; 2] = ["replay_arm_failed", "replay_stopped"];
+const REPLAY_STOPPED: &str = "replay_stopped";
+pub const REPLAY_FAILURES: [&str; 2] = ["replay_arm_failed", REPLAY_STOPPED];
 pub const CLIP_NOT_LISTED: &str = "clip_not_listed";
 pub(crate) const HOTKEY_UNAVAILABLE: &str = "hotkey_unavailable";
 pub const HOTKEYS_TAKEN: &str = "hotkeys_taken";
@@ -207,7 +208,7 @@ pub fn unix_millis() -> u64 {
 pub fn alert(severity: Severity, text: Localized) -> EngineEvent {
     EngineEvent::Alert {
         severity,
-        message: i18n::render(Language::Fr, &text),
+        message: i18n::render(Language::En, &text),
         text,
     }
 }
@@ -221,7 +222,7 @@ pub(crate) fn hotkey_unavailable(keys: &str) -> EngineEvent {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::events::SaveOrigin;
+    use palaclips_engine::events::{ALERT_REPLAY_FOLDER, SaveOrigin};
 
     use super::*;
     use crate::testing::{SCREEN, capture_started};
@@ -293,6 +294,24 @@ mod tests {
         });
         assert_eq!(status.tracks[0].state, None);
         assert_eq!(status.tracks[1].state, Some(TrackState::Capturing));
+    }
+
+    #[test]
+    fn the_alert_of_the_buffer_lasts_until_the_next_capture() {
+        for next in [
+            capture_started(&[]),
+            EngineEvent::StateChanged {
+                state: EngineState::Idle,
+            },
+        ] {
+            let mut status = AppStatus::default();
+            status.apply(&capture_started(&[]));
+            let text = Localized::new(ALERT_REPLAY_FOLDER).with("path", "E:\\Buffer");
+            status.apply(&alert(Severity::Warning, text));
+            assert_eq!(status.alerts.len(), 1);
+            status.apply(&next);
+            assert!(status.alerts.is_empty(), "{next:?}");
+        }
     }
 
     #[test]
@@ -407,7 +426,7 @@ mod tests {
         status.apply(&hotkey_unavailable("Alt+F9"));
         assert_eq!(status.alerts.len(), 1);
         assert_eq!(status.alerts[0].text.params["keys"], "Alt+F9");
-        assert!(status.alerts[0].message.starts_with("Alt+F9 est déjà pris"));
+        assert!(status.alerts[0].message.contains(": Alt+F9."));
     }
 
     #[test]

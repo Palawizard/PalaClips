@@ -2,10 +2,11 @@ use std::collections::HashMap;
 
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{CompressCodec, CompressPlan, SourceInfo};
+use palaclips_engine::library::{AudioSelection, CompressCodec, CompressPlan, SourceInfo};
 
 use crate::clips::ClipMix;
-use crate::compress::{PlanInput, PlanView, ProbeView, preview};
+use crate::compress::{Asked, PlanInput, PlanView, ProbeView, preview};
+use crate::settings::Opening;
 use crate::view::mix::{CompressMix, compress_mix, opening_mix};
 use crate::view::tracks::kind_of_title;
 
@@ -55,6 +56,34 @@ impl CompressOptions {
     pub fn target_bytes(&self) -> u64 {
         let megabytes = self.preset.megabytes().unwrap_or(self.free_mb);
         u64::from(megabytes) * BYTES_PER_MB as u64
+    }
+
+    pub fn plan_input(
+        &self,
+        path: &str,
+        mix: Option<&CompressMix>,
+        start_secs: f64,
+        end_secs: Option<f64>,
+    ) -> PlanInput {
+        PlanInput {
+            path: path.to_owned(),
+            target_bytes: self.target_bytes(),
+            codec: self.codec,
+            all_tracks: self.all_tracks,
+            audio: self.audio_of(mix),
+            start_secs,
+            end_secs,
+        }
+    }
+
+    fn audio_of(&self, mix: Option<&CompressMix>) -> Option<AudioSelection> {
+        mix.map(|mix| {
+            if self.all_tracks {
+                mix.all.clone()
+            } else {
+                mix.single.clone()
+            }
+        })
     }
 }
 
@@ -116,22 +145,8 @@ impl Draft {
     }
 
     pub fn plan_input(&self, options: &CompressOptions) -> PlanInput {
-        let audio = self.mix.as_ref().map(|mix| {
-            if options.all_tracks {
-                mix.all.clone()
-            } else {
-                mix.single.clone()
-            }
-        });
-        PlanInput {
-            path: self.path.clone(),
-            target_bytes: options.target_bytes(),
-            codec: options.codec,
-            all_tracks: options.all_tracks,
-            audio,
-            start_secs: self.start_secs,
-            end_secs: self.end_secs,
-        }
+        let (start, end) = (self.start_secs, self.end_secs);
+        options.plan_input(&self.path, self.mix.as_ref(), start, end)
     }
 
     fn revise(&mut self) -> Ticket {
@@ -177,6 +192,7 @@ pub struct StartJob {
     pub source: PlanInput,
     // Nothing when the plan is still to be computed again.
     pub plan: Option<CompressPlan>,
+    pub asked: Option<Asked>,
 }
 
 #[derive(Debug, Default)]
@@ -314,6 +330,7 @@ impl Drafts {
                 .as_ref()
                 .filter(|_| !draft.planning)
                 .map(|view| view.plan.clone()),
+            asked: None,
         });
         jobs.collect()
     }
@@ -327,6 +344,12 @@ impl Drafts {
                 draft.error = Some(Localized::new("file_missing"));
             }
         }
+    }
+
+    // Their part, their sound and their plan were chosen on the original.
+    pub fn forget_replaced(&mut self, path: &str) {
+        self.drafts.retain(|draft| draft.path != path);
+        self.thumbnails.remove(path);
     }
 
     pub fn remove(&mut self, keys: &[u32]) {
@@ -344,14 +367,14 @@ pub fn stored_mix(
     stored: Option<ClipMix>,
     titles: &[String],
     audio: Option<&AudioSettings>,
-    mute_full_mix: bool,
+    opening: Opening,
 ) -> Option<CompressMix> {
     let opened = opening_mix(titles.len(), Some(stored?));
     let kinds: Vec<_> = titles
         .iter()
         .map(|title| kind_of_title(title, audio))
         .collect();
-    compress_mix(&kinds, &opened, mute_full_mix)
+    compress_mix(&kinds, &opened, opening)
 }
 
 pub fn file_name(path: &str) -> &str {
@@ -360,8 +383,6 @@ pub fn file_name(path: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::library::AudioSelection;
-
     use super::*;
     use crate::clips::TrackMix;
     use crate::view::mix::FULL_VOLUME;
@@ -553,6 +574,16 @@ mod tests {
     }
 
     #[test]
+    fn a_part_chosen_on_a_replaced_original_is_forgotten() {
+        let mut drafts = planned_draft();
+        let other = drafts.add(vec![DraftRequest::whole("other.mp4".into())])[0].key;
+        drafts.forget_replaced(PATH);
+        let left: Vec<u32> = drafts.all().iter().map(|draft| draft.key).collect();
+        assert_eq!(left, [other]);
+        assert_eq!(drafts.thumbnail_of(PATH), None);
+    }
+
+    #[test]
     fn a_plan_ready_after_the_clip_was_deleted_is_ignored() {
         let mut drafts = planned_draft();
         let late = drafts.set_options(drafts.options().clone());
@@ -608,9 +639,12 @@ mod tests {
                 full_mix_chosen: false,
             })
         };
-        assert_eq!(stored_mix(None, &titles, None, true), None);
-        assert_eq!(stored_mix(stored(1.0), &titles, None, true), None);
-        let mix = stored_mix(stored(0.5), &titles, None, true).expect("mix");
+        assert_eq!(stored_mix(None, &titles, None, Opening::Separate), None);
+        assert_eq!(
+            stored_mix(stored(1.0), &titles, None, Opening::Separate),
+            None
+        );
+        let mix = stored_mix(stored(0.5), &titles, None, Opening::Separate).expect("mix");
         assert_eq!(mix.single.tracks, [1]);
         assert_eq!(mix.all.tracks, [0, 1]);
     }

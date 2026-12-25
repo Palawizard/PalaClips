@@ -105,24 +105,24 @@ impl VideoSettings {
     pub fn validate(&self) -> Result<()> {
         if !(10..=240).contains(&self.fps) {
             return Err(EngineError::InvalidConfig(
-                "les images par seconde doivent être entre 10 et 240".into(),
+                "the frame rate must be between 10 and 240".into(),
             ));
         }
         if self.quality == VideoQuality::Custom && !(1_000..=200_000).contains(&self.bitrate_kbps) {
             return Err(EngineError::InvalidConfig(
-                "le débit doit être entre 1 et 200 Mb/s".into(),
+                "the bitrate must be between 1 and 200 Mb/s".into(),
             ));
         }
         if !(0.25..=4.0).contains(&self.keyframe_interval_secs) {
             return Err(EngineError::InvalidConfig(
-                "l'intervalle entre images clés doit être entre 0,25 et 4 s".into(),
+                "the keyframe interval must be between 0.25 and 4 s".into(),
             ));
         }
         if let OutputResolution::Height { height } = self.resolution
             && !(360..=4320).contains(&height)
         {
             return Err(EngineError::InvalidConfig(
-                "la hauteur de sortie doit être entre 360 et 4320 px".into(),
+                "the output height must be between 360 and 4320 px".into(),
             ));
         }
         Ok(())

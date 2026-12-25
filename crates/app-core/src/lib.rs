@@ -1,7 +1,9 @@
 pub mod actions;
 mod app;
+mod auto_arm;
 pub mod checks;
 pub mod clips;
+mod closing;
 pub mod compress;
 mod explorer;
 pub mod export;
@@ -9,8 +11,10 @@ pub mod hotkeys;
 pub mod i18n;
 pub mod library;
 pub mod logging;
+pub mod notice;
 mod react;
 mod rendering;
+mod replacing;
 pub mod settings;
 mod shell;
 pub mod status;
@@ -22,7 +26,7 @@ pub mod updates;
 pub mod view;
 
 pub use app::{AppCore, MAX_PREVIEWS};
-pub use shell::{AppEvent, Shell, TrayState};
+pub use shell::{AppEvent, Shell, WindowWatch};
 
 use palaclips_engine::events::Localized;
 

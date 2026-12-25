@@ -110,7 +110,7 @@ impl Source {
         }
         if !self.may_download(&release.installer) {
             return Err(Problem::Unreadable(format!(
-                "adresse refusée, {}",
+                "address refused, {}",
                 release.installer
             )));
         }
@@ -125,7 +125,7 @@ fn read(feed: &str) -> Result<Release, Problem> {
         .iter()
         .find_map(|name| feed.platforms.remove(*name));
     let installer =
-        installer.ok_or_else(|| Problem::Unreadable("aucun installeur pour Windows".into()))?;
+        installer.ok_or_else(|| Problem::Unreadable("no installer for Windows".into()))?;
     let installer: Installer = serde_json::from_value(installer).map_err(unreadable)?;
     let version = Version::parse(feed.version.trim_start_matches('v'))
         .map_err(|error| Problem::Unreadable(error.to_string()))?;

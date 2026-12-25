@@ -16,14 +16,14 @@ impl Losses {
             tracing::warn!(
                 %source,
                 late_start_secs,
-                "fichier commencé plus tard que demandé : aucune image lisible avant"
+                "the file starts later than asked: no readable image before"
             );
         }
         if let Some(missing_secs) = self.missing_secs {
             tracing::warn!(
                 %source,
                 missing_secs,
-                "fichier plus court que demandé : le clip s'arrête avant la fin choisie"
+                "the file is shorter than asked: the clip ends before the chosen end"
             );
         }
     }

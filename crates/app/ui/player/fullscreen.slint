@@ -1,0 +1,43 @@
+import { Theme, Rule } from "../theme.slint";
+import { Notice } from "../notice.slint";
+import { Cover } from "../cover.slint";
+import { Player } from "model.slint";
+import { Transport } from "transport.slint";
+
+// What is left of the page over a video in full screen: hidden, it leaves the whole screen to the video.
+export component FullscreenControls inherits Rectangle {
+    in property <bool> awake;
+    out property <bool> hovered: over.has-hover;
+    property <length> left: root.absolute-position.x;
+    property <length> top: root.absolute-position.y;
+    height: rows.preferred-height;
+    background: Theme.ground;
+    opacity: root.awake ? 1 : 0;
+
+    function cover() {
+        if root.awake {
+            Cover.controls(root.left, root.top, root.width, root.height);
+        } else {
+            Cover.controls(0px, 0px, 0px, 0px);
+        }
+    }
+
+    init => {
+        transport.take-focus-by-mouse();
+        root.cover();
+    }
+    changed awake => { root.cover(); }
+    changed left => { root.cover(); }
+    changed top => { root.cover(); }
+    changed width => { root.cover(); }
+    changed height => { root.cover(); }
+
+    over := TouchArea { }
+    rows := VerticalLayout {
+        if Player.error != "": Notice { text: Player.error; tone: Theme.warn; }
+        if Player.export-error != "": Notice { text: Player.export-error; tone: Theme.warn; }
+        if Player.notice != "": Notice { text: Player.notice; }
+        Rule { }
+        transport := Transport { }
+    }
+}

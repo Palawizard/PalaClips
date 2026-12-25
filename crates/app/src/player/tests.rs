@@ -1,3 +1,5 @@
+use std::fs::File;
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -5,14 +7,15 @@ use palaclips_app_core::AppEvent;
 use palaclips_app_core::export::{ExportFinished, ExportProgress};
 use palaclips_app_core::i18n;
 use palaclips_app_core::library::LibraryChange;
-use palaclips_app_core::testing::{TestApp, listed_clip, wait_until};
+use palaclips_app_core::testing::{TestApp, hold, listed_clip, wait_until};
 use palaclips_app_core::view::cut::{AtCutEnd, Cut, CutEdge};
 use palaclips_app_core::view::drafts::DraftMix;
 use palaclips_engine::EngineError;
+use palaclips_engine::events::{EngineEvent, EngineState};
 use palaclips_engine::player::Event;
 use slint::Model;
 use slint::platform::Key;
-use slint::private_unstable_api::re_exports::AccessibleRole;
+use slint::private_unstable_api::re_exports::{AccessibleRole, AccessibleStringProperty};
 
 use super::media::Playback;
 use super::*;
@@ -22,9 +25,16 @@ use crate::testing::{
 use crate::ui::{Compress, CutSide, Gallery, Place, Shell};
 use palaclips_app_core::view::export::Export;
 
+mod beside;
 mod endings;
+mod fullscreen;
+mod origin;
 mod outcomes;
+mod scale;
+mod sharing;
+mod volume;
 mod waves;
+mod zoom;
 
 const LENGTH: f64 = 60.0;
 
@@ -34,12 +44,20 @@ struct Told {
     position: f64,
     gains: Vec<f32>,
     seeks: usize,
+    _file: Option<File>,
 }
 
 #[derive(Clone, Default)]
 struct FakePlayer(Arc<Mutex<Told>>);
 
 impl FakePlayer {
+    fn holding(clip: &Path) -> Self {
+        Self(Arc::new(Mutex::new(Told {
+            _file: Some(hold(clip)),
+            ..Told::default()
+        })))
+    }
+
     fn told(&self) -> MutexGuard<'_, Told> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -128,6 +146,7 @@ fn finished(id: u32, path: Option<&str>, error: Option<&'static str>) -> ExportF
         id,
         source: String::new(),
         path: path.map(Into::into),
+        replaced: false,
         error: error.map(Localized::new),
         warnings: Vec::new(),
     }
@@ -153,7 +172,7 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     opened.play(clip());
     opened.player_shown().set_options_open(true);
     opened.settle();
-    assert_eq!(opened.reach_every_control(), 42);
+    assert_eq!(opened.reach_every_control(), 50);
     opened.resize(900, 600);
     opened.assert_every_language_fits(&app);
 }
@@ -198,7 +217,8 @@ fn the_keys_play_move_and_cut() {
     player.reaches(40.0);
     opened.press("o");
     let shown = opened.player_shown();
-    assert_eq!(shown.get_extract_range(), "00:20 → 00:40");
+    assert_eq!(shown.get_cut_start(), "00:20.00");
+    assert_eq!(shown.get_cut_end(), "00:40.00");
     opened.press(Key::Home);
     assert_eq!(player.told().position, 20.0);
     opened.press(Key::End);
@@ -223,7 +243,7 @@ fn a_name_being_typed_does_not_play_the_clip() {
 }
 
 #[test]
-fn dragging_the_start_of_the_cut_shows_its_picture() {
+fn dragging_an_edge_of_the_cut_shows_its_picture() {
     let app = TestApp::new("player-drag");
     let opened = OnScreen::at(&app, Place::Gallery);
     let player = opened.play(clip());
@@ -235,10 +255,67 @@ fn dragging_the_start_of_the_cut_shows_its_picture() {
     assert_eq!(player.at(), (15.0, false));
     opened.player().event(Event::Shown { at_secs: 15.0 });
     assert!(player.told().playing, "the clip played before the drag");
-    let seeks = player.told().seeks;
     shown.invoke_move_cut(CutSide::End, 75.0, 100.0);
+    assert_eq!((shown.get_cut_to(), player.told().playing), (0.75, false));
     shown.invoke_release_cut();
-    assert_eq!((shown.get_cut_to(), player.told().seeks), (0.75, seeks));
+    assert_eq!(player.at(), (45.0, false));
+    opened.player().event(Event::Shown { at_secs: 45.0 });
+    assert!(player.told().playing);
+}
+
+#[test]
+fn a_clip_that_stops_with_the_cut_plays_the_cut_again_after_its_end_was_moved() {
+    let app = TestApp::new("player-drag-end");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    let player = opened.play(clip());
+    let stop = |settings: &mut palaclips_app_core::settings::Settings| {
+        settings.player.at_cut_end = AtCutEnd::Stop;
+    };
+    app.core.update(stop).expect("settings");
+    opened
+        .player()
+        .change(|opened| opened.move_edge(CutEdge::Start, 10.0));
+    let shown = opened.player_shown();
+    for (playing, position) in [(false, 45.0), (true, 10.0)] {
+        player.told().playing = playing;
+        shown.invoke_move_cut(CutSide::End, 75.0, 100.0);
+        shown.invoke_release_cut();
+        let at_secs = player.told().position;
+        opened.player().event(Event::Shown { at_secs });
+        assert_eq!(player.at(), (position, playing));
+    }
+}
+
+#[test]
+fn the_times_of_the_cut_are_typed() {
+    let app = TestApp::new("player-typed-cut");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    let player = opened.play(clip());
+    let shown = opened.player_shown();
+    let times = || (shown.get_cut_start(), shown.get_cut_end());
+    let type_in = |name: &str, typed: &str| {
+        let field = opened.item(AccessibleRole::TextInput, name);
+        assert!(ask_focus(opened.window(), &field));
+        opened.type_over(typed);
+        assert!(!player.told().playing);
+        opened.press(Key::Return);
+        opened.settle();
+        String::from(
+            field
+                .accessible_string_property(AccessibleStringProperty::Value)
+                .unwrap_or_default(),
+        )
+    };
+    assert_eq!(type_in("Début", "12,34"), "00:12.33");
+    assert_eq!(player.told().position, 740.0 / 60.0);
+    assert_eq!(type_in("Fin", "0:41.2"), "00:41.20");
+    assert_eq!(player.told().position, 41.2);
+    assert_eq!(times(), ("00:12.33".into(), "00:41.20".into()));
+    let seeks = player.told().seeks;
+    assert_eq!(type_in("Fin", "bientôt"), "00:41.20", "nothing to read");
+    assert_eq!(player.told().seeks, seeks);
+    assert_eq!(type_in("Fin", "5"), "00:12.83", "after the start");
+    assert_eq!(type_in("Fin", "9:00"), "01:00.00", "in the clip");
 }
 
 #[test]
@@ -307,7 +384,21 @@ fn a_player_that_fails_keeps_the_place_in_the_clip() {
     let shown = opened.player_shown();
     assert_ne!(shown.get_failure(), "");
     assert_eq!(shown.get_time(), "00:12.00");
+
+    opened.player().change(|opened| {
+        opened.waves_error = Some(Localized::new("file_missing"));
+        opened.troubles.no_output = true;
+    });
+    assert_eq!(shown.get_trouble(), "", "the page says why once");
+    assert!(!shown.get_waves_failed());
+    let play = opened.item(AccessibleRole::Button, "Lecture");
+    let enabled = play.accessible_string_property(AccessibleStringProperty::Enabled);
+    assert_eq!(enabled.as_deref(), Some("false"));
+    opened.press(" ");
+    assert!(!shown.get_playing());
+
     shown.invoke_retry();
+    assert!(!shown.get_waves_failed(), "read again too");
     assert_eq!(shown.get_failure(), "");
     let kept = opened.player().opened.borrow();
     assert_eq!(kept.as_ref().map(Opened::position), Some(12.0));
@@ -318,13 +409,14 @@ fn what_goes_wrong_is_said_next_to_what_it_touches() {
     let app = TestApp::new("player-troubles");
     let opened = OnScreen::at(&app, Place::Gallery);
     opened.play(clip());
-    let troubles = || opened.player_shown().get_troubles().row_count();
+    let trouble = || opened.player_shown().get_trouble();
     opened.player().event(Event::Audible(false));
     opened.player().event(Event::Unreadable { at_secs: 3.0 });
-    assert_eq!(troubles(), 2);
+    assert!(trouble().starts_with("Image illisible"));
+    assert!(trouble().contains("Aucune sortie audio"), "on one line");
     opened.player().event(Event::Shown { at_secs: 4.0 });
     opened.player().event(Event::Audible(true));
-    assert_eq!(troubles(), 0);
+    assert_eq!(trouble(), "");
     opened.player().event(Event::TrackTooLate { track: 1 });
     let tracks = opened.player_shown().get_tracks();
     let warns: Vec<bool> = tracks.iter().map(|track| track.warns).collect();
@@ -371,6 +463,9 @@ fn an_export_is_followed_even_when_it_ends_before_its_number_is_known() {
     page.change(|opened| assert!(opened.export.numbered(9).is_empty()));
     page.export_finished(finished(9, None, Some("export_cancelled")));
     assert_eq!(shown.get_export_error(), "");
+    assert_eq!(shown.get_stopped(), "Export annulé.");
+    page.change(|opened| opened.export = Export::started());
+    assert_eq!(shown.get_stopped(), "");
 }
 
 #[test]
@@ -496,15 +591,15 @@ fn the_height_given_to_the_tracks_is_kept_for_the_next_clip() {
     let height = || opened.player_shown().get_tracks_height() as u32;
 
     let (x, start) = top(&opened);
-    opened.drag((x, start), (x, start - 60.0));
-    assert_eq!(top(&opened).1, start - 60.0);
+    opened.drag((x, start), (x, start + 60.0));
+    assert_eq!(top(&opened).1, start + 60.0);
     kept(height());
 
     let dragged = height();
     assert!(ask_focus(opened.window(), &bar(&opened)));
     opened.press(Key::DownArrow);
     assert_eq!(height(), dragged - 16);
-    assert_eq!(top(&opened).1, start - 44.0);
+    assert_eq!(top(&opened).1, start + 76.0);
     kept(dragged - 16);
     opened.press(Key::UpArrow);
     kept(dragged);
@@ -512,5 +607,56 @@ fn the_height_given_to_the_tracks_is_kept_for_the_next_clip() {
     opened.press(Key::Escape);
     opened.player_shown().set_tracks_height(-1);
     opened.play(clip());
-    assert_eq!(top(&opened).1, start - 60.0);
+    assert_eq!(top(&opened).1, start + 60.0);
+}
+
+#[test]
+fn the_folded_tracks_leave_their_room_to_the_video_and_stay_so_for_the_next_clip() {
+    let app = TestApp::new("player-tracks-folded");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    let micro = |opened: &OnScreen| {
+        let buttons = opened.items(AccessibleRole::Button);
+        buttons.iter().any(|item| label(item) == "Couper Micro")
+    };
+    let height = || opened.player().area.get().height;
+    let open = height();
+    assert!(micro(&opened));
+    opened.click_on(AccessibleRole::Button, "Pistes");
+    assert!(!micro(&opened));
+    assert!(height() > open + 200.0, "{} then {}", open, height());
+    wait_until(|| app.core.player().tracks_folded);
+
+    opened.player().event(Event::Audible(false));
+    opened.settle();
+    opened.item(AccessibleRole::Text, "Aucune sortie audio");
+
+    opened.press(Key::Escape);
+    opened.play(clip());
+    assert!(!micro(&opened));
+    opened.click_on(AccessibleRole::Button, "Pistes");
+    assert!(micro(&opened));
+    wait_until(|| !app.core.player().tracks_folded);
+}
+
+#[test]
+fn a_question_asked_over_the_player_is_seen_through_the_video() {
+    let app = TestApp::new("player-question");
+    app.receive(EngineEvent::StateChanged {
+        state: EngineState::Recording,
+    });
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    let hole = || opened.player().covers.get()[2];
+    assert!(hole().is_empty());
+    let question = app.core.quit_question().expect("a recording to stop");
+    opened.page.ask_to_quit(question);
+    opened.settle();
+    let video = opened.player().area.get();
+    assert!(!video.is_empty());
+    let seen = hole();
+    assert!(seen.width >= video.x + video.width && seen.height >= video.y + video.height);
+    Shell::get(opened.page.ui()).invoke_stay_open();
+    opened.settle();
+    assert!(hole().is_empty());
 }

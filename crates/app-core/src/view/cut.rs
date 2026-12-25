@@ -1,4 +1,4 @@
-use palaclips_engine::library::{MIN_EXPORT_SECS, UNKNOWN_FPS, WHOLE_SLACK_SECS};
+use palaclips_engine::library::{MIN_EXPORT_SECS, SAME_IMAGE_SECS, UNKNOWN_FPS, WHOLE_SLACK_SECS};
 
 pub use crate::settings::AtCutEnd;
 
@@ -66,8 +66,22 @@ impl Cut {
     }
 }
 
+fn rate(fps: f64) -> f64 {
+    if fps > 0.0 { fps } else { UNKNOWN_FPS }
+}
+
 pub fn frame_secs(fps: f64) -> f64 {
-    1.0 / if fps > 0.0 { fps } else { UNKNOWN_FPS }
+    1.0 / rate(fps)
+}
+
+// When the image on the screen at this time begins.
+pub fn image_at(seconds: f64, fps: f64) -> f64 {
+    ((seconds.max(0.0) + SAME_IMAGE_SECS) * rate(fps)).floor() / rate(fps)
+}
+
+// A typed time is rounded to the hundredth: the image it means may begin just after.
+pub fn nearest_image(seconds: f64, fps: f64) -> f64 {
+    (seconds.max(0.0) * rate(fps)).round() / rate(fps)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -121,13 +135,31 @@ impl AtCutEnd {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
+    use crate::view::format::{precise_time, typed_time};
 
     const DURATION: f64 = 30.0;
     const CUT: Cut = Cut {
         start: 10.0,
         end: 20.0,
     };
+
+    proptest! {
+        #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
+
+        // Above 100 images a second, two of them can share a hundredth.
+        #[test]
+        fn a_shown_time_typed_again_means_the_same_image(
+            image in 0..400_000_u32,
+            fps in prop::sample::select(vec![23.976, 24.0, 25.0, 29.97, 30.0, 59.94, 60.0]),
+        ) {
+            let begins = f64::from(image) / fps;
+            let typed = typed_time(&precise_time(begins, fps)).expect("time");
+            prop_assert!((nearest_image(typed, fps) - begins).abs() < 1e-6, "{typed} for {begins}");
+        }
+    }
 
     #[test]
     fn each_end_of_cut_choice_has_its_own_words() {
@@ -220,5 +252,18 @@ mod tests {
     fn an_unknown_rate_counts_as_sixty_images_a_second() {
         assert_eq!(frame_secs(0.0), frame_secs(60.0));
         assert_eq!(frame_secs(50.0), 0.02);
+    }
+
+    #[test]
+    fn a_time_belongs_to_the_image_on_the_screen() {
+        for (seconds, image) in [(1.0, 60.0), (1.016, 60.0), (1.016_5, 61.0), (-1.0, 0.0)] {
+            assert_eq!(image_at(seconds, 60.0), image / 60.0, "{seconds}");
+        }
+        for index in 0..5_000 {
+            for fps in [23.976, 30.0, 59.94, 60.0, 240.0] {
+                let image = f64::from(index) / fps;
+                assert_eq!(image_at(image, fps), image, "{index} at {fps}");
+            }
+        }
     }
 }

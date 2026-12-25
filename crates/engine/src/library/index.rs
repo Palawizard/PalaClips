@@ -12,6 +12,7 @@ use crate::paths;
 use crate::record::Journal;
 
 mod quota;
+mod replace;
 mod scan;
 
 pub use quota::{QuotaOutcome, QuotaPlan, log_unseen};
@@ -155,6 +156,7 @@ pub struct Library {
     root: PathBuf,
     thumbnails: PathBuf,
     journal: Option<Journal>,
+    spared: HashSet<PathBuf>,
 }
 
 impl std::fmt::Debug for Library {
@@ -208,6 +210,7 @@ impl Library {
             root,
             thumbnails,
             journal,
+            spared: HashSet::new(),
         })
     }
 
@@ -229,7 +232,7 @@ impl Library {
 
     fn in_progress_if_known(&self) -> HashSet<PathBuf> {
         self.in_progress().unwrap_or_else(|error| {
-            tracing::warn!(%error, "enregistrements en cours inconnus");
+            tracing::warn!(%error, "running recordings not known");
             HashSet::new()
         })
     }
@@ -277,7 +280,7 @@ impl Library {
             self.check_root()?;
         }
         let scan = Scan::of(&self.root)
-            .map_err(|error| EngineError::Library(format!("{} : {error}", self.root.display())))?;
+            .map_err(|error| EngineError::Library(format!("{}: {error}", self.root.display())))?;
         self.follow(&scan, |file| self.index(file))
     }
 
@@ -294,7 +297,7 @@ impl Library {
                 Ok(SyncReport::default())
             }
             Err(error) => {
-                tracing::warn!(%error, folder = %self.root.display(), "dossier des clips illisible, quota refusé");
+                tracing::warn!(%error, folder = %self.root.display(), "clips folder can not be read, quota refused");
                 Err(self.unreachable())
             }
         }
@@ -323,7 +326,7 @@ impl Library {
             Ok((_held, file)) => self.index(&file),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
             Err(error) => {
-                tracing::warn!(%error, path = %path.display(), "clip en cours d'écriture ou illisible, quota refusé");
+                tracing::warn!(%error, path = %path.display(), "a clip is being written or can not be read, quota refused");
                 if !is_used_by_another(&error) {
                     return Err(EngineError::ClipsUnreadable(path.to_path_buf()));
                 }
@@ -398,7 +401,7 @@ impl Library {
                     }
                 }
                 Err(error) if error.kind() != ErrorKind::NotFound || !self.root.is_dir() => {
-                    tracing::warn!(%error, path = %path.display(), "clip injoignable, gardé dans l'index");
+                    tracing::warn!(%error, path = %path.display(), "clip can not be reached, kept in the index");
                 }
                 _ => {
                     if self.set_aside(path)? {
@@ -414,7 +417,7 @@ impl Library {
         let info = match probe_clip(&file.path) {
             Ok(info) => info,
             Err(error) => {
-                tracing::warn!(%error, path = %file.path.display(), "clip illisible, non indexé");
+                tracing::warn!(%error, path = %file.path.display(), "clip can not be read, not indexed");
                 return Ok(false);
             }
         };
@@ -433,7 +436,7 @@ impl Library {
         let shown = thumbnail.exists()
             || thumbnail_from_file(&file.path, &thumbnail)
                 .inspect_err(|error| {
-                    tracing::debug!(%error, path = %file.path.display(), "miniature non créée");
+                    tracing::debug!(%error, path = %file.path.display(), "thumbnail not created");
                 })
                 .is_ok();
         let thumbnail = shown.then(|| key(&thumbnail));
@@ -447,7 +450,7 @@ impl Library {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                  ON CONFLICT(path) DO UPDATE SET name = ?2, game = ?3, kind = ?4, modified_ms = ?5,
                      size_bytes = ?6, duration_secs = ?7, tracks = ?8, thumbnail = ?9, fps = ?10,
-                     counted_ms = ?11",
+                     counted_ms = COALESCE(?11, CASE WHEN modified_ms = 0 THEN counted_ms END)",
                 params![
                     key(&file.path),
                     name,
@@ -618,7 +621,7 @@ impl Library {
             .flatten())
     }
 
-    pub fn rename(&self, path: &Path, name: &str) -> Result<PathBuf> {
+    pub fn rename(&mut self, path: &Path, name: &str) -> Result<PathBuf> {
         let name = name.trim();
         check_file_name(name)?;
         let renamed = path.with_file_name(format!("{name}.mp4"));
@@ -647,6 +650,9 @@ impl Library {
             .map_err(db_error)?;
         self.drop_set_aside(&renamed)?;
         change.commit().map_err(db_error)?;
+        if self.spared.remove(path) {
+            self.spared.insert(renamed.clone());
+        }
         Ok(renamed)
     }
 

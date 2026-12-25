@@ -107,8 +107,8 @@ impl GamesSection {
     pub fn list_the_apps(&self) {
         self.worker.run(
             |_| {
-                let sessions = noted(desktop::sessions(), "applis qui jouent un son");
-                (sessions, noted(desktop::targets(), "fenêtres"))
+                let sessions = noted(desktop::sessions(), "apps playing sound");
+                (sessions, noted(desktop::targets(), "windows"))
             },
             |answers| window::with_page(|page| page.settings().games().apps_listed(answers)),
         );

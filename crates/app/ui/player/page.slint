@@ -6,13 +6,26 @@ import { Player, Tips } from "model.slint";
 import { Cover } from "../cover.slint";
 import { Header, Tip } from "header.slint";
 import { Transport } from "transport.slint";
-import { Splitter, Tracks } from "tracks.slint";
+import { TracksBar } from "tracks-bar.slint";
+import { Tracks, Troubles } from "tracks.slint";
+import { FullscreenControls } from "fullscreen.slint";
 import { Export } from "export.slint";
 
 component Stage inherits Rectangle {
+    in property <bool> resting;
     callback retried();
-    background: Theme.meter-ground;
+    callback woken();
+    background: Player.fullscreen ? black : Theme.meter-ground;
     clip: true;
+
+    public function take-focus() {
+        keys.focus();
+    }
+
+    keys := FocusScope {
+        width: 0px;
+        focus-on-tab-navigation: false;
+    }
     video := Rectangle {
         property <length> left: self.absolute-position.x;
         property <length> top: self.absolute-position.y;
@@ -27,8 +40,18 @@ component Stage inherits Rectangle {
         changed height => { self.place(); }
     }
     TouchArea {
-        mouse-cursor: pointer;
+        property <length> last-x;
+        property <length> last-y;
+        mouse-cursor: root.resting ? MouseCursor.none : MouseCursor.pointer;
         clicked => { Player.toggle(); }
+        double-clicked => { Player.toggle-fullscreen(); }
+        pointer-event(event) => {
+            if self.mouse-x != self.last-x || self.mouse-y != self.last-y {
+                self.last-x = self.mouse-x;
+                self.last-y = self.mouse-y;
+                root.woken();
+            }
+        }
     }
     if Player.failure != "": Rectangle {
         background: Theme.meter-ground;
@@ -59,51 +82,126 @@ component Stage inherits Rectangle {
 export component PlayerPage inherits Rectangle {
     in property <bool> narrow;
     in property <length> window-height;
-    property <length> room: root.height - header.height - notices.preferred-height - transport.preferred-height - export.preferred-height;
+    property <length> room: root.height - header.height - notices.preferred-height - transport.height - bar.height - export.preferred-height
+        - (Player.tracks-folded ? troubles.preferred-height : 0px);
+    property <length> lanes: Player.tracks-folded ? 0px : max(1, Player.tracks.length) * Player.lane-height;
 
-    init => { header.take-focus(); }
+    property <bool> dialog: Modal.dialog;
+    property <bool> fullscreen: Player.fullscreen;
+    property <bool> awake: true;
+    property <bool> over-the-controls;
+
+    // What was under the mouse may be gone, or have another name.
+    function forget-the-tip() {
+        Tips.leave(Tips.text);
+    }
+
+    init => {
+        self.forget-the-tip();
+        header.take-focus();
+        self.show-the-dialog();
+    }
+    changed dialog => { self.show-the-dialog(); }
+
+    function show-the-dialog() {
+        Cover.dialog(0px, 0px, self.dialog ? 100000px : 0px, self.dialog ? 100000px : 0px);
+    }
+
+    function wake() {
+        root.awake = true;
+        rest.restart();
+    }
+
+    property <string> file: Player.file-name;
+    changed file => { self.forget-the-tip(); }
+
+    changed fullscreen => {
+        self.forget-the-tip();
+        if self.fullscreen {
+            self.wake();
+        } else {
+            self.over-the-controls = false;
+            Cover.controls(0px, 0px, 0px, 0px);
+            transport.take-focus-by-mouse();
+        }
+    }
+
+    rest := Timer {
+        interval: 2.5s;
+        running: root.fullscreen;
+        triggered => {
+            if Player.playing && !Modal.open && !root.over-the-controls { root.awake = false; }
+        }
+    }
 
     FocusScope {
         focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            root.wake();
+            return reject;
+        }
         key-pressed(event) => {
             if Modal.open { return reject; }
             return Player.key(event) ? accept : reject;
         }
-        VerticalLayout {
-            header := Header { narrow: root.narrow; }
-            notices := VerticalLayout {
-                vertical-stretch: 0;
-                if Player.error != "": Notice { text: Player.error; tone: Theme.warn; }
-                if Player.notice != "": Notice { text: Player.notice; }
-            }
-            stage := Stage {
-                height: Player.video-height(root.window-height, root.room, Player.tracks-height);
-                retried => { transport.take-focus(); }
-            }
-            transport := Transport { }
-            Rectangle {
-                vertical-stretch: 1;
-                min-height: 0px;
-                preferred-height: 0px;
-                Tracks {
-                    y: 0px;
-                    width: 100%;
-                    height: 100%;
+        Rectangle {
+            visible: !root.fullscreen;
+            VerticalLayout {
+                header := Header { narrow: root.narrow; }
+                notices := VerticalLayout {
+                    vertical-stretch: 0;
+                    if Player.error != "": Notice { text: Player.error; tone: Theme.warn; }
+                    if Player.notice != "": Notice { text: Player.notice; }
+                }
+                place := Rectangle {
+                    height: Player.video-height(root.window-height, root.room, root.lanes, Player.tracks-height);
+                }
+                transport := Transport { }
+                bar := TracksBar {
+                    room: root.room;
+                    video: place.height;
+                }
+                troubles := Troubles {
+                    vertical-stretch: 0;
                     retried => { transport.take-focus(); }
                 }
-                Splitter {
-                    y: -4px;
-                    room: root.room;
-                    video: stage.height;
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    preferred-height: 0px;
+                    if !Player.tracks-folded: Tracks {
+                        y: 0px;
+                        width: 100%;
+                        height: 100%;
+                    }
                 }
+                export := Export { vertical-stretch: 0; }
             }
-            export := Export { vertical-stretch: 0; }
+        }
+        stage := Stage {
+            x: 0px;
+            y: root.fullscreen ? 0px : place.y;
+            width: 100%;
+            height: root.fullscreen ? root.height : place.height;
+            resting: root.fullscreen && !root.awake;
+            woken => { root.wake(); }
+            retried => {
+                if root.fullscreen { self.take-focus(); } else { transport.take-focus(); }
+            }
+        }
+        if root.fullscreen: FullscreenControls {
+            x: 0px;
+            y: root.height - self.height;
+            width: 100%;
+            awake: root.awake;
+            changed hovered => { root.over-the-controls = self.hovered; }
         }
     }
 
     if Tips.text != "": Tip {
         x: clamp(Tips.x - root.absolute-position.x - self.width / 2, 8px, root.width - self.width - 8px);
-        y: Tips.y - root.absolute-position.y + 6px;
+        property <length> below: Tips.y - root.absolute-position.y + 6px;
+        y: self.below + self.height <= root.height ? self.below : self.below - self.height - 48px;
     }
     property <string> tip: Tips.text;
     changed tip => {

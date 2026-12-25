@@ -108,13 +108,13 @@ pub fn parse(keys: &str) -> Result<Shortcut, Localized> {
     if SYSTEM_SHORTCUTS.contains(&(modifiers, key.code())) {
         return refused(Localized::new("hotkey_system"));
     }
-    if modifiers == Modifiers::NONE {
-        match key.function_number() {
-            // https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerhotkey#remarks
-            Some(12) => return refused(Localized::new("hotkey_debugger")),
-            None => return refused(Localized::new("hotkey_needs_modifier")),
-            Some(_) => {}
-        }
+    // https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerhotkey#remarks
+    if key.function_number() == Some(12) && [Modifiers::NONE, Modifiers::SHIFT].contains(&modifiers)
+    {
+        return refused(Localized::new("hotkey_debugger"));
+    }
+    if modifiers == Modifiers::NONE && key.function_number().is_none() {
+        return refused(Localized::new("hotkey_needs_modifier"));
     }
     if modifiers == Modifiers::SHIFT && key.types_text() {
         return refused(Localized::new("hotkey_shift_types"));
@@ -208,7 +208,9 @@ mod tests {
             assert_eq!(canonical(&shortcut), keys);
             assert_eq!(kept_from_games(&shortcut), number < 12, "{keys}");
         }
-        assert_eq!(parse("F12").expect_err("F12").code, "hotkey_debugger");
+        for keys in ["F12", "Shift+F12"] {
+            assert_eq!(parse(keys).expect_err(keys).code, "hotkey_debugger");
+        }
         assert!(!kept_from_games(&parse("Ctrl+F12").expect("with Ctrl")));
     }
 

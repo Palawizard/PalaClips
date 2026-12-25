@@ -113,7 +113,7 @@ impl Packets {
             if let Err(error) = self.jump(dts - 1) {
                 let target_secs = seconds(target, self.video_base);
                 let found_secs = seconds(pts, self.video_base);
-                tracing::warn!(%error, target_secs, found_secs, "image clé précédente introuvable");
+                tracing::warn!(%error, target_secs, found_secs, "previous keyframe not found");
                 self.jump(target)?;
                 landed = self.next_image()?;
                 break;

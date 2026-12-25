@@ -195,7 +195,7 @@ pub(crate) fn tell(events: &Sender<EngineEvent>, event: EngineEvent) {
         && !lost.is_measure()
     {
         let lost = serde_json::to_string(&lost).unwrap_or_default();
-        tracing::warn!(%lost, "événement perdu : l'app ne vide plus la file du moteur");
+        tracing::warn!(%lost, "event lost: the app no longer empties the engine queue");
     }
 }
 
@@ -204,12 +204,14 @@ pub const ALERT_GPU_SATURATED: &str = "capture_gpu_saturated";
 pub const ALERT_CPU_ENCODER_OVERLOADED: &str = "cpu_encoder_overloaded";
 pub const ALERT_EXCLUSIVE_FULLSCREEN: &str = "capture_exclusive_fullscreen";
 pub const ALERT_REPLAY_RESTARTED: &str = "replay_restarted";
+pub const ALERT_REPLAY_FOLDER: &str = "replay_folder_unavailable";
 pub const CAPTURE_ALERTS: &[&str] = &[
     ALERT_RATE_LIMITED,
     ALERT_GPU_SATURATED,
     ALERT_CPU_ENCODER_OVERLOADED,
     ALERT_EXCLUSIVE_FULLSCREEN,
     ALERT_REPLAY_RESTARTED,
+    ALERT_REPLAY_FOLDER,
 ];
 
 #[cfg(test)]

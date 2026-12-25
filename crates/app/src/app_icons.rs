@@ -50,7 +50,7 @@ impl AppIcons {
             move |_| {
                 let icon = desktop::icon(process_id);
                 if icon.is_none() && first {
-                    tracing::info!(exe = about, "icône de l'appli non lue");
+                    tracing::info!(exe = about, "app icon not read");
                 }
                 icon
             },

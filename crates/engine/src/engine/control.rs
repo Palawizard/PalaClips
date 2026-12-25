@@ -9,6 +9,7 @@ use super::pipeline::Pipeline;
 use super::recovery::RECOVERY_DELAYS;
 use super::tracks::track_descriptors;
 use super::tries::Tries;
+use super::writers::Writers;
 use super::{Command, LevelRate};
 use crate::clock::Hns;
 use crate::config::EngineConfig;
@@ -28,6 +29,7 @@ pub(super) struct Core {
     pub(super) recording: Option<Recording>,
     pub(super) restart_pending: bool,
     pub(super) tries: Tries,
+    pub(super) writers: Writers,
 }
 
 pub(super) struct Recording {
@@ -64,7 +66,7 @@ impl Core {
                     Command::Calibrate(reply) => {
                         reply.send(Err(EngineError::CalibrationBusy)).ok();
                     }
-                    Command::Arm | Command::Disarm => {
+                    Command::Arm | Command::Disarm | Command::EndReplay => {
                         if let Some(pending) = self.calibration.as_mut() {
                             pending.was_armed = matches!(command, Command::Arm);
                         }
@@ -72,7 +74,7 @@ impl Core {
                     Command::SaveReplay | Command::StartRecording => self.alert(
                         Severity::Info,
                         Localized::new("calibration_running"),
-                        "Calibrage en cours : rien n'est sauvegardé.".into(),
+                        "Calibration running: nothing is saved.".into(),
                     ),
                     Command::StopRecording
                     | Command::RecordingEnded
@@ -80,25 +82,19 @@ impl Core {
                     | Command::PostRollEnded => {}
                     Command::SetLevelRate(rate) => self.level_rate = rate,
                     Command::SetPerformance(enabled) => self.set_performance(enabled),
-                    Command::Shutdown => {
-                        self.disarm();
-                        break;
-                    }
+                    Command::Shutdown => break,
                 }
                 continue;
             }
             match command {
                 Command::Arm => self.arm(),
                 Command::Disarm => self.disarm(),
+                Command::EndReplay => self.end_replay(),
                 Command::SaveReplay => self.save_replay(),
                 Command::StartRecording => self.start_recording(),
                 Command::StopRecording => self.stop_recording(),
                 Command::RecordingEnded => self.recording_ended(),
-                Command::FinishClip => {
-                    if let Some(pipeline) = self.pipeline.as_mut() {
-                        pipeline.finish_post_roll_at(Hns::now());
-                    }
-                }
+                Command::FinishClip => self.finish_clip(),
                 Command::PostRollEnded => self.post_roll_ended(),
                 Command::Configure(config) => self.configure(*config),
                 Command::Calibrate(reply) => self.start_calibration(reply),
@@ -110,34 +106,35 @@ impl Core {
                     }
                 }
                 Command::SetPerformance(enabled) => self.set_performance(enabled),
-                Command::Shutdown => {
-                    self.disarm();
-                    break;
-                }
+                Command::Shutdown => break,
             }
+        }
+        self.disarm();
+        self.writers.finish();
+    }
+
+    pub(super) fn finish_clip(&mut self) {
+        if let Some(pipeline) = self.pipeline.as_mut() {
+            pipeline.finish_post_roll_at(Hns::now());
         }
     }
 
     pub(super) fn arm(&mut self) {
-        self.arm_as(false);
-    }
-
-    pub(super) fn arm_as(&mut self, recording_only: bool) {
         if self.pipeline.is_some() {
             return;
         }
-        match self.start_capture(recording_only) {
+        match self.start_replay() {
             Ok(()) => self.changed_to(EngineState::ReplayArmed),
             Err(error) => self.arming_failed(&error),
         }
     }
 
     pub(super) fn arming_failed(&self, error: &EngineError) {
-        tracing::error!(%error, "armement du replay impossible");
+        tracing::error!(%error, "the replay could not be armed");
         self.alert(
             Severity::Error,
             Localized::new("replay_arm_failed").with("reason", error.localized()),
-            format!("Impossible d'armer le replay : {error}."),
+            format!("The replay could not be armed: {error}."),
         );
     }
 
@@ -166,7 +163,7 @@ impl Core {
         self.start_capture(false)
     }
 
-    fn start_capture(&mut self, recording_only: bool) -> Result<()> {
+    pub(super) fn start_capture(&mut self, recording_only: bool) -> Result<()> {
         let mut pipeline = if recording_only {
             Pipeline::start(&self.config.for_recording(), &self.events)?
         } else {
@@ -206,6 +203,15 @@ impl Core {
         self.emit(event);
     }
 
+    // Decided here: a recording asked just before may not have said yet that it runs.
+    pub(super) fn end_replay(&mut self) {
+        if self.recording.is_some() || self.cuts_a_clip() {
+            tracing::info!("the replay stays armed: a video is being written");
+        } else {
+            self.disarm();
+        }
+    }
+
     pub(super) fn disarm(&mut self) {
         self.tries = Tries::default();
         if self.stop_capture() {
@@ -228,9 +234,10 @@ impl Core {
     fn stop_capture(&mut self) -> bool {
         self.recording = None;
         self.restart_pending = false;
-        let Some(pipeline) = self.pipeline.take() else {
+        let Some(mut pipeline) = self.pipeline.take() else {
             return false;
         };
+        self.writers.take_from(&mut pipeline.writers);
         let post_roll = pipeline.post_roll_running();
         pipeline.stop();
         if post_roll {
@@ -248,9 +255,9 @@ impl Core {
         }
         self.config = config;
         let deferred = restart && (self.recording.is_some() || self.post_roll_running());
-        tracing::info!(?changed, restart, deferred, "réglages reçus");
+        tracing::info!(?changed, restart, deferred, "settings received");
         if deferred {
-            tracing::info!("sources changées pendant un enregistrement : redémarrage à la fin");
+            tracing::info!("sources changed during a recording: restart when it ends");
             self.restart_pending = true;
             return;
         }
@@ -260,7 +267,7 @@ impl Core {
             });
         }
         if restart {
-            tracing::info!("sources ou zone de capture changées : redémarrage du replay");
+            tracing::info!("sources or capture area changed: replay restart");
             self.restart();
         }
     }

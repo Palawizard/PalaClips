@@ -38,7 +38,7 @@ impl AppCore {
         let limit = Instant::now() + patience;
         while Arc::strong_count(&self.writers) > 1 {
             if Instant::now() >= limit {
-                tracing::warn!("vidéo encore en cours d'écriture à la sortie");
+                tracing::warn!("a video was still being written when the app ended");
                 return;
             }
             std::thread::sleep(LAST_WRITES_CHECK);
@@ -55,11 +55,11 @@ pub(crate) fn guarded<T>(
     let source = source.display();
     let result = match catch_unwind(AssertUnwindSafe(write)) {
         Ok(result) => result.map_err(|error| {
-            tracing::warn!(%error, %source, "vidéo non écrite");
+            tracing::warn!(%error, %source, "video not written");
             error.localized()
         }),
         Err(_) => {
-            tracing::error!(%source, "écriture d'une vidéo interrompue par une panique");
+            tracing::error!(%source, "a panic stopped the writing of a video");
             Err(internal_error())
         }
     };
@@ -75,7 +75,7 @@ fn forget_partial(output: &Path) {
     if let Err(error) = std::fs::remove_file(&partial)
         && error.kind() != std::io::ErrorKind::NotFound
     {
-        tracing::warn!(%error, partial = %partial.display(), "fichier partiel non retiré");
+        tracing::warn!(%error, partial = %partial.display(), "partial file not removed");
     }
 }
 

@@ -99,6 +99,10 @@ pub fn calibration_clip_path() -> Result<PathBuf> {
     Ok(local_dir()?.join("cache").join("calibration.mp4"))
 }
 
+pub fn copies_dir() -> Result<PathBuf> {
+    Ok(local_dir()?.join("cache").join("copies"))
+}
+
 pub fn thumbnail_dir() -> Result<PathBuf> {
     Ok(local_dir()?.join("cache").join("thumbnails"))
 }
@@ -141,6 +145,15 @@ pub fn recording_path(root: &Path, game: &str, stamp: &str) -> PathBuf {
         index += 1;
     }
     path
+}
+
+const WRITE_PROBE: &str = ".palaclips-write-test";
+
+pub fn check_writable(dir: &Path) -> std::io::Result<()> {
+    let probe = dir.join(WRITE_PROBE);
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::write(&probe, b""))
+        .and_then(|()| std::fs::remove_file(&probe))
 }
 
 pub fn local_timestamp() -> String {
@@ -261,6 +274,20 @@ mod tests {
         let (old, new) = migration_plan(None, roaming, local).expect("plan");
         assert_eq!(old.roaming, roaming.join("PalaClips"));
         assert_eq!(new.local, local.join("com.palawi.palaclips"));
+    }
+
+    #[test]
+    fn the_folder_emptied_at_each_start_holds_nothing_else() {
+        let copies = copies_dir().expect("copies");
+        assert!(copies.ends_with("cache/copies"));
+        for kept in [
+            thumbnail_dir(),
+            calibration_clip_path(),
+            log_dir(),
+            replay_spool_dir(),
+        ] {
+            assert!(!kept.expect("path").starts_with(&copies));
+        }
     }
 
     #[test]

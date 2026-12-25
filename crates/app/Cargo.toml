@@ -36,6 +36,7 @@ url = { workspace = true, features = ["serde"] }
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8.1"
 windows = { workspace = true, features = [
+    "UI_Notifications",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Security",

@@ -8,12 +8,13 @@ mod video;
 use serde::{Deserialize, Serialize};
 
 pub use self::audio::{
-    AUDIO_KBPS, AppTrack, AudioSettings, DEFAULT_AUDIO_KBPS, DefaultNames,
+    AUDIO_KBPS, AppTrack, AudioCodec, AudioSettings, DEFAULT_AUDIO_KBPS, DefaultNames,
     MICROPHONE_GAIN_RANGE_DB, SYNC_OFFSET_RANGE_MS,
 };
 pub use self::games::GameSettings;
 pub use self::record::{RecordSettings, RecordSplit, RecordVideo, SPLIT_MEGABYTES, SPLIT_MINUTES};
-pub use self::replay::{MAX_AFTER_SECS, ReplaySettings, ReplayStorage};
+pub(crate) use self::replay::DISK_FOLDER;
+pub use self::replay::{MAX_AFTER_SECS, ReplaySettings, ReplayStorage, buffer_folder_in};
 pub use self::storage::{NameProblem, QUOTA_GB, StorageSettings, check_file_name, quota_bytes};
 pub use self::video::{
     EncoderChoice, GpuPriority, OutputResolution, VideoCodec, VideoQuality, VideoSettings,
@@ -162,6 +163,15 @@ mod tests {
         for name in ["Console", "COM", "COM10", "Nullpomme", "LPT0"] {
             with_game_name(name).validate().expect(name);
         }
+    }
+
+    #[test]
+    fn buffer_dir_must_be_absolute() {
+        let mut config = EngineConfig::default();
+        config.replay.disk_dir = Some("Buffer".into());
+        assert!(config.validate().is_err());
+        config.replay.disk_dir = Some("D:\\Buffer".into());
+        assert!(config.validate().is_ok());
     }
 
     #[test]

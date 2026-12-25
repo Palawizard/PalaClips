@@ -86,7 +86,7 @@ impl AppCore {
             .name("palaclips-library".into())
             .spawn(work);
         if let Err(error) = spawned {
-            tracing::warn!(%error, "bibliothèque des clips non démarrée");
+            tracing::warn!(%error, "clip library not started");
             let root = self.clips_root().ok();
             self.library_unavailable(root.as_deref(), EngineError::from(error).localized());
         }
@@ -112,7 +112,7 @@ impl AppCore {
     pub(crate) fn check_clips_folder(self: &Arc<Self>) {
         match self.library_state() {
             LibraryState::Ready(root) if !root.is_dir() => {
-                tracing::warn!(root = %root.display(), "dossier des clips disparu");
+                tracing::warn!(root = %root.display(), "the clips folder is gone");
                 self.library_unavailable(Some(&root), folder_unreachable(&root));
             }
             LibraryState::Failed(_) if self.clips_root().is_ok_and(|root| root.is_dir()) => {
@@ -179,7 +179,7 @@ impl AppCore {
         if matches!(self.library_state(), LibraryState::Failed(known) if known == error) {
             return;
         }
-        tracing::warn!(%error, "bibliothèque des clips indisponible");
+        tracing::warn!(%error, "clip library not available");
         self.set_library_state(LibraryState::Failed(error.clone()));
         for code in LIBRARY_ALERTS {
             if code != error.code {
@@ -216,10 +216,10 @@ impl AppCore {
             if root.is_dir() {
                 return error;
             }
-            tracing::warn!(%error, "dossier des clips inaccessible");
+            tracing::warn!(%error, "clips folder can not be reached");
             folder_unreachable(&root)
         })?;
-        tracing::info!(?report, root = %root.display(), "bibliothèque des clips synchronisée");
+        tracing::info!(?report, root = %root.display(), "clip library synchronized");
         let deleted = self.enforce_quota();
         self.emit_library(&deleted);
         let watcher = Arc::downgrade(self);
@@ -242,7 +242,7 @@ impl AppCore {
         let Err(error) = self.index_changes(paths) else {
             return;
         };
-        tracing::warn!(%error, "bibliothèque des clips non mise à jour");
+        tracing::warn!(%error, "clip library not updated");
         // Marked as failed, it is loaded again by the next check of the folder.
         if let LibraryState::Ready(root) = self.library_state() {
             let error = if root.is_dir() {
@@ -284,10 +284,14 @@ impl AppCore {
             self.clear_alert(QUOTA_NOT_APPLIED);
             return Vec::new();
         }
+        if self.is_replacing() {
+            tracing::info!("a replacement is running, quota not applied yet");
+            return Vec::new();
+        }
         let QuotaOutcome { deleted, refused } = match self.apply_the_quota() {
             Ok(outcome) => outcome,
             Err(error) => {
-                tracing::warn!(%error, "quota non appliqué");
+                tracing::warn!(%error, "quota not applied");
                 let text = Localized::new(QUOTA_NOT_APPLIED).with("reason", error);
                 self.warn_once(text);
                 return Vec::new();
@@ -335,7 +339,7 @@ impl AppCore {
             .retain(|clip| !previewed.shown.contains(&clip.path));
         log_unseen(
             &due.deleted,
-            "clips à supprimer absents de l'aperçu du quota",
+            "clips to delete are missing from the quota preview",
         );
         let agreed = due.deleted.is_empty();
         Ok(agreed.then_some((previewed.root, previewed.counted_ms)))

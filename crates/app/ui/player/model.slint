@@ -18,6 +18,7 @@ export struct PlayerTrack {
     solo-label: string,
     volume-label: string,
     exported: bool,
+    aside: string,
 }
 
 export global Player {
@@ -47,32 +48,47 @@ export global Player {
     in property <[MenuRow]> cut-ends;
     in property <int> at-cut-end;
     in property <bool> cut-end-chosen;
+    in property <float> overall-volume: 100;
+    in property <string> overall-percent;
+    in property <bool> muted;
+    in property <bool> silent;
+    in property <string> mute-label;
+    in property <bool> can-zoom-in;
+    in property <bool> can-zoom-out;
     in-out property <bool> position-focused;
 
-    in property <[string]> troubles;
-    in property <string> waves-error;
+    in property <string> trouble;
+    in property <bool> waves-failed;
     in property <[PlayerTrack]> tracks;
     in property <int> tracks-height: -1;
+    in property <bool> tracks-folded;
     in property <length> wave-height;
+    in property <length> lane-height;
 
-    in property <string> extract-range;
     in property <string> extract-label;
     in property <string> extract-length;
     in property <[MenuRow]> modes;
     in property <int> mode;
     in property <[MenuRow]> sounds;
     in property <int> sound;
-    in property <string> options;
+    in property <string> summary;
     in-out property <bool> options-open;
     in property <string> mode-help;
     in property <bool> follows-mix: true;
     in property <string> extract-warning;
     in-out property <string> extract-name;
+    in property <bool> replaces;
     in property <bool> ready;
+    in property <string> compress-target;
     in property <bool> exporting;
+    in property <bool> waits;
+    in property <string> progress-label;
     in property <float> progress;
     in property <string> percent;
     in property <string> exported;
+    in property <string> stopped;
+    in property <bool> shows-file;
+    in property <bool> from-original;
     in property <string> export-error;
     in property <bool> copied;
 
@@ -81,14 +97,21 @@ export global Player {
     callback copy();
     callback reveal();
     callback trash();
+    callback open-beside(int);
     callback compress();
+    callback share(bool);
     callback key(KeyEvent) -> bool;
+    pure callback stays-on-a-slider(KeyEvent) -> bool;
 
-    pure callback video-height(length, length, int) -> length;
+    pure callback video-height(length, length, length, int) -> length;
     callback video-placed(length, length, length, length);
     callback resize-tracks(length, length);
     callback tracks-resized();
+    callback toggle-tracks();
     callback waves-sized(length);
+
+    in-out property <bool> fullscreen;
+    callback toggle-fullscreen();
 
     callback toggle();
     callback retry();
@@ -98,8 +121,15 @@ export global Player {
     callback step(float);
     callback move-cut(CutSide, length, length);
     callback release-cut();
+    callback type-cut(CutSide, string) -> string;
     callback cut-key(CutSide, KeyEvent) -> bool;
+    callback show-cut(CutSide);
+    callback zoom-in();
+    callback zoom-out();
+    callback wheel(length, length, PointerScrollEvent, bool) -> bool;
     callback pick-cut-end(int);
+    callback toggle-sound();
+    callback set-overall-volume(float);
 
     callback mute(int);
     callback solo(int);
@@ -110,9 +140,11 @@ export global Player {
     callback pick-sound(int);
     callback toggle-exported(int);
     callback follow-mix();
+    callback toggle-replaces();
     callback name-edited();
     callback export();
     callback cancel-export();
+    callback back-to-original();
     callback show-exported();
     callback copy-exported();
 }

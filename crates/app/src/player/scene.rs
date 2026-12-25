@@ -1,16 +1,18 @@
 use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::settings;
 use palaclips_app_core::view::alerts::message;
-use palaclips_app_core::view::extract::{export_troubles, exported_label};
-use palaclips_app_core::view::format::{bytes, clock, percent, precise_time, track_number};
+use palaclips_app_core::view::cut::CutEdge;
+use palaclips_app_core::view::format::{bytes, clock, percent, track_number};
 use palaclips_app_core::view::gallery::{
     Calendar, clip_title, game_beside_the_title, read_together,
 };
 use palaclips_app_core::view::mix::audible_tracks;
 use palaclips_app_core::view::player::{
-    TrackFindings, TrackState, play_key, played_share, share_of, time, track_name,
+    TrackFindings, TrackState, place_of, play_key, played_share, time, track_name,
 };
 use palaclips_app_core::view::scrub::ScrubMedia;
+use palaclips_app_core::view::sharing::Sharing;
+use palaclips_app_core::view::stage::LANE_HEIGHT;
 use palaclips_app_core::view::tracks::{app_order, track_color};
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::events::Localized;
@@ -23,6 +25,7 @@ use crate::ui::{Player, PlayerTrack};
 
 pub struct Scene<'a> {
     pub opened: &'a Opened,
+    pub sharing: &'a Sharing,
     pub calendar: &'a Calendar,
     pub audio: &'a AudioSettings,
     pub player: settings::Player,
@@ -46,10 +49,6 @@ impl Scene<'_> {
         percent(self.language(), share * 100.0, 0).into()
     }
 
-    fn precise(&self, seconds: f64) -> SharedString {
-        precise_time(seconds, self.opened.clip.fps).into()
-    }
-
     pub fn show_clip(&self, shown: &Player<'_>) {
         let (opened, language) = (self.opened, self.language());
         let clip = &opened.clip;
@@ -65,9 +64,19 @@ impl Scene<'_> {
         shown.set_game(game.into());
         shown.set_favorite(clip.favorite);
         shown.set_wave_height(waves::HEIGHT);
+        shown.set_lane_height(LANE_HEIGHT);
         shown.set_error(self.message(opened.error.as_ref()));
         shown.set_failure(self.message(opened.failure.as_ref()));
-        shown.set_waves_error(self.message(opened.waves_error.as_ref()));
+        // A clip that does not play says why once, over the video.
+        let plays = opened.failure.is_none();
+        let waves = opened.waves_error.as_ref();
+        shown.set_waves_failed(plays && waves.is_some());
+        let has_sound = !opened.kinds.is_empty();
+        shown.set_trouble(if plays {
+            opened.troubles.text(language, has_sound, waves).into()
+        } else {
+            SharedString::default()
+        });
         shown.set_notice(if opened.copied {
             self.text("gallery.copied")
         } else {
@@ -76,13 +85,14 @@ impl Scene<'_> {
     }
 
     pub fn show_cut(&self, shown: &Player<'_>) {
-        let (cut, duration) = (self.opened.cut, self.opened.duration);
-        let share = |seconds: f64| share_of(seconds, duration) as f32;
-        shown.set_duration(clock(duration).into());
-        shown.set_cut_from(share(cut.start));
-        shown.set_cut_to(share(cut.end));
-        shown.set_cut_start(self.precise(cut.start));
-        shown.set_cut_end(self.precise(cut.end));
+        let (cut, zoom) = (self.opened.cut, self.opened.zoom);
+        shown.set_duration(clock(self.opened.duration).into());
+        shown.set_can_zoom_in(!zoom.is_narrowest());
+        shown.set_can_zoom_out(!zoom.is_whole());
+        shown.set_cut_from(place_of(cut.start, zoom) as f32);
+        shown.set_cut_to(place_of(cut.end, zoom) as f32);
+        shown.set_cut_start(self.opened.edge_time(CutEdge::Start).into());
+        shown.set_cut_end(self.opened.edge_time(CutEdge::End).into());
         shown.set_cut_end_chosen(self.player.at_cut_end.changes_the_playback());
     }
 
@@ -91,7 +101,7 @@ impl Scene<'_> {
         let opened = self.opened;
         let (position, playing) = (opened.position(), opened.media.playing());
         let time = time(position, opened.clip.fps, playing);
-        shown.set_played(played_share(position, opened.duration, width));
+        shown.set_played(played_share(position, opened.zoom, width));
         shown.set_time(time.shown.into());
         if let Some(spoken) = time.spoken {
             shown.set_spoken_time(spoken.into());
@@ -100,12 +110,6 @@ impl Scene<'_> {
             shown.set_playing(playing);
             shown.set_play_label(text(self.language(), play_key(playing)).into());
         }
-    }
-
-    pub fn troubles(&self) -> Vec<SharedString> {
-        let has_sound = !self.opened.kinds.is_empty();
-        let texts = self.opened.troubles.texts(self.language(), has_sound);
-        texts.into_iter().map(Into::into).collect()
     }
 
     pub fn tracks(&self) -> Vec<PlayerTrack> {
@@ -147,6 +151,11 @@ impl Scene<'_> {
                     solo_label: named("player.solo"),
                     volume_label: named("player.volume"),
                     exported: kept.contains(&index),
+                    aside: if !audible && kept.contains(&index) {
+                        self.text("player.inExport")
+                    } else {
+                        SharedString::default()
+                    },
                     name: name.into(),
                 }
             })
@@ -177,22 +186,34 @@ impl Scene<'_> {
             &opened.kinds,
             &opened.mix,
         );
-        let done = export.path.as_deref();
-        let done = done.map(|path| exported_label(language, path));
-        let told = export_troubles(language, export.error.as_ref(), &export.warnings);
         shown.set_extract_label(texts.label.into());
-        shown.set_extract_range(texts.range.into());
         shown.set_extract_length(texts.length.into());
         shown.set_mode_help(texts.mode_help.into());
-        shown.set_options(texts.options.into());
+        shown.set_summary(texts.summary.into());
         shown.set_follows_mix(extract.follows_mix());
         shown.set_extract_warning(texts.warning.into());
+        shown.set_replaces(extract.replaces);
         shown.set_ready(extract.is_ready());
-        shown.set_exporting(export.running);
-        shown.set_progress(export.progress as f32);
-        shown.set_percent(self.percent(export.progress));
-        shown.set_exported(done.unwrap_or_default().into());
-        shown.set_export_error(told.into());
+        self.show_work(shown);
         shown.set_copied(export.copied);
+        shown.set_from_original(opened.origin.is_some());
+    }
+
+    // The last of an export and a compression: only one runs at a time.
+    fn show_work(&self, shown: &Player<'_>) {
+        let line = if self.sharing.asked().is_some() {
+            self.sharing.line(self.language())
+        } else {
+            self.opened.export.line(self.language())
+        };
+        shown.set_progress_label(line.label.into());
+        shown.set_exporting(line.running);
+        shown.set_waits(line.waits);
+        shown.set_progress(line.done as f32);
+        shown.set_percent(line.percent.into());
+        shown.set_exported(line.result.into());
+        shown.set_shows_file(line.shows_file);
+        shown.set_stopped(line.stopped.into());
+        shown.set_export_error(line.trouble.into());
     }
 }

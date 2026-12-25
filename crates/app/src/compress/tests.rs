@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use palaclips_app_core::AppEvent;
 use palaclips_app_core::compress::JobState;
+use palaclips_app_core::export::ExportFinished;
 use palaclips_app_core::i18n::LanguageSetting;
 use palaclips_app_core::testing::TestApp;
 use palaclips_app_core::view::drafts::DraftRequest;
@@ -116,6 +117,28 @@ fn a_dropped_video_is_read_planned_then_compressed() {
     assert!(copied.len() == 1 && copied[0].is_file() && copied[0] != video);
     opened.screen.pass(20_000);
     assert!(!opened.queue().get_copied(), "said for a moment only");
+}
+
+#[test]
+fn a_part_of_an_original_that_was_replaced_leaves_the_queue() {
+    let (app, opened) = page("compress-replaced");
+    let (clip, other) = (app.video_clip("clip"), app.video_clip("other"));
+    opened.add_half(&clip);
+    opened.add_half(&other);
+    let ended = |replaced| ExportFinished {
+        id: 1,
+        source: clip.to_string_lossy().into_owned(),
+        path: None,
+        replaced,
+        error: None,
+        warnings: Vec::new(),
+    };
+    opened.page.receive(AppEvent::ExportFinished(ended(false)));
+    assert_eq!(opened.drafts().len(), 2);
+    opened.page.receive(AppEvent::ExportFinished(ended(true)));
+    let left = opened.drafts();
+    assert_eq!(left.len(), 1);
+    assert!(left[0].name.contains("other"));
 }
 
 #[test]

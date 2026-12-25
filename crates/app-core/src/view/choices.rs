@@ -18,6 +18,16 @@ impl<T> Offer<T> {
     }
 }
 
+// A value written in the settings file, or typed beside the list, is one of its answers too.
+pub(crate) fn with_current<T: Copy + PartialOrd>(known: &[T], current: T) -> Vec<T> {
+    let mut values = known.to_vec();
+    if !values.contains(&current) {
+        let place = values.iter().take_while(|value| **value < current).count();
+        values.insert(place, current);
+    }
+    values
+}
+
 pub fn named<T: Copy>(
     language: Language,
     known: &[T],

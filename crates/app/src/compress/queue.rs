@@ -135,7 +135,7 @@ impl CompressPage {
         let core = self.core.clone();
         self.files.act(
             paths,
-            move |_| noted(core.compress_start(jobs), "file de compression"),
+            move |_| noted(core.compress_start(jobs), "compression queue"),
             move |page, answer| page.compress().started(&keys, answer),
         );
     }
@@ -165,7 +165,7 @@ impl CompressPage {
         self.draw();
         self.worker.act(
             Vec::new(),
-            move |core| noted(work(core), "file de compression"),
+            move |core| noted(work(core), "compression queue"),
             move |page, answer| match answer {
                 Ok(()) => done(page.compress()),
                 Err(error) => window::tell(vec![error]),

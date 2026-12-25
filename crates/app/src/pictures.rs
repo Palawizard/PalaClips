@@ -12,7 +12,9 @@ use crate::worker::Worker;
 
 const BATCH: usize = 8;
 
-type Key = (String, u64);
+// The date and the size: an extract that replaces its clip keeps the path and the date.
+type Stamp = (u64, u64);
+type Key = (String, Stamp);
 pub type Batch = Vec<(Key, Option<Pixels>)>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,7 +26,7 @@ pub struct Thumbnail {
 impl From<&Clip> for Thumbnail {
     fn from(clip: &Clip) -> Self {
         Self {
-            key: (clip.path.clone(), clip.modified_ms),
+            key: (clip.path.clone(), (clip.modified_ms, clip.size_bytes)),
             file: clip.thumbnail.clone(),
         }
     }
@@ -33,7 +35,7 @@ impl From<&Clip> for Thumbnail {
 impl From<&ClipSummary> for Thumbnail {
     fn from(clip: &ClipSummary) -> Self {
         Self {
-            key: (clip.path.clone(), clip.modified_ms),
+            key: (clip.path.clone(), (clip.modified_ms, clip.size_bytes)),
             file: clip.thumbnail.clone(),
         }
     }
@@ -42,7 +44,7 @@ impl From<&ClipSummary> for Thumbnail {
 impl Thumbnail {
     pub fn of_video(path: &str, file: Option<String>) -> Self {
         Self {
-            key: (path.to_owned(), 0),
+            key: (path.to_owned(), (0, 0)),
             file,
         }
     }
@@ -184,7 +186,7 @@ impl Kept {
             .into_iter()
             .filter(|key| batch.iter().all(|(read, _)| read != key));
         for key in unanswered {
-            tracing::warn!(clip = key.0, "vignette restée sans réponse");
+            tracing::warn!(clip = key.0, "thumbnail left without an answer");
             self.images.insert(key, Image::default());
         }
         let images = batch
@@ -202,8 +204,8 @@ impl Kept {
         }
         let known = self.images.keys().find(|(path, _)| path == old).cloned();
         if let Some(image) = known.as_ref().and_then(|key| self.images.remove(key)) {
-            let modified_ms = known.map_or(0, |(_, modified_ms)| modified_ms);
-            self.images.insert((new.to_owned(), modified_ms), image);
+            let stamp = known.map_or((0, 0), |(_, stamp)| stamp);
+            self.images.insert((new.to_owned(), stamp), image);
         }
     }
 
@@ -216,7 +218,7 @@ impl Kept {
 fn read_with(batch: Vec<Wanted>, read: fn(&str) -> Option<Pixels>) -> Batch {
     let pictures = batch.into_iter().map(|wanted| {
         let pixels = catch_unwind(|| read(&wanted.file)).unwrap_or_else(|_| {
-            tracing::error!(clip = wanted.key.0, "lecture de la vignette interrompue");
+            tracing::error!(clip = wanted.key.0, "thumbnail reading stopped");
             None
         });
         (wanted.key, pixels)
@@ -232,7 +234,7 @@ fn picture_in(file: &str) -> Option<Pixels> {
     match image {
         Ok(image) => image.to_rgba8(),
         Err(error) => {
-            tracing::warn!(%error, path = file, "vignette illisible");
+            tracing::warn!(%error, path = file, "thumbnail can not be read");
             None
         }
     }
@@ -247,7 +249,7 @@ mod tests {
 
     fn thumbnail(name: &str, modified_ms: u64) -> Thumbnail {
         Thumbnail {
-            key: (name.to_owned(), modified_ms),
+            key: (name.to_owned(), (modified_ms, 1)),
             file: Some(format!("{name}.jpg")),
         }
     }
@@ -314,6 +316,11 @@ mod tests {
         let batch = next(&mut kept, &[thumbnail("a", 1)]);
         kept.read(read(batch));
         assert_eq!(next(&mut kept, &[thumbnail("a", 1)]), []);
+        let mut replaced = thumbnail("a", 1);
+        replaced.key.1.1 = 2;
+        let batch = next(&mut kept, &[replaced]);
+        assert_eq!(batch.len(), 1, "same date, other size");
+        kept.read(read(batch));
         assert_eq!(next(&mut kept, &[thumbnail("a", 2)]).len(), 1);
     }
 

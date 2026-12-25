@@ -43,9 +43,9 @@ fn copy_failed(step: &str, status: i32, packet: &AVPacket) -> EngineError {
         status,
         size = packet.size,
         capacity = capacity(packet),
-        "copie d'un paquet vidéo impossible"
+        "a video packet could not be copied"
     );
-    EngineError::Encoder("impossible de copier une image encodée".into())
+    EngineError::Encoder("an encoded image could not be copied".into())
 }
 
 #[cfg(test)]

@@ -66,7 +66,7 @@ fn device_with(extra: D3D11_CREATE_DEVICE_FLAG) -> Result<ID3D11Device> {
         )
     }
     .map_err(gpu_error)?;
-    device.ok_or_else(|| EngineError::Encoder("aucun périphérique Direct3D 11".into()))
+    device.ok_or_else(|| EngineError::Encoder("no Direct3D 11 device".into()))
 }
 
 // Direct3D keeps the memory of a dropped device for a few seconds unless it is trimmed first.
@@ -79,7 +79,7 @@ pub fn release_memory(device: &ID3D11Device) {
         })
     };
     if let Err(error) = trimmed {
-        tracing::warn!(%error, "mémoire de la carte graphique gardée quelques secondes");
+        tracing::warn!(%error, "graphics card memory kept for a few seconds");
     }
 }
 
@@ -154,7 +154,7 @@ pub fn staging_texture(
     let mut texture = None;
     // SAFETY: `desc` describes a valid CPU-readable staging texture and the out-pointer is valid.
     unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture)) }.map_err(gpu_error)?;
-    texture.ok_or_else(|| EngineError::Encoder("texture de lecture non créée".into()))
+    texture.ok_or_else(|| EngineError::Encoder("read texture not created".into()))
 }
 
 pub fn render_texture(
@@ -180,11 +180,11 @@ pub fn render_texture(
     let mut texture = None;
     // SAFETY: `desc` describes a valid GPU-only texture and the out-pointer is valid.
     unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture)) }.map_err(gpu_error)?;
-    texture.ok_or_else(|| EngineError::Encoder("texture GPU non créée".into()))
+    texture.ok_or_else(|| EngineError::Encoder("GPU texture not created".into()))
 }
 
 pub(crate) fn gpu_error(error: windows::core::Error) -> EngineError {
-    EngineError::Encoder(format!("Direct3D 11 : {}", error.message()))
+    EngineError::Encoder(format!("Direct3D 11: {}", error.message()))
 }
 
 pub(crate) fn ffmpeg_error(error: rsmpeg::error::RsmpegError) -> EngineError {

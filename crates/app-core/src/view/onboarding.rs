@@ -70,6 +70,7 @@ impl Step {
     pub fn hint(self, language: Language) -> String {
         match self {
             Self::Question(Question::Screen) => text(language, "onboarding.screen.hint"),
+            Self::Trial => text(language, "onboarding.test.stays"),
             _ => String::new(),
         }
     }
@@ -337,5 +338,6 @@ mod tests {
         assert_eq!(Step::Loading.title(Language::Fr, &config), "");
         assert_ne!(Step::Question(Question::Screen).hint(Language::En), "");
         assert_eq!(Step::Summary.hint(Language::En), "");
+        assert!(Step::Trial.hint(Language::En).contains("keeps running"));
     }
 }

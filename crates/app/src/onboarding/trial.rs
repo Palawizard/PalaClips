@@ -212,7 +212,7 @@ impl Trial {
 
     fn read_the_clip(&self) {
         self.worker.run(
-            |core| noted(core.recent_clips(LAST_CLIPS), "clip d'essai"),
+            |core| noted(core.recent_clips(LAST_CLIPS), "practice clip"),
             |clips| window::with_page(|page| page.onboarding().trial().clips_read(clips)),
         );
     }

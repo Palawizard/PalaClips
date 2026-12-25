@@ -79,10 +79,11 @@ try {
     }
     $replay.StandardInput.WriteLine("q")
     if (-not $replay.WaitForExit(30000)) { throw "le replay ne s'est pas arrêté" }
-    $engineLines = ($stdout.Result + "`n" + $stderr.Result) -split "`n" | Select-String "résolution|WARN|ERROR|arrêtée" | ForEach-Object { $_.Line -replace "`e\[[0-9;]*m", '' }
-    $changes = ($engineLines | Select-String "changement de résolution").Count
+    $engineLines = ($stdout.Result + "`n" + $stderr.Result) -split "`n" | Select-String "resolution changed|WARN|ERROR|video capture stopped" | ForEach-Object { $_.Line -replace "`e\[[0-9;]*m", '' }
+    $changes = ($engineLines | Select-String "source resolution changed").Count
     Write-Journal ($engineLines -join "`n")
     Write-Journal "changements de résolution vus par le moteur : $changes"
+    if ($changes -eq 0) { throw "aucun changement de résolution vu par le moteur : la mesure ne vaut rien" }
 
     $tail = $samples | Select-Object -Skip 2
     $n = $tail.Count

@@ -6,20 +6,25 @@ use palaclips_app_core::clips::{ClipMix, TrackMix};
 use palaclips_app_core::export::ExportInput;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::settings;
-use palaclips_app_core::view::cut::{AtCutEnd, Cut, CutEdge, Jump, frame_secs};
+use palaclips_app_core::view::cut::{
+    AtCutEnd, Cut, CutEdge, Jump, frame_secs, image_at, nearest_image,
+};
 use palaclips_app_core::view::drafts::{DraftMix, DraftRequest};
 use palaclips_app_core::view::export::Export;
 use palaclips_app_core::view::extract::Extract;
+use palaclips_app_core::view::format::{precise_time, typed_time};
 use palaclips_app_core::view::mix::{change_track, compress_mix, heard_mix, opening_mix};
 use palaclips_app_core::view::player::Troubles;
 use palaclips_app_core::view::scrub::{ScrubMedia, ScrubSession};
 use palaclips_app_core::view::tracks::kind_of_title;
+use palaclips_app_core::view::zoom::Zoom;
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::events::{Localized, TrackKind};
 use palaclips_engine::library::Clip;
 use slint::Image;
 
 use super::media::Media;
+use super::origin::Origin;
 use super::surface::Surface;
 
 // What a player of a closed page still says must not reach the clip opened since.
@@ -58,6 +63,7 @@ pub enum Wave {
 pub enum CopyOf {
     Clip,
     Export,
+    Shared,
 }
 
 // An action that succeeds leaves the failure of another one on the page.
@@ -72,11 +78,14 @@ pub struct Opened {
     pub mix: ClipMix,
     pub mix_unsaved: bool,
     pub duration: f64,
+    pub zoom: Zoom,
     pub cut: Cut,
     pub cut_held: bool,
     pub media: Media,
     pub surface: Option<Surface>,
     pub plays: bool,
+    // Closed for a moment: the extract is taking the place of the file.
+    pub released: bool,
     pub scrub: ScrubSession,
     before: f64,
     pub readable: Vec<bool>,
@@ -90,6 +99,7 @@ pub struct Opened {
     pub copied: bool,
     pub extract: Extract,
     pub export: Export,
+    pub origin: Option<Box<Origin>>,
 }
 
 impl Opened {
@@ -104,11 +114,13 @@ impl Opened {
             mix: opening_mix(kinds.len(), mix),
             mix_unsaved: false,
             duration: clip.duration_secs,
+            zoom: Zoom::whole(clip.duration_secs),
             cut: Cut::whole(clip.duration_secs),
             cut_held: false,
             media: Media::default(),
             surface: None,
             plays,
+            released: false,
             scrub: ScrubSession::default(),
             before: 0.0,
             readable: Vec::new(),
@@ -122,6 +134,7 @@ impl Opened {
             copied: false,
             extract: Extract::new(&clip.name, language),
             export: Export::default(),
+            origin: None,
             kinds,
             clip,
         }
@@ -129,7 +142,7 @@ impl Opened {
 
     pub fn heard(&self, player: settings::Player) -> ClipMix {
         ClipMix {
-            tracks: heard_mix(&self.kinds, &self.mix, player.mute_full_mix),
+            tracks: heard_mix(&self.kinds, &self.mix, player.opening()),
             full_mix_chosen: self.mix.full_mix_chosen,
         }
     }
@@ -146,7 +159,7 @@ impl Opened {
 
     // The part that is kept and the mix someone chose go with the clip.
     pub fn to_compress(&self, player: settings::Player) -> DraftRequest {
-        let mix = compress_mix(&self.kinds, &self.mix, player.mute_full_mix);
+        let mix = compress_mix(&self.kinds, &self.mix, player.opening());
         let part = (!self.cut.is_whole(self.duration)).then_some(self.cut);
         DraftRequest {
             path: self.clip.path.clone(),
@@ -174,8 +187,8 @@ impl Opened {
             return;
         };
         change(&mut next);
-        let mute = player.mute_full_mix;
-        change_track(&self.kinds, &mut self.mix, mute, index, next);
+        let opening = player.opening();
+        change_track(&self.kinds, &mut self.mix, opening, index, next);
         self.mix_unsaved = true;
     }
 
@@ -198,14 +211,8 @@ impl Opened {
     pub fn measured(&mut self, duration: f64, readable: Vec<bool>) {
         self.cut = self.cut.fitted(self.duration, duration);
         self.duration = duration;
+        self.zoom = self.zoom.fitted(duration);
         self.readable = readable;
-    }
-
-    pub fn copy_of(&mut self, what: CopyOf) -> (&mut bool, &mut Option<Localized>) {
-        match what {
-            CopyOf::Clip => (&mut self.copied, &mut self.error),
-            CopyOf::Export => (&mut self.export.copied, &mut self.export.error),
-        }
     }
 
     pub fn toggle(&mut self, at_cut_end: AtCutEnd) {
@@ -227,31 +234,64 @@ impl Opened {
         if self.scrub.scrubbing() {
             return;
         }
+        self.go_to(seconds);
+        self.zoom = self.zoom.showing(self.before);
+    }
+
+    fn go_to(&mut self, seconds: f64) {
         self.media.seek(seconds.clamp(0.0, self.duration.max(0.0)));
         self.before = self.media.position();
     }
 
+    // The playhead stays in sight, except after someone looked away from it.
+    fn follow(&mut self, before: f64, now: f64) {
+        if self.zoom.shows(before) {
+            self.zoom = self.zoom.showing(now);
+        }
+    }
+
     pub fn move_edge(&mut self, edge: CutEdge, seconds: f64) {
+        let seconds = if seconds < self.duration {
+            image_at(seconds, self.clip.fps)
+        } else {
+            self.duration
+        };
         self.cut = self.cut.moved(edge, seconds, self.duration);
     }
 
-    // The picture follows the start of the cut, to show what the extract begins with.
-    pub fn drag_edge(&mut self, edge: CutEdge, seconds: f64, now: Instant) {
-        self.move_edge(edge, seconds);
-        if edge == CutEdge::End {
+    pub fn edge_time(&self, edge: CutEdge) -> String {
+        precise_time(self.cut.edge(edge), self.clip.fps)
+    }
+
+    pub fn type_edge(&mut self, edge: CutEdge, typed: &str) {
+        if typed.trim() == self.edge_time(edge) {
             return;
         }
-        let start = self.cut.start;
-        if self.cut_held {
-            self.scrub.move_to(&mut self.media, start, now);
-        } else {
-            self.cut_held = true;
-            self.scrub.start(&mut self.media, start, now);
+        if let Some(seconds) = typed_time(typed) {
+            self.move_edge(edge, nearest_image(seconds, self.clip.fps));
+            self.seek(self.cut.edge(edge));
         }
     }
 
-    pub fn drop_edge(&mut self) {
+    // The picture follows the edge, to show where the extract begins or ends.
+    pub fn drag_edge(&mut self, edge: CutEdge, seconds: f64, now: Instant) {
+        self.move_edge(edge, seconds);
+        let seconds = self.cut.edge(edge);
+        if self.cut_held {
+            self.scrub.move_to(&mut self.media, seconds, now);
+        } else {
+            self.cut_held = true;
+            self.scrub.start(&mut self.media, seconds, now);
+        }
+    }
+
+    // A clip that was playing does not go on past the end it was given.
+    pub fn drop_edge(&mut self, at_cut_end: AtCutEnd, now: Instant) {
         if std::mem::take(&mut self.cut_held) {
+            let from = at_cut_end.play_from(self.cut, self.scrub.position(), self.frame());
+            if let Some(from) = from.filter(|_| self.scrub.resumes()) {
+                self.scrub.move_to(&mut self.media, from, now);
+            }
             self.scrub.end(&mut self.media);
         }
     }
@@ -261,6 +301,7 @@ impl Opened {
         let position = self.position();
         let before = std::mem::replace(&mut self.before, position);
         if self.media.playing() {
+            self.follow(before, position);
             self.jump(at_cut_end.after(self.cut, before, position));
         }
     }
@@ -272,16 +313,18 @@ impl Opened {
     }
 
     fn jump(&mut self, jump: Option<Jump>) {
+        let from = self.media.position();
         match jump {
-            None => {}
+            None => return,
             Some(Jump::StopAt(seconds)) => {
                 self.media.pause();
-                self.seek(seconds);
+                self.go_to(seconds);
             }
             Some(Jump::PlayFrom(seconds)) => {
-                self.seek(seconds);
+                self.go_to(seconds);
                 self.media.play();
             }
         }
+        self.follow(from, self.before);
     }
 }

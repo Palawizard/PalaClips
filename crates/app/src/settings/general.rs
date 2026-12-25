@@ -6,11 +6,12 @@ use std::sync::Arc;
 use palaclips_app_core::AppCore;
 use palaclips_app_core::checks::diagnostic_file_name;
 use palaclips_app_core::i18n::LanguageSetting;
-use palaclips_app_core::settings::Theme;
+use palaclips_app_core::settings::{OnClose, Opening, Theme};
 use palaclips_app_core::view::choices::named;
 use palaclips_app_core::view::destination::Section;
 use palaclips_app_core::view::settings::general::{
-    Choice, LANGUAGES, Preferences, THEMES, diagnostic_help, language_key, theme_key,
+    CLOSINGS, Choice, LANGUAGES, OPENINGS, Preferences, THEMES, closing_key, delays,
+    diagnostic_help, language_key, opening_key, theme_key,
 };
 use palaclips_engine::events::Localized;
 use slint::{ComponentHandle, Global};
@@ -42,6 +43,9 @@ pub struct GeneralSection {
     worker: Rc<Worker>,
     draft: Rc<PageDraft>,
     state: RefCell<State>,
+    delays: Choices<u32>,
+    closings: Choices<OnClose>,
+    openings: Choices<Opening>,
     themes: Choices<Theme>,
     languages: Choices<LanguageSetting>,
 }
@@ -59,6 +63,9 @@ impl GeneralSection {
             worker: worker.clone(),
             draft: draft.clone(),
             state: RefCell::default(),
+            delays: Choices::default(),
+            closings: Choices::default(),
+            openings: Choices::default(),
             themes: Choices::default(),
             languages: Choices::default(),
         });
@@ -68,6 +75,9 @@ impl GeneralSection {
 
     fn connect(self: &Rc<Self>) {
         let shown = GeneralSettings::get(&self.ui);
+        shown.set_delays(self.delays.model());
+        shown.set_closings(self.closings.model());
+        shown.set_openings(self.openings.model());
         shown.set_themes(self.themes.model());
         shown.set_languages(self.languages.model());
         let section = Rc::downgrade(self);
@@ -77,8 +87,10 @@ impl GeneralSection {
             .choose(Choice::Sound(on)));
         on!(shown, section, on_set_toast, |section, on| section
             .choose(Choice::Toast(on)));
-        on!(shown, section, on_set_full_mix_muted, |section, muted| {
-            section.choose(Choice::FullMixMuted(muted));
+        on!(shown, section, on_choose_opening, |section, index| {
+            if let Some(opening) = section.openings.at(index) {
+                section.choose(Choice::Opening(opening));
+            }
         });
         on!(shown, section, on_set_play_on_click, |section, plays| {
             section.choose(Choice::PlayOnClick(plays));
@@ -87,6 +99,18 @@ impl GeneralSection {
             section
                 .draft
                 .edit(|config| config.replay.arm_on_startup = arms);
+        });
+        on!(shown, section, on_set_auto_arm, |section, on| section
+            .choose(Choice::AutoArm(on)));
+        on!(shown, section, on_choose_delay, |section, index| {
+            if let Some(delay) = section.delays.at(index) {
+                section.choose(Choice::AutoArmDelay(delay));
+            }
+        });
+        on!(shown, section, on_choose_closing, |section, index| {
+            if let Some(on_close) = section.closings.at(index) {
+                section.choose(Choice::OnClose(on_close));
+            }
         });
         on!(shown, section, on_choose_theme, |section, index| {
             if let Some(theme) = section.themes.at(index) {
@@ -259,8 +283,15 @@ impl GeneralSection {
         shown.set_arm_on_startup(self.draft.config().replay.arm_on_startup);
         shown.set_sound(preferences.sound);
         shown.set_toast(preferences.toast);
-        shown.set_full_mix_muted(preferences.full_mix_muted);
+        self.openings.offer(named(language, &OPENINGS, opening_key));
+        shown.set_opening(self.openings.place(&preferences.opening));
         shown.set_play_on_click(preferences.play_on_click);
+        let auto_arm = preferences.auto_arm;
+        shown.set_auto_arm(auto_arm.enabled);
+        self.delays.offer(delays(language, auto_arm.delay_secs));
+        shown.set_delay(self.delays.place(&auto_arm.delay_secs));
+        self.closings.offer(named(language, &CLOSINGS, closing_key));
+        shown.set_closing(self.closings.place(&preferences.on_close));
         self.themes.offer(named(language, &THEMES, theme_key));
         shown.set_theme(self.themes.place(&preferences.theme));
         self.languages

@@ -2,7 +2,7 @@ import { Theme, Icon, Motion } from "theme.slint";
 import { Modal, FocusRing } from "controls.slint";
 import { Cover } from "cover.slint";
 
-export enum MenuIcon { none, open, star, pencil, copy, shrink, folder, trash, select }
+export enum MenuIcon { none, open, star, pencil, copy, shrink, folder, keyboard, settings, trash, select }
 
 export struct MenuRow {
     text: string,
@@ -27,6 +27,7 @@ export global Menus {
     out property <int> checked: -1;
     out property <bool> read-only;
     out property <int> chosen: -1;
+    out property <int> openings;
     out property <int> closings;
     in-out property <int> current;
     in-out property <bool> by-keys;
@@ -39,6 +40,7 @@ export global Menus {
     }
 
     public function show(rows: [MenuRow], label: string, place: MenuPlace, checked: int, by-keys: bool) {
+        self.openings += 1;
         self.rows = rows;
         self.label = label;
         self.place = place;
@@ -99,6 +101,7 @@ component MenuLine inherits Rectangle {
     in property <MenuRow> entry;
     in property <bool> current;
     in property <bool> checked;
+    property <int> opening;
     property <bool> lit: root.current && (!Menus.read-only || Menus.by-keys);
     property <color> tone: root.entry.disabled ? Theme.ink-3 : Theme.ink;
     callback pointed();
@@ -111,6 +114,8 @@ component MenuLine inherits Rectangle {
         if icon == MenuIcon.copy { return @image-url("icons/copy.svg"); }
         if icon == MenuIcon.shrink { return @image-url("icons/shrink.svg"); }
         if icon == MenuIcon.folder { return @image-url("icons/folder-open.svg"); }
+        if icon == MenuIcon.keyboard { return @image-url("icons/keyboard.svg"); }
+        if icon == MenuIcon.settings { return @image-url("icons/sliders-horizontal.svg"); }
         if icon == MenuIcon.trash { return @image-url("icons/trash-2.svg"); }
         return @image-url("icons/square-check.svg");
     }
@@ -125,10 +130,12 @@ component MenuLine inherits Rectangle {
     accessible-item-selected: root.checked;
     accessible-action-default => { root.chosen(); }
 
+    // The lines of a menu that another one replaces still hear about the current one.
     changed current => {
-        if root.current { scope.focus(); }
+        if root.current && root.opening == Menus.openings { scope.focus(); }
     }
     init => {
+        self.opening = Menus.openings;
         if root.current { scope.focus(); }
     }
 

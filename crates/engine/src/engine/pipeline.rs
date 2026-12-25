@@ -5,13 +5,15 @@ use parking_lot::Mutex;
 use rsmpeg::avcodec::AVPacket;
 use rsmpeg::avutil::AVRational;
 
+use self::buffer::Buffer;
 use super::estimate::ring_window;
-use super::tracks::{audio_sources, current_game, mixdowns, track_descriptors};
+use super::tracks::{audio_sources, mixdowns, track_descriptors};
+use super::writers::Writers;
 use crate::audio::{AudioTrack, PeakMeter, TrackSpec};
 use crate::awake::AwakeWatch;
 use crate::capture::{VideoCapture, VideoOutput, VideoStream};
 use crate::clock::Hns;
-use crate::config::{CaptureTarget, EngineConfig, ReplayStorage};
+use crate::config::{CaptureTarget, EngineConfig};
 use crate::encode::{EncoderInfo, working_encoder};
 use crate::error::Result;
 use crate::events::{EngineEvent, Localized, SourceMode, tell};
@@ -22,6 +24,7 @@ use crate::record::{RecordLayout, RecordTarget, Recorder};
 use crate::replay::{PacketRing, PostRollCut, ReplayPacket, Spool};
 use crate::{paths, sources};
 
+mod buffer;
 mod clip;
 mod measures;
 mod post_roll;
@@ -35,6 +38,7 @@ pub(in crate::engine) struct Pipeline {
     pub(in crate::engine) tracks: Vec<AudioTrack>,
     pub(in crate::engine) video: VideoStream,
     pub(in crate::engine) specs: Vec<MuxStream>,
+    pub(in crate::engine) sound_packet: Hns,
     pub(in crate::engine) time_bases: Vec<AVRational>,
     pub(in crate::engine) receivers: Vec<Receiver<AVPacket>>,
     pub(in crate::engine) alerts: Vec<Receiver<EngineEvent>>,
@@ -53,6 +57,7 @@ pub(in crate::engine) struct Pipeline {
     pub(in crate::engine) post_roll: Option<PostRoll>,
     pub(in crate::engine) encoder: EncoderInfo,
     pub(in crate::engine) performance: Option<(ProcessUsage, FrameHistory)>,
+    pub(in crate::engine) writers: Writers,
 }
 
 pub(in crate::engine) struct RecordOutput {
@@ -87,13 +92,10 @@ impl Pipeline {
         let tracks = start_tracks(config, video.origin)?;
         let specs = mux_streams(&video, &tracks);
         let window = ring_window(config);
-        let spool = match config.replay.storage {
-            ReplayStorage::Ram => None,
-            ReplayStorage::Disk => Some(Spool::new(paths::replay_spool_dir()?)?),
-        };
-        let game = Arc::new(Mutex::new(current_game(config)));
+        let buffer = Buffer::open(&config.replay, paths::replay_spool_dir)?;
+        let game = Arc::new(Mutex::new(CurrentGame::of(config)));
         let foreground = follow_foreground(&game)?;
-        tell(events, capture_started(config, &capture));
+        announce(events, capture_started(config, &capture), buffer.alert);
         tracing::info!(
             encoder = %encoder.name,
             width = video.size.width,
@@ -102,7 +104,7 @@ impl Pipeline {
             tracks = tracks.len(),
             duration_s = config.replay.duration_secs,
             storage = ?config.replay.storage,
-            "replay armé"
+            "replay armed"
         );
         Ok(Self {
             time_bases: specs.iter().map(|spec| spec.time_base).collect(),
@@ -120,7 +122,8 @@ impl Pipeline {
             tracks,
             video,
             specs,
-            spool,
+            sound_packet: config.audio.codec.packet(),
+            spool: buffer.spool,
             game,
             _foreground: foreground,
             next_stats: Hns::now() + STATS_INTERVAL,
@@ -131,6 +134,7 @@ impl Pipeline {
             post_roll: None,
             encoder,
             performance: None,
+            writers: Writers::default(),
         })
     }
 
@@ -143,7 +147,7 @@ impl Pipeline {
     fn recheck_game(&self) {
         let mut game = self.game.lock();
         if game.recheck(sources::is_running) {
-            tracing::info!(game = ?game.exe_name(), "jeu en cours, l'ancien est fermé");
+            tracing::info!(game = ?game.exe_name(), "game running, the old one is closed");
         }
     }
 
@@ -169,16 +173,24 @@ impl Pipeline {
         }
         let drain = std::thread::spawn(move || drain_until_closed(&receivers));
         if let Err(error) = capture.stop() {
-            tracing::warn!(%error, "arrêt de la capture vidéo");
+            tracing::warn!(%error, "video capture ending");
         }
         let now = Hns::now();
         for track in tracks {
             if let Err(error) = track.stop(now) {
-                tracing::warn!(%error, "arrêt d'une piste audio");
+                tracing::warn!(%error, "an audio track is ending");
             }
         }
         drain.join().ok();
-        tracing::info!("replay désarmé");
+        tracing::info!("replay disarmed");
+    }
+}
+
+// The start clears the alerts of the capture before: the one of the buffer comes after it.
+fn announce(events: &Sender<EngineEvent>, started: EngineEvent, alert: Option<EngineEvent>) {
+    tell(events, started);
+    if let Some(alert) = alert {
+        tell(events, alert);
     }
 }
 
@@ -194,6 +206,7 @@ fn start_tracks(config: &EngineConfig, origin: Hns) -> Result<Vec<AudioTrack>> {
                 source,
                 title,
                 sync_offset: Hns::from_millis(offset_ms.into()),
+                codec: config.audio.codec,
                 kbps: config.audio.bitrate_kbps,
             };
             AudioTrack::start(index, spec, origin, mixdown)
@@ -225,13 +238,13 @@ fn follow_foreground(game: &Arc<Mutex<CurrentGame>>) -> Result<Option<Foreground
     ForegroundWatch::start(move |window| {
         let mut game = game.lock();
         if game.on_foreground(&window, sources::is_running) {
-            tracing::info!(game = ?game.exe_name(), "jeu en cours");
+            tracing::info!(game = ?game.exe_name(), "game running");
         } else if window.covers_monitor
             && game
                 .exe_name()
                 .is_none_or(|exe| !exe.eq_ignore_ascii_case(&window.exe_name))
         {
-            tracing::info!(?window, game = ?game.exe_name(), "fenêtre plein écran, jeu inchangé");
+            tracing::info!(?window, game = ?game.exe_name(), "fullscreen window, same game");
         }
     })
     .map(Some)
@@ -287,7 +300,52 @@ fn capture_label(target: &CaptureTarget, fell_back: bool) -> Localized {
 
 #[cfg(test)]
 mod tests {
+    use rsmpeg::ffi;
+
     use super::*;
+    use crate::config::{AppTrack, AudioCodec};
+
+    #[test]
+    fn the_alert_of_the_buffer_comes_after_the_start_of_the_capture() {
+        let (events, received) = crossbeam_channel::unbounded();
+        let [started, alert] = [1.0, 2.0].map(|buffered_secs| EngineEvent::ReplayStats {
+            buffered_secs,
+            bytes: 0,
+        });
+        announce(&events, started.clone(), Some(alert.clone()));
+        announce(&events, started.clone(), None);
+        let told: Vec<_> = received.try_iter().collect();
+        assert_eq!(
+            format!("{told:?}"),
+            format!("{:?}", [&started, &alert, &started])
+        );
+    }
+
+    #[test]
+    fn every_track_is_written_in_the_codec_chosen() {
+        let ids = [ffi::AV_CODEC_ID_AAC, ffi::AV_CODEC_ID_OPUS];
+        for (codec, id) in AudioCodec::ALL.into_iter().zip(ids) {
+            let mut config = EngineConfig::default();
+            config.audio.codec = codec;
+            config.audio.record_full_mix = false;
+            config.audio.record_microphone = false;
+            config.audio.auto_game_track = false;
+            config.audio.app_tracks = vec![AppTrack {
+                exe_name: "palaclips-not-running.exe".into(),
+                label: "App".into(),
+                enabled: true,
+                sync_offset_ms: 0,
+            }];
+            let tracks = start_tracks(&config, Hns::now()).expect("tracks");
+            let written = tracks
+                .iter()
+                .map(|track| track.stream().codec_parameters.codec_id);
+            assert_eq!(written.collect::<Vec<_>>(), [id], "{codec:?}");
+            for track in tracks {
+                track.stop(Hns::now()).expect("stopped");
+            }
+        }
+    }
 
     #[test]
     fn capture_label_names_the_window_or_its_fallback_screen() {

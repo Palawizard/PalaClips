@@ -19,6 +19,30 @@ pub enum AtCutEnd {
     Repeat,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnClose {
+    #[default]
+    Stay,
+    Quit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutoArm {
+    pub enabled: bool,
+    pub delay_secs: u32,
+}
+
+impl Default for AutoArm {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            delay_secs: 60,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -29,6 +53,9 @@ pub struct Settings {
     pub hotkeys: crate::hotkeys::Hotkeys,
     pub theme: Theme,
     pub language: LanguageSetting,
+    pub auto_arm: AutoArm,
+    pub on_close: OnClose,
+    pub told_it_stays: bool,
     pub performance_open: bool,
     pub onboarded: bool,
     // Where the quota may delete clips: someone saw there what it would delete.
@@ -55,6 +82,9 @@ impl Default for Settings {
             hotkeys: crate::hotkeys::Hotkeys::default(),
             theme: Theme::default(),
             language: LanguageSetting::default(),
+            auto_arm: AutoArm::default(),
+            on_close: OnClose::default(),
+            told_it_stays: false,
             performance_open: false,
             onboarded: false,
             quota_folder: None,
@@ -93,23 +123,52 @@ fn forget_default_names(audio: &mut AudioSettings) {
     forget(&mut audio.game_label, |names| &names.game);
 }
 
+// What a clip plays when it opens: its separate tracks, its full mix, or both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opening {
+    Separate,
+    FullMix,
+    Everything,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Player {
     pub mute_full_mix: bool,
+    pub solo_full_mix: bool,
     pub play_on_click: bool,
     pub at_cut_end: AtCutEnd,
     pub tracks_height: Option<u32>,
+    pub tracks_folded: bool,
+    pub volume: u8,
 }
 
 impl Default for Player {
     fn default() -> Self {
         Self {
             mute_full_mix: true,
+            solo_full_mix: false,
             play_on_click: false,
             at_cut_end: AtCutEnd::default(),
             tracks_height: None,
+            tracks_folded: false,
+            volume: 100,
         }
+    }
+}
+
+impl Player {
+    pub fn opening(&self) -> Opening {
+        match (self.solo_full_mix, self.mute_full_mix) {
+            (true, _) => Opening::FullMix,
+            (false, true) => Opening::Separate,
+            (false, false) => Opening::Everything,
+        }
+    }
+
+    pub fn open_with(&mut self, opening: Opening) {
+        self.mute_full_mix = opening != Opening::Everything;
+        self.solo_full_mix = opening == Opening::FullMix;
     }
 }
 
@@ -150,7 +209,7 @@ pub fn load(path: &Path) -> Loaded {
             return unreadable(path, &error.to_string());
         }
         Err(error) => {
-            tracing::warn!(%error, path = %path.display(), "réglages non lus, fichier laissé intact");
+            tracing::warn!(%error, path = %path.display(), "settings not read, file left as it is");
             return untouched(&error.to_string());
         }
     };
@@ -204,10 +263,10 @@ pub fn load(path: &Path) -> Loaded {
 fn unreadable(path: &Path, reason: &str) -> Loaded {
     let backup = path.with_extension("json.bak");
     if let Err(error) = std::fs::rename(path, &backup) {
-        tracing::warn!(%error, reason, path = %path.display(), "réglages illisibles non mis de côté");
+        tracing::warn!(%error, reason, path = %path.display(), "unreadable settings not set aside");
         return untouched(reason);
     }
-    tracing::warn!(reason, path = %path.display(), "réglages illisibles, réinitialisés");
+    tracing::warn!(reason, path = %path.display(), "unreadable settings, back to the default ones");
     Loaded {
         settings: Settings {
             onboarded: true,
@@ -273,6 +332,8 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use std::os::windows::fs::OpenOptionsExt;
+
+    use palaclips_engine::config::{AudioCodec, ReplayStorage};
 
     use super::*;
 
@@ -398,6 +459,74 @@ mod tests {
             loaded.settings.hotkeys.save_replay.as_deref(),
             Some("Ctrl+F10")
         );
+    }
+
+    // What 2.0 writes on its first start.
+    const SETTINGS_2_0: &str = include_str!("../fixtures/settings-2.0.json");
+
+    #[test]
+    fn settings_from_2_0_change_nothing_about_games_and_the_cross() {
+        let path = scratch("from-2-0");
+        std::fs::write(&path, SETTINGS_2_0).expect("write");
+        let loaded = load(&path);
+        assert!(loaded.problem.is_none());
+        let settings = loaded.settings;
+        assert!(!settings.auto_arm.enabled);
+        assert_eq!(settings.auto_arm.delay_secs, 60);
+        assert_eq!(settings.on_close, OnClose::Stay);
+        assert!(!settings.told_it_stays);
+    }
+
+    #[test]
+    fn the_sound_of_2_0_stays_in_aac() {
+        assert!(!SETTINGS_2_0.contains("aac"));
+        let path = scratch("codec-from-2-0");
+        std::fs::write(&path, SETTINGS_2_0).expect("write");
+        let loaded = load(&path);
+        assert!(loaded.problem.is_none());
+        assert_eq!(loaded.settings.engine.audio.codec, AudioCodec::Aac);
+    }
+
+    #[test]
+    fn a_buffer_on_disk_stays_where_2_0_had_it() {
+        let path = scratch("buffer-from-2-0");
+        let on_disk = SETTINGS_2_0.replace(r#""storage": "ram""#, r#""storage": "disk""#);
+        assert_ne!(on_disk, SETTINGS_2_0);
+        std::fs::write(&path, on_disk).expect("write");
+        let loaded = load(&path);
+        assert!(loaded.problem.is_none());
+        let replay = loaded.settings.engine.replay;
+        assert_eq!(replay.storage, ReplayStorage::Disk);
+        assert_eq!(replay.disk_dir, None);
+        let before = palaclips_engine::paths::replay_spool_dir().expect("folder");
+        assert_eq!(replay.disk_folder().expect("folder"), before);
+    }
+
+    #[test]
+    fn a_clip_opens_with_the_same_sound_as_in_2_0() {
+        use palaclips_engine::events::TrackKind;
+
+        use crate::view::mix::{Loudness, heard_mix, opening_mix, player_gains};
+        let kinds = [
+            TrackKind::Mix,
+            TrackKind::Microphone,
+            TrackKind::Game,
+            TrackKind::Application,
+        ];
+        let path = scratch("sound-from-2-0");
+        for (muted, gains) in [(true, [0.0, 1.0, 1.0, 1.0]), (false, [1.0; 4])] {
+            let chosen = format!(r#""mute_full_mix": {muted}"#);
+            let text = SETTINGS_2_0.replace(r#""mute_full_mix": true"#, &chosen);
+            assert!(text.contains(&chosen));
+            std::fs::write(&path, text).expect("write");
+            let player = load(&path).settings.player;
+            let mix = heard_mix(&kinds, &opening_mix(kinds.len(), None), player.opening());
+            assert_eq!(
+                player_gains(&mix, Loudness::kept(player.volume)),
+                gains,
+                "{muted}"
+            );
+        }
     }
 
     #[test]
@@ -595,22 +724,40 @@ mod tests {
         assert!(loaded.problem.is_none());
         let expected = Player {
             mute_full_mix: false,
+            solo_full_mix: false,
             play_on_click: false,
             at_cut_end: AtCutEnd::Continue,
             tracks_height: None,
+            tracks_folded: false,
+            volume: 100,
         };
         assert_eq!(loaded.settings.player, expected);
+        assert_eq!(expected.opening(), Opening::Everything);
+    }
+
+    #[test]
+    fn what_a_clip_opens_with_is_read_back_as_it_was_chosen() {
+        let path = scratch("player-opening");
+        assert_eq!(Player::default().opening(), Opening::Separate);
+        for opening in [Opening::FullMix, Opening::Everything, Opening::Separate] {
+            let mut settings = Settings::default();
+            settings.player.open_with(opening);
+            save(&path, &settings).expect("saved");
+            assert_eq!(load(&path).settings.player.opening(), opening);
+        }
     }
 
     #[test]
     fn player_choices_are_read_back_as_they_were_written() {
         let path = scratch("player-written");
-        let text = r#"{ "schema_version": 3, "player": { "play_on_click": true, "at_cut_end": "repeat", "tracks_height": 310 } }"#;
+        let text = r#"{ "schema_version": 3, "player": { "play_on_click": true, "at_cut_end": "repeat", "tracks_height": 310, "tracks_folded": true, "volume": 35 } }"#;
         std::fs::write(&path, text).expect("write");
         let player = load(&path).settings.player;
         assert!(player.mute_full_mix && player.play_on_click);
         assert_eq!(player.at_cut_end, AtCutEnd::Repeat);
         assert_eq!(player.tracks_height, Some(310));
+        assert!(player.tracks_folded);
+        assert_eq!(player.volume, 35);
     }
 
     #[test]

@@ -95,7 +95,7 @@ impl Mixer {
                 source = %source.display(),
                 track = track + 1,
                 at_secs,
-                "son arrivé plus de 10 s après les autres pistes, absent du mixage"
+                "sound came more than 10 s after the other tracks, missing from the mix"
             );
             Some(track)
         })

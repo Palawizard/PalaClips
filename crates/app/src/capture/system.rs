@@ -46,7 +46,7 @@ fn start_preview(
                 Some(pixels) => Shown::Picture(pixels),
                 None => {
                     if !std::mem::replace(&mut told, true) {
-                        tracing::warn!(bytes = jpeg.len(), "image d'aperçu illisible");
+                        tracing::warn!(bytes = jpeg.len(), "preview image can not be read");
                     }
                     Shown::Unreadable
                 }

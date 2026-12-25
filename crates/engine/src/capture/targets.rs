@@ -70,8 +70,8 @@ pub fn list_targets() -> Result<Vec<TargetInfo>> {
     let windows = Window::enumerate().map_err(windows_error)?;
 
     let monitor_infos = monitors.into_iter().filter_map(|monitor| {
-        let device_name = readable("écran", monitor.device_name())?;
-        let what = format!("taille de l'écran {device_name}");
+        let device_name = readable("screen", monitor.device_name())?;
+        let what = format!("size of screen {device_name}");
         Some(TargetInfo::Monitor {
             name: monitor.name().unwrap_or_else(|_| device_name.clone()),
             width: readable(&what, monitor.width())?,
@@ -220,7 +220,7 @@ pub(super) fn fallback_alert(title: &str) -> EngineEvent {
         severity: Severity::Warning,
         text: Localized::new("capture_fallback_monitor").with("title", title),
         message: format!(
-            "La fenêtre « {title} » ne peut pas être capturée : PalaClips capture son écran à la place."
+            "The window '{title}' can not be captured: PalaClips captures its screen instead."
         ),
     }
 }

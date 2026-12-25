@@ -1,0 +1,23 @@
+// The time bar and the waves share one scale: they are placed by the same columns.
+export global Columns {
+    out property <length> edge: 20px;
+    out property <length> gap: 16px;
+    out property <length> plate: 44px;
+    out property <length> letters: 70px;
+
+    public pure function name-width(page: length) -> length {
+        return clamp(page * 0.16, 110px, 180px);
+    }
+
+    public pure function volume-width(page: length) -> length {
+        return clamp(page * 0.15, 130px, 170px);
+    }
+
+    public pure function wave-start(page: length) -> length {
+        return self.edge + self.plate + self.gap + self.name-width(page) + self.gap;
+    }
+
+    public pure function wave-width(page: length) -> length {
+        return page - self.wave-start(page) - self.gap - self.letters - self.gap - self.volume-width(page) - self.edge;
+    }
+}

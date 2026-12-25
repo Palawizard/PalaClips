@@ -56,7 +56,7 @@ try {
     if (-not $replay.WaitForExit(30000)) { throw "le replay ne s'est pas arrêté" }
 
     $lines = ($stdout.Result + "`n" + $stderr.Result) -split "`n" | ForEach-Object { $_ -replace "`e\[[0-9;]*m", '' }
-    $lines | Select-String "rattachée|instance|clip sauvegardé|muette|piste audio arrêtée" | ForEach-Object { Write-Journal $_.Line.Trim() }
+    $lines | Select-String "attached|instance|clip saved|silent|audio track stopped" | ForEach-Object { Write-Journal $_.Line.Trim() }
     $clip = Get-ChildItem $clips -Recurse -Filter *.mp4 | Select-Object -First 1
     if (-not $clip) { throw "aucun clip sauvegardé" }
     $levels = python (Join-Path $PSScriptRoot "measure-tones.py") $clip.FullName --hz 440 --hz 660 --json | ConvertFrom-Json

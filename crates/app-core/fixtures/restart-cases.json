@@ -4,6 +4,7 @@
       "app_tracks": [],
       "auto_game_track": true,
       "bitrate_kbps": 192,
+      "codec": "aac",
       "desktop_in_full_mix": false,
       "desktop_excludes_palaclips": true,
       "full_mix_label": null,
@@ -37,6 +38,7 @@
     "replay": {
       "after_secs": 0,
       "arm_on_startup": true,
+      "disk_dir": null,
       "duration_secs": 60,
       "storage": "ram"
     },
@@ -85,6 +87,29 @@
       "after": {
         "replay": {
           "arm_on_startup": false
+        }
+      },
+      "restarts": false
+    },
+    {
+      "name": "folder_of_the_buffer_on_disk",
+      "before": {
+        "replay": {
+          "storage": "disk"
+        }
+      },
+      "after": {
+        "replay": {
+          "disk_dir": "D:\\Buffer"
+        }
+      },
+      "restarts": true
+    },
+    {
+      "name": "folder_of_a_buffer_in_memory",
+      "after": {
+        "replay": {
+          "disk_dir": "D:\\Buffer"
         }
       },
       "restarts": false
@@ -179,6 +204,11 @@
       "name": "desktop_source",
       "before": { "audio": { "desktop_in_full_mix": true } },
       "after": { "audio": { "desktop_excludes_palaclips": false } },
+      "restarts": true
+    },
+    {
+      "name": "sound_codec",
+      "after": { "audio": { "codec": "opus" } },
       "restarts": true
     },
     {

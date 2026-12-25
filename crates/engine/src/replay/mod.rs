@@ -1,9 +1,12 @@
+mod place;
 mod ring;
 #[cfg(windows)]
 mod store;
 
 pub use ring::{PacketRing, TimedPacket};
 #[cfg(windows)]
+#[cfg(test)]
+pub(crate) use store::tests::packet;
 pub use store::{PacketReader, ReplayPacket, Spool};
 #[cfg(windows)]
 pub(crate) use store::{packet_data, share_packet};

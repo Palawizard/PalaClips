@@ -1,7 +1,6 @@
 use std::path::Path;
 use std::rc::Rc;
 
-use palaclips_app_core::view::mix::player_gains;
 use palaclips_app_core::view::stage::{tracks_height, video_height};
 use palaclips_engine::EngineError;
 use palaclips_engine::player::Player;
@@ -18,9 +17,10 @@ use crate::wiring::{handler, with};
 impl PlayerPage {
     pub(super) fn connect_stage(self: &Rc<Self>) {
         let shown = Shown::get(&self.ui);
-        shown.on_video_height(|window, room, tracks| {
-            video_height(window, room, u32::try_from(tracks).ok())
+        shown.on_video_height(|window, room, lanes, tracks| {
+            video_height(window, room, lanes, u32::try_from(tracks).ok())
         });
+        shown.on_toggle_fullscreen(handler(self, |page| page.toggle_fullscreen()));
         let page = Rc::downgrade(self);
         shown.on_video_placed(move |x, y, width, height| {
             with(&page, |page| {
@@ -43,9 +43,29 @@ impl PlayerPage {
             let height = Shown::get(&page.ui).get_tracks_height();
             page.keep(move |player| player.tracks_height = u32::try_from(height).ok());
         }));
+        shown.on_toggle_tracks(handler(self, |page| {
+            let shown = Shown::get(&page.ui);
+            let folded = !shown.get_tracks_folded();
+            shown.set_tracks_folded(folded);
+            page.keep(move |player| player.tracks_folded = folded);
+        }));
         let cover = Cover::get(&self.ui);
         cover.on_menu(self.covers(0));
         cover.on_tip(self.covers(1));
+        cover.on_dialog(self.covers(2));
+        cover.on_controls(self.covers(3));
+    }
+
+    pub(super) fn toggle_fullscreen(&self) {
+        self.set_fullscreen(!Shown::get(&self.ui).get_fullscreen());
+    }
+
+    pub(super) fn set_fullscreen(&self, fullscreen: bool) {
+        let shown = Shown::get(&self.ui);
+        if shown.get_fullscreen() != fullscreen {
+            self.ui.window().set_fullscreen(fullscreen);
+            shown.set_fullscreen(fullscreen);
+        }
     }
 
     fn covers(self: &Rc<Self>, which: usize) -> impl Fn(f32, f32, f32, f32) + 'static {
@@ -74,7 +94,7 @@ impl PlayerPage {
         let Some(opened) = &mut *opened else {
             return;
         };
-        if area.is_empty() || opened.failure.is_some() {
+        if area.is_empty() || opened.released || opened.failure.is_some() {
             return;
         }
         let place = area.in_pixels(self.ui.window().scale_factor());
@@ -83,7 +103,7 @@ impl PlayerPage {
             Some(surface) => match surface.place(place) {
                 Ok(true) => opened.media.redraw(),
                 Ok(false) => {}
-                Err(error) => tracing::warn!(%error, "vidéo mal placée dans la fenêtre"),
+                Err(error) => tracing::warn!(%error, "video misplaced in the window"),
             },
         }
         self.open_holes(opened);
@@ -91,7 +111,7 @@ impl PlayerPage {
 
     fn start(&self, opened: &mut Opened, place: Pixels) {
         let Some(parent) = window_of(self.ui.window()) else {
-            tracing::warn!("la fenêtre de l'app n'est pas encore là pour la vidéo");
+            tracing::warn!("the window of the app is not there yet for the video");
             return;
         };
         let started = parent
@@ -111,8 +131,7 @@ impl PlayerPage {
     }
 
     pub(super) fn first_sound(&self, opened: &Opened) -> (Vec<f32>, f64) {
-        let gains = player_gains(&opened.heard(self.core.player()).tracks);
-        (gains, opened.media.position())
+        (self.gains(opened), opened.media.position())
     }
 
     pub(super) fn started(
@@ -130,7 +149,7 @@ impl PlayerPage {
                 self.watch_time(opened);
             }
             Err(error) => {
-                tracing::warn!(%error, path = opened.clip.path, "lecture impossible");
+                tracing::warn!(%error, path = opened.clip.path, "playback failed");
                 opened.failure = Some(error.localized());
                 self.draw_later();
             }
@@ -143,8 +162,14 @@ impl PlayerPage {
         if let Some(surface) = &mut opened.surface
             && let Err(error) = surface.show_through(&holes)
         {
-            tracing::warn!(%error, "la vidéo cache un menu ou une infobulle");
+            tracing::warn!(%error, "the video hides a menu or a tooltip");
         }
+    }
+
+    pub(super) fn stop_reading(&self, opened: &mut Opened) {
+        self.let_go(opened.media.stop(), opened.surface.take());
+        // The image that the mouse waited for will never come.
+        opened.scrub.loaded(&mut opened.media);
     }
 
     // The player waits for its threads: that is not the time of the window, but destroying the surface is.
@@ -182,6 +207,6 @@ pub(super) fn end(
             then();
         });
     ending.map(drop).inspect_err(|error| {
-        tracing::warn!(%error, "lecteur fermé dans le fil de la fenêtre");
+        tracing::warn!(%error, "player closed on the window thread");
     })
 }

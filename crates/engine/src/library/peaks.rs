@@ -9,7 +9,9 @@ use super::streams::Streams;
 use crate::decode::{Resampler, decoder, ffmpeg_error, frames, open_input, planar, seconds};
 use crate::error::Result;
 
-pub const PEAK_BINS: usize = 1_600;
+pub const PEAKS_PER_SEC: usize = 200;
+// A damaged time must not ask for more memory than a day of sound.
+const MOST_PEAKS: usize = PEAKS_PER_SEC * 24 * 3600;
 
 // Nothing when the clip has no such track, or when the reading is cancelled.
 pub fn clip_peaks(clip: &Path, track: usize, cancel: &AtomicBool) -> Result<Option<Vec<u8>>> {
@@ -27,7 +29,7 @@ fn read_peaks(
     };
     keep_only(&mut input, sound.index);
     let mut decoder = decoder(&sound.parameters, sound.time_base)?;
-    let mut peaks = Peaks::over(length_secs(&input, sound.index));
+    let mut peaks = Peaks::default();
     while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
         if cancelled() {
             return Ok(None);
@@ -47,7 +49,7 @@ fn read_peaks(
             seconds(frame.best_effort_timestamp, sound.time_base),
         )?;
     }
-    Ok(Some(peaks.levels()))
+    Ok(Some(peaks.levels))
 }
 
 // The images are most of the file: the reading jumps over them.
@@ -59,30 +61,14 @@ fn keep_only(input: &mut AVFormatContextInput, kept: usize) {
     }
 }
 
-fn length_secs(input: &AVFormatContextInput, index: usize) -> f64 {
-    let stream = &input.streams()[index];
-    if stream.duration > 0 {
-        seconds(stream.duration, stream.time_base)
-    } else {
-        input.duration.max(1) as f64 / f64::from(ffi::AV_TIME_BASE)
-    }
-}
-
+// Each level is at its time in the file, whatever the length of the track.
+#[derive(Default)]
 struct Peaks {
-    bins: Vec<f32>,
-    length_secs: f64,
+    levels: Vec<u8>,
     resampler: Option<Resampler>,
 }
 
 impl Peaks {
-    fn over(length_secs: f64) -> Self {
-        Self {
-            bins: vec![0.0; PEAK_BINS],
-            length_secs,
-            resampler: None,
-        }
-    }
-
     fn raise(&mut self, frame: &AVFrame, start_secs: f64) -> Result<()> {
         if frame.format != ffi::AV_SAMPLE_FMT_FLTP {
             let converted = planar(frame, &mut self.resampler)?;
@@ -100,18 +86,23 @@ impl Peaks {
             };
             for (offset, value) in plane.iter().enumerate() {
                 let at = start_secs + offset as f64 / rate;
-                let bin = ((at / self.length_secs) * PEAK_BINS as f64) as usize;
-                if let Some(peak) = self.bins.get_mut(bin.min(PEAK_BINS - 1)) {
-                    *peak = peak.max(value.abs());
-                }
+                self.raise_at(at, (value.abs().min(1.0) * 255.0).round() as u8);
             }
         }
         Ok(())
     }
 
-    fn levels(self) -> Vec<u8> {
-        let level = |peak: f32| (peak.clamp(0.0, 1.0) * 255.0).round() as u8;
-        self.bins.into_iter().map(level).collect()
+    // What an encoder adds before the first moment of the file is not heard.
+    fn raise_at(&mut self, seconds: f64, level: u8) {
+        let place = (seconds * PEAKS_PER_SEC as f64).floor();
+        if !(0.0..MOST_PEAKS as f64).contains(&place) {
+            return;
+        }
+        let place = place as usize;
+        if place >= self.levels.len() {
+            self.levels.resize(place + 1, 0);
+        }
+        self.levels[place] = self.levels[place].max(level);
     }
 }
 

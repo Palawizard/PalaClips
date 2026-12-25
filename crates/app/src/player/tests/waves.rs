@@ -51,7 +51,7 @@ fn the_sound_of_each_track_is_drawn_and_follows_the_width_it_is_given() {
     assert_eq!(messages(), ["Préparation des pistes…"; 3]);
     opened.waves_read();
     let shown = opened.player_shown();
-    assert_eq!(shown.get_waves_error(), "");
+    assert!(!shown.get_waves_failed());
     let drawn = opened.wave_widths();
     assert!(drawn[0].is_some(), "the file has one track");
     assert_eq!(drawn[1..], [None; 2], "and nothing for the others");
@@ -74,16 +74,16 @@ fn sound_that_can_not_be_drawn_says_so_and_is_read_again_when_asked() {
     let opened = OnScreen::at(&app, Place::Gallery);
     opened.play(clip());
     let shown = opened.player_shown();
-    assert_eq!(shown.get_waves_error(), "");
+    assert!(!shown.get_waves_failed());
     opened.waves_read();
-    assert_ne!(shown.get_waves_error(), "", "the clip is in no library");
+    assert!(shown.get_waves_failed(), "the clip is in no library");
     assert_eq!(opened.wave_widths(), [None; 4]);
 
     shown.invoke_retry_waves();
     opened.settle();
-    assert_eq!(shown.get_waves_error(), "");
+    assert!(!shown.get_waves_failed());
     opened.waves_read();
-    assert_ne!(shown.get_waves_error(), "");
+    assert!(shown.get_waves_failed());
 
     shown.invoke_retry_waves();
     opened.settle();
@@ -91,7 +91,7 @@ fn sound_that_can_not_be_drawn_says_so_and_is_read_again_when_asked() {
         .player()
         .wave_read(0, Err(Localized::new("disk_full")));
     opened.settle();
-    assert_ne!(shown.get_waves_error(), "", "one track that fails is said");
+    assert!(shown.get_waves_failed(), "one track that fails is said");
 }
 
 #[test]
@@ -140,5 +140,5 @@ fn a_reading_that_was_replaced_says_nothing_any_more() {
     first.cancel.store(true, Ordering::Relaxed);
     main_thread::run();
     opened.settle();
-    assert_eq!(opened.player_shown().get_waves_error(), "");
+    assert!(!opened.player_shown().get_waves_failed());
 }

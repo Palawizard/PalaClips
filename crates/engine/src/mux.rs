@@ -57,7 +57,7 @@ impl Mp4Writer {
     fn open(path: &Path, streams: &[MuxStream], mut options: Option<AVDictionary>) -> Result<Self> {
         route_ffmpeg_logs();
         let filename = CString::new(path.to_string_lossy().as_bytes())
-            .map_err(|_| EngineError::Mux("chemin de fichier invalide".into()))?;
+            .map_err(|_| EngineError::Mux("invalid file path".into()))?;
         let mut output = AVFormatContextOutput::create(&filename).map_err(mux_error)?;
         let oformat = output.oformat();
         for spec in streams {
@@ -69,7 +69,7 @@ impl Mp4Writer {
             }
             if let Some(title) = &spec.title {
                 let title = CString::new(title.as_str())
-                    .map_err(|_| EngineError::Mux("titre de piste invalide".into()))?;
+                    .map_err(|_| EngineError::Mux("invalid track title".into()))?;
                 stream.set_metadata(Some(AVDictionary::new(c"title", &title, 0).set(
                     c"handler_name",
                     &title,
@@ -115,7 +115,7 @@ impl Mp4Writer {
         let (packet_time_base, stream_time_base) = *self
             .time_bases
             .get(stream)
-            .ok_or_else(|| EngineError::Mux(format!("flux {stream} inconnu")))?;
+            .ok_or_else(|| EngineError::Mux(format!("unknown stream {stream}")))?;
         if packet.duration == 0 {
             packet.set_duration(1);
         }
@@ -157,11 +157,12 @@ fn mux_error(error: rsmpeg::error::RsmpegError) -> EngineError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::AudioCodec;
     use crate::decode::{ffmpeg_error, open_input};
-    use crate::encode::AacEncoder;
+    use crate::encode::SoundEncoder;
 
     fn tone_packets(seconds: usize) -> Result<(MuxStream, Vec<AVPacket>)> {
-        let mut encoder = AacEncoder::open(48_000, 2, 192)?;
+        let mut encoder = SoundEncoder::open(AudioCodec::Aac, 48_000, 2, 192)?;
         let tone: Vec<f32> = (0..48_000 * 2 * seconds)
             .map(|index| ((index / 2) as f32 * 0.05).sin() * 0.3)
             .collect();

@@ -1,20 +1,18 @@
-import { Theme, Title, Prose, Rule, Motion } from "theme.slint";
 import { Texts } from "texts.slint";
-import { Button, ButtonKind, Modal } from "controls.slint";
+import { Button, ButtonKind } from "controls.slint";
+import { Dialog } from "dialog.slint";
 import { Shell } from "model.slint";
 
-export component LeaveDialog inherits Rectangle {
-    background: Theme.backdrop;
-    opacity: 0;
-    animate opacity { duration: Motion.allowed ? 150ms : 0ms; easing: Theme.ease-out; }
+export component LeaveDialog inherits Dialog {
+    title: Texts.t("leave.title");
+    body: Shell.leave.pages;
+    warning: Shell.leave.warning;
 
     init => {
-        self.opacity = 1;
-        Modal.dialog = true;
         if Shell.leave.restarts { stay.take-focus(); } else { apply.take-focus(); }
     }
-
-    function step(forward: bool) {
+    given-up => { Shell.stay(); }
+    moved(forward) => {
         if stay.focused {
             if forward { discard.take-focus(); } else { apply.take-focus(); }
         } else if discard.focused {
@@ -24,70 +22,27 @@ export component LeaveDialog inherits Rectangle {
         }
     }
 
-    TouchArea { }
-
-    FocusScope {
-        focus-on-click: false;
-        focus-on-tab-navigation: false;
-        capture-key-pressed(event) => {
-            if event.text == Key.Escape { Shell.stay(); return accept; }
-            if event.text == Key.Backtab { root.step(false); return accept; }
-            if event.text == Key.Tab { root.step(true); return accept; }
-            return reject;
-        }
-
-        panel := Rectangle {
-            width: min(440px, root.width - 48px);
-            height: content.preferred-height;
-            background: Theme.surface-2;
-            border-width: 1px;
-            border-color: Theme.line-strong;
-            border-radius: 6px;
-            accessible-role: groupbox;
-            accessible-label: Texts.t("leave.title");
-            accessible-description: Shell.leave.pages + " " + Shell.leave.warning;
-
-            content := VerticalLayout {
-                VerticalLayout {
-                    padding: 20px;
-                    padding-bottom: 16px;
-                    spacing: 8px;
-                    Title { text: Texts.t("leave.title"); }
-                    Prose { text: Shell.leave.pages; }
-                    if Shell.leave.warning != "": Prose { text: Shell.leave.warning; }
-                }
-                Rule { }
-                HorizontalLayout {
-                    alignment: end;
-                    padding: 12px;
-                    padding-left: 20px;
-                    padding-right: 20px;
-                    spacing: 8px;
-                    stay := Button {
-                        in-dialog: true;
-                        enabled: !Shell.leave.applying;
-                        blocked-cursor: MouseCursor.wait;
-                        kind: ButtonKind.quiet;
-                        text: Texts.t("leave.stay");
-                        clicked => { Shell.stay(); }
-                    }
-                    discard := Button {
-                        in-dialog: true;
-                        enabled: !Shell.leave.applying;
-                        blocked-cursor: MouseCursor.wait;
-                        text: Texts.t("leave.discard");
-                        clicked => { Shell.discard(); }
-                    }
-                    apply := Button {
-                        in-dialog: true;
-                        enabled: !Shell.leave.applying;
-                        blocked-cursor: MouseCursor.wait;
-                        kind: ButtonKind.primary;
-                        text: Shell.leave.apply;
-                        clicked => { Shell.apply(); }
-                    }
-                }
-            }
-        }
+    stay := Button {
+        in-dialog: true;
+        enabled: !Shell.leave.applying;
+        blocked-cursor: MouseCursor.wait;
+        kind: ButtonKind.quiet;
+        text: Texts.t("leave.stay");
+        clicked => { Shell.stay(); }
+    }
+    discard := Button {
+        in-dialog: true;
+        enabled: !Shell.leave.applying;
+        blocked-cursor: MouseCursor.wait;
+        text: Texts.t("leave.discard");
+        clicked => { Shell.discard(); }
+    }
+    apply := Button {
+        in-dialog: true;
+        enabled: !Shell.leave.applying;
+        blocked-cursor: MouseCursor.wait;
+        kind: ButtonKind.primary;
+        text: Shell.leave.apply;
+        clicked => { Shell.apply(); }
     }
 }

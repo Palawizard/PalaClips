@@ -45,11 +45,12 @@ mod shown {
     pub fn pick_folder(
         window: &slint::Window,
         language: Language,
+        title: &str,
         from: Option<&Path>,
         done: impl FnOnce(Option<PathBuf>) + 'static,
     ) -> Result<(), Localized> {
         let mut dialog = AsyncFileDialog::new()
-            .set_title(text(language, "dialog.clipsDir"))
+            .set_title(text(language, title))
             .set_can_create_directories(true);
         if let Some(from) = from {
             dialog = dialog.set_directory(from);
@@ -88,7 +89,7 @@ mod shown {
     fn wait_for(answer: impl Future<Output = ()> + 'static) -> Result<(), Localized> {
         let asked = slint::spawn_local(answer);
         asked.map(|_| ()).map_err(|error| {
-            tracing::warn!(%error, "sélecteur de fichier impossible à ouvrir");
+            tracing::warn!(%error, "the file picker could not be opened");
             internal_error()
         })
     }
@@ -117,6 +118,7 @@ mod shown {
     pub fn pick_folder(
         _: &slint::Window,
         _: Language,
+        _: &str,
         _: Option<&Path>,
         done: impl FnOnce(Option<PathBuf>) + 'static,
     ) -> Result<(), Localized> {

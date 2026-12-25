@@ -8,6 +8,7 @@ use rsmpeg::avutil::{AVFrame, AVRational, ra};
 use rsmpeg::error::RsmpegError;
 use rsmpeg::ffi;
 
+use super::super::SAME_IMAGE_SECS;
 use super::super::compress_audio::audio_layout;
 use super::super::losses::Losses;
 use super::super::sounds::{MixedTrack, Part, Sounds};
@@ -23,7 +24,7 @@ fn pixel_format_name(format: ffi::AVPixelFormat) -> Result<String> {
     // SAFETY: av_get_pix_fmt_name returns a static string or null for an unknown format.
     let name = unsafe { ffi::av_get_pix_fmt_name(format) };
     if name.is_null() {
-        return Err(EngineError::Encoder("format d'image inconnu".into()));
+        return Err(EngineError::Encoder("unknown image format".into()));
     }
     // SAFETY: checked non-null above; the string is static and nul-terminated.
     Ok(unsafe { CStr::from_ptr(name) }
@@ -50,11 +51,11 @@ impl VideoChain {
             "video_size={}x{}:pix_fmt={}:time_base={}/{}:pixel_aspect=1/1",
             decoder.width, decoder.height, decoder.pix_fmt, time_base.num, time_base.den
         ))
-        .map_err(|_| EngineError::Encoder("paramètres de filtre invalides".into()))?;
+        .map_err(|_| EngineError::Encoder("invalid filter settings".into()))?;
         let buffer = AVFilter::get_by_name(c"buffer")
-            .ok_or_else(|| EngineError::Encoder("filtre buffer absent".into()))?;
+            .ok_or_else(|| EngineError::Encoder("no buffer filter".into()))?;
         let sink = AVFilter::get_by_name(c"buffersink")
-            .ok_or_else(|| EngineError::Encoder("filtre buffersink absent".into()))?;
+            .ok_or_else(|| EngineError::Encoder("no buffersink filter".into()))?;
         {
             let mut source_context = graph
                 .create_filter_context(&buffer, c"in", Some(&args))
@@ -70,7 +71,7 @@ impl VideoChain {
                 plan.height,
                 pixel_format_name(format)?
             ))
-            .map_err(|_| EngineError::Encoder("filtre invalide".into()))?;
+            .map_err(|_| EngineError::Encoder("invalid filter".into()))?;
             let outputs = AVFilterInOut::new(c"in", &mut source_context, 0);
             let inputs = AVFilterInOut::new(c"out", &mut sink_context, 0);
             graph
@@ -85,14 +86,14 @@ impl VideoChain {
         let mut source = self
             .graph
             .get_filter(c"in")
-            .ok_or_else(|| EngineError::Encoder("filtre d'entrée perdu".into()))?;
+            .ok_or_else(|| EngineError::Encoder("input filter lost".into()))?;
         source
             .buffersrc_add_frame(frame, None)
             .map_err(ffmpeg_error)?;
         let mut sink = self
             .graph
             .get_filter(c"out")
-            .ok_or_else(|| EngineError::Encoder("filtre de sortie perdu".into()))?;
+            .ok_or_else(|| EngineError::Encoder("output filter lost".into()))?;
         let mut out = Vec::new();
         loop {
             match sink.buffersink_get_frame(None) {
@@ -131,7 +132,7 @@ impl Encode {
         let decoder = decoder(&video.parameters, video.time_base)?;
         let chosen = pick_encoder_for_file(job.encoders, request.codec.video_codec())?;
         let hdr = job.source.hdr;
-        tracing::info!(encoder = %chosen.name, hdr, "compression : encodeur choisi");
+        tracing::info!(encoder = %chosen.name, hdr, "compression: encoder chosen");
         let fps = plan.fps.max(1) as i32;
         let encoder = SystemFrameEncoder::open(
             &chosen.name,
@@ -217,16 +218,16 @@ impl Encode {
         let mut keep = Vec::new();
         for mut frame in frames(&mut self.decoder, packet)? {
             let at = seconds(frame.best_effort_timestamp, self.video_base);
-            if at < begin {
+            if at < begin - SAME_IMAGE_SECS {
                 continue;
             }
-            if at >= end {
+            if at >= end - SAME_IMAGE_SECS {
                 finished = true;
                 continue;
             }
             progress(((at - begin) / (end - begin)).clamp(0.0, 1.0));
             self.last_image = Some(at);
-            frame.set_pts(timestamp(at - begin, self.video_base));
+            frame.set_pts(timestamp((at - begin).max(0.0), self.video_base));
             keep.push(frame);
         }
         if !keep.is_empty() && !std::mem::replace(&mut self.threads_lowered, true) {

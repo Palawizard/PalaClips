@@ -2,13 +2,14 @@ use std::cell::RefCell;
 
 use palaclips_app_core::view::destination::{Destination, Section};
 use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveGuard, LeaveStep, LeaveText};
+use palaclips_app_core::view::quit::QuitText;
 use palaclips_engine::events::Localized;
 use slint::Global;
 
 use super::Page;
 use crate::draft::Owner;
 use crate::player::ClipToPlay;
-use crate::ui::{LeaveRequest, Shell, Typing};
+use crate::ui::{LeaveRequest, MainWindow, QuitRequest, Shell, Typing};
 use crate::window;
 
 #[cfg(test)]
@@ -54,6 +55,12 @@ impl Leaving {
     }
 }
 
+// A field gives its value at the turn after it lost the focus: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/properties/change_tracker.rs#L237
+pub fn end_typing(ui: &MainWindow) {
+    Typing::get(ui).invoke_end();
+    slint::platform::update_timers_and_animations();
+}
+
 impl Page {
     pub fn draft_changed(&self, owner: Owner) {
         let mut guard = self.leaving.guard.borrow_mut();
@@ -93,17 +100,31 @@ impl Page {
         self.asked_to_leave(LeaveAction::Close).is_some()
     }
 
-    fn asked_to_leave(&self, action: LeaveAction) -> Option<LeaveAction> {
-        self.end_typing();
-        let allowed = self.leaving.guard.borrow_mut().leave(action);
-        self.show_leave_request();
-        allowed
+    // One question at a time: changes that are being applied keep theirs.
+    pub fn ask_to_quit(&self, question: QuitText) {
+        self.choose(LeaveChoice::Stay);
+        if self.leaving.guard.borrow().asking().is_none() {
+            Shell::get(&self.ui).set_quit_asked(question.into());
+        }
     }
 
-    // A field gives its value at the turn after it lost the focus: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/properties/change_tracker.rs#L237
-    fn end_typing(&self) {
-        Typing::get(&self.ui).invoke_end();
-        slint::platform::update_timers_and_animations();
+    // What quitting would stop may end while the question is on screen.
+    pub fn refresh_quit_question(&self) {
+        let shell = Shell::get(&self.ui);
+        if shell.get_quit_asked().open {
+            let question = self.core.quit_question();
+            shell.set_quit_asked(question.map(QuitRequest::from).unwrap_or_default());
+        }
+    }
+
+    fn asked_to_leave(&self, action: LeaveAction) -> Option<LeaveAction> {
+        end_typing(&self.ui);
+        let allowed = self.leaving.guard.borrow_mut().leave(action);
+        if allowed.is_none() {
+            Shell::get(&self.ui).set_quit_asked(QuitRequest::default());
+        }
+        self.show_leave_request();
+        allowed
     }
 
     pub(super) fn leave(&self, leaves: bool, action: LeaveAction) {
@@ -120,7 +141,7 @@ impl Page {
     fn follow(&self, action: LeaveAction) {
         match action {
             LeaveAction::Close => {
-                crate::app::on_main_thread(window::close);
+                window::leave(self);
             }
             LeaveAction::Play(found) => self.play(*found),
             LeaveAction::Open(destination) => self.go_to(&destination),
@@ -187,6 +208,17 @@ impl Page {
         let mut request = request.map(LeaveRequest::from).unwrap_or_default();
         request.applying = self.leaving.applying.borrow().is_some();
         Shell::get(&self.ui).set_leave(request);
+    }
+}
+
+impl From<QuitText> for QuitRequest {
+    fn from(text: QuitText) -> Self {
+        Self {
+            open: true,
+            title: text.title.into(),
+            body: text.body.into(),
+            stay: text.stay.into(),
+        }
     }
 }
 

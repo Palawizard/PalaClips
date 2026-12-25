@@ -68,6 +68,7 @@ export struct QualityQuestion {
     current: int,
     has-amount: bool,
     amount: Amount,
+    folder: string,
 }
 
 export global QualitySettings {
@@ -84,6 +85,7 @@ export global QualitySettings {
     callback choose-tab(int);
     callback step-tab(TabStep);
     callback to-disk();
+    callback change-folder();
     callback follow(bool);
     callback answer(int, int);
     callback set-amount(int, int);
@@ -181,8 +183,14 @@ export global GeneralSettings {
     in property <bool> arm-on-startup;
     in property <bool> sound;
     in property <bool> toast;
-    in property <bool> full-mix-muted;
+    in property <[MenuRow]> openings;
+    in property <int> opening;
     in property <bool> play-on-click;
+    in property <bool> auto-arm;
+    in property <[MenuRow]> delays;
+    in property <int> delay;
+    in property <[MenuRow]> closings;
+    in property <int> closing;
     in property <[MenuRow]> themes;
     in property <int> theme;
     in property <[MenuRow]> languages;
@@ -195,8 +203,11 @@ export global GeneralSettings {
     callback set-arm-on-startup(bool);
     callback set-sound(bool);
     callback set-toast(bool);
-    callback set-full-mix-muted(bool);
+    callback choose-opening(int);
     callback set-play-on-click(bool);
+    callback set-auto-arm(bool);
+    callback choose-delay(int);
+    callback choose-closing(int);
     callback choose-theme(int);
     callback choose-language(int);
     callback export-diagnostic();

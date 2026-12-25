@@ -136,7 +136,7 @@ pub fn measure_tracks(signals: &ClipSignals) -> Vec<Option<Measurement>> {
                 beeps = beeps.len(),
                 peak = measure::peak_of(&signal.samples),
                 ?measurement,
-                "piste mesurée au calibrage"
+                "track measured by the calibration"
             );
             measurement
         })

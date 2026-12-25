@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use palaclips_app_core::hotkeys::Hotkeys;
 use palaclips_app_core::i18n::{LanguageSetting, text};
-use palaclips_app_core::settings::Theme;
+use palaclips_app_core::settings::{OnClose, Opening, Theme};
 use palaclips_engine::events::Localized;
 use slint::language::ColorScheme;
 use slint::platform::Key;
@@ -37,7 +37,7 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
     let opened = Opened::on_settings(&app, Section::General);
     let core = &app.core;
     type Read<'a> = Box<dyn Fn() -> bool + 'a>;
-    let switches: [(&str, Read); 6] = [
+    let switches: [(&str, Read); 5] = [
         (
             "Démarrer avec Windows",
             Box::new(|| core.autostart().expect("autostart")),
@@ -48,7 +48,6 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
         ),
         ("Son de confirmation", Box::new(|| core.feedback().sound)),
         ("Notification", Box::new(|| core.feedback().toast)),
-        ("Couper le Mix", Box::new(|| core.player().mute_full_mix)),
         ("Lire un clip", Box::new(|| core.player().play_on_click)),
     ];
     for (name, saved) in switches {
@@ -78,6 +77,41 @@ fn one_click_plays_a_clip_as_soon_as_it_is_chosen() {
     let (plays, one_click) = shown();
     assert!(plays);
     assert_ne!(one_click, two_clicks);
+}
+
+#[test]
+fn arming_with_a_game_shows_its_delay_and_saves_both() {
+    let app = TestApp::new("general-auto-arm");
+    let opened = Opened::on_settings(&app, Section::General);
+    let delay = "Désarmer après";
+    let offered = || {
+        let groups = opened.items(AccessibleRole::RadioGroup);
+        groups.iter().any(|group| label(group).starts_with(delay))
+    };
+    assert!(!offered());
+    opened.click_on(AccessibleRole::Switch, "Armer quand un jeu");
+    opened.work_done();
+    assert!(app.core.auto_arm().enabled);
+    assert_eq!(chosen(&opened, delay), "1 min");
+    opened.click_on(AccessibleRole::RadioButton, "5 min");
+    opened.work_done();
+    assert_eq!(app.core.auto_arm().delay_secs, 300);
+    opened.click_on(AccessibleRole::Switch, "Armer quand un jeu");
+    opened.work_done();
+    assert!(!offered());
+    assert!(!app.core.auto_arm().enabled);
+}
+
+#[test]
+fn what_the_cross_does_is_chosen_and_saved() {
+    let app = TestApp::new("general-closing");
+    let opened = Opened::on_settings(&app, Section::General);
+    let group = "À la fermeture";
+    assert_eq!(chosen(&opened, group), "Garder en arrière-plan");
+    opened.click_on(AccessibleRole::RadioButton, "Quitter");
+    opened.work_done();
+    assert_eq!(chosen(&opened, group), "Quitter");
+    assert_eq!(app.core.on_close(), OnClose::Quit);
 }
 
 #[test]
@@ -122,6 +156,24 @@ fn a_language_is_chosen_without_a_restart() {
     opened.work_done();
     assert_eq!(app.core.language_setting(), LanguageSetting::Fr);
     assert_eq!(chosen(&opened, "Langue"), "Français");
+}
+
+#[test]
+fn what_a_clip_opens_with_is_saved_as_soon_as_it_is_chosen() {
+    let app = TestApp::new("general-opening");
+    let opened = Opened::on_settings(&app, Section::General);
+    let group = "Son à l'ouverture d'un clip";
+    assert_eq!(chosen(&opened, group), "Pistes séparées");
+    for (name, opening) in [
+        ("Mix complet seul", Opening::FullMix),
+        ("Tout", Opening::Everything),
+        ("Pistes séparées", Opening::Separate),
+    ] {
+        opened.click_on(AccessibleRole::RadioButton, name);
+        opened.work_done();
+        assert_eq!(app.core.player().opening(), opening);
+        assert_eq!(chosen(&opened, group), name);
+    }
 }
 
 #[test]
@@ -204,6 +256,7 @@ fn a_diagnostic_that_cannot_be_written_says_why() {
 fn a_reset_is_confirmed_and_the_focus_never_gets_lost() {
     let app = TestApp::with_engine("general-reset");
     let opened = Opened::on_settings(&app, Section::General);
+    opened.show_the_whole_section();
     let change = app.core.update(|settings| {
         settings.theme = Theme::Light;
         settings.feedback.sound = false;
@@ -241,6 +294,7 @@ fn a_reset_that_fails_in_part_shows_what_it_changed() {
     app.core.set_autostart(true).expect("autostart");
     app.shell.take_shortcut("Alt+F10");
     let opened = Opened::on_settings(&app, Section::General);
+    opened.show_the_whole_section();
     assert!(checked(&opened, "Démarrer avec Windows"));
     opened.click_on(AccessibleRole::Button, "Réinitialiser…");
     opened.click_on(AccessibleRole::Button, "Réinitialiser");

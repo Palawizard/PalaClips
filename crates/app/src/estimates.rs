@@ -53,7 +53,7 @@ pub fn measure(config: &EngineConfig) -> Measured {
 
 fn read(config: &EngineConfig) -> Option<ReplayEstimate> {
     estimate_replay(config)
-        .inspect_err(|error| tracing::warn!(%error, "qualité de la capture non estimée"))
+        .inspect_err(|error| tracing::warn!(%error, "capture quality not estimated"))
         .ok()
 }
 

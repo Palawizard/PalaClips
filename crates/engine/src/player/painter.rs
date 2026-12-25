@@ -39,7 +39,7 @@ impl std::fmt::Debug for Painter {
 pub fn has_video_processor(device: &ID3D11Device, clip: Size) -> bool {
     GpuConverter::to_screen(device, clip, clip, RATE_HINT, false)
         .inspect_err(|error| {
-            tracing::warn!(%error, "pas de Video Processor, images décodées par le processeur");
+            tracing::warn!(%error, "no Video Processor, the processor decodes the images");
         })
         .is_ok()
 }
@@ -71,7 +71,7 @@ impl Painter {
         target: &ID3D11Texture2D,
     ) -> Result<()> {
         let texture = frame_texture(frame)
-            .ok_or_else(|| EngineError::Encoder("image décodée sans texture".into()))?;
+            .ok_or_else(|| EngineError::Encoder("decoded image without a texture".into()))?;
         let output = Size::of(target);
         let full_range = is_full_range(frame);
         let known = self.converter.take().filter(|(converter, full)| {

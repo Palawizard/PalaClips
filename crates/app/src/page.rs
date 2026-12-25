@@ -3,7 +3,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use palaclips_app_core::i18n;
+use palaclips_app_core::notice::Opens;
 use palaclips_app_core::view::alerts::fixed_in;
+use palaclips_app_core::view::compress::target;
 use palaclips_app_core::view::config_draft::Save;
 use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
 use palaclips_app_core::view::drafts::DraftRequest;
@@ -19,6 +21,7 @@ use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::{EngineEvent, EngineState, Localized};
 use slint::{Global, PlatformError};
 
+pub use self::leaving::end_typing;
 use self::leaving::{LeaveAction, Leaving};
 use self::part::Part;
 use crate::app_icons::AppIcons;
@@ -35,12 +38,14 @@ use crate::player::{ClipToPlay, PlayerPage};
 use crate::settings::{SettingsPage, section_of};
 use crate::status::StatusPage;
 use crate::ui::{
-    Capture, Footer, Gallery, MainWindow, Place, Player, RailRow, Settings, Shell, Status,
+    Capture, Footer, Gallery, MainWindow, Place, Player, QuitRequest, RailRow, Settings, Shell,
+    Status,
 };
 use crate::wiring::{handler, with};
 use crate::worker::{Worker, noted};
-use crate::{menus, texts, window};
+use crate::{app, menus, texts, window};
 
+mod beside;
 mod leaving;
 mod part;
 #[cfg(test)]
@@ -252,6 +257,9 @@ impl Page {
                 if let EngineEvent::StateChanged { state } = &event {
                     self.engine_state(*state);
                 }
+                if let EngineEvent::PostRoll { .. } = &event {
+                    self.refresh_quit_question();
+                }
                 self.meters.receive(&event);
                 self.parts().iter().for_each(|part| part.receive(&event));
                 self.onboarding.receive(&event);
@@ -267,16 +275,30 @@ impl Page {
                 self.onboarding.trial().library_changed();
             }
             AppEvent::ExportProgress(progress) => self.player.export_moved(&progress),
+            AppEvent::ExportReplaces(path) => self.player.release(&path),
             AppEvent::ExportFinished(finished) => {
+                if finished.replaced {
+                    self.compress.clip_replaced(&finished.source);
+                }
                 self.fail_all(self.player.export_finished(finished));
+                self.refresh_quit_question();
             }
-            AppEvent::CompressChanged(job) => self.fail_all(self.compress.job_changed(&job)),
+            AppEvent::CompressChanged(job) => {
+                let followed = self.player.compression_moved(&job);
+                let troubles = self.compress.job_changed(&job);
+                if !followed {
+                    self.fail_all(troubles);
+                    self.core.copy_ready(&job, window::sight(self));
+                }
+                self.refresh_quit_question();
+            }
         }
     }
 
     pub fn engine_state(&self, state: EngineState) {
         let drafts = self.drafts();
         drafts.iter().for_each(|draft| draft.engine_state(state));
+        self.refresh_quit_question();
     }
 
     pub fn set_rate(&self, rate: LevelRate) {
@@ -309,7 +331,9 @@ impl Page {
         shell.set_clip_hint(i18n::text(self.core.language(), clip_hint_key(plays)).into());
         self.parts().iter().for_each(|part| part.refresh());
         self.player.refresh();
+        self.show_target();
         self.onboarding.refresh();
+        self.refresh_quit_question();
     }
 
     fn open(&self, destination: Destination) {
@@ -347,6 +371,7 @@ impl Page {
         });
         self.show_only(None);
         self.player.open(found);
+        self.show_target();
         self.show_view(View::Gallery);
     }
 
@@ -433,6 +458,17 @@ impl Page {
         shell.set_view(place_of(view));
     }
 
+    pub fn show_noticed(self: &Rc<Self>, opens: &Opens) {
+        if self.onboarding.is_open() {
+            return;
+        }
+        match opens {
+            Opens::Status => self.open(Destination::page(View::Status)),
+            Opens::Compress => self.open(Destination::page(View::Compress)),
+            Opens::Clip(path) => self.open_clip(path.clone()),
+        }
+    }
+
     fn open_clip(self: &Rc<Self>, path: String) {
         self.status.notify(None);
         let plays = self.core.player().play_on_click;
@@ -476,9 +512,22 @@ impl Page {
         let player = Player::get(&self.ui);
         player.on_back(handler(self, |page| page.leave_player()));
         player.on_trash(handler(self, |page| page.trash_played()));
+        let page = Rc::downgrade(self);
+        player.on_open_beside(move |step| with(&page, |page| page.open_beside(step)));
         player.on_compress(handler(self, |page| {
             page.compress_videos(page.player.to_compress().into_iter().collect());
         }));
+        let page = Rc::downgrade(self);
+        player.on_share(move |copies| {
+            with(&page, |page| {
+                page.player.share(&page.compress.options(), copies)
+            });
+        });
+    }
+
+    fn show_target(&self) {
+        let size = target(self.core.language(), self.compress.options().target_bytes());
+        Player::get(&self.ui).set_compress_target(size.into());
     }
 
     fn connect_links(self: &Rc<Self>) {
@@ -526,6 +575,10 @@ impl Page {
         shell.on_stay(handler(self, |page| page.choose(LeaveChoice::Stay)));
         shell.on_discard(handler(self, |page| page.choose(LeaveChoice::Discard)));
         shell.on_apply(handler(self, |page| page.choose(LeaveChoice::Apply)));
+        shell.on_stay_open(handler(self, |page| {
+            Shell::get(&page.ui).set_quit_asked(QuitRequest::default());
+        }));
+        shell.on_quit(app::quit);
         let footer = Footer::get(&self.ui);
         footer.on_apply(handler(self, |page| page.end_draft(true)));
         footer.on_discard(handler(self, |page| page.end_draft(false)));

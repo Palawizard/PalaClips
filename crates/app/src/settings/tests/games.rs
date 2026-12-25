@@ -266,6 +266,7 @@ fn an_icon_shows_as_soon_as_it_is_read() {
         ..session("Zelda", 0.0)
     };
     let opened = Opened::on_games(&app, &[zelda], &[]);
+    opened.work_done();
     assert_eq!(icons_asked(70_001..=70_001), [70_001]);
     let pixels = slint::SharedPixelBuffer::clone_from_slice(&[255; 16], 2, 2);
     opened.page.icon_read("zelda.exe".into(), Some(pixels));

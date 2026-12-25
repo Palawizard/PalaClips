@@ -1,0 +1,28 @@
+import { Texts } from "texts.slint";
+import { Button, ButtonKind } from "controls.slint";
+import { Dialog } from "dialog.slint";
+import { Shell } from "model.slint";
+
+export component QuitDialog inherits Dialog {
+    title: Shell.quit-asked.title;
+    body: Shell.quit-asked.body;
+
+    init => { stay.take-focus(); }
+    given-up => { Shell.stay-open(); }
+    moved(_) => {
+        if stay.focused { quit.take-focus(); } else { stay.take-focus(); }
+    }
+
+    stay := Button {
+        in-dialog: true;
+        kind: ButtonKind.quiet;
+        text: Shell.quit-asked.stay;
+        clicked => { Shell.stay-open(); }
+    }
+    quit := Button {
+        in-dialog: true;
+        kind: ButtonKind.primary;
+        text: Texts.t("quit.confirm");
+        clicked => { Shell.quit(); }
+    }
+}

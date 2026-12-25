@@ -5,6 +5,7 @@ use palaclips_engine::events::{EngineState, Localized, Severity};
 use serde::Serialize;
 
 use crate::hotkeys::HotkeyAction;
+use crate::notice::Opens;
 use crate::status::alert;
 use crate::{AppCore, i18n};
 
@@ -38,7 +39,7 @@ pub(crate) fn incomplete_clip(source: &str, reason: &Localized) -> Localized {
         .with("reason", reason)
 }
 
-fn file_name(path: &str) -> String {
+pub(crate) fn file_name(path: &str) -> String {
     let name = Path::new(path).file_name();
     name.map_or_else(
         || path.to_owned(),
@@ -50,6 +51,7 @@ fn file_name(path: &str) -> String {
 pub enum Action {
     Arm,
     Disarm,
+    EndReplay,
     Save,
     FinishClip,
     StartRecording,
@@ -83,9 +85,14 @@ pub fn of_hotkey(hotkey: HotkeyAction, state: EngineState) -> Action {
 impl AppCore {
     pub fn run(&self, action: Action) -> Result<()> {
         let engine = self.engine()?;
+        // Before the engine answers: its events do not say who disarmed the replay.
+        if let Ok(mut passed) = self.passed.lock() {
+            passed.ordered(action);
+        }
         match action {
             Action::Arm => engine.arm(),
             Action::Disarm => engine.disarm(),
+            Action::EndReplay => engine.end_replay(),
             Action::Save => engine.save_replay(),
             Action::FinishClip => engine.finish_clip(),
             Action::StartRecording => engine.start_recording(),
@@ -100,11 +107,11 @@ impl AppCore {
         let Err(error) = self.run(action) else {
             return;
         };
-        tracing::warn!(%error, "action demandée hors de la fenêtre impossible");
+        tracing::warn!(%error, "an action asked outside the window failed");
         let text = Localized::new(ACTION_FAILED)
             .with("action", name)
             .with("reason", error.localized());
-        self.toast("toast.actionFailed", &i18n::render(self.language(), &text));
+        self.tell_failure("toast.actionFailed", i18n::render(self.language(), &text));
         self.publish(alert(Severity::Warning, text));
     }
 
@@ -115,13 +122,11 @@ impl AppCore {
 
     // For what ends after the window is closed, with no page left to say it.
     pub fn tell_without_a_window(&self, clips: &[String], error: &Localized) {
-        let told = about_clips(clips, error);
-        let title = if told.code == CLIP_INCOMPLETE {
-            "toast.videoIncomplete"
-        } else {
-            "toast.actionFailed"
-        };
-        self.toast(title, &i18n::render(self.language(), &told));
+        self.tell_ended(about_clips(clips, error), Opens::Status);
+    }
+
+    pub(crate) fn tell_ended(&self, told: Localized, opens: Opens) {
+        self.tell_trouble(&told, opens);
         self.publish(alert(Severity::Warning, told));
     }
 }
@@ -129,6 +134,7 @@ impl AppCore {
 #[cfg(test)]
 mod tests {
     use palaclips_engine::EngineError;
+    use palaclips_engine::chime::Sound;
 
     use super::*;
     use crate::hotkeys;
@@ -214,14 +220,15 @@ mod tests {
     }
 
     #[test]
-    fn what_fails_with_no_window_is_kept_for_the_status_page() {
+    fn what_fails_with_no_window_is_told_and_kept_for_the_status_page() {
         let app = TestApp::new("no-window");
         app.core
             .update(|settings| settings.feedback.toast = false)
             .expect("settings");
         app.core
             .tell_without_a_window(&[], &Localized::new("disk_full"));
-        assert!(app.shell.toasts().is_empty());
+        assert_eq!(app.shell.toasts().len(), 1, "only confirmations are off");
+        assert_eq!(app.shell.sounds(), [Sound::Failed]);
         let alerts = app.core.status().expect("status").alerts;
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].text.code, "disk_full");
@@ -246,7 +253,10 @@ mod tests {
         let alerts = app.core.status().expect("status").alerts;
         let codes: Vec<_> = alerts.iter().map(|alert| alert.text.code).collect();
         assert_eq!(codes, [CLIPS_FAILED, CLIP_FAILED], "told twice, kept once");
-        assert_eq!(alerts[1].message, toasts[0].1);
+        assert_eq!(
+            i18n::render(i18n::Language::Fr, &alerts[1].text),
+            toasts[0].1
+        );
     }
 
     #[test]

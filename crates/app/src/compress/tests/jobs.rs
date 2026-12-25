@@ -118,6 +118,19 @@ fn a_file_that_is_gone_says_so_when_it_is_asked_for() {
 }
 
 #[test]
+fn a_copy_that_the_clipboard_refused_does_not_say_it_was_copied() {
+    let app = TestApp::new("compress-copy-refused");
+    let id = app.held_copy(PATH, JobState::Queued).id;
+    let opened = Opened::at(&app, Place::Compress);
+    let refused = Localized::new("clipboard_failed").with("detail", "busy");
+    for (warnings, copied) in [(vec![refused], false), (Vec::new(), true)] {
+        let row = opened.moves(&app, id, done(warnings));
+        assert_eq!((row.handed_over, row.is_a_copy), (copied, true));
+        assert_eq!(opened.buttons(), ["Copier", "Retirer ace.mp4"]);
+    }
+}
+
+#[test]
 fn another_window_finds_the_jobs_again() {
     let app = TestApp::new("compress-reopened");
     app.held_job(PATH, running(1, 0.5));

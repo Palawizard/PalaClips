@@ -41,7 +41,7 @@ try {
     Write-Journal "$(Get-Date -Format s) $Name : $Target, $Seconds s à $Fps i/s, référence $ReferenceMbps Mb/s (réglages PalaClips), puis réencodage à $BitrateMbps Mb/s : défauts FFmpeg contre réglages PalaClips"
     $log = & $cli capture-video --target $Target --fps $Fps --bitrate-mbps $ReferenceMbps --seconds $Seconds --out $reference 2>&1 | Out-String
     if (-not (Test-Path $reference)) { throw "capture impossible : $($log.Trim())" }
-    $log -split "`r?`n" | Where-Object { $_ -match 'i/s|arrêtée|WARN|ERROR' } | ForEach-Object { Write-Journal ($_ -replace '^\S+Z\s+', '') }
+    $log -split "`r?`n" | Where-Object { $_ -match 'i/s|video capture stopped|WARN|ERROR' } | ForEach-Object { Write-Journal ($_ -replace '^\S+Z\s+', '') }
 
     $common = @("-c:v", "h264_nvenc", "-preset", "p4", "-rc", "cbr", "-b:v", "$($BitrateMbps)M", "-maxrate", "$($BitrateMbps)M", "-bufsize", "$($BitrateMbps)M", "-g", "$Fps", "-bf", "0")
     $variants = [ordered]@{

@@ -5,14 +5,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use palaclips_engine::config::check_file_name;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{ExportRequest, export_clip, partial_path};
+use palaclips_engine::library::{ExportRequest, Losses, export_clip, partial_path};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{about_clips, incomplete_clip};
+use crate::i18n::text;
 use crate::rendering::{Told, guarded, told};
 use crate::shell::AppEvent;
 use crate::{AppCore, internal_error};
 
+pub(crate) const CANCELLED: &str = "export_cancelled";
 const PROGRESS_STEP: f64 = 0.01;
 pub(crate) const TOLD: Told = Told {
     starts_late: "export_starts_late",
@@ -24,6 +26,8 @@ pub(crate) const TOLD: Told = Told {
 pub struct ExportInput {
     pub path: String,
     pub name: String,
+    #[serde(default)]
+    pub replaces: bool,
     pub start_secs: f64,
     pub end_secs: f64,
     pub precise: bool,
@@ -46,6 +50,8 @@ pub struct ExportFinished {
     #[serde(skip)]
     pub source: String,
     pub path: Option<String>,
+    #[serde(skip)]
+    pub replaced: bool,
     pub error: Option<Localized>,
     pub warnings: Vec<Localized>,
 }
@@ -54,40 +60,45 @@ pub struct ExportFinished {
 pub(crate) struct Running {
     pub(crate) cancel: Arc<AtomicBool>,
     pub(crate) output: PathBuf,
+    pub(crate) replaces: bool,
 }
 
 impl ExportFinished {
     // What someone has to read when the export bar is not there to show it.
     pub fn trouble(self) -> Vec<Localized> {
+        let failure = self.failure();
         if self.source.is_empty() {
-            return self
-                .failure()
+            return failure
                 .cloned()
                 .map_or(self.warnings, |failure| vec![failure]);
         }
-        match self.failure() {
-            Some(failure) => vec![about_clips(std::slice::from_ref(&self.source), failure)],
-            None => {
-                let warnings = self.warnings.iter();
-                warnings
-                    .map(|warning| incomplete_clip(&self.source, warning))
-                    .collect()
-            }
-        }
+        let failed = failure.map(|error| about_clips(std::slice::from_ref(&self.source), error));
+        let warnings = self.warnings.iter();
+        let incomplete = warnings.map(|warning| incomplete_clip(&self.source, warning));
+        failed.into_iter().chain(incomplete).collect()
     }
 
-    // Someone who cancels an export does not have to be told that it stopped.
+    // An export that someone cancelled did not fail.
     pub fn failure(&self) -> Option<&Localized> {
         let error = self.error.as_ref();
-        error.filter(|error| error.code != "export_cancelled")
+        error.filter(|error| error.code != CANCELLED)
+    }
+
+    pub fn was_cancelled(&self) -> bool {
+        self.error.is_some() && self.failure().is_none()
     }
 }
 
 impl AppCore {
     pub fn start_export(self: &Arc<Self>, input: ExportInput) -> Result<u32, Localized> {
         let source = self.known_clip(&input.path)?;
-        let name = input.name.trim();
-        check_file_name(name)?;
+        let name = if input.replaces {
+            let stem = source.file_stem().unwrap_or_default().to_string_lossy();
+            format!("{stem}_{}", text(self.language(), "export.suffix"))
+        } else {
+            input.name.trim().to_owned()
+        };
+        check_file_name(&name)?;
         let wanted = source.with_file_name(format!("{name}.mp4"));
         let encoders = if input.precise {
             self.encoders()?
@@ -107,6 +118,7 @@ impl AppCore {
                 Running {
                     cancel,
                     output: reserved,
+                    replaces: input.replaces,
                 },
             );
             output
@@ -127,11 +139,12 @@ impl AppCore {
         std::thread::Builder::new()
             .name("palaclips-export".into())
             .spawn(move || {
-                core.export(id, &request, &encoders, &cancel);
+                let written = core.export(id, &request, &encoders, &cancel);
+                core.end_export(id, &request, written, input.replaces.then_some(&*cancel));
                 drop(writing);
             })
             .map_err(|error| {
-                tracing::warn!(%error, "export non démarré");
+                tracing::warn!(%error, "export not started");
                 self.forget_export(id);
                 internal_error()
             })?;
@@ -144,7 +157,7 @@ impl AppCore {
         request: &ExportRequest,
         encoders: &[EncoderInfo],
         cancel: &AtomicBool,
-    ) {
+    ) -> Result<Losses, Localized> {
         let mut reported = -1.0;
         let mut report = |progress: f64| {
             if progress - reported >= PROGRESS_STEP || progress >= 1.0 {
@@ -153,26 +166,72 @@ impl AppCore {
                 self.shell.emit(&AppEvent::ExportProgress(moved));
             }
         };
-        let result = guarded(&request.source, &request.output, || {
+        guarded(&request.source, &request.output, || {
             export_clip(request, encoders, &mut report, cancel)
-        });
-        self.forget_export(id);
-        if result.is_ok() {
-            self.library_changed(std::slice::from_ref(&request.output));
+        })
+    }
+
+    fn end_export(
+        &self,
+        id: u32,
+        request: &ExportRequest,
+        written: Result<Losses, Localized>,
+        replaces: Option<&AtomicBool>,
+    ) {
+        let warnings = written.as_ref().map(|losses| told(losses, &TOLD));
+        let warnings = warnings.unwrap_or_default();
+        let was_written = written.is_ok();
+        let extract = || Some(request.output.clone());
+        let mut changed = vec![request.output.clone()];
+        let mut replaced = false;
+        let (path, error) = match (written, replaces) {
+            (Err(error), _) => (None, Some(error)),
+            (Ok(_), None) => (extract(), None),
+            // The original has what is missing here: it does not go to the recycle bin.
+            (Ok(_), Some(_)) if !warnings.is_empty() => {
+                (extract(), Some(Localized::new("replace_incomplete")))
+            }
+            (Ok(_), Some(cancel)) => {
+                let ended = self.replace_original(request, cancel);
+                changed.extend(ended.changed);
+                replaced = ended.replaced;
+                (ended.path, ended.error)
+            }
+        };
+        // The quota may already be over: it would take the original that was just said to be kept.
+        let gave_up = error.as_ref().is_some_and(|error| error.code != CANCELLED);
+        if was_written && replaces.is_some() && gave_up {
+            self.spare_originals(changed.iter().chain([&request.source]));
         }
-        let path = result
-            .is_ok()
-            .then(|| request.output.to_string_lossy().into_owned());
+        self.forget_export(id);
+        // The quota waited for the end of a replacement, whatever this end is.
+        if path.is_some() || replaces.is_some() {
+            self.library_changed(&changed);
+        }
         self.shell.emit(&AppEvent::ExportFinished(ExportFinished {
             id,
             source: request.source.to_string_lossy().into_owned(),
-            path,
-            warnings: result
-                .as_ref()
-                .map(|losses| told(losses, &TOLD))
-                .unwrap_or_default(),
-            error: result.err(),
+            path: path.map(|path| path.to_string_lossy().into_owned()),
+            replaced,
+            error,
+            warnings,
         }));
+    }
+
+    fn spare_originals<'a>(&self, files: impl Iterator<Item = &'a PathBuf>) {
+        let spared = self.with_library(|library| {
+            files.for_each(|file| library.spare(file.clone()));
+            Ok(())
+        });
+        if let Err(error) = spared {
+            tracing::warn!(%error, "original not protected from the quota");
+        }
+    }
+
+    // The extract is beside its clip until it takes its place: together, they would push another clip out.
+    pub(crate) fn is_replacing(&self) -> bool {
+        let exports = self.exports.lock();
+        exports.is_ok_and(|exports| exports.values().any(|running| running.replaces))
     }
 
     fn forget_export(&self, id: u32) {
@@ -198,7 +257,7 @@ impl AppCore {
     }
 }
 
-fn unique_path(wanted: &Path, reserved: impl Fn(&Path) -> bool) -> PathBuf {
+pub(crate) fn unique_path(wanted: &Path, reserved: impl Fn(&Path) -> bool) -> PathBuf {
     let stem = wanted
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
@@ -221,6 +280,7 @@ mod tests {
         ExportInput {
             path: path.to_string_lossy().into_owned(),
             name: name.to_owned(),
+            replaces: false,
             start_secs: 0.0,
             end_secs: 0.5,
             precise: false,
@@ -258,10 +318,15 @@ mod tests {
             id: 1,
             source: r"C:\Clips\Fortnite\Victoire.mp4".into(),
             path: None,
+            replaced: false,
             error: error.map(Localized::new),
             warnings: vec![Localized::new("export_shorter").with("seconds", 2)],
         };
-        let failed = ended(Some("disk_full")).trouble();
+        let failed = ExportFinished {
+            warnings: Vec::new(),
+            ..ended(Some("disk_full"))
+        };
+        let failed = failed.trouble();
         assert_eq!(failed.len(), 1);
         assert_eq!(failed[0].code, "clip_failed");
         assert_eq!(failed[0].params["clip"], "Victoire.mp4");
@@ -276,6 +341,12 @@ mod tests {
         assert_eq!(warned[0].code, "clip_incomplete");
         assert_eq!(warned[0].params["clip"], "Victoire.mp4");
         assert_eq!(warned[0].params["reason"]["code"], "export_shorter");
+        let kept = ExportFinished {
+            path: Some("extract.mp4".into()),
+            ..ended(Some("replace_incomplete"))
+        };
+        let codes: Vec<_> = kept.trouble().iter().map(|told| told.code).collect();
+        assert_eq!(codes, ["clip_failed", "clip_incomplete"]);
         let cancelled = ExportFinished {
             warnings: Vec::new(),
             ..ended(Some("export_cancelled"))

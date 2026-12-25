@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use palaclips_app_core::settings::Theme;
+use palaclips_app_core::notice::Sight;
+use palaclips_app_core::settings::{OnClose, Theme};
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::Localized;
@@ -127,11 +128,26 @@ pub fn apply_theme(ui: &MainWindow, theme: Theme) {
         .with_winit_window(|window| window.set_theme(Some(title_bar(shown))));
 }
 
+// False when the window has a question to ask first.
+pub fn leave(page: &Page) -> bool {
+    if page.core().on_close() == OnClose::Quit {
+        if let Some(question) = page.core().quit_question() {
+            page.ask_to_quit(question);
+            return false;
+        }
+        app::quit();
+        return true;
+    }
+    page.core().tell_it_stays();
+    app::on_main_thread(close);
+    true
+}
+
 pub fn close() {
     OPEN.store(false, Ordering::Relaxed);
     if let Some(page) = WINDOW.take() {
         if let Err(error) = page.ui().hide() {
-            tracing::warn!(%error, "fenêtre non masquée avant sa fermeture");
+            tracing::warn!(%error, "window not hidden before it closes");
         }
         // The file of a clip on its way to the recycle bin must not be open any more.
         page.player().close_with_the_window();
@@ -155,20 +171,68 @@ pub fn tell(errors: Vec<Localized>) {
         }
         (None, None) => {
             for error in errors {
-                tracing::warn!(%error, "erreur sans personne pour la dire");
+                tracing::warn!(%error, "an error with nobody to tell it");
             }
         }
     }
 }
 
-// An export or a compression may end after the window: its trouble is the only news still to tell.
 pub fn receive(event: AppEvent) {
-    match (page(), event) {
-        (Some(page), event) => page.receive(event),
-        (None, AppEvent::ExportFinished(finished)) => tell(finished.trouble()),
-        (None, AppEvent::CompressChanged(job)) => tell(job.trouble()),
-        (None, _) => {}
+    let Some(page) = page() else {
+        if let Some(core) = app::core() {
+            core.work_moved(&event, Sight::Closed);
+        }
+        return;
+    };
+    page.core().work_moved(&event, sight(&page));
+    page.receive(event);
+}
+
+pub fn sight(page: &Page) -> Sight {
+    if is_minimized(page) {
+        Sight::Minimized
+    } else if is_in_front(page) {
+        Sight::Front
+    } else {
+        Sight::Behind
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    pub static MINIMIZED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub static BEHIND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn is_minimized(_page: &Page) -> bool {
+    MINIMIZED.get()
+}
+
+#[cfg(not(test))]
+fn is_minimized(page: &Page) -> bool {
+    minimized(page.ui().window())
+}
+
+#[cfg(test)]
+fn is_in_front(_page: &Page) -> bool {
+    !BEHIND.get()
+}
+
+// A failure must not wait behind a game: only a window that has the focus is sure to be looked at.
+#[cfg(not(test))]
+fn is_in_front(page: &Page) -> bool {
+    page.ui()
+        .window()
+        .with_winit_window(|window| window.has_focus())
+        .unwrap_or(true)
+}
+
+fn minimized(window: &slint::Window) -> bool {
+    window
+        .with_winit_window(|window| window.is_minimized())
+        .flatten()
+        .unwrap_or(false)
 }
 
 pub fn page() -> Option<Rc<Page>> {
@@ -180,7 +244,7 @@ pub fn wait_for_last_work() {
     if let Some(worker) = LAST_WORKER.take()
         && !worker.wait(LAST_WORK)
     {
-        tracing::warn!("travail de la fenêtre encore en cours à la sortie");
+        tracing::warn!("window work still running when the app ended");
     }
 }
 
@@ -219,25 +283,24 @@ fn rate_after(event: &WindowEvent, minimized: impl Fn() -> bool) -> Option<Level
     }
 }
 
+pub fn close_requested(page: &Weak<Page>) -> CloseRequestResponse {
+    let goes = page
+        .upgrade()
+        .is_none_or(|page| page.may_close() && leave(&page));
+    if goes {
+        CloseRequestResponse::HideWindow
+    } else {
+        CloseRequestResponse::KeepWindowShown
+    }
+}
+
 fn watch(page: &Rc<Page>) {
     let window = page.ui().window();
     let asked: Weak<Page> = Rc::downgrade(page);
-    window.on_close_requested(move || {
-        if asked.upgrade().is_some_and(|page| !page.may_close()) {
-            return CloseRequestResponse::KeepWindowShown;
-        }
-        app::on_main_thread(close);
-        CloseRequestResponse::HideWindow
-    });
+    window.on_close_requested(move || close_requested(&asked));
     let watched = Rc::downgrade(page);
     let mut keyboard = Keyboard::default();
     window.on_winit_window_event(move |window, event| {
-        let minimized = || {
-            window
-                .with_winit_window(|window| window.is_minimized())
-                .flatten()
-                .unwrap_or(false)
-        };
         if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
             app::on_main_thread(|| with_page(|page| page.player().rescale()));
         }
@@ -248,7 +311,7 @@ fn watch(page: &Rc<Page>) {
         {
             return EventResult::PreventDefault;
         }
-        let Some(rate) = rate_after(event, minimized) else {
+        let Some(rate) = rate_after(event, || minimized(window)) else {
             return EventResult::Propagate;
         };
         if let Some(page) = watched.upgrade() {

@@ -27,12 +27,12 @@ pub fn exclusive_fullscreen_advice(game: Option<&str>) -> (Localized, &'static s
     }) {
         (
             Localized::new("exclusive_fullscreen_advice_minecraft"),
-            "Minecraft Java : quitte le plein écran (F11) et agrandis la fenêtre, ou installe un mod de plein écran sans bordure comme Borderless Fullscreen.",
+            "Minecraft Java: leave fullscreen (F11) and maximize the window, or install a borderless fullscreen mod such as Borderless Fullscreen.",
         )
     } else {
         (
             Localized::new("exclusive_fullscreen_advice"),
-            "Passe le jeu en plein écran fenêtré (ou sans bordure) dans ses options d'affichage.",
+            "Set the game to windowed (or borderless) fullscreen in its display options.",
         )
     }
 }
@@ -120,7 +120,7 @@ impl RateWatch {
         {
             Some(false) => {
                 self.alerted = None;
-                tracing::info!(composition_hz = rate, "cadence de composition revenue");
+                tracing::info!(composition_hz = rate, "composition rate is back");
                 return Some(EngineEvent::AlertCleared { code: RATE_LIMITED });
             }
             Some(true) => {}
@@ -132,7 +132,7 @@ impl RateWatch {
         tracing::warn!(
             composition_hz = rate,
             fps,
-            "Windows compose l'écran moins vite que le fps demandé"
+            "Windows composes the screen slower than the chosen fps"
         );
         Some(EngineEvent::Alert {
             severity: Severity::Warning,
@@ -140,7 +140,7 @@ impl RateWatch {
                 .with("rate", hz)
                 .with("fps", fps),
             message: format!(
-                "Windows ne compose ton écran qu'à {hz} Hz alors que tu enregistres à {fps} i/s : la vidéo répétera des images. Désactive G-Sync pour cet écran, ou passe tes autres écrans à au moins {fps} Hz."
+                "Windows composes your screen at {hz} Hz only while you record at {fps} fps: the video will repeat images. Turn off G-Sync for this screen, or set your other screens to at least {fps} Hz."
             ),
         })
     }
@@ -169,23 +169,23 @@ impl SaturationWatch {
         };
         match self.sustained.observe(now, starved)? {
             true if self.cpu_encoder => {
-                tracing::warn!(frames, late, "l'encodage par le processeur ne suit pas");
+                tracing::warn!(frames, late, "the processor can not encode fast enough");
                 Some(EngineEvent::Alert {
                     severity: Severity::Warning,
                     text: Localized::new(code),
-                    message: "Ton processeur n'arrive pas à encoder la vidéo à temps : des images sont répétées ou sautées. Baisse la résolution ou les images par seconde dans Réglages > Replay & qualité (720p30 est le plus léger).".into(),
+                    message: "Your processor can not encode the video in time: images are repeated or skipped. Lower the resolution or the frame rate in Settings > Replay & quality (720p30 is the lightest).".into(),
                 })
             }
             true => {
-                tracing::warn!(frames, late, "capture en retard : GPU saturé");
+                tracing::warn!(frames, late, "capture is late: GPU saturated");
                 Some(EngineEvent::Alert {
                     severity: Severity::Warning,
                     text: Localized::new(code),
-                    message: "Ton GPU est à fond : PalaClips n'obtient plus son tour et la vidéo saute. Limite les fps du jeu pour laisser un peu de marge, ou choisis « Priorité à la capture » dans Réglages > Replay & qualité.".into(),
+                    message: "Your GPU is at its limit: PalaClips no longer gets its turn and the video skips. Limit the fps of the game to leave some room, or choose 'Capture first' in Settings > Replay & quality.".into(),
                 })
             }
             false => {
-                tracing::info!("capture de nouveau à l'heure");
+                tracing::info!("capture is on time again");
                 Some(EngineEvent::AlertCleared { code })
             }
         }
@@ -240,18 +240,18 @@ impl FreezeWatch {
         match self.sustained.observe(now, frozen)? {
             true => {
                 let game = crate::foreground::foreground_window().map(|window| window.exe_name);
-                tracing::warn!(?game, "capture figée : plein écran exclusif");
+                tracing::warn!(?game, "capture frozen: exclusive fullscreen");
                 let (advice, advice_message) = exclusive_fullscreen_advice(game.as_deref());
                 Some(EngineEvent::Alert {
                     severity: Severity::Warning,
                     text: Localized::new(EXCLUSIVE_FULLSCREEN).with("advice", advice),
                     message: format!(
-                        "Le jeu est en plein écran exclusif : Windows ne transmet plus son image et la vidéo reste figée. {advice_message}"
+                        "The game is in exclusive fullscreen: Windows no longer gives its image and the video stays frozen. {advice_message}"
                     ),
                 })
             }
             false => {
-                tracing::info!("capture de nouveau alimentée");
+                tracing::info!("capture receives images again");
                 Some(EngineEvent::AlertCleared {
                     code: EXCLUSIVE_FULLSCREEN,
                 })

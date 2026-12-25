@@ -10,7 +10,7 @@ default-members = ["crates/engine", "crates/app-core", "crates/cli"]
 exclude = ["third_party"]
 
 [workspace.package]
-version = "2.0.0"
+version = "2.1.0"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT"
@@ -34,6 +34,7 @@ url = "2.5"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 
 windows = "0.62.2"
+windows-core = "0.62.2"
 windows-capture = "2.0.1"
 wasapi = "0.26.0"
 

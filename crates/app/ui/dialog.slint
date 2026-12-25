@@ -1,0 +1,63 @@
+import { Theme, Title, Prose, Rule, Motion } from "theme.slint";
+import { Modal } from "controls.slint";
+
+export component Dialog inherits Rectangle {
+    in property <string> title;
+    in property <string> body;
+    in property <string> warning;
+    callback given-up();
+    callback moved(bool);
+    background: Theme.backdrop;
+    opacity: 0;
+    animate opacity { duration: Motion.allowed ? 150ms : 0ms; easing: Theme.ease-out; }
+
+    init => {
+        self.opacity = 1;
+        Modal.dialog = true;
+    }
+
+    TouchArea { }
+
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape { root.given-up(); return accept; }
+            if event.text == Key.Backtab { root.moved(false); return accept; }
+            if event.text == Key.Tab { root.moved(true); return accept; }
+            return reject;
+        }
+
+        Rectangle {
+            width: min(440px, root.width - 48px);
+            height: content.preferred-height;
+            background: Theme.surface-2;
+            border-width: 1px;
+            border-color: Theme.line-strong;
+            border-radius: 6px;
+            accessible-role: groupbox;
+            accessible-label: root.title;
+            accessible-description: root.body + " " + root.warning;
+
+            content := VerticalLayout {
+                VerticalLayout {
+                    padding: 20px;
+                    padding-bottom: 16px;
+                    spacing: 8px;
+                    Title { text: root.title; }
+                    Prose { text: root.body; }
+                    if root.warning != "": Prose { text: root.warning; }
+                }
+                Rule { }
+                HorizontalLayout {
+                    alignment: end;
+                    padding: 12px;
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 8px;
+                    @children
+                }
+            }
+        }
+    }
+}
