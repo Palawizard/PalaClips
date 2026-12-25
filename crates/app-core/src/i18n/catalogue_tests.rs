@@ -16,7 +16,7 @@ const FRENCH_WORDS: &str = "tout toute sauf sortie le la les un une des du de et
     aucun aucune fichier dossier erreur illisible absent absente introuvable indisponible perdu invalide \
     piste inconnu lecture enregistrement enregistrements interrompu interrompue flux cours niveaux \
     transmis encodeur encodeurs choisi choisie fichiers omis appli applis sauvegarde reprise attente ouverture \
-    fermeture trop";
+    fermeture trop lecteur charge";
 // The months of the French dates, and what Windows calls its own programs.
 const FRENCH_ON_PURPOSE: [&str; 4] = [
     "févr.",
@@ -184,11 +184,26 @@ fn is_french(text: &str) -> bool {
         || words.any(|word| known.contains(word.to_lowercase().as_str()))
 }
 
+// The command line speaks French, but not in the log.
+fn logged_by_the_cli() -> Vec<String> {
+    let mut found = Vec::new();
+    for (_, source) in files("cli/src", "rs") {
+        for call in source.split("tracing::").skip(1) {
+            let call = call.split(");").next().expect("call");
+            found.extend(literals(call).into_iter().map(|literal| literal.text));
+        }
+    }
+    found
+}
+
 // The log and the report are read by people who help from any country.
 #[test]
 fn what_goes_in_the_log_is_in_english() {
-    let written = spoken(&["app/src", "app-core/src", "engine/src"]);
-    assert!(written.contains("replay armed"), "the messages are read");
+    let mut written = spoken(&["app/src", "app-core/src", "engine/src"]);
+    written.extend(logged_by_the_cli());
+    for known in ["replay armed", "GPU load calibrated"] {
+        assert!(written.contains(known), "{known}");
+    }
     let french = written.iter().filter(|text| is_french(text));
     let left: Vec<_> = french
         .filter(|text| !FRENCH_ON_PURPOSE.contains(&text.as_str()))

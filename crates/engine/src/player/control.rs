@@ -76,7 +76,7 @@ impl Player {
             .name(name.into())
             .spawn(move || {
                 let _clip =
-                    tracing::info_span!("lecteur", clip = %shared.clip().display()).entered();
+                    tracing::info_span!("player", clip = %shared.clip().display()).entered();
                 if catch_unwind(AssertUnwindSafe(|| work(&shared))).is_err() {
                     shared.fail(EngineError::PlaybackStopped(name));
                 }
