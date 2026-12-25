@@ -81,11 +81,11 @@ mod tests {
 
     #[test]
     fn changes_arrive_together_once_the_folder_is_quiet() {
-        let dir = std::env::temp_dir()
+        let parent = std::env::temp_dir()
             .join("palaclips-watch-tests")
-            .join(std::process::id().to_string())
-            .join(DISK_FOLDER);
-        std::fs::remove_dir_all(&dir).ok();
+            .join(std::process::id().to_string());
+        let dir = parent.join(DISK_FOLDER);
+        std::fs::remove_dir_all(&parent).ok();
         std::fs::create_dir_all(&dir).expect("dir");
         let (batches, received) = unbounded();
         let watch = watch(&dir, move |paths| {
@@ -109,6 +109,6 @@ mod tests {
             "{batch:?}"
         );
         drop(watch);
-        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&parent).ok();
     }
 }
