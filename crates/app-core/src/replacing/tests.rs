@@ -396,19 +396,31 @@ fn an_extract_that_another_app_reads_is_not_taken_for_the_original() {
 }
 
 #[test]
-fn a_cancelled_replacement_does_not_keep_its_clip_from_the_quota() {
-    let (app, clip, _) = near_the_quota("replace-quota-cancelled", false);
-    let playing = hold(&clip);
-    let id = app.core.start_export(replaces(&clip)).expect("export");
-    app.shell.wait_for(asked_to_let_go);
-    app.core.cancel_export(id);
-    assert!(ended(&app).was_cancelled());
-    drop(playing);
-    std::thread::sleep(NEXT_TRY);
-    let later = app.video_clip("later");
-    let file = std::fs::File::options().write(true).open(&later);
-    file.and_then(|file| file.set_modified(std::time::SystemTime::now()))
-        .expect("date");
-    app.core.library_changed(std::slice::from_ref(&later));
-    assert!(!clip.exists() && later.exists());
+fn a_replacement_without_an_extract_does_not_keep_its_clip_from_the_quota() {
+    for cancelled in [true, false] {
+        let name = format!("replace-quota-no-extract-{cancelled}");
+        let (app, clip, _) = near_the_quota(&name, false);
+        let playing = hold(&clip);
+        let start_secs = if cancelled { 0.0 } else { 50.0 };
+        let input = ExportInput {
+            start_secs,
+            ..replaces(&clip)
+        };
+        let id = app.core.start_export(input).expect("export");
+        if cancelled {
+            app.shell.wait_for(asked_to_let_go);
+            app.core.cancel_export(id);
+        }
+        let finished = ended(&app);
+        assert!(finished.error.is_some() && finished.path.is_none());
+        assert_eq!(finished.was_cancelled(), cancelled);
+        drop(playing);
+        std::thread::sleep(NEXT_TRY);
+        let later = app.video_clip("later");
+        let file = std::fs::File::options().write(true).open(&later);
+        file.and_then(|file| file.set_modified(std::time::SystemTime::now()))
+            .expect("date");
+        app.core.library_changed(std::slice::from_ref(&later));
+        assert!(!clip.exists() && later.exists(), "{name}");
+    }
 }
