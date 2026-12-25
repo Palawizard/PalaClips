@@ -166,7 +166,10 @@ export component Header inherits Rectangle {
                 icon: Player.favorite ? @image-url("../icons/star-current.svg") : @image-url("../icons/star.svg");
                 icon-only: root.narrow;
                 on: Player.favorite;
-                clicked => { Player.toggle-favorite(); }
+                clicked => {
+                    Tips.leave(self.label);
+                    Player.toggle-favorite();
+                }
             }
             Tool {
                 text: Texts.t("gallery.copy");

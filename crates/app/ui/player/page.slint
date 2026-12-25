@@ -107,6 +107,8 @@ export component PlayerPage inherits Rectangle {
     }
 
     changed fullscreen => {
+        // The button under the mouse changes its name, or goes away.
+        Tips.leave(Tips.text);
         if self.fullscreen {
             self.wake();
         } else {

@@ -14,6 +14,18 @@ impl OnScreen {
         self.player().covers.get()[3]
     }
 
+    fn shows_a_tip_at(&self, place: (f32, f32)) {
+        let position = LogicalPosition::new(place.0, place.1);
+        self.screen.send(WindowEvent::PointerMoved { position });
+        self.screen.pass(1000);
+        self.settle();
+        assert!(self.has_a_tip(), "{place:?}");
+    }
+
+    fn has_a_tip(&self) -> bool {
+        !self.player().covers.get()[1].is_empty()
+    }
+
     fn on_the_video(&self) -> (f32, f32) {
         let video = self.player().area.get();
         (
@@ -48,6 +60,34 @@ fn the_video_takes_the_whole_window_in_full_screen() {
     assert!(opened.controls_hole().is_empty());
     opened.press(Key::Escape);
     assert!(!opened.player_shown().get_open());
+}
+
+#[test]
+fn the_tip_of_a_button_goes_away_when_the_button_changes_its_name() {
+    let app = TestApp::new("player-tips");
+    let clip = app.video_clip("clip");
+    app.open_library();
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.resize(900, 600);
+    opened.play(app.core.get_clip(&clip.to_string_lossy()).expect("clip"));
+    for button in ["Ajouter aux favoris", "Plein écran"] {
+        let place = inside(&opened.item(AccessibleRole::Button, button), 0.5, 0.5);
+        opened.shows_a_tip_at(place);
+        opened.click(place, PointerEventButton::Left);
+        opened.work_done();
+        opened.screen.pass(1000);
+        opened.settle();
+        assert!(!opened.has_a_tip(), "{button}");
+    }
+    assert!(opened.is_fullscreen());
+    let button = opened.item(AccessibleRole::Button, "Quitter le plein écran");
+    let controls = opened.controls_hole();
+    let middle = controls.y + controls.height / 2.0;
+    opened.shows_a_tip_at((inside(&button, 0.5, 0.5).0, middle));
+    opened.press(Key::Escape);
+    opened.screen.pass(1000);
+    opened.settle();
+    assert!(!opened.is_fullscreen() && !opened.has_a_tip());
 }
 
 #[test]
