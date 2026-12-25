@@ -418,7 +418,7 @@ fn a_quota_agreed_to_in_a_folder_deletes_nothing_in_another() {
     move_to(&app, &app.clips_dir());
     wait_until(|| app.core.clip_games().is_ok_and(|games| games == ["Jeu"]));
     set_quota(&app, 1);
-    assert_eq!(alerts(&app), ["quota_turned_off"]);
+    wait_until(|| alerts(&app) == ["quota_turned_off"]);
     assert!(videos.exists());
     assert_eq!(quota_of(&app), None);
     app.core.quota_preview(1).expect("preview");
