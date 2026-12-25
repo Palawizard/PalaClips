@@ -268,6 +268,20 @@ mod tests {
     }
 
     #[test]
+    fn the_folder_emptied_at_each_start_holds_nothing_else() {
+        let copies = copies_dir().expect("copies");
+        assert!(copies.ends_with("cache/copies"));
+        for kept in [
+            thumbnail_dir(),
+            calibration_clip_path(),
+            log_dir(),
+            replay_spool_dir(),
+        ] {
+            assert!(!kept.expect("path").starts_with(&copies));
+        }
+    }
+
+    #[test]
     fn known_folders_resolve() {
         assert!(default_clips_dir().expect("videos").ends_with("PalaClips"));
         assert!(

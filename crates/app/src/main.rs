@@ -75,10 +75,9 @@ fn main() -> ExitCode {
         tracing::warn!(%error, "un second lancement n'ouvrira pas la fenêtre de celui-ci");
     }
     if instance::is_alone(&claim) {
-        std::thread::spawn(|| {
-            remove_web_data();
-            forget_copies();
-        });
+        // Before the window: a copy made meanwhile would go with the old ones.
+        forget_copies();
+        std::thread::spawn(remove_web_data);
     } else if claim.is_ok() {
         tracing::warn!("un autre PalaClips est ouvert et ne reçoit pas les messages");
     }
