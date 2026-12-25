@@ -15,6 +15,7 @@ use crate::shell::AppEvent;
 use crate::{AppCore, internal_error};
 
 const CANCELLED: &str = "export_cancelled";
+const ORIGINAL_ASIDE: &str = "replace_original_aside";
 const PROGRESS_STEP: f64 = 0.01;
 pub(crate) const TOLD: Told = Told {
     starts_late: "export_starts_late",
@@ -67,21 +68,16 @@ impl ExportFinished {
 
     // What someone has to read when the export bar is not there to show it.
     pub fn trouble(self) -> Vec<Localized> {
+        let failure = self.failure();
         if self.source.is_empty() {
-            return self
-                .failure()
+            return failure
                 .cloned()
                 .map_or(self.warnings, |failure| vec![failure]);
         }
-        match self.failure() {
-            Some(failure) => vec![about_clips(std::slice::from_ref(&self.source), failure)],
-            None => {
-                let warnings = self.warnings.iter();
-                warnings
-                    .map(|warning| incomplete_clip(&self.source, warning))
-                    .collect()
-            }
-        }
+        let failed = failure.map(|error| about_clips(std::slice::from_ref(&self.source), error));
+        let warnings = self.warnings.iter();
+        let incomplete = warnings.map(|warning| incomplete_clip(&self.source, warning));
+        failed.into_iter().chain(incomplete).collect()
     }
 
     // An export that someone cancelled did not fail.
@@ -188,18 +184,32 @@ impl AppCore {
         let (path, error) = match (written, replaces) {
             (Err(error), _) => (None, Some(error)),
             (Ok(_), None) => (Some(&request.output), None),
+            // The original has what is missing here: it does not go to the recycle bin.
+            (Ok(_), Some(_)) if !warnings.is_empty() => {
+                let error = Localized::new("replace_incomplete");
+                (Some(&request.output), Some(error))
+            }
             (Ok(_), Some(cancel)) => match self.replace_original(request, cancel) {
                 Ok(()) => (Some(&request.source), None),
                 Err(error) if error.code == CANCELLED => {
                     self.drop_extract(&request.output);
                     (None, Some(error))
                 }
-                Err(error) => (Some(&request.output), Some(error)),
+                Err(error) if request.output.exists() => (Some(&request.output), Some(error)),
+                Err(error) => (Some(&request.source), Some(error)),
             },
         };
         self.forget_export(id);
         if let Some(path) = path {
-            self.library_changed(&[path.clone(), request.output.clone()]);
+            let mut changed = vec![path.clone(), request.output.clone()];
+            if let Some(error) = &error
+                && error.code == ORIGINAL_ASIDE
+                && let Some(name) = error.params["name"].as_str()
+            {
+                changed.push(request.source.with_file_name(name));
+                changed.push(request.source.clone());
+            }
+            self.library_changed(&changed);
         }
         self.shell.emit(&AppEvent::ExportFinished(ExportFinished {
             id,
@@ -304,7 +314,11 @@ mod tests {
             error: error.map(Localized::new),
             warnings: vec![Localized::new("export_shorter").with("seconds", 2)],
         };
-        let failed = ended(Some("disk_full")).trouble();
+        let failed = ExportFinished {
+            warnings: Vec::new(),
+            ..ended(Some("disk_full"))
+        };
+        let failed = failed.trouble();
         assert_eq!(failed.len(), 1);
         assert_eq!(failed[0].code, "clip_failed");
         assert_eq!(failed[0].params["clip"], "Victoire.mp4");
@@ -319,6 +333,12 @@ mod tests {
         assert_eq!(warned[0].code, "clip_incomplete");
         assert_eq!(warned[0].params["clip"], "Victoire.mp4");
         assert_eq!(warned[0].params["reason"]["code"], "export_shorter");
+        let kept = ExportFinished {
+            path: Some("extract.mp4".into()),
+            ..ended(Some("replace_incomplete"))
+        };
+        let codes: Vec<_> = kept.trouble().iter().map(|told| told.code).collect();
+        assert_eq!(codes, ["clip_failed", "clip_incomplete"]);
         let cancelled = ExportFinished {
             warnings: Vec::new(),
             ..ended(Some("export_cancelled"))

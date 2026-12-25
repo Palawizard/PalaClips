@@ -129,3 +129,86 @@ fn a_clip_that_is_gone_is_not_replaced() {
     assert!(matches!(refused, Err(EngineError::FileMissing)));
     assert!(test.extract.exists() && !test.clip.exists());
 }
+
+#[test]
+fn a_file_held_for_a_moment_does_not_stop_the_original_from_coming_back() {
+    let test = Replaced::new("replace-back-late");
+    let before = test.files();
+    let refused = test.replace(true, |_| {
+        let holding = hold(&test.clip);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            drop(holding);
+        });
+        Err(EngineError::NoRecycleBin)
+    });
+    assert!(matches!(refused, Err(EngineError::NoRecycleBin)));
+    test.stays_whole(&before);
+}
+
+#[test]
+fn an_original_that_can_not_come_back_never_falls_on_the_extract() {
+    let test = Replaced::new("replace-stuck");
+    let [clip, extract, _] = test.files()[..] else {
+        panic!("three files");
+    };
+    let holding = std::cell::RefCell::new(None);
+    let refused = test.replace(true, |_| {
+        holding.replace(Some(hold(&test.clip)));
+        Err(EngineError::NoRecycleBin)
+    });
+    let Err(EngineError::OriginalAside(name)) = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(name, "clip_original.mp4");
+    let size = |file: Option<(u64, _)>| file.map(|(size, _)| size);
+    let after: Vec<_> = test.files().into_iter().map(size).collect();
+    assert_eq!(after, [size(extract), None, size(clip)]);
+}
+
+#[test]
+fn only_a_file_that_is_gone_counts_as_recycled() {
+    let test = Replaced::new("replace-gone-anyway");
+    let before = test.files();
+    let refused = test.replace(true, |_| Ok(()));
+    assert!(matches!(refused, Err(EngineError::NoRecycleBin)));
+    test.stays_whole(&before);
+    test.replace(true, |path| {
+        std::fs::remove_file(path)?;
+        Err(EngineError::NoRecycleBin)
+    })
+    .expect("the original is gone and the extract in its place");
+    assert!(test.clip.exists() && !test.extract.exists());
+}
+
+#[test]
+fn the_picture_of_the_original_does_not_stay_on_the_extract() {
+    let test = Replaced::new("replace-picture");
+    let picture = paths::thumbnail_in(&test.library.thumbnails, &test.clip);
+    std::fs::create_dir_all(picture.parent().expect("dir")).expect("dir");
+    std::fs::write(&picture, b"original").expect("picture");
+    test.replace(true, |path| Ok(std::fs::remove_file(path)?))
+        .expect("replaced");
+    assert_ne!(
+        std::fs::read(&picture).ok().as_deref(),
+        Some(&b"original"[..])
+    );
+}
+
+// What a power cut leaves after the first move, then after the second one.
+#[test]
+fn a_replacement_that_nothing_finished_leaves_the_original_whole_and_listed() {
+    for moves in [1, 2] {
+        let mut test = Replaced::new(&format!("replace-cut-{moves}"));
+        let original = std::fs::read(&test.clip).expect("clip");
+        std::fs::rename(&test.clip, &test.aside).expect("first move");
+        if moves == 2 {
+            std::fs::rename(&test.extract, &test.clip).expect("second move");
+        }
+        test.library.sync().expect("sync");
+        assert_eq!(std::fs::read(&test.aside).expect("original"), original);
+        assert!(test.library.contains(&test.aside).expect("listed"));
+        let listed = test.library.query(&ClipQuery::default()).expect("clips");
+        assert_eq!(listed.len(), 2, "after {moves}");
+    }
+}

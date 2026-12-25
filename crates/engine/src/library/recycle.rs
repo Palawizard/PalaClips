@@ -172,3 +172,20 @@ impl IFileOperationProgressSink_Impl for OnlyRecycles_Impl {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_windows_would_delete_for_good_is_refused() {
+        for (flags, refuses) in [(0, true), (TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32, false)] {
+            let refused = Arc::new(AtomicBool::new(false));
+            let sink: IFileOperationProgressSink = OnlyRecycles(refused.clone()).into();
+            // SAFETY: the sink lives until the end of this turn, and does not read the missing item.
+            let answer = unsafe { sink.PreDeleteItem(flags, None) };
+            assert_eq!(answer.is_err(), refuses, "{flags}");
+            assert_eq!(refused.load(Ordering::Relaxed), refuses, "{flags}");
+        }
+    }
+}

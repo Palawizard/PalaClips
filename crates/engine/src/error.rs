@@ -159,6 +159,9 @@ pub enum EngineError {
     #[error("Windows ne peut pas mettre ce fichier à la Corbeille")]
     NoRecycleBin,
 
+    #[error("l'original n'a pas repris sa place, il est gardé sous le nom {0}")]
+    OriginalAside(String),
+
     #[error("cible trop petite pour cette durée : il faut au moins {min_mb} Mo")]
     TargetTooSmall { min_mb: u64 },
 
@@ -265,6 +268,9 @@ impl EngineError {
             Self::NotAVideo => Localized::new("not_a_video"),
             Self::FileMissing => Localized::new("file_missing"),
             Self::NoRecycleBin => Localized::new("replace_no_bin"),
+            Self::OriginalAside(name) => {
+                Localized::new("replace_original_aside").with("name", name)
+            }
             Self::TargetTooSmall { min_mb } => {
                 Localized::new("target_too_small").with("min_mb", *min_mb)
             }

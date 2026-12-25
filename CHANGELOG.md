@@ -22,8 +22,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Lecteur : après un export, l'extrait s'ouvre à la place du clip. "Revenir à l'original" rend le clip avec
   sa découpe et ses options (#173).
 - Lecteur : "Remplacer l'original", dans les options d'export. L'extrait prend le nom, la date et le favori
-  du clip, et l'ancien fichier va à la Corbeille. Si Windows ne peut pas l'y mettre, le clip reste en place
-  (#173).
+  du clip, et l'ancien fichier va à la Corbeille. Si Windows ne peut pas l'y mettre, ou s'il manque une
+  partie de l'extrait, le clip reste en place (#173).
 - Lecteur : le bouton "Compresser" ouvre un menu. "Compresser et copier" met la vidéo compressée dans le
   presse-papiers sans rien ajouter au dossier des clips ; "Compresser et enregistrer" l'écrit à côté du
   clip. Le lecteur reste ouvert et montre l'avancement. "Autres réglages" ouvre la page Compression.

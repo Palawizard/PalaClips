@@ -731,6 +731,8 @@
     "replace_in_use": "L'original n'a pas été remplacé : il attend d'être compressé ou il est ouvert dans une autre appli. L'extrait est gardé à côté.",
     "replace_no_bin": "L'original n'a pas été remplacé : Windows ne peut pas le mettre à la Corbeille (disque sans Corbeille ou fichier trop gros). L'extrait est gardé à côté.",
     "replace_failed": "L'original n'a pas été remplacé : {detail}. L'extrait est gardé à côté.",
+    "replace_incomplete": "L'original n'a pas été remplacé : il manque une partie de l'extrait. L'extrait est gardé à côté.",
+    "replace_original_aside": "L'original n'a pas pu reprendre sa place : il est gardé à côté, sous le nom {name}.",
     "file_missing": "Ce fichier n'existe plus : il a été supprimé ou déplacé.",
     "clips_folder_unreachable": "Dossier des clips inaccessible : {dir}. Rebranche le disque ou remets le dossier à sa place : la galerie revient d'elle-même. Tu peux aussi choisir un autre dossier dans les réglages.",
     "not_a_video": "Ce fichier n'a pas de piste vidéo lisible.",

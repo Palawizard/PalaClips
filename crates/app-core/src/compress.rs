@@ -285,6 +285,16 @@ impl AppCore {
         }
     }
 
+    // Their parts were chosen on a video that is no longer there.
+    pub(crate) fn forget_tries_on(&self, clip: &Path) {
+        for job in self.compress_jobs() {
+            let retries = matches!(job.state, JobState::Failed { .. } | JobState::Cancelled);
+            if retries && Path::new(&job.source) == clip {
+                self.compress_remove(job.id);
+            }
+        }
+    }
+
     pub fn compress_retry(self: &Arc<Self>, id: u32) -> Result<(), Localized> {
         let mut queue = self.compress.lock().map_err(|_| internal_error())?;
         if !queue.requests.contains_key(&id) {

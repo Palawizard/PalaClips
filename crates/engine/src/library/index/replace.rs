@@ -1,7 +1,10 @@
 use std::fs::{File, rename};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use super::*;
+
+const TRIES: usize = 40;
+const NEXT_TRY: Duration = Duration::from_millis(50);
 
 impl Library {
     // The extract takes the name, the date and the place of the clip, whose file goes to the recycle bin.
@@ -16,16 +19,20 @@ impl Library {
     ) -> Result<()> {
         let written = modified(extract)?;
         date(extract, modified(clip)?)?;
-        if let Err(error) = swap(clip, extract, aside, recycle) {
+        let swapped = swap(clip, extract, aside, recycle);
+        let took_the_place = match &swapped {
+            Ok(()) => true,
+            Err(EngineError::OriginalAside(_)) => !extract.exists(),
+            Err(_) => false,
+        };
+        if !took_the_place {
             if let Err(error) = date(extract, written) {
                 tracing::warn!(%error, extract = %extract.display(), "date de l'extrait non rendue");
             }
-            return Err(error);
-        }
-        if let Err(error) = self.replaced(clip, extract, keeps_mix) {
+        } else if let Err(error) = self.replaced(clip, extract, keeps_mix) {
             tracing::warn!(%error, clip = %clip.display(), "clip remplacé mal relu");
         }
-        Ok(())
+        swapped
     }
 
     // A quota was agreed to with this clip: a new size does not make it a clip nobody counted.
@@ -89,25 +96,46 @@ fn swap(
 ) -> Result<()> {
     rename(clip, aside).map_err(|error| refused(clip, error))?;
     if let Err(error) = rename(extract, clip) {
-        put_back(aside, clip);
-        return Err(refused(extract, error));
+        let error = refused(extract, error);
+        return Err(put_back(&[(aside, clip)], aside).err().unwrap_or(error));
     }
-    match recycle(aside) {
-        Err(error) if aside.exists() => {
-            put_back(clip, extract);
-            put_back(aside, clip);
-            Err(error)
-        }
-        Err(error) => {
+    let recycled = recycle(aside);
+    // A disk that no longer answers does not prove that the original is in the recycle bin.
+    let gone = matches!(aside.try_exists(), Ok(false));
+    match recycled {
+        Ok(()) if gone => Ok(()),
+        Err(error) if gone => {
             tracing::warn!(%error, clip = %clip.display(), "original parti malgré une erreur de la Corbeille");
             Ok(())
         }
-        Ok(()) => Ok(()),
+        recycled => {
+            put_back(&[(clip, extract), (aside, clip)], aside)?;
+            Err(recycled.err().unwrap_or(EngineError::NoRecycleBin))
+        }
     }
 }
 
-fn put_back(from: &Path, to: &Path) {
-    if let Err(error) = rename(from, to) {
-        tracing::error!(%error, from = %from.display(), to = %to.display(), "fichier non remis en place");
+// A rename overwrites what it finds: a step that fails stops the next ones, which would fall on its file.
+fn put_back(steps: &[(&Path, &Path)], aside: &Path) -> Result<()> {
+    for (from, to) in steps {
+        if let Err(error) = rename_with_patience(from, to) {
+            tracing::error!(%error, from = %from.display(), to = %to.display(), "fichier non remis en place");
+            let name = aside.file_name().unwrap_or_default();
+            return Err(EngineError::OriginalAside(
+                name.to_string_lossy().into_owned(),
+            ));
+        }
     }
+    Ok(())
+}
+
+// An antivirus or the indexer of Windows reads a file that has just moved.
+fn rename_with_patience(from: &Path, to: &Path) -> std::io::Result<()> {
+    for _ in 1..TRIES {
+        if rename(from, to).is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(NEXT_TRY);
+    }
+    rename(from, to)
 }
