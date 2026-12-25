@@ -157,11 +157,12 @@ fn mux_error(error: rsmpeg::error::RsmpegError) -> EngineError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::AudioCodec;
     use crate::decode::{ffmpeg_error, open_input};
-    use crate::encode::AacEncoder;
+    use crate::encode::SoundEncoder;
 
     fn tone_packets(seconds: usize) -> Result<(MuxStream, Vec<AVPacket>)> {
-        let mut encoder = AacEncoder::open(48_000, 2, 192)?;
+        let mut encoder = SoundEncoder::open(AudioCodec::Aac, 48_000, 2, 192)?;
         let tone: Vec<f32> = (0..48_000 * 2 * seconds)
             .map(|index| ((index / 2) as f32 * 0.05).sin() * 0.3)
             .collect();

@@ -7,7 +7,7 @@ mod images;
 mod output;
 mod painter;
 mod picture;
-mod reader;
+pub(crate) mod reader;
 mod screen;
 mod sound;
 mod state;

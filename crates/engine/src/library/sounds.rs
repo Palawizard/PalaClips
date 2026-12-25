@@ -6,8 +6,9 @@ use rsmpeg::avutil::AVRational;
 use super::mixer::Mixer;
 use super::streams::Stream;
 use crate::audio::{CHANNELS, SAMPLE_RATE};
+use crate::config::AudioCodec;
 use crate::decode::{Resampler, decoder, frames, interleaved, seconds, timestamp};
-use crate::encode::AacEncoder;
+use crate::encode::SoundEncoder;
 use crate::error::{EngineError, Result};
 use crate::mux::{Mp4Writer, MuxStream};
 use crate::packets::{shift_back, shown_at};
@@ -66,7 +67,7 @@ struct Voice {
 struct Mix {
     voices: Vec<Voice>,
     mixer: Mixer,
-    encoder: AacEncoder,
+    encoder: SoundEncoder,
 }
 
 impl Mix {
@@ -84,7 +85,7 @@ impl Mix {
         Ok(Self {
             voices: voices.collect::<Result<Vec<_>>>()?,
             mixer: Mixer::new(chosen.len()),
-            encoder: AacEncoder::open(SAMPLE_RATE, CHANNELS, kbps)?,
+            encoder: SoundEncoder::open(AudioCodec::Aac, SAMPLE_RATE, CHANNELS, kbps)?,
         })
     }
 

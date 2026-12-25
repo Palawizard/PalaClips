@@ -498,4 +498,4 @@ use encode::Encode;
 #[cfg(test)]
 mod losses_tests;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

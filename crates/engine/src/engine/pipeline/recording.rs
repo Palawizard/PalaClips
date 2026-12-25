@@ -6,7 +6,6 @@ use super::{PendingRecord, Pipeline, RecordOutput};
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::config::{EncoderChoice, EngineConfig, VideoSettings};
 use crate::encode::working_encoder;
-use crate::engine::AAC_PACKET;
 use crate::engine::tracks::titled;
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, Localized, Severity, tell};
@@ -162,7 +161,8 @@ impl Pipeline {
         match replay {
             Some(duration) => {
                 let frame = Hns(HNS_PER_SECOND / i64::from(self.video.fps));
-                plan_clip(video, audio, duration, frame, AAC_PACKET).map(|plan| plan.video_from)
+                plan_clip(video, audio, duration, frame, self.sound_packet)
+                    .map(|plan| plan.video_from)
             }
             None => video.start_index(video.newest()?),
         }
@@ -173,7 +173,7 @@ impl Pipeline {
             specs: titled(&self.specs, config),
             time_bases: self.time_bases.clone(),
             frame: Hns(HNS_PER_SECOND / i64::from(self.video.fps)),
-            audio_packet: AAC_PACKET,
+            audio_packet: self.sound_packet,
         }
     }
 

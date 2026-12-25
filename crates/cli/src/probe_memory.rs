@@ -189,6 +189,7 @@ pub fn probe_memory(args: &ProbeMemoryArgs) -> Result<()> {
             title: source.label(),
             source,
             sync_offset: Hns::ZERO,
+            codec: palaclips_engine::config::AudioCodec::default(),
             kbps: palaclips_engine::config::DEFAULT_AUDIO_KBPS,
         };
         let track = AudioTrack::start(index, spec, origin, Mixdown::None)?;

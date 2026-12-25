@@ -21,7 +21,8 @@ use super::sum::StreamSum;
 use super::{AudioSource, CHANNELS, PeakMeter, SAMPLE_RATE};
 use crate::awake::AwakeWatch;
 use crate::clock::Hns;
-use crate::encode::AacEncoder;
+use crate::config::AudioCodec;
+use crate::encode::SoundEncoder;
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, Localized, Severity, TrackState, tell};
 use crate::foreground::{ForegroundWatch, ForegroundWindow};
@@ -82,6 +83,7 @@ pub struct TrackSpec {
     pub source: AudioSource,
     pub title: String,
     pub sync_offset: Hns,
+    pub codec: AudioCodec,
     pub kbps: u32,
 }
 
@@ -91,9 +93,10 @@ impl AudioTrack {
             source,
             title,
             sync_offset,
+            codec,
             kbps,
         } = spec;
-        let encoder = AacEncoder::open(SAMPLE_RATE, CHANNELS, kbps)?;
+        let encoder = SoundEncoder::open(codec, SAMPLE_RATE, CHANNELS, kbps)?;
         let stream = AudioStream {
             codec_parameters: encoder.codec_parameters(),
             time_base: encoder.time_base(),
@@ -210,7 +213,7 @@ struct Worker {
     stats: AudioTrackStats,
     filled: Vec<f32>,
     mixing: Mixing,
-    encoder: AacEncoder,
+    encoder: SoundEncoder,
     packets: Sender<AVPacket>,
     alerts: Sender<EngineEvent>,
     stop: Arc<Waitable>,
@@ -1078,6 +1081,7 @@ mod tests {
             source,
             title: "App".into(),
             sync_offset: Hns::ZERO,
+            codec: AudioCodec::Aac,
             kbps: 128,
         };
         let before_the_sleep = Hns::now() - Hns::from_millis(60_000);
@@ -1133,7 +1137,8 @@ mod tests {
             stats: AudioTrackStats::default(),
             filled: Vec::new(),
             mixing: Mixing::None,
-            encoder: AacEncoder::open(SAMPLE_RATE, CHANNELS, 128).expect("encoder"),
+            encoder: SoundEncoder::open(AudioCodec::Aac, SAMPLE_RATE, CHANNELS, 128)
+                .expect("encoder"),
             packets,
             alerts,
             stop: Arc::new(Waitable::event().expect("event")),

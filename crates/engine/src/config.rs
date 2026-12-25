@@ -8,7 +8,7 @@ mod video;
 use serde::{Deserialize, Serialize};
 
 pub use self::audio::{
-    AUDIO_KBPS, AppTrack, AudioSettings, DEFAULT_AUDIO_KBPS, DefaultNames,
+    AUDIO_KBPS, AppTrack, AudioCodec, AudioSettings, DEFAULT_AUDIO_KBPS, DefaultNames,
     MICROPHONE_GAIN_RANGE_DB, SYNC_OFFSET_RANGE_MS,
 };
 pub use self::games::GameSettings;

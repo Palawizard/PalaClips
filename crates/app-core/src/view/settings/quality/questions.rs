@@ -2,8 +2,8 @@ use std::ops::RangeInclusive;
 
 use palaclips_engine::EngineConfig;
 use palaclips_engine::config::{
-    EncoderChoice, GpuPriority, MAX_AFTER_SECS, OutputResolution, RecordVideo, ReplayStorage,
-    VideoCodec, VideoQuality,
+    AudioCodec, EncoderChoice, GpuPriority, MAX_AFTER_SECS, OutputResolution, RecordVideo,
+    ReplayStorage, VideoCodec, VideoQuality,
 };
 use palaclips_engine::engine::ReplayEstimate;
 
@@ -52,6 +52,7 @@ pub enum Answer {
     Encoder(EncoderChoice),
     Keyframes(f32),
     Priority(GpuPriority),
+    Sound(AudioCodec),
     SoundRate(u32),
 }
 
@@ -87,6 +88,7 @@ impl Answer {
             Self::Encoder(choice) => encoders.choose(config, choice, source),
             Self::Keyframes(seconds) => config.video.keyframe_interval_secs = seconds,
             Self::Priority(priority) => config.video.gpu_priority = priority,
+            Self::Sound(codec) => config.audio.codec = codec,
             Self::SoundRate(kbps) => config.audio.bitrate_kbps = kbps,
         }
     }
@@ -203,6 +205,7 @@ impl Facts<'_> {
                 self.encoder(),
                 self.keyframes(),
                 self.priority(),
+                self.sound(),
                 self.sound_rate(),
             ],
         }
@@ -430,6 +433,16 @@ impl Facts<'_> {
             .with_help(self.text("settings.replay.gpuPriorityHelp"))
     }
 
+    fn sound(&self) -> Question {
+        let codecs = listed(AudioCodec::ALL.to_vec(), Answer::Sound, |codec| {
+            codec.label().to_owned()
+        });
+        let label = self.text("settings.replay.audioCodec");
+        let chosen = Answer::Sound(self.config.audio.codec);
+        Question::new(label, Look::SideBySide, codecs, chosen)
+            .with_help(self.text("settings.replay.audioCodecHelp"))
+    }
+
     fn sound_rate(&self) -> Question {
         let current = self.config.audio.bitrate_kbps;
         let rates = with_current(&SOUND_RATES, current);
@@ -521,6 +534,7 @@ mod tests {
             "Encodeur",
             "Intervalle d'images clés",
             "Quand le GPU est à fond",
+            "Codec audio",
             "Débit audio",
         ];
         assert_eq!(labels(&own, QualityTab::Common), common);

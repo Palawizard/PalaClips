@@ -7,7 +7,6 @@ use super::Pipeline;
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::config::EngineConfig;
 use crate::encode::write_thumbnail;
-use crate::engine::AAC_PACKET;
 use crate::engine::tracks::titled;
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, Localized, SaveOrigin, Severity, tell};
@@ -69,7 +68,7 @@ impl Pipeline {
         let duration = Hns(i64::from(config.replay.duration_secs) * HNS_PER_SECOND);
         let frame = Hns(HNS_PER_SECOND / i64::from(self.video.fps));
         let (video, audio) = self.rings.split_first().ok_or(EngineError::NoStream)?;
-        let plan = plan_clip(video, audio, duration, frame, AAC_PACKET)
+        let plan = plan_clip(video, audio, duration, frame, self.sound_packet)
             .filter(ClipPlan::worth_saving)
             .ok_or(EngineError::ClipTooShort)?;
         let mut packets = Vec::new();

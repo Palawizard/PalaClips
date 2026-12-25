@@ -410,6 +410,8 @@
       "resolution": "Résolution de sortie",
       "native": "Native",
       "heightFree": "Hauteur de sortie, valeur libre",
+      "audioCodec": "Codec audio",
+      "audioCodecHelp": "L'AAC est le plus compatible. L'Opus sonne mieux à bas débit ; DaVinci Resolve le lit à partir de la version 17.4.",
       "audioBitrate": "Débit audio",
       "audioBitrateHelp": "Pour chaque piste. Plus il est élevé, meilleur est le son et plus le clip est lourd.",
       "keyframes": "Intervalle d'images clés",

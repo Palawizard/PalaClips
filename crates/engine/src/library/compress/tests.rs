@@ -192,7 +192,7 @@ fn quality_follows_the_bits_per_pixel() {
     assert_eq!(plan(4_000).quality(CompressCodec::Av1), Quality::Good);
 }
 
-pub(super) fn svt() -> [EncoderInfo; 1] {
+pub(in crate::library) fn svt() -> [EncoderInfo; 1] {
     [EncoderInfo {
         name: "libsvtav1".into(),
         description: String::new(),

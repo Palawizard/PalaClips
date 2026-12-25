@@ -130,7 +130,7 @@ Modules du moteur (`crates/engine/src/`) :
 | `error` | `EngineError` (messages FR affichables) | 0 (fait) |
 | `replay` | `PacketRing` purgé par âge, estimation RAM, `plan_clip`, paquets en RAM ou sur disque (`Spool`) | 0 (file) (fait) / 4 (fait) |
 | `capture` | WGC, énumération écrans/fenêtres, pacer CFR, repli (miniatures : phase 5) | 1 (fait) |
-| `encode` | FFmpeg (rsmpeg) : NVENC/AMF/QSV, encodeurs CPU (`h264_mf`, SVT-AV1), conversion GPU, détection par test réel ; AAC | 1 (fait) / 2 / v1.1 |
+| `encode` | FFmpeg (rsmpeg) : NVENC/AMF/QSV, encodeurs CPU (`h264_mf`, SVT-AV1), conversion GPU, détection par test réel ; AAC et Opus | 1 (fait) / 2 / v1.1 |
 | `audio` | Loopback mix, micro, process loopback, combleur de silences, détection muette | 2-3 (fait) |
 | `sources` | Sessions audio, processus, périphériques | 3 (fait) |
 | `foreground` | Fenêtre au premier plan (`ForegroundWatch`), jeu en cours (`CurrentGame`) | 3 (fait) |
@@ -248,9 +248,10 @@ charges :
 - Écran HDR : capture FP16 scRGB → `HdrToSdr` (pixel shader : ÷ blanc SDR, sRGB) → BGRA8 →
   même chemin.
 - CBR pour le replay, intervalle d'images clés configurable.
-- AAC-LC 48 kHz stéréo, `AudioSettings::bitrate_kbps` (64 à 320 kb/s, 192 par défaut), un
-  encodeur par piste ; PTS = numéro d'échantillon, le premier paquet a un PTS négatif (amorçage de
-  1024 échantillons) que la liste d'édition MP4 compense (`start_time = 0`).
+- AAC-LC (par défaut) ou Opus (`libopus`) selon `AudioSettings::codec`, 48 kHz stéréo,
+  `AudioSettings::bitrate_kbps` (64 à 320 kb/s, 192 par défaut), un encodeur par piste ; PTS = numéro
+  d'échantillon, le premier paquet a un PTS négatif (amorçage de 1024 échantillons en AAC, 312 en
+  Opus) que la liste d'édition MP4 compense (`start_time = 0`).
 - Une seule session matérielle partagée par le replay et l'enregistrement.
 
 **`mux`**
@@ -313,7 +314,7 @@ tenu pendant un appel système bloquant.
 |---|---|---|---|
 | Capture (callback WGC) | images WGC | "dernière image" (texture GPU) | un `CopyResource`, jamais de travail lourd |
 | Vidéo (`palaclips-video`) | dernière image | `AVPacket` vidéo (canal borné) | pacer CFR sur QPC + conversion GPU + encodeur : une seule session matérielle |
-| Audio × N (`palaclips-audio-<piste>`, un par source) | WASAPI | `AVPacket` AAC (canal borné) | 48 kHz stéréo f32, `WaitForMultipleObjects` (arrêt, données, défaut changé), réveil après 50 ms sans paquet pour combler ; gain, décalage de synchro, `GapFiller`, AAC dans le même fil |
+| Audio × N (`palaclips-audio-<piste>`, un par source) | WASAPI | `AVPacket` AAC ou Opus (canal borné) | 48 kHz stéréo f32, `WaitForMultipleObjects` (arrêt, données, défaut changé), réveil après 50 ms sans paquet pour combler ; gain, décalage de synchro, `GapFiller`, AAC dans le même fil |
 | Moteur (`palaclips-engine`) | commandes (`EngineHandle`) + paquets de tous les flux + alertes des pistes | un `PacketRing` par flux, événements | un seul fil : armer, désarmer, sauvegarder, reconfigurer ; `select` sur les canaux, réveil chaque seconde pour `replay_stats` ; paquets partagés par référence FFmpeg (`av_packet_clone`), sans copie, pour le replay et (phase 6) l'enregistreur |
 | Écriture replay (`palaclips-replay-save`) | instantané du `PacketRing` | MP4 | lancée à la sauvegarde, n'arrête pas la capture ; un fil par sauvegarde, attendu à l'arrêt du moteur |
 | Enregistreur | paquets | MP4 hybride | écriture continue ; la fin d'un enregistrement ou d'un clip prolongé s'écrit dans son propre fil, attendu à l'arrêt du moteur |
@@ -339,9 +340,9 @@ audio : GetBuffer → pu64QPCPosition (QPC, 100 ns)
 
 - `PacketRing` par flux, purge par âge, conserve toujours une image clé au début (testé).
   Fenêtre = durée + intervalle d'images clés + 2 s : l'audio arrive ~150 ms après la vidéo
-  (comblement, AAC, décalage de synchro) et doit encore couvrir l'image clé de départ.
+  (comblement, encodage, décalage de synchro) et doit encore couvrir l'image clé de départ.
 - Sauvegarde (`plan_clip`, dans le fil moteur, sans verrou) : fin = la plus petite des fins
-  disponibles (dernière image + 1 image, dernier paquet AAC + 1024 échantillons de chaque
+  disponibles (dernière image + 1 image, dernier paquet audio + sa durée, 1024 échantillons en AAC et 960 en Opus, de chaque
   piste) ; début = image clé ≤ fin − durée ; chaque piste audio part du paquet qui couvre
   cette image clé. Paquets partagés, triés par temps, PTS/DTS décalés du début dans la base
   de chaque flux (premier paquet audio légèrement négatif, compensé par la liste d'édition :
@@ -384,7 +385,7 @@ est enregistré, micro compris (comme la piste 1 d'OBS envoyée au stream).
   loopback de `output_device_id` (ou de la sortie par défaut), sons de PalaClips compris.
 - Mixage (`engine::mixdowns`) : chaque piste ajoutée publie ses échantillons déjà recalés
   (même origine QPC, même index d'échantillon) sur son `MixBus` ; la piste 1 les additionne
-  avant l'encodage AAC, puis par un limiteur doux (anticipation 3 ms, plafond −1 dBFS, retour
+  avant l'encodage, puis par un limiteur doux (anticipation 3 ms, plafond −1 dBFS, retour
   80 ms ; vumètre sur le résultat). Elle attend la piste la plus lente au plus
   `max(200 ms, plus grand décalage négatif des pistes ajoutées + 150 ms)`, borné à 1 s, puis
   continue sans elle ; à l'arrêt, elle attend leur fin au plus 2 s. Une piste Jeu qui suit le

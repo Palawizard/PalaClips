@@ -11,6 +11,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Réglages → Replay & qualité : le dossier du tampon se choisit quand le tampon est sur le disque. PalaClips
   y crée son propre sous-dossier et n'efface rien d'autre. Si le dossier a disparu au moment d'armer, le
   dossier par défaut sert à sa place et une alerte le dit (#182).
+- Réglages → Replay & qualité → Commun : "Codec audio", AAC (par défaut) ou Opus, pour les clips et les
+  enregistrements. Une découpe garde l'Opus tel quel ; un mixage en une piste et la page Compression
+  écrivent toujours de l'AAC (#160).
 - Notifications : un clic sur celle d'un clip l'ouvre dans le lecteur, et son bouton "Copier" met le
   fichier dans le presse-papiers. Un clic sur celle d'un échec ouvre la page État, ou la page Compression
   si c'est une copie que le presse-papiers a refusée.

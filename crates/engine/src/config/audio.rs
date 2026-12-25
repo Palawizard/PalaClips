@@ -1,11 +1,41 @@
 use serde::{Deserialize, Serialize};
 
+use crate::audio::SAMPLE_RATE;
+use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::error::{EngineError, Result};
 
 pub const SYNC_OFFSET_RANGE_MS: std::ops::RangeInclusive<i32> = -1_000..=1_000;
 pub const MICROPHONE_GAIN_RANGE_DB: std::ops::RangeInclusive<f32> = -20.0..=20.0;
 pub const AUDIO_KBPS: std::ops::RangeInclusive<u32> = 64..=320;
 pub const DEFAULT_AUDIO_KBPS: u32 = 192;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioCodec {
+    #[default]
+    Aac,
+    Opus,
+}
+
+impl AudioCodec {
+    pub const ALL: [Self; 2] = [Self::Aac, Self::Opus];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Aac => "AAC",
+            Self::Opus => "Opus",
+        }
+    }
+
+    // How long one packet lasts.
+    pub(crate) fn packet(self) -> Hns {
+        let samples = match self {
+            Self::Aac => 1_024,
+            Self::Opus => 960,
+        };
+        Hns(samples * HNS_PER_SECOND / i64::from(SAMPLE_RATE))
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppTrack {
@@ -38,6 +68,7 @@ impl Default for DefaultNames {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioSettings {
+    pub codec: AudioCodec,
     pub bitrate_kbps: u32,
     pub record_full_mix: bool,
     pub full_mix_label: Option<String>,
@@ -63,6 +94,7 @@ pub struct AudioSettings {
 impl Default for AudioSettings {
     fn default() -> Self {
         Self {
+            codec: AudioCodec::default(),
             bitrate_kbps: DEFAULT_AUDIO_KBPS,
             record_full_mix: true,
             full_mix_label: None,

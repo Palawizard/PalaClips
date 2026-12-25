@@ -9,6 +9,7 @@ use super::recovery::RECOVERY_DELAYS;
 use super::*;
 use crate::awake::AwakeWatch;
 use crate::capture::VideoCapture;
+use crate::clock::HNS_PER_SECOND;
 use crate::config::{CaptureTarget, RecordVideo, VideoCodec};
 use crate::encode::EncoderInfo;
 use crate::events::EngineState;
@@ -63,6 +64,7 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
         capture,
         tracks: Vec::new(),
         specs: Vec::new(),
+        sound_packet: config.audio.codec.packet(),
         time_bases: Vec::new(),
         receivers: Vec::new(),
         alerts: Vec::new(),

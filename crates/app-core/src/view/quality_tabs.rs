@@ -73,6 +73,7 @@ impl QualityTab {
                 video.encoder != next.encoder
                     || video.keyframe_interval_secs != next.keyframe_interval_secs
                     || video.gpu_priority != next.gpu_priority
+                    || saved.audio.codec != draft.audio.codec
                     || saved.audio.bitrate_kbps != draft.audio.bitrate_kbps
             }
         }
@@ -88,7 +89,7 @@ pub fn changed_tabs(saved: &EngineConfig, draft: &EngineConfig) -> Vec<QualityTa
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::config::{GpuPriority, RecordVideo};
+    use palaclips_engine::config::{AudioCodec, GpuPriority, RecordVideo};
 
     use super::*;
 
@@ -114,6 +115,10 @@ mod tests {
         );
         assert_eq!(
             changed(|config| config.video.gpu_priority = GpuPriority::Capture),
+            [QualityTab::Common]
+        );
+        assert_eq!(
+            changed(|config| config.audio.codec = AudioCodec::Opus),
             [QualityTab::Common]
         );
         assert_eq!(

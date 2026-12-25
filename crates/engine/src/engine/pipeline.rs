@@ -38,6 +38,7 @@ pub(in crate::engine) struct Pipeline {
     pub(in crate::engine) tracks: Vec<AudioTrack>,
     pub(in crate::engine) video: VideoStream,
     pub(in crate::engine) specs: Vec<MuxStream>,
+    pub(in crate::engine) sound_packet: Hns,
     pub(in crate::engine) time_bases: Vec<AVRational>,
     pub(in crate::engine) receivers: Vec<Receiver<AVPacket>>,
     pub(in crate::engine) alerts: Vec<Receiver<EngineEvent>>,
@@ -124,6 +125,7 @@ impl Pipeline {
             tracks,
             video,
             specs,
+            sound_packet: config.audio.codec.packet(),
             spool: buffer.spool,
             game,
             _foreground: foreground,
@@ -199,6 +201,7 @@ fn start_tracks(config: &EngineConfig, origin: Hns) -> Result<Vec<AudioTrack>> {
                 source,
                 title,
                 sync_offset: Hns::from_millis(offset_ms.into()),
+                codec: config.audio.codec,
                 kbps: config.audio.bitrate_kbps,
             };
             AudioTrack::start(index, spec, origin, mixdown)

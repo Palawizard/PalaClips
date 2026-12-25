@@ -18,6 +18,8 @@ mod media;
 mod mixer;
 mod peaks;
 mod recycle;
+#[cfg(test)]
+mod sound_codec_tests;
 mod sounds;
 mod streams;
 #[cfg(test)]

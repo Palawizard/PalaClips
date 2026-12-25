@@ -3,9 +3,8 @@ use std::time::Duration;
 
 use crossbeam_channel::{Receiver, Sender, bounded};
 
-use crate::audio::SAMPLE_RATE;
 use crate::calibrate::Calibration;
-use crate::clock::{HNS_PER_SECOND, Hns};
+use crate::clock::Hns;
 use crate::config::EngineConfig;
 use crate::error::{EngineError, Result};
 use crate::events::EngineEvent;
@@ -34,7 +33,6 @@ const COMMAND_QUEUE: usize = 16;
 const EVENT_QUEUE: usize = 256;
 const LEVELS_FOCUSED: Hns = Hns::from_millis(50);
 const LEVELS_BACKGROUND: Hns = Hns::from_millis(500);
-pub(crate) const AAC_PACKET: Hns = Hns(1_024 * HNS_PER_SECOND / SAMPLE_RATE as i64);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LevelRate {

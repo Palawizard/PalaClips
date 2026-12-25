@@ -333,6 +333,8 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
 mod tests {
     use std::os::windows::fs::OpenOptionsExt;
 
+    use palaclips_engine::config::AudioCodec;
+
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
@@ -473,6 +475,14 @@ mod tests {
         assert_eq!(settings.auto_arm.delay_secs, 60);
         assert_eq!(settings.on_close, OnClose::Stay);
         assert!(!settings.told_it_stays);
+    }
+
+    #[test]
+    fn the_sound_of_2_0_stays_in_aac() {
+        assert!(!SETTINGS_2_0.contains("aac"));
+        let path = scratch("sound-from-2-0");
+        std::fs::write(&path, SETTINGS_2_0).expect("write");
+        assert_eq!(load(&path).settings.engine.audio.codec, AudioCodec::Aac);
     }
 
     #[test]

@@ -410,6 +410,8 @@
       "resolution": "Output resolution",
       "native": "Native",
       "heightFree": "Output height, custom value",
+      "audioCodec": "Audio codec",
+      "audioCodecHelp": "AAC is the most compatible. Opus sounds better at low bitrates; DaVinci Resolve reads it from version 17.4.",
       "audioBitrate": "Audio bitrate",
       "audioBitrateHelp": "For each track. The higher it is, the better the sound and the larger the clip.",
       "keyframes": "Keyframe interval",
