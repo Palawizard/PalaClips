@@ -346,6 +346,12 @@ impl Drafts {
         }
     }
 
+    // Their part, their sound and their plan were chosen on the original.
+    pub fn forget_replaced(&mut self, path: &str) {
+        self.drafts.retain(|draft| draft.path != path);
+        self.thumbnails.remove(path);
+    }
+
     pub fn remove(&mut self, keys: &[u32]) {
         self.drafts.retain(|draft| !keys.contains(&draft.key));
     }
@@ -565,6 +571,16 @@ mod tests {
         drafts.mark_missing(&[PATH.into()]);
         assert_eq!(shown_kbps(&drafts), None);
         assert_eq!(error_code(&drafts), Some("file_missing"));
+    }
+
+    #[test]
+    fn a_part_chosen_on_a_replaced_original_is_forgotten() {
+        let mut drafts = planned_draft();
+        let other = drafts.add(vec![DraftRequest::whole("other.mp4".into())])[0].key;
+        drafts.forget_replaced(PATH);
+        let left: Vec<u32> = drafts.all().iter().map(|draft| draft.key).collect();
+        assert_eq!(left, [other]);
+        assert_eq!(drafts.thumbnail_of(PATH), None);
     }
 
     #[test]

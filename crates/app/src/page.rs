@@ -277,6 +277,9 @@ impl Page {
             AppEvent::ExportProgress(progress) => self.player.export_moved(&progress),
             AppEvent::ExportReplaces(path) => self.player.release(&path),
             AppEvent::ExportFinished(finished) => {
+                if finished.replaced {
+                    self.compress.clip_replaced(&finished.source);
+                }
                 self.fail_all(self.player.export_finished(finished));
                 self.refresh_quit_question();
             }

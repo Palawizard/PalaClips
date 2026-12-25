@@ -135,6 +135,11 @@ impl CompressPage {
         self.picker.library_changed(change.clone());
     }
 
+    pub fn clip_replaced(&self, path: &str) {
+        self.state.borrow_mut().drafts.forget_replaced(path);
+        self.draw();
+    }
+
     // Gives back the trouble of a file nobody sees in the queue: someone else has to tell it.
     pub fn job_changed(&self, job: &CompressJob) -> Vec<Localized> {
         if !self.shown.get() {
