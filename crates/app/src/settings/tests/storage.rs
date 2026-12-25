@@ -106,7 +106,7 @@ fn a_chosen_folder_is_saved_and_its_free_space_is_told() {
 }
 
 // Files cannot be written under a file.
-fn refusing_folder(app: &TestApp) -> std::path::PathBuf {
+pub(super) fn refusing_folder(app: &TestApp) -> std::path::PathBuf {
     let file = app.dir.join("file");
     std::fs::write(&file, b"").expect("write");
     file

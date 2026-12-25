@@ -4,7 +4,7 @@ pub fn needs_restart(old: &EngineConfig, new: &EngineConfig) -> bool {
     old.capture != new.capture
         || old.video != new.video
         || !old.audio.same_sources(&new.audio)
-        || old.replay.storage != new.replay.storage
+        || !old.replay.same_place(&new.replay)
         || old.games != new.games
 }
 
@@ -56,5 +56,11 @@ mod tests {
         let mut on_disk = old.clone();
         on_disk.replay.storage = ReplayStorage::Disk;
         assert!(needs_restart(&old, &on_disk));
+        let mut elsewhere = on_disk.clone();
+        elsewhere.replay.disk_dir = Some("D:\\Buffer".into());
+        assert!(needs_restart(&on_disk, &elsewhere));
+        let mut in_memory = elsewhere.clone();
+        in_memory.replay.storage = ReplayStorage::Ram;
+        assert!(!needs_restart(&old, &in_memory), "no segment to move");
     }
 }

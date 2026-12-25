@@ -147,6 +147,15 @@ pub fn recording_path(root: &Path, game: &str, stamp: &str) -> PathBuf {
     path
 }
 
+const WRITE_PROBE: &str = ".palaclips-write-test";
+
+pub fn check_writable(dir: &Path) -> std::io::Result<()> {
+    let probe = dir.join(WRITE_PROBE);
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::write(&probe, b""))
+        .and_then(|()| std::fs::remove_file(&probe))
+}
+
 pub fn local_timestamp() -> String {
     // SAFETY: GetLocalTime only returns the current local time.
     let now = unsafe { GetLocalTime() };

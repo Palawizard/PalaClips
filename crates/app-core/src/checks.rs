@@ -8,8 +8,6 @@ use serde_json::json;
 
 use crate::{AppCore, explorer, internal_error};
 
-const WRITE_PROBE: &str = ".palaclips-write-test";
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FirstLaunchChecks {
     pub windows_build: Option<u32>,
@@ -17,18 +15,20 @@ pub struct FirstLaunchChecks {
     pub clips_dir_problem: Option<String>,
 }
 
-fn check_writable(dir: &Path) -> std::io::Result<()> {
-    let probe = dir.join(WRITE_PROBE);
-    std::fs::create_dir_all(dir)
-        .and_then(|()| std::fs::write(&probe, b""))
-        .and_then(|()| std::fs::remove_file(&probe))
-}
-
 // Said between brackets: without the final stop of Windows, nor the number that std adds.
 fn reason(error: &std::io::Error) -> String {
     let told = error.to_string();
     let told = told.split(" (os error").next().unwrap_or_default();
     told.trim_end_matches('.').to_owned()
+}
+
+pub fn check_folder(dir: &Path) -> Result<(), Localized> {
+    paths::check_writable(dir).map_err(|error| {
+        tracing::warn!(%error, dir = %dir.display(), "folder refused");
+        Localized::new("clips_dir_not_writable")
+            .with("path", dir.display().to_string())
+            .with("detail", reason(&error))
+    })
 }
 
 pub fn diagnostic_file_name() -> String {
@@ -46,7 +46,7 @@ impl AppCore {
         Ok(FirstLaunchChecks {
             windows_build,
             windows_supported: !diagnostic::windows_too_old(windows_build),
-            clips_dir_problem: check_writable(&root)
+            clips_dir_problem: paths::check_writable(&root)
                 .inspect_err(|error| {
                     tracing::warn!(%error, dir = %root.display(), "clips folder refused");
                 })
@@ -58,12 +58,7 @@ impl AppCore {
     // The folder already kept when none was picked.
     pub fn check_clips_dir(&self, picked: Option<&Path>) -> Result<(), Localized> {
         let root = picked.map_or_else(|| self.clips_root(), |dir| Ok(dir.to_owned()))?;
-        check_writable(&root).map_err(|error| {
-            tracing::warn!(%error, dir = %root.display(), "clips folder refused");
-            Localized::new("clips_dir_not_writable")
-                .with("path", root.display().to_string())
-                .with("detail", reason(&error))
-        })
+        check_folder(&root)
     }
 
     // Otherwise a folder that takes no file would only be found out by the first clip.
@@ -110,7 +105,7 @@ mod tests {
     fn a_clips_folder_is_created_and_left_empty_by_the_write_check() {
         let scratch = Scratch::new("write-check");
         let dir = scratch.join("new").join("clips");
-        check_writable(&dir).expect("writable");
+        paths::check_writable(&dir).expect("writable");
         assert_eq!(std::fs::read_dir(&dir).expect("dir").count(), 0);
     }
 
@@ -119,7 +114,7 @@ mod tests {
         let scratch = Scratch::new("write-check-file");
         let file = scratch.join("clips");
         std::fs::write(&file, b"").expect("write");
-        assert!(check_writable(&file).is_err());
+        assert!(paths::check_writable(&file).is_err());
     }
 
     #[test]

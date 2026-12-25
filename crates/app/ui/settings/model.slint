@@ -68,6 +68,7 @@ export struct QualityQuestion {
     current: int,
     has-amount: bool,
     amount: Amount,
+    folder: string,
 }
 
 export global QualitySettings {
@@ -84,6 +85,7 @@ export global QualitySettings {
     callback choose-tab(int);
     callback step-tab(TabStep);
     callback to-disk();
+    callback change-folder();
     callback follow(bool);
     callback answer(int, int);
     callback set-amount(int, int);

@@ -32,6 +32,8 @@ pub struct ReplayArgs {
     pub after: u32,
     #[arg(long, help = "Tampon sur disque au lieu de la RAM")]
     pub disk: bool,
+    #[arg(long, requires = "disk", help = "Dossier du tampon sur disque")]
+    pub disk_dir: Option<PathBuf>,
     #[arg(long, help = "Dossier des clips ; absent = Vidéos\\PalaClips")]
     pub clips_dir: Option<PathBuf>,
     #[arg(long = "app", help = "Nom d'exe d'une appli (répétable)")]
@@ -171,6 +173,7 @@ impl ReplayArgs {
                 } else {
                     ReplayStorage::Ram
                 },
+                disk_dir: self.disk_dir.clone(),
             },
             record: RecordSettings {
                 include_replay: self.record_include_replay,

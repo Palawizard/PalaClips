@@ -5,6 +5,7 @@ use parking_lot::Mutex;
 use rsmpeg::avcodec::AVPacket;
 use rsmpeg::avutil::AVRational;
 
+use self::buffer::Buffer;
 use super::estimate::ring_window;
 use super::tracks::{audio_sources, mixdowns, track_descriptors};
 use super::writers::Writers;
@@ -12,7 +13,7 @@ use crate::audio::{AudioTrack, PeakMeter, TrackSpec};
 use crate::awake::AwakeWatch;
 use crate::capture::{VideoCapture, VideoOutput, VideoStream};
 use crate::clock::Hns;
-use crate::config::{CaptureTarget, EngineConfig, ReplayStorage};
+use crate::config::{CaptureTarget, EngineConfig};
 use crate::encode::{EncoderInfo, working_encoder};
 use crate::error::Result;
 use crate::events::{EngineEvent, Localized, SourceMode, tell};
@@ -23,6 +24,7 @@ use crate::record::{RecordLayout, RecordTarget, Recorder};
 use crate::replay::{PacketRing, PostRollCut, ReplayPacket, Spool};
 use crate::{paths, sources};
 
+mod buffer;
 mod clip;
 mod measures;
 mod post_roll;
@@ -89,13 +91,13 @@ impl Pipeline {
         let tracks = start_tracks(config, video.origin)?;
         let specs = mux_streams(&video, &tracks);
         let window = ring_window(config);
-        let spool = match config.replay.storage {
-            ReplayStorage::Ram => None,
-            ReplayStorage::Disk => Some(Spool::new(paths::replay_spool_dir()?)?),
-        };
+        let buffer = Buffer::open(&config.replay, paths::replay_spool_dir)?;
         let game = Arc::new(Mutex::new(CurrentGame::of(config)));
         let foreground = follow_foreground(&game)?;
         tell(events, capture_started(config, &capture));
+        if let Some(alert) = buffer.alert {
+            tell(events, alert);
+        }
         tracing::info!(
             encoder = %encoder.name,
             width = video.size.width,
@@ -122,7 +124,7 @@ impl Pipeline {
             tracks,
             video,
             specs,
-            spool,
+            spool: buffer.spool,
             game,
             _foreground: foreground,
             next_stats: Hns::now() + STATS_INTERVAL,

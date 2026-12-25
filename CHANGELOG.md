@@ -8,6 +8,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ### Ajouté
 - Réglages → Général : "Armer quand un jeu se lance", désactivé par défaut. Le replay s'arme quand un jeu
   passe au premier plan et se désarme une minute après sa fermeture ; le délai se choisit (#173).
+- Réglages → Replay & qualité : le dossier du tampon se choisit quand le tampon est sur le disque. PalaClips
+  y crée son propre sous-dossier et n'efface rien d'autre. Si le dossier a disparu au moment d'armer, le
+  dossier par défaut sert à sa place et une alerte le dit (#182).
 - Notifications : un clic sur celle d'un clip l'ouvre dans le lecteur, et son bouton "Copier" met le
   fichier dans le presse-papiers. Un clic sur celle d'un échec ouvre la page État, ou la page Compression
   si c'est une copie que le presse-papiers a refusée.

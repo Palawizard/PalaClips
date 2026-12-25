@@ -61,6 +61,7 @@ impl QualityTab {
                 saved.replay.duration_secs != draft.replay.duration_secs
                     || saved.replay.after_secs != draft.replay.after_secs
                     || saved.replay.storage != draft.replay.storage
+                    || saved.replay.disk_dir != draft.replay.disk_dir
                     || video.codec != next.codec
                     || video.quality != next.quality
                     || video.bitrate_kbps != next.bitrate_kbps

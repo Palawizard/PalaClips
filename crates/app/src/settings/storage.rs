@@ -132,6 +132,7 @@ impl StorageSection {
         let asked = dialogs::pick_folder(
             self.ui.window(),
             self.core.language(),
+            "dialog.clipsDir",
             self.core.clips_root().ok().as_deref(),
             move |folder| {
                 if let Some(section) = section.upgrade() {

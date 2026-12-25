@@ -1,8 +1,10 @@
 use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
+use palaclips_app_core::checks::check_folder;
 use palaclips_app_core::system::memory_status;
 use palaclips_app_core::view::destination::Section;
 use palaclips_app_core::view::quality_tabs::{QualityTab, TabKey, changed_tabs};
@@ -24,9 +26,9 @@ use crate::ui::{
     Amount, EstimateLine, EstimatePart, EstimateStyle, MainWindow, QualityQuestion,
     QualitySettings, QualityTabRow, TabStep,
 };
-use crate::window;
 use crate::wiring::on;
 use crate::worker::{Worker, noted};
+use crate::{dialogs, window};
 
 const OWNER: Owner = Owner::Settings(Section::Replay);
 
@@ -35,6 +37,8 @@ struct State {
     estimates: Estimates,
     encoders: Encoders,
     free_memory: Option<u64>,
+    // Until the folder picked has been tried.
+    picking: bool,
 }
 
 // The answers keep their list from one drawing to the next, and with it the focus of the buttons.
@@ -101,6 +105,8 @@ impl QualitySection {
             .edit(|config| follow_the_replay(config, follows)));
         on!(shown, section, on_to_disk, |section| section
             .answer(Answer::Storage(ReplayStorage::Disk)));
+        on!(shown, section, on_change_folder, |section| section
+            .change_folder());
         on!(shown, section, on_answer, |section, question, choice| {
             let answer = section.asked(question, |asked| asked.choices.at(choice));
             if let Some(answer) = answer {
@@ -193,6 +199,52 @@ impl QualitySection {
         self.draft.change(&config);
     }
 
+    fn change_folder(self: &Rc<Self>) {
+        if std::mem::replace(&mut self.state.borrow_mut().picking, true) {
+            return;
+        }
+        self.draft.forget_the_messages();
+        let folder = self.draft.config().replay.disk_folder().ok();
+        let section = Rc::downgrade(self);
+        let asked = dialogs::pick_folder(
+            self.ui.window(),
+            self.core.language(),
+            "dialog.bufferDir",
+            folder.as_deref().and_then(Path::parent),
+            move |folder| {
+                if let Some(section) = section.upgrade() {
+                    section.folder_picked(folder);
+                }
+            },
+        );
+        if let Err(error) = asked {
+            self.state.borrow_mut().picking = false;
+            window::with_page(|page| page.fail_from(OWNER, error));
+        }
+        window::with_page(|page| page.settings().refresh());
+    }
+
+    fn folder_picked(&self, folder: Option<PathBuf>) {
+        let Some(folder) = folder else {
+            self.state.borrow_mut().picking = false;
+            return;
+        };
+        self.worker.act(
+            Vec::new(),
+            move |_| noted(check_folder(&folder).map(|()| folder), OWNER.id()),
+            |page, answer| {
+                let section = page.settings().quality();
+                section.state.borrow_mut().picking = false;
+                match answer {
+                    Ok(folder) => section
+                        .draft
+                        .edit(|config| config.replay.disk_dir = Some(folder)),
+                    Err(error) => page.fail_from(OWNER, error),
+                }
+            },
+        );
+    }
+
     pub fn draw(&self) {
         let config = self.draft.config();
         self.estimate(&config);
@@ -271,6 +323,7 @@ impl Asked {
             current: self.choices.place(&question.chosen),
             has_amount: amount.is_some(),
             amount: amount.unwrap_or_default(),
+            folder: question.folder.unwrap_or_default().into(),
         }
     }
 }

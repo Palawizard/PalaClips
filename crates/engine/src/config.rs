@@ -165,6 +165,15 @@ mod tests {
     }
 
     #[test]
+    fn buffer_dir_must_be_absolute() {
+        let mut config = EngineConfig::default();
+        config.replay.disk_dir = Some("Buffer".into());
+        assert!(config.validate().is_err());
+        config.replay.disk_dir = Some("D:\\Buffer".into());
+        assert!(config.validate().is_ok());
+    }
+
+    #[test]
     fn clips_dir_must_be_absolute() {
         let mut config = EngineConfig::default();
         config.storage.clips_dir = Some("Clips".into());

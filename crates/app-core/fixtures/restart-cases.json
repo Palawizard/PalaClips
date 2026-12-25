@@ -37,6 +37,7 @@
     "replay": {
       "after_secs": 0,
       "arm_on_startup": true,
+      "disk_dir": null,
       "duration_secs": 60,
       "storage": "ram"
     },
@@ -85,6 +86,29 @@
       "after": {
         "replay": {
           "arm_on_startup": false
+        }
+      },
+      "restarts": false
+    },
+    {
+      "name": "folder_of_the_buffer_on_disk",
+      "before": {
+        "replay": {
+          "storage": "disk"
+        }
+      },
+      "after": {
+        "replay": {
+          "disk_dir": "D:\\Buffer"
+        }
+      },
+      "restarts": true
+    },
+    {
+      "name": "folder_of_a_buffer_in_memory",
+      "after": {
+        "replay": {
+          "disk_dir": "D:\\Buffer"
         }
       },
       "restarts": false

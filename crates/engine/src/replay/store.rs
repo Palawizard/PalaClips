@@ -10,9 +10,11 @@ use rsmpeg::ffi;
 use super::TimedPacket;
 use crate::clock::Hns;
 use crate::error::{EngineError, Result};
+use crate::paths;
 
 const SEGMENT_DURATION: Hns = Hns::from_millis(4_000);
 const SEGMENT_EXTENSION: &str = "seg";
+const SEGMENT_DIGITS: usize = 8;
 
 pub struct ReplayPacket {
     pts: Hns,
@@ -181,11 +183,10 @@ pub struct Spool {
 
 impl Spool {
     pub fn new(dir: PathBuf) -> Result<Self> {
-        fs::create_dir_all(&dir)?;
+        paths::check_writable(&dir)?;
         for entry in fs::read_dir(&dir)?.flatten() {
-            let path = entry.path();
-            if path.extension().is_some_and(|ext| ext == SEGMENT_EXTENSION) {
-                fs::remove_file(path).ok();
+            if is_a_segment(&entry.file_name().to_string_lossy()) {
+                fs::remove_file(entry.path()).ok();
             }
         }
         Ok(Self {
@@ -231,9 +232,10 @@ impl Spool {
 
     fn rotate(&mut self, started: Hns) -> Result<()> {
         self.flush()?;
-        let path = self
-            .dir
-            .join(format!("{:08}.{SEGMENT_EXTENSION}", self.next_id));
+        let path = self.dir.join(format!(
+            "{:0SEGMENT_DIGITS$}.{SEGMENT_EXTENSION}",
+            self.next_id
+        ));
         self.next_id += 1;
         let writer = BufWriter::new(File::create(&path)?);
         self.current = Some(OpenSegment {
@@ -244,6 +246,12 @@ impl Spool {
         });
         Ok(())
     }
+}
+
+fn is_a_segment(name: &str) -> bool {
+    name.strip_suffix(SEGMENT_EXTENSION)
+        .and_then(|name| name.strip_suffix('.'))
+        .is_some_and(|id| id.len() >= SEGMENT_DIGITS && id.bytes().all(|c| c.is_ascii_digit()))
 }
 
 pub(crate) fn packet_data(packet: &AVPacket) -> &[u8] {

@@ -476,6 +476,18 @@ mod tests {
     }
 
     #[test]
+    fn a_buffer_on_disk_stays_where_2_0_had_it() {
+        let path = scratch("buffer-from-2-0");
+        let on_disk = SETTINGS_2_0.replace(r#""storage": "ram""#, r#""storage": "disk""#);
+        assert_ne!(on_disk, SETTINGS_2_0);
+        std::fs::write(&path, on_disk).expect("write");
+        let replay = load(&path).settings.engine.replay;
+        assert_eq!(replay.disk_dir, None);
+        let before = palaclips_engine::paths::replay_spool_dir().expect("folder");
+        assert_eq!(replay.disk_folder().expect("folder"), before);
+    }
+
+    #[test]
     fn a_clip_opens_with_the_same_sound_as_in_2_0() {
         use palaclips_engine::events::TrackKind;
 

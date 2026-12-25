@@ -12,7 +12,7 @@ use super::sizes::mbps_text;
 use super::{Facts, MOST_HEIGHT, Scope, source_height};
 use crate::i18n::phrase;
 use crate::view::choices::{Offer, named, with_current};
-use crate::view::format::{dimensions, number, unbroken};
+use crate::view::format::{UNKNOWN, dimensions, number, unbroken};
 use crate::view::quality_tabs::QualityTab;
 
 const DURATIONS: [u32; 16] = [
@@ -130,6 +130,8 @@ pub struct Question {
     pub offers: Vec<Offer<Answer>>,
     pub chosen: Answer,
     pub amount: Option<Amount>,
+    // Of the replay buffer on disk.
+    pub folder: Option<String>,
 }
 
 impl Question {
@@ -142,6 +144,7 @@ impl Question {
             offers,
             chosen,
             amount: None,
+            folder: None,
         }
     }
 
@@ -240,8 +243,21 @@ impl Facts<'_> {
         let label = self.text("settings.replay.buffer");
         let storages = answers(storages, Answer::Storage);
         let chosen = Answer::Storage(self.config.replay.storage);
-        Question::new(label, Look::SideBySide, storages, chosen)
-            .with_help(self.text("settings.replay.bufferHelp"))
+        let asked = Question::new(label, Look::SideBySide, storages, chosen)
+            .with_help(self.text("settings.replay.bufferHelp"));
+        Question {
+            folder: self.buffer_folder(),
+            ..asked
+        }
+    }
+
+    fn buffer_folder(&self) -> Option<String> {
+        let replay = &self.config.replay;
+        let folder = (replay.storage == ReplayStorage::Disk).then(|| replay.disk_folder())?;
+        Some(folder.map_or_else(
+            |_| UNKNOWN.to_owned(),
+            |folder| folder.to_string_lossy().into_owned(),
+        ))
     }
 
     fn video(&self, scope: Scope) -> [Question; 4] {
