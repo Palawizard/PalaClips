@@ -132,7 +132,7 @@ mod tests {
         let far = PathBuf::from(format!(r"\\localhost\{local}"));
         assert!(
             far.exists(),
-            "this test needs the shares that Windows makes"
+            "this test needs the C$ share and an administrator account"
         );
         let refused = NativeShell.recycle_or_refuse(&far);
         assert!(
