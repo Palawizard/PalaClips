@@ -1,7 +1,8 @@
 use palaclips_app_core::testing::capture_started;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::config::{
-    EncoderChoice, OutputResolution, RecordVideo, ReplayStorage, VideoCodec, VideoQuality,
+    AudioCodec, EncoderChoice, OutputResolution, RecordVideo, ReplayStorage, VideoCodec,
+    VideoQuality,
 };
 use palaclips_engine::encode::{EncoderInfo, Size};
 use palaclips_engine::engine::estimate_replay_of;
@@ -315,12 +316,30 @@ fn a_buffer_on_disk_goes_to_the_folder_chosen() {
     let own = std::path::PathBuf::from(opened.buffer_folder());
     assert_eq!(own.parent(), Some(&*other), "a folder of its own");
 
+    let blocked = app.dir.join("blocked");
+    let own_name = own.file_name().expect("name");
+    std::fs::create_dir(&blocked).expect("dir");
+    std::fs::write(blocked.join(own_name), "a file").expect("file");
+    opened.browse_for_the_buffer(Some(&blocked));
+    assert_ne!(opened.footer().get_error(), "");
+    assert_eq!(chosen(), Some(other.clone()));
+
     opened.browse_for_the_buffer(Some(&refusing_folder(&app)));
     let error = opened.footer().get_error();
     assert!(error.starts_with("PalaClips ne peut pas"), "{error}");
     assert_eq!(chosen(), Some(other));
     opened.choose_answer("RAM");
     assert_eq!(opened.buffer_folder(), "");
+}
+
+#[test]
+fn the_codec_of_the_sound_is_chosen_for_every_file() {
+    let app = TestApp::with_engine("quality-sound-codec");
+    let opened = Opened::on_quality(&app, "Commun");
+    for codec in [AudioCodec::Opus, AudioCodec::Aac] {
+        opened.choose_answer(codec.label());
+        assert_eq!(app.core.config().audio.codec, codec);
+    }
 }
 
 #[test]

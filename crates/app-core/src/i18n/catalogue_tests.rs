@@ -14,7 +14,9 @@ const NOT_KEYS: [&str; 5] = [".json", ".tmp", ".bak", ".db", "com.palawi.palacli
 const FRENCH_LETTERS: &str = "àâçéèêëîïôùûœÀÉÈÊ«»";
 const FRENCH_WORDS: &str = "tout toute sauf sortie le la les un une des du de et est sont pas ne pour dans avec sans sur par \
     aucun aucune fichier dossier erreur illisible absent absente introuvable indisponible perdu invalide \
-    piste inconnu";
+    piste inconnu lecture enregistrement enregistrements interrompu interrompue flux cours niveaux \
+    transmis encodeur encodeurs choisi choisie fichiers omis appli applis sauvegarde reprise attente ouverture \
+    fermeture trop";
 // The months of the French dates, and what Windows calls its own programs.
 const FRENCH_ON_PURPOSE: [&str; 4] = [
     "févr.",
@@ -178,6 +180,7 @@ fn is_french(text: &str) -> bool {
     let mut words = text.split(|letter: char| !letter.is_alphanumeric());
     text.contains(|letter| FRENCH_LETTERS.contains(letter))
         || text.contains(" : {")
+        || text.trim_end().ends_with(" :")
         || words.any(|word| known.contains(word.to_lowercase().as_str()))
 }
 
@@ -195,7 +198,19 @@ fn what_goes_in_the_log_is_in_english() {
 
 #[test]
 fn a_french_message_is_found_with_or_without_accents() {
-    for text in ["replay armé", "aucun clip", "encodeur : {error}", "Fichier"] {
+    for text in [
+        "replay armé",
+        "aucun clip",
+        "encodeur : {error}",
+        "Fichier",
+        "flux audio interrompu",
+        "lecture impossible",
+        "enregistrement impossible",
+        "jeu en cours",
+        "niveaux audio non transmis",
+        "capture interrompue",
+        "Fichiers omis : ",
+    ] {
         assert!(is_french(text), "{text}");
     }
     for text in ["replay armed", "{encoder}: {error}", "no image at {place}"] {

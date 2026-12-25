@@ -333,7 +333,7 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
 mod tests {
     use std::os::windows::fs::OpenOptionsExt;
 
-    use palaclips_engine::config::AudioCodec;
+    use palaclips_engine::config::{AudioCodec, ReplayStorage};
 
     use super::*;
 
@@ -480,9 +480,11 @@ mod tests {
     #[test]
     fn the_sound_of_2_0_stays_in_aac() {
         assert!(!SETTINGS_2_0.contains("aac"));
-        let path = scratch("sound-from-2-0");
+        let path = scratch("codec-from-2-0");
         std::fs::write(&path, SETTINGS_2_0).expect("write");
-        assert_eq!(load(&path).settings.engine.audio.codec, AudioCodec::Aac);
+        let loaded = load(&path);
+        assert!(loaded.problem.is_none());
+        assert_eq!(loaded.settings.engine.audio.codec, AudioCodec::Aac);
     }
 
     #[test]
@@ -491,7 +493,10 @@ mod tests {
         let on_disk = SETTINGS_2_0.replace(r#""storage": "ram""#, r#""storage": "disk""#);
         assert_ne!(on_disk, SETTINGS_2_0);
         std::fs::write(&path, on_disk).expect("write");
-        let replay = load(&path).settings.engine.replay;
+        let loaded = load(&path);
+        assert!(loaded.problem.is_none());
+        let replay = loaded.settings.engine.replay;
+        assert_eq!(replay.storage, ReplayStorage::Disk);
         assert_eq!(replay.disk_dir, None);
         let before = palaclips_engine::paths::replay_spool_dir().expect("folder");
         assert_eq!(replay.disk_folder().expect("folder"), before);
