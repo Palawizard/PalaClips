@@ -75,6 +75,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   affiché à côté quand la fenêtre est assez large.
 
 ### Corrigé
+- Raccourcis : Maj+F12 est refusé avec la vraie raison, comme F12 seule. Windows garde ces touches pour les
+  débogueurs, et l'app annonçait qu'une autre application les avait prises.
 - "Copier" réessaie pendant une demi-seconde quand une autre application occupe le presse-papiers, et dit
   que rien n'a été copié si cela ne suffit pas.
 - Un enregistrement qui doit d'abord sauvegarder le replay dans un fichier à part prévient quand cette

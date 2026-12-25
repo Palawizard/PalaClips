@@ -669,7 +669,7 @@
     "hotkey_windows_key": "“{keys}”: Windows reserves hotkeys that use the Windows key; pick another combination.",
     "hotkey_system": "“{keys}” is a Windows or game shortcut: pick another combination.",
     "hotkey_needs_modifier": "“{keys}”: add Ctrl, Alt or Shift, otherwise the key would stop working in game.",
-    "hotkey_debugger": "“{keys}”: Windows keeps this key on its own for debugging tools. Pick F1 to F11, or add Ctrl, Alt or Shift.",
+    "hotkey_debugger": "“{keys}”: Windows keeps F12, on its own or with Shift, for debugging tools. Pick F1 to F11, or add Ctrl or Alt.",
     "hotkey_shift_types": "“{keys}”: Shift alone with a letter or digit types text; add Ctrl or Alt.",
     "hotkey_duplicate": "“{keys}” is already used for “{action}”.",
     "hotkeys_taken": "{keys} is already used by another application: your previous hotkeys were kept.",

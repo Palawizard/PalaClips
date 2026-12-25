@@ -669,7 +669,7 @@
     "hotkey_windows_key": "« {keys} » : Windows réserve les raccourcis avec la touche Windows.",
     "hotkey_system": "« {keys} » est un raccourci de Windows ou des jeux.",
     "hotkey_needs_modifier": "« {keys} » : ajoute Ctrl, Alt ou Maj, sinon la touche ne servirait plus en jeu.",
-    "hotkey_debugger": "« {keys} » : Windows réserve cette touche seule aux outils de débogage. Prends F1 à F11, ou ajoute Ctrl, Alt ou Maj.",
+    "hotkey_debugger": "« {keys} » : Windows réserve F12, seule ou avec Maj, aux outils de débogage. Prends F1 à F11, ou ajoute Ctrl ou Alt.",
     "hotkey_shift_types": "« {keys} » : Maj seul avec une lettre ou un chiffre écrit du texte ; ajoute Ctrl ou Alt.",
     "hotkey_duplicate": "« {keys} » sert déjà à « {action} ».",
     "hotkeys_taken": "{keys} déjà pris par une autre application : tes raccourcis précédents sont gardés.",
