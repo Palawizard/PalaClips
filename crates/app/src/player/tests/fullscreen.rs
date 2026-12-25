@@ -139,3 +139,30 @@ fn the_other_actions_of_a_clip_wait_in_a_menu() {
         "there is no such file"
     );
 }
+
+#[test]
+fn the_help_opened_from_the_menu_closes_with_the_keyboard() {
+    let app = TestApp::new("player-help-closes");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    opened.play(clip());
+    let lines = || opened.items(AccessibleRole::ListItem).len();
+    let rail = lines();
+    for by_keys in [true, false] {
+        opened.click_on(AccessibleRole::Button, "Plus d'actions");
+        opened.settle();
+        if by_keys {
+            opened.press(Key::DownArrow);
+            opened.settle();
+            opened.press(Key::Return);
+        } else {
+            let help = opened.item(AccessibleRole::ListItem, "Raccourcis clavier");
+            opened.click(inside(&help, 0.5, 0.5), PointerEventButton::Left);
+        }
+        opened.settle();
+        assert!(lines() > rail + 10, "by keys: {by_keys}");
+        opened.press(Key::Escape);
+        opened.settle();
+        assert_eq!(lines(), rail, "by keys: {by_keys}");
+        opened.assert_focus(AccessibleRole::Button, "Plus d'actions");
+    }
+}

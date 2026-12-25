@@ -27,6 +27,7 @@ export global Menus {
     out property <int> checked: -1;
     out property <bool> read-only;
     out property <int> chosen: -1;
+    out property <int> openings;
     out property <int> closings;
     in-out property <int> current;
     in-out property <bool> by-keys;
@@ -39,6 +40,7 @@ export global Menus {
     }
 
     public function show(rows: [MenuRow], label: string, place: MenuPlace, checked: int, by-keys: bool) {
+        self.openings += 1;
         self.rows = rows;
         self.label = label;
         self.place = place;
@@ -99,6 +101,7 @@ component MenuLine inherits Rectangle {
     in property <MenuRow> entry;
     in property <bool> current;
     in property <bool> checked;
+    property <int> opening;
     property <bool> lit: root.current && (!Menus.read-only || Menus.by-keys);
     property <color> tone: root.entry.disabled ? Theme.ink-3 : Theme.ink;
     callback pointed();
@@ -127,10 +130,12 @@ component MenuLine inherits Rectangle {
     accessible-item-selected: root.checked;
     accessible-action-default => { root.chosen(); }
 
+    // The lines of a menu that another one replaces still hear about the current one.
     changed current => {
-        if root.current { scope.focus(); }
+        if root.current && root.opening == Menus.openings { scope.focus(); }
     }
     init => {
+        self.opening = Menus.openings;
         if root.current { scope.focus(); }
     }
 
