@@ -113,3 +113,32 @@ fn app_id() -> &'static str {
         APP_ID
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use palaclips_app_core::testing::Scratch;
+    use palaclips_engine::EngineError;
+
+    use super::*;
+
+    // Windows has no recycle bin for a file reached through the network.
+    #[test]
+    fn a_file_without_a_recycle_bin_is_refused_and_left_whole() {
+        let folder = Scratch::new("shell-no-bin");
+        std::fs::create_dir_all(&*folder).expect("folder");
+        let file = folder.join("clip.mp4");
+        std::fs::write(&file, b"clip").expect("file");
+        let local = file.to_string_lossy().replacen(':', "$", 1);
+        let far = PathBuf::from(format!(r"\\localhost\{local}"));
+        assert!(
+            far.exists(),
+            "this test needs the shares that Windows makes"
+        );
+        let refused = NativeShell.recycle_or_refuse(&far);
+        assert!(
+            matches!(refused, Err(EngineError::NoRecycleBin)),
+            "{refused:?}"
+        );
+        assert_eq!(std::fs::read(&file).expect("kept"), b"clip");
+    }
+}

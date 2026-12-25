@@ -37,8 +37,10 @@ pub fn move_to_recycle_bin(path: &Path) -> Result<()> {
 pub fn recycle_or_refuse(path: &Path) -> Result<()> {
     // IFileOperation asks for a thread of its own kind: https://learn.microsoft.com/windows/win32/api/shobjidl_core/nn-shobjidl_core-ifileoperation
     std::thread::scope(|scope| {
-        let recycling = scope.spawn(|| recycle_in_apartment(path));
-        recycling
+        std::thread::Builder::new()
+            .name("palaclips-recycle".into())
+            .spawn_scoped(scope, || recycle_in_apartment(path))
+            .map_err(|error| not_recycled(error.to_string()))?
             .join()
             .unwrap_or_else(|_| Err(not_recycled("panic".to_owned())))
     })
