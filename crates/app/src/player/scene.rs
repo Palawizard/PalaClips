@@ -9,7 +9,7 @@ use palaclips_app_core::view::gallery::{
 };
 use palaclips_app_core::view::mix::audible_tracks;
 use palaclips_app_core::view::player::{
-    TrackFindings, TrackState, play_key, played_share, share_of, time, track_name,
+    TrackFindings, TrackState, place_of, play_key, played_share, time, track_name,
 };
 use palaclips_app_core::view::scrub::ScrubMedia;
 use palaclips_app_core::view::tracks::{app_order, track_color};
@@ -73,11 +73,12 @@ impl Scene<'_> {
     }
 
     pub fn show_cut(&self, shown: &Player<'_>) {
-        let (cut, duration) = (self.opened.cut, self.opened.duration);
-        let share = |seconds: f64| share_of(seconds, duration) as f32;
-        shown.set_duration(clock(duration).into());
-        shown.set_cut_from(share(cut.start));
-        shown.set_cut_to(share(cut.end));
+        let (cut, zoom) = (self.opened.cut, self.opened.zoom);
+        shown.set_duration(clock(self.opened.duration).into());
+        shown.set_can_zoom_in(!zoom.is_narrowest());
+        shown.set_can_zoom_out(!zoom.is_whole());
+        shown.set_cut_from(place_of(cut.start, zoom) as f32);
+        shown.set_cut_to(place_of(cut.end, zoom) as f32);
         shown.set_cut_start(self.opened.edge_time(CutEdge::Start).into());
         shown.set_cut_end(self.opened.edge_time(CutEdge::End).into());
         shown.set_cut_end_chosen(self.player.at_cut_end.changes_the_playback());
@@ -88,7 +89,7 @@ impl Scene<'_> {
         let opened = self.opened;
         let (position, playing) = (opened.position(), opened.media.playing());
         let time = time(position, opened.clip.fps, playing);
-        shown.set_played(played_share(position, opened.duration, width));
+        shown.set_played(played_share(position, opened.zoom, width));
         shown.set_time(time.shown.into());
         if let Some(spoken) = time.spoken {
             shown.set_spoken_time(spoken.into());

@@ -28,6 +28,7 @@ mod fullscreen;
 mod outcomes;
 mod scale;
 mod waves;
+mod zoom;
 
 const LENGTH: f64 = 60.0;
 
@@ -156,7 +157,7 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     opened.play(clip());
     opened.player_shown().set_options_open(true);
     opened.settle();
-    assert_eq!(opened.reach_every_control(), 45);
+    assert_eq!(opened.reach_every_control(), 47);
     opened.resize(900, 600);
     opened.assert_every_language_fits(&app);
 }

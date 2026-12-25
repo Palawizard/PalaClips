@@ -28,11 +28,11 @@ component Wave inherits Rectangle {
     }
     if root.track.message == "": Rectangle {
         x: 0px;
-        width: root.width * Player.cut-from;
+        width: root.width * clamp(Player.cut-from, 0, 1);
         background: Theme.ground.with-alpha(0.55);
     }
     if root.track.message == "": Rectangle {
-        x: root.width * Player.cut-to;
+        x: root.width * clamp(Player.cut-to, 0, 1);
         width: root.width - self.x;
         background: Theme.ground.with-alpha(0.55);
     }
@@ -61,6 +61,9 @@ component Wave inherits Rectangle {
             }
         }
         moved => { Player.scrub-move(self.mouse-x, self.width); }
+        scroll-event(event) => {
+            return Player.wheel(self.mouse-x, self.width, event, true) ? accept : reject;
+        }
     }
 }
 

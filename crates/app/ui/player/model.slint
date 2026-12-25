@@ -47,6 +47,8 @@ export global Player {
     in property <[MenuRow]> cut-ends;
     in property <int> at-cut-end;
     in property <bool> cut-end-chosen;
+    in property <bool> can-zoom-in;
+    in property <bool> can-zoom-out;
     in-out property <bool> position-focused;
 
     in property <[string]> troubles;
@@ -104,6 +106,10 @@ export global Player {
     callback release-cut();
     callback type-cut(CutSide, string) -> string;
     callback cut-key(CutSide, KeyEvent) -> bool;
+    callback show-cut(CutSide);
+    callback zoom-in();
+    callback zoom-out();
+    callback wheel(length, length, PointerScrollEvent, bool) -> bool;
     callback pick-cut-end(int);
 
     callback mute(int);

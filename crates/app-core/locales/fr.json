@@ -748,6 +748,8 @@
     "cutRepeat": "Relire la découpe en boucle",
     "tracksBar": "Pistes",
     "tracksHeight": "Hauteur du panneau des pistes",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
     "fullscreen": "Plein écran",
     "leaveFullscreen": "Quitter le plein écran",
     "moreActions": "Plus d'actions",

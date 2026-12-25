@@ -1,7 +1,7 @@
 import { Theme, Rule, Icon, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { Modal, FocusRing, Pressable } from "../controls.slint";
-import { Player, PlayerTrack } from "model.slint";
+import { Modal, FocusRing, Pressable, IconButton } from "../controls.slint";
+import { Player, PlayerTrack, Tips } from "model.slint";
 import { Columns } from "columns.slint";
 
 component Grip inherits Rectangle {
@@ -105,6 +105,18 @@ component SmallPlate inherits Rectangle {
     }
 }
 
+component ZoomButton inherits IconButton {
+    side: 28px;
+    tone: !root.enabled ? Theme.line-strong : root.hovered ? Theme.ink : Theme.ink-2;
+    changed hovered => {
+        if self.hovered {
+            Tips.ask(self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
+        } else {
+            Tips.leave(self.label);
+        }
+    }
+}
+
 export component TracksBar inherits Rectangle {
     in property <length> room;
     in property <length> video;
@@ -126,6 +138,24 @@ export component TracksBar inherits Rectangle {
         width: self.preferred-width;
         spacing: 6px;
         for track in Player.tracks: SmallPlate { track: track; }
+    }
+    HorizontalLayout {
+        x: root.width - Columns.edge - self.width;
+        width: self.preferred-width;
+        height: 28px;
+        spacing: 4px;
+        ZoomButton {
+            label: Texts.t("player.zoomOut");
+            icon: @image-url("../icons/zoom-out.svg");
+            enabled: Player.can-zoom-out;
+            clicked => { Player.zoom-out(); }
+        }
+        ZoomButton {
+            label: Texts.t("player.zoomIn");
+            icon: @image-url("../icons/zoom-in.svg");
+            enabled: Player.can-zoom-in;
+            clicked => { Player.zoom-in(); }
+        }
     }
     Rule { y: 0px; }
     Rule { y: parent.height - 1px; }

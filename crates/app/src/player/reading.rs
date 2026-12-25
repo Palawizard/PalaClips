@@ -80,7 +80,7 @@ impl PlayerPage {
             Ok(peaks) => {
                 if let Some(wave) = opened.waves.get_mut(index) {
                     *wave = peaks.map_or(Wave::Missing, |peaks| {
-                        let picture = self.picture(&peaks);
+                        let picture = self.picture(&peaks, opened.zoom);
                         Wave::Read { peaks, picture }
                     });
                 }

@@ -1,18 +1,20 @@
 use std::time::{Duration, Instant};
 
+use super::zoom::Zoom;
+
 const SNAP_PX: f64 = 8.0;
 const SETTLE: Duration = Duration::from_millis(120);
 
-pub fn scrub_time(x: f64, width: f64, span: f64, edges: &[f64]) -> f64 {
+pub fn scrub_time(x: f64, width: f64, zoom: Zoom, edges: &[f64]) -> f64 {
     if width <= 0.0 {
-        return 0.0;
+        return zoom.from();
     }
     let x = x.clamp(0.0, width);
-    edges
-        .iter()
-        .copied()
-        .find(|edge| (edge / span * width - x).abs() <= SNAP_PX)
-        .unwrap_or(x / width * span)
+    let close = |edge: f64| (zoom.share_of(edge) * width - x).abs() <= SNAP_PX;
+    let edge = edges.iter().copied();
+    edge.filter(|edge| zoom.shows(*edge))
+        .find(|edge| close(*edge))
+        .unwrap_or_else(|| zoom.seconds_at(x / width))
 }
 
 pub trait ScrubMedia {
@@ -122,27 +124,38 @@ mod tests {
     use super::*;
 
     const WIDTH: f64 = 1000.0;
-    const SPAN: f64 = 100.0;
+    const LENGTH: f64 = 100.0;
 
     #[test]
     fn a_click_on_a_track_seeks_to_that_moment() {
-        assert_eq!(scrub_time(250.0, WIDTH, SPAN, &[]), 25.0);
+        assert_eq!(scrub_time(250.0, WIDTH, Zoom::whole(LENGTH), &[]), 25.0);
+    }
+
+    #[test]
+    fn a_click_on_a_closer_view_seeks_inside_the_part_that_is_shown() {
+        let zoom = Zoom::whole(LENGTH).closer(10.0, 0.5);
+        assert_eq!(scrub_time(250.0, WIDTH, zoom, &[]), 47.5);
+        assert_eq!(scrub_time(-50.0, WIDTH, zoom, &[]), 45.0);
+        assert_eq!(scrub_time(1200.0, WIDTH, zoom, &[]), 55.0);
+        assert_eq!(scrub_time(503.0, WIDTH, zoom, &[50.0]), 50.0);
+        assert_eq!(scrub_time(2.0, WIDTH, zoom, &[44.99]), 45.02);
     }
 
     #[test]
     fn the_playhead_snaps_to_the_cut_when_it_passes_close() {
-        let edges = [40.0, 80.0];
-        assert_eq!(scrub_time(400.0 + SNAP_PX, WIDTH, SPAN, &edges), 40.0);
-        assert_eq!(scrub_time(800.0 - SNAP_PX, WIDTH, SPAN, &edges), 80.0);
-        let past = scrub_time(400.0 + SNAP_PX + 1.0, WIDTH, SPAN, &edges);
+        let (edges, whole) = ([40.0, 80.0], Zoom::whole(LENGTH));
+        assert_eq!(scrub_time(400.0 + SNAP_PX, WIDTH, whole, &edges), 40.0);
+        assert_eq!(scrub_time(800.0 - SNAP_PX, WIDTH, whole, &edges), 80.0);
+        let past = scrub_time(400.0 + SNAP_PX + 1.0, WIDTH, whole, &edges);
         assert!((past - 40.9).abs() < 0.005);
     }
 
     #[test]
     fn dragging_past_the_ends_stays_inside_the_clip() {
-        assert_eq!(scrub_time(-50.0, WIDTH, SPAN, &[]), 0.0);
-        assert_eq!(scrub_time(1200.0, WIDTH, SPAN, &[]), 100.0);
-        assert_eq!(scrub_time(10.0, 0.0, SPAN, &[]), 0.0);
+        let whole = Zoom::whole(LENGTH);
+        assert_eq!(scrub_time(-50.0, WIDTH, whole, &[]), 0.0);
+        assert_eq!(scrub_time(1200.0, WIDTH, whole, &[]), 100.0);
+        assert_eq!(scrub_time(10.0, 0.0, whole, &[]), 0.0);
     }
 
     #[derive(Debug, Default)]

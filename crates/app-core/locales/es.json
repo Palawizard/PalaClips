@@ -748,6 +748,8 @@
     "cutRepeat": "Repetir el recorte en bucle",
     "tracksBar": "Pistas",
     "tracksHeight": "Altura del panel de las pistas",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
     "fullscreen": "Pantalla completa",
     "leaveFullscreen": "Salir de la pantalla completa",
     "moreActions": "Más acciones",

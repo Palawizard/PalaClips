@@ -5,13 +5,17 @@ import { Player, CutSide } from "model.slint";
 
 component Handle inherits Rectangle {
     in property <CutSide> side;
-    in property <length> edge;
+    in property <length> bar;
+    in property <float> share;
+    // Out of sight, it waits at the end of the bar for the keyboard to bring it back.
+    property <bool> seen: root.share >= 0 && root.share <= 1;
+    property <length> edge: root.bar * clamp(root.share, 0, 1);
     property <length> grab;
     in property <string> label;
     in property <string> value;
     property <bool> first: root.side == CutSide.start;
     property <bool> ring;
-    callback dragged(length);
+    property <bool> by-mouse;
 
     x: root.first ? root.edge - self.width : root.edge;
     width: 12px;
@@ -23,27 +27,34 @@ component Handle inherits Rectangle {
         width: 0px;
         enabled: !Modal.open;
         focus-gained(reason) => {
-            if reason != FocusReason.window-activation { root.ring = true; }
+            if reason != FocusReason.window-activation {
+                root.ring = !root.by-mouse;
+                if !root.by-mouse { Player.show-cut(root.side); }
+            }
         }
         key-pressed(event) => {
             return Player.cut-key(root.side, event) ? accept : reject;
         }
     }
     TouchArea {
+        enabled: root.seen || self.pressed;
         mouse-cursor: ew-resize;
         pointer-event(event) => {
             if event.button != PointerEventButton.left { return; }
             if event.kind == PointerEventKind.down {
+                root.by-mouse = true;
                 scope.focus();
+                root.by-mouse = false;
                 root.ring = false;
                 root.grab = root.x + self.mouse-x - root.edge;
             } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                 Player.release-cut();
             }
         }
-        moved => { root.dragged(root.x + self.mouse-x - root.grab); }
+        moved => { Player.move-cut(root.side, root.x + self.mouse-x - root.grab, root.bar); }
     }
     Rectangle {
+        visible: root.seen;
         width: 6px;
         height: 28px;
         background: Theme.ink;
@@ -73,6 +84,9 @@ export component Timeline inherits Rectangle {
             }
         }
         moved => { Player.scrub-move(self.mouse-x, self.width); }
+        scroll-event(event) => {
+            return Player.wheel(self.mouse-x, self.width, event, false) ? accept : reject;
+        }
     }
     Rectangle {
         height: 8px;
@@ -91,20 +105,21 @@ export component Timeline inherits Rectangle {
         }
     }
     Rectangle {
-        x: root.from;
-        width: root.to - root.from;
+        x: clamp(root.from, 0px, root.width);
+        width: clamp(root.to, 0px, root.width) - self.x;
         height: 16px;
         border-radius: 2px;
         background: Theme.ink.with-alpha(0.2);
     }
     Rectangle {
         x: 0px;
-        width: root.head;
+        width: clamp(root.head, 0px, root.width);
         height: 8px;
         border-radius: 2px;
         background: Theme.ink;
     }
     Rectangle {
+        visible: Player.played >= 0 && Player.played <= 1;
         x: root.head - 1px;
         y: 4px;
         width: 2px;
@@ -121,14 +136,14 @@ export component Timeline inherits Rectangle {
         side: CutSide.start;
         label: Texts.t("player.cutStart");
         value: Player.cut-start;
-        edge: root.from;
-        dragged(x) => { Player.move-cut(self.side, x, root.width); }
+        bar: root.width;
+        share: Player.cut-from;
     }
     Handle {
         side: CutSide.end;
         label: Texts.t("player.cutEnd");
         value: Player.cut-end;
-        edge: root.to;
-        dragged(x) => { Player.move-cut(self.side, x, root.width); }
+        bar: root.width;
+        share: Player.cut-to;
     }
 }

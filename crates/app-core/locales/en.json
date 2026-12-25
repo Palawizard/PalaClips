@@ -748,6 +748,8 @@
     "cutRepeat": "Play the cut in a loop",
     "tracksBar": "Tracks",
     "tracksHeight": "Height of the track panel",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
     "fullscreen": "Full screen",
     "leaveFullscreen": "Exit full screen",
     "moreActions": "More actions",

@@ -12,6 +12,7 @@ use palaclips_app_core::view::drafts::DraftRequest;
 use palaclips_app_core::view::extract::{mode_key, sound_key};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::menu::player_shortcuts;
+use palaclips_app_core::view::zoom::Zoom;
 use palaclips_app_core::{AppCore, settings};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::Clip;
@@ -34,6 +35,7 @@ mod stage;
 mod state;
 mod surface;
 mod waves;
+mod zoom;
 
 use reading::Reading;
 use scene::Scene;
@@ -267,7 +269,11 @@ impl PlayerPage {
 
     fn change(&self, change: impl FnOnce(&mut Opened)) {
         if let Some(opened) = &mut *self.opened.borrow_mut() {
+            let zoom = opened.zoom;
             change(opened);
+            if opened.zoom != zoom {
+                self.draw_waves(opened);
+            }
         }
         self.draw();
     }
@@ -358,19 +364,23 @@ impl PlayerPage {
         self.wave_width.get() * self.ui.window().scale_factor()
     }
 
-    fn picture(&self, peaks: &[u8]) -> slint::Image {
+    fn picture(&self, peaks: &[u8], zoom: Zoom) -> slint::Image {
         let scale = self.ui.window().scale_factor();
-        waves::picture(peaks, self.wave_width.get(), scale)
+        waves::picture(peaks, zoom, self.wave_width.get(), scale)
+    }
+
+    fn draw_waves(&self, opened: &mut Opened) {
+        for wave in &mut opened.waves {
+            if let Wave::Read { peaks, picture } = wave {
+                *picture = self.picture(peaks, opened.zoom);
+            }
+        }
     }
 
     fn resize_waves(&self, width: f32) {
         self.wave_width.set(width);
         if let Some(opened) = &mut *self.opened.borrow_mut() {
-            for wave in &mut opened.waves {
-                if let Wave::Read { peaks, picture } = wave {
-                    *picture = self.picture(peaks);
-                }
-            }
+            self.draw_waves(opened);
         }
         self.draw_later();
     }

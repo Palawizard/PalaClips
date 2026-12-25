@@ -17,6 +17,7 @@ use palaclips_app_core::view::mix::{change_track, compress_mix, heard_mix, openi
 use palaclips_app_core::view::player::Troubles;
 use palaclips_app_core::view::scrub::{ScrubMedia, ScrubSession};
 use palaclips_app_core::view::tracks::kind_of_title;
+use palaclips_app_core::view::zoom::Zoom;
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::events::{Localized, TrackKind};
 use palaclips_engine::library::Clip;
@@ -75,6 +76,7 @@ pub struct Opened {
     pub mix: ClipMix,
     pub mix_unsaved: bool,
     pub duration: f64,
+    pub zoom: Zoom,
     pub cut: Cut,
     pub cut_held: bool,
     pub media: Media,
@@ -107,6 +109,7 @@ impl Opened {
             mix: opening_mix(kinds.len(), mix),
             mix_unsaved: false,
             duration: clip.duration_secs,
+            zoom: Zoom::whole(clip.duration_secs),
             cut: Cut::whole(clip.duration_secs),
             cut_held: false,
             media: Media::default(),
@@ -201,6 +204,7 @@ impl Opened {
     pub fn measured(&mut self, duration: f64, readable: Vec<bool>) {
         self.cut = self.cut.fitted(self.duration, duration);
         self.duration = duration;
+        self.zoom = self.zoom.fitted(duration);
         self.readable = readable;
     }
 
@@ -230,8 +234,20 @@ impl Opened {
         if self.scrub.scrubbing() {
             return;
         }
+        self.go_to(seconds);
+        self.zoom = self.zoom.showing(self.before);
+    }
+
+    fn go_to(&mut self, seconds: f64) {
         self.media.seek(seconds.clamp(0.0, self.duration.max(0.0)));
         self.before = self.media.position();
+    }
+
+    // The playhead stays in sight, except after someone looked away from it.
+    fn follow(&mut self, before: f64, now: f64) {
+        if self.zoom.shows(before) {
+            self.zoom = self.zoom.showing(now);
+        }
     }
 
     pub fn move_edge(&mut self, edge: CutEdge, seconds: f64) {
@@ -285,6 +301,7 @@ impl Opened {
         let position = self.position();
         let before = std::mem::replace(&mut self.before, position);
         if self.media.playing() {
+            self.follow(before, position);
             self.jump(at_cut_end.after(self.cut, before, position));
         }
     }
@@ -296,16 +313,18 @@ impl Opened {
     }
 
     fn jump(&mut self, jump: Option<Jump>) {
+        let from = self.media.position();
         match jump {
-            None => {}
+            None => return,
             Some(Jump::StopAt(seconds)) => {
                 self.media.pause();
-                self.seek(seconds);
+                self.go_to(seconds);
             }
             Some(Jump::PlayFrom(seconds)) => {
-                self.seek(seconds);
+                self.go_to(seconds);
                 self.media.play();
             }
         }
+        self.follow(from, self.before);
     }
 }

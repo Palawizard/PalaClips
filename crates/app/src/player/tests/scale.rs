@@ -15,7 +15,7 @@ impl OnScreen {
         self.player().change(|opened| {
             for wave in &mut opened.waves {
                 let peaks = vec![0; 64];
-                let picture = self.player().picture(&peaks);
+                let picture = self.player().picture(&peaks, opened.zoom);
                 *wave = Wave::Read { peaks, picture };
             }
         });
@@ -51,26 +51,42 @@ fn a_moment_is_at_the_same_place_on_the_time_bar_and_on_the_waves() {
     let player = opened.play(clip());
     let scheme = slint::language::ColorScheme::Dark;
     crate::ui::Palette::get(opened.page.ui()).set_color_scheme(scheme);
-    let ink = Rgb8Pixel::new(0xe8, 0xec, 0xf4);
-    for (width, height) in SIZES {
-        opened.resize(width, height);
-        opened.draw_silence();
-        let time_bar = opened.time_bar();
-        let bar = inside(&time_bar, 0.0, 0.5);
-        let shown = bar.0 - 1.0..=inside(&time_bar, 1.0, 0.5).0 + 1.0;
-        let lane = opened.item(AccessibleRole::Groupbox, "Mix complet");
+    let whole = Zoom::whole(LENGTH);
+    for size in SIZES {
+        opened.resize(size.0, size.1);
+        for zoom in [whole, whole.closer(7.0, 0.4), whole.closer(60.0, 0.8)] {
+            opened.player().change(|opened| opened.zoom = zoom);
+            opened.draw_silence();
+            opened.playheads_are_aligned(&player, size, zoom);
+        }
+    }
+}
+
+impl OnScreen {
+    fn playheads_are_aligned(&self, player: &FakePlayer, (width, height): (u32, u32), zoom: Zoom) {
+        let ink = Rgb8Pixel::new(0xe8, 0xec, 0xf4);
+        let time_bar = self.time_bar();
+        let (bar, end) = (inside(&time_bar, 0.0, 0.5), inside(&time_bar, 1.0, 0.5));
+        let shown = bar.0 - 1.0..=end.0 + 1.0;
+        let lane = self.item(AccessibleRole::Groupbox, "Mix complet");
         let wave = inside(&lane, 0.0, 0.5).1 - 14.0;
-        for seconds in [0.5, 12.0, 30.0, 47.3, 59.5] {
-            player.reaches(seconds);
-            opened.player().draw();
-            let pixels = opened.screen.after(1);
-            let row = opened.row(&pixels, width, bar.1 - TIME_BAR / 2.0 + 5.0);
+        for share in [0.01, 0.2, 0.5, 0.79, 0.99] {
+            player.reaches(zoom.seconds_at(share));
+            self.player().draw();
+            let pixels = self.screen.after(1);
+            let row = self.row(&pixels, width, bar.1 - TIME_BAR / 2.0 + 5.0);
             let on_the_bar = middle_of(&row, &shown, ink).expect("playhead of the bar");
-            let row = opened.row(&pixels, width, wave);
+            let row = self.row(&pixels, width, wave);
             let on_the_wave = middle_of(&row, &shown, ink).expect("playhead of the wave");
+            let expected = bar.0 + share as f32 * (end.0 - bar.0);
+            let what = format!("{width}x{height}, {zoom:?}, {share}");
             assert!(
                 (on_the_bar - on_the_wave).abs() <= 1.0,
-                "{width}x{height}, {seconds} s: {on_the_bar} and {on_the_wave}"
+                "{what}: {on_the_bar} and {on_the_wave}"
+            );
+            assert!(
+                (on_the_bar - expected).abs() <= 1.5,
+                "{what}: {on_the_bar} instead of {expected}"
             );
         }
     }

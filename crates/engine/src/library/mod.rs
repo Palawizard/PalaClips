@@ -34,7 +34,7 @@ pub use index::{
 };
 pub use losses::Losses;
 pub use media::{copy_files_to_clipboard, thumbnail_from_file};
-pub use peaks::{PEAK_BINS, clip_peaks};
+pub use peaks::{PEAKS_PER_SEC, clip_peaks};
 pub use streams::UNKNOWN_FPS;
 pub(crate) use streams::{Stream, Streams};
 #[cfg(test)]

@@ -53,6 +53,7 @@ impl PlayerPage {
                 page.keep(move |player| player.at_cut_end = at_cut_end);
             }
         });
+        self.connect_zoom(&shown);
         self.connect_cut(&shown);
         self.connect_mix(&shown);
     }
@@ -62,7 +63,7 @@ impl PlayerPage {
         shown.on_move_cut(move |side, x, width| {
             with(&page, |page| {
                 page.change(|opened| {
-                    let seconds = scrub_time(x.into(), width.into(), opened.duration, &[]);
+                    let seconds = scrub_time(x.into(), width.into(), opened.zoom, &[]);
                     opened.drag_edge(edge_of(side), seconds, Instant::now());
                 });
             });
@@ -111,7 +112,7 @@ impl PlayerPage {
             with(&page, |page| {
                 page.change(|opened| {
                     let edges = [opened.cut.start, opened.cut.end];
-                    let seconds = scrub_time(x.into(), width.into(), opened.duration, &edges);
+                    let seconds = scrub_time(x.into(), width.into(), opened.zoom, &edges);
                     act(opened, seconds);
                 });
             });
@@ -236,13 +237,19 @@ impl PlayerPage {
         let Some(opened) = &mut *opened else {
             return self.timers.time.stop();
         };
+        let zoom = opened.zoom;
         opened.tick(at_cut_end, Instant::now());
-        self.show_time(opened);
+        if opened.zoom == zoom {
+            self.show_time(opened);
+        } else {
+            self.draw_waves(opened);
+            self.draw_later();
+        }
         self.watch_time(opened);
     }
 }
 
-fn edge_of(side: CutSide) -> CutEdge {
+pub(super) fn edge_of(side: CutSide) -> CutEdge {
     match side {
         CutSide::Start => CutEdge::Start,
         CutSide::End => CutEdge::End,

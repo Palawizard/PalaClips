@@ -61,7 +61,6 @@ fn draws_the_same_as_the_extracted_tracks(clip: &Path) -> Vec<Vec<u8>> {
     for (track, drawn) in drawn.iter().enumerate() {
         copy_alone(clip, track, &alone).expect("copy");
         let expected = peaks(&alone, 0).expect("read").expect("track");
-        assert_eq!(drawn.len(), PEAK_BINS);
         assert!(*drawn == expected, "{clip:?}, track {track}");
     }
     std::fs::remove_file(&alone).expect("clean");
@@ -137,7 +136,7 @@ fn a_wave_is_high_where_the_track_is_loud() -> Result<()> {
         ..three_tracks()
     };
     source.write(&clip);
-    let (quarter, rest) = (PEAK_BINS / 4, PEAK_BINS * 3 / 4);
+    let (quarter, rest) = (PEAKS_PER_SEC * 3 / 2, PEAKS_PER_SEC * 9 / 2);
     for (track, loud, quiet) in [(0, quarter, rest), (1, rest, quarter)] {
         let wave = peaks(&clip, track)?.expect("track");
         assert!(wave[loud].abs_diff(128) < 10, "{track}: {}", wave[loud]);
@@ -145,6 +144,46 @@ fn a_wave_is_high_where_the_track_is_loud() -> Result<()> {
     }
     std::fs::remove_dir_all(&dir).ok();
     Ok(())
+}
+
+#[test]
+fn a_sound_is_at_its_time_whatever_the_length_of_its_track() -> Result<()> {
+    let dir = scratch("times");
+    let clip = dir.join("clip.mp4");
+    let source = Source {
+        sound_secs: |track, seconds| [(0.0, seconds.into()), (2.0, 6.0), (0.0, 2.5)][track],
+        level: |_, at| if (2.2..2.4).contains(&at) { 0.8 } else { 0.0 },
+        ..three_tracks()
+    };
+    source.write(&clip);
+    for track in 0..3 {
+        let wave = peaks(&clip, track)?.expect("track");
+        let loud = |at: usize| wave.get(at).is_some_and(|peak| *peak > 100);
+        let first = (0..wave.len()).find(|at| loud(*at)).expect("sound");
+        let last = (0..wave.len()).rfind(|at| loud(*at)).expect("sound");
+        assert!(
+            first.abs_diff(PEAKS_PER_SEC * 22 / 10) <= 3,
+            "{track}: {first}"
+        );
+        assert!(
+            last.abs_diff(PEAKS_PER_SEC * 24 / 10) <= 3,
+            "{track}: {last}"
+        );
+    }
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
+fn a_damaged_time_does_not_fill_the_memory() {
+    let mut peaks = Peaks::default();
+    for seconds in [-0.02, 1e12, f64::NAN, f64::INFINITY] {
+        peaks.raise_at(seconds, 9);
+    }
+    assert!(peaks.levels.is_empty());
+    peaks.raise_at(0.012, 9);
+    peaks.raise_at(0.013, 4);
+    assert_eq!(peaks.levels, [0, 0, 9]);
 }
 
 #[test]
@@ -206,6 +245,7 @@ fn a_sound_in_whole_numbers_draws_its_wave() -> Result<()> {
     let clip = dir.join("clip.wav");
     std::fs::write(&clip, whole_numbers_wav())?;
     let wave = peaks(&clip, 0)?.expect("track");
+    assert_eq!(wave.len(), PEAKS_PER_SEC, "one second");
     let half = |peak: &u8| peak.abs_diff(128) < 2;
     assert!(wave.iter().all(half), "{:?}", &wave[..8]);
     std::fs::remove_dir_all(&dir).ok();
