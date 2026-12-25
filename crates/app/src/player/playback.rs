@@ -231,7 +231,7 @@ impl PlayerPage {
                 opened.ended(at_cut_end);
             }
             Event::Failed(error) => {
-                tracing::warn!(%error, path = opened.clip.path, "lecture arrêtée");
+                tracing::warn!(%error, path = opened.clip.path, "playback stopped");
                 opened.failure = Some(error.localized());
                 self.stop_reading(opened);
             }

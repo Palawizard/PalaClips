@@ -17,7 +17,7 @@ const MOST_ERRORS_AT_ONCE: usize = 64;
 pub(crate) fn open_input(path: &Path) -> Result<AVFormatContextInput> {
     route_ffmpeg_logs();
     let url = CString::new(path.to_string_lossy().as_bytes())
-        .map_err(|_| EngineError::Read("chemin de fichier invalide".into()))?;
+        .map_err(|_| EngineError::Read("invalid file path".into()))?;
     AVFormatContextInput::open(&url).map_err(|error| EngineError::Read(error.to_string()))
 }
 
@@ -50,7 +50,7 @@ pub(crate) fn unopened_decoder(
     let codec = preferred
         .and_then(AVCodec::find_decoder_by_name)
         .or_else(|| AVCodec::find_decoder(parameters.codec_id))
-        .ok_or_else(|| EngineError::Read("décodeur absent".into()))?;
+        .ok_or_else(|| EngineError::Read("no decoder".into()))?;
     let mut context = AVCodecContext::new(&codec);
     context.apply_codecpar(parameters).map_err(ffmpeg_error)?;
     // A PCM file may only count its channels, and the resampler refuses sound that names none.
@@ -132,7 +132,7 @@ fn converted(
     }
     let resampler = resampler
         .as_mut()
-        .ok_or_else(|| EngineError::Read("rééchantillonnage impossible".into()))?;
+        .ok_or_else(|| EngineError::Read("resampling failed".into()))?;
     let mut output = AVFrame::new();
     output.set_ch_layout(channels.into_inner());
     output.set_format(format);

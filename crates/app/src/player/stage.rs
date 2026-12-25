@@ -103,7 +103,7 @@ impl PlayerPage {
             Some(surface) => match surface.place(place) {
                 Ok(true) => opened.media.redraw(),
                 Ok(false) => {}
-                Err(error) => tracing::warn!(%error, "vidéo mal placée dans la fenêtre"),
+                Err(error) => tracing::warn!(%error, "video misplaced in the window"),
             },
         }
         self.open_holes(opened);
@@ -111,7 +111,7 @@ impl PlayerPage {
 
     fn start(&self, opened: &mut Opened, place: Pixels) {
         let Some(parent) = window_of(self.ui.window()) else {
-            tracing::warn!("la fenêtre de l'app n'est pas encore là pour la vidéo");
+            tracing::warn!("the window of the app is not there yet for the video");
             return;
         };
         let started = parent
@@ -149,7 +149,7 @@ impl PlayerPage {
                 self.watch_time(opened);
             }
             Err(error) => {
-                tracing::warn!(%error, path = opened.clip.path, "lecture impossible");
+                tracing::warn!(%error, path = opened.clip.path, "playback failed");
                 opened.failure = Some(error.localized());
                 self.draw_later();
             }
@@ -162,7 +162,7 @@ impl PlayerPage {
         if let Some(surface) = &mut opened.surface
             && let Err(error) = surface.show_through(&holes)
         {
-            tracing::warn!(%error, "la vidéo cache un menu ou une infobulle");
+            tracing::warn!(%error, "the video hides a menu or a tooltip");
         }
     }
 
@@ -207,6 +207,6 @@ pub(super) fn end(
             then();
         });
     ending.map(drop).inspect_err(|error| {
-        tracing::warn!(%error, "lecteur fermé dans le fil de la fenêtre");
+        tracing::warn!(%error, "player closed on the window thread");
     })
 }

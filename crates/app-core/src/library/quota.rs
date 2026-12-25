@@ -56,12 +56,12 @@ impl AppCore {
             let filling = library.is_being_filled()?;
             let plan = library.plan_quota(quota)?;
             if filling && plan.deleted.is_empty() {
-                tracing::info!("clip en cours d'écriture, quota pas encore appliqué");
+                tracing::info!("a clip is being written, quota not applied yet");
                 return Ok((asked, Decision::Nothing));
             }
             log_unseen(
                 &plan.deleted,
-                "clips à supprimer sans accord dans ce dossier",
+                "clips to delete without an agreement in this folder",
             );
             let decision = if plan.deleted.is_empty() {
                 Decision::Agreed {
@@ -102,7 +102,7 @@ impl AppCore {
             if Asked::of(settings) == *asked {
                 change(settings);
             } else {
-                tracing::info!("quota changé entre-temps, décision abandonnée");
+                tracing::info!("quota changed in the meantime, decision dropped");
             }
         })
     }
@@ -116,7 +116,7 @@ impl AppCore {
         if let Some(quota_gb) = quota_gb {
             tracing::warn!(
                 quota_gb,
-                "quota désactivé, des clips n'avaient pas été comptés"
+                "quota turned off, some clips had not been counted"
             );
             let text = Localized::new(QUOTA_TURNED_OFF).with("quota_gb", quota_gb);
             self.publish(alert(Severity::Warning, text));

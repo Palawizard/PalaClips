@@ -257,7 +257,9 @@ impl ForegroundWatch {
                     });
                 let complete = !hooks.iter().any(HWINEVENTHOOK::is_invalid);
                 if !complete {
-                    tracing::warn!("suivi du premier plan incomplet : un changement de jeu peut passer inaperçu");
+                    tracing::warn!(
+                        "foreground tracking is incomplete: a game change may be missed"
+                    );
                 }
                 report_foreground();
                 ready_tx.send((thread_id, complete)).ok();
@@ -274,7 +276,7 @@ impl ForegroundWatch {
             })?;
         let (thread_id, complete) = ready
             .recv()
-            .map_err(|_| EngineError::Audio("suivi du premier plan impossible".into()))?;
+            .map_err(|_| EngineError::Audio("the foreground could not be followed".into()))?;
         Ok(Self {
             thread_id,
             complete,

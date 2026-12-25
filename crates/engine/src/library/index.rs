@@ -232,7 +232,7 @@ impl Library {
 
     fn in_progress_if_known(&self) -> HashSet<PathBuf> {
         self.in_progress().unwrap_or_else(|error| {
-            tracing::warn!(%error, "enregistrements en cours inconnus");
+            tracing::warn!(%error, "running recordings not known");
             HashSet::new()
         })
     }
@@ -280,7 +280,7 @@ impl Library {
             self.check_root()?;
         }
         let scan = Scan::of(&self.root)
-            .map_err(|error| EngineError::Library(format!("{} : {error}", self.root.display())))?;
+            .map_err(|error| EngineError::Library(format!("{}: {error}", self.root.display())))?;
         self.follow(&scan, |file| self.index(file))
     }
 
@@ -297,7 +297,7 @@ impl Library {
                 Ok(SyncReport::default())
             }
             Err(error) => {
-                tracing::warn!(%error, folder = %self.root.display(), "dossier des clips illisible, quota refusé");
+                tracing::warn!(%error, folder = %self.root.display(), "clips folder can not be read, quota refused");
                 Err(self.unreachable())
             }
         }
@@ -326,7 +326,7 @@ impl Library {
             Ok((_held, file)) => self.index(&file),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
             Err(error) => {
-                tracing::warn!(%error, path = %path.display(), "clip en cours d'écriture ou illisible, quota refusé");
+                tracing::warn!(%error, path = %path.display(), "a clip is being written or can not be read, quota refused");
                 if !is_used_by_another(&error) {
                     return Err(EngineError::ClipsUnreadable(path.to_path_buf()));
                 }
@@ -401,7 +401,7 @@ impl Library {
                     }
                 }
                 Err(error) if error.kind() != ErrorKind::NotFound || !self.root.is_dir() => {
-                    tracing::warn!(%error, path = %path.display(), "clip injoignable, gardé dans l'index");
+                    tracing::warn!(%error, path = %path.display(), "clip can not be reached, kept in the index");
                 }
                 _ => {
                     if self.set_aside(path)? {
@@ -417,7 +417,7 @@ impl Library {
         let info = match probe_clip(&file.path) {
             Ok(info) => info,
             Err(error) => {
-                tracing::warn!(%error, path = %file.path.display(), "clip illisible, non indexé");
+                tracing::warn!(%error, path = %file.path.display(), "clip can not be read, not indexed");
                 return Ok(false);
             }
         };
@@ -436,7 +436,7 @@ impl Library {
         let shown = thumbnail.exists()
             || thumbnail_from_file(&file.path, &thumbnail)
                 .inspect_err(|error| {
-                    tracing::debug!(%error, path = %file.path.display(), "miniature non créée");
+                    tracing::debug!(%error, path = %file.path.display(), "thumbnail not created");
                 })
                 .is_ok();
         let thumbnail = shown.then(|| key(&thumbnail));

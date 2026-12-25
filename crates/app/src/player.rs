@@ -199,7 +199,7 @@ impl PlayerPage {
         if ending.is_ok() && ended.recv_timeout(LAST_WAIT).is_err() {
             tracing::warn!(
                 path = opened.clip.path,
-                "lecteur encore ouvert après sa fenêtre"
+                "player still open after its window"
             );
         }
     }

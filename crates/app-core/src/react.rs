@@ -135,7 +135,7 @@ impl AppCore {
                 .insert(exe_name.to_owned(), name.to_owned());
         });
         if let Err(error) = saved {
-            tracing::warn!(%error, "nom de jeu non enregistré");
+            tracing::warn!(%error, "game name not saved");
         }
     }
 

@@ -47,7 +47,7 @@ impl Shell for NativeShell {
         }
         let shown = toast.show();
         if let Err(error) = &shown {
-            tracing::warn!(%error, "notification non affichée");
+            tracing::warn!(%error, "notification not shown");
         }
         shown.is_ok() && notices_are_on()
     }

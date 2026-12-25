@@ -66,11 +66,15 @@ $built = (Get-Item $binary).VersionInfo.ProductVersion
 if (-not $CheckOnly -and $built -ne $Version) { throw "$binary est en version $built, pas $Version" }
 if ([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($binary)) -match "VCRUNTIME140") { throw "$binary a besoin de vcruntime140.dll, absent d'un Windows neuf" }
 
+$script = Join-Path $root "crates\app\installer\palaclips.nsi"
+$fallback = (Select-String -Path $script -Pattern '^!insertmacro MUI_LANGUAGE "(\w+)"' | Select-Object -First 1).Matches.Groups[1].Value
+if ($fallback -ne "English") { throw "la première langue de l'installeur sert à tout autre Windows : English attendu, pas $fallback" }
+
 $tool = Get-Nsis
 New-Item -ItemType Directory -Force $Output | Out-Null
 $installer = Join-Path (Resolve-Path $Output).Path $(if ($CheckOnly) { "check.exe" } else { "PalaClips_${Version}_x64-setup.exe" })
 Remove-Item Env:NSISDIR -ErrorAction SilentlyContinue
-& $tool.Compiler /V2 /WX /NOCONFIG /INPUTCHARSET UTF8 "/DVERSION=$Version" "/DBINARY=$binary" "/DPLUGINS=$($tool.Plugins)" "/DOUTFILE=$installer" (Join-Path $root "crates\app\installer\palaclips.nsi") | Out-Host
+& $tool.Compiler /V2 /WX /NOCONFIG /INPUTCHARSET UTF8 "/DVERSION=$Version" "/DBINARY=$binary" "/DPLUGINS=$($tool.Plugins)" "/DOUTFILE=$installer" $script | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "makensis a échoué ($LASTEXITCODE)" }
 if ($CheckOnly) { Remove-Item $installer; return }
 

@@ -13,7 +13,7 @@ pub fn allowed() -> bool {
         )
     };
     if let Err(error) = read {
-        tracing::debug!(%error, "réglage des animations illisible");
+        tracing::debug!(%error, "the animation setting can not be read");
     }
     animated.as_bool()
 }

@@ -1238,6 +1238,7 @@ fn run_capture(
                 title: source.label(),
                 source,
                 sync_offset: Hns::from_millis(offset_ms.into()),
+                codec: palaclips_engine::config::AudioCodec::default(),
                 kbps: palaclips_engine::config::DEFAULT_AUDIO_KBPS,
             };
             AudioTrack::start(index, spec, stream.origin, Mixdown::None)

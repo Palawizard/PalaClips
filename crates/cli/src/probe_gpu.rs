@@ -470,7 +470,7 @@ pub fn gpu_load(seconds: u64, draw_ms: f64, window: bool) -> Result<()> {
     tracing::info!(
         iterations,
         draw_ms = timed_draw(iterations),
-        "charge GPU calibrée"
+        "GPU load calibrated"
     );
 
     let end = Instant::now() + Duration::from_secs(seconds);

@@ -154,10 +154,7 @@ impl AppCore {
                 settings.language = before.language;
             });
             if let Err(error) = undone {
-                tracing::warn!(
-                    ?error,
-                    "réglage refusé par le moteur, mais resté enregistré"
-                );
+                tracing::warn!(?error, "setting refused by the engine, but still saved");
             }
             refused.localized()
         })

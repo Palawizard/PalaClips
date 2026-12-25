@@ -187,8 +187,5 @@ fn audio_error(error: wasapi::WasapiError) -> EngineError {
 }
 
 fn window_error(error: windows::core::Error) -> EngineError {
-    EngineError::Capture(format!(
-        "fenêtre de calibrage impossible : {}",
-        error.message()
-    ))
+    EngineError::Capture(format!("calibration window failed: {}", error.message()))
 }

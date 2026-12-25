@@ -147,7 +147,7 @@ pub fn close() {
     OPEN.store(false, Ordering::Relaxed);
     if let Some(page) = WINDOW.take() {
         if let Err(error) = page.ui().hide() {
-            tracing::warn!(%error, "fenêtre non masquée avant sa fermeture");
+            tracing::warn!(%error, "window not hidden before it closes");
         }
         // The file of a clip on its way to the recycle bin must not be open any more.
         page.player().close_with_the_window();
@@ -171,7 +171,7 @@ pub fn tell(errors: Vec<Localized>) {
         }
         (None, None) => {
             for error in errors {
-                tracing::warn!(%error, "erreur sans personne pour la dire");
+                tracing::warn!(%error, "an error with nobody to tell it");
             }
         }
     }
@@ -244,7 +244,7 @@ pub fn wait_for_last_work() {
     if let Some(worker) = LAST_WORKER.take()
         && !worker.wait(LAST_WORK)
     {
-        tracing::warn!("travail de la fenêtre encore en cours à la sortie");
+        tracing::warn!("window work still running when the app ended");
     }
 }
 

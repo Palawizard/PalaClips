@@ -55,7 +55,7 @@ pub fn migrate_data(old: &DataDirs, new: &DataDirs) -> Result<Migration> {
         tracing::info!(
             moved = migration.moved.len(),
             kept = migration.kept.len(),
-            "données déplacées vers le dossier de l'app"
+            "data moved to the folder of the app"
         );
     }
     Ok(migration)
@@ -94,7 +94,7 @@ pub fn remove_web_data(local: &Path) -> Vec<(PathBuf, std::io::Error)> {
     for dir in [local.join("EBWebView"), local.join("cache").join("tracks")] {
         match std::fs::remove_dir_all(&dir) {
             Ok(()) => {
-                tracing::info!(dir = %dir.display(), "données de l'ancienne interface supprimées")
+                tracing::info!(dir = %dir.display(), "data of the old interface deleted")
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => kept.push((dir, error)),

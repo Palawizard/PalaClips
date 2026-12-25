@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::chime::Sound;
-use palaclips_engine::encode::{AacEncoder, EncoderInfo, video_encoders};
+use palaclips_engine::config::AudioCodec;
+use palaclips_engine::encode::{EncoderInfo, SoundEncoder, video_encoders};
 use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind};
 use palaclips_engine::foreground::ForegroundWindow;
 use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan};
@@ -125,7 +126,7 @@ pub fn listed_clip(name: &str, modified_ms: u64) -> Clip {
 
 pub fn write_clip(path: &Path) {
     std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
-    let mut encoder = AacEncoder::open(48_000, 2, 192).expect("aac");
+    let mut encoder = SoundEncoder::open(AudioCodec::Aac, 48_000, 2, 192).expect("aac");
     let mut packets = Vec::new();
     for chunk in vec![0.1f32; 48_000].chunks(960) {
         encoder

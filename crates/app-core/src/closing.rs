@@ -36,7 +36,7 @@ impl AppCore {
             return;
         }
         if let Err(error) = self.update(|settings| settings.told_it_stays = true) {
-            tracing::warn!(%error, "message de fermeture non retenu");
+            tracing::warn!(%error, "closing message not remembered");
         }
     }
 }

@@ -32,7 +32,7 @@ try {
     $probe = Start-Process $cli -ArgumentList @("probe-fullscreen", "--seconds", ($Seconds + 2)) -RedirectStandardOutput $probeOut -WindowStyle Hidden -PassThru
     Write-Journal "$(Get-Date -Format s) $Name : capture de window:$Exe pendant $Seconds s (720p, 60 i/s) et sonde du plein écran exclusif"
     $capture = & $cli capture-video --target "window:$Exe" --seconds $Seconds --height 720 --fps 60 --out $clip 2>&1 | ForEach-Object { "$_" -replace "`e\[[0-9;]*m", '' }
-    $capture | Select-String "images|repli|WARN|ERROR|Error" | ForEach-Object { Write-Journal "capture : $($_.Line.Trim())" }
+    $capture | Select-String "images|using its screen instead|WARN|ERROR|Error" | ForEach-Object { Write-Journal "capture : $($_.Line.Trim())" }
     $probe.WaitForExit(15000) | Out-Null
     $samples = @(Get-Content $probeOut)
     $exclusive = @($samples | Where-Object { $_ -match "exclusif \(D3DKMT\) true" }).Count

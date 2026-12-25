@@ -83,7 +83,7 @@ impl Scan {
     }
 
     fn skip(&mut self, path: PathBuf, error: &std::io::Error) {
-        tracing::warn!(%error, path = %path.display(), "illisible, index des clips gardé tel quel");
+        tracing::warn!(%error, path = %path.display(), "can not be read, clip index kept as it is");
         self.unreadable.push(path);
     }
 

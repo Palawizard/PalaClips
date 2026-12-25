@@ -74,7 +74,7 @@ impl Core {
                     Command::SaveReplay | Command::StartRecording => self.alert(
                         Severity::Info,
                         Localized::new("calibration_running"),
-                        "Calibrage en cours : rien n'est sauvegardé.".into(),
+                        "Calibration running: nothing is saved.".into(),
                     ),
                     Command::StopRecording
                     | Command::RecordingEnded
@@ -130,11 +130,11 @@ impl Core {
     }
 
     pub(super) fn arming_failed(&self, error: &EngineError) {
-        tracing::error!(%error, "armement du replay impossible");
+        tracing::error!(%error, "the replay could not be armed");
         self.alert(
             Severity::Error,
             Localized::new("replay_arm_failed").with("reason", error.localized()),
-            format!("Impossible d'armer le replay : {error}."),
+            format!("The replay could not be armed: {error}."),
         );
     }
 
@@ -255,9 +255,9 @@ impl Core {
         }
         self.config = config;
         let deferred = restart && (self.recording.is_some() || self.post_roll_running());
-        tracing::info!(?changed, restart, deferred, "réglages reçus");
+        tracing::info!(?changed, restart, deferred, "settings received");
         if deferred {
-            tracing::info!("sources changées pendant un enregistrement : redémarrage à la fin");
+            tracing::info!("sources changed during a recording: restart when it ends");
             self.restart_pending = true;
             return;
         }
@@ -267,7 +267,7 @@ impl Core {
             });
         }
         if restart {
-            tracing::info!("sources ou zone de capture changées : redémarrage du replay");
+            tracing::info!("sources or capture area changed: replay restart");
             self.restart();
         }
     }

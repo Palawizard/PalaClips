@@ -61,7 +61,7 @@ pub fn start(core: &Arc<AppCore>) {
     let source = match official() {
         Ok(source) => source,
         Err(error) => {
-            tracing::warn!(%error, "mises à jour indisponibles");
+            tracing::warn!(%error, "updates not available");
             return;
         }
     };
@@ -82,7 +82,7 @@ pub fn set_in_a_test(updates: Option<Arc<Updates>>) {
 fn official() -> Result<Source, Box<dyn Error>> {
     let folder = paths::local_dir()?.join("cache").join(FOLDER);
     let version = Version::parse(program::VERSION)?;
-    let key = Key::of_this_build().ok_or("clé des mises à jour illisible")?;
+    let key = Key::of_this_build().ok_or("update key can not be read")?;
     Ok(Source::new(key, version, folder))
 }
 
@@ -146,11 +146,11 @@ impl Updates {
 
     // The app goes on as long as the installer has not closed it: whatever fails, it still records.
     fn install_now(&self, release: &Release) -> Result<Infallible, Localized> {
-        tracing::info!(version = %release.version, "téléchargement de la mise à jour");
+        tracing::info!(version = %release.version, "update download");
         let ready = self.ready(release).map_err(|problem| noted(&problem))?;
         self.core.allow_update()?;
         self.goes_to(Step::Installing);
-        tracing::info!(version = %release.version, "installation de la mise à jour");
+        tracing::info!(version = %release.version, "update installation");
         let ended = (self.run)(&ready).map_or_else(Problem::NotStarted, Problem::Stopped);
         Err(noted(&ended))
     }
@@ -192,7 +192,7 @@ impl Updates {
             download::clean(&updates.source.folder);
             loop {
                 if let Err(error) = updates.look() {
-                    tracing::warn!(%error, "recherche de mise à jour impossible");
+                    tracing::warn!(%error, "update check failed");
                 }
                 redraw();
                 std::thread::sleep(CHECK_EVERY);
@@ -243,7 +243,7 @@ impl Updates {
                 #[cfg(test)]
                 crate::testing::main_thread::join(home);
                 if catch_unwind(AssertUnwindSafe(|| work(&updates))).is_err() {
-                    tracing::error!("la mise à jour a paniqué");
+                    tracing::error!("the update panicked");
                     updates.ended(Some(internal_error()), Told::OnThePage);
                 }
             });
@@ -253,7 +253,7 @@ impl Updates {
             #[cfg(not(test))]
             Ok(_) => {}
             Err(error) => {
-                tracing::warn!(%error, "fil des mises à jour non démarré");
+                tracing::warn!(%error, "update thread not started");
                 self.ended(Some(internal_error()), Told::OnThePage);
             }
         }
@@ -271,7 +271,7 @@ enum Told {
 }
 
 fn noted(problem: &Problem) -> Localized {
-    tracing::warn!(error = %problem, "mise à jour impossible");
+    tracing::warn!(error = %problem, "update failed");
     problem.localized()
 }
 

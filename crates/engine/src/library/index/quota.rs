@@ -61,26 +61,26 @@ impl Library {
         surprise.retain(|clip| uncounted.contains(&clip.path));
         let victims = self.over_quota(clips, quota_bytes)?;
         if !surprise.is_empty() && !victims.is_empty() {
-            log_unseen(&surprise, "clips jamais comptés par un aperçu du quota");
+            log_unseen(&surprise, "clips never counted by a quota preview");
             return Ok(None);
         }
         let mut outcome = QuotaOutcome::default();
         if !victims.is_empty() && self.is_being_filled()? {
-            tracing::info!("clip en cours d'écriture, quota pas encore appliqué");
+            tracing::info!("a clip is being written, quota not applied yet");
             return Ok(Some(outcome));
         }
         for clip in victims {
             let path = PathBuf::from(&clip.path);
             match std::fs::remove_file(&path) {
                 Ok(()) => {
-                    tracing::info!(path = %path.display(), "clip supprimé par le quota");
+                    tracing::info!(path = %path.display(), "clip deleted by the quota");
                     if let Err(error) = self.forget_deleted(&path) {
-                        tracing::warn!(%error, path = %path.display(), "clip supprimé encore dans l'index");
+                        tracing::warn!(%error, path = %path.display(), "deleted clip still in the index");
                     }
                     outcome.deleted.push(clip);
                 }
                 Err(error) => {
-                    tracing::warn!(%error, path = %path.display(), "clip du quota non supprimé");
+                    tracing::warn!(%error, path = %path.display(), "clip of the quota not deleted");
                     if error.kind() != ErrorKind::NotFound {
                         outcome.refused.push(clip);
                     }

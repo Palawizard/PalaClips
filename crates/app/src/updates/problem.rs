@@ -4,21 +4,21 @@ use palaclips_engine::events::Localized;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Problem {
-    #[error("serveur des mises à jour injoignable : {0}")]
+    #[error("the update server can not be reached: {0}")]
     Unreachable(ureq::Error),
-    #[error("réponse inattendue du serveur des mises à jour : {0}")]
+    #[error("unexpected answer from the update server: {0}")]
     Answered(ureq::Error),
-    #[error("annonce de la version illisible : {0}")]
+    #[error("the version announcement can not be read: {0}")]
     Unreadable(String),
-    #[error("installeur refusé : {0}")]
+    #[error("installer refused: {0}")]
     Refused(String),
-    #[error("installeur non enregistré : {0}")]
+    #[error("installer not saved: {0}")]
     NotWritten(io::Error),
-    #[error("installeur bloqué : {0}")]
+    #[error("installer blocked: {0}")]
     Blocked(io::Error),
-    #[error("installeur non démarré : {0}")]
+    #[error("installer not started: {0}")]
     NotStarted(io::Error),
-    #[error("installeur terminé sans remplacer PalaClips, code {0:?}")]
+    #[error("the installer ended without replacing PalaClips, code {0:?}")]
     Stopped(Option<i32>),
 }
 

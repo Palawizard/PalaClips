@@ -96,7 +96,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 
 | ID | Exigence |
 |---|---|
-| STO-01 | MP4, vidéo H.264/HEVC/AV1, audio 48 kHz stéréo à 64-320 kb/s par piste (192 par défaut, v2.0) en AAC, ou en Opus au choix (v2.1, AAC par défaut), une piste par source, **CFR**, importable tel quel dans DaVinci Resolve avec le son en AAC ; le réglage dit si Resolve lit l'Opus. |
+| STO-01 | MP4, vidéo H.264/HEVC/AV1, audio 48 kHz stéréo à 64-320 kb/s par piste (192 par défaut, v2.0) en AAC, ou en Opus au choix (v2.1, AAC par défaut), une piste par source, **CFR**, importable tel quel dans DaVinci Resolve avec le son en AAC ; le réglage dit à partir de quelle version Resolve lit l'Opus. |
 | STO-02 | Dossier des clips réglable (défaut `Vidéos\PalaClips`), sous-dossier par jeu/appli. |
 | STO-03 | Nom de fichier : `<Jeu>_<AAAA-MM-JJ_HH-MM-SS>[_replay].mp4`. |
 | STO-04 | Quota disque optionnel : suppression des plus anciens clips **non favoris** au-delà du quota. |
@@ -123,7 +123,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | APP-02 | Fenêtre créée à la demande et **détruite** à la fermeture (un seul processus natif ensuite). v2.1 : réglage "À la fermeture de la fenêtre" : garder l'app en arrière-plan (défaut, dit par un toast la première fois) ou quitter, avec la même confirmation que le menu. |
 | APP-03 | **Instance unique** : relancer l'app ouvre la fenêtre existante. |
 | APP-04 | **Démarrage avec Windows** (option), directement en zone de notification. |
-| APP-05 | Raccourcis globaux **personnalisables**, avec détection des conflits et touches réservées refusées. Une touche de fonction s'utilise seule, avec un avertissement : le jeu ne la reçoit plus. v2.1 : F12 seule aussi, si elle marche quand l'app est en arrière-plan (Windows la réserve aux débogueurs) ; quand plusieurs raccourcis sont pris, l'alerte les nomme tous. |
+| APP-05 | Raccourcis globaux **personnalisables**, avec détection des conflits et touches réservées refusées. Une touche de fonction s'utilise seule, avec un avertissement : le jeu ne la reçoit plus. v2.1 : F12, seule ou avec Maj, reste refusée, car Windows la garde pour les débogueurs et ne la donne à aucune app (essayé sous Windows 11) ; quand plusieurs raccourcis sont pris, l'alerte les nomme tous. |
 | APP-06 | **Premier lancement guidé** : vérifications (Windows, encodeur, dossier), affichées seulement en cas de problème, puis une question par écran : sources (dont le micro, "Aussi dans Mix complet" et "Audio du bureau"), dossier des clips, replay et raccourcis ; récapitulatif modifiable et clip de test. v2.1 : il dit que l'app reste active dans la zone de notification. |
 | APP-07 | Réglages persistants, versionnés avec migration, bouton "Réinitialiser". |
 | APP-08 | Interface en **français, en anglais et en espagnol** (langue du système par défaut). |

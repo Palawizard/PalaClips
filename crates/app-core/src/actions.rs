@@ -107,7 +107,7 @@ impl AppCore {
         let Err(error) = self.run(action) else {
             return;
         };
-        tracing::warn!(%error, "action demandée hors de la fenêtre impossible");
+        tracing::warn!(%error, "an action asked outside the window failed");
         let text = Localized::new(ACTION_FAILED)
             .with("action", name)
             .with("reason", error.localized());
@@ -253,7 +253,10 @@ mod tests {
         let alerts = app.core.status().expect("status").alerts;
         let codes: Vec<_> = alerts.iter().map(|alert| alert.text.code).collect();
         assert_eq!(codes, [CLIPS_FAILED, CLIP_FAILED], "told twice, kept once");
-        assert_eq!(alerts[1].message, toasts[0].1);
+        assert_eq!(
+            i18n::render(i18n::Language::Fr, &alerts[1].text),
+            toasts[0].1
+        );
     }
 
     #[test]

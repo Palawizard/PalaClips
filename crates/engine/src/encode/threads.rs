@@ -81,7 +81,7 @@ pub fn lower_encoder_threads() -> usize {
         .filter(|info| lower_priority(info.id))
         .count();
     if lowered > 0 {
-        tracing::debug!(lowered, "fils d'encodage passés en priorité basse");
+        tracing::debug!(lowered, "encoding threads set to low priority");
     }
     lowered
 }

@@ -7,7 +7,7 @@ use crossbeam_channel::{Receiver, select};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::chime::{self, Sound};
 use palaclips_engine::config::{
-    AppTrack, AudioSettings, GameSettings, RecordSettings, RecordSplit, ReplaySettings,
+    AppTrack, AudioCodec, AudioSettings, GameSettings, RecordSettings, RecordSplit, ReplaySettings,
     ReplayStorage,
 };
 use palaclips_engine::engine::{Engine, LevelRate};
@@ -32,6 +32,8 @@ pub struct ReplayArgs {
     pub after: u32,
     #[arg(long, help = "Tampon sur disque au lieu de la RAM")]
     pub disk: bool,
+    #[arg(long, requires = "disk", help = "Dossier du tampon sur disque")]
+    pub disk_dir: Option<PathBuf>,
     #[arg(long, help = "Dossier des clips ; absent = Vidéos\\PalaClips")]
     pub clips_dir: Option<PathBuf>,
     #[arg(long = "app", help = "Nom d'exe d'une appli (répétable)")]
@@ -48,6 +50,8 @@ pub struct ReplayArgs {
         help = "Nom d'exe jamais reconnu comme un jeu (répétable)"
     )]
     pub ignored_games: Vec<String>,
+    #[arg(long, help = "Son en Opus au lieu d'AAC")]
+    pub opus: bool,
     #[arg(long, help = "Sans la piste mix complet")]
     pub no_mix: bool,
     #[arg(long, help = "Sans la piste micro")]
@@ -144,6 +148,11 @@ impl ReplayArgs {
             capture: self.video.target.clone(),
             video: self.video.video_settings(),
             audio: AudioSettings {
+                codec: if self.opus {
+                    AudioCodec::Opus
+                } else {
+                    AudioCodec::Aac
+                },
                 record_full_mix: !self.no_mix,
                 desktop_in_full_mix: !self.tracks_mix,
                 desktop_excludes_palaclips: !self.mix_output && self.mix_device.is_none(),
@@ -171,6 +180,7 @@ impl ReplayArgs {
                 } else {
                     ReplayStorage::Ram
                 },
+                disk_dir: self.disk_dir.clone(),
             },
             record: RecordSettings {
                 include_replay: self.record_include_replay,

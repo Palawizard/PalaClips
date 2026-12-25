@@ -112,7 +112,7 @@ fn mean_luma(frame: &AVFrame, scaler: &mut Option<SwsContext>) -> Result<f32> {
     }
     let scaler = scaler
         .as_mut()
-        .ok_or_else(|| EngineError::Read("mise à l'échelle de la mesure impossible".into()))?;
+        .ok_or_else(|| EngineError::Read("the measurement could not be scaled".into()))?;
     let mut gray = AVFrame::new();
     gray.set_width(LUMA_WIDTH);
     gray.set_height(LUMA_HEIGHT);

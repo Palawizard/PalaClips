@@ -45,7 +45,7 @@ impl Pipeline {
             .collect();
         tracing::info!(
             after_s = (until - Hns::now()).as_secs_f64(),
-            "clip en cours : le direct est ajouté jusqu'à la fin de la durée après l'appui"
+            "clip running: live images are added until the end of the duration after the press"
         );
         self.post_roll = Some(PostRoll {
             recorder,
@@ -95,11 +95,11 @@ impl Pipeline {
             .spawn(move || post_roll.recorder.stop());
         match stopped {
             Ok(writer) => self.writers.keep(writer),
-            Err(error) => tracing::warn!(%error, "fin du clip en cours sur le fil du moteur"),
+            Err(error) => tracing::warn!(%error, "end of the running clip on the engine thread"),
         }
         if let Some((video, audio)) = self.rings.split_first_mut() {
             forget_saved(video, audio, end);
         }
-        tracing::info!("clip en cours terminé");
+        tracing::info!("running clip ended");
     }
 }

@@ -61,6 +61,7 @@ impl QualityTab {
                 saved.replay.duration_secs != draft.replay.duration_secs
                     || saved.replay.after_secs != draft.replay.after_secs
                     || saved.replay.storage != draft.replay.storage
+                    || saved.replay.disk_dir != draft.replay.disk_dir
                     || video.codec != next.codec
                     || video.quality != next.quality
                     || video.bitrate_kbps != next.bitrate_kbps
@@ -72,6 +73,7 @@ impl QualityTab {
                 video.encoder != next.encoder
                     || video.keyframe_interval_secs != next.keyframe_interval_secs
                     || video.gpu_priority != next.gpu_priority
+                    || saved.audio.codec != draft.audio.codec
                     || saved.audio.bitrate_kbps != draft.audio.bitrate_kbps
             }
         }
@@ -87,7 +89,7 @@ pub fn changed_tabs(saved: &EngineConfig, draft: &EngineConfig) -> Vec<QualityTa
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::config::{GpuPriority, RecordVideo};
+    use palaclips_engine::config::{AudioCodec, GpuPriority, RecordVideo};
 
     use super::*;
 
@@ -106,6 +108,10 @@ mod tests {
             [QualityTab::Replay]
         );
         assert_eq!(
+            changed(|config| config.replay.disk_dir = Some("D:\\Buffer".into())),
+            [QualityTab::Replay]
+        );
+        assert_eq!(
             changed(|config| {
                 config.record.video = Some(RecordVideo::from_video(&config.video));
             }),
@@ -113,6 +119,10 @@ mod tests {
         );
         assert_eq!(
             changed(|config| config.video.gpu_priority = GpuPriority::Capture),
+            [QualityTab::Common]
+        );
+        assert_eq!(
+            changed(|config| config.audio.codec = AudioCodec::Opus),
             [QualityTab::Common]
         );
         assert_eq!(

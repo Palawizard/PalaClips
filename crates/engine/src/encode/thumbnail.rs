@@ -39,7 +39,7 @@ pub fn encode_jpeg(picture: &AVFrame, width: i32) -> Result<Vec<u8>> {
         .map_err(ffmpeg_error)?;
 
     let codec = AVCodec::find_encoder(ffi::AV_CODEC_ID_MJPEG)
-        .ok_or_else(|| EngineError::Encoder("encodeur JPEG absent de FFmpeg".into()))?;
+        .ok_or_else(|| EngineError::Encoder("FFmpeg has no JPEG encoder".into()))?;
     let mut encoder = AVCodecContext::new(&codec);
     encoder.set_width(width);
     encoder.set_height(height);
@@ -56,7 +56,7 @@ pub fn encode_jpeg(picture: &AVFrame, width: i32) -> Result<Vec<u8>> {
 
 // The ranges are set before the start: FFmpeg only copies an image of the same size when they match.
 fn full_range_scaler(picture: &AVFrame, width: i32, height: i32) -> Result<SwsContext> {
-    let refused = || EngineError::Encoder("mise à l'échelle de la miniature impossible".into());
+    let refused = || EngineError::Encoder("the thumbnail could not be scaled".into());
     let (format, full_range) = format_and_range(picture.format);
     // SAFETY: the allocated context is owned by `scaler`, which frees it.
     let mut scaler = unsafe {
@@ -94,14 +94,14 @@ fn decode(codec_parameters: &AVCodecParameters, keyframe: &AVPacket) -> Result<A
     images
         .into_iter()
         .next()
-        .ok_or(EngineError::ClipDamaged("image clé illisible"))
+        .ok_or(EngineError::ClipDamaged("unreadable keyframe"))
 }
 
 pub fn encode_png_rgba(pixels: &[u8], width: u32, height: u32) -> Result<Vec<u8>> {
     let row = width as usize * 4;
     if pixels.len() != row * height as usize {
         return Err(EngineError::Encoder(
-            "image RGBA de taille inattendue".into(),
+            "RGBA image of an unexpected size".into(),
         ));
     }
     let mut picture = AVFrame::new();
@@ -121,7 +121,7 @@ pub fn encode_png_rgba(pixels: &[u8], width: u32, height: u32) -> Result<Vec<u8>
         }
     }
     let codec = AVCodec::find_encoder(ffi::AV_CODEC_ID_PNG)
-        .ok_or_else(|| EngineError::Encoder("encodeur PNG absent de FFmpeg".into()))?;
+        .ok_or_else(|| EngineError::Encoder("FFmpeg has no PNG encoder".into()))?;
     let mut encoder = AVCodecContext::new(&codec);
     encoder.set_width(width as i32);
     encoder.set_height(height as i32);

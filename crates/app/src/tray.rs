@@ -38,12 +38,12 @@ impl Tray {
     pub fn refresh(&self, view: &TrayView) {
         self.refresh_icon(view.look);
         if let Err(error) = self.0.set_tooltip(Some(&view.tooltip)) {
-            tracing::warn!(%error, "infobulle de la zone de notification non changée");
+            tracing::warn!(%error, "tooltip of the tray icon not changed");
         }
         match menu(&view.entries) {
             Ok(menu) => self.0.set_menu(Some(Box::new(menu))),
             Err(error) => {
-                tracing::warn!(%error, "menu de la zone de notification non changé");
+                tracing::warn!(%error, "menu of the tray icon not changed");
             }
         }
     }
@@ -55,7 +55,7 @@ impl Tray {
                 .map_err(|error| error.to_string())
         });
         if let Err(error) = changed {
-            tracing::warn!(%error, "icône de la zone de notification non changée");
+            tracing::warn!(%error, "tray icon not changed");
         }
     }
 }
@@ -77,7 +77,7 @@ fn menu(entries: &[TrayEntry]) -> Result<Menu, String> {
 }
 
 fn icon(look: TrayLook) -> Result<Icon, String> {
-    let pixels = icons::tray(look).ok_or("image illisible")?;
+    let pixels = icons::tray(look).ok_or("unreadable image")?;
     Icon::from_rgba(pixels.as_bytes().to_vec(), pixels.width(), pixels.height())
         .map_err(|error| error.to_string())
 }

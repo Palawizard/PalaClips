@@ -206,7 +206,7 @@ impl Drop for Surface {
     fn drop(&mut self) {
         // SAFETY: the window belongs to this surface and to this thread.
         if let Err(error) = unsafe { DestroyWindow(self.window) } {
-            tracing::debug!(%error, "fenêtre vidéo déjà fermée avec celle de l'app");
+            tracing::debug!(%error, "video window already closed with the one of the app");
         }
     }
 }
@@ -223,7 +223,7 @@ fn rectangle(area: Pixels) -> Result<HRGN> {
 fn delete(region: HRGN) {
     // SAFETY: the region belongs to the caller, which no longer uses it.
     if !unsafe { DeleteObject(region.into()) }.as_bool() {
-        tracing::debug!("région de la fenêtre vidéo non libérée");
+        tracing::debug!("region of the video window not freed");
     }
 }
 

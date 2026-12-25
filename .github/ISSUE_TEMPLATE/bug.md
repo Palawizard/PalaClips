@@ -1,22 +1,22 @@
 ---
 name: Bug
-about: Quelque chose ne marche pas
+about: Something does not work
 labels: bug
 ---
 
-**Ce qui se passe**
+**What happens**
 
-**Ce qui devrait se passer**
+**What should happen**
 
-**Étapes pour reproduire**
+**Steps to reproduce**
 1.
 2.
 
-**Environnement**
-- Version de PalaClips :
-- Windows (build) :
-- GPU + pilote :
-- Jeu / appli concernée :
+**Environment**
+- PalaClips version:
+- Windows (build):
+- GPU and driver:
+- Game or app concerned:
 
-**Diagnostic**
-Joindre l'archive de *Réglages → À propos → Exporter un diagnostic*.
+**Diagnostics**
+Attach the zip from *Settings > General > Diagnostics > Export*.

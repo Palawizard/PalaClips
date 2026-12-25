@@ -351,7 +351,7 @@ impl AppCore {
                 drop(writing);
             })
             .map_err(|error| {
-                tracing::warn!(%error, "file de compression non démarrée");
+                tracing::warn!(%error, "compression queue not started");
                 internal_error()
             })?;
         queue.worker = true;
@@ -439,7 +439,7 @@ fn run_queue(
         let (request, encoders) = match ready {
             Ok(ready) => ready,
             Err(error) => {
-                tracing::warn!(%error, "compression impossible à préparer");
+                tracing::warn!(%error, "the compression could not be prepared");
                 core.update_job(id, JobState::Failed { error });
                 continue;
             }

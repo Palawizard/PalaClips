@@ -7,7 +7,6 @@ use super::Pipeline;
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::config::EngineConfig;
 use crate::encode::write_thumbnail;
-use crate::engine::AAC_PACKET;
 use crate::engine::tracks::titled;
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, Localized, SaveOrigin, Severity, tell};
@@ -41,13 +40,13 @@ impl Pipeline {
                 let event = match written.unwrap_or_else(panicked) {
                     Ok(event) => event,
                     Err(error) => {
-                        tracing::warn!(%error, path = %path.display(), "écriture du clip impossible");
+                        tracing::warn!(%error, path = %path.display(), "the clip could not be written");
                         std::fs::remove_file(&path).ok();
                         EngineEvent::Alert {
                             severity: Severity::Warning,
                             text: Localized::new("clip_save_failed")
                                 .with("reason", error.localized()),
-                            message: format!("Clip non sauvegardé : {error}."),
+                            message: format!("Clip not saved: {error}."),
                         }
                     }
                 };
@@ -69,7 +68,7 @@ impl Pipeline {
         let duration = Hns(i64::from(config.replay.duration_secs) * HNS_PER_SECOND);
         let frame = Hns(HNS_PER_SECOND / i64::from(self.video.fps));
         let (video, audio) = self.rings.split_first().ok_or(EngineError::NoStream)?;
-        let plan = plan_clip(video, audio, duration, frame, AAC_PACKET)
+        let plan = plan_clip(video, audio, duration, frame, self.sound_packet)
             .filter(ClipPlan::worth_saving)
             .ok_or(EngineError::ClipTooShort)?;
         let mut packets = Vec::new();
@@ -141,7 +140,7 @@ impl SaveJob {
             match write_thumbnail(&self.specs[0].codec_parameters, &keyframe, &path) {
                 Ok(()) => Some(path.to_string_lossy().into_owned()),
                 Err(error) => {
-                    tracing::warn!(%error, "miniature du clip impossible");
+                    tracing::warn!(%error, "clip thumbnail failed");
                     None
                 }
             }
@@ -150,7 +149,7 @@ impl SaveJob {
             path = %self.path.display(),
             duration_s = self.duration.as_secs_f64(),
             latency_ms = latency.0 / 10_000,
-            "clip sauvegardé"
+            "clip saved"
         );
         Ok(EngineEvent::ClipSaved {
             path: self.path.to_string_lossy().into_owned(),

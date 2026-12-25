@@ -18,10 +18,7 @@ impl AwakeWatch {
         let pause = now - self.seen;
         self.seen = self.seen.max(now);
         if pause > LONGEST_PAUSE {
-            tracing::warn!(
-                pause_s = pause.as_secs_f64(),
-                "le PC était en veille ou figé"
-            );
+            tracing::warn!(pause_s = pause.as_secs_f64(), "the PC was asleep or frozen");
             return Err(EngineError::PcWasAsleep(pause));
         }
         Ok(())

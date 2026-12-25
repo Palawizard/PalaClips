@@ -16,7 +16,7 @@
 │  │                                             │        │ fermeture            │ │
 │  │  capture ─► pacer CFR ─► encode vidéo ─┐    │        └──────────────────────┘ │
 │  │                                        ├─► fan-out ─┬─► replay (PacketRing)  │ │
-│  │  audio x N ─► combleur ─► encode AAC ──┘            └─► record (mux hybride) │ │
+│  │  audio x N ─► combleur ─► encode son ──┘            └─► record (mux hybride) │ │
 │  │                                                                             │ │
 │  │  sources (sessions audio, processus, écrans)   library (index des clips)    │ │
 │  └─────────────────────────────────────────────┘                                │
@@ -104,7 +104,8 @@ reçoit aussi une quand la fenêtre n'a pas le focus.
 
 Les textes viennent de `crates/app-core/locales/` (`fr.json`, `en.json`, `es.json`). Les tests de
 `i18n/catalogue_tests.rs` refusent un texte écrit dans un fichier `.slint`, une clé inconnue ou inutilisée, et
-des langues qui n'ont pas les mêmes clés et paramètres.
+des langues qui n'ont pas les mêmes clés et paramètres. Les journaux, les erreurs techniques et le rapport de
+diagnostic sont en anglais : un autre test refuse un texte français dans le code du moteur et de l'app.
 
 L'app reprend l'instance unique, l'entrée de démarrage et le dossier de données des versions 1.x : une
 ancienne et une nouvelle ne tournent pas ensemble. `pwsh scripts/app-isolated.ps1` la lance avec des
@@ -126,10 +127,10 @@ Modules du moteur (`crates/engine/src/`) :
 | `clock` | `Hns` (QPC en 100 ns), conversions vers bases de temps | 0 (fait) |
 | `config` | `EngineConfig` sérialisable + validation | 0 (fait) |
 | `events` | `EngineEvent` (contrat moteur → UI) | 0 (fait) |
-| `error` | `EngineError` (messages FR affichables) | 0 (fait) |
+| `error` | `EngineError` (messages en anglais, texte affiché par code) | 0 (fait) |
 | `replay` | `PacketRing` purgé par âge, estimation RAM, `plan_clip`, paquets en RAM ou sur disque (`Spool`) | 0 (file) (fait) / 4 (fait) |
 | `capture` | WGC, énumération écrans/fenêtres, pacer CFR, repli (miniatures : phase 5) | 1 (fait) |
-| `encode` | FFmpeg (rsmpeg) : NVENC/AMF/QSV, encodeurs CPU (`h264_mf`, SVT-AV1), conversion GPU, détection par test réel ; AAC | 1 (fait) / 2 / v1.1 |
+| `encode` | FFmpeg (rsmpeg) : NVENC/AMF/QSV, encodeurs CPU (`h264_mf`, SVT-AV1), conversion GPU, détection par test réel ; AAC et Opus | 1 (fait) / 2 / v1.1 |
 | `audio` | Loopback mix, micro, process loopback, combleur de silences, détection muette | 2-3 (fait) |
 | `sources` | Sessions audio, processus, périphériques | 3 (fait) |
 | `foreground` | Fenêtre au premier plan (`ForegroundWatch`), jeu en cours (`CurrentGame`) | 3 (fait) |
@@ -247,9 +248,10 @@ charges :
 - Écran HDR : capture FP16 scRGB → `HdrToSdr` (pixel shader : ÷ blanc SDR, sRGB) → BGRA8 →
   même chemin.
 - CBR pour le replay, intervalle d'images clés configurable.
-- AAC-LC 48 kHz stéréo, `AudioSettings::bitrate_kbps` (64 à 320 kb/s, 192 par défaut), un
-  encodeur par piste ; PTS = numéro d'échantillon, le premier paquet a un PTS négatif (amorçage de
-  1024 échantillons) que la liste d'édition MP4 compense (`start_time = 0`).
+- AAC-LC (par défaut) ou Opus (`libopus`) selon `AudioSettings::codec`, 48 kHz stéréo,
+  `AudioSettings::bitrate_kbps` (64 à 320 kb/s, 192 par défaut), un encodeur par piste ; PTS = numéro
+  d'échantillon, le premier paquet a un PTS négatif (amorçage de 1024 échantillons en AAC, 312 en
+  Opus) que la liste d'édition MP4 compense (`start_time = 0`).
 - Une seule session matérielle partagée par le replay et l'enregistrement.
 
 **`mux`**
@@ -312,7 +314,7 @@ tenu pendant un appel système bloquant.
 |---|---|---|---|
 | Capture (callback WGC) | images WGC | "dernière image" (texture GPU) | un `CopyResource`, jamais de travail lourd |
 | Vidéo (`palaclips-video`) | dernière image | `AVPacket` vidéo (canal borné) | pacer CFR sur QPC + conversion GPU + encodeur : une seule session matérielle |
-| Audio × N (`palaclips-audio-<piste>`, un par source) | WASAPI | `AVPacket` AAC (canal borné) | 48 kHz stéréo f32, `WaitForMultipleObjects` (arrêt, données, défaut changé), réveil après 50 ms sans paquet pour combler ; gain, décalage de synchro, `GapFiller`, AAC dans le même fil |
+| Audio × N (`palaclips-audio-<piste>`, un par source) | WASAPI | `AVPacket` AAC ou Opus (canal borné) | 48 kHz stéréo f32, `WaitForMultipleObjects` (arrêt, données, défaut changé), réveil après 50 ms sans paquet pour combler ; gain, décalage de synchro, `GapFiller`, encodage dans le même fil |
 | Moteur (`palaclips-engine`) | commandes (`EngineHandle`) + paquets de tous les flux + alertes des pistes | un `PacketRing` par flux, événements | un seul fil : armer, désarmer, sauvegarder, reconfigurer ; `select` sur les canaux, réveil chaque seconde pour `replay_stats` ; paquets partagés par référence FFmpeg (`av_packet_clone`), sans copie, pour le replay et (phase 6) l'enregistreur |
 | Écriture replay (`palaclips-replay-save`) | instantané du `PacketRing` | MP4 | lancée à la sauvegarde, n'arrête pas la capture ; un fil par sauvegarde, attendu à l'arrêt du moteur |
 | Enregistreur | paquets | MP4 hybride | écriture continue ; la fin d'un enregistrement ou d'un clip prolongé s'écrit dans son propre fil, attendu à l'arrêt du moteur |
@@ -338,18 +340,23 @@ audio : GetBuffer → pu64QPCPosition (QPC, 100 ns)
 
 - `PacketRing` par flux, purge par âge, conserve toujours une image clé au début (testé).
   Fenêtre = durée + intervalle d'images clés + 2 s : l'audio arrive ~150 ms après la vidéo
-  (comblement, AAC, décalage de synchro) et doit encore couvrir l'image clé de départ.
+  (comblement, encodage, décalage de synchro) et doit encore couvrir l'image clé de départ.
 - Sauvegarde (`plan_clip`, dans le fil moteur, sans verrou) : fin = la plus petite des fins
-  disponibles (dernière image + 1 image, dernier paquet AAC + 1024 échantillons de chaque
+  disponibles (dernière image + 1 image, dernier paquet audio + sa durée, 1024 échantillons en AAC et 960 en Opus, de chaque
   piste) ; début = image clé ≤ fin − durée ; chaque piste audio part du paquet qui couvre
   cette image clé. Paquets partagés, triés par temps, PTS/DTS décalés du début dans la base
   de chaque flux (premier paquet audio légèrement négatif, compensé par la liste d'édition :
   `start_time = 0`), puis MP4 écrit par `palaclips-replay-save`, qui émet `clip_saved`
   (chemin, durée, latence depuis la commande).
 - Stockage disque (`Spool`) : données des paquets dans des segments de 4 s
-  (`%LOCALAPPDATA%\com.palawi.palaclips\replay\NNNNNNNN.seg`), le ring ne garde que les positions ;
-  un segment se supprime dès que plus aucun paquet ne le référence ; les restes d'une session
-  précédente sont effacés au démarrage.
+  (`%LOCALAPPDATA%\com.palawi.palaclips\replay\N\NNNNNNNN.seg`), le ring ne garde que les positions ;
+  un segment se supprime dès que plus aucun paquet ne le référence. Chaque armement prend un sous-dossier
+  numéroté à lui, gardé par `N.lock` : un clip encore en cours d'écriture, une autre session de Windows ou
+  un autre PC gardent leurs segments ; les restes d'une session finie sont effacés à l'armement suivant
+  (`replay/place.rs`). Un autre dossier peut être choisi (`replay.disk_dir`) : tout va dans son
+  sous-dossier `PalaClips replay`, que la surveillance des clips ignore, et rien n'est effacé ailleurs.
+  Dossier absent ou refusé à l'armement : dossier par défaut et alerte `replay_folder_unavailable`
+  (`engine/pipeline/buffer.rs`).
 - Nom (STO-03) : `<dossier>/<Jeu>/<Jeu>_<AAAA-MM-JJ_HH-MM-SS>_replay.mp4`, `<Jeu>` = exe du
   jeu en cours sans `.exe`, "Bureau" ou "Desktop" (langue de l'app) s'il n'y en a pas ; suffixe
   `_2`, `_3`... si deux sauvegardes tombent dans la même seconde. Dossier par défaut : `Vidéos\PalaClips`
@@ -380,7 +387,7 @@ est enregistré, micro compris (comme la piste 1 d'OBS envoyée au stream).
   loopback de `output_device_id` (ou de la sortie par défaut), sons de PalaClips compris.
 - Mixage (`engine::mixdowns`) : chaque piste ajoutée publie ses échantillons déjà recalés
   (même origine QPC, même index d'échantillon) sur son `MixBus` ; la piste 1 les additionne
-  avant l'encodage AAC, puis par un limiteur doux (anticipation 3 ms, plafond −1 dBFS, retour
+  avant l'encodage, puis par un limiteur doux (anticipation 3 ms, plafond −1 dBFS, retour
   80 ms ; vumètre sur le résultat). Elle attend la piste la plus lente au plus
   `max(200 ms, plus grand décalage négatif des pistes ajoutées + 150 ms)`, borné à 1 s, puis
   continue sans elle ; à l'arrêt, elle attend leur fin au plus 2 s. Une piste Jeu qui suit le
@@ -565,11 +572,12 @@ enregistrement ; chaque fichier terminé arrive en `clip_saved`), `post_roll { e
 (v1.2 : nombre = clip en cours ou prolongé, secondes restantes ; `null` = clip en cours terminé,
 le fichier arrive en `clip_saved` ; le shell joue le carillon et le toast "Clip en cours" et
 tient `AppStatus.clip_ends_at_ms`, heure de fin en ms Unix), `alert { severity, code, params, message }` (`code` + `params` pour le texte
-affiché, `message` en français pour les journaux et la CLI), `alert_cleared { code }` (la
+affiché, `message` en anglais pour les journaux et la CLI), `alert_cleared { code }` (la
 condition d'une alerte a disparu : l'app la retire de `AppStatus.alerts`). Alertes de capture
 (`events::CAPTURE_ALERTS` : `capture_source_rate_limited`, `capture_gpu_saturated`,
-`cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `replay_restarted`) : retirées à chaque démarrage ou
-arrêt de capture, et par `alert_cleared` après 5 s de retour à la normale, sauf `replay_restarted`.
+`cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `replay_restarted`, `replay_folder_unavailable`) : retirées à chaque
+démarrage ou arrêt de capture, et par `alert_cleared` après 5 s de retour à la normale, sauf les deux
+dernières.
 
 Une coupure de la capture peut lever plusieurs alertes à la suite (`recording_failed`, `replay_stopped`,
 `clip_cut_short`, `encoder_reset`). `react.rs` les regroupe pendant une seconde en une seule notification,
@@ -606,7 +614,7 @@ le replay armé dès qu'elle repasse en fenêtre à côté d'un vrai jeu ; elle 
 n'est pas un jeu nouveau.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
-`audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `no_hardware_encoder`, `no_video_encoder`,
+`audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `replay_folder_unavailable { path }`, `no_hardware_encoder`, `no_video_encoder`,
 `hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
@@ -690,7 +698,7 @@ Raccourci global : `global-hotkey` 0.11 ; `Alt+F10` →
 | Index de la bibliothèque (SQLite, table `clips` : chemin, nom, jeu, type, date, taille, durée, pistes, miniature, favori, mixage ; table `missing_clips` : favori et mixage des clips introuvables, rendus à leur retour ; WAL) | `library.db` à côté de `settings.json` (`%APPDATA%\com.palawi.palaclips\`, ou `PALACLIPS_CONFIG_DIR`) ; le dossier des clips reste la source de vérité |
 | Miniatures | `%LOCALAPPDATA%\com.palawi.palaclips\cache\` (miniatures : `thumbnails\<nom du clip>.jpg`, 480 px, dernière image clé, écrites à la sauvegarde) ; avec `PALACLIPS_CONFIG_DIR`, `<dossier>\local\cache\`, pour qu'aucun fichier de test ne sorte du dossier isolé |
 | Vidéos compressées pour le presse-papiers | `copies\` du dossier de cache ci-dessus ; gardées tant que l'app tourne, car le presse-papiers ne contient que leur chemin, et supprimées au démarrage suivant |
-| Buffer de replay sur disque | `%LOCALAPPDATA%\com.palawi.palaclips\replay\` (ou `<dossier>\local\replay\`) |
+| Buffer de replay sur disque | `%LOCALAPPDATA%\com.palawi.palaclips\replay\` (ou `<dossier>\local\replay\`), ou `<dossier choisi>\PalaClips replay\` |
 | Migration (premier lancement après le passage des données sous l'identifiant de l'app, à chaque démarrage tant qu'il reste quelque chose à déplacer) | `settings.json`, `.bak`, `library.db` (+ `-wal`, `-shm`), `recordings.txt` de `%APPDATA%\PalaClips\`, puis `cache\` et `replay\` de `%LOCALAPPDATA%\PalaClips\`, déplacés vers les dossiers ci-dessus (`migrate::migrate_data`) ; un fichier déjà présent à l'arrivée n'est jamais écrasé ; chemins des miniatures réécrits dans `library.db` ; seuls ces fichiers et sous-dossiers bougent : un fichier inconnu reste en place, `%APPDATA%\PalaClips` est supprimé seulement s'il est vide, et `%LOCALAPPDATA%\PalaClips` (dossier d'installation) n'est jamais supprimé ni renommé. Jamais en mode isolé |
 | Données des versions 1.x (`EBWebView\`, `cache\tracks\`) | supprimées au démarrage de `%LOCALAPPDATA%\com.palawi.palaclips\` (`migrate::remove_web_data`) |
 | Installeur téléchargé par une mise à jour | `updates\` du dossier de cache ci-dessus |

@@ -61,7 +61,7 @@ impl Speaker {
         let clock = client.get_audioclock().map_err(audio_error)?;
         let frequency = clock.get_frequency().map_err(audio_error)?.max(1);
         let name = device.get_friendlyname().unwrap_or_default();
-        tracing::info!(name, "sortie audio ouverte");
+        tracing::info!(name, "audio output opened");
         Ok(Self {
             client,
             render,
@@ -76,7 +76,7 @@ impl Speaker {
 impl Output for Speaker {
     fn wait(&mut self) {
         if self.event.wait_for_event(WAIT_MS).is_err() {
-            tracing::debug!("la sortie audio ne demande plus de son");
+            tracing::debug!("the audio output no longer asks for sound");
         }
     }
 

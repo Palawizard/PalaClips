@@ -281,9 +281,19 @@ export component QualitySection inherits Scroller {
                     toggled(follows) => { QualitySettings.follow(follows); }
                 }
             }
-            for question[index] in QualitySettings.questions: QuestionRow {
-                asked: question;
-                index: index;
+            for question[index] in QualitySettings.questions: VerticalLayout {
+                QuestionRow {
+                    asked: question;
+                    index: index;
+                }
+                if question.folder != "": SettingRow {
+                    label: Texts.t("settings.replay.bufferFolder");
+                    help: question.folder;
+                    RowButton {
+                        text: Texts.t("settings.replay.bufferBrowse");
+                        clicked => { QualitySettings.change-folder(); }
+                    }
+                }
             }
         }
     }

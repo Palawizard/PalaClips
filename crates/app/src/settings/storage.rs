@@ -111,7 +111,7 @@ impl StorageSection {
 
     fn ask_the_disk(&self) {
         self.worker.run(
-            |core| noted(core.storage_status(), "disque des clips"),
+            |core| noted(core.storage_status(), "disk of the clips"),
             |answer| {
                 window::with_page(|page| {
                     let section = page.settings().storage();
@@ -132,6 +132,7 @@ impl StorageSection {
         let asked = dialogs::pick_folder(
             self.ui.window(),
             self.core.language(),
+            "dialog.clipsDir",
             self.core.clips_root().ok().as_deref(),
             move |folder| {
                 if let Some(section) = section.upgrade() {

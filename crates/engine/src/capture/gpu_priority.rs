@@ -14,12 +14,12 @@ pub fn set_gpu_priority(priority: GpuPriority) -> bool {
     // SAFETY: the pseudo handle of the current process is always valid.
     let status = unsafe { D3DKMTSetProcessSchedulingPriorityClass(GetCurrentProcess(), class) };
     if status.is_ok() {
-        tracing::info!(?priority, "priorité GPU appliquée");
+        tracing::info!(?priority, "GPU priority applied");
     } else {
         tracing::warn!(
             ?priority,
             status = format!("{:#010x}", status.0),
-            "priorité GPU refusée"
+            "GPU priority refused"
         );
     }
     status.is_ok()

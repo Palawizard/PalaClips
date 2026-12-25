@@ -209,7 +209,7 @@ pub fn load(path: &Path) -> Loaded {
             return unreadable(path, &error.to_string());
         }
         Err(error) => {
-            tracing::warn!(%error, path = %path.display(), "réglages non lus, fichier laissé intact");
+            tracing::warn!(%error, path = %path.display(), "settings not read, file left as it is");
             return untouched(&error.to_string());
         }
     };
@@ -263,10 +263,10 @@ pub fn load(path: &Path) -> Loaded {
 fn unreadable(path: &Path, reason: &str) -> Loaded {
     let backup = path.with_extension("json.bak");
     if let Err(error) = std::fs::rename(path, &backup) {
-        tracing::warn!(%error, reason, path = %path.display(), "réglages illisibles non mis de côté");
+        tracing::warn!(%error, reason, path = %path.display(), "unreadable settings not set aside");
         return untouched(reason);
     }
-    tracing::warn!(reason, path = %path.display(), "réglages illisibles, réinitialisés");
+    tracing::warn!(reason, path = %path.display(), "unreadable settings, back to the default ones");
     Loaded {
         settings: Settings {
             onboarded: true,
@@ -332,6 +332,8 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use std::os::windows::fs::OpenOptionsExt;
+
+    use palaclips_engine::config::{AudioCodec, ReplayStorage};
 
     use super::*;
 
@@ -473,6 +475,31 @@ mod tests {
         assert_eq!(settings.auto_arm.delay_secs, 60);
         assert_eq!(settings.on_close, OnClose::Stay);
         assert!(!settings.told_it_stays);
+    }
+
+    #[test]
+    fn the_sound_of_2_0_stays_in_aac() {
+        assert!(!SETTINGS_2_0.contains("aac"));
+        let path = scratch("codec-from-2-0");
+        std::fs::write(&path, SETTINGS_2_0).expect("write");
+        let loaded = load(&path);
+        assert!(loaded.problem.is_none());
+        assert_eq!(loaded.settings.engine.audio.codec, AudioCodec::Aac);
+    }
+
+    #[test]
+    fn a_buffer_on_disk_stays_where_2_0_had_it() {
+        let path = scratch("buffer-from-2-0");
+        let on_disk = SETTINGS_2_0.replace(r#""storage": "ram""#, r#""storage": "disk""#);
+        assert_ne!(on_disk, SETTINGS_2_0);
+        std::fs::write(&path, on_disk).expect("write");
+        let loaded = load(&path);
+        assert!(loaded.problem.is_none());
+        let replay = loaded.settings.engine.replay;
+        assert_eq!(replay.storage, ReplayStorage::Disk);
+        assert_eq!(replay.disk_dir, None);
+        let before = palaclips_engine::paths::replay_spool_dir().expect("folder");
+        assert_eq!(replay.disk_folder().expect("folder"), before);
     }
 
     #[test]

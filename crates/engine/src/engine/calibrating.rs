@@ -100,7 +100,7 @@ impl Core {
             pipeline.stop();
         }
         if let Ok(calibration) = &result {
-            tracing::info!(?calibration, "calibrage terminé");
+            tracing::info!(?calibration, "calibration ended");
         }
         // Arming again may take several tries: the answer does not wait for them.
         pending.reply.send(result).ok();

@@ -16,51 +16,51 @@ pub enum MissingTarget {
 impl std::fmt::Display for MissingTarget {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::PrimaryMonitor => write!(f, "aucun écran principal"),
-            Self::Monitor(name) => write!(f, "l'écran {name} n'est pas branché"),
-            Self::Window(exe) => write!(f, "aucune fenêtre de {exe} n'est ouverte"),
+            Self::PrimaryMonitor => write!(f, "no primary screen"),
+            Self::Monitor(name) => write!(f, "screen {name} is not plugged in"),
+            Self::Window(exe) => write!(f, "no window of {exe} is open"),
         }
     }
 }
 
 #[derive(Debug, Error)]
 pub enum EngineError {
-    #[error("réglage invalide : {0}")]
+    #[error("invalid setting: {0}")]
     InvalidConfig(String),
 
-    #[error("nom refusé « {1} » : {0:?}")]
+    #[error("name '{1}' refused: {0:?}")]
     InvalidName(NameProblem, String),
 
-    #[error("un clip porte déjà le nom « {0} »")]
+    #[error("a clip already has the name '{0}'")]
     ClipNameTaken(String),
 
-    #[error("bibliothèque des clips : {0}")]
+    #[error("clip library: {0}")]
     Library(String),
 
     #[error(
-        "aucun encodeur de la carte graphique n'a fonctionné : mets à jour le pilote de ta carte graphique, ou choisis « Processeur » dans Réglages > Replay & qualité"
+        "no encoder of the graphics card worked: update the driver of your graphics card, or choose 'Processor' in Settings > Replay & quality"
     )]
     NoHardwareEncoder,
 
     #[error(
-        "aucun encodeur vidéo n'a fonctionné, ni sur la carte graphique ni sur le processeur : mets à jour Windows et le pilote de ta carte graphique, puis relance PalaClips"
+        "no video encoder worked, neither on the graphics card nor on the processor: update Windows and the driver of your graphics card, then restart PalaClips"
     )]
     NoVideoEncoder,
 
-    #[error("PalaClips ne sait pas encoder en {} sur ce PC avec l'encodeur choisi : choisis un autre codec", .0.label())]
+    #[error("PalaClips can not encode in {} on this PC with the chosen encoder: choose another codec", .0.label())]
     CodecUnavailable(VideoCodec),
 
-    #[error("la capture audio par application nécessite Windows 11 (build 20348 ou plus récent)")]
+    #[error("audio capture per application needs Windows 11 (build 20348 or later)")]
     UnsupportedWindowsBuild,
 
-    #[error("cible de capture introuvable : {0}")]
+    #[error("capture target not found: {0}")]
     TargetNotFound(MissingTarget),
 
-    #[error("la capture a échoué : {0}")]
+    #[error("the capture failed: {0}")]
     Capture(String),
 
     #[error(
-        "sortie vidéo refusée : {} est limité à {limit} px de côté et la vidéo ferait {width}×{height} : choisis une résolution de sortie plus basse ou un autre codec",
+        "video output refused: {} is limited to {limit} px per side and the video would be {width}×{height}: choose a lower output resolution or another codec",
         .codec.label()
     )]
     OutputTooLarge {
@@ -71,7 +71,7 @@ pub enum EngineError {
     },
 
     #[error(
-        "sortie vidéo refusée : la carte graphique refuse d'encoder {width}×{height} à {fps} i/s en {} : choisis une résolution de sortie plus basse ou un autre codec",
+        "video output refused: the graphics card refuses to encode {width}×{height} at {fps} fps in {}: choose a lower output resolution or another codec",
         .codec.label()
     )]
     OutputUnsupported {
@@ -81,115 +81,115 @@ pub enum EngineError {
         fps: u32,
     },
 
-    #[error("l'encodeur vidéo a échoué : {0}")]
+    #[error("the video encoder failed: {0}")]
     Encoder(String),
 
-    #[error("écriture du fichier vidéo impossible : {0}")]
+    #[error("the video file could not be written: {0}")]
     Mux(String),
 
-    #[error("la capture audio a échoué : {0}")]
+    #[error("the audio capture failed: {0}")]
     Audio(String),
 
-    #[error("lecture du fichier vidéo impossible : {0}")]
+    #[error("the video file could not be read: {0}")]
     Read(String),
 
-    #[error("fichier vidéo abîmé : {0}")]
+    #[error("damaged video file: {0}")]
     ClipDamaged(&'static str),
 
-    #[error("affichage du clip arrêté : {0}")]
+    #[error("clip display stopped: {0}")]
     PlaybackScreenLost(String),
 
-    #[error("arrêt du fil {0} du lecteur")]
+    #[error("the {0} thread of the player stopped")]
     PlaybackStopped(&'static str),
 
-    #[error("la capture audio a échoué : la piste « {0} » s'est arrêtée")]
+    #[error("the audio capture failed: track '{0}' stopped")]
     TrackStopped(String),
 
-    #[error("la source de capture n'est plus disponible : la fenêtre capturée a été fermée")]
+    #[error("the capture source is no longer available: the captured window was closed")]
     CapturedWindowClosed,
 
-    #[error("la source de capture n'est plus disponible : la capture vidéo s'est arrêtée")]
+    #[error("the capture source is no longer available: the video capture stopped")]
     VideoCaptureStopped,
 
-    #[error("l'encodeur vidéo s'est arrêté")]
+    #[error("the video encoder stopped")]
     VideoEncoderStopped,
 
-    #[error("le PC était en veille ou figé")]
+    #[error("the PC was asleep or frozen")]
     PcWasAsleep(Hns),
 
-    #[error("erreur disque : {0}")]
+    #[error("disk error: {0}")]
     Io(#[from] std::io::Error),
 
-    #[error("un calibrage est déjà en cours")]
+    #[error("a calibration is already running")]
     CalibrationBusy,
 
-    #[error("un enregistrement est en cours")]
+    #[error("a recording is running")]
     RecordingRunning,
 
-    #[error("dossier des clips inaccessible : {}", .0.display())]
+    #[error("clips folder can not be reached: {}", .0.display())]
     ClipsFolderUnreachable(PathBuf),
 
-    #[error("clip en cours de copie ou illisible : {0}")]
+    #[error("clip being copied or not readable: {0}")]
     ClipBusy(String),
 
-    #[error("clips impossibles à lire : {}", .0.display())]
+    #[error("clips can not be read: {}", .0.display())]
     ClipsUnreadable(PathBuf),
 
-    #[error("le disque des clips est plein")]
+    #[error("the disk of the clips is full")]
     DiskFull,
 
-    #[error("la découpe doit durer au moins une demi-seconde")]
+    #[error("the cut must last at least half a second")]
     ExportTooShort,
 
-    #[error("aucune image à exporter dans cette partie du clip")]
+    #[error("no image to export in this part of the clip")]
     ExportEmpty,
 
-    #[error("export annulé")]
+    #[error("export cancelled")]
     ExportCancelled,
 
-    #[error("compression annulée")]
+    #[error("compression cancelled")]
     CompressCancelled,
 
-    #[error("ce fichier n'a pas de piste vidéo lisible")]
+    #[error("this file has no readable video track")]
     NotAVideo,
 
-    #[error("ce fichier n'existe plus : il a été supprimé ou déplacé")]
+    #[error("this file no longer exists: it was deleted or moved")]
     FileMissing,
 
-    #[error("Windows ne peut pas mettre ce fichier à la Corbeille")]
+    #[error("Windows can not send this file to the recycle bin")]
     NoRecycleBin,
 
-    #[error("Windows n'a pas mis ce fichier à la Corbeille : {0}")]
+    #[error("Windows did not send this file to the recycle bin: {0}")]
     NotRecycled(String),
 
-    #[error("l'original est remplacé, mais la mise à la Corbeille a signalé une erreur")]
+    #[error("the original is replaced, but the recycle bin reported an error")]
     OriginalMaybeLost,
 
-    #[error("l'original n'a pas repris sa place, il est gardé sous le nom {0}")]
+    #[error("the original did not get its place back, it is kept as {0}")]
     OriginalAside(String),
 
-    #[error("rien n'a été copié, le presse-papiers ne répond pas : {0}")]
+    #[error("nothing was copied, the clipboard does not answer: {0}")]
     Clipboard(String),
 
-    #[error("cible trop petite pour cette durée : il faut au moins {min_mb} Mo")]
+    #[error("target too small for this duration: at least {min_mb} MB are needed")]
     TargetTooSmall { min_mb: u64 },
 
-    #[error("le fichier compressé dépasse encore la cible après trois essais")]
+    #[error("the compressed file is still over the target after three tries")]
     OverTarget,
 
-    #[error("le calibrage s'est arrêté")]
+    #[error("the calibration stopped")]
     CalibrationStopped,
 
-    #[error("le moteur PalaClips est arrêté")]
+    #[error("the PalaClips engine is stopped")]
     Stopped,
 
-    #[error("aucun replay à sauvegarder : le replay n'est pas armé")]
+    #[error("no replay to save: the replay is not armed")]
     ReplayNotArmed,
 
-    #[error("aucun replay à sauvegarder : aucun flux")]
+    #[error("no replay to save: no stream")]
     NoStream,
 
-    #[error("moins de {} s de plus en mémoire", min_clip_secs())]
+    #[error("less than {} s more in memory", min_clip_secs())]
     ClipTooShort,
 }
 

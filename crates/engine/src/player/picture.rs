@@ -155,7 +155,7 @@ fn project(shared: &Shared, stage: impl FnOnce(Size) -> Result<Stage>) -> Result
                 projector.decoded_secs = None;
             }
             Step::CatchUp => {
-                tracing::debug!("décodage trop lent, reprise à l'image clé suivante");
+                tracing::debug!("decoding too slow, going to the next keyframe");
                 shared.notify();
                 projector.decoder.flush();
                 projector.images = Images::default();
@@ -170,7 +170,7 @@ fn project(shared: &Shared, stage: impl FnOnce(Size) -> Result<Stage>) -> Result
             Step::Idle => {}
             Step::Unblock => shared.notify(),
             Step::Stuck => {
-                let error = "images et son trop éloignés dans le fichier";
+                let error = "images and sound are too far apart in the file";
                 shared.fail_during(projector.generation, EngineError::ClipDamaged(error));
             }
         }
@@ -200,14 +200,12 @@ impl Projector<'_> {
             .partition(|frame| self.misdated(frame));
         let lost = misdated.first().map(|frame| {
             let dated_secs = self.decoder.at(frame);
-            EngineError::Read(format!(
-                "image datée de {dated_secs:.3} s, après son paquet"
-            ))
+            EngineError::Read(format!("image dated {dated_secs:.3} s, after its packet"))
         });
         if !frames.is_empty()
             && let Some(images) = self.damage.readable(frames.len())
         {
-            tracing::warn!(images, "fin de la partie illisible");
+            tracing::warn!(images, "end of the unreadable part");
         }
         if let Some(error) = readable.error.map(playback_error).or(lost) {
             self.note(&error, at_secs);
@@ -222,19 +220,19 @@ impl Projector<'_> {
 
     fn leave_damage(&mut self) {
         if let Some(images) = self.damage.forget() {
-            tracing::info!(images, "partie illisible quittée");
+            tracing::info!(images, "unreadable part left");
         }
     }
 
     fn note(&mut self, error: &EngineError, at_secs: Option<f64>) {
         self.shared.lock().stats.unreadable += 1;
         if self.damage.unreadable(self.decoded_secs.or(at_secs)) {
-            tracing::warn!(%error, at_secs, "images illisibles, passées");
+            tracing::warn!(%error, at_secs, "unreadable images, skipped");
         }
         if self.damage.too_long() {
             let on_graphics_card = self.shared.lock().stats.on_graphics_card;
-            tracing::warn!(%error, at_secs, on_graphics_card, "dernière image illisible");
-            let error = EngineError::ClipDamaged("trop d'images illisibles de suite");
+            tracing::warn!(%error, at_secs, on_graphics_card, "last image can not be read");
+            let error = EngineError::ClipDamaged("too many unreadable images in a row");
             self.shared.fail_during(self.generation, error);
         }
     }
@@ -243,7 +241,7 @@ impl Projector<'_> {
         let readable = self.decoder.decode(None)?;
         self.receive(readable, None)?;
         if let Some(images) = self.damage.forget() {
-            tracing::warn!(images, "partie illisible jusqu'à la fin du clip");
+            tracing::warn!(images, "part unreadable until the end of the clip");
         }
         self.images.end();
         if self.images.is_empty() {
@@ -259,13 +257,10 @@ impl Projector<'_> {
             (state.stats.shown == 0, kept.then_some(state.clock.secs))
         });
         if never_shown {
-            let error = EngineError::ClipDamaged("aucune image lisible à cet endroit");
+            let error = EngineError::ClipDamaged("no readable image at this place");
             self.shared.fail_during(self.generation, error);
         } else if let Some(at_secs) = kept {
-            tracing::warn!(
-                at_secs,
-                "aucune image lisible ici, la précédente reste affichée"
-            );
+            tracing::warn!(at_secs, "no readable image here, the previous one stays");
             self.shared.emit(Event::Unreadable { at_secs });
         }
     }

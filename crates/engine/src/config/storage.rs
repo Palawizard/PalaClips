@@ -16,7 +16,7 @@ impl StorageSettings {
             && !dir.is_absolute()
         {
             return Err(EngineError::InvalidConfig(
-                "le dossier des clips doit être un chemin complet (ex. D:\\Clips)".into(),
+                "the clips folder must be a full path (e.g. D:\\Clips)".into(),
             ));
         }
         for name in self.game_names.values() {
@@ -26,7 +26,7 @@ impl StorageSettings {
             && !QUOTA_GB.contains(&quota)
         {
             return Err(EngineError::InvalidConfig(
-                "le quota doit être entre 1 et 100 000 Go".into(),
+                "the quota must be between 1 and 100,000 GB".into(),
             ));
         }
         Ok(())

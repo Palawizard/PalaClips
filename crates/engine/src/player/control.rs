@@ -76,7 +76,7 @@ impl Player {
             .name(name.into())
             .spawn(move || {
                 let _clip =
-                    tracing::info_span!("lecteur", clip = %shared.clip().display()).entered();
+                    tracing::info_span!("player", clip = %shared.clip().display()).entered();
                 if catch_unwind(AssertUnwindSafe(|| work(&shared))).is_err() {
                     shared.fail(EngineError::PlaybackStopped(name));
                 }
@@ -130,7 +130,7 @@ impl Drop for Player {
         for thread in self.threads.drain(..) {
             let closed_by_itself = thread.thread().id() == std::thread::current().id();
             if !closed_by_itself && thread.join().is_err() {
-                tracing::error!("un fil du lecteur s'est arrêté sur une erreur interne");
+                tracing::error!("a player thread stopped on an internal error");
             }
         }
     }
@@ -143,10 +143,10 @@ struct WindowsOutputs {
 impl WindowsOutputs {
     fn new() -> Self {
         if let Err(error) = initialize_mta().ok() {
-            tracing::warn!(%error, "COM indisponible pour le son");
+            tracing::warn!(%error, "COM not available for the sound");
         }
         let watch = DefaultOutputWatch::new()
-            .inspect_err(|error| tracing::warn!(%error, "changements de sortie audio non suivis"))
+            .inspect_err(|error| tracing::warn!(%error, "audio output changes not followed"))
             .ok();
         Self { watch }
     }

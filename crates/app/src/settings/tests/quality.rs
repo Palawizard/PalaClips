@@ -1,13 +1,16 @@
 use palaclips_app_core::testing::capture_started;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::config::{
-    EncoderChoice, OutputResolution, RecordVideo, ReplayStorage, VideoCodec, VideoQuality,
+    AudioCodec, EncoderChoice, OutputResolution, RecordVideo, ReplayStorage, VideoCodec,
+    VideoQuality,
 };
 use palaclips_engine::encode::{EncoderInfo, Size};
 use palaclips_engine::engine::estimate_replay_of;
 use slint::platform::Key;
 
+use super::storage::refusing_folder;
 use super::*;
+use crate::dialogs::PICKED;
 use crate::testing::ask_focus;
 use crate::ui::{Capture, QualitySettings, Status};
 
@@ -277,6 +280,81 @@ fn a_buffer_too_large_for_the_memory_goes_to_the_disk() {
     assert_eq!(app.core.config().replay.storage, ReplayStorage::Disk);
     assert_eq!(alert(), "");
     opened.assert_focus(AccessibleRole::ListItem, &opened.estimate()[0]);
+}
+
+impl Opened {
+    fn browse_for_the_buffer(&self, picked: Option<&std::path::Path>) {
+        PICKED.set(picked.map(Into::into));
+        self.click_on(AccessibleRole::Button, "Parcourir…");
+        self.work_done();
+    }
+
+    // Empty for a buffer in memory.
+    fn buffer_folder(&self) -> String {
+        let questions = QualitySettings::get(self.page.ui()).get_questions();
+        let folders = questions.iter().map(|question| question.folder.to_string());
+        folders.filter(|folder| !folder.is_empty()).collect()
+    }
+}
+
+#[test]
+fn a_buffer_on_disk_goes_to_the_folder_chosen() {
+    let app = TestApp::with_engine("quality-buffer-folder");
+    let opened = Opened::on_quality(&app, "Replay");
+    let chosen = || app.core.config().replay.disk_dir;
+    assert_eq!(opened.buffer_folder(), "");
+    opened.choose_answer("Disque");
+    let default_folder = palaclips_engine::paths::replay_spool_dir().expect("folder");
+    assert_eq!(opened.buffer_folder(), *default_folder.to_string_lossy());
+    opened.browse_for_the_buffer(None);
+    assert_eq!(chosen(), None);
+
+    let other = app.dir.join("other");
+    std::fs::create_dir(&other).expect("dir");
+    opened.browse_for_the_buffer(Some(&other));
+    assert_eq!(chosen(), Some(other.clone()));
+    let own = std::path::PathBuf::from(opened.buffer_folder());
+    assert_eq!(own.parent(), Some(&*other), "a folder of its own");
+
+    let blocked = app.dir.join("blocked");
+    let own_name = own.file_name().expect("name");
+    std::fs::create_dir(&blocked).expect("dir");
+    std::fs::write(blocked.join(own_name), "a file").expect("file");
+    opened.browse_for_the_buffer(Some(&blocked));
+    assert_ne!(opened.footer().get_error(), "");
+    assert_eq!(chosen(), Some(other.clone()));
+
+    opened.browse_for_the_buffer(Some(&refusing_folder(&app)));
+    let error = opened.footer().get_error();
+    assert!(error.starts_with("PalaClips ne peut pas"), "{error}");
+    assert_eq!(chosen(), Some(other));
+    opened.choose_answer("RAM");
+    assert_eq!(opened.buffer_folder(), "");
+}
+
+#[test]
+fn the_codec_of_the_sound_is_chosen_for_every_file() {
+    let app = TestApp::with_engine("quality-sound-codec");
+    let opened = Opened::on_quality(&app, "Commun");
+    for codec in [AudioCodec::Opus, AudioCodec::Aac] {
+        opened.choose_answer(codec.label());
+        assert_eq!(app.core.config().audio.codec, codec);
+    }
+}
+
+#[test]
+fn another_buffer_folder_waits_while_the_replay_runs() {
+    let app = TestApp::with_engine("quality-buffer-waits");
+    let change = app
+        .core
+        .update(|settings| settings.engine.replay.storage = ReplayStorage::Disk);
+    change.expect("changed");
+    let opened = Opened::on_quality(&app, "Replay");
+    opened.believe_armed();
+    opened.browse_for_the_buffer(Some(&app.dir));
+    assert_ne!(opened.footer().get_warning(), "");
+    assert_eq!(app.core.config().replay.disk_dir, None);
+    assert_ne!(opened.buffer_folder(), "");
 }
 
 #[test]

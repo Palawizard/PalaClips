@@ -1,8 +1,9 @@
 use std::os::windows::fs::OpenOptionsExt;
 
 use super::*;
+use crate::config::AudioCodec;
 use crate::config::EngineConfig;
-use crate::encode::AacEncoder;
+use crate::encode::SoundEncoder;
 use crate::engine::Engine;
 
 const AAC: Hns = Hns(213_333);
@@ -18,7 +19,7 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 fn tone() -> Result<(MuxStream, Vec<AVPacket>)> {
-    let mut encoder = AacEncoder::open(48_000, 2, 192)?;
+    let mut encoder = SoundEncoder::open(AudioCodec::Aac, 48_000, 2, 192)?;
     let samples: Vec<f32> = (0..48_000 * 2 * 4)
         .map(|index| ((index / 2) as f32 * 0.05).sin() * 0.3)
         .collect();

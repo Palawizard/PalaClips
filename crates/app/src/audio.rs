@@ -214,8 +214,8 @@ impl AudioPage {
     fn list_devices(&self) {
         self.worker.run(
             |_| {
-                let outputs = noted(system::devices(false), "périphériques de sortie");
-                let inputs = noted(system::devices(true), "périphériques d'entrée");
+                let outputs = noted(system::devices(false), "output devices");
+                let inputs = noted(system::devices(true), "input devices");
                 (outputs, inputs)
             },
             |answers| window::with_page(|page| page.audio().devices_listed(answers)),
@@ -238,7 +238,7 @@ impl AudioPage {
 
     fn list_windows(&self) {
         self.worker.run(
-            |_| noted(desktop::targets(), "fenêtres"),
+            |_| noted(desktop::targets(), "windows"),
             |answer| window::with_page(|page| page.audio().windows_listed(answer)),
         );
     }
@@ -270,7 +270,7 @@ impl AudioPage {
         self.heard(if failed_before {
             answer
         } else {
-            noted(answer, "applis qui jouent un son")
+            noted(answer, "apps playing sound")
         });
         let pause = match self.rate.get() {
             LevelRate::Focused => LISTEN_EVERY,

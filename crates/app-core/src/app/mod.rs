@@ -450,7 +450,7 @@ impl AppCore {
 
     pub fn set_level_rate(&self, rate: LevelRate) {
         if let Err(error) = self.engine().and_then(|engine| engine.set_level_rate(rate)) {
-            tracing::warn!(%error, "niveaux audio non transmis");
+            tracing::warn!(%error, "audio levels not sent");
         }
     }
 
@@ -465,7 +465,7 @@ impl AppCore {
             .engine()
             .and_then(|engine| engine.set_performance(enabled))
         {
-            tracing::warn!(%error, "mesures de performances non transmises");
+            tracing::warn!(%error, "performance figures not sent");
         }
     }
 
@@ -487,11 +487,11 @@ fn migrate_data() {
     match paths::data_dirs_to_migrate() {
         Ok(Some((old, new))) => {
             if let Err(error) = migrate::migrate_data(&old, &new) {
-                tracing::warn!(%error, "déplacement des données impossible");
+                tracing::warn!(%error, "the data could not be moved");
             }
         }
         Ok(None) => {}
-        Err(error) => tracing::warn!(%error, "dossiers de données introuvables"),
+        Err(error) => tracing::warn!(%error, "data folders not found"),
     }
 }
 

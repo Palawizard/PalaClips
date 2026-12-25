@@ -291,11 +291,11 @@ impl Shared {
             Some(position)
         });
         let Some(position) = position else {
-            tracing::debug!(%error, "erreur dépassée, ignorée");
+            tracing::debug!(%error, "outdated error, ignored");
             return;
         };
         let error = playback_error(error);
-        tracing::error!(position, %error, "lecture arrêtée");
+        tracing::error!(position, %error, "playback stopped");
         self.emit(Event::Failed(error));
     }
 }

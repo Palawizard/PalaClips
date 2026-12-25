@@ -117,7 +117,7 @@ impl PickerBox {
         let calendar = self.calendar();
         let query = self.state.borrow().filters.query(&calendar);
         self.worker.run(
-            move |core| noted(core.clip_listing(&query), "choix des clips"),
+            move |core| noted(core.clip_listing(&query), "clip choice"),
             move |answer| {
                 window::with_page(|page| page.compress().picker().loaded(request, answer));
             },

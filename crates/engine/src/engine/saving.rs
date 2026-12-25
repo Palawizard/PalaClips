@@ -7,11 +7,11 @@ use crate::games;
 
 impl Core {
     pub(super) fn replay_not_saved(&self, error: &EngineError) {
-        tracing::warn!(%error, "sauvegarde du replay impossible");
+        tracing::warn!(%error, "the replay could not be saved");
         self.alert(
             Severity::Warning,
             Localized::new("clip_save_failed").with("reason", error.localized()),
-            format!("Clip non sauvegardé : {error}."),
+            format!("Clip not saved: {error}."),
         );
     }
 
@@ -21,7 +21,7 @@ impl Core {
         if let Some(pipeline) = self.pipeline.as_mut()
             && let Some(until) = pipeline.extend_post_roll(requested + after)
         {
-            tracing::info!(after_s = after.as_secs_f64(), "clip en cours prolongé");
+            tracing::info!(after_s = after.as_secs_f64(), "running clip extended");
             self.emit(EngineEvent::PostRoll {
                 ends_in_secs: Some((until - requested).as_secs_f64()),
             });
@@ -46,11 +46,11 @@ impl Core {
         match result {
             Ok(()) => {}
             Err(EngineError::ClipTooShort) => {
-                tracing::info!("sauvegarde ignorée : moins de 3 s de plus en mémoire");
+                tracing::info!("save ignored: less than 3 s more in memory");
                 self.alert(
                     Severity::Info,
                     EngineError::ClipTooShort.localized(),
-                    "Rien de nouveau à sauvegarder : moins de 3 s de plus en mémoire.".into(),
+                    "Nothing new to save: less than 3 s more in memory.".into(),
                 );
             }
             Err(error) => {
@@ -69,7 +69,7 @@ impl Core {
         }
         let resolved = games::resolve(exe_name);
         if resolved.from_metadata_lookup {
-            tracing::info!(exe = %exe_name, name = %resolved.name, "nom de jeu choisi");
+            tracing::info!(exe = %exe_name, name = %resolved.name, "game name chosen");
             self.config
                 .storage
                 .game_names

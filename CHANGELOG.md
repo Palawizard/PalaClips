@@ -8,6 +8,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ### Ajouté
 - Réglages → Général : "Armer quand un jeu se lance", désactivé par défaut. Le replay s'arme quand un jeu
   passe au premier plan et se désarme une minute après sa fermeture ; le délai se choisit (#173).
+- Réglages → Replay & qualité : le dossier du tampon se choisit quand le tampon est sur le disque. PalaClips
+  y crée son propre sous-dossier et n'efface rien d'autre. Si le dossier a disparu au moment d'armer, le
+  dossier par défaut sert à sa place et une alerte le dit (#182).
+- Réglages → Replay & qualité → Commun : "Codec audio", AAC (par défaut) ou Opus, pour les clips et les
+  enregistrements. Une découpe garde l'Opus tel quel ; un mixage en une piste et une compression qui
+  réencode écrivent de l'AAC. Adapté du code de JosueMeserom (#160).
 - Notifications : un clic sur celle d'un clip l'ouvre dans le lecteur, et son bouton "Copier" met le
   fichier dans le presse-papiers. Un clic sur celle d'un échec ouvre la page État, ou la page Compression
   si c'est une copie que le presse-papiers a refusée.
@@ -43,6 +49,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   l'autre.
 
 ### Modifié
+- Installeur : en anglais quand Windows n'est ni en français, ni en anglais, ni en espagnol. Il était en français (#173, #184).
+- Journaux et rapport de diagnostic en anglais (#173). Le détail technique d'une erreur affichée dans l'app est
+  donc en anglais aussi, dans les trois langues.
 - Un échec (replay désarmé, clip non sauvegardé, enregistrement arrêté...) a son propre son et sa
   notification, même quand le son et la notification de confirmation sont coupés. Un enregistrement
   interrompu qui ne peut pas être récupéré au démarrage est signalé de la même façon.
@@ -66,6 +75,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   affiché à côté quand la fenêtre est assez large.
 
 ### Corrigé
+- Tampon sur le disque : changer un réglage pendant la sauvegarde d'un clip pouvait effacer les images que
+  la sauvegarde n'avait pas encore lues.
+- Raccourcis : Maj+F12 est refusé avec la vraie raison, comme F12 seule. Windows garde ces touches pour les
+  débogueurs, et l'app annonçait qu'une autre application les avait prises.
 - "Copier" réessaie pendant une demi-seconde quand une autre application occupe le presse-papiers, et dit
   que rien n'a été copié si cela ne suffit pas.
 - Un enregistrement qui doit d'abord sauvegarder le replay dans un fichier à part prévient quand cette

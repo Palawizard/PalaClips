@@ -19,6 +19,7 @@ pub fn fixed_in(code: &str) -> Option<Destination> {
         | "no_audio_device"
         | "device_in_exclusive_use" => Destination::page(View::Audio),
         "cpu_encoder_overloaded"
+        | "replay_folder_unavailable"
         | "capture_gpu_saturated"
         | "no_hardware_encoder"
         | "codec_unavailable" => Destination::settings(Section::Replay),
