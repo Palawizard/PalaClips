@@ -49,17 +49,21 @@ struct Clipboard;
 impl Clipboard {
     // Another app may hold it for a moment, as a clipboard history does.
     fn open() -> windows::core::Result<Self> {
-        let mut tries = 1;
-        loop {
-            // SAFETY: opened for this thread, and closed by `Clipboard`.
-            match unsafe { OpenClipboard(None) } {
-                Ok(()) => return Ok(Self),
-                Err(error) if tries == CLIPBOARD_TRIES => return Err(error),
-                Err(_) => std::thread::sleep(NEXT_CLIPBOARD_TRY),
-            }
-            tries += 1;
-        }
+        // SAFETY: opened for this thread, and closed by `Clipboard`.
+        with_patience(|| unsafe { OpenClipboard(None) }).map(|()| Self)
     }
+}
+
+fn with_patience<T, E>(
+    mut open: impl FnMut() -> std::result::Result<T, E>,
+) -> std::result::Result<T, E> {
+    for _ in 1..CLIPBOARD_TRIES {
+        if let Ok(opened) = open() {
+            return Ok(opened);
+        }
+        std::thread::sleep(NEXT_CLIPBOARD_TRY);
+    }
+    open()
 }
 
 impl Drop for Clipboard {
@@ -104,6 +108,22 @@ fn put_in_clipboard(wide: &[u16]) -> windows::core::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_clipboard_held_for_a_moment_is_asked_for_again_ten_times_at_most() {
+        for (opens_at, answer) in [(1, Ok(1)), (3, Ok(3)), (10, Ok(10)), (11, Err(10))] {
+            let mut asked = 0;
+            let opened = with_patience(|| {
+                asked += 1;
+                if asked >= opens_at {
+                    Ok(asked)
+                } else {
+                    Err(asked)
+                }
+            });
+            assert_eq!(opened, answer);
+        }
+    }
 
     #[test]
     fn every_copied_file_is_listed_for_the_clipboard() {
