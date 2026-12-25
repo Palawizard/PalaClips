@@ -14,7 +14,7 @@ pub use self::audio::{
 pub use self::games::GameSettings;
 pub use self::record::{RecordSettings, RecordSplit, RecordVideo, SPLIT_MEGABYTES, SPLIT_MINUTES};
 pub(crate) use self::replay::DISK_FOLDER;
-pub use self::replay::{MAX_AFTER_SECS, ReplaySettings, ReplayStorage};
+pub use self::replay::{MAX_AFTER_SECS, ReplaySettings, ReplayStorage, buffer_folder_in};
 pub use self::storage::{NameProblem, QUOTA_GB, StorageSettings, check_file_name, quota_bytes};
 pub use self::video::{
     EncoderChoice, GpuPriority, OutputResolution, VideoCodec, VideoQuality, VideoSettings,

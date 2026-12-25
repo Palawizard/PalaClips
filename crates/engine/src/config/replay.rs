@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +24,10 @@ pub struct ReplaySettings {
 pub const MAX_AFTER_SECS: u32 = 600;
 // The chosen folder may hold files of the user: the segments stay apart from them.
 pub(crate) const DISK_FOLDER: &str = "PalaClips replay";
+
+pub fn buffer_folder_in(chosen: &Path) -> PathBuf {
+    chosen.join(DISK_FOLDER)
+}
 
 impl Default for ReplaySettings {
     fn default() -> Self {
@@ -63,7 +67,7 @@ impl ReplaySettings {
         self.disk_dir
             .as_ref()
             .map_or_else(crate::paths::replay_spool_dir, |dir| {
-                Ok(dir.join(DISK_FOLDER))
+                Ok(buffer_folder_in(dir))
             })
     }
 

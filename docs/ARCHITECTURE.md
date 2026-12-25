@@ -575,8 +575,9 @@ tient `AppStatus.clip_ends_at_ms`, heure de fin en ms Unix), `alert { severity, 
 affiché, `message` en anglais pour les journaux et la CLI), `alert_cleared { code }` (la
 condition d'une alerte a disparu : l'app la retire de `AppStatus.alerts`). Alertes de capture
 (`events::CAPTURE_ALERTS` : `capture_source_rate_limited`, `capture_gpu_saturated`,
-`cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `replay_restarted`) : retirées à chaque démarrage ou
-arrêt de capture, et par `alert_cleared` après 5 s de retour à la normale, sauf `replay_restarted`.
+`cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `replay_restarted`, `replay_folder_unavailable`) : retirées à chaque
+démarrage ou arrêt de capture, et par `alert_cleared` après 5 s de retour à la normale, sauf les deux
+dernières.
 
 Une coupure de la capture peut lever plusieurs alertes à la suite (`recording_failed`, `replay_stopped`,
 `clip_cut_short`, `encoder_reset`). `react.rs` les regroupe pendant une seconde en une seule notification,

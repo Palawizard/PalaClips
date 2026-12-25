@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::config::{ReplaySettings, ReplayStorage};
+use crate::config::{ReplaySettings, ReplayStorage, buffer_folder_in};
 use crate::error::Result;
 use crate::events::{ALERT_REPLAY_FOLDER, EngineEvent, Localized, Severity};
 use crate::replay::Spool;
@@ -28,7 +28,7 @@ impl Buffer {
         // A chosen folder that is gone is not made again: its drive may be another one now.
         let opened = std::fs::metadata(chosen)
             .map_err(Into::into)
-            .and_then(|_| Spool::new(&replay.disk_folder()?));
+            .and_then(|_| Spool::new(&buffer_folder_in(chosen)));
         match opened {
             Ok(spool) => Ok(Self {
                 spool: Some(spool),

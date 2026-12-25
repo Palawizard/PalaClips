@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use windows::Win32::Storage::FileSystem::FILE_FLAG_DELETE_ON_CLOSE;
 
 use crate::error::Result;
-use crate::paths;
 
 const SEGMENT_EXTENSION: &str = "seg";
 const SEGMENT_DIGITS: usize = 8;
@@ -22,7 +21,7 @@ pub(super) struct Place {
 
 impl Place {
     pub(super) fn take(root: &Path) -> Result<Self> {
-        paths::check_writable(root)?;
+        fs::create_dir_all(root)?;
         // Version 2.0 wrote its segments here.
         remove_segments(root);
         for number in fs::read_dir(root)?.flatten().filter_map(number_of) {

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use palaclips_engine::config::ReplaySettings;
+use palaclips_engine::config::buffer_folder_in;
 use palaclips_engine::diagnostic;
 use palaclips_engine::events::Localized;
 use palaclips_engine::paths;
@@ -23,7 +23,7 @@ fn reason(error: &std::io::Error) -> String {
     told.trim_end_matches('.').to_owned()
 }
 
-pub fn check_folder(dir: &Path) -> Result<(), Localized> {
+pub fn check_writable_folder(dir: &Path) -> Result<(), Localized> {
     paths::check_writable(dir).map_err(|error| {
         tracing::warn!(%error, dir = %dir.display(), "folder refused");
         Localized::new("clips_dir_not_writable")
@@ -33,10 +33,9 @@ pub fn check_folder(dir: &Path) -> Result<(), Localized> {
 }
 
 // The folder of the segments may be there already, and refuse what the chosen one accepts.
-pub fn check_buffer_folder(replay: &ReplaySettings) -> Result<(), Localized> {
-    let own = replay.disk_folder().ok().filter(|own| own.exists());
-    let written = own.as_ref().or(replay.disk_dir.as_ref());
-    written.map_or(Ok(()), |dir| check_folder(dir))
+pub fn check_buffer_folder(chosen: &Path) -> Result<(), Localized> {
+    let own = buffer_folder_in(chosen);
+    check_writable_folder(if own.exists() { &own } else { chosen })
 }
 
 pub fn diagnostic_file_name() -> String {
@@ -66,7 +65,7 @@ impl AppCore {
     // The folder already kept when none was picked.
     pub fn check_clips_dir(&self, picked: Option<&Path>) -> Result<(), Localized> {
         let root = picked.map_or_else(|| self.clips_root(), |dir| Ok(dir.to_owned()))?;
-        check_folder(&root)
+        check_writable_folder(&root)
     }
 
     // Otherwise a folder that takes no file would only be found out by the first clip.

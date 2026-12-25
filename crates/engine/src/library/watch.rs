@@ -26,10 +26,11 @@ pub fn watch(
 ) -> Result<LibraryWatch> {
     std::fs::create_dir_all(root)?;
     let (changes, received) = unbounded::<PathBuf>();
+    let watched = root.to_owned();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         if let Ok(event) = event {
             for path in event.paths {
-                if !is_the_buffer(&path) {
+                if !is_the_buffer(&watched, &path) {
                     changes.send(path).ok();
                 }
             }
@@ -63,8 +64,10 @@ pub fn watch(
 }
 
 // The buffer may be in the folder of the clips, where it writes all the time.
-fn is_the_buffer(path: &Path) -> bool {
-    path.components()
+fn is_the_buffer(root: &Path, path: &Path) -> bool {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .components()
         .any(|part| part.as_os_str() == DISK_FOLDER)
 }
 
@@ -80,7 +83,8 @@ mod tests {
     fn changes_arrive_together_once_the_folder_is_quiet() {
         let dir = std::env::temp_dir()
             .join("palaclips-watch-tests")
-            .join(std::process::id().to_string());
+            .join(std::process::id().to_string())
+            .join(DISK_FOLDER);
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).expect("dir");
         let (batches, received) = unbounded();
@@ -100,7 +104,10 @@ mod tests {
             batch.contains(&dir.join("a.mp4")) && batch.contains(&dir.join("b.mp4")),
             "{batch:?}"
         );
-        assert!(!batch.iter().any(|path| is_the_buffer(path)), "{batch:?}");
+        assert!(
+            !batch.iter().any(|path| is_the_buffer(&dir, path)),
+            "{batch:?}"
+        );
         drop(watch);
         std::fs::remove_dir_all(&dir).ok();
     }

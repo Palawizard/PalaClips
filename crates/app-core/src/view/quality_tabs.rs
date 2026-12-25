@@ -108,6 +108,10 @@ mod tests {
             [QualityTab::Replay]
         );
         assert_eq!(
+            changed(|config| config.replay.disk_dir = Some("D:\\Buffer".into())),
+            [QualityTab::Replay]
+        );
+        assert_eq!(
             changed(|config| {
                 config.record.video = Some(RecordVideo::from_video(&config.video));
             }),

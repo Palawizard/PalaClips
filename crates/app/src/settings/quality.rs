@@ -13,7 +13,7 @@ use palaclips_app_core::view::settings::quality::questions::{Answer, Look, Quest
 use palaclips_app_core::view::settings::quality::sizes::{Line, Style};
 use palaclips_app_core::view::settings::quality::{Facts, Scope, follow_the_replay, source_height};
 use palaclips_engine::EngineConfig;
-use palaclips_engine::config::{ReplaySettings, ReplayStorage};
+use palaclips_engine::config::ReplayStorage;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
 use slint::{ComponentHandle, Global, Model, ModelRc};
@@ -231,13 +231,7 @@ impl QualitySection {
         };
         self.worker.act(
             Vec::new(),
-            move |_| {
-                let replay = ReplaySettings {
-                    disk_dir: Some(folder.clone()),
-                    ..ReplaySettings::default()
-                };
-                noted(check_buffer_folder(&replay).map(|()| folder), OWNER.id())
-            },
+            move |_| noted(check_buffer_folder(&folder).map(|()| folder), OWNER.id()),
             |page, answer| {
                 let section = page.settings().quality();
                 section.state.borrow_mut().picking = false;

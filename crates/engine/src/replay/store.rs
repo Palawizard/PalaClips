@@ -107,7 +107,7 @@ impl ReplayPacket {
 
 #[derive(Debug, Default)]
 pub struct PacketReader {
-    open: Option<(Arc<Segment>, File)>,
+    open: Option<(File, Arc<Segment>)>,
 }
 
 impl PacketReader {
@@ -123,12 +123,12 @@ impl PacketReader {
         if self
             .open
             .as_ref()
-            .is_none_or(|(open, _)| !Arc::ptr_eq(open, &segment))
+            .is_none_or(|(_, open)| !Arc::ptr_eq(open, &segment))
         {
             let file = File::open(&segment.path)?;
-            self.open = Some((segment, file));
+            self.open = Some((file, segment));
         }
-        let Some((_, file)) = self.open.as_mut() else {
+        let Some((file, _)) = self.open.as_mut() else {
             return Err(EngineError::Mux("replay segment not found".into()));
         };
         let mut restored = AVPacket::new();
