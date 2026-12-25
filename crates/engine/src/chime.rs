@@ -123,7 +123,7 @@ pub fn play(sound: Sound) {
         )
     };
     if !played.as_bool() {
-        tracing::warn!("son non joué");
+        tracing::warn!("sound not played");
     }
 }
 

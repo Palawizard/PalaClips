@@ -50,7 +50,7 @@ impl Journal {
         if late.iter().any(|removal| removal.journal == self.path)
             && let Err(error) = self.write_all(&entries, &mut late)
         {
-            tracing::warn!(%error, "journal des enregistrements toujours bloqué");
+            tracing::warn!(%error, "the recording journal is still blocked");
         }
         Ok(entries)
     }
@@ -85,7 +85,7 @@ impl Journal {
             .filter_map(|line| {
                 let entry = parse(line);
                 if entry.is_none() {
-                    tracing::warn!(line, "ligne illisible dans le journal des enregistrements");
+                    tracing::warn!(line, "unreadable line in the recording journal");
                 }
                 entry
             })
@@ -180,12 +180,12 @@ fn is_gone(path: &Path, error: &std::io::Error) -> bool {
 fn recover(path: &Path) -> Result<bool> {
     match std::fs::metadata(path) {
         Err(error) if is_gone(path, &error) => {
-            tracing::warn!(path = %path.display(), "enregistrement interrompu introuvable, oublié");
+            tracing::warn!(path = %path.display(), "interrupted recording not found, forgotten");
             Ok(false)
         }
         Err(error) => Err(error.into()),
         Ok(meta) if meta.len() == 0 => {
-            tracing::warn!(path = %path.display(), "enregistrement interrompu vide, supprimé");
+            tracing::warn!(path = %path.display(), "interrupted recording empty, deleted");
             std::fs::remove_file(path)?;
             Ok(false)
         }
@@ -197,7 +197,7 @@ fn recover(path: &Path) -> Result<bool> {
 fn announce_failures(failed: &[(String, EngineError)], events: &Sender<EngineEvent>) {
     let names: Vec<&str> = failed.iter().map(|(name, _)| name.as_str()).collect();
     let names = names.join(", ");
-    let message = format!("Enregistrement interrompu non récupéré : {names}.");
+    let message = format!("Interrupted recording not recovered: {names}.");
     let text = match failed {
         [] => return,
         [(name, error)] => Localized::new("recording_not_recovered")
@@ -219,12 +219,12 @@ pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
     let entries = match journal.entries() {
         Ok(entries) => entries,
         Err(error) => {
-            tracing::warn!(%error, "journal des enregistrements illisible");
+            tracing::warn!(%error, "the recording journal can not be read");
             tell(
                 events,
                 EngineEvent::Alert {
                     severity: Severity::Warning,
-                    message: format!("Journal des enregistrements illisible : {error}."),
+                    message: format!("The recording journal can not be read: {error}."),
                     text: Localized::new("recordings_unreadable").with("reason", error.localized()),
                 },
             );
@@ -244,19 +244,19 @@ pub fn recover_interrupted(journal: &Journal, events: &Sender<EngineEvent>) {
             Ok(recovered) => {
                 journal.remove(&path).ok();
                 if recovered {
-                    tracing::info!(path = %path.display(), "enregistrement interrompu récupéré");
+                    tracing::info!(path = %path.display(), "interrupted recording recovered");
                     tell(
                         events,
                         EngineEvent::Alert {
                             severity: Severity::Info,
-                            message: format!("Enregistrement interrompu récupéré : {name}."),
+                            message: format!("Interrupted recording recovered: {name}."),
                             text: Localized::new("recording_recovered").with("name", name),
                         },
                     );
                 }
             }
             Err(error) => {
-                tracing::warn!(%error, path = %path.display(), "enregistrement interrompu non récupéré");
+                tracing::warn!(%error, path = %path.display(), "interrupted recording not recovered");
                 failed.push((name, error));
             }
         }
@@ -396,7 +396,7 @@ impl Segment {
         }
         journal.add(&path)?;
         let writer = Mp4Writer::create_fragmented(&path, &layout.specs)?;
-        tracing::info!(path = %path.display(), "enregistrement : nouveau fichier");
+        tracing::info!(path = %path.display(), "recording: new file");
         Ok(Self {
             writer,
             path,
@@ -437,7 +437,7 @@ impl Segment {
     ) -> Result<EngineEvent> {
         self.writer.finish()?;
         if let Err(error) = journal.remove(&self.path) {
-            tracing::warn!(%error, path = %self.path.display(), "enregistrement terminé encore dans le journal");
+            tracing::warn!(%error, path = %self.path.display(), "ended recording still in the journal");
         }
         let duration = self.newest_video + layout.frame - self.start;
         let thumbnail = self.last_keyframe.and_then(|keyframe| {
@@ -445,7 +445,7 @@ impl Segment {
             match write_thumbnail(&layout.specs[0].codec_parameters, &keyframe, &path) {
                 Ok(()) => Some(path.to_string_lossy().into_owned()),
                 Err(error) => {
-                    tracing::warn!(%error, "miniature de l'enregistrement impossible");
+                    tracing::warn!(%error, "recording thumbnail failed");
                     None
                 }
             }
@@ -453,7 +453,7 @@ impl Segment {
         tracing::info!(
             path = %self.path.display(),
             duration_s = duration.as_secs_f64(),
-            "enregistrement terminé"
+            "recording ended"
         );
         Ok(EngineEvent::ClipSaved {
             path: self.path.to_string_lossy().into_owned(),
@@ -499,7 +499,7 @@ impl Writer {
                 EngineEvent::Alert {
                     severity: Severity::Warning,
                     text: Localized::new("disk_almost_full").with("free_mb", free_mb),
-                    message: format!("Disque presque plein : {free_mb} Mo libres."),
+                    message: format!("Disk almost full: {free_mb} MB free."),
                 },
             );
         }
@@ -627,15 +627,14 @@ impl Recorder {
             .name("palaclips-record".into())
             .spawn(move || {
                 if let Err(error) = write_all(writer, backlog, &live) {
-                    tracing::error!(%error, ?kind, "écriture interrompue");
+                    tracing::error!(%error, ?kind, "writing interrupted");
                     let (code, message) = match kind {
-                        RecordKind::Recording => (
-                            "recording_failed",
-                            format!("Enregistrement arrêté : {error}."),
-                        ),
+                        RecordKind::Recording => {
+                            ("recording_failed", format!("Recording stopped: {error}."))
+                        }
                         RecordKind::Replay => (
                             "clip_cut_short",
-                            format!("Clip arrêté avant la fin : {error}. Le début est gardé."),
+                            format!("Clip stopped before its end: {error}. Its beginning is kept."),
                         ),
                     };
                     tell(

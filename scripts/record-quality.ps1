@@ -58,7 +58,7 @@ try {
     $process.StandardInput.WriteLine("q")
     if (-not $process.WaitForExit(60000)) { throw "la CLI ne s'arrête pas" }
     $log = ($output.Result + $errors.Result) -replace "`e\[[0-9;]*m", ''
-    $log -split "`n" | Where-Object { $_ -match "2e encodage|propre qualité|refusé|ERROR|WARN palaclips" } | ForEach-Object { Write-Journal "  $($_.Trim())" }
+    $log -split "`n" | Where-Object { $_ -match "second encoding|own quality|refused|ERROR|WARN palaclips" } | ForEach-Object { Write-Journal "  $($_.Trim())" }
     $files = @(Get-ChildItem $clips -Recurse -Filter *.mp4 | Sort-Object Name)
     if ($files.Count -lt 2) { throw "attendu un enregistrement et au moins un replay, trouvé $($files.Count) fichier(s)" }
     foreach ($file in $files) {

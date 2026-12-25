@@ -28,7 +28,7 @@ impl Pipeline {
         let output = match opened {
             Ok(output) => output,
             Err(error) if settings.encoder != EncoderChoice::Cpu => {
-                tracing::warn!(%error, "2e encodage refusé par la carte graphique : enregistrement sur le processeur");
+                tracing::warn!(%error, "second encoding refused by the graphics card: the processor records");
                 let cpu = VideoSettings {
                     encoder: EncoderChoice::Cpu,
                     ..settings
@@ -42,7 +42,7 @@ impl Pipeline {
                         text: Localized::new("record_encoder_cpu")
                             .with("reason", error.localized()),
                         message: format!(
-                            "La carte graphique a refusé un 2e encodage ({error}) : l'enregistrement est encodé par le processeur."
+                            "The graphics card refused a second encoding ({error}): the processor encodes the recording."
                         ),
                     },
                 );
@@ -64,7 +64,7 @@ impl Pipeline {
             width = stream.size.width,
             height = stream.size.height,
             fps = stream.fps,
-            "enregistrement dans sa propre qualité : 2e encodage"
+            "recording in its own quality: second encoding"
         );
         self.record_output = Some(RecordOutput {
             output,
@@ -232,7 +232,7 @@ impl Pipeline {
             });
         match stopped {
             Ok(writer) => self.writers.keep(writer),
-            Err(error) => tracing::warn!(%error, "fin de l'enregistrement sur le fil du moteur"),
+            Err(error) => tracing::warn!(%error, "end of the recording on the engine thread"),
         }
     }
 }

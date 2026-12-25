@@ -22,7 +22,7 @@ use crate::sources::audio_devices;
 pub const SYSTEM_ENTRY: &str = "system.txt";
 pub const SETTINGS_ENTRY: &str = "settings.json";
 const LOGS_ENTRY: &str = "logs";
-const MASKED_TITLE: &str = "[titre masqué]";
+const MASKED_TITLE: &str = "[hidden title]";
 const TIME_ZONE_ID_DAYLIGHT: u32 = 2;
 const MIN_WINDOWS_BUILD: u32 = 20_348;
 
@@ -186,7 +186,7 @@ struct LeftOut(Vec<String>);
 
 impl LeftOut {
     fn unless_read<T>(&mut self, name: &str, read: std::io::Result<T>) -> Option<T> {
-        read.inspect_err(|error| self.0.push(format!("{name} : {error}")))
+        read.inspect_err(|error| self.0.push(format!("{name}: {error}")))
             .ok()
     }
 
@@ -194,7 +194,7 @@ impl LeftOut {
         if self.0.is_empty() {
             return;
         }
-        let _ = writeln!(report, "Fichiers omis :");
+        let _ = writeln!(report, "Files left out:");
         for line in &self.0 {
             let _ = writeln!(report, "  {}", anonymizer.mask_names(line));
         }
@@ -223,25 +223,25 @@ fn archive_error(error: zip::result::ZipError) -> EngineError {
 fn system_report(anonymizer: &Anonymizer) -> String {
     let mut report = String::new();
     let _ = writeln!(report, "PalaClips {}", crate::VERSION);
-    let _ = writeln!(report, "Date : {}", crate::paths::local_timestamp());
-    let _ = writeln!(report, "Fuseau horaire : {}", time_zone());
-    let _ = writeln!(report, "Windows : {}", windows_version());
+    let _ = writeln!(report, "Date: {}", crate::paths::local_timestamp());
+    let _ = writeln!(report, "Time zone: {}", time_zone());
+    let _ = writeln!(report, "Windows: {}", windows_version());
     if let Some(cpu) = registry_string(
         w!(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"),
         w!("ProcessorNameString"),
     ) {
-        let _ = writeln!(report, "Processeur : {}", cpu.trim());
+        let _ = writeln!(report, "Processor: {}", cpu.trim());
     }
     if let Some((total, available)) = crate::paths::physical_memory() {
         let _ = writeln!(
             report,
-            "Mémoire : {:.1} Go, {:.1} Go libres",
+            "Memory: {:.1} GB, {:.1} GB free",
             gigabytes(total),
             gigabytes(available)
         );
     }
     for adapter in adapters() {
-        let _ = writeln!(report, "Carte graphique : {adapter}");
+        let _ = writeln!(report, "Graphics card: {adapter}");
     }
     let hags = registry_dword(
         w!(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers"),
@@ -249,14 +249,14 @@ fn system_report(anonymizer: &Anonymizer) -> String {
     );
     let _ = writeln!(
         report,
-        "Planification GPU matérielle : {}",
+        "Hardware GPU scheduling: {}",
         match hags {
             Some(2) => "active",
             Some(_) => "inactive",
-            None => "inconnue",
+            None => "unknown",
         }
     );
-    let _ = writeln!(report, "Écrans :");
+    let _ = writeln!(report, "Screens:");
     for target in list_targets().unwrap_or_default() {
         if let TargetInfo::Monitor {
             device_name,
@@ -273,11 +273,11 @@ fn system_report(anonymizer: &Anonymizer) -> String {
                 report,
                 "  {device_name} {name} {width}×{height} {refresh_rate} Hz{}{}",
                 if hdr { " HDR" } else { "" },
-                if primary { " principal" } else { "" }
+                if primary { " primary" } else { "" }
             );
         }
     }
-    let _ = writeln!(report, "Encodeurs :");
+    let _ = writeln!(report, "Encoders:");
     match crate::encode::video_encoders() {
         Ok(encoders) => {
             for encoder in encoders {
@@ -291,17 +291,17 @@ fn system_report(anonymizer: &Anonymizer) -> String {
             }
         }
         Err(error) => {
-            let _ = writeln!(report, "  indisponibles : {error}");
+            let _ = writeln!(report, "  not available: {error}");
         }
     }
-    for (title, input) in [("Sorties audio :", false), ("Entrées audio :", true)] {
+    for (title, input) in [("Audio outputs:", false), ("Audio inputs:", true)] {
         let _ = writeln!(report, "{title}");
         for device in audio_devices(input).unwrap_or_default() {
             let _ = writeln!(
                 report,
                 "  {}{}",
                 anonymizer.mask_names(&device.name),
-                if device.default { " (par défaut)" } else { "" }
+                if device.default { " (default)" } else { "" }
             );
         }
     }
@@ -534,16 +534,13 @@ mod tests {
         assert_eq!(names, [SYSTEM_ENTRY, "logs/read.log"]);
         let told = |entries: &[Entry]| -> Vec<String> {
             let lines = entries[0].contents.lines();
-            let lines = lines.skip_while(|line| *line != "Fichiers omis :").skip(1);
+            let lines = lines.skip_while(|line| *line != "Files left out:").skip(1);
             lines.map(str::to_owned).collect()
         };
         let omitted = told(&kept);
         assert_eq!(omitted.len(), 2, "{omitted:?}");
-        assert!(omitted[0].starts_with("  settings.json : "), "{omitted:?}");
-        assert!(
-            omitted[1].starts_with("  logs/locked.log : "),
-            "{omitted:?}"
-        );
+        assert!(omitted[0].starts_with("  settings.json: "), "{omitted:?}");
+        assert!(omitted[1].starts_with("  logs/locked.log: "), "{omitted:?}");
         assert!(omitted[1].contains("os error 32"), "{omitted:?}");
         let folder = dir.to_string_lossy();
         assert!(omitted.iter().all(|line| !line.contains(&*folder)));
@@ -552,7 +549,7 @@ mod tests {
         std::fs::write(&settings, "{}").expect("settings");
         assert_eq!(told(&entries(&settings, &logs)), [""; 0]);
         let no_folder = told(&entries(&settings, &dir.join("none")));
-        assert!(no_folder[0].starts_with("  logs : "), "{no_folder:?}");
+        assert!(no_folder[0].starts_with("  logs: "), "{no_folder:?}");
         std::fs::remove_dir_all(&dir).expect("cleaned");
     }
 

@@ -136,19 +136,19 @@ impl AudioSettings {
         for track in &self.app_tracks {
             if !seen.insert(track.exe_name.to_ascii_lowercase()) {
                 return Err(EngineError::InvalidConfig(format!(
-                    "l'application {} est sélectionnée deux fois",
+                    "the application {} is selected twice",
                     track.exe_name
                 )));
             }
         }
         if !AUDIO_KBPS.contains(&self.bitrate_kbps) {
             return Err(EngineError::InvalidConfig(
-                "le débit audio doit être entre 64 et 320 kb/s".into(),
+                "the audio bitrate must be between 64 and 320 kb/s".into(),
             ));
         }
         if !MICROPHONE_GAIN_RANGE_DB.contains(&self.microphone_gain_db) {
             return Err(EngineError::InvalidConfig(
-                "le gain du micro doit être entre -20 et +20 dB".into(),
+                "the microphone gain must be between -20 and +20 dB".into(),
             ));
         }
         let labels = [
@@ -162,7 +162,7 @@ impl AudioSettings {
         for label in labels {
             if label.trim().is_empty() {
                 return Err(EngineError::InvalidConfig(
-                    "le nom d'une piste ne peut pas être vide".into(),
+                    "the name of a track can not be empty".into(),
                 ));
             }
         }
@@ -176,7 +176,7 @@ impl AudioSettings {
         for offset in offsets {
             if !SYNC_OFFSET_RANGE_MS.contains(&offset) {
                 return Err(EngineError::InvalidConfig(
-                    "le décalage de synchro d'une piste doit être entre -1000 et +1000 ms".into(),
+                    "the sync offset of a track must be between -1000 and +1000 ms".into(),
                 ));
             }
         }

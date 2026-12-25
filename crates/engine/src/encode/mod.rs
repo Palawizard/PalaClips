@@ -172,7 +172,7 @@ fn tell_another_codec(wanted: VideoCodec, encoder: &EncoderInfo) {
         tracing::warn!(
             wanted = wanted.label(),
             encoder = %encoder.name,
-            "codec indisponible sur le processeur : autre encodeur CPU"
+            "codec not available on the processor: another CPU encoder"
         );
     }
 }
@@ -238,7 +238,7 @@ pub fn probe_output(
             height = size.height,
             fps,
             reason = %failure_reason(&error, &logs),
-            "sortie vidéo refusée par l'encodeur"
+            "video output refused by the encoder"
         );
         EngineError::OutputUnsupported {
             codec,
@@ -309,9 +309,7 @@ fn probe_encoder(device: &ID3D11Device, name: &str, size: Size, fps: u32) -> Res
     }
     encoder.finish(&mut count)?;
     if packets == 0 {
-        return Err(EngineError::Encoder(format!(
-            "{name} n'a produit aucune image"
-        )));
+        return Err(EngineError::Encoder(format!("{name} produced no image")));
     }
     Ok(())
 }

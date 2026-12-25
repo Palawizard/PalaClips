@@ -27,15 +27,15 @@ impl Library {
         };
         if !took_the_place {
             if let Err(error) = date(extract, written) {
-                tracing::warn!(%error, extract = %extract.display(), "date de l'extrait non rendue");
+                tracing::warn!(%error, extract = %extract.display(), "date of the extract not given back");
             }
         } else if let Err(error) = self.replaced(clip, extract, keeps_mix) {
-            tracing::warn!(%error, clip = %clip.display(), "clip remplacé mal relu");
+            tracing::warn!(%error, clip = %clip.display(), "replaced clip not read again");
         }
         if !matches!(swapped, Err(EngineError::OriginalAside(_)))
             && let Err(error) = self.forget_deleted(aside)
         {
-            tracing::warn!(%error, aside = %aside.display(), "nom provisoire encore dans l'index");
+            tracing::warn!(%error, aside = %aside.display(), "temporary name still in the index");
         }
         swapped
     }
@@ -60,7 +60,7 @@ impl Library {
         self.forget_deleted(extract)?;
         match std::fs::remove_file(paths::thumbnail_in(&self.thumbnails, clip)) {
             Err(error) if error.kind() != ErrorKind::NotFound => {
-                tracing::warn!(%error, clip = %clip.display(), "image de l'original gardée");
+                tracing::warn!(%error, clip = %clip.display(), "image of the original kept");
             }
             _ => {}
         }
@@ -122,7 +122,7 @@ fn swap(
     rename(clip, aside).map_err(|error| refused(clip, error))?;
     if let Err(error) = rename(extract, clip) {
         let error = refused(extract, error);
-        tracing::warn!(%error, extract = %extract.display(), "extrait non mis à la place du clip");
+        tracing::warn!(%error, extract = %extract.display(), "extract not put in the place of the clip");
         return Err(put_back(&[(aside, clip)], aside).err().unwrap_or(error));
     }
     let recycled = recycle(aside);
@@ -131,12 +131,12 @@ fn swap(
     match recycled {
         Ok(()) if gone => Ok(()),
         Err(error) if gone => {
-            tracing::warn!(%error, clip = %clip.display(), "original parti malgré une erreur de la Corbeille");
+            tracing::warn!(%error, clip = %clip.display(), "the original is gone despite an error of the recycle bin");
             Err(EngineError::OriginalMaybeLost)
         }
         recycled => {
             let error = recycled.err().unwrap_or(EngineError::NoRecycleBin);
-            tracing::warn!(%error, clip = %clip.display(), "original non mis à la Corbeille");
+            tracing::warn!(%error, clip = %clip.display(), "original not sent to the recycle bin");
             put_back(&[(clip, extract), (aside, clip)], aside)?;
             Err(error)
         }
@@ -147,7 +147,7 @@ fn swap(
 fn put_back(steps: &[(&Path, &Path)], aside: &Path) -> Result<()> {
     for (from, to) in steps {
         if let Err(error) = rename_with_patience(from, to) {
-            tracing::error!(%error, from = %from.display(), to = %to.display(), "fichier non remis en place");
+            tracing::error!(%error, from = %from.display(), to = %to.display(), "file not put back in its place");
             let name = aside.file_name().unwrap_or_default();
             return Err(EngineError::OriginalAside(
                 name.to_string_lossy().into_owned(),

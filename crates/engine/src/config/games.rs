@@ -23,12 +23,12 @@ impl GameSettings {
         for exe_name in self.always.iter().chain(&self.ignored) {
             if exe_name.trim().is_empty() {
                 return Err(EngineError::InvalidConfig(
-                    "le nom d'une appli de la détection des jeux ne peut pas être vide".into(),
+                    "the name of an app of the game detection can not be empty".into(),
                 ));
             }
             if !seen.insert(exe_name.to_lowercase()) {
                 return Err(EngineError::InvalidConfig(format!(
-                    "l'application {exe_name} est deux fois dans la détection des jeux"
+                    "the application {exe_name} is twice in the game detection"
                 )));
             }
         }

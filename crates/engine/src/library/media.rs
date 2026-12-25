@@ -23,7 +23,7 @@ pub fn thumbnail_from_file(clip: &Path, thumbnail: &Path) -> Result<()> {
         .streams()
         .iter()
         .position(|stream| stream.codecpar().codec_type == ffi::AVMEDIA_TYPE_VIDEO)
-        .ok_or_else(|| EngineError::Read("aucune piste vidéo".into()))?;
+        .ok_or_else(|| EngineError::Read("no video track".into()))?;
     let parameters = input.streams()[video].codecpar().clone();
     while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
         if packet.stream_index as usize == video && packet.flags & ffi::AV_PKT_FLAG_KEY as i32 != 0
@@ -31,7 +31,7 @@ pub fn thumbnail_from_file(clip: &Path, thumbnail: &Path) -> Result<()> {
             return write_thumbnail(&parameters, &packet, thumbnail);
         }
     }
-    Err(EngineError::Read("aucune image clé".into()))
+    Err(EngineError::Read("no keyframe".into()))
 }
 
 // Each path ends with a zero, and the list with one more.

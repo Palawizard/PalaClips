@@ -91,7 +91,7 @@ fn store(state: &mut State, item: Item, end: i64, frame: impl Fn(i64) -> i64) {
                 tracing::warn!(
                     reached_secs,
                     announced_secs,
-                    "fichier incomplet, fin avancée"
+                    "incomplete file, end moved forward"
                 );
             }
             state.voices.end(if incomplete {

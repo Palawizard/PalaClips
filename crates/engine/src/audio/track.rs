@@ -180,7 +180,7 @@ impl AudioTrack {
         match self.thread.take() {
             Some(thread) => thread
                 .join()
-                .map_err(|_| EngineError::Audio("le fil audio a paniqué".into()))?,
+                .map_err(|_| EngineError::Audio("the audio thread panicked".into()))?,
             None => Ok(AudioTrackStats::default()),
         }
     }
@@ -191,7 +191,7 @@ impl Drop for AudioTrack {
         if self.thread.is_some()
             && let Err(error) = self.shutdown(Hns::now())
         {
-            tracing::warn!(%error, "arrêt de la piste audio");
+            tracing::warn!(%error, "audio track ending");
         }
     }
 }
@@ -385,7 +385,7 @@ impl Worker {
             self.sum.reset(streams.len(), self.filler.written_frames());
             self.report(TrackState::Capturing, shown_source(&self.source, &name));
             if self.source.is_application() {
-                tracing::info!(track = %self.title, app = %name, instances = streams.len(), "application rattachée");
+                tracing::info!(track = %self.title, app = %name, instances = streams.len(), "application attached");
                 if current_device.is_some() {
                     self.stats.device_switches += 1;
                 }
@@ -393,7 +393,7 @@ impl Worker {
                 self.silence = SilenceWatch::new(Hns::now());
                 self.next_root_scan = Hns::now() + Hns::from_millis(APP_RETRY_MS.into());
             } else if current_device.as_ref() != Some(&name) {
-                tracing::info!(track = %self.title, device = %name, "périphérique audio ouvert");
+                tracing::info!(track = %self.title, device = %name, "audio device opened");
                 if current_device.is_some() {
                     self.stats.device_switches += 1;
                     self.alert(
@@ -402,7 +402,7 @@ impl Worker {
                             .with("track", &self.title)
                             .with("device", &name),
                         format!(
-                            "Piste « {} » : la capture suit maintenant « {} ».",
+                            "Track '{}': the capture now follows '{}'.",
                             self.title, name
                         ),
                     );
@@ -445,7 +445,7 @@ impl Worker {
                         }
                     }
                     Waited::Failed => {
-                        break Err(EngineError::Audio("attente WASAPI impossible".into()));
+                        break Err(EngineError::Audio("WASAPI wait failed".into()));
                     }
                 }
                 if self.source.is_application() {
@@ -464,7 +464,7 @@ impl Worker {
                 Err(error @ EngineError::PcWasAsleep(_)) => return Err(error),
                 Err(error) => {
                     drop(streams);
-                    tracing::warn!(track = %self.title, %error, "flux audio interrompu");
+                    tracing::warn!(track = %self.title, %error, "audio stream interrupted");
                     if self.idle(&waits_for_device, Some(EXCLUSIVE_RETRY_MS))? {
                         break;
                     }
@@ -497,7 +497,7 @@ impl Worker {
             drift_corrections = stats.fill.drift_corrections,
             device_switches = stats.device_switches,
             peak = stats.peak,
-            "piste audio arrêtée"
+            "audio track stopped"
         );
         Ok(stats)
     }
@@ -600,7 +600,7 @@ impl Worker {
         if let AudioSource::Game(game) = &mut self.source
             && game.recheck(sources::is_running)
         {
-            tracing::info!(track = %self.title, to = ?game.exe_name(), "la piste Jeu suit le nouveau jeu, l'ancien est fermé");
+            tracing::info!(track = %self.title, to = ?game.exe_name(), "the Game track follows the new game, the old one is closed");
         }
         let exe_name = match &self.source {
             AudioSource::Application { exe_name } => exe_name.clone(),
@@ -647,7 +647,7 @@ impl Worker {
         for window in foreground.windows.try_iter() {
             let from = game.exe_name().map(str::to_owned);
             if game.on_foreground(&window, sources::is_running) {
-                tracing::info!(track = %self.title, ?from, to = ?game.exe_name(), "la piste Jeu suit le nouveau jeu");
+                tracing::info!(track = %self.title, ?from, to = ?game.exe_name(), "the Game track follows the new game");
                 changed = true;
             }
         }
@@ -667,9 +667,9 @@ impl Worker {
             return;
         }
         self.stats.silent_alerts += 1;
-        tracing::warn!(track = %self.title, app = %app.label(), session_peak, "piste d'application muette alors que l'appli émet du son");
+        tracing::warn!(track = %self.title, app = %app.label(), session_peak, "application track is silent while the app plays sound");
         let message = format!(
-            "Piste « {} » : {} émet du son mais la piste reste muette. Vérifie que l'appli n'utilise pas une sortie en mode exclusif, puis relance-la.",
+            "Track '{}': {} plays sound but the track stays silent. Check that the app does not use an output in exclusive mode, then restart it.",
             self.title, app.exe_name
         );
         self.alert(
@@ -793,16 +793,16 @@ impl Worker {
         };
         let message = if in_use {
             format!(
-                "Piste « {} » : le périphérique est utilisé en mode exclusif par une autre application. PalaClips réessaie chaque seconde ; désactive le mode exclusif de cette application pour l'enregistrer.",
+                "Track '{}': another application uses the device in exclusive mode. PalaClips tries again every second; turn off the exclusive mode of that application to record it.",
                 self.title
             )
         } else {
             format!(
-                "Piste « {} » : aucun périphérique audio disponible ({error}). La piste reste silencieuse jusqu'à son retour.",
+                "Track '{}': no audio device available ({error}). The track stays silent until it comes back.",
                 self.title
             )
         };
-        tracing::warn!(track = %self.title, %error, "périphérique audio indisponible");
+        tracing::warn!(track = %self.title, %error, "audio device not available");
         self.alert(
             Severity::Warning,
             Localized::new("audio_device_unavailable")
@@ -908,7 +908,7 @@ fn open_app_streams(app: &AttachedApp) -> std::result::Result<Vec<CaptureStream>
         match open_app_stream(&app.exe_name, pid) {
             Ok(stream) => streams.push(stream),
             Err(error) => {
-                tracing::warn!(app = %app.exe_name, pid, %error, "instance de l'appli non capturée");
+                tracing::warn!(app = %app.exe_name, pid, %error, "app instance not captured");
                 failure = Some(error);
             }
         }
@@ -965,7 +965,7 @@ fn is_device_in_use(error: &WasapiError) -> bool {
 fn send(packets: &Sender<AVPacket>, packet: AVPacket) -> Result<()> {
     packets
         .send(packet)
-        .map_err(|_| EngineError::Audio("plus personne ne lit les paquets audio".into()))
+        .map_err(|_| EngineError::Audio("nobody reads the audio packets anymore".into()))
 }
 
 fn silence_horizon(now: Hns, sync_offset: Hns) -> Hns {

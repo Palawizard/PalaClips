@@ -37,7 +37,7 @@ impl VideoDecoder {
             Some(Ok(context)) => Some(context),
             Some(Err(error)) => {
                 let error = playback_error(error);
-                tracing::warn!(%error, "décodage par la carte graphique indisponible");
+                tracing::warn!(%error, "decoding on the graphics card not available");
                 None
             }
             None => None,
@@ -65,7 +65,7 @@ impl VideoDecoder {
             && readable.frames.is_empty()
             && let Some(error) = readable.error.take().map(playback_error)
         {
-            tracing::warn!(%error, "aucune image par la carte graphique, décodage par le processeur");
+            tracing::warn!(%error, "no image from the graphics card, the processor decodes");
             readable = self.start_again_on_the_processor(packet.is_none())?;
         }
         if !readable.frames.is_empty() {
@@ -111,7 +111,7 @@ fn shared_copy(packet: &AVPacket) -> Result<AVPacket> {
     // SAFETY: both packets are valid, and the copy only adds a reference to the same content.
     let referenced = unsafe { ffi::av_packet_ref(copy.as_mut_ptr(), packet.as_ptr()) };
     if referenced < 0 {
-        return Err(EngineError::Read("mémoire insuffisante".into()));
+        return Err(EngineError::Read("not enough memory".into()));
     }
     Ok(copy)
 }

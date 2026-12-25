@@ -35,12 +35,12 @@ impl ReplaySettings {
     pub(super) fn validate(&self) -> Result<()> {
         if !(5..=3_600).contains(&self.duration_secs) {
             return Err(EngineError::InvalidConfig(
-                "la durée du replay doit être entre 5 s et 60 min".into(),
+                "the replay duration must be between 5 s and 60 min".into(),
             ));
         }
         if self.after_secs > MAX_AFTER_SECS {
             return Err(EngineError::InvalidConfig(
-                "la durée après l'appui doit être entre 0 s et 10 min".into(),
+                "the duration after the press must be between 0 s and 10 min".into(),
             ));
         }
         Ok(())

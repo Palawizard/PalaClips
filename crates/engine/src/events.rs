@@ -195,7 +195,7 @@ pub(crate) fn tell(events: &Sender<EngineEvent>, event: EngineEvent) {
         && !lost.is_measure()
     {
         let lost = serde_json::to_string(&lost).unwrap_or_default();
-        tracing::warn!(%lost, "événement perdu : l'app ne vide plus la file du moteur");
+        tracing::warn!(%lost, "event lost: the app no longer empties the engine queue");
     }
 }
 

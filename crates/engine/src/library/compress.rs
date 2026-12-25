@@ -379,12 +379,12 @@ impl Job<'_> {
             if self.request.audio.is_none() {
                 match self.copy(progress) {
                     Ok(losses) if self.fits()? => return self.publish(0, plan, losses),
-                    Ok(_) => tracing::info!("copie au-dessus de la cible, réencodage"),
+                    Ok(_) => tracing::info!("copy over the target, encoding again"),
                     Err(EngineError::ExportCancelled) => {
                         return Err(EngineError::CompressCancelled);
                     }
                     Err(error) => {
-                        tracing::warn!(%error, "copie sans réencodage impossible, réencodage");
+                        tracing::warn!(%error, "a copy without encoding failed, encoding again");
                     }
                 }
             }
@@ -399,7 +399,7 @@ impl Job<'_> {
                 return self.publish(attempt, plan, losses);
             }
             let written = self.written()?;
-            tracing::info!(attempt, written, ?plan, "compression au-dessus de la cible");
+            tracing::info!(attempt, written, ?plan, "compression over the target");
             let duration = self.end - self.start;
             plan.video_kbps = retried_kbps(&plan, written, self.request.target_bytes, duration);
             if plan.video_kbps < MIN_VIDEO_KBPS {
@@ -447,7 +447,7 @@ impl Job<'_> {
     fn publish(&self, attempts: u32, plan: CompressPlan, losses: Losses) -> Result<CompressResult> {
         let bytes = self.written()?;
         publish(&self.partial, &self.request.output)?;
-        tracing::info!(attempts, bytes, ?plan, "compression terminée");
+        tracing::info!(attempts, bytes, ?plan, "compression ended");
         // Without an asked end, the images of a file may stop well before its sound.
         let asked_end = self.request.end_secs.is_some();
         let losses = Losses {
@@ -487,7 +487,7 @@ fn lower_thread_priority() {
     // SAFETY: GetCurrentThread returns a pseudo handle valid for the calling thread.
     let lowered = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
     if let Err(error) = lowered {
-        tracing::warn!(%error, "priorité basse de la compression non appliquée");
+        tracing::warn!(%error, "low priority of the compression not applied");
     }
 }
 

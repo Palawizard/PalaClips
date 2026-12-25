@@ -64,9 +64,9 @@ impl VideoEncoder {
     pub fn open(device: &ID3D11Device, settings: &VideoEncoderSettings) -> Result<Self> {
         route_ffmpeg_logs();
         let name = CString::new(settings.encoder.as_str())
-            .map_err(|_| EngineError::Encoder("nom d'encodeur invalide".into()))?;
+            .map_err(|_| EngineError::Encoder("invalid encoder name".into()))?;
         let codec = AVCodec::find_encoder_by_name(&name).ok_or_else(|| {
-            EngineError::Encoder(format!("encodeur {} absent de FFmpeg", settings.encoder))
+            EngineError::Encoder(format!("FFmpeg has no {} encoder", settings.encoder))
         })?;
         let (frames, qsv_frames) = if is_software_encoder(&settings.encoder) {
             (None, None)
@@ -115,7 +115,7 @@ impl VideoEncoder {
         set_private_options(&mut context, &settings.encoder, settings.size, settings.fps)?;
         context
             .open(None)
-            .map_err(|error| EngineError::Encoder(format!("{} : {error}", settings.encoder)))?;
+            .map_err(|error| EngineError::Encoder(format!("{}: {error}", settings.encoder)))?;
         if settings.encoder == MF_H264 {
             limit_mf_workers(&mut context, mf_worker_threads(settings.size, settings.fps));
         }
@@ -227,9 +227,9 @@ impl SystemFrameEncoder {
     ) -> Result<Self> {
         route_ffmpeg_logs();
         let name = CString::new(encoder)
-            .map_err(|_| EngineError::Encoder("nom d'encodeur invalide".into()))?;
+            .map_err(|_| EngineError::Encoder("invalid encoder name".into()))?;
         let codec = AVCodec::find_encoder_by_name(&name)
-            .ok_or_else(|| EngineError::Encoder(format!("encodeur {encoder} absent de FFmpeg")))?;
+            .ok_or_else(|| EngineError::Encoder(format!("FFmpeg has no {encoder} encoder")))?;
         let fps = (f64::from(frame_rate.num) / f64::from(frame_rate.den.max(1))).round() as u32;
         let bit_rate = i64::from(bitrate_kbps) * 1_000;
         let mut context = AVCodecContext::new(&codec);
@@ -251,7 +251,7 @@ impl SystemFrameEncoder {
         set_private_options(&mut context, encoder, size, fps.max(1))?;
         context
             .open(None)
-            .map_err(|error| EngineError::Encoder(format!("{encoder} : {error}")))?;
+            .map_err(|error| EngineError::Encoder(format!("{encoder}: {error}")))?;
         if encoder == MF_H264 {
             limit_mf_workers(&mut context, mf_worker_threads(size, fps.max(1)));
         }
@@ -316,7 +316,7 @@ fn qsv_frames_context(
         // SAFETY: `derived` is a valid AVBufferRef owned by us from here on.
         Some(derived) if status >= 0 => Ok(unsafe { AVHWFramesContext::from_raw(derived) }),
         _ => Err(EngineError::Encoder(
-            "impossible de partager les textures Direct3D 11 avec Quick Sync".into(),
+            "Direct3D 11 textures could not be shared with Quick Sync".into(),
         )),
     }
 }
@@ -333,7 +333,7 @@ fn map_to_qsv(frame: &AVFrame, qsv_frames: &AVHWFramesContext) -> Result<AVFrame
     };
     if status < 0 {
         return Err(EngineError::Encoder(
-            "impossible de transmettre l'image à Quick Sync".into(),
+            "the image could not be sent to Quick Sync".into(),
         ));
     }
     mapped.set_pts(frame.pts);
@@ -395,7 +395,7 @@ fn set_private_options(
         };
         if status < 0 {
             return Err(EngineError::Encoder(format!(
-                "{encoder} : option {} refusée",
+                "{encoder}: option {} refused",
                 key.to_string_lossy()
             )));
         }

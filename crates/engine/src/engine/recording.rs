@@ -64,7 +64,7 @@ impl Core {
             None => {}
         }
         if let Err(error) = result {
-            tracing::error!(%error, "enregistrement impossible");
+            tracing::error!(%error, "recording failed");
             self.recording_failed(&error);
             if !replay_was_armed {
                 self.disarm();
@@ -101,7 +101,7 @@ impl Core {
         self.alert(
             Severity::Error,
             Localized::new("recording_failed").with("reason", error.localized()),
-            format!("Enregistrement arrêté : {error}."),
+            format!("Recording stopped: {error}."),
         );
     }
 

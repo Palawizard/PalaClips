@@ -104,7 +104,7 @@ impl Pipeline {
             tracks = tracks.len(),
             duration_s = config.replay.duration_secs,
             storage = ?config.replay.storage,
-            "replay armé"
+            "replay armed"
         );
         Ok(Self {
             time_bases: specs.iter().map(|spec| spec.time_base).collect(),
@@ -146,7 +146,7 @@ impl Pipeline {
     fn recheck_game(&self) {
         let mut game = self.game.lock();
         if game.recheck(sources::is_running) {
-            tracing::info!(game = ?game.exe_name(), "jeu en cours, l'ancien est fermé");
+            tracing::info!(game = ?game.exe_name(), "game running, the old one is closed");
         }
     }
 
@@ -172,16 +172,16 @@ impl Pipeline {
         }
         let drain = std::thread::spawn(move || drain_until_closed(&receivers));
         if let Err(error) = capture.stop() {
-            tracing::warn!(%error, "arrêt de la capture vidéo");
+            tracing::warn!(%error, "video capture ending");
         }
         let now = Hns::now();
         for track in tracks {
             if let Err(error) = track.stop(now) {
-                tracing::warn!(%error, "arrêt d'une piste audio");
+                tracing::warn!(%error, "an audio track is ending");
             }
         }
         drain.join().ok();
-        tracing::info!("replay désarmé");
+        tracing::info!("replay disarmed");
     }
 }
 
@@ -228,13 +228,13 @@ fn follow_foreground(game: &Arc<Mutex<CurrentGame>>) -> Result<Option<Foreground
     ForegroundWatch::start(move |window| {
         let mut game = game.lock();
         if game.on_foreground(&window, sources::is_running) {
-            tracing::info!(game = ?game.exe_name(), "jeu en cours");
+            tracing::info!(game = ?game.exe_name(), "game running");
         } else if window.covers_monitor
             && game
                 .exe_name()
                 .is_none_or(|exe| !exe.eq_ignore_ascii_case(&window.exe_name))
         {
-            tracing::info!(?window, game = ?game.exe_name(), "fenêtre plein écran, jeu inchangé");
+            tracing::info!(?window, game = ?game.exe_name(), "fullscreen window, same game");
         }
     })
     .map(Some)

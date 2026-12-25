@@ -27,7 +27,7 @@ impl AacEncoder {
     pub fn open(sample_rate: u32, channels: usize, kbps: u32) -> Result<Self> {
         route_ffmpeg_logs();
         let codec = AVCodec::find_encoder(ffi::AV_CODEC_ID_AAC)
-            .ok_or_else(|| EngineError::Encoder("encodeur AAC absent de FFmpeg".into()))?;
+            .ok_or_else(|| EngineError::Encoder("FFmpeg has no AAC encoder".into()))?;
         let mut context = AVCodecContext::new(&codec);
         context.set_sample_fmt(ffi::AV_SAMPLE_FMT_FLTP);
         context.set_sample_rate(sample_rate as i32);
@@ -37,7 +37,7 @@ impl AacEncoder {
         context.set_flags(context.flags | ffi::AV_CODEC_FLAG_GLOBAL_HEADER as i32);
         context
             .open(None)
-            .map_err(|error| EngineError::Encoder(format!("AAC : {error}")))?;
+            .map_err(|error| EngineError::Encoder(format!("AAC: {error}")))?;
         let frame_size = context.frame_size.max(1) as usize;
         Ok(Self {
             context,
@@ -128,7 +128,7 @@ impl AacEncoder {
 }
 
 fn encoder_error(error: RsmpegError) -> EngineError {
-    EngineError::Encoder(format!("AAC : {error}"))
+    EngineError::Encoder(format!("AAC: {error}"))
 }
 
 #[cfg(test)]

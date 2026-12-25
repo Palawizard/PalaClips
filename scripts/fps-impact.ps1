@@ -56,7 +56,7 @@ function Measure-Fps([string]$Label, [string[]]$CliArguments) {
     $average = 1000 / ($frameTimes | Measure-Object -Average).Average
     $low = 1000 / ($frameTimes[[int]([math]::Floor($frameTimes.Count * 0.99))])
     $mode = ($rows | Group-Object PresentMode | Sort-Object Count -Descending | Select-Object -First 1).Name
-    $stats = (Get-Content "$csv.log", "$csv.out" -ErrorAction SilentlyContinue | Select-String "arrêtée|images reçues|ne suit pas" | ForEach-Object { $_.Line -replace "`e\[[0-9;]*m", '' -replace '^.*arrêtée ', '' }) -join " "
+    $stats = (Get-Content "$csv.log", "$csv.out" -ErrorAction SilentlyContinue | Select-String "video capture stopped|images reçues|can not encode fast enough" | ForEach-Object { $_.Line -replace "`e\[[0-9;]*m", '' -replace '^.*video capture stopped ', '' }) -join " "
     Write-Journal ("{0,-30} {1,6:N1} i/s, 1 % bas {2,6:N1} i/s, {3}, {4} présentations, mode « {5} » {6}" -f $Label, $average, $low, $gpuBusy, $rows.Count, $mode, $stats)
     [pscustomobject]@{ Label = $Label; Fps = $average; Low = $low }
 }

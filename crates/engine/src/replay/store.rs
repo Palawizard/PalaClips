@@ -129,14 +129,14 @@ impl PacketReader {
             self.open = Some((segment, file));
         }
         let Some((_, file)) = self.open.as_mut() else {
-            return Err(EngineError::Mux("segment de replay introuvable".into()));
+            return Err(EngineError::Mux("replay segment not found".into()));
         };
         let mut restored = AVPacket::new();
         // SAFETY: av_new_packet allocates `size` bytes (plus padding) owned by `restored`.
         let status = unsafe { ffi::av_new_packet(restored.as_mut_ptr(), packet.size as i32) };
         if status < 0 {
             return Err(EngineError::Mux(
-                "mémoire insuffisante pour relire le replay".into(),
+                "not enough memory to read the replay".into(),
             ));
         }
         if packet.size > 0 {
@@ -204,7 +204,7 @@ impl Spool {
             self.rotate(pts)?;
         }
         let Some(open) = self.current.as_mut() else {
-            return Err(EngineError::Mux("segment de replay non ouvert".into()));
+            return Err(EngineError::Mux("replay segment not opened".into()));
         };
         let data = packet_data(&packet);
         open.writer.write_all(data)?;
@@ -260,7 +260,7 @@ pub(crate) fn share_packet(packet: &AVPacket) -> Result<AVPacket> {
     NonNull::new(cloned)
         // SAFETY: `cloned` was just allocated by FFmpeg and is owned by the returned wrapper.
         .map(|cloned| unsafe { AVPacket::from_raw(cloned) })
-        .ok_or_else(|| EngineError::Mux("mémoire insuffisante pour copier un paquet".into()))
+        .ok_or_else(|| EngineError::Mux("not enough memory to copy a packet".into()))
 }
 
 #[cfg(test)]

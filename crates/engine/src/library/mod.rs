@@ -99,7 +99,7 @@ pub fn recent_clips(root: &Path, limit: usize) -> Result<Vec<ClipSummary>> {
         let entries = match std::fs::read_dir(&dir) {
             Ok(entries) => entries,
             Err(error) => {
-                tracing::warn!(%error, dir = %dir.display(), "dossier de clips illisible");
+                tracing::warn!(%error, dir = %dir.display(), "a clip folder can not be read");
                 continue;
             }
         };
@@ -126,7 +126,7 @@ pub fn recent_clips(root: &Path, limit: usize) -> Result<Vec<ClipSummary>> {
         .filter_map(|(modified_ms, path, size_bytes)| {
             let info = probe_clip(&path)
                 .inspect_err(
-                    |error| tracing::warn!(%error, path = %path.display(), "clip illisible"),
+                    |error| tracing::warn!(%error, path = %path.display(), "clip can not be read"),
                 )
                 .ok()?;
             let thumbnail = paths::thumbnail_path(&path)

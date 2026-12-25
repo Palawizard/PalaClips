@@ -27,7 +27,7 @@ pub fn mf_worker_threads(size: Size, fps: u32) -> u32 {
 
 pub fn limit_mf_workers(context: &mut AVCodecContext, workers: u32) -> bool {
     let Some(api) = codec_api(context) else {
-        tracing::warn!("encodeur H.264 de Windows introuvable : nombre de fils par défaut");
+        tracing::warn!("Windows H.264 encoder not found: default thread count");
         return false;
     };
     let value = VARIANT {
@@ -55,12 +55,9 @@ pub fn limit_mf_workers(context: &mut AVCodecContext, workers: u32) -> bool {
             })
     };
     if applied {
-        tracing::debug!(workers, "encodeur H.264 de Windows limité");
+        tracing::debug!(workers, "Windows H.264 encoder limited");
     } else {
-        tracing::warn!(
-            workers,
-            "nombre de fils de l'encodeur H.264 de Windows refusé"
-        );
+        tracing::warn!(workers, "thread count of the Windows H.264 encoder refused");
     }
     applied
 }

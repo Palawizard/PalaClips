@@ -99,7 +99,7 @@ impl VideoCapture {
         } else {
             ColorFormat::Bgra8
         };
-        tracing::info!(hdr = hdr_white.is_some(), "format de capture choisi");
+        tracing::info!(hdr = hdr_white.is_some(), "capture format chosen");
         let ((shared, session), alert) = match start_session(resolved, settings, color_format) {
             Ok(session) => (session, None),
             Err(error) => {
@@ -108,7 +108,7 @@ impl VideoCapture {
                 else {
                     return Err(error);
                 };
-                tracing::warn!(%error, "capture de fenêtre impossible, repli sur son écran");
+                tracing::warn!(%error, "window capture failed, using its screen instead");
                 let session =
                     start_session(ResolvedTarget::Monitor(monitor), settings, color_format)
                         .map_err(|_| error)?;
@@ -123,7 +123,7 @@ impl VideoCapture {
             _ => display,
         };
         let first = shared.latest().ok_or_else(|| {
-            EngineError::Capture("aucune image reçue de Windows Graphics Capture".into())
+            EngineError::Capture("no image received from Windows Graphics Capture".into())
         })?;
 
         // SAFETY: GetDevice has no preconditions on a live texture.
@@ -189,7 +189,7 @@ impl VideoCapture {
                 Ok(capture)
             }
             Err(_) => Err(capture.shutdown().err().unwrap_or_else(|| {
-                EngineError::Encoder("le fil d'encodage s'est arrêté au démarrage".into())
+                EngineError::Encoder("the encoding thread stopped at the start".into())
             })),
         }
     }
@@ -221,7 +221,7 @@ impl VideoCapture {
     pub fn add_output(&self, settings: &VideoSettings, encoder: &str) -> Result<VideoOutput> {
         settings.validate()?;
         let latest = self.shared.latest().ok_or_else(|| {
-            EngineError::Capture("aucune image reçue de Windows Graphics Capture".into())
+            EngineError::Capture("no image received from Windows Graphics Capture".into())
         })?;
         // SAFETY: GetDevice has no preconditions on a live texture.
         let device = unsafe { latest.texture.0.GetDevice() }
@@ -293,7 +293,7 @@ impl VideoCapture {
                 Ok(output)
             }
             Err(_) => Err(output.shutdown().err().unwrap_or_else(|| {
-                EngineError::Encoder("le 2e fil d'encodage s'est arrêté au démarrage".into())
+                EngineError::Encoder("the second encoding thread stopped at the start".into())
             })),
         }
     }
@@ -311,7 +311,7 @@ impl VideoCapture {
         let stats = match self.encoder_thread.take() {
             Some(thread) => thread
                 .join()
-                .map_err(|_| EngineError::Encoder("le fil d'encodage a paniqué".into()))?,
+                .map_err(|_| EngineError::Encoder("the encoding thread panicked".into()))?,
             None => Ok(VideoCaptureStats::default()),
         };
         if let Some(session) = self.session.take() {
@@ -337,7 +337,7 @@ impl Drop for VideoCapture {
         if self.encoder_thread.is_some()
             && let Err(error) = self.shutdown()
         {
-            tracing::warn!(%error, "arrêt de la capture vidéo");
+            tracing::warn!(%error, "video capture ending");
         }
     }
 }
@@ -361,7 +361,7 @@ pub(super) fn keep_mta_alive() {
         // between two sessions, WinTypes.dll unloads under them (https://learn.microsoft.com/windows/win32/api/combaseapi/nf-combaseapi-coincrementmtausage).
         // SAFETY: the usage cookie is deliberately never released so the MTA lives as long as the process.
         if let Err(error) = unsafe { CoIncrementMTAUsage() } {
-            tracing::warn!(%error, "MTA COM non maintenu");
+            tracing::warn!(%error, "COM MTA not kept");
         }
     });
 }
@@ -475,7 +475,7 @@ fn start_session(
     if first_rx.recv_timeout(FIRST_FRAME_TIMEOUT).is_err() {
         let _ = control.stop();
         return Err(EngineError::Capture(
-            "aucune image reçue en 3 s (fenêtre réduite ou protégée ?)".into(),
+            "no image received in 3 s (minimized or protected window?)".into(),
         ));
     }
     Ok((shared, control))
@@ -558,7 +558,7 @@ fn run_encoder(
             Err(SendTimeoutError::Timeout(unsent)) => packet = unsent,
             Err(SendTimeoutError::Disconnected(_)) => {
                 return Err(EngineError::Encoder(
-                    "plus personne ne lit les paquets vidéo".into(),
+                    "nobody reads the video packets anymore".into(),
                 ));
             }
         }
@@ -620,11 +620,11 @@ fn run_encoder(
                 tracing::info!(
                     screen = screen.as_str(),
                     hdr = !hdr,
-                    "mode HDR de l'écran changé"
+                    "HDR mode of the screen changed"
                 );
                 encoder.finish(&mut send)?;
                 return Err(EngineError::Capture(
-                    "le mode HDR de l'écran a changé".into(),
+                    "the HDR mode of the screen changed".into(),
                 ));
             }
             let delivered = shared
@@ -659,7 +659,7 @@ fn run_encoder(
         if dropped > 0 {
             stats.dropped += dropped;
             stats.late += dropped;
-            tracing::debug!(dropped, "encodage en retard : échéances sautées");
+            tracing::debug!(dropped, "encoding is late: deadlines skipped");
         }
         if due.is_empty() {
             continue;
@@ -677,7 +677,7 @@ fn run_encoder(
                 tracing::info!(
                     width = latest.size.width,
                     height = latest.size.height,
-                    "changement de résolution de la source"
+                    "source resolution changed"
                 );
             }
             converter = Some(FrameConverter::new(
@@ -742,7 +742,7 @@ fn run_encoder(
         late = stats.late,
         dropped = stats.dropped,
         max_lateness_ms = stats.max_lateness.0 as f64 / 10_000.0,
-        "capture vidéo arrêtée"
+        "video capture stopped"
     );
     Ok(stats)
 }

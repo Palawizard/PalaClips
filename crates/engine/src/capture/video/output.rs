@@ -61,7 +61,7 @@ impl VideoOutput {
         match self.thread.take() {
             Some(thread) => thread
                 .join()
-                .map_err(|_| EngineError::Encoder("le 2e fil d'encodage a paniqué".into()))?,
+                .map_err(|_| EngineError::Encoder("the second encoding thread panicked".into()))?,
             None => Ok(VideoCaptureStats::default()),
         }
     }
@@ -80,7 +80,7 @@ impl Drop for VideoOutput {
         if self.thread.is_some()
             && let Err(error) = self.shutdown()
         {
-            tracing::warn!(%error, "arrêt de la 2e sortie vidéo");
+            tracing::warn!(%error, "second video output ending");
         }
     }
 }

@@ -41,13 +41,13 @@ impl Pipeline {
                 let event = match written.unwrap_or_else(panicked) {
                     Ok(event) => event,
                     Err(error) => {
-                        tracing::warn!(%error, path = %path.display(), "écriture du clip impossible");
+                        tracing::warn!(%error, path = %path.display(), "the clip could not be written");
                         std::fs::remove_file(&path).ok();
                         EngineEvent::Alert {
                             severity: Severity::Warning,
                             text: Localized::new("clip_save_failed")
                                 .with("reason", error.localized()),
-                            message: format!("Clip non sauvegardé : {error}."),
+                            message: format!("Clip not saved: {error}."),
                         }
                     }
                 };
@@ -141,7 +141,7 @@ impl SaveJob {
             match write_thumbnail(&self.specs[0].codec_parameters, &keyframe, &path) {
                 Ok(()) => Some(path.to_string_lossy().into_owned()),
                 Err(error) => {
-                    tracing::warn!(%error, "miniature du clip impossible");
+                    tracing::warn!(%error, "clip thumbnail failed");
                     None
                 }
             }
@@ -150,7 +150,7 @@ impl SaveJob {
             path = %self.path.display(),
             duration_s = self.duration.as_secs_f64(),
             latency_ms = latency.0 / 10_000,
-            "clip sauvegardé"
+            "clip saved"
         );
         Ok(EngineEvent::ClipSaved {
             path: self.path.to_string_lossy().into_owned(),

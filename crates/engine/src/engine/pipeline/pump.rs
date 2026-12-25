@@ -115,13 +115,13 @@ impl Pipeline {
         let reason = output.map_or(EngineError::VideoCaptureStopped, |record| {
             record.output.why_it_ended()
         });
-        tracing::error!(%reason, "le 2e encodage s'est arrêté : fin de l'enregistrement");
+        tracing::error!(%reason, "the second encoding stopped: end of the recording");
         tell(
             events,
             EngineEvent::Alert {
                 severity: Severity::Error,
                 text: Localized::new("recording_failed").with("reason", reason.localized()),
-                message: format!("Enregistrement arrêté : {reason}."),
+                message: format!("Recording stopped: {reason}."),
             },
         );
         self.stop_recording();

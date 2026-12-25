@@ -163,7 +163,7 @@ pub fn is_running(exe_name: &str) -> bool {
     match recent_processes() {
         Ok(list) if !list.is_empty() => root_pid(&list, exe_name).is_some(),
         unreadable => {
-            tracing::warn!(exe_name, error = ?unreadable.err(), "liste des processus illisible : appli supposée ouverte");
+            tracing::warn!(exe_name, error = ?unreadable.err(), "the process list can not be read: app assumed open");
             true
         }
     }
@@ -186,14 +186,14 @@ pub fn audio_sessions(processes: &[Process]) -> Result<Vec<AudioSession>> {
         let Some(device) = readable("sortie audio", device) else {
             continue;
         };
-        let Some(name) = readable("nom d'une sortie audio", device.get_friendlyname()) else {
+        let Some(name) = readable("name of an audio output", device.get_friendlyname()) else {
             continue;
         };
         let list = device
             .get_iaudiosessionmanager()
             .and_then(|manager| manager.get_audiosessionenumerator())
             .and_then(|list| Ok((list.get_count()?, list)));
-        let Some((count, list)) = readable(&format!("sessions de la sortie {name}"), list) else {
+        let Some((count, list)) = readable(&format!("sessions of output {name}"), list) else {
             continue;
         };
         for index in 0..count {
@@ -272,10 +272,10 @@ pub fn audio_devices(input: bool) -> Result<Vec<AudioDevice>> {
         .map_err(audio_error)?
     {
         let read = device.and_then(|device| Ok((device.get_id()?, device)));
-        let Some((id, device)) = readable("périphérique audio", read) else {
+        let Some((id, device)) = readable("audio device", read) else {
             continue;
         };
-        let what = format!("nom du périphérique audio {id}");
+        let what = format!("name of audio device {id}");
         let Some(name) = readable(&what, device.get_friendlyname()) else {
             continue;
         };

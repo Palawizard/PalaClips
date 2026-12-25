@@ -19,7 +19,7 @@ impl Core {
         delays: &[Duration],
         start: impl FnMut(&mut Self) -> Result<()>,
     ) {
-        tracing::error!(%error, "capture interrompue");
+        tracing::error!(%error, "capture interrupted");
         // Arming here would start the replay in place of the calibration, which fails at its end.
         if let Some(pending) = self.calibration.as_mut() {
             pending.cut = Some(error);
@@ -43,7 +43,7 @@ impl Core {
 
     // Only what the user had started is said to be over.
     fn give_up(&mut self, error: &EngineError, recording: Option<bool>) {
-        tracing::error!(%error, ?recording, "capture abandonnée");
+        tracing::error!(%error, ?recording, "capture given up");
         self.emit(EngineEvent::AlertCleared {
             code: "encoder_reset",
         });
@@ -54,7 +54,7 @@ impl Core {
             self.alert(
                 Severity::Error,
                 Localized::new("replay_stopped").with("reason", error.localized()),
-                format!("Le replay s'est arrêté : {error}. Réarme-le quand la source est de nouveau disponible."),
+                format!("The replay stopped: {error}. Arm it again when the source is available."),
             );
         }
         self.say_the_clip_is_cut(error);
@@ -66,7 +66,7 @@ impl Core {
             self.alert(
                 Severity::Error,
                 Localized::new("clip_cut_short").with("reason", error.localized()),
-                format!("Clip arrêté avant la fin : {error}. Le début est gardé."),
+                format!("Clip stopped before its end: {error}. Its beginning is kept."),
             );
         }
     }
@@ -89,7 +89,7 @@ impl Core {
             self.alert(
                 Severity::Warning,
                 Localized::new("encoder_reset").with("reason", error.localized()),
-                format!("La capture s'est interrompue ({error}) : PalaClips la relance, les secondes en mémoire sont perdues. Un enregistrement en cours continue dans un nouveau fichier."),
+                format!("The capture was interrupted ({error}): PalaClips restarts it, the seconds in memory are lost. A running recording goes on in a new file."),
             );
         }
         self.say_the_clip_is_cut(&error);
@@ -123,11 +123,11 @@ impl Core {
             match start(self) {
                 Ok(()) => {
                     self.tries.is_back();
-                    tracing::info!(?delay, "capture relancée après une interruption");
+                    tracing::info!(?delay, "capture restarted after an interruption");
                     return Ok(());
                 }
                 Err(retry) => {
-                    tracing::warn!(%retry, ?delay, "relance de la capture impossible");
+                    tracing::warn!(%retry, ?delay, "the capture could not be restarted");
                     last = retry;
                 }
             }
@@ -139,7 +139,7 @@ impl Core {
         self.alert(
             Severity::Warning,
             Localized::new(ALERT_REPLAY_RESTARTED),
-            "La capture a repris après une interruption : le replay continue, mais les secondes d'avant sont perdues.".into(),
+            "The capture is back after an interruption: the replay goes on, but the seconds before are lost.".into(),
         );
     }
 

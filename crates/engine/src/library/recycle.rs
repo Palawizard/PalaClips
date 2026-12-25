@@ -47,7 +47,7 @@ pub fn recycle_or_refuse(path: &Path) -> Result<()> {
 }
 
 fn not_recycled(why: String) -> EngineError {
-    tracing::warn!(why, "échec de la Corbeille");
+    tracing::warn!(why, "the recycle bin failed");
     EngineError::NotRecycled(why)
 }
 
@@ -76,7 +76,7 @@ fn recycle_in_apartment(path: &Path) -> Result<()> {
     if seen.in_the_bin.load(Ordering::Relaxed) {
         return Ok(());
     }
-    Err(not_recycled("absent".to_owned()))
+    Err(not_recycled("not there".to_owned()))
 }
 
 fn recycle(path: &Path, guard: OnlyRecycles) -> Answer<()> {

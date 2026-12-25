@@ -111,7 +111,7 @@ pub fn compile_shader(source: &str, entry: PCSTR, target: PCSTR) -> Result<ID3DB
             .as_ref()
             .map(|blob| String::from_utf8_lossy(blob_bytes(blob)).into_owned())
             .unwrap_or_else(|| error.message());
-        return Err(EngineError::Encoder(format!("shader : {detail}")));
+        return Err(EngineError::Encoder(format!("shader: {detail}")));
     }
     code.ok_or_else(missing_shader)
 }
@@ -122,5 +122,5 @@ pub fn blob_bytes(blob: &ID3DBlob) -> &[u8] {
 }
 
 fn missing_shader() -> EngineError {
-    EngineError::Encoder("shader non créé".into())
+    EngineError::Encoder("shader not created".into())
 }

@@ -56,7 +56,7 @@ impl Track {
         let decoder = opened
             .map_err(playback_error)
             .inspect_err(|error| {
-                tracing::warn!(%error, track = index + 1, "piste audio sans décodeur, laissée muette");
+                tracing::warn!(%error, track = index + 1, "audio track without a decoder, left silent");
             })
             .ok();
         Self {
@@ -95,11 +95,16 @@ impl Track {
     ) -> bool {
         let track = index + 1;
         if let Some(packets) = self.damage.readable(heard) {
-            tracing::warn!(track, at_secs, packets, "fin du son illisible");
+            tracing::warn!(
+                track,
+                at_secs,
+                packets,
+                "the end of the sound can not be read"
+            );
         }
         let starts = error.is_some() && self.damage.unreadable(at_secs);
         if let Some(error) = error.filter(|_| starts) {
-            tracing::warn!(%error, track, at_secs, "son illisible, remplacé par du silence");
+            tracing::warn!(%error, track, at_secs, "unreadable sound, replaced by silence");
         }
         starts
     }
@@ -193,7 +198,7 @@ impl Reader {
             tracing::debug!(
                 asked_secs = to,
                 late_secs,
-                "lecteur : première image après la position demandée"
+                "player: first image after the asked position"
             );
         }
         self.ready.clear();
@@ -203,7 +208,7 @@ impl Reader {
             }
             track.resampler = None;
             if let Some(packets) = track.damage.forget() {
-                tracing::info!(track = index + 1, packets, "son illisible quitté");
+                tracing::info!(track = index + 1, packets, "unreadable sound left");
             }
         }
         Ok(())

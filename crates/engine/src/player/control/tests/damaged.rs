@@ -127,7 +127,7 @@ fn a_long_unreadable_part_stops_the_player() {
     assert!(matches!(bench.event(), Event::Opened { .. }));
     bench.shown();
     bench.player().seek(1.5);
-    failed_with(&bench, "trop d'images illisibles de suite");
+    failed_with(&bench, "too many unreadable images in a row");
 }
 
 #[test]
@@ -138,7 +138,7 @@ fn a_clip_without_any_readable_image_is_reported() {
     damage_images(&path, &[0.0..2.0]);
     let bench = Bench::play_from(folder, 0.0, false, usize::MAX);
     bench.opened();
-    failed_with(&bench, "aucune image lisible à cet endroit");
+    failed_with(&bench, "no readable image at this place");
 }
 
 fn content_end(path: &Path) -> f64 {
@@ -225,7 +225,7 @@ fn opening_a_clip_in_its_missing_part_is_reported() {
     let folder = cut_folder("player-cut-open", |pts| pts);
     let bench = Bench::play_from(folder, 5.5, false, usize::MAX);
     assert!(matches!(bench.event(), Event::Opened { .. }));
-    failed_with(&bench, "aucune image lisible à cet endroit");
+    failed_with(&bench, "no readable image at this place");
 }
 
 #[test]
@@ -273,5 +273,5 @@ fn a_long_misdated_part_is_like_an_unreadable_one() {
         if pts < 30 { pts } else { pts + 300 }
     });
     bench.player().seek(1.5);
-    failed_with(&bench, "trop d'images illisibles de suite");
+    failed_with(&bench, "too many unreadable images in a row");
 }

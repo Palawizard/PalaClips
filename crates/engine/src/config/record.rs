@@ -64,12 +64,12 @@ impl RecordSettings {
         match self.split {
             RecordSplit::Duration { minutes } if !SPLIT_MINUTES.contains(&minutes) => {
                 Err(EngineError::InvalidConfig(
-                    "le découpage par durée doit être entre 1 et 600 min".into(),
+                    "the split by duration must be between 1 and 600 min".into(),
                 ))
             }
             RecordSplit::Size { megabytes } if !SPLIT_MEGABYTES.contains(&megabytes) => {
                 Err(EngineError::InvalidConfig(
-                    "le découpage par taille doit être entre 100 Mo et 1 To".into(),
+                    "the split by size must be between 100 MB and 1 TB".into(),
                 ))
             }
             _ => Ok(()),

@@ -64,7 +64,7 @@ try {
     if (-not $replay.WaitForExit(60000)) { throw "le replay ne s'est pas arrêté" }
     Write-Journal "replay terminé, code $($replay.ExitCode)"
     Write-Journal $stdout.Result.TrimEnd()
-    Write-Journal ($stderr.Result -split "`n" | Select-String "WARN|ERROR|rattach|panique" | Out-String).TrimEnd()
+    Write-Journal ($stderr.Result -split "`n" | Select-String "WARN|ERROR|attached|panic" | Out-String).TrimEnd()
 
     $clip = Get-ChildItem $clips -Recurse -Filter *.mp4 | Select-Object -First 1
     if (-not $clip) { throw "aucun clip sauvegardé" }

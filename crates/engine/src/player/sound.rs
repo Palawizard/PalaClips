@@ -120,7 +120,7 @@ impl Deck {
         }
         if self.moved_at.elapsed() > STALLED {
             self.stuck = true;
-            return Err(EngineError::Audio("la sortie ne prend plus de son".into()));
+            return Err(EngineError::Audio("the output takes no more sound".into()));
         }
         self.output.wait();
         Ok(())
@@ -237,7 +237,7 @@ impl<'a> Booth<'a> {
             Step::Play => self.deck.play(self.shared),
         };
         if let Err(error) = done {
-            self.note(&error, "sortie audio perdue pendant la lecture");
+            self.note(&error, "audio output lost during playback");
             self.replace_lost_output();
         } else if !self.silent && self.shared.lock().clock.running {
             self.announce(true);
@@ -247,7 +247,7 @@ impl<'a> Booth<'a> {
 
     fn better_output_expected(&mut self) -> bool {
         if self.outputs.changed() {
-            tracing::info!("autre sortie audio par défaut");
+            tracing::info!("another default audio output");
             self.last_loss = None;
             return true;
         }
@@ -287,7 +287,7 @@ impl<'a> Booth<'a> {
                 self.install(output);
             }
             Err(error) => {
-                self.note(&error, "aucune sortie audio");
+                self.note(&error, "no audio output");
                 self.continue_in_silence(RETRY_PERIOD);
             }
         }
@@ -314,7 +314,7 @@ impl<'a> Booth<'a> {
     fn announce(&mut self, audible: bool) {
         if audible != self.audible && !self.shared.lock().over() {
             self.audible = audible;
-            tracing::info!(audible, "son de la lecture");
+            tracing::info!(audible, "playback sound");
             self.shared.emit(Event::Audible(audible));
         }
     }
@@ -337,7 +337,7 @@ pub(super) fn run(shared: &Shared, outputs: &mut dyn Outputs) {
     if booth.deck.running
         && let Err(error) = booth.deck.output.stop()
     {
-        tracing::debug!(%error, "arrêt de la sortie audio");
+        tracing::debug!(%error, "audio output ending");
     }
 }
 
