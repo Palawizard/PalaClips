@@ -334,9 +334,12 @@ impl PlayerPage {
 
     fn show_copied(&self, opened: &mut Opened, what: CopyOf, copied: Result<(), Localized>) {
         let mut sharing = self.sharing.borrow_mut();
+        if matches!(what, CopyOf::Export) {
+            opened.export.button_error = None;
+        }
         let (shown, error) = match what {
             CopyOf::Clip => (&mut opened.copied, &mut opened.error),
-            CopyOf::Export => (&mut opened.export.copied, &mut opened.export.error),
+            CopyOf::Export => (&mut opened.export.copied, &mut opened.export.button_error),
             CopyOf::Shared => (&mut opened.export.copied, &mut sharing.error),
         };
         *shown = keep_error(error, copied).is_some();

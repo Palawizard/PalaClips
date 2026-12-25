@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -7,12 +8,31 @@ use palaclips_engine::events::Localized;
 use palaclips_engine::library::ExportRequest;
 
 use crate::AppCore;
-use crate::export::unique_path;
+use crate::export::{CANCELLED, unique_path};
 use crate::shell::AppEvent;
 
 // The time a player takes to close, and whatever else reads a new file for a moment.
 const PATIENCE: Duration = Duration::from_secs(5);
 const NEXT_TRY: Duration = Duration::from_millis(50);
+
+pub(crate) struct Replacement {
+    pub(crate) path: Option<PathBuf>,
+    pub(crate) replaced: bool,
+    pub(crate) error: Option<Localized>,
+    pub(crate) changed: Vec<PathBuf>,
+}
+
+struct Refused {
+    error: Localized,
+    // Where the original is when it could not come back under its own name.
+    aside: Option<PathBuf>,
+}
+
+impl From<Localized> for Refused {
+    fn from(error: Localized) -> Self {
+        Self { error, aside: None }
+    }
+}
 
 impl AppCore {
     // On failure the clip is as it was, and the extract stays beside it.
@@ -20,16 +40,46 @@ impl AppCore {
         &self,
         request: &ExportRequest,
         cancel: &AtomicBool,
-    ) -> Result<(), Localized> {
+    ) -> Replacement {
+        let (clip, extract) = (&request.source, &request.output);
+        let mut changed = vec![clip.clone()];
+        let Err(Refused { error, aside }) = self.keep_trying(request, cancel) else {
+            return Replacement {
+                path: Some(clip.clone()),
+                replaced: true,
+                error: None,
+                changed,
+            };
+        };
+        let cancelled = error.code == CANCELLED;
+        if cancelled {
+            drop_extract(extract);
+        }
+        let replaced = aside.is_some() && !extract.exists() && clip.exists();
+        let left = if replaced { clip } else { extract };
+        changed.extend(aside);
+        Replacement {
+            path: (!cancelled && left.exists()).then(|| left.clone()),
+            replaced,
+            error: Some(error),
+            changed,
+        }
+    }
+
+    fn keep_trying(&self, request: &ExportRequest, cancel: &AtomicBool) -> Result<(), Refused> {
         let clip = &request.source;
         let source = clip.to_string_lossy().into_owned();
         self.shell.emit(&AppEvent::ExportReplaces(source));
         let limit = Instant::now() + PATIENCE;
         loop {
             if cancel.load(Ordering::Relaxed) {
-                return Err(EngineError::ExportCancelled.localized());
+                return Err(EngineError::ExportCancelled.localized().into());
             }
-            match self.try_to_replace(clip, request)? {
+            let tried = self.try_to_replace(clip, request).inspect_err(|error| {
+                let (clip, extract) = (clip.display(), request.output.display());
+                tracing::warn!(%error, %clip, %extract, "original non remplacé, bibliothèque en échec");
+            });
+            match tried? {
                 Err(EngineError::ClipBusy(_)) if Instant::now() < limit => {
                     std::thread::sleep(NEXT_TRY);
                 }
@@ -37,7 +87,7 @@ impl AppCore {
                     self.forget_tries_on(clip);
                     return Ok(());
                 }
-                Err(error) => return Err(not_replaced(&error, request)),
+                Err(error) => return Err(refused(&error, request)),
             }
         }
     }
@@ -65,26 +115,43 @@ impl AppCore {
     }
 }
 
-fn not_replaced(error: &EngineError, request: &ExportRequest) -> Localized {
+fn refused(error: &EngineError, request: &ExportRequest) -> Refused {
     let (clip, extract) = (request.source.display(), request.output.display());
     tracing::warn!(%error, %clip, %extract, "original non remplacé");
     match error {
-        EngineError::ClipBusy(_) => Localized::new("replace_in_use"),
-        EngineError::Io(error) => {
-            Localized::new("replace_failed").with("detail", error.to_string())
+        EngineError::ClipBusy(_) => Localized::new("replace_in_use").into(),
+        EngineError::Io(error) => Localized::new("replace_failed")
+            .with("detail", error.to_string())
+            .into(),
+        EngineError::OriginalAside(name) => Refused {
+            aside: Some(request.source.with_file_name(name)),
+            error: error.localized(),
+        },
+        error => error.localized().into(),
+    }
+}
+
+// An antivirus or the indexer of Windows reads a file that was just written.
+fn drop_extract(extract: &Path) {
+    let limit = Instant::now() + PATIENCE;
+    while let Err(error) = std::fs::remove_file(extract) {
+        if error.kind() == ErrorKind::NotFound {
+            return;
         }
-        error => error.localized(),
+        if Instant::now() >= limit {
+            tracing::warn!(%error, extract = %extract.display(), "extrait annulé non retiré");
+            return;
+        }
+        std::thread::sleep(NEXT_TRY);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
     use crate::compress::JobState;
     use crate::export::{ExportFinished, ExportInput};
-    use crate::testing::TestApp;
+    use crate::testing::{TestApp, hold};
 
     fn replaces(clip: &Path) -> ExportInput {
         ExportInput {
@@ -184,14 +251,6 @@ mod tests {
         assert_eq!(folder.count(), 1);
     }
 
-    fn hold(clip: &Path) -> std::fs::File {
-        use std::os::windows::fs::OpenOptionsExt;
-        const SHARE_READ_AND_WRITE: u32 = 3;
-        let mut options = std::fs::OpenOptions::new();
-        options.read(true).share_mode(SHARE_READ_AND_WRITE);
-        options.open(clip).expect("held")
-    }
-
     fn asked_to_let_go(event: &AppEvent) -> bool {
         matches!(event, AppEvent::ExportReplaces(_))
     }
@@ -217,7 +276,7 @@ mod tests {
         assert_eq!(std::fs::read(&clip).expect("clip"), before);
         drop(playing);
         let finished = ended(&app);
-        assert!(finished.replaced(), "{:?}", finished.error);
+        assert!(finished.replaced, "{:?}", finished.error);
         assert_ne!(std::fs::read(&clip).expect("clip"), before);
     }
 
@@ -280,9 +339,84 @@ mod tests {
         app.held_job(&text(&clip), JobState::Failed { error });
         app.held_job(&text(&clip), JobState::Cancelled);
         app.held_job("another.mp4", JobState::Cancelled);
-        assert!(export(&app, &clip).replaced());
+        assert!(export(&app, &clip).replaced);
         let left = app.core.compress_jobs();
         let left: Vec<_> = left.iter().map(|job| job.source.as_str()).collect();
         assert_eq!(left, ["another.mp4"]);
+    }
+
+    #[test]
+    fn a_file_already_named_like_the_original_is_never_overwritten() {
+        let (app, clip, _) = with_a_clip("replace-name-taken");
+        let other = clip.with_file_name("clip_original.mp4");
+        std::fs::write(&other, b"another original").expect("other");
+        assert!(export(&app, &clip).replaced);
+        assert_eq!(std::fs::read(&other).expect("other"), b"another original");
+        let recycled = app.shell.recycled();
+        assert_eq!(recycled.len(), 1);
+        assert_ne!(recycled[0], other);
+    }
+
+    #[test]
+    fn an_original_left_aside_is_named_and_listed_beside_its_extract() {
+        let (app, clip, before) = with_a_clip("replace-aside");
+        app.shell.hold_when_recycled(&clip);
+        let finished = export(&app, &clip);
+        assert_eq!(code(&finished), "replace_original_aside");
+        assert!(finished.replaced && finished.path == Some(text(&clip)));
+        let aside = clip.with_file_name("clip_original.mp4");
+        assert_eq!(std::fs::read(&aside).expect("original"), before);
+        assert_ne!(std::fs::read(&clip).expect("extract"), before);
+        for listed in [&aside, &clip] {
+            assert!(app.core.get_clip(&text(listed)).is_ok(), "{listed:?}");
+        }
+    }
+
+    #[test]
+    fn an_extract_that_goes_away_meanwhile_replaces_nothing() {
+        let (app, clip, before) = with_a_clip("replace-extract-gone");
+        let playing = hold(&clip);
+        app.core.start_export(replaces(&clip)).expect("export");
+        app.shell.wait_for(asked_to_let_go);
+        std::fs::remove_file(clip.with_file_name("clip_extrait.mp4")).expect("removed");
+        drop(playing);
+        let finished = ended(&app);
+        assert!(finished.error.is_some() && !finished.replaced);
+        assert_eq!(finished.path, None);
+        assert_eq!(std::fs::read(&clip).expect("clip"), before);
+    }
+
+    #[test]
+    fn a_cancelled_extract_that_something_reads_for_a_moment_does_not_stay() {
+        let (app, clip, _) = with_a_clip("replace-cancelled-read");
+        let playing = hold(&clip);
+        let id = app.core.start_export(replaces(&clip)).expect("export");
+        app.shell.wait_for(asked_to_let_go);
+        let extract = clip.with_file_name("clip_extrait.mp4");
+        let reading = hold(&extract);
+        app.core.cancel_export(id);
+        std::thread::sleep(NEXT_TRY * 3);
+        assert!(extract.exists());
+        drop((reading, playing));
+        assert!(ended(&app).was_cancelled() && !extract.exists());
+    }
+
+    #[test]
+    fn the_quota_waits_for_the_end_of_a_replacement() {
+        let (app, clip, _) = with_a_clip("replace-quota");
+        app.start_engine();
+        app.stop_watching();
+        app.core
+            .set_config(serde_json::json!({ "storage": { "quota_gb": 1 } }))
+            .expect("quota");
+        let playing = hold(&clip);
+        app.core.start_export(replaces(&clip)).expect("export");
+        app.shell.wait_for(asked_to_let_go);
+        let large = app.large_clip("large", 2_000_000_000);
+        app.core.library_changed(std::slice::from_ref(&large));
+        assert!(large.exists(), "both files of the replacement still count");
+        drop(playing);
+        assert!(ended(&app).replaced);
+        assert!(!large.exists());
     }
 }

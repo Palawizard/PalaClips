@@ -123,6 +123,10 @@ impl PlayerPage {
             Ok(found) => found,
             Err(error) => {
                 self.place();
+                // It stopped when the player let go of the clip.
+                if self.reading.borrow().is_none() {
+                    self.read_waves();
+                }
                 return self.tell(error);
             }
         };

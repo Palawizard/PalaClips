@@ -6,7 +6,7 @@ use palaclips_engine::events::Localized;
 use slint::Global;
 
 use super::PlayerPage;
-use super::state::{CopyOf, Opened, keep_error};
+use super::state::{CopyOf, Opened};
 use crate::ui::Player as Shown;
 use crate::wiring::{handler, indexed, on};
 use crate::{app, window};
@@ -48,7 +48,7 @@ impl PlayerPage {
                 page.ask(
                     move |core| core.reveal_clip(&path),
                     |_, opened, shown| {
-                        keep_error(&mut opened.export.error, shown);
+                        opened.export.button_error = shown.err();
                     },
                 );
             }
@@ -144,7 +144,7 @@ impl PlayerPage {
             return finished.trouble();
         };
         if opened.clip.path == finished.source {
-            self.take_back(opened, finished.replaced());
+            self.take_back(opened, finished.replaced);
         }
         if !opened.export.may_be(finished.id) {
             return finished.trouble();

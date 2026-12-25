@@ -1,3 +1,5 @@
+use std::fs::File;
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -5,7 +7,7 @@ use palaclips_app_core::AppEvent;
 use palaclips_app_core::export::{ExportFinished, ExportProgress};
 use palaclips_app_core::i18n;
 use palaclips_app_core::library::LibraryChange;
-use palaclips_app_core::testing::{TestApp, listed_clip, wait_until};
+use palaclips_app_core::testing::{TestApp, hold, listed_clip, wait_until};
 use palaclips_app_core::view::cut::{AtCutEnd, Cut, CutEdge};
 use palaclips_app_core::view::drafts::DraftMix;
 use palaclips_engine::EngineError;
@@ -42,12 +44,20 @@ struct Told {
     position: f64,
     gains: Vec<f32>,
     seeks: usize,
+    _file: Option<File>,
 }
 
 #[derive(Clone, Default)]
 struct FakePlayer(Arc<Mutex<Told>>);
 
 impl FakePlayer {
+    fn holding(clip: &Path) -> Self {
+        Self(Arc::new(Mutex::new(Told {
+            _file: Some(hold(clip)),
+            ..Told::default()
+        })))
+    }
+
     fn told(&self) -> MutexGuard<'_, Told> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -136,6 +146,7 @@ fn finished(id: u32, path: Option<&str>, error: Option<&'static str>) -> ExportF
         id,
         source: String::new(),
         path: path.map(Into::into),
+        replaced: false,
         error: error.map(Localized::new),
         warnings: Vec::new(),
     }

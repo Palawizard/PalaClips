@@ -22,6 +22,8 @@ pub struct Export {
     pub replaced: bool,
     pub stopped: bool,
     pub error: Option<Localized>,
+    // Of the buttons beside the result: it goes once one of them works.
+    pub button_error: Option<Localized>,
     pub warnings: Vec<Localized>,
     pub copied: bool,
 }
@@ -83,14 +85,20 @@ impl Export {
             result: self.path.as_ref().map(result).unwrap_or_default(),
             shows_file: true,
             stopped: text_if(self.stopped, language, "export.cancelled"),
-            trouble: said_together(language, self.error.iter().chain(&self.warnings)),
+            trouble: said_together(
+                language,
+                self.error
+                    .iter()
+                    .chain(&self.warnings)
+                    .chain(&self.button_error),
+            ),
         }
     }
 
     fn finish(&mut self, finished: ExportFinished) {
         *self = Self {
             error: finished.failure().cloned(),
-            replaced: finished.replaced(),
+            replaced: finished.replaced,
             stopped: finished.was_cancelled(),
             path: finished.path,
             warnings: finished.warnings,
@@ -113,6 +121,7 @@ mod tests {
             id,
             source: String::new(),
             path: error.is_none().then(|| "extrait.mp4".into()),
+            replaced: false,
             error: error.map(Localized::new),
             warnings: Vec::new(),
         }
@@ -174,20 +183,20 @@ mod tests {
         let line = export.line(Language::En);
         assert!(line.running && !line.waits && line.result.is_empty());
         assert_eq!((line.done, line.percent.as_str()), (0.5, "50%"));
-        let made = |source: &str| {
+        let made = |replaced: bool| {
             let mut export = Export::started();
             export.numbered(7);
             export.ended(ExportFinished {
-                source: source.into(),
+                replaced,
                 path: Some(r"C:\Clips\a.mp4".into()),
                 warnings: vec![Localized::new("export_shorter").with("seconds", 2)],
                 ..finished(7, None)
             });
             export.line(Language::Fr)
         };
-        let line = made(r"C:\Clips\source.mp4");
+        let line = made(false);
         assert_eq!(line.result, "Exporté : a.mp4");
         assert!(line.shows_file && line.trouble.starts_with("L'extrait est plus court"));
-        assert_eq!(made(r"C:\Clips\a.mp4").result, "Original remplacé : a.mp4");
+        assert_eq!(made(true).result, "Original remplacé : a.mp4");
     }
 }

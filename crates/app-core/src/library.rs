@@ -284,6 +284,10 @@ impl AppCore {
             self.clear_alert(QUOTA_NOT_APPLIED);
             return Vec::new();
         }
+        if self.is_replacing() {
+            tracing::info!("remplacement en cours, quota pas encore appliqué");
+            return Vec::new();
+        }
         let QuotaOutcome { deleted, refused } = match self.apply_the_quota() {
             Ok(outcome) => outcome,
             Err(error) => {

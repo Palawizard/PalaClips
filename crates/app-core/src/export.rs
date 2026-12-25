@@ -14,8 +14,7 @@ use crate::rendering::{Told, guarded, told};
 use crate::shell::AppEvent;
 use crate::{AppCore, internal_error};
 
-const CANCELLED: &str = "export_cancelled";
-const ORIGINAL_ASIDE: &str = "replace_original_aside";
+pub(crate) const CANCELLED: &str = "export_cancelled";
 const PROGRESS_STEP: f64 = 0.01;
 pub(crate) const TOLD: Told = Told {
     starts_late: "export_starts_late",
@@ -51,6 +50,8 @@ pub struct ExportFinished {
     #[serde(skip)]
     pub source: String,
     pub path: Option<String>,
+    #[serde(skip)]
+    pub replaced: bool,
     pub error: Option<Localized>,
     pub warnings: Vec<Localized>,
 }
@@ -59,13 +60,10 @@ pub struct ExportFinished {
 pub(crate) struct Running {
     pub(crate) cancel: Arc<AtomicBool>,
     pub(crate) output: PathBuf,
+    pub(crate) replaces: bool,
 }
 
 impl ExportFinished {
-    pub fn replaced(&self) -> bool {
-        self.path.as_ref() == Some(&self.source)
-    }
-
     // What someone has to read when the export bar is not there to show it.
     pub fn trouble(self) -> Vec<Localized> {
         let failure = self.failure();
@@ -120,6 +118,7 @@ impl AppCore {
                 Running {
                     cancel,
                     output: reserved,
+                    replaces: input.replaces,
                 },
             );
             output
@@ -181,50 +180,42 @@ impl AppCore {
     ) {
         let warnings = written.as_ref().map(|losses| told(losses, &TOLD));
         let warnings = warnings.unwrap_or_default();
+        let extract = || Some(request.output.clone());
+        let mut changed = vec![request.output.clone()];
+        let mut replaced = false;
         let (path, error) = match (written, replaces) {
             (Err(error), _) => (None, Some(error)),
-            (Ok(_), None) => (Some(&request.output), None),
+            (Ok(_), None) => (extract(), None),
             // The original has what is missing here: it does not go to the recycle bin.
             (Ok(_), Some(_)) if !warnings.is_empty() => {
-                let error = Localized::new("replace_incomplete");
-                (Some(&request.output), Some(error))
+                (extract(), Some(Localized::new("replace_incomplete")))
             }
-            (Ok(_), Some(cancel)) => match self.replace_original(request, cancel) {
-                Ok(()) => (Some(&request.source), None),
-                Err(error) if error.code == CANCELLED => {
-                    self.drop_extract(&request.output);
-                    (None, Some(error))
-                }
-                Err(error) if request.output.exists() => (Some(&request.output), Some(error)),
-                Err(error) => (Some(&request.source), Some(error)),
-            },
+            (Ok(_), Some(cancel)) => {
+                let ended = self.replace_original(request, cancel);
+                changed.extend(ended.changed);
+                replaced = ended.replaced;
+                (ended.path, ended.error)
+            }
         };
         self.forget_export(id);
-        if let Some(path) = path {
-            let mut changed = vec![path.clone(), request.output.clone()];
-            if let Some(error) = &error
-                && error.code == ORIGINAL_ASIDE
-                && let Some(name) = error.params["name"].as_str()
-            {
-                changed.push(request.source.with_file_name(name));
-                changed.push(request.source.clone());
-            }
+        // The quota waited for the end of a replacement, whatever this end is.
+        if path.is_some() || replaces.is_some() {
             self.library_changed(&changed);
         }
         self.shell.emit(&AppEvent::ExportFinished(ExportFinished {
             id,
             source: request.source.to_string_lossy().into_owned(),
             path: path.map(|path| path.to_string_lossy().into_owned()),
+            replaced,
             error,
             warnings,
         }));
     }
 
-    fn drop_extract(&self, extract: &Path) {
-        if let Err(error) = std::fs::remove_file(extract) {
-            tracing::warn!(%error, extract = %extract.display(), "extrait annulé non retiré");
-        }
-        self.library_changed(&[extract.to_path_buf()]);
+    // The extract is beside its clip until it takes its place: together, they would push another clip out.
+    pub(crate) fn is_replacing(&self) -> bool {
+        let exports = self.exports.lock();
+        exports.is_ok_and(|exports| exports.values().any(|running| running.replaces))
     }
 
     fn forget_export(&self, id: u32) {
@@ -311,6 +302,7 @@ mod tests {
             id: 1,
             source: r"C:\Clips\Fortnite\Victoire.mp4".into(),
             path: None,
+            replaced: false,
             error: error.map(Localized::new),
             warnings: vec![Localized::new("export_shorter").with("seconds", 2)],
         };

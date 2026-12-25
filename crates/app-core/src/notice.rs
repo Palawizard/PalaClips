@@ -239,6 +239,7 @@ mod tests {
             id: 1,
             source: r"C:\Clips\Victoire.mp4".into(),
             path: path.map(|path| path.to_string_lossy().into_owned()),
+            replaced: false,
             error: error.map(Localized::new),
             warnings: Vec::new(),
         })

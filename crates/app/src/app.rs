@@ -257,6 +257,7 @@ mod tests {
                     id,
                     source: r"C:\Clips\Victoire.mp4".into(),
                     path: None,
+                    replaced: false,
                     error: Some(Localized::new(error)),
                     warnings: Vec::new(),
                 })
@@ -304,6 +305,7 @@ mod tests {
                     id: 1,
                     source: r"C:\Clips\Victoire.mp4".into(),
                     path: Some(r"C:\Clips\extrait.mp4".into()),
+                    replaced: false,
                     error: None,
                     warnings,
                 })

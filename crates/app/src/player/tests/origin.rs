@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use super::super::state::Wave;
 use super::*;
 
 // The window lets go of the app before the app ends.
@@ -168,7 +169,10 @@ fn a_player_lets_go_of_its_clip_until_the_end_of_the_replacement() {
     let path = test.clip.to_string_lossy().into_owned();
     page.release("C:/clips/other.mp4");
     assert!(!released());
-    page.change(|opened| opened.media.start(Box::new(FakePlayer::default())));
+    page.change(|opened| {
+        opened.media.start(Box::new(FakePlayer::default()));
+        opened.waves = vec![Wave::Waiting];
+    });
     test.opened
         .page
         .receive(AppEvent::ExportReplaces(path.clone()));
@@ -178,10 +182,87 @@ fn a_player_lets_go_of_its_clip_until_the_end_of_the_replacement() {
         id: 9,
         source: path,
         path: None,
+        replaced: false,
         error: Some(Localized::new("replace_in_use")),
         warnings: Vec::new(),
     });
     assert!(!released(), "even when another page asked for it");
+    assert!(page.reading.borrow().is_none());
+    test.opened.screen.pass(50);
+    assert!(page.reading.borrow().is_some(), "the waves are read again");
+}
+
+#[test]
+fn a_player_that_reads_the_clip_does_not_stop_its_replacement() {
+    let test = Exported::new("player-replace-playing");
+    let (page, shown) = (test.opened.player(), test.opened.player_shown());
+    let playing = FakePlayer::holding(&test.clip);
+    page.change(|opened| {
+        opened.move_edge(CutEdge::End, 0.5);
+        opened.media.start(Box::new(playing));
+    });
+    shown.invoke_toggle_replaces();
+    test.app.shell.clear();
+    shown.invoke_export();
+    test.opened.work_done();
+    let asks = |event: &AppEvent| matches!(event, AppEvent::ExportReplaces(_));
+    let ends = |event: &AppEvent| matches!(event, AppEvent::ExportFinished(_));
+    for wanted in [&asks as &dyn Fn(&AppEvent) -> bool, &ends] {
+        test.app.shell.wait_for(wanted);
+        let events = test.app.shell.events().into_iter();
+        let event = events.into_iter().find(|event| wanted(event));
+        let event = event.expect("event");
+        test.opened.page.receive(event.clone());
+        let released = page.opened.borrow().as_ref().expect("clip").released;
+        assert_eq!(released, asks(&event));
+    }
+    test.opened.work_done();
+    assert_eq!(shown.get_export_error(), "");
+    let opened = page.opened.borrow();
+    let opened = opened.as_ref().expect("clip");
+    assert!(opened.export.replaced && opened.duration < 0.8 && !opened.released);
+}
+
+#[test]
+fn a_replaced_clip_that_can_not_be_read_again_still_reads_its_waves() {
+    let test = Exported::new("player-replace-unread");
+    let page = test.opened.player();
+    let path = test.clip.to_string_lossy().into_owned();
+    page.change(|opened| opened.waves = vec![Wave::Waiting]);
+    page.release(&path);
+    std::fs::remove_file(&test.clip).expect("removed");
+    page.export_finished(ExportFinished {
+        id: 9,
+        source: path.clone(),
+        path: Some(path),
+        replaced: true,
+        error: None,
+        warnings: Vec::new(),
+    });
+    test.opened.work_done();
+    assert_ne!(test.opened.player_shown().get_error(), "");
+    assert!(page.reading.borrow().is_some());
+}
+
+#[test]
+fn a_refused_replacement_stays_said_once_the_copy_works() {
+    let test = Exported::new("player-replace-copied");
+    let shown = test.opened.player_shown();
+    test.app.shell.refuse_recycle();
+    shown.invoke_toggle_replaces();
+    test.export();
+    test.opened.work_done();
+    let refused = shown.get_export_error();
+    test.app.shell.refuse_copies(true);
+    shown.invoke_copy_exported();
+    test.opened.work_done();
+    assert!(shown.get_export_error().starts_with(refused.as_str()));
+    assert_ne!(shown.get_export_error(), refused);
+    test.app.shell.refuse_copies(false);
+    shown.invoke_copy_exported();
+    test.opened.work_done();
+    assert!(shown.get_copied());
+    assert_eq!(shown.get_export_error(), refused);
 }
 
 #[test]

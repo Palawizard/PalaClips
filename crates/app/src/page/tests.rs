@@ -172,6 +172,7 @@ fn a_work_that_ends_while_the_window_is_minimized_is_notified() {
             id: 1,
             source: clip.to_string_lossy().into(),
             path,
+            replaced: false,
             error: error.map(Localized::new),
             warnings: Vec::new(),
         }));
