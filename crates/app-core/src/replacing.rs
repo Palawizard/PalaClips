@@ -501,4 +501,37 @@ mod tests {
         assert!(finished.replaced && finished.path == Some(text(&clip)));
         assert_ne!(std::fs::read(&clip).expect("extract"), before);
     }
+
+    #[test]
+    fn the_mix_of_a_clip_stays_only_when_the_extract_has_the_same_tracks() {
+        for (tracks, mix, stays) in [
+            (vec![0], false, true),
+            (vec![0], true, false),
+            (Vec::new(), false, false),
+        ] {
+            let app = TestApp::new(&format!("replace-mix-{mix}-{stays}"));
+            let clip = app.video_clip_with_sound("clip");
+            app.open_library();
+            let half = crate::clips::TrackMix {
+                volume: 0.5,
+                ..crate::view::mix::FULL_VOLUME
+            };
+            let chosen = crate::clips::ClipMix {
+                tracks: vec![half],
+                full_mix_chosen: false,
+            };
+            app.core.set_clip_mix(&text(&clip), chosen).expect("mix");
+            let input = ExportInput {
+                gains: vec![0.5; tracks.len()],
+                tracks,
+                mix,
+                ..replaces(&clip)
+            };
+            app.core.start_export(input).expect("export");
+            let finished = ended(&app);
+            assert!(finished.replaced, "{:?}", finished.error);
+            let left = app.core.clip_mix(&text(&clip)).expect("read");
+            assert_eq!(left.is_some(), stays, "mixed: {mix}");
+        }
+    }
 }

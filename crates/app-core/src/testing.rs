@@ -583,6 +583,10 @@ impl TestApp {
         self.copy_of("blank.mp4", name)
     }
 
+    pub fn video_clip_with_sound(&self, name: &str) -> PathBuf {
+        self.copy_of("blank-with-sound.mp4", name)
+    }
+
     fn copy_of(&self, fixture: &str, name: &str) -> PathBuf {
         let path = self.clips_dir().join("Jeu").join(format!("{name}.mp4"));
         std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
