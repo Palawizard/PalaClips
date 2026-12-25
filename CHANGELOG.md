@@ -9,7 +9,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Réglages → Général : "Armer quand un jeu se lance", désactivé par défaut. Le replay s'arme quand un jeu
   passe au premier plan et se désarme une minute après sa fermeture ; le délai se choisit (#173).
 - Notifications : un clic sur celle d'un clip l'ouvre dans le lecteur, et son bouton "Copier" met le
-  fichier dans le presse-papiers. Un clic sur celle d'un échec ouvre la page État.
+  fichier dans le presse-papiers. Un clic sur celle d'un échec ouvre la page État, ou la page Compression
+  si c'est une copie que le presse-papiers a refusée.
 - Notifications : la fin d'un export ou d'une compression est signalée quand la fenêtre est fermée ou
   réduite.
 - Zone de notification : l'icône et son infobulle disent si le replay est armé, avec sa durée, ou
