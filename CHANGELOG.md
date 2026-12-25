@@ -5,6 +5,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [2.1.0] - 2026-12-25
+
 ### Ajouté
 - Réglages → Général : "Armer quand un jeu se lance", désactivé par défaut. Le replay s'arme quand un jeu
   passe au premier plan et se désarme une minute après sa fermeture ; le délai se choisit (#173).

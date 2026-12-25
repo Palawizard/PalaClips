@@ -43,9 +43,10 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 
 ## Fonctionnalités
 
-- **Replay instantané** : les 5 dernières secondes à 60 dernières minutes restent en mémoire ou
-  sur le disque. Un raccourci (`Alt+F10` par défaut) les sauvegarde sans quitter le jeu ; un
-  son et une notification confirment.
+- **Replay instantané** : les 5 dernières secondes à 60 dernières minutes restent en mémoire, ou
+  sur le disque dans le dossier de ton choix. Un raccourci (`Alt+F10` par défaut) les
+  sauvegarde sans quitter le jeu ; un son et une notification confirment. Il peut s'armer tout
+  seul quand un jeu se lance.
 - **Après l'appui** : le clip peut aussi continuer jusqu'à 10 min après le raccourci (par
   exemple 1 min avant + 10 s après) ; un nouvel appui le prolonge.
 - **Enregistrement d'écran** (`Ctrl+Alt+F9`) en MP4 fragmenté, lisible même si le PC plante en
@@ -65,12 +66,12 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
   retrouvée par le nom de son programme après un redémarrage.
 - **Galerie de clips** avec un lecteur multipiste : écoute piste par piste (muet, solo,
   volume, retenus par clip ; Mix complet coupé à l'ouverture pour ne rien entendre en double),
-  déplacement fluide même sur un long clip HEVC, découpe, export, copie du fichier pour le
-  coller dans Discord.
+  plein écran, déplacement fluide même sur un long clip HEVC, découpe à la souris ou en tapant
+  les temps, export à côté de l'original ou à sa place, copie du fichier pour le coller dans Discord.
 - **Compression à une taille cible** : 20 Mo pour Discord, 50 ou 500 Mo pour Nitro, ou une taille
   libre ; résolution et images par seconde choisies selon la taille, taille finale vérifiée.
   Depuis la galerie (un ou plusieurs clips), le lecteur ou par glisser-déposer depuis
-  l'Explorateur.
+  l'Explorateur. Dans le lecteur, *Compresser et copier* met le résultat directement dans le presse-papiers.
 - **Léger** : vit dans la zone de notification ; fenêtre fermée, il ne reste qu'un petit
   processus.
 - **Respect de la vie privée** : aucun compte, aucune télémétrie, aucune injection dans les
@@ -207,7 +208,8 @@ l'estimation s'affiche dans Réglages → Replay & qualité). Sur le disque, la 
 mais le replay s'écrit en continu ; c'est le bon choix pour les longues durées.
 
 **Comment ouvrir les pistes dans DaVinci Resolve ?** Importe le clip : chaque piste audio
-arrive séparément, avec son nom, déjà synchronisée avec la vidéo.
+arrive séparément, avec son nom, déjà synchronisée avec la vidéo. Garde le codec audio sur AAC,
+le choix par défaut, pour la meilleure compatibilité.
 
 **Quelque chose ne marche pas.** Réglages → Général → Diagnostic → *Exporter...* crée un zip
 avec les journaux, les réglages et les infos système. Le chemin de ton profil, le nom du PC et

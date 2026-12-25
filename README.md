@@ -43,9 +43,9 @@ Anti-Cheat.
 
 ## Features
 
-- Instant replay: the last 5 seconds to 60 minutes stay in memory or on disk. A hotkey
-  (`Alt+F10` by default) saves them without leaving the game; a sound and a notification
-  confirm the save.
+- Instant replay: the last 5 seconds to 60 minutes stay in memory, or on disk in the folder
+  you choose. A hotkey (`Alt+F10` by default) saves them without leaving the game; a sound and
+  a notification confirm the save. It can arm on its own when a game starts.
 - After the press: the clip can also keep going for up to 10 min after the hotkey (for
   example 1 min before + 10 s after); pressing again extends it.
 - **Screen recording** (`Ctrl+Alt+F9`) in a fragmented MP4 that stays readable even if the PC
@@ -64,11 +64,13 @@ Anti-Cheat.
 - **Screen or window capture** through Windows Graphics Capture; a window is found again by
   its program name after a restart.
 - **Clip gallery** with a multitrack player: listen track by track (mute, solo, volume,
-  remembered per clip; Full mix muted on opening so nothing plays twice), smooth scrubbing even
-  on long HEVC clips, trim, export, or copy the file to paste it into Discord.
+  remembered per clip; Full mix muted on opening so nothing plays twice), full screen, smooth
+  scrubbing even on long HEVC clips, trim with the mouse or by typing the times, export next to
+  the original or in its place, or copy the file to paste it into Discord.
 - Compress to a target size: 20 MB for Discord, 50 or 500 MB for Nitro, or any size;
   resolution and frame rate follow the size, and the final size is checked. From the gallery (one
-  or several clips), the player, or by dragging files from File Explorer.
+  or several clips), the player, or by dragging files from File Explorer. In the player, *Compress and
+  copy* puts the result straight in the clipboard.
 - Lightweight: lives in the notification area; with the window closed, only one small
   process remains.
 - Private: no account, no telemetry, no injection into games.
@@ -192,7 +194,8 @@ Settings → Replay & quality). On disk, RAM stays free but the replay is writte
 it's the right choice for long durations.
 
 **How do I open the tracks in DaVinci Resolve?** Import the clip: each audio track comes in
-separately, with its name, already in sync with the video.
+separately, with its name, already in sync with the video. Keep the audio codec on AAC, the
+default, for the widest compatibility.
 
 **Something doesn't work.** Settings → General → Diagnostics → *Export...* creates a zip with
 the logs, the settings and system info. Your profile path, PC name and account name are
