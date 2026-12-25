@@ -7,8 +7,7 @@ const TRIES: usize = 40;
 const NEXT_TRY: Duration = Duration::from_millis(50);
 
 impl Library {
-    // The extract takes the name, the date and the place of the clip, whose file goes to the recycle bin.
-    // It goes there under another name: put back from the bin, it does not fall on the extract.
+    // The original goes to the recycle bin under another name: put back from there, it does not fall on the extract.
     pub fn replace(
         &self,
         clip: &Path,
@@ -38,7 +37,12 @@ impl Library {
     // A quota was agreed to with this clip: a new size does not make it a clip nobody counted.
     fn replaced(&self, clip: &Path, extract: &Path, keeps_mix: bool) -> Result<()> {
         self.forget_deleted(extract)?;
-        std::fs::remove_file(paths::thumbnail_in(&self.thumbnails, clip)).ok();
+        match std::fs::remove_file(paths::thumbnail_in(&self.thumbnails, clip)) {
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                tracing::warn!(%error, clip = %clip.display(), "image de l'original gardée");
+            }
+            _ => {}
+        }
         let counted_ms: Option<i64> = self
             .conn
             .query_row(
@@ -100,8 +104,8 @@ fn swap(
         return Err(put_back(&[(aside, clip)], aside).err().unwrap_or(error));
     }
     let recycled = recycle(aside);
-    // A disk that no longer answers does not prove that the original is in the recycle bin.
-    let gone = matches!(aside.try_exists(), Ok(false));
+    // A disk that was unplugged does not prove that the original is in the recycle bin.
+    let gone = clip.exists() && matches!(aside.try_exists(), Ok(false));
     match recycled {
         Ok(()) if gone => Ok(()),
         Err(error) if gone => {

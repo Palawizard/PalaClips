@@ -167,6 +167,37 @@ fn an_original_that_can_not_come_back_never_falls_on_the_extract() {
 }
 
 #[test]
+fn an_original_stuck_under_its_other_name_leaves_the_extract_as_it_was() {
+    let test = Replaced::new("replace-stuck-aside");
+    let [clip, extract, _] = test.files()[..] else {
+        panic!("three files");
+    };
+    let holding = std::cell::RefCell::new(None);
+    let refused = test.replace(true, |aside| {
+        holding.replace(Some(hold(aside)));
+        Err(EngineError::NoRecycleBin)
+    });
+    assert!(
+        matches!(refused, Err(EngineError::OriginalAside(_))),
+        "{refused:?}"
+    );
+    assert_eq!(test.files(), [None, extract, clip]);
+}
+
+#[test]
+fn a_disk_unplugged_meanwhile_does_not_count_as_a_replacement() {
+    let test = Replaced::new("replace-unplugged");
+    let folder = test.clip.parent().expect("folder");
+    let away = folder.with_file_name("away");
+    let refused = test.replace(true, |_| Ok(std::fs::rename(folder, &away)?));
+    assert!(
+        matches!(refused, Err(EngineError::OriginalAside(_))),
+        "{refused:?}"
+    );
+    assert!(away.join("clip_original.mp4").exists());
+}
+
+#[test]
 fn only_a_file_that_is_gone_counts_as_recycled() {
     let test = Replaced::new("replace-gone-anyway");
     let before = test.files();
