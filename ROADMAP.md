@@ -43,6 +43,10 @@ PalaClips needs Windows 11 today. Windows 10 version 2004 (build 19041) and late
 
 ## Done
 
+- **Version 2.1.0**: every failure is reported with its own sound; the replay can arm when a game
+  starts; the player gets full screen, typed trim times, a zoom, *Replace the original* and
+  *Compress and copy*; the folder of the buffer on disk and the audio codec (AAC or Opus) can be
+  chosen; the installer falls back to English and the logs are in English.
 - **Version 2.0.0**: the interface is rewritten as a native app, without WebView2, and uses much
   less memory; interface and installer in Spanish; the Game track can follow an app you choose;
   the audio bitrate can be set; F1 to F11 work as hotkeys on their own.

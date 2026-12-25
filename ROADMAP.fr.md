@@ -48,6 +48,11 @@ pourrait marcher :
 
 ## Fait
 
+- **Version 2.1.0** : chaque échec est signalé avec son propre son ; le replay peut s'armer quand
+  un jeu se lance ; le lecteur gagne le plein écran, les temps de découpe au clavier, un zoom,
+  *Remplacer l'original* et *Compresser et copier* ; le dossier du tampon sur disque et le codec
+  audio (AAC ou Opus) se choisissent ; l'installeur a l'anglais comme langue de repli et les
+  journaux sont en anglais.
 - **Version 2.0.0** : l'interface est réécrite en natif, sans WebView2, et prend beaucoup moins de
   mémoire ; interface et installeur en espagnol ; la piste Jeu peut suivre une appli choisie ;
   le débit audio se règle ; F1 à F11 servent aussi seules de raccourcis.
