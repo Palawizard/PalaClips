@@ -450,7 +450,7 @@ impl Library {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                  ON CONFLICT(path) DO UPDATE SET name = ?2, game = ?3, kind = ?4, modified_ms = ?5,
                      size_bytes = ?6, duration_secs = ?7, tracks = ?8, thumbnail = ?9, fps = ?10,
-                     counted_ms = ?11",
+                     counted_ms = COALESCE(?11, CASE WHEN modified_ms = 0 THEN counted_ms END)",
                 params![
                     key(&file.path),
                     name,
@@ -621,7 +621,7 @@ impl Library {
             .flatten())
     }
 
-    pub fn rename(&self, path: &Path, name: &str) -> Result<PathBuf> {
+    pub fn rename(&mut self, path: &Path, name: &str) -> Result<PathBuf> {
         let name = name.trim();
         check_file_name(name)?;
         let renamed = path.with_file_name(format!("{name}.mp4"));
@@ -650,6 +650,9 @@ impl Library {
             .map_err(db_error)?;
         self.drop_set_aside(&renamed)?;
         change.commit().map_err(db_error)?;
+        if self.spared.remove(path) {
+            self.spared.insert(renamed.clone());
+        }
         Ok(renamed)
     }
 

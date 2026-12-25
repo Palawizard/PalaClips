@@ -234,8 +234,8 @@ fn an_extract_that_goes_away_meanwhile_replaces_nothing() {
     std::fs::remove_file(clip.with_file_name("clip_extrait.mp4")).expect("removed");
     drop(playing);
     let finished = ended(&app);
-    assert!(finished.error.is_some() && !finished.replaced);
-    assert_eq!(finished.path, None);
+    assert_eq!(code(&finished), "replace_extract_gone");
+    assert!(!finished.replaced && finished.path.is_none());
     assert_eq!(std::fs::read(&clip).expect("clip"), before);
 }
 
@@ -377,4 +377,38 @@ fn the_mix_of_a_clip_stays_only_when_the_extract_has_the_same_tracks() {
         let left = app.core.clip_mix(&text(&clip)).expect("read");
         assert_eq!(left.is_some(), stays, "mixed: {mix}");
     }
+}
+
+#[test]
+fn an_extract_that_another_app_reads_is_not_taken_for_the_original() {
+    let (app, clip, before) = with_a_clip("replace-extract-held");
+    let playing = hold(&clip);
+    app.core.start_export(replaces(&clip)).expect("export");
+    app.shell.wait_for(asked_to_let_go);
+    let extract = clip.with_file_name("clip_extrait.mp4");
+    let reading = hold(&extract);
+    drop(playing);
+    let finished = ended(&app);
+    assert_eq!(code(&finished), "replace_extract_in_use");
+    assert_eq!(finished.path, Some(text(&extract)));
+    assert_eq!(std::fs::read(&clip).expect("clip"), before);
+    drop(reading);
+}
+
+#[test]
+fn a_cancelled_replacement_does_not_keep_its_clip_from_the_quota() {
+    let (app, clip, _) = near_the_quota("replace-quota-cancelled", false);
+    let playing = hold(&clip);
+    let id = app.core.start_export(replaces(&clip)).expect("export");
+    app.shell.wait_for(asked_to_let_go);
+    app.core.cancel_export(id);
+    assert!(ended(&app).was_cancelled());
+    drop(playing);
+    std::thread::sleep(NEXT_TRY);
+    let later = app.video_clip("later");
+    let file = std::fs::File::options().write(true).open(&later);
+    file.and_then(|file| file.set_modified(std::time::SystemTime::now()))
+        .expect("date");
+    app.core.library_changed(std::slice::from_ref(&later));
+    assert!(!clip.exists() && later.exists());
 }

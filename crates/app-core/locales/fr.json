@@ -730,6 +730,8 @@
     "clip_cut_short": "Clip arrêté avant la fin : {reason}. Le début est gardé.",
     "compress_cancelled": "Compression annulée.",
     "replace_in_use": "L'original n'a pas été remplacé : il attend d'être compressé ou il est ouvert dans une autre appli. L'extrait est gardé à côté.",
+    "replace_extract_in_use": "L'original n'a pas été remplacé : l'extrait est ouvert dans une autre appli. Il est gardé à côté.",
+    "replace_extract_gone": "L'original n'a pas été remplacé : l'extrait a disparu avant de prendre sa place.",
     "replace_no_bin": "L'original n'a pas été remplacé : Windows ne peut pas le mettre à la Corbeille (disque sans Corbeille ou fichier trop gros). L'extrait est gardé à côté.",
     "replace_failed": "L'original n'a pas été remplacé : {detail}. L'extrait est gardé à côté.",
     "replace_incomplete": "L'original n'a pas été remplacé : il manque une partie de l'extrait. L'extrait est gardé à côté.",

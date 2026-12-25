@@ -730,6 +730,8 @@
     "clip_cut_short": "Clip stopped early: {reason}. The start is kept.",
     "compress_cancelled": "Compression cancelled.",
     "replace_in_use": "The original was not replaced: it is waiting to be compressed or open in another app. The export is kept beside it.",
+    "replace_extract_in_use": "The original was not replaced: the export is open in another app. It is kept beside it.",
+    "replace_extract_gone": "The original was not replaced: the export disappeared before it could take its place.",
     "replace_no_bin": "The original was not replaced: Windows cannot move it to the Recycle Bin (drive without one, or file too large). The export is kept beside it.",
     "replace_failed": "The original was not replaced: {detail}. The export is kept beside it.",
     "replace_incomplete": "The original was not replaced: part of the export is missing. The export is kept beside it.",

@@ -40,14 +40,14 @@ impl Library {
         swapped
     }
 
-    // Written before anything moves: an original left there, even by a power cut, is still a favorite.
+    // Written before anything moves: an original left there, even by a power cut, is still a favorite and still counted.
     pub(super) fn know_aside(&self, clip: &Path, aside: &Path) -> Result<()> {
         let name = aside.file_stem().unwrap_or_default().to_string_lossy();
         self.conn
             .execute(
                 "INSERT OR REPLACE INTO clips
-                     (path, name, game, kind, modified_ms, size_bytes, duration_secs, fps, tracks, favorite, mix)
-                 SELECT ?2, ?3, game, kind, 0, size_bytes, duration_secs, fps, tracks, favorite, mix
+                     (path, name, game, kind, modified_ms, size_bytes, duration_secs, fps, tracks, favorite, mix, counted_ms)
+                 SELECT ?2, ?3, game, kind, 0, size_bytes, duration_secs, fps, tracks, favorite, mix, counted_ms
                  FROM clips WHERE path = ?1",
                 params![key(clip), key(aside), name],
             )

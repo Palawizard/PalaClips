@@ -124,9 +124,16 @@ impl AppCore {
 fn refused(error: &EngineError, request: &ExportRequest) -> Refused {
     let (clip, extract) = (request.source.display(), request.output.display());
     tracing::warn!(%error, %clip, %extract, "original non remplacé");
+    let of_the_extract = request.output.file_name().unwrap_or_default();
     match error {
+        EngineError::ClipBusy(name) if of_the_extract == name.as_str() => {
+            Localized::new("replace_extract_in_use").into()
+        }
         EngineError::ClipBusy(_) => Localized::new("replace_in_use").into(),
         EngineError::NotRecycled(_) => Localized::new("replace_not_recycled").into(),
+        EngineError::Io(_) if !request.output.exists() && request.source.exists() => {
+            Localized::new("replace_extract_gone").into()
+        }
         EngineError::Io(error) => Localized::new("replace_failed")
             .with("detail", error.to_string())
             .into(),
@@ -134,6 +141,9 @@ fn refused(error: &EngineError, request: &ExportRequest) -> Refused {
             aside: Some(request.source.with_file_name(name)),
             error: error.localized(),
         },
+        EngineError::FileMissing if request.source.exists() => {
+            Localized::new("replace_extract_gone").into()
+        }
         error => error.localized().into(),
     }
 }

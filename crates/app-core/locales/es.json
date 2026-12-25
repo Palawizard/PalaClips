@@ -730,6 +730,8 @@
     "clip_cut_short": "El clip se ha detenido antes de tiempo: {reason}. Se conserva el principio.",
     "compress_cancelled": "Compresión cancelada.",
     "replace_in_use": "El original no se ha reemplazado: espera a ser comprimido o está abierto en otra aplicación. El recorte se guarda al lado.",
+    "replace_extract_in_use": "El original no se ha reemplazado: el recorte está abierto en otra aplicación. Se guarda al lado.",
+    "replace_extract_gone": "El original no se ha reemplazado: el recorte ha desaparecido antes de ocupar su lugar.",
     "replace_no_bin": "El original no se ha reemplazado: Windows no puede moverlo a la Papelera (disco sin Papelera o archivo demasiado grande). El recorte se guarda al lado.",
     "replace_failed": "El original no se ha reemplazado: {detail}. El recorte se guarda al lado.",
     "replace_incomplete": "El original no se ha reemplazado: falta una parte del recorte. El recorte se guarda al lado.",

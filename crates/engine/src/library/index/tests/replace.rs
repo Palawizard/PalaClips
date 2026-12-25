@@ -112,10 +112,10 @@ fn nothing_moves_while_another_program_holds_the_clip_or_the_extract() {
     for held in [&test.clip, &test.extract] {
         let holding = hold(held);
         let refused = test.replace(true, |_| panic!("nothing to recycle"));
-        assert!(
-            matches!(refused, Err(EngineError::ClipBusy(_))),
-            "{refused:?}"
-        );
+        let Err(EngineError::ClipBusy(name)) = refused else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(held.file_name(), Some(name.as_ref()));
         drop(holding);
         test.stays_whole(&before);
     }
@@ -274,4 +274,47 @@ fn a_replacement_that_nothing_finished_leaves_the_original_whole_and_listed() {
         let listed = test.library.query(&ClipQuery::default()).expect("clips");
         assert_eq!(listed.len(), 2, "after {moves}");
     }
+}
+
+#[test]
+fn the_original_is_whole_and_known_under_its_other_name_before_it_is_recycled() {
+    let test = Replaced::new("replace-order");
+    let [clip, extract] =
+        [&test.clip, &test.extract].map(|path| std::fs::read(path).expect("file"));
+    test.replace(true, |aside| {
+        assert_eq!(std::fs::read(aside)?, clip);
+        assert_eq!(std::fs::read(&test.clip)?, extract);
+        assert!(!test.extract.exists());
+        assert!(test.library.clip(aside)?.expect("known").favorite);
+        Ok(std::fs::remove_file(aside)?)
+    })
+    .expect("replaced");
+}
+
+#[test]
+fn an_original_left_aside_was_counted_by_the_quota_under_its_own_name() {
+    let mut test = Replaced::new("replace-aside-counted");
+    test.library.set_favorite(&test.clip, false).expect("star");
+    let agreed = test.library.plan_quota(u64::MAX).expect("plan").counted_ms + 1;
+    let holding = std::cell::RefCell::new(None);
+    let refused = test.replace(true, |_| {
+        holding.replace(Some(hold(&test.clip)));
+        Err(EngineError::NoRecycleBin)
+    });
+    assert!(matches!(refused, Err(EngineError::OriginalAside(_))));
+    drop(holding);
+    test.library.sync().expect("sync");
+    let quota = test.library.apply_quota(1, agreed).expect("quota");
+    assert!(quota.is_some(), "the original was counted before");
+}
+
+#[test]
+fn a_file_the_app_said_it_kept_is_still_kept_under_a_new_name() {
+    let mut test = Replaced::new("replace-spared-renamed");
+    test.library.set_favorite(&test.clip, false).expect("star");
+    test.library.spare(test.clip.clone());
+    test.library.rename(&test.clip, "Top 1").expect("renamed");
+    let plan = test.library.plan_quota(0).expect("plan");
+    let deleted: Vec<_> = plan.deleted.iter().map(|clip| clip.path.clone()).collect();
+    assert_eq!(deleted, [key(&test.extract)]);
 }

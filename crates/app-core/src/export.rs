@@ -180,6 +180,7 @@ impl AppCore {
     ) {
         let warnings = written.as_ref().map(|losses| told(losses, &TOLD));
         let warnings = warnings.unwrap_or_default();
+        let was_written = written.is_ok();
         let extract = || Some(request.output.clone());
         let mut changed = vec![request.output.clone()];
         let mut replaced = false;
@@ -198,7 +199,8 @@ impl AppCore {
             }
         };
         // The quota may already be over: it would take the original that was just said to be kept.
-        if replaces.is_some() && error.is_some() {
+        let gave_up = error.as_ref().is_some_and(|error| error.code != CANCELLED);
+        if was_written && replaces.is_some() && gave_up {
             self.spare_originals(changed.iter().chain([&request.source]));
         }
         self.forget_export(id);
