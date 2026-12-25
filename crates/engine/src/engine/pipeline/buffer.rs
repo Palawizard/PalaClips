@@ -21,14 +21,14 @@ impl Buffer {
         }
         let Some(chosen) = &replay.disk_dir else {
             return Ok(Self {
-                spool: Some(Spool::new(default_dir()?)?),
+                spool: Some(Spool::new(&default_dir()?)?),
                 alert: None,
             });
         };
         // A chosen folder that is gone is not made again: its drive may be another one now.
         let opened = std::fs::metadata(chosen)
             .map_err(Into::into)
-            .and_then(|_| Spool::new(replay.disk_folder()?));
+            .and_then(|_| Spool::new(&replay.disk_folder()?));
         match opened {
             Ok(spool) => Ok(Self {
                 spool: Some(spool),
@@ -37,7 +37,7 @@ impl Buffer {
             Err(error) => {
                 tracing::warn!(%error, dir = %chosen.display(), "buffer folder refused, default one used");
                 Ok(Self {
-                    spool: Some(Spool::new(default_dir()?)?),
+                    spool: Some(Spool::new(&default_dir()?)?),
                     alert: Some(refused(chosen.display().to_string())),
                 })
             }
@@ -105,6 +105,7 @@ mod tests {
                 true => files_under(&path),
                 false => vec![path],
             })
+            .filter(|path| path.extension().is_some_and(|kind| kind == "seg"))
             .collect()
     }
 

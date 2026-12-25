@@ -5,6 +5,7 @@ use std::time::Duration;
 use crossbeam_channel::{RecvTimeoutError, unbounded};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 
+use crate::config::DISK_FOLDER;
 use crate::error::{EngineError, Result};
 
 const QUIET: Duration = Duration::from_millis(1_500);
@@ -28,7 +29,9 @@ pub fn watch(
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         if let Ok(event) = event {
             for path in event.paths {
-                changes.send(path).ok();
+                if !is_the_buffer(&path) {
+                    changes.send(path).ok();
+                }
             }
         }
     })
@@ -59,6 +62,12 @@ pub fn watch(
     Ok(LibraryWatch { _watcher: watcher })
 }
 
+// The buffer may be in the folder of the clips, where it writes all the time.
+fn is_the_buffer(path: &Path) -> bool {
+    path.components()
+        .any(|part| part.as_os_str() == DISK_FOLDER)
+}
+
 fn watch_error(error: notify::Error) -> EngineError {
     EngineError::Library(error.to_string())
 }
@@ -79,6 +88,9 @@ mod tests {
             batches.send(paths).ok();
         })
         .expect("watch");
+        let buffer = dir.join(DISK_FOLDER).join("0");
+        std::fs::create_dir_all(&buffer).expect("buffer");
+        std::fs::write(buffer.join("00000000.seg"), b"image").expect("write");
         std::fs::write(dir.join("a.mp4"), b"a").expect("write");
         std::fs::write(dir.join("b.mp4"), b"b").expect("write");
         let batch = received
@@ -88,6 +100,7 @@ mod tests {
             batch.contains(&dir.join("a.mp4")) && batch.contains(&dir.join("b.mp4")),
             "{batch:?}"
         );
+        assert!(!batch.iter().any(|path| is_the_buffer(path)), "{batch:?}");
         drop(watch);
         std::fs::remove_dir_all(&dir).ok();
     }

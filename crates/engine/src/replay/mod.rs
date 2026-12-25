@@ -1,3 +1,4 @@
+mod place;
 mod ring;
 #[cfg(windows)]
 mod store;

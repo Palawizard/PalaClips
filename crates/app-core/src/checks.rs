@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use palaclips_engine::config::ReplaySettings;
 use palaclips_engine::diagnostic;
 use palaclips_engine::events::Localized;
 use palaclips_engine::paths;
@@ -29,6 +30,13 @@ pub fn check_folder(dir: &Path) -> Result<(), Localized> {
             .with("path", dir.display().to_string())
             .with("detail", reason(&error))
     })
+}
+
+// The folder of the segments may be there already, and refuse what the chosen one accepts.
+pub fn check_buffer_folder(replay: &ReplaySettings) -> Result<(), Localized> {
+    let own = replay.disk_folder().ok().filter(|own| own.exists());
+    let written = own.as_ref().or(replay.disk_dir.as_ref());
+    written.map_or(Ok(()), |dir| check_folder(dir))
 }
 
 pub fn diagnostic_file_name() -> String {

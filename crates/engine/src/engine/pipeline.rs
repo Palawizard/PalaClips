@@ -95,10 +95,7 @@ impl Pipeline {
         let buffer = Buffer::open(&config.replay, paths::replay_spool_dir)?;
         let game = Arc::new(Mutex::new(CurrentGame::of(config)));
         let foreground = follow_foreground(&game)?;
-        tell(events, capture_started(config, &capture));
-        if let Some(alert) = buffer.alert {
-            tell(events, alert);
-        }
+        announce(events, capture_started(config, &capture), buffer.alert);
         tracing::info!(
             encoder = %encoder.name,
             width = video.size.width,
@@ -186,6 +183,14 @@ impl Pipeline {
         }
         drain.join().ok();
         tracing::info!("replay disarmed");
+    }
+}
+
+// The start clears the alerts of the capture before: the one of the buffer comes after it.
+fn announce(events: &Sender<EngineEvent>, started: EngineEvent, alert: Option<EngineEvent>) {
+    tell(events, started);
+    if let Some(alert) = alert {
+        tell(events, alert);
     }
 }
 
@@ -295,7 +300,52 @@ fn capture_label(target: &CaptureTarget, fell_back: bool) -> Localized {
 
 #[cfg(test)]
 mod tests {
+    use rsmpeg::ffi;
+
     use super::*;
+    use crate::config::{AppTrack, AudioCodec};
+
+    #[test]
+    fn the_alert_of_the_buffer_comes_after_the_start_of_the_capture() {
+        let (events, received) = crossbeam_channel::unbounded();
+        let [started, alert] = [1.0, 2.0].map(|buffered_secs| EngineEvent::ReplayStats {
+            buffered_secs,
+            bytes: 0,
+        });
+        announce(&events, started.clone(), Some(alert.clone()));
+        announce(&events, started.clone(), None);
+        let told: Vec<_> = received.try_iter().collect();
+        assert_eq!(
+            format!("{told:?}"),
+            format!("{:?}", [&started, &alert, &started])
+        );
+    }
+
+    #[test]
+    fn every_track_is_written_in_the_codec_chosen() {
+        let ids = [ffi::AV_CODEC_ID_AAC, ffi::AV_CODEC_ID_OPUS];
+        for (codec, id) in AudioCodec::ALL.into_iter().zip(ids) {
+            let mut config = EngineConfig::default();
+            config.audio.codec = codec;
+            config.audio.record_full_mix = false;
+            config.audio.record_microphone = false;
+            config.audio.auto_game_track = false;
+            config.audio.app_tracks = vec![AppTrack {
+                exe_name: "palaclips-not-running.exe".into(),
+                label: "App".into(),
+                enabled: true,
+                sync_offset_ms: 0,
+            }];
+            let tracks = start_tracks(&config, Hns::now()).expect("tracks");
+            let written = tracks
+                .iter()
+                .map(|track| track.stream().codec_parameters.codec_id);
+            assert_eq!(written.collect::<Vec<_>>(), [id], "{codec:?}");
+            for track in tracks {
+                track.stop(Hns::now()).expect("stopped");
+            }
+        }
+    }
 
     #[test]
     fn capture_label_names_the_window_or_its_fallback_screen() {

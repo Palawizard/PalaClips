@@ -16,7 +16,7 @@
 │  │                                             │        │ fermeture            │ │
 │  │  capture ─► pacer CFR ─► encode vidéo ─┐    │        └──────────────────────┘ │
 │  │                                        ├─► fan-out ─┬─► replay (PacketRing)  │ │
-│  │  audio x N ─► combleur ─► encode AAC ──┘            └─► record (mux hybride) │ │
+│  │  audio x N ─► combleur ─► encode son ──┘            └─► record (mux hybride) │ │
 │  │                                                                             │ │
 │  │  sources (sessions audio, processus, écrans)   library (index des clips)    │ │
 │  └─────────────────────────────────────────────┘                                │
@@ -127,7 +127,7 @@ Modules du moteur (`crates/engine/src/`) :
 | `clock` | `Hns` (QPC en 100 ns), conversions vers bases de temps | 0 (fait) |
 | `config` | `EngineConfig` sérialisable + validation | 0 (fait) |
 | `events` | `EngineEvent` (contrat moteur → UI) | 0 (fait) |
-| `error` | `EngineError` (messages FR affichables) | 0 (fait) |
+| `error` | `EngineError` (messages en anglais, texte affiché par code) | 0 (fait) |
 | `replay` | `PacketRing` purgé par âge, estimation RAM, `plan_clip`, paquets en RAM ou sur disque (`Spool`) | 0 (file) (fait) / 4 (fait) |
 | `capture` | WGC, énumération écrans/fenêtres, pacer CFR, repli (miniatures : phase 5) | 1 (fait) |
 | `encode` | FFmpeg (rsmpeg) : NVENC/AMF/QSV, encodeurs CPU (`h264_mf`, SVT-AV1), conversion GPU, détection par test réel ; AAC et Opus | 1 (fait) / 2 / v1.1 |
@@ -314,7 +314,7 @@ tenu pendant un appel système bloquant.
 |---|---|---|---|
 | Capture (callback WGC) | images WGC | "dernière image" (texture GPU) | un `CopyResource`, jamais de travail lourd |
 | Vidéo (`palaclips-video`) | dernière image | `AVPacket` vidéo (canal borné) | pacer CFR sur QPC + conversion GPU + encodeur : une seule session matérielle |
-| Audio × N (`palaclips-audio-<piste>`, un par source) | WASAPI | `AVPacket` AAC ou Opus (canal borné) | 48 kHz stéréo f32, `WaitForMultipleObjects` (arrêt, données, défaut changé), réveil après 50 ms sans paquet pour combler ; gain, décalage de synchro, `GapFiller`, AAC dans le même fil |
+| Audio × N (`palaclips-audio-<piste>`, un par source) | WASAPI | `AVPacket` AAC ou Opus (canal borné) | 48 kHz stéréo f32, `WaitForMultipleObjects` (arrêt, données, défaut changé), réveil après 50 ms sans paquet pour combler ; gain, décalage de synchro, `GapFiller`, encodage dans le même fil |
 | Moteur (`palaclips-engine`) | commandes (`EngineHandle`) + paquets de tous les flux + alertes des pistes | un `PacketRing` par flux, événements | un seul fil : armer, désarmer, sauvegarder, reconfigurer ; `select` sur les canaux, réveil chaque seconde pour `replay_stats` ; paquets partagés par référence FFmpeg (`av_packet_clone`), sans copie, pour le replay et (phase 6) l'enregistreur |
 | Écriture replay (`palaclips-replay-save`) | instantané du `PacketRing` | MP4 | lancée à la sauvegarde, n'arrête pas la capture ; un fil par sauvegarde, attendu à l'arrêt du moteur |
 | Enregistreur | paquets | MP4 hybride | écriture continue ; la fin d'un enregistrement ou d'un clip prolongé s'écrit dans son propre fil, attendu à l'arrêt du moteur |
@@ -349,10 +349,12 @@ audio : GetBuffer → pu64QPCPosition (QPC, 100 ns)
   `start_time = 0`), puis MP4 écrit par `palaclips-replay-save`, qui émet `clip_saved`
   (chemin, durée, latence depuis la commande).
 - Stockage disque (`Spool`) : données des paquets dans des segments de 4 s
-  (`%LOCALAPPDATA%\com.palawi.palaclips\replay\NNNNNNNN.seg`), le ring ne garde que les positions ;
-  un segment se supprime dès que plus aucun paquet ne le référence ; les restes d'une session
-  précédente sont effacés au démarrage. Un autre dossier peut être choisi (`replay.disk_dir`) : les
-  segments vont dans son sous-dossier `PalaClips replay`, le seul endroit où l'app efface des fichiers.
+  (`%LOCALAPPDATA%\com.palawi.palaclips\replay\N\NNNNNNNN.seg`), le ring ne garde que les positions ;
+  un segment se supprime dès que plus aucun paquet ne le référence. Chaque armement prend un sous-dossier
+  numéroté à lui, gardé par `N.lock` : un clip encore en cours d'écriture, une autre session de Windows ou
+  un autre PC gardent leurs segments ; les restes d'une session finie sont effacés à l'armement suivant
+  (`replay/place.rs`). Un autre dossier peut être choisi (`replay.disk_dir`) : tout va dans son
+  sous-dossier `PalaClips replay`, que la surveillance des clips ignore, et rien n'est effacé ailleurs.
   Dossier absent ou refusé à l'armement : dossier par défaut et alerte `replay_folder_unavailable`
   (`engine/pipeline/buffer.rs`).
 - Nom (STO-03) : `<dossier>/<Jeu>/<Jeu>_<AAAA-MM-JJ_HH-MM-SS>_replay.mp4`, `<Jeu>` = exe du

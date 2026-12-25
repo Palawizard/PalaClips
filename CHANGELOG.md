@@ -12,8 +12,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   y crée son propre sous-dossier et n'efface rien d'autre. Si le dossier a disparu au moment d'armer, le
   dossier par défaut sert à sa place et une alerte le dit (#182).
 - Réglages → Replay & qualité → Commun : "Codec audio", AAC (par défaut) ou Opus, pour les clips et les
-  enregistrements. Une découpe garde l'Opus tel quel ; un mixage en une piste et la page Compression
-  écrivent toujours de l'AAC (#160).
+  enregistrements. Une découpe garde l'Opus tel quel ; un mixage en une piste et une compression qui
+  réencode écrivent de l'AAC. Adapté du code de JosueMeserom (#160).
 - Notifications : un clic sur celle d'un clip l'ouvre dans le lecteur, et son bouton "Copier" met le
   fichier dans le presse-papiers. Un clic sur celle d'un échec ouvre la page État, ou la page Compression
   si c'est une copie que le presse-papiers a refusée.
@@ -75,6 +75,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   affiché à côté quand la fenêtre est assez large.
 
 ### Corrigé
+- Tampon sur le disque : changer un réglage pendant la sauvegarde d'un clip pouvait effacer les images que
+  la sauvegarde n'avait pas encore lues.
 - Raccourcis : Maj+F12 est refusé avec la vraie raison, comme F12 seule. Windows garde ces touches pour les
   débogueurs, et l'app annonçait qu'une autre application les avait prises.
 - "Copier" réessaie pendant une demi-seconde quand une autre application occupe le presse-papiers, et dit

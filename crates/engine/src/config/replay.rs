@@ -23,7 +23,7 @@ pub struct ReplaySettings {
 
 pub const MAX_AFTER_SECS: u32 = 600;
 // The chosen folder may hold files of the user: the segments stay apart from them.
-const DISK_FOLDER: &str = "PalaClips replay";
+pub(crate) const DISK_FOLDER: &str = "PalaClips replay";
 
 impl Default for ReplaySettings {
     fn default() -> Self {
