@@ -66,12 +66,12 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
   retrouvée par le nom de son programme après un redémarrage.
 - **Galerie de clips** avec un lecteur multipiste : écoute piste par piste (muet, solo,
   volume, retenus par clip ; Mix complet coupé à l'ouverture pour ne rien entendre en double),
-  plein écran, déplacement fluide même sur un long clip HEVC, découpe au centième de seconde,
-  export à côté de l'original ou à sa place, copie du fichier pour le coller dans Discord.
+  plein écran, déplacement fluide même sur un long clip HEVC, découpe à la souris ou en tapant
+  les temps, export à côté de l'original ou à sa place, copie du fichier pour le coller dans Discord.
 - **Compression à une taille cible** : 20 Mo pour Discord, 50 ou 500 Mo pour Nitro, ou une taille
   libre ; résolution et images par seconde choisies selon la taille, taille finale vérifiée.
   Depuis la galerie (un ou plusieurs clips), le lecteur ou par glisser-déposer depuis
-  l'Explorateur. *Compresser et copier* met le résultat directement dans le presse-papiers.
+  l'Explorateur. Dans le lecteur, *Compresser et copier* met le résultat directement dans le presse-papiers.
 - **Léger** : vit dans la zone de notification ; fenêtre fermée, il ne reste qu'un petit
   processus.
 - **Respect de la vie privée** : aucun compte, aucune télémétrie, aucune injection dans les

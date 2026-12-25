@@ -48,7 +48,7 @@ pourrait marcher :
 
 ## Fait
 
-- **Version 2.1.0** : chaque échec est signalé avec son propre son ; le replay peut s'armer quand
+- **Version 2.1.0** : les échecs ont un son à part et une notification ; le replay peut s'armer quand
   un jeu se lance ; le lecteur gagne le plein écran, les temps de découpe au clavier, un zoom,
   *Remplacer l'original* et *Compresser et copier* ; le dossier du tampon sur disque et le codec
   audio (AAC ou Opus) se choisissent ; l'installeur a l'anglais comme langue de repli et les

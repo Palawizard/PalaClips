@@ -65,12 +65,12 @@ Anti-Cheat.
   its program name after a restart.
 - **Clip gallery** with a multitrack player: listen track by track (mute, solo, volume,
   remembered per clip; Full mix muted on opening so nothing plays twice), full screen, smooth
-  scrubbing even on long HEVC clips, trim to a hundredth of a second, export next to the
-  original or in its place, or copy the file to paste it into Discord.
+  scrubbing even on long HEVC clips, trim with the mouse or by typing the times, export next to
+  the original or in its place, or copy the file to paste it into Discord.
 - Compress to a target size: 20 MB for Discord, 50 or 500 MB for Nitro, or any size;
   resolution and frame rate follow the size, and the final size is checked. From the gallery (one
-  or several clips), the player, or by dragging files from File Explorer. *Compress and copy*
-  puts the result straight in the clipboard.
+  or several clips), the player, or by dragging files from File Explorer. In the player, *Compress and
+  copy* puts the result straight in the clipboard.
 - Lightweight: lives in the notification area; with the window closed, only one small
   process remains.
 - Private: no account, no telemetry, no injection into games.
