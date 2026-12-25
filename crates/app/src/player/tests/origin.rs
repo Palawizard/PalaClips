@@ -169,7 +169,9 @@ fn a_player_lets_go_of_its_clip_until_the_end_of_the_replacement() {
     page.release("C:/clips/other.mp4");
     assert!(!released());
     page.change(|opened| opened.media.start(Box::new(FakePlayer::default())));
-    page.release(&path);
+    test.opened
+        .page
+        .receive(AppEvent::ExportReplaces(path.clone()));
     assert!(released());
     page.change(|opened| assert!(!opened.media.is_open()));
     page.export_finished(ExportFinished {
@@ -214,4 +216,26 @@ fn the_choice_to_replace_fits_and_keeps_the_focus() {
     opened.item(AccessibleRole::Button, "Remplacer");
     opened.resize(900, 600);
     opened.assert_every_language_fits(&test.app);
+}
+
+#[test]
+fn a_search_that_waits_for_its_image_ends_when_the_player_lets_go_of_the_clip() {
+    let test = Exported::new("player-replace-search");
+    let page = test.opened.player();
+    let shown = test.opened.player_shown();
+    page.change(|opened| opened.media.start(Box::new(FakePlayer::default())));
+    shown.invoke_scrub_start(10.0, 100.0);
+    shown.invoke_scrub_end();
+    let searching = || {
+        page.opened
+            .borrow()
+            .as_ref()
+            .expect("clip")
+            .scrub
+            .scrubbing()
+    };
+    assert!(searching());
+    let path = test.clip.to_string_lossy().into_owned();
+    test.opened.page.receive(AppEvent::ExportReplaces(path));
+    assert!(!searching());
 }

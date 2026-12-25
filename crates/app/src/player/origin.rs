@@ -79,6 +79,8 @@ impl PlayerPage {
         if let Some(opened) = &mut *self.opened.borrow_mut() {
             opened.released = true;
             self.let_go(opened.media.stop(), opened.surface.take());
+            // The image that the mouse waited for will never come.
+            opened.scrub.loaded(&mut opened.media);
         }
         self.draw();
     }
