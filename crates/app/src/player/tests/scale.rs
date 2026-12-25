@@ -1,5 +1,6 @@
 use std::ops::RangeInclusive;
 
+use palaclips_engine::library::PEAKS_PER_SEC;
 use slint::Rgb8Pixel;
 use slint::private_unstable_api::re_exports::ItemRc;
 
@@ -89,5 +90,85 @@ impl OnScreen {
                 "{what}: {on_the_bar} instead of {expected}"
             );
         }
+    }
+}
+
+impl OnScreen {
+    // The waves are read once: moving the view has to draw them again.
+    fn draw_one_sound(&self, seconds: f64) {
+        let mut peaks = vec![0; LENGTH as usize * PEAKS_PER_SEC];
+        peaks[(seconds * PEAKS_PER_SEC as f64) as usize] = 255;
+        self.player().change(|opened| {
+            for wave in &mut opened.waves {
+                let peaks = peaks.clone();
+                let picture = self.player().picture(&peaks, opened.zoom);
+                *wave = Wave::Read { peaks, picture };
+            }
+        });
+        self.settle();
+    }
+
+    fn sound_is_at_its_place(&self, seconds: f64, (width, height): (u32, u32)) {
+        let time_bar = self.time_bar();
+        let (bar, end) = (inside(&time_bar, 0.0, 0.5), inside(&time_bar, 1.0, 0.5));
+        let lane = self.item(AccessibleRole::Groupbox, "Mix complet");
+        let row = self.row(
+            &self.screen.after(1),
+            width,
+            inside(&lane, 0.0, 0.5).1 - 14.0,
+        );
+        let opened = self.player().opened.borrow();
+        let zoom = opened.as_ref().expect("clip").zoom;
+        let from = bar.0 + zoom.share_of(seconds) as f32 * (end.0 - bar.0);
+        let to = zoom.share_of(seconds + 1.0 / PEAKS_PER_SEC as f64);
+        let to = bar.0 + to as f32 * (end.0 - bar.0);
+        let playhead = bar.0
+            + zoom.share_of(opened.as_ref().expect("clip").position()) as f32 * (end.0 - bar.0);
+        let nothing = row[playhead as usize + 8];
+        let inked = |(x, pixel): (usize, &Rgb8Pixel)| (*pixel != nothing).then_some(x as f32);
+        let columns = row.iter().enumerate().filter_map(inked);
+        let shown = bar.0 + 1.0..=end.0 - 1.0;
+        let columns: Vec<f32> = columns
+            .filter(|x| shown.contains(x) && (x - playhead).abs() > 3.0)
+            .collect();
+        let what = format!("{width}x{height}, {zoom:?}: {columns:?} for {from}..{to}");
+        assert!(!columns.is_empty(), "{what}");
+        assert!((columns[0] - from).abs() <= 1.5, "{what}");
+        assert!((columns[columns.len() - 1] - to).abs() <= 1.5, "{what}");
+    }
+}
+
+#[test]
+fn a_sound_stays_at_its_place_when_the_view_gets_closer_then_moves() {
+    let app = TestApp::new("player-scale-sound");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    let player = opened.play(clip());
+    let scheme = slint::language::ColorScheme::Dark;
+    crate::ui::Palette::get(opened.page.ui()).set_color_scheme(scheme);
+    let sound = 32.0;
+    for size in SIZES {
+        opened.resize(size.0, size.1);
+        opened
+            .player()
+            .change(|opened| opened.zoom = Zoom::whole(LENGTH));
+        player.reaches(20.0);
+        opened.draw_one_sound(sound);
+        opened.sound_is_at_its_place(sound, size);
+        opened.click_on(AccessibleRole::Button, "Zoom avant");
+        opened.settle();
+        opened.sound_is_at_its_place(sound, size);
+        opened.click_on(AccessibleRole::Button, "Zoom avant");
+        opened.player_shown().invoke_toggle();
+        let before = opened.zoom().from();
+        player.reaches(33.0);
+        opened.player().tick();
+        opened.settle();
+        assert_ne!(
+            opened.zoom().from(),
+            before,
+            "the view followed the playhead"
+        );
+        opened.sound_is_at_its_place(sound, size);
+        opened.player_shown().invoke_toggle();
     }
 }

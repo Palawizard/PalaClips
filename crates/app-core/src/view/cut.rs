@@ -135,13 +135,31 @@ impl AtCutEnd {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
+    use crate::view::format::{precise_time, typed_time};
 
     const DURATION: f64 = 30.0;
     const CUT: Cut = Cut {
         start: 10.0,
         end: 20.0,
     };
+
+    proptest! {
+        #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
+
+        // Above 100 images a second, two of them can share a hundredth.
+        #[test]
+        fn a_shown_time_typed_again_means_the_same_image(
+            image in 0..400_000_u32,
+            fps in prop::sample::select(vec![23.976, 24.0, 25.0, 29.97, 30.0, 59.94, 60.0]),
+        ) {
+            let begins = f64::from(image) / fps;
+            let typed = typed_time(&precise_time(begins, fps)).expect("time");
+            prop_assert!((nearest_image(typed, fps) - begins).abs() < 1e-6, "{typed} for {begins}");
+        }
+    }
 
     #[test]
     fn each_end_of_cut_choice_has_its_own_words() {

@@ -284,6 +284,32 @@ fn a_part_between_reordered_images_starts_on_the_asked_image() -> Result<()> {
 }
 
 #[test]
+fn a_time_rounded_just_after_an_image_keeps_this_image_and_not_one_more() -> Result<()> {
+    let dir = crate::library::scratch("compress", "rounded");
+    let input = dir.join("source.mp4");
+    crate::library::write_source(&input, 3);
+    let info = probe_source(&input)?;
+    let (codec, target) = (CompressCodec::Av1, 100_000);
+    let request = CompressRequest {
+        output: compressed_name(&input, target),
+        source: input,
+        target_bytes: target,
+        codec,
+        all_tracks: false,
+        audio: None,
+        start_secs: 0.967,
+        end_secs: Some(1.967),
+        plan: plan(&info, target, codec, false, None, 1.0)?,
+    };
+    compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false))?;
+    let luma = first_luma(&request.output)?;
+    assert!(luma.abs_diff(29 * 8) <= 4, "{luma}");
+    assert_eq!(crate::library::image_count(&request.output)?, 30);
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
 fn a_late_track_among_the_mixed_ones_is_named_by_its_place_in_the_clip() -> Result<()> {
     let dir = crate::library::scratch("compress", "late-track");
     let input = dir.join("source.mp4");

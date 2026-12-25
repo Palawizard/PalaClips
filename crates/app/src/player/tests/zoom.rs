@@ -7,7 +7,7 @@ use crate::testing::is_enabled;
 const TIME_BAR: &str = "Position de lecture";
 
 impl OnScreen {
-    fn zoom(&self) -> Zoom {
+    pub fn zoom(&self) -> Zoom {
         let opened = self.player().opened.borrow();
         opened.as_ref().expect("clip").zoom
     }

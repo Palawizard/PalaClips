@@ -316,6 +316,11 @@ mod tests {
         let batch = next(&mut kept, &[thumbnail("a", 1)]);
         kept.read(read(batch));
         assert_eq!(next(&mut kept, &[thumbnail("a", 1)]), []);
+        let mut replaced = thumbnail("a", 1);
+        replaced.key.1.1 = 2;
+        let batch = next(&mut kept, &[replaced]);
+        assert_eq!(batch.len(), 1, "same date, other size");
+        kept.read(read(batch));
         assert_eq!(next(&mut kept, &[thumbnail("a", 2)]).len(), 1);
     }
 

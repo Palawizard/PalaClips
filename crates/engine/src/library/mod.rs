@@ -40,7 +40,9 @@ pub use recycle::{move_to_recycle_bin, recycle_or_refuse};
 pub use streams::UNKNOWN_FPS;
 pub(crate) use streams::{Stream, Streams};
 #[cfg(test)]
-pub(crate) use test_clips::{Container, Source, first_luma, scratch, scratch_dir, write_source};
+pub(crate) use test_clips::{
+    Container, Source, first_luma, image_count, scratch, scratch_dir, write_source,
+};
 pub use watch::{LibraryWatch, watch};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

@@ -1,7 +1,7 @@
 use super::*;
 use crate::config::{EncoderChoice, VideoCodec};
 use crate::encode::{pick_encoder, video_encoders};
-use crate::library::{first_luma, probe_clip};
+use crate::library::{first_luma, image_count, probe_clip};
 use crate::mux::MuxStream;
 
 const FIRST_KEPT: i64 = 45;
@@ -9,6 +9,7 @@ const FIRST_KEPT: i64 = 45;
 struct Cut {
     duration: f64,
     first_luma: u8,
+    images: usize,
     exported: Losses,
 }
 
@@ -77,6 +78,7 @@ fn precise_cut(
         Ok(Cut {
             duration: probe_clip(&request.output)?.duration_secs,
             first_luma: first_luma(&request.output)?,
+            images: image_count(&request.output)?,
             exported,
         })
     });
@@ -111,6 +113,7 @@ fn a_precise_cut_on_the_processor_starts_on_the_exact_frame() -> Result<()> {
 fn a_precise_cut_keeps_the_image_that_a_rounded_time_points_at() -> Result<()> {
     let cut = precise_cut(&svt(), VideoCodec::Av1, "rounded", (1.500_3, 3.000_3))?;
     starts_on_the_exact_frame(&cut);
+    assert_eq!(cut.images, 45, "and not one more");
     Ok(())
 }
 

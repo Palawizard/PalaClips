@@ -476,6 +476,33 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_opens_with_the_same_sound_as_in_2_0() {
+        use palaclips_engine::events::TrackKind;
+
+        use crate::view::mix::{Loudness, heard_mix, opening_mix, player_gains};
+        let kinds = [
+            TrackKind::Mix,
+            TrackKind::Microphone,
+            TrackKind::Game,
+            TrackKind::Application,
+        ];
+        let path = scratch("sound-from-2-0");
+        for (muted, gains) in [(true, [0.0, 1.0, 1.0, 1.0]), (false, [1.0; 4])] {
+            let chosen = format!(r#""mute_full_mix": {muted}"#);
+            let text = SETTINGS_2_0.replace(r#""mute_full_mix": true"#, &chosen);
+            assert!(text.contains(&chosen));
+            std::fs::write(&path, text).expect("write");
+            let player = load(&path).settings.player;
+            let mix = heard_mix(&kinds, &opening_mix(kinds.len(), None), player.opening());
+            assert_eq!(
+                player_gains(&mix, Loudness::kept(player.volume)),
+                gains,
+                "{muted}"
+            );
+        }
+    }
+
+    #[test]
     fn a_quota_is_agreed_to_in_a_folder_only_with_the_date_of_the_agreement() {
         let path = scratch("quota-agreed");
         let agreed = |more: &str| {

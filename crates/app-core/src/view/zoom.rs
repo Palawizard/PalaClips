@@ -95,10 +95,33 @@ impl Zoom {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     fn seen(zoom: Zoom) -> (f64, f64) {
         (zoom.from(), zoom.from() + zoom.span())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
+
+        #[test]
+        fn a_view_stays_in_the_clip_and_gives_back_each_moment(
+            duration in 0.1..7200.0_f64,
+            moves in prop::collection::vec((0.1..10.0_f64, -1.0..2.0_f64), 0..8),
+            at in 0.0..=1.0_f64,
+        ) {
+            let mut zoom = Zoom::whole(duration);
+            for (times, share) in moves {
+                zoom = zoom.closer(times, share.clamp(0.0, 1.0)).scrolled(share);
+                let (from, to) = seen(zoom);
+                prop_assert!(from >= 0.0 && to <= duration + 1e-6, "{zoom:?}");
+                prop_assert!(zoom.span() >= NARROWEST_SECS.min(duration), "{zoom:?}");
+            }
+            let seconds = duration * at;
+            prop_assert!((zoom.seconds_at(zoom.share_of(seconds)) - seconds).abs() < 1e-6);
+        }
     }
 
     #[test]
