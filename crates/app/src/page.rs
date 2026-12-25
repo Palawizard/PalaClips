@@ -5,6 +5,7 @@ use std::sync::Arc;
 use palaclips_app_core::i18n;
 use palaclips_app_core::notice::Opens;
 use palaclips_app_core::view::alerts::fixed_in;
+use palaclips_app_core::view::compress::target;
 use palaclips_app_core::view::config_draft::Save;
 use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
 use palaclips_app_core::view::drafts::DraftRequest;
@@ -279,7 +280,11 @@ impl Page {
                 self.refresh_quit_question();
             }
             AppEvent::CompressChanged(job) => {
-                self.fail_all(self.compress.job_changed(&job));
+                let followed = self.player.compression_moved(&job);
+                let troubles = self.compress.job_changed(&job);
+                if !followed {
+                    self.fail_all(troubles);
+                }
                 self.refresh_quit_question();
             }
         }
@@ -321,6 +326,7 @@ impl Page {
         shell.set_clip_hint(i18n::text(self.core.language(), clip_hint_key(plays)).into());
         self.parts().iter().for_each(|part| part.refresh());
         self.player.refresh();
+        self.show_target();
         self.onboarding.refresh();
         self.refresh_quit_question();
     }
@@ -360,6 +366,7 @@ impl Page {
         });
         self.show_only(None);
         self.player.open(found);
+        self.show_target();
         self.show_view(View::Gallery);
     }
 
@@ -503,6 +510,17 @@ impl Page {
         player.on_compress(handler(self, |page| {
             page.compress_videos(page.player.to_compress().into_iter().collect());
         }));
+        let page = Rc::downgrade(self);
+        player.on_share(move |copies| {
+            with(&page, |page| {
+                page.player.share(&page.compress.options(), copies)
+            });
+        });
+    }
+
+    fn show_target(&self) {
+        let size = target(self.core.language(), self.compress.options().target_bytes());
+        Player::get(&self.ui).set_compress_target(size.into());
     }
 
     fn connect_links(self: &Rc<Self>) {

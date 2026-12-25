@@ -92,6 +92,7 @@ fn input(path: &Path) -> CompressInput {
             audio_tracks: 0,
             copy_bytes: None,
         },
+        asked: None,
     }
 }
 
@@ -288,7 +289,8 @@ fn the_chosen_part_and_sound_reach_the_plan_and_the_queue() {
     assert!((planned.duration_secs - length / 4.0).abs() < 1e-9);
 
     app.core.compress_add(vec![part.clone()]).expect("added");
-    let (_, request, _) = app.core.next_request().expect("request");
+    let (_, queued, _) = app.core.next_request().expect("request");
+    let request = app.core.request_of(queued).expect("request");
     assert_eq!(request.source, clip);
     assert_eq!(request.start_secs, part.source.start_secs);
     assert_eq!(request.end_secs, part.source.end_secs);
@@ -344,4 +346,43 @@ fn only_a_finished_file_can_be_copied_or_shown() {
         app.dir.join("done.mp4")
     );
     assert!(app.core.finished_output(2).is_err());
+}
+
+#[test]
+fn a_copy_is_named_after_its_clip_outside_of_the_clips() {
+    let app = TestApp::new("compress-copy-name");
+    let clip = app.video_clip("ace");
+    let asked = |copies| {
+        let asked = Asked { ticket: 1, copies };
+        CompressInput {
+            asked: Some(asked),
+            ..input(&clip)
+        }
+    };
+    let output = |copies| app.core.request_of(asked(copies)).expect("request").output;
+    assert_eq!(output(false), clip.with_file_name("ace_10MB.mp4"));
+    assert_eq!(output(true), app.dir.join("copies").join("ace_10MB.mp4"));
+}
+
+#[test]
+fn a_copy_that_the_clipboard_refuses_is_a_failure_that_leaves_no_file() {
+    let app = TestApp::new("compress-copy-refused");
+    *app.core.encoders_cache() = Some(Vec::new());
+    app.core.compress.lock().expect("queue").worker = true;
+    app.core.open_library().expect("library");
+    let mut input = input(&app.video_clip("ace"));
+    input.plan.copy_bytes = Some(1_137);
+    input.asked = Some(Asked {
+        ticket: 1,
+        copies: true,
+    });
+    app.core.compress_add(vec![input]).expect("added");
+    app.shell.refuse_copy();
+    app.shell.clear();
+    run_queue(&app.core, AppCore::encoders);
+    assert_eq!(states(&app), [(1, "failed")]);
+    let copies = std::fs::read_dir(app.dir.join("copies")).expect("copies");
+    assert_eq!(copies.count(), 0);
+    let added = |event: &AppEvent| matches!(event, AppEvent::LibraryChanged { .. });
+    assert!(!app.shell.events().iter().any(added));
 }

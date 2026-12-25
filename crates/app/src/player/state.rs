@@ -63,6 +63,7 @@ pub enum Wave {
 pub enum CopyOf {
     Clip,
     Export,
+    Shared,
 }
 
 // An action that succeeds leaves the failure of another one on the page.
@@ -218,6 +219,7 @@ impl Opened {
         match what {
             CopyOf::Clip => (&mut self.copied, &mut self.error),
             CopyOf::Export => (&mut self.export.copied, &mut self.export.error),
+            CopyOf::Shared => (&mut self.export.copied, &mut self.error),
         }
     }
 

@@ -42,7 +42,9 @@ impl PlayerPage {
         shown.on_cancel_export(handler(self, |page| page.cancel_export()));
         shown.on_back_to_original(handler(self, |page| page.back_to_original()));
         shown.on_show_exported(handler(self, |page| {
-            if let Some(path) = page.exported() {
+            if let Some(id) = page.shared() {
+                page.show_shared(id);
+            } else if let Some(path) = page.exported() {
                 page.ask(
                     move |core| core.reveal_clip(&path),
                     |_, opened, shown| {
@@ -52,7 +54,9 @@ impl PlayerPage {
             }
         }));
         shown.on_copy_exported(handler(self, |page| {
-            if let Some(path) = page.exported() {
+            if let Some(id) = page.shared() {
+                page.copy_shared(id);
+            } else if let Some(path) = page.exported() {
                 page.ask(
                     move |core| core.copy_clip(&path),
                     |page, opened, copied| page.show_copied(opened, CopyOf::Export, copied),
@@ -67,6 +71,9 @@ impl PlayerPage {
     }
 
     fn export(self: &Rc<Self>) {
+        if self.sharing.borrow().running() {
+            return;
+        }
         let language = self.core.language();
         let request = {
             let mut opened = self.opened.borrow_mut();
@@ -78,6 +85,7 @@ impl PlayerPage {
         let Some((request, cancelled)) = request else {
             return;
         };
+        self.sharing.take();
         self.draw();
         let core = self.core.clone();
         self.ask(
@@ -108,6 +116,9 @@ impl PlayerPage {
     }
 
     fn cancel_export(self: &Rc<Self>) {
+        if self.stop_sharing() {
+            return;
+        }
         self.change(|opened| {
             opened.export.cancelled.store(true, Ordering::Relaxed);
             if let Some(id) = opened.export.id {

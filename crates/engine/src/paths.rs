@@ -99,6 +99,10 @@ pub fn calibration_clip_path() -> Result<PathBuf> {
     Ok(local_dir()?.join("cache").join("calibration.mp4"))
 }
 
+pub fn copies_dir() -> Result<PathBuf> {
+    Ok(local_dir()?.join("cache").join("copies"))
+}
+
 pub fn thumbnail_dir() -> Result<PathBuf> {
     Ok(local_dir()?.join("cache").join("thumbnails"))
 }

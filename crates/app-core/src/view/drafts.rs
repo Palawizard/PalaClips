@@ -2,10 +2,10 @@ use std::collections::HashMap;
 
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{CompressCodec, CompressPlan, SourceInfo};
+use palaclips_engine::library::{AudioSelection, CompressCodec, CompressPlan, SourceInfo};
 
 use crate::clips::ClipMix;
-use crate::compress::{PlanInput, PlanView, ProbeView, preview};
+use crate::compress::{Asked, PlanInput, PlanView, ProbeView, preview};
 use crate::view::mix::{CompressMix, compress_mix, opening_mix};
 use crate::view::tracks::kind_of_title;
 
@@ -56,6 +56,16 @@ impl CompressOptions {
         let megabytes = self.preset.megabytes().unwrap_or(self.free_mb);
         u64::from(megabytes) * BYTES_PER_MB as u64
     }
+
+    fn audio_of(&self, mix: Option<&CompressMix>) -> Option<AudioSelection> {
+        mix.map(|mix| {
+            if self.all_tracks {
+                mix.all.clone()
+            } else {
+                mix.single.clone()
+            }
+        })
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -78,6 +88,27 @@ impl DraftRequest {
         Self {
             path,
             ..Self::default()
+        }
+    }
+
+    pub fn start(&self, options: &CompressOptions, asked: Option<Asked>) -> StartJob {
+        let mix = match &self.mix {
+            DraftMix::Chosen(mix) => mix.as_ref(),
+            DraftMix::Stored => None,
+        };
+        StartJob {
+            key: 0,
+            source: PlanInput {
+                path: self.path.clone(),
+                target_bytes: options.target_bytes(),
+                codec: options.codec,
+                all_tracks: options.all_tracks,
+                audio: options.audio_of(mix),
+                start_secs: self.start_secs,
+                end_secs: self.end_secs,
+            },
+            plan: None,
+            asked,
         }
     }
 }
@@ -116,19 +147,12 @@ impl Draft {
     }
 
     pub fn plan_input(&self, options: &CompressOptions) -> PlanInput {
-        let audio = self.mix.as_ref().map(|mix| {
-            if options.all_tracks {
-                mix.all.clone()
-            } else {
-                mix.single.clone()
-            }
-        });
         PlanInput {
             path: self.path.clone(),
             target_bytes: options.target_bytes(),
             codec: options.codec,
             all_tracks: options.all_tracks,
-            audio,
+            audio: options.audio_of(self.mix.as_ref()),
             start_secs: self.start_secs,
             end_secs: self.end_secs,
         }
@@ -177,6 +201,7 @@ pub struct StartJob {
     pub source: PlanInput,
     // Nothing when the plan is still to be computed again.
     pub plan: Option<CompressPlan>,
+    pub asked: Option<Asked>,
 }
 
 #[derive(Debug, Default)]
@@ -314,6 +339,7 @@ impl Drafts {
                 .as_ref()
                 .filter(|_| !draft.planning)
                 .map(|view| view.plan.clone()),
+            asked: None,
         });
         jobs.collect()
     }
@@ -360,8 +386,6 @@ pub fn file_name(path: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::library::AudioSelection;
-
     use super::*;
     use crate::clips::TrackMix;
     use crate::view::mix::FULL_VOLUME;

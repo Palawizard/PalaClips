@@ -35,6 +35,7 @@ pub mod refusals;
 pub mod scrub;
 pub mod selection;
 pub mod settings;
+pub mod sharing;
 pub mod stage;
 pub mod status;
 pub mod steps;

@@ -72,10 +72,14 @@ export global Player {
     in-out property <string> extract-name;
     in property <bool> replaces;
     in property <bool> ready;
+    in property <string> compress-target;
     in property <bool> exporting;
+    in property <bool> waits;
+    in property <string> progress-label;
     in property <float> progress;
     in property <string> percent;
     in property <string> exported;
+    in property <bool> shows-file;
     in property <bool> from-original;
     in property <string> export-error;
     in property <bool> copied;
@@ -86,6 +90,7 @@ export global Player {
     callback reveal();
     callback trash();
     callback compress();
+    callback share(bool);
     callback key(KeyEvent) -> bool;
 
     pure callback video-height(length, length, length, int) -> length;

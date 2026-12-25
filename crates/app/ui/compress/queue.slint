@@ -260,7 +260,7 @@ component Job inherits QueueRow {
             source: @image-url("../icons/check.svg");
             colorize: Theme.ink;
         }
-        Small { text: Texts.t("compress.done"); }
+        Small { text: root.job.handed-over ? Texts.t("compress.handedOver") : Texts.t("compress.done"); }
     }
     if root.stage == JobStage.done: Figure { text: root.job.size; size: 17px; weight: 600; }
     if root.stage == JobStage.cancelled: Small { text: Texts.t("compress.cancelled"); tone: Theme.ink-3; }
@@ -284,7 +284,7 @@ component Job inherits QueueRow {
             }
         }
     }
-    if root.stage == JobStage.done: Button {
+    if root.stage == JobStage.done && !root.job.handed-over: Button {
         text: Texts.t("compress.show");
         icon: @image-url("../icons/folder-open.svg");
         heading: root.above;

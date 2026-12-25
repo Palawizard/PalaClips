@@ -794,6 +794,14 @@
     "followMix": "Use the player's mix",
     "extension": ".mp4"
   },
+  "sharing": {
+    "copy": "Compress and copy",
+    "save": "Compress and save",
+    "more": "Other settings",
+    "progress": "Compression in progress",
+    "copied": "Compressed and copied: {name} ({size})",
+    "saved": "Compressed: {name} ({size})"
+  },
   "shortcuts": {
     "title": "Keyboard shortcuts",
     "move": "Move between clips",
@@ -1007,6 +1015,7 @@
     "overTarget": "Over {size}",
     "jobPlan": "Target {size} · {height} · {fps}",
     "done": "Done",
+    "handedOver": "Copied",
     "retry": "Try again",
     "finished": "{name} compressed: {size}",
     "progress": "{percent}, attempt {attempt}",

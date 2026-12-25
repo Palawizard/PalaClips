@@ -3,6 +3,7 @@ import { Texts } from "../texts.slint";
 import { Pressable, Button, ButtonKind, OwnId } from "../controls.slint";
 import { TextField, NameField, Segments } from "../fields.slint";
 import { Progress } from "../progress.slint";
+import { MenuOwner, MenuIcon } from "../menu.slint";
 import { Player, CutSide } from "model.slint";
 
 component Check inherits Pressable {
@@ -44,24 +45,30 @@ component Check inherits Pressable {
     }
 }
 
-component OptionsButton inherits Pressable {
+component Dropdown inherits Pressable {
+    in property <image> icon;
+    in property <bool> unfolded;
+    in property <image> chevron: @image-url("../icons/chevron-down.svg");
+    property <color> tone: root.hovered || root.unfolded ? Theme.ink : Theme.ink-2;
     height: 36px;
     horizontal-stretch: 0;
-    label: Texts.t("export.options");
     outline: Theme.line-strong;
     fill: root.hovered ? Theme.surface-hover : transparent;
     accessible-expandable: true;
-    accessible-expanded: Player.options-open;
+    accessible-expanded: root.unfolded;
     accessible-action-expand => { root.clicked(); }
-    clicked => { Player.options-open = !Player.options-open; }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 10px;
         spacing: 6px;
         cross-axis-alignment: center;
+        if root.icon.width > 0: Icon {
+            source: root.icon;
+            colorize: root.tone;
+        }
         Text {
             text: root.label;
-            color: root.hovered ? Theme.ink : Theme.ink-2;
+            color: root.tone;
             font-size: 13px;
             font-weight: 500;
             vertical-alignment: center;
@@ -69,8 +76,46 @@ component OptionsButton inherits Pressable {
         }
         Icon {
             size: 15px;
-            source: Player.options-open ? @image-url("../icons/chevron-up.svg") : @image-url("../icons/chevron-down.svg");
-            colorize: root.hovered ? Theme.ink : Theme.ink-2;
+            source: root.chevron;
+            colorize: root.tone;
+        }
+    }
+}
+
+component OptionsButton inherits Dropdown {
+    label: Texts.t("export.options");
+    unfolded: Player.options-open;
+    chevron: Player.options-open ? @image-url("../icons/chevron-up.svg") : @image-url("../icons/chevron-down.svg");
+    clicked => { Player.options-open = !Player.options-open; }
+}
+
+component CompressButton inherits Dropdown {
+    callback shared();
+    label: Texts.t("gallery.compress");
+    icon: @image-url("../icons/shrink.svg");
+    unfolded: menu.open;
+    clicked => {
+        menu.show([
+            { text: Texts.t("sharing.copy"), keys: Player.compress-target, icon: MenuIcon.copy },
+            { text: Texts.t("sharing.save"), keys: Player.compress-target, icon: MenuIcon.shrink },
+            { text: Texts.t("sharing.more"), icon: MenuIcon.settings },
+        ], root.label, {
+            x: root.absolute-position.x,
+            y: root.absolute-position.y,
+            width: root.width,
+            height: root.height,
+            from-end: true,
+        }, -1, root.ringed);
+    }
+    menu := MenuOwner {
+        closed => { root.take-focus(); }
+        chosen(row) => {
+            if row == 2 {
+                Player.compress();
+            } else {
+                root.shared();
+                Player.share(row == 0);
+            }
         }
     }
 }
@@ -174,7 +219,7 @@ component Exported inherits HorizontalLayout {
         vertical-alignment: center;
         accessible-live-region: AccessibleLiveness.polite;
     }
-    if Player.exported != "": Button {
+    if Player.exported != "" && Player.shows-file: Button {
         text: Texts.t("export.show");
         icon: @image-url("../icons/folder-open.svg");
         clicked => { Player.show-exported(); }
@@ -212,21 +257,26 @@ component Actions inherits HorizontalLayout {
     }
     spacing: 12px;
     cross-axis-alignment: center;
-    if Player.exporting: Progress {
+    if Player.exporting && Player.waits: Text {
+        text: Texts.t("compress.waiting");
+        color: Theme.ink-2;
+        font-size: 13px;
+        vertical-alignment: center;
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+    if Player.exporting && !Player.waits: Progress {
         bar: root.bar;
         done: Player.progress;
         percent: Player.percent;
-        label: Texts.t("export.progress");
+        label: Player.progress-label;
     }
     if Player.exporting: Button {
         text: Texts.t("settings.cancel");
         changed keeps-focus => { root.cancel-keeps-focus = self.keeps-focus; }
         clicked => { Player.cancel-export(); }
     }
-    if !Player.exporting: Button {
-        text: Texts.t("gallery.compress");
-        icon: @image-url("../icons/shrink.svg");
-        clicked => { Player.compress(); }
+    if !Player.exporting: CompressButton {
+        shared => { start.take-focus(); }
     }
     start := Button {
         kind: ButtonKind.primary;

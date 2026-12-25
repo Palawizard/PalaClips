@@ -7,9 +7,8 @@ use palaclips_engine::EngineError;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{
-    AudioSelection, CompressCodec, CompressPlan, CompressProgress, CompressRequest, CompressResult,
-    Quality, SourceInfo, compress, compressed_name, plan_compression, probe_source,
-    thumbnail_from_file,
+    AudioSelection, CompressCodec, CompressPlan, CompressProgress, CompressResult, Quality,
+    SourceInfo, compress, plan_compression, probe_source, thumbnail_from_file,
 };
 use palaclips_engine::paths::thumbnail_in;
 use serde::{Deserialize, Serialize};
@@ -19,7 +18,9 @@ use crate::rendering::{Told, guarded, told};
 use crate::shell::AppEvent;
 use crate::{AppCore, explorer, internal_error};
 
+mod asked;
 mod drafted;
+pub use asked::{Asked, forget_copies};
 pub use drafted::Probed;
 
 pub const VIDEO_EXTENSIONS: &[&str] = &[
@@ -67,6 +68,7 @@ pub struct CompressJob {
     pub target_bytes: u64,
     pub codec: CompressCodec,
     pub plan: CompressPlan,
+    pub asked: Option<Asked>,
     #[serde(flatten)]
     pub state: JobState,
 }
@@ -112,6 +114,8 @@ pub struct CompressInput {
     #[serde(flatten)]
     pub source: PlanInput,
     pub plan: CompressPlan,
+    #[serde(skip)]
+    pub asked: Option<Asked>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -148,26 +152,6 @@ pub fn preview(plan: CompressPlan, codec: CompressCodec, duration_secs: f64) -> 
         estimated_bytes: plan.estimated_bytes(duration_secs),
         plan,
         duration_secs,
-    }
-}
-
-// Named as it starts: a name chosen earlier may have been taken by another file of the queue.
-fn request_of(input: CompressInput) -> CompressRequest {
-    let CompressInput {
-        source: asked,
-        plan,
-    } = input;
-    let source = PathBuf::from(asked.path);
-    CompressRequest {
-        output: compressed_name(&source, asked.target_bytes),
-        source,
-        target_bytes: asked.target_bytes,
-        codec: asked.codec,
-        all_tracks: asked.all_tracks,
-        audio: asked.audio,
-        start_secs: asked.start_secs,
-        end_secs: asked.end_secs,
-        plan,
     }
 }
 
@@ -240,6 +224,7 @@ impl AppCore {
                 target_bytes: input.source.target_bytes,
                 codec: input.source.codec,
                 plan: input.plan.clone(),
+                asked: input.asked,
                 state: JobState::Queued,
             };
             queue.requests.insert(id, input);
@@ -370,7 +355,7 @@ impl AppCore {
         }
     }
 
-    fn next_request(&self) -> Option<(u32, CompressRequest, Arc<AtomicBool>)> {
+    fn next_request(&self) -> Option<(u32, CompressInput, Arc<AtomicBool>)> {
         let mut queue = self.compress.lock().ok()?;
         let id = queue
             .jobs
@@ -382,13 +367,13 @@ impl AppCore {
             queue.running = None;
             return None;
         };
-        let Some(request) = queue.requests.get(&id).cloned().map(request_of) else {
+        let Some(input) = queue.requests.get(&id).cloned() else {
             queue.worker = false;
             return None;
         };
         let cancel = Arc::new(AtomicBool::new(false));
         queue.running = Some((id, cancel.clone()));
-        Some((id, request, cancel))
+        Some((id, input, cancel))
     }
 }
 
@@ -396,7 +381,7 @@ fn run_queue(
     core: &AppCore,
     read_encoders: impl Fn(&AppCore) -> Result<Vec<EncoderInfo>, Localized>,
 ) {
-    while let Some((id, request, cancel)) = core.next_request() {
+    while let Some((id, input, cancel)) = core.next_request() {
         core.update_job(
             id,
             JobState::Running {
@@ -404,10 +389,14 @@ fn run_queue(
                 fraction: 0.0,
             },
         );
-        let encoders = match read_encoders(core) {
-            Ok(encoders) => encoders,
+        let copies = input.asked.is_some_and(|asked| asked.copies);
+        let ready = core
+            .request_of(input)
+            .and_then(|request| Ok((request, read_encoders(core)?)));
+        let (request, encoders) = match ready {
+            Ok(ready) => ready,
             Err(error) => {
-                tracing::warn!(%error, "encodeurs introuvables pour la compression");
+                tracing::warn!(%error, "compression impossible à préparer");
                 core.update_job(id, JobState::Failed { error });
                 continue;
             }
@@ -423,9 +412,14 @@ fn run_queue(
         let result = guarded(&request.source, &request.output, || {
             compress(&request, &encoders, &mut report, &cancel)
         });
-        if result.is_ok() {
-            core.library_changed(std::slice::from_ref(&request.output));
-        }
+        let result = if copies {
+            result.and_then(|written| core.hand_over(written))
+        } else {
+            if result.is_ok() {
+                core.library_changed(std::slice::from_ref(&request.output));
+            }
+            result
+        };
         core.update_job(id, ended(result));
     }
 }

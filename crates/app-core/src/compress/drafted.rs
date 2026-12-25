@@ -44,6 +44,7 @@ impl AppCore {
             Ok(CompressInput {
                 source: job.source,
                 plan,
+                asked: job.asked,
             })
         });
         self.compress_add(inputs.collect::<Result<_, Localized>>()?)

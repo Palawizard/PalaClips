@@ -2,7 +2,7 @@ import { Theme, Icon, Motion } from "theme.slint";
 import { Modal, FocusRing } from "controls.slint";
 import { Cover } from "cover.slint";
 
-export enum MenuIcon { none, open, star, pencil, copy, shrink, folder, keyboard, trash, select }
+export enum MenuIcon { none, open, star, pencil, copy, shrink, folder, keyboard, settings, trash, select }
 
 export struct MenuRow {
     text: string,
@@ -112,6 +112,7 @@ component MenuLine inherits Rectangle {
         if icon == MenuIcon.shrink { return @image-url("icons/shrink.svg"); }
         if icon == MenuIcon.folder { return @image-url("icons/folder-open.svg"); }
         if icon == MenuIcon.keyboard { return @image-url("icons/keyboard.svg"); }
+        if icon == MenuIcon.settings { return @image-url("icons/sliders-horizontal.svg"); }
         if icon == MenuIcon.trash { return @image-url("icons/trash-2.svg"); }
         return @image-url("icons/square-check.svg");
     }

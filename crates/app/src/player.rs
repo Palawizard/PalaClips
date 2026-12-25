@@ -12,6 +12,7 @@ use palaclips_app_core::view::drafts::DraftRequest;
 use palaclips_app_core::view::extract::{mode_key, sound_key};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::menu::player_shortcuts;
+use palaclips_app_core::view::sharing::Sharing;
 use palaclips_app_core::view::zoom::Zoom;
 use palaclips_app_core::{AppCore, settings};
 use palaclips_engine::events::Localized;
@@ -32,6 +33,7 @@ mod origin;
 mod playback;
 mod reading;
 mod scene;
+mod sharing;
 mod stage;
 mod state;
 mod surface;
@@ -74,6 +76,7 @@ pub struct PlayerPage {
     reading: RefCell<Option<Reading>>,
     wave_width: Cell<f32>,
     opened: RefCell<Option<Opened>>,
+    sharing: RefCell<Sharing>,
     closing: RefCell<Vec<(u64, Surface)>>,
     ends: Cell<u64>,
     area: Cell<Area>,
@@ -92,6 +95,7 @@ impl PlayerPage {
             reading: RefCell::default(),
             wave_width: Cell::default(),
             opened: RefCell::default(),
+            sharing: RefCell::default(),
             closing: RefCell::default(),
             ends: Cell::default(),
             area: Cell::default(),
@@ -110,6 +114,7 @@ impl PlayerPage {
     pub fn open(&self, found: ClipToPlay) {
         self.set_fullscreen(false);
         Shown::get(&self.ui).set_options_open(false);
+        self.sharing.take();
         self.replace(found, |_| {});
     }
 
@@ -144,6 +149,7 @@ impl PlayerPage {
     // For a clip that is gone: there is nothing left to save its mix on.
     pub fn discard(&self) -> Option<Clip> {
         let clip = self.put_away()?;
+        self.sharing.take();
         self.set_fullscreen(false);
         Shown::get(&self.ui).set_open(false);
         Some(clip)
@@ -234,8 +240,10 @@ impl PlayerPage {
         let Some(opened) = &*opened else {
             return;
         };
+        let sharing = self.sharing.borrow();
         let scene = Scene {
             opened,
+            sharing: &sharing,
             calendar: &calendar,
             audio: &config.audio,
             player: self.core.player(),
@@ -262,6 +270,7 @@ impl PlayerPage {
     fn show_time(&self, opened: &Opened) {
         let scene = Scene {
             opened,
+            sharing: &self.sharing.borrow(),
             calendar: &self.calendar(),
             audio: &self.core.config().audio,
             player: self.core.player(),
@@ -318,7 +327,7 @@ impl PlayerPage {
             CopyOf::Clip => (&self.timers.notice, |page| {
                 page.change(|opened| opened.copied = false);
             }),
-            CopyOf::Export => (&self.timers.export, |page| {
+            CopyOf::Export | CopyOf::Shared => (&self.timers.export, |page| {
                 page.change(|opened| opened.export.copied = false);
             }),
         };

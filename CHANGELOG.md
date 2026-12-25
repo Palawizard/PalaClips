@@ -24,6 +24,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Lecteur : "Remplacer l'original", dans les options d'export. L'extrait prend le nom, la date et le favori
   du clip, et l'ancien fichier va à la Corbeille. Si Windows ne peut pas l'y mettre, le clip reste en place
   (#173).
+- Lecteur : le bouton "Compresser" ouvre un menu. "Compresser et copier" met la vidéo compressée dans le
+  presse-papiers sans rien ajouter au dossier des clips ; "Compresser et enregistrer" l'écrit à côté du
+  clip. Le lecteur reste ouvert et montre l'avancement. "Autres réglages" ouvre la page Compression.
 - Lecteur : zoom sur la barre de lecture et les ondes, jusqu'à une seconde, avec les boutons de la barre
   des pistes ou la molette. Sur les ondes, Ctrl+molette zoome ; Maj+molette fait défiler.
 - Lecteur : les pistes se replient pour laisser la place à la vidéo. Le choix est retenu d'un clip à

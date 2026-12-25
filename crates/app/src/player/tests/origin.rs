@@ -3,15 +3,18 @@ use std::path::{Path, PathBuf};
 use super::*;
 
 // The window lets go of the app before the app ends.
-struct Exported {
-    opened: OnScreen,
-    app: TestApp,
-    clip: PathBuf,
+pub struct Exported {
+    pub opened: OnScreen,
+    pub app: TestApp,
+    pub clip: PathBuf,
 }
 
 impl Exported {
-    fn new(name: &str) -> Self {
-        let app = TestApp::new(name);
+    pub fn new(name: &str) -> Self {
+        Self::on(TestApp::new(name))
+    }
+
+    pub fn on(app: TestApp) -> Self {
         let clip = app.video_clip("clip");
         app.open_library();
         let opened = OnScreen::at(&app, Place::Gallery);
@@ -32,7 +35,7 @@ impl Exported {
         self.opened.page.receive(ended);
     }
 
-    fn playing(&self) -> String {
+    pub fn playing(&self) -> String {
         let path = self.opened.player().path().expect("clip");
         let name = Path::new(&path).file_stem().expect("name");
         name.to_string_lossy().into_owned()

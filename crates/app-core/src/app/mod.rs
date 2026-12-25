@@ -72,6 +72,14 @@ impl AppPaths {
         }
     }
 
+    pub(crate) fn copies(&self) -> palaclips_engine::Result<PathBuf> {
+        match self {
+            Self::Installed => paths::copies_dir(),
+            #[cfg(any(test, feature = "testing"))]
+            Self::Inside(dir) => Ok(dir.join("copies")),
+        }
+    }
+
     fn clips_root(&self, storage: &StorageSettings) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => storage.clips_root(),

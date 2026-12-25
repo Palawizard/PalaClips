@@ -794,6 +794,14 @@
     "followMix": "Usar la mezcla del reproductor",
     "extension": ".mp4"
   },
+  "sharing": {
+    "copy": "Comprimir y copiar",
+    "save": "Comprimir y guardar",
+    "more": "Otros ajustes",
+    "progress": "Compresión en curso",
+    "copied": "Comprimido y copiado: {name} ({size})",
+    "saved": "Comprimido: {name} ({size})"
+  },
   "shortcuts": {
     "title": "Atajos de teclado",
     "move": "Moverse entre los clips",
@@ -1007,6 +1015,7 @@
     "overTarget": "Supera {size}",
     "jobPlan": "Objetivo {size} · {height} · {fps}",
     "done": "Terminado",
+    "handedOver": "Copiado",
     "retry": "Reintentar",
     "finished": "{name} comprimido: {size}",
     "progress": "{percent}, intento {attempt}",

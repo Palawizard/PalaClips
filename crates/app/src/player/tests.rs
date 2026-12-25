@@ -28,6 +28,7 @@ mod fullscreen;
 mod origin;
 mod outcomes;
 mod scale;
+mod sharing;
 mod waves;
 mod zoom;
 

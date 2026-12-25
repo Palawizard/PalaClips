@@ -112,6 +112,10 @@ impl CompressPage {
         self.picker.draw();
     }
 
+    pub fn options(&self) -> CompressOptions {
+        self.state.borrow().drafts.options().clone()
+    }
+
     pub fn picker(&self) -> &Rc<PickerBox> {
         &self.picker
     }
