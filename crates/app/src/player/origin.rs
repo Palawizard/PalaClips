@@ -43,6 +43,7 @@ impl Origin {
         opened.duration = self.duration;
         opened.cut = self.cut;
         opened.extract = self.extract;
+        opened.extract.replaces = false;
         opened.origin = self.before;
         opened.seek(self.position);
         opened.zoom = self.zoom;
@@ -51,15 +52,52 @@ impl Origin {
 
 #[derive(Debug, Clone, Copy)]
 enum Turn {
-    ToExtract,
-    ToOrigin,
+    Extract,
+    Original,
+    Replaced,
 }
 
 impl PlayerPage {
     pub(super) fn show_extract(&self, opened: &Opened) {
+        let turn = if opened.export.replaced {
+            Turn::Replaced
+        } else {
+            Turn::Extract
+        };
         if let Some(path) = opened.export.path.clone() {
-            self.turn(opened.id, path, Turn::ToExtract);
+            self.turn(opened.id, path, turn);
         }
+    }
+
+    // Windows does not move a file that the player still reads.
+    pub fn release(&self, path: &str) {
+        if self.path().as_deref() != Some(path) {
+            return;
+        }
+        self.save_mix();
+        self.reading.take();
+        if let Some(opened) = &mut *self.opened.borrow_mut() {
+            opened.released = true;
+            self.let_go(opened.media.stop(), opened.surface.take());
+        }
+        self.draw();
+    }
+
+    pub(super) fn take_back(&self, opened: &mut Opened, replaced: bool) {
+        if !std::mem::take(&mut opened.released) {
+            return;
+        }
+        let id = opened.id;
+        if replaced {
+            return self.turn(id, opened.clip.path.clone(), Turn::Replaced);
+        }
+        // The clip is borrowed by whoever says that the export ended.
+        Timer::single_shot(Duration::ZERO, move || {
+            on_player(id, |page| {
+                page.place();
+                page.read_waves();
+            });
+        });
     }
 
     pub(super) fn back_to_original(&self) {
@@ -67,7 +105,7 @@ impl PlayerPage {
         if let Some(opened) = &*opened
             && let Some(origin) = &opened.origin
         {
-            self.turn(opened.id, origin.path.clone(), Turn::ToOrigin);
+            self.turn(opened.id, origin.path.clone(), Turn::Original);
         }
     }
 
@@ -81,11 +119,14 @@ impl PlayerPage {
     fn turned(self: &Rc<Self>, found: Result<ClipToPlay, Localized>, turn: Turn) {
         let found = match found {
             Ok(found) => found,
-            Err(error) => return self.tell(error),
+            Err(error) => {
+                self.place();
+                return self.tell(error);
+            }
         };
         end_typing(&self.ui);
-        let borrowed = self.opened.borrow();
-        let Some(opened) = &*borrowed else {
+        let mut borrowed = self.opened.borrow_mut();
+        let Some(opened) = &mut *borrowed else {
             return;
         };
         // What the mouse holds belongs to the clip on the page: it changes once the mouse lets go.
@@ -95,19 +136,25 @@ impl PlayerPage {
             return Timer::single_shot(NEXT_LOOK, again);
         }
         let left = match turn {
-            Turn::ToExtract => Some(Origin::of(opened)),
-            Turn::ToOrigin => opened.origin.as_deref().cloned(),
+            Turn::Extract => Some(Origin::of(opened)),
+            Turn::Original | Turn::Replaced => opened.origin.as_deref().cloned(),
         };
-        let warnings = opened.export.warnings.clone();
+        if matches!(turn, Turn::Replaced) {
+            // Chosen on tracks that the file may not have any more.
+            opened.mix_unsaved = false;
+        }
+        let (warnings, error) = (opened.export.warnings.clone(), opened.export.error.clone());
         drop(borrowed);
         self.replace(found, |opened| match (turn, left) {
-            (Turn::ToExtract, left) => {
+            (Turn::Extract | Turn::Replaced, left) => {
                 opened.export.path = Some(opened.clip.path.clone());
+                opened.export.replaced = matches!(turn, Turn::Replaced);
                 opened.export.warnings = warnings;
+                opened.export.error = error;
                 opened.origin = left.map(Box::new);
             }
-            (Turn::ToOrigin, Some(origin)) => origin.restore(opened),
-            (Turn::ToOrigin, None) => {}
+            (Turn::Original, Some(origin)) => origin.restore(opened),
+            (Turn::Original, None) => {}
         });
     }
 }

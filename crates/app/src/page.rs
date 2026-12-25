@@ -273,6 +273,7 @@ impl Page {
                 self.onboarding.trial().library_changed();
             }
             AppEvent::ExportProgress(progress) => self.player.export_moved(&progress),
+            AppEvent::ExportReplaces(path) => self.player.release(&path),
             AppEvent::ExportFinished(finished) => {
                 self.fail_all(self.player.export_finished(finished));
                 self.refresh_quit_question();

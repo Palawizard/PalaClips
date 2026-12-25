@@ -147,6 +147,7 @@ impl AppCore {
 
     fn export_done(&self, finished: &ExportFinished) {
         if let Some(path) = &finished.path
+            && finished.error.is_none()
             && finished.warnings.is_empty()
         {
             self.confirm(

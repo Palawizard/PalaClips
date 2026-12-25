@@ -5,14 +5,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use palaclips_engine::config::check_file_name;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{ExportRequest, export_clip, partial_path};
+use palaclips_engine::library::{ExportRequest, Losses, export_clip, partial_path};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{about_clips, incomplete_clip};
+use crate::i18n::text;
 use crate::rendering::{Told, guarded, told};
 use crate::shell::AppEvent;
 use crate::{AppCore, internal_error};
 
+const CANCELLED: &str = "export_cancelled";
 const PROGRESS_STEP: f64 = 0.01;
 pub(crate) const TOLD: Told = Told {
     starts_late: "export_starts_late",
@@ -24,6 +26,8 @@ pub(crate) const TOLD: Told = Told {
 pub struct ExportInput {
     pub path: String,
     pub name: String,
+    #[serde(default)]
+    pub replaces: bool,
     pub start_secs: f64,
     pub end_secs: f64,
     pub precise: bool,
@@ -57,6 +61,10 @@ pub(crate) struct Running {
 }
 
 impl ExportFinished {
+    pub fn replaced(&self) -> bool {
+        self.path.as_ref() == Some(&self.source)
+    }
+
     // What someone has to read when the export bar is not there to show it.
     pub fn trouble(self) -> Vec<Localized> {
         if self.source.is_empty() {
@@ -79,15 +87,20 @@ impl ExportFinished {
     // Someone who cancels an export does not have to be told that it stopped.
     pub fn failure(&self) -> Option<&Localized> {
         let error = self.error.as_ref();
-        error.filter(|error| error.code != "export_cancelled")
+        error.filter(|error| error.code != CANCELLED)
     }
 }
 
 impl AppCore {
     pub fn start_export(self: &Arc<Self>, input: ExportInput) -> Result<u32, Localized> {
         let source = self.known_clip(&input.path)?;
-        let name = input.name.trim();
-        check_file_name(name)?;
+        let name = if input.replaces {
+            let stem = source.file_stem().unwrap_or_default().to_string_lossy();
+            format!("{stem}_{}", text(self.language(), "export.suffix"))
+        } else {
+            input.name.trim().to_owned()
+        };
+        check_file_name(&name)?;
         let wanted = source.with_file_name(format!("{name}.mp4"));
         let encoders = if input.precise {
             self.encoders()?
@@ -127,7 +140,8 @@ impl AppCore {
         std::thread::Builder::new()
             .name("palaclips-export".into())
             .spawn(move || {
-                core.export(id, &request, &encoders, &cancel);
+                let written = core.export(id, &request, &encoders, &cancel);
+                core.end_export(id, &request, written, input.replaces.then_some(&*cancel));
                 drop(writing);
             })
             .map_err(|error| {
@@ -144,7 +158,7 @@ impl AppCore {
         request: &ExportRequest,
         encoders: &[EncoderInfo],
         cancel: &AtomicBool,
-    ) {
+    ) -> Result<Losses, Localized> {
         let mut reported = -1.0;
         let mut report = |progress: f64| {
             if progress - reported >= PROGRESS_STEP || progress >= 1.0 {
@@ -153,26 +167,50 @@ impl AppCore {
                 self.shell.emit(&AppEvent::ExportProgress(moved));
             }
         };
-        let result = guarded(&request.source, &request.output, || {
+        guarded(&request.source, &request.output, || {
             export_clip(request, encoders, &mut report, cancel)
-        });
+        })
+    }
+
+    fn end_export(
+        &self,
+        id: u32,
+        request: &ExportRequest,
+        written: Result<Losses, Localized>,
+        replaces: Option<&AtomicBool>,
+    ) {
+        let warnings = written.as_ref().map(|losses| told(losses, &TOLD));
+        let warnings = warnings.unwrap_or_default();
+        let (path, error) = match (written, replaces) {
+            (Err(error), _) => (None, Some(error)),
+            (Ok(_), None) => (Some(&request.output), None),
+            (Ok(_), Some(cancel)) => match self.replace_original(request, cancel) {
+                Ok(()) => (Some(&request.source), None),
+                Err(error) if error.code == CANCELLED => {
+                    self.drop_extract(&request.output);
+                    (None, Some(error))
+                }
+                Err(error) => (Some(&request.output), Some(error)),
+            },
+        };
         self.forget_export(id);
-        if result.is_ok() {
-            self.library_changed(std::slice::from_ref(&request.output));
+        if let Some(path) = path {
+            self.library_changed(&[path.clone(), request.output.clone()]);
         }
-        let path = result
-            .is_ok()
-            .then(|| request.output.to_string_lossy().into_owned());
         self.shell.emit(&AppEvent::ExportFinished(ExportFinished {
             id,
             source: request.source.to_string_lossy().into_owned(),
-            path,
-            warnings: result
-                .as_ref()
-                .map(|losses| told(losses, &TOLD))
-                .unwrap_or_default(),
-            error: result.err(),
+            path: path.map(|path| path.to_string_lossy().into_owned()),
+            error,
+            warnings,
         }));
+    }
+
+    fn drop_extract(&self, extract: &Path) {
+        if let Err(error) = std::fs::remove_file(extract) {
+            tracing::warn!(%error, extract = %extract.display(), "extrait annulé non retiré");
+        }
+        self.library_changed(&[extract.to_path_buf()]);
     }
 
     fn forget_export(&self, id: u32) {
@@ -198,7 +236,7 @@ impl AppCore {
     }
 }
 
-fn unique_path(wanted: &Path, reserved: impl Fn(&Path) -> bool) -> PathBuf {
+pub(crate) fn unique_path(wanted: &Path, reserved: impl Fn(&Path) -> bool) -> PathBuf {
     let stem = wanted
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
@@ -221,6 +259,7 @@ mod tests {
         ExportInput {
             path: path.to_string_lossy().into_owned(),
             name: name.to_owned(),
+            replaces: false,
             start_secs: 0.0,
             end_secs: 0.5,
             precise: false,

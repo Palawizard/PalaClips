@@ -70,6 +70,7 @@ export global Player {
     in property <bool> follows-mix: true;
     in property <string> extract-warning;
     in-out property <string> extract-name;
+    in property <bool> replaces;
     in property <bool> ready;
     in property <bool> exporting;
     in property <float> progress;
@@ -122,6 +123,7 @@ export global Player {
     callback pick-sound(int);
     callback toggle-exported(int);
     callback follow-mix();
+    callback toggle-replaces();
     callback name-edited();
     callback export();
     callback cancel-export();

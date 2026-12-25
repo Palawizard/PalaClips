@@ -133,3 +133,82 @@ fn the_way_back_to_the_original_fits_and_gives_the_focus_back() {
     let options = opened.item(AccessibleRole::Button, "Options");
     assert!(has_focus(opened.window(), &options));
 }
+
+#[test]
+fn an_extract_that_replaces_its_clip_is_shown_under_the_same_name() {
+    let test = Exported::new("player-replace");
+    let (opened, shown) = (&test.opened, test.opened.player_shown());
+    let page = opened.player();
+    page.change(|opened| {
+        opened.move_edge(CutEdge::End, 0.5);
+        opened.mix_unsaved = true;
+    });
+    assert!(!shown.get_replaces(), "never chosen for anyone");
+    shown.invoke_toggle_replaces();
+    test.export();
+    opened.work_done();
+    assert_eq!(test.playing(), "clip");
+    assert!(shown.get_exported().contains("remplacé"));
+    assert!(!shown.get_from_original(), "there is no original any more");
+    assert!(!shown.get_replaces());
+    let clip = page.opened.borrow();
+    let clip = clip.as_ref().expect("clip");
+    assert!(clip.duration < 0.8 && !clip.released);
+    assert_eq!(test.app.shell.recycled().len(), 1);
+}
+
+#[test]
+fn a_player_lets_go_of_its_clip_until_the_end_of_the_replacement() {
+    let test = Exported::new("player-replace-released");
+    let page = test.opened.player();
+    let released = || page.opened.borrow().as_ref().expect("clip").released;
+    let path = test.clip.to_string_lossy().into_owned();
+    page.release("C:/clips/other.mp4");
+    assert!(!released());
+    page.change(|opened| opened.media.start(Box::new(FakePlayer::default())));
+    page.release(&path);
+    assert!(released());
+    page.change(|opened| assert!(!opened.media.is_open()));
+    page.export_finished(ExportFinished {
+        id: 9,
+        source: path,
+        path: None,
+        error: Some(Localized::new("replace_in_use")),
+        warnings: Vec::new(),
+    });
+    assert!(!released(), "even when another page asked for it");
+}
+
+#[test]
+fn a_replacement_that_fails_opens_the_extract_and_says_why() {
+    let test = Exported::new("player-replace-refused");
+    let shown = test.opened.player_shown();
+    test.app.shell.refuse_recycle();
+    shown.invoke_toggle_replaces();
+    test.export();
+    test.opened.work_done();
+    assert_eq!(test.playing(), "clip_extrait");
+    assert!(shown.get_export_error().contains("Corbeille"));
+    shown.invoke_back_to_original();
+    test.opened.work_done();
+    assert_eq!(test.playing(), "clip");
+    assert!(!shown.get_replaces());
+}
+
+#[test]
+fn the_choice_to_replace_fits_and_keeps_the_focus() {
+    let test = Exported::new("player-replace-fits");
+    let opened = &test.opened;
+    opened.player_shown().set_options_open(true);
+    opened.settle();
+    let choice = opened.item(AccessibleRole::Checkbox, "Remplacer l'original");
+    assert!(ask_focus(opened.window(), &choice));
+    opened.press(" ");
+    opened.settle();
+    assert!(opened.player_shown().get_replaces());
+    let choice = opened.item(AccessibleRole::Checkbox, "Remplacer l'original");
+    assert!(has_focus(opened.window(), &choice));
+    opened.item(AccessibleRole::Button, "Remplacer");
+    opened.resize(900, 600);
+    opened.assert_every_language_fits(&test.app);
+}

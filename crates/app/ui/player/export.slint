@@ -3,18 +3,18 @@ import { Texts } from "../texts.slint";
 import { Pressable, Button, ButtonKind, OwnId } from "../controls.slint";
 import { TextField, NameField, Segments } from "../fields.slint";
 import { Progress } from "../progress.slint";
-import { Player, PlayerTrack, CutSide } from "model.slint";
+import { Player, CutSide } from "model.slint";
 
-component ExportedTrack inherits Pressable {
-    in property <PlayerTrack> track;
-    property <color> tone: TrackPalette.colors[root.track.color];
+component Check inherits Pressable {
+    in property <bool> on;
+    in property <color> tone: Theme.ink;
     height: 32px;
-    label: root.track.name;
-    outline: root.track.exported ? Theme.line-strong : Theme.line;
-    fill: root.track.exported ? Theme.surface-2 : root.hovered ? Theme.surface-hover : transparent;
+    horizontal-stretch: 0;
+    outline: root.on ? Theme.line-strong : Theme.line;
+    fill: root.on ? Theme.surface-2 : root.hovered ? Theme.surface-hover : transparent;
     accessible-role: checkbox;
     accessible-checkable: true;
-    accessible-checked: root.track.exported;
+    accessible-checked: root.on;
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
@@ -25,17 +25,17 @@ component ExportedTrack inherits Pressable {
             height: 16px;
             border-radius: 3px;
             border-width: 1px;
-            border-color: root.track.exported ? root.tone : Theme.ink-3;
-            background: root.track.exported ? root.tone : transparent;
-            if root.track.exported: Icon {
+            border-color: root.on ? root.tone : Theme.ink-3;
+            background: root.on ? root.tone : transparent;
+            if root.on: Icon {
                 size: 12px;
                 source: @image-url("../icons/check.svg");
                 colorize: Theme.ground;
             }
         }
         Text {
-            text: root.track.name;
-            color: root.track.exported || root.hovered ? Theme.ink : Theme.ink-2;
+            text: root.label;
+            color: root.on || root.hovered ? Theme.ink : Theme.ink-2;
             font-size: 13px;
             font-weight: 500;
             vertical-alignment: center;
@@ -101,8 +101,10 @@ component Options inherits VerticalLayout {
             picked(index) => { Player.pick-sound(index); }
         }
         for track[index] in Player.tracks: OwnId {
-            ExportedTrack {
-                track: track;
+            Check {
+                label: track.name;
+                on: track.exported;
+                tone: TrackPalette.colors[track.color];
                 clicked => { Player.toggle-exported(index); }
             }
         }
@@ -117,18 +119,27 @@ component Options inherits VerticalLayout {
         }
     }
     HorizontalLayout {
-        alignment: start;
         cross-axis-alignment: center;
         spacing: 8px;
-        Text {
+        Check {
+            label: Texts.t("export.replaceOriginal");
+            on: Player.replaces;
+            clicked => { Player.toggle-replaces(); }
+        }
+        if Player.replaces: Prose {
+            horizontal-stretch: 1;
+            text: Texts.t("export.replaceHelp");
+            font-size: 13px;
+        }
+        if !Player.replaces: Text {
             text: Texts.t("export.name");
             color: Theme.ink-2;
             font-size: 13px;
             vertical-alignment: center;
             accessible-role: none;
         }
-        TextField {
-            width: 416px;
+        if !Player.replaces: TextField {
+            width: 360px;
             label: Texts.t("export.name");
             text <=> Player.extract-name;
             edited => { Player.name-edited(); }
@@ -140,7 +151,8 @@ component Options inherits VerticalLayout {
                 return reject;
             }
         }
-        Text {
+        if !Player.replaces: Text {
+            horizontal-stretch: 1;
             text: Texts.t("export.extension");
             color: Theme.ink-3;
             vertical-alignment: center;
@@ -218,7 +230,7 @@ component Actions inherits HorizontalLayout {
     }
     start := Button {
         kind: ButtonKind.primary;
-        text: Texts.t("export.start");
+        text: Player.replaces ? Texts.t("export.replace") : Texts.t("export.start");
         enabled: Player.ready && !Player.exporting;
         clicked => { Player.export(); }
     }

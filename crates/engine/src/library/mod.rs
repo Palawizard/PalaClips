@@ -17,6 +17,7 @@ mod losses;
 mod media;
 mod mixer;
 mod peaks;
+mod recycle;
 mod sounds;
 mod streams;
 #[cfg(test)]
@@ -35,6 +36,7 @@ pub use index::{
 pub use losses::Losses;
 pub use media::{copy_files_to_clipboard, thumbnail_from_file};
 pub use peaks::{PEAKS_PER_SEC, clip_peaks};
+pub use recycle::{move_to_recycle_bin, recycle_or_refuse};
 pub use streams::UNKNOWN_FPS;
 pub(crate) use streams::{Stream, Streams};
 #[cfg(test)]
@@ -77,31 +79,6 @@ pub fn probe_clip(path: &Path) -> Result<ClipInfo> {
         fps: streams.fps().unwrap_or(0.0),
         tracks: streams.titles(),
     })
-}
-
-pub fn move_to_recycle_bin(path: &Path) -> Result<()> {
-    use windows::Win32::UI::Shell::{
-        FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW,
-        SHFileOperationW,
-    };
-
-    use std::os::windows::ffi::OsStrExt;
-
-    let mut from: Vec<u16> = path.as_os_str().encode_wide().chain([0, 0]).collect();
-    let mut operation = SHFILEOPSTRUCTW {
-        wFunc: FO_DELETE,
-        pFrom: windows::core::PCWSTR(from.as_mut_ptr()),
-        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16,
-        ..Default::default()
-    };
-    // SAFETY: `from` is a double-null-terminated wide path that outlives the call.
-    let status = unsafe { SHFileOperationW(&mut operation) };
-    if status != 0 || operation.fAnyOperationsAborted.as_bool() {
-        return Err(EngineError::Io(std::io::Error::other(format!(
-            "Corbeille : code {status}"
-        ))));
-    }
-    Ok(())
 }
 
 pub fn recent_clips(root: &Path, limit: usize) -> Result<Vec<ClipSummary>> {

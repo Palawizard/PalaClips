@@ -6,6 +6,7 @@ use super::*;
 use crate::encode::AacEncoder;
 use crate::mux::{Mp4Writer, MuxStream};
 
+mod replace;
 mod whole;
 
 fn scratch(name: &str) -> PathBuf {

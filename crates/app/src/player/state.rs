@@ -83,6 +83,8 @@ pub struct Opened {
     pub media: Media,
     pub surface: Option<Surface>,
     pub plays: bool,
+    // Closed for a moment: the extract is taking the place of the file.
+    pub released: bool,
     pub scrub: ScrubSession,
     before: f64,
     pub readable: Vec<bool>,
@@ -117,6 +119,7 @@ impl Opened {
             media: Media::default(),
             surface: None,
             plays,
+            released: false,
             scrub: ScrubSession::default(),
             before: 0.0,
             readable: Vec::new(),

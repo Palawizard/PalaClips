@@ -30,10 +30,15 @@ pub fn range_label(language: Language, range: &str, length: &str) -> String {
     format!("{} {range}, {length}", text(language, "export.title"))
 }
 
-pub fn exported_label(language: Language, path: &str) -> String {
+pub fn exported_label(language: Language, path: &str, replaced: bool) -> String {
     let name = Path::new(path).file_name().unwrap_or_default();
     let name = name.to_string_lossy().into_owned();
-    phrase(language, "export.done", &[("name", name.into())])
+    let key = if replaced {
+        "export.replaced"
+    } else {
+        "export.done"
+    };
+    phrase(language, key, &[("name", name.into())])
 }
 
 // The failure comes first, then what the exported file misses.
@@ -61,6 +66,8 @@ pub struct Extract {
     pub name: String,
     pub precise: bool,
     pub mixed: bool,
+    // Asked for one export only: never kept for the next one.
+    pub replaces: bool,
     // Until someone picks tracks here, they follow the mix of the player.
     picked: Option<Vec<usize>>,
 }
@@ -102,7 +109,7 @@ impl Extract {
     }
 
     pub fn is_ready(&self) -> bool {
-        !self.name.trim().is_empty()
+        self.replaces || !self.name.trim().is_empty()
     }
 
     pub fn warning(&self, kinds: &[TrackKind], mix: &ClipMix) -> Option<&'static str> {
@@ -164,6 +171,7 @@ impl Extract {
         ExportInput {
             path: path.to_owned(),
             name: self.name.trim().to_owned(),
+            replaces: self.replaces,
             start_secs: cut.start,
             end_secs: cut.end,
             precise: self.precise,
@@ -230,10 +238,9 @@ mod tests {
         assert!(both.ends_with(&format!(" {alone}")), "{both}");
         assert_ne!(both, format!(" {alone}"));
         assert_eq!(export_troubles(Language::Fr, None, &[]), "");
-        assert_eq!(
-            exported_label(Language::Fr, "C:\\Clips\\Fortnite_extrait.mp4"),
-            "Exporté : Fortnite_extrait.mp4"
-        );
+        let label = |replaced| exported_label(Language::Fr, "C:\\Clips\\a.mp4", replaced);
+        assert_eq!(label(false), "Exporté : a.mp4");
+        assert_eq!(label(true), "Original remplacé : a.mp4");
     }
 
     #[test]
@@ -267,6 +274,8 @@ mod tests {
         assert!(extract.is_ready());
         extract.name = "  ".into();
         assert!(!extract.is_ready());
+        extract.replaces = true;
+        assert!(extract.is_ready(), "the clip gives its own name");
     }
 
     #[test]

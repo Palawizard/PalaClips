@@ -176,7 +176,7 @@ impl Scene<'_> {
             &opened.mix,
         );
         let done = export.path.as_deref();
-        let done = done.map(|path| exported_label(language, path));
+        let done = done.map(|path| exported_label(language, path, export.replaced));
         let told = export_troubles(language, export.error.as_ref(), &export.warnings);
         shown.set_extract_label(texts.label.into());
         shown.set_extract_length(texts.length.into());
@@ -184,6 +184,7 @@ impl Scene<'_> {
         shown.set_summary(texts.summary.into());
         shown.set_follows_mix(extract.follows_mix());
         shown.set_extract_warning(texts.warning.into());
+        shown.set_replaces(extract.replaces);
         shown.set_ready(extract.is_ready());
         shown.set_exporting(export.running);
         shown.set_progress(export.progress as f32);

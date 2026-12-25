@@ -12,6 +12,7 @@ use crate::paths;
 use crate::record::Journal;
 
 mod quota;
+mod replace;
 mod scan;
 
 pub use quota::{QuotaOutcome, QuotaPlan, log_unseen};

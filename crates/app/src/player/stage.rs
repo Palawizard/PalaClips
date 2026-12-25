@@ -95,7 +95,7 @@ impl PlayerPage {
         let Some(opened) = &mut *opened else {
             return;
         };
-        if area.is_empty() || opened.failure.is_some() {
+        if area.is_empty() || opened.released || opened.failure.is_some() {
             return;
         }
         let place = area.in_pixels(self.ui.window().scale_factor());

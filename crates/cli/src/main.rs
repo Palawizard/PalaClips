@@ -76,6 +76,14 @@ enum Command {
         exe_name: String,
     },
     #[cfg(windows)]
+    #[command(
+        about = "Met un fichier à la Corbeille, ou le laisse en place si Windows allait le supprimer définitivement"
+    )]
+    Recycle {
+        #[arg(help = "Chemin complet du fichier")]
+        file: std::path::PathBuf,
+    },
+    #[cfg(windows)]
     #[command(about = "Affiche la version de FFmpeg liée et les encodeurs vidéo matériels")]
     FfmpegInfo,
     #[cfg(windows)]
@@ -522,6 +530,8 @@ fn main() -> Result<()> {
                 )?
             );
         }
+        #[cfg(windows)]
+        Command::Recycle { file } => palaclips_engine::library::recycle_or_refuse(&file)?,
         #[cfg(windows)]
         Command::GameName { exe_name } => {
             let resolved = palaclips_engine::games::resolve(&exe_name);

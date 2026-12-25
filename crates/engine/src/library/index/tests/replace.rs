@@ -1,0 +1,131 @@
+use std::fs::OpenOptions;
+
+use super::*;
+
+const SHARE_READ_AND_WRITE: u32 = 3;
+
+struct Replaced {
+    library: Library,
+    clip: PathBuf,
+    extract: PathBuf,
+    aside: PathBuf,
+}
+
+impl Replaced {
+    fn new(name: &str) -> Self {
+        let dir = scratch(name);
+        let folder = dir.join("clips").join("Fortnite");
+        let (clip, extract) = (folder.join("clip.mp4"), folder.join("clip_extract.mp4"));
+        write_clip(&clip, 3, 30);
+        write_clip(&extract, 1, 0);
+        let mut library = library(&dir);
+        library.sync().expect("sync");
+        library.set_favorite(&clip, true).expect("favorite");
+        library.set_mix(&clip, "{}").expect("mix");
+        Self {
+            library,
+            aside: folder.join("clip_original.mp4"),
+            clip,
+            extract,
+        }
+    }
+
+    fn replace(&self, keeps_mix: bool, recycle: impl Fn(&Path) -> Result<()>) -> Result<()> {
+        let (clip, extract, aside) = (&self.clip, &self.extract, &self.aside);
+        self.library
+            .replace(clip, extract, aside, keeps_mix, recycle)
+    }
+
+    fn files(&self) -> Vec<Option<(u64, std::time::SystemTime)>> {
+        let state = |path: &PathBuf| {
+            let metadata = std::fs::metadata(path).ok()?;
+            Some((metadata.len(), metadata.modified().expect("date")))
+        };
+        [&self.clip, &self.extract, &self.aside]
+            .into_iter()
+            .map(state)
+            .collect()
+    }
+
+    fn stays_whole(&self, before: &[Option<(u64, std::time::SystemTime)>]) {
+        assert_eq!(self.files(), before);
+        let clip = self.library.clip(&self.clip).expect("read").expect("clip");
+        assert!(clip.favorite && clip.duration_secs > 2.0);
+        assert!(self.library.contains(&self.extract).expect("extract"));
+    }
+}
+
+fn hold(path: &Path) -> std::fs::File {
+    let mut options = OpenOptions::new();
+    options.read(true).share_mode(SHARE_READ_AND_WRITE);
+    options.open(path).expect("held")
+}
+
+#[test]
+fn an_extract_takes_the_name_the_date_and_the_favorite_of_its_clip() {
+    let test = Replaced::new("replace");
+    let agreed = test.library.plan_quota(u64::MAX).expect("plan").counted_ms + 1;
+    let before = test.library.clip(&test.clip).expect("read").expect("clip");
+    let binned = std::cell::RefCell::new(Vec::new());
+    test.replace(true, |path| {
+        binned.borrow_mut().push(path.to_path_buf());
+        Ok(std::fs::remove_file(path)?)
+    })
+    .expect("replaced");
+
+    let after = test.library.clip(&test.clip).expect("read").expect("clip");
+    assert_eq!(binned.into_inner(), std::slice::from_ref(&test.aside));
+    assert_eq!(after.modified_ms, before.modified_ms);
+    assert!(after.favorite && after.duration_secs < 2.0);
+    assert!(after.size_bytes < before.size_bytes);
+    assert_eq!(
+        test.library.mix(&test.clip).expect("mix").as_deref(),
+        Some("{}")
+    );
+    assert!(!test.extract.exists());
+    assert!(!test.library.contains(&test.extract).expect("extract"));
+    let quota = test.library.apply_quota(0, agreed).expect("quota");
+    assert!(quota.is_some(), "the clip was counted before");
+}
+
+#[test]
+fn a_mix_of_other_tracks_does_not_stay_on_the_extract() {
+    let test = Replaced::new("replace-mix");
+    test.replace(false, |path| Ok(std::fs::remove_file(path)?))
+        .expect("replaced");
+    assert_eq!(test.library.mix(&test.clip).expect("mix"), None);
+}
+
+#[test]
+fn a_clip_the_recycle_bin_refuses_comes_back_as_it_was() {
+    let test = Replaced::new("replace-no-bin");
+    let before = test.files();
+    let refused = test.replace(true, |_| Err(EngineError::NoRecycleBin));
+    assert!(matches!(refused, Err(EngineError::NoRecycleBin)));
+    test.stays_whole(&before);
+}
+
+#[test]
+fn nothing_moves_while_another_program_holds_the_clip_or_the_extract() {
+    let test = Replaced::new("replace-held");
+    let before = test.files();
+    for held in [&test.clip, &test.extract] {
+        let holding = hold(held);
+        let refused = test.replace(true, |_| panic!("nothing to recycle"));
+        assert!(
+            matches!(refused, Err(EngineError::ClipBusy(_))),
+            "{refused:?}"
+        );
+        drop(holding);
+        test.stays_whole(&before);
+    }
+}
+
+#[test]
+fn a_clip_that_is_gone_is_not_replaced() {
+    let test = Replaced::new("replace-gone");
+    std::fs::remove_file(&test.clip).expect("removed");
+    let refused = test.replace(true, |_| panic!("nothing to recycle"));
+    assert!(matches!(refused, Err(EngineError::FileMissing)));
+    assert!(test.extract.exists() && !test.clip.exists());
+}

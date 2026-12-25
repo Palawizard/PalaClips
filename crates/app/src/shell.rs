@@ -5,7 +5,7 @@ use palaclips_app_core::notice::Notice;
 use palaclips_app_core::tray::TrayView;
 use palaclips_app_core::{AppEvent, Shell};
 use palaclips_engine::chime::{self, Sound};
-use palaclips_engine::library::{copy_files_to_clipboard, move_to_recycle_bin};
+use palaclips_engine::library::{copy_files_to_clipboard, move_to_recycle_bin, recycle_or_refuse};
 use tauri_winrt_notification::Toast;
 use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
 use windows::core::HSTRING;
@@ -79,6 +79,10 @@ impl Shell for NativeShell {
 
     fn recycle(&self, path: &Path) -> palaclips_engine::Result<()> {
         move_to_recycle_bin(path)
+    }
+
+    fn recycle_or_refuse(&self, path: &Path) -> palaclips_engine::Result<()> {
+        recycle_or_refuse(path)
     }
 
     fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {

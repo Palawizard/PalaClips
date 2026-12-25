@@ -15,6 +15,7 @@ pub struct Export {
     early: Vec<ExportFinished>,
     pub progress: f64,
     pub path: Option<String>,
+    pub replaced: bool,
     pub error: Option<Localized>,
     pub warnings: Vec<Localized>,
     pub copied: bool,
@@ -64,6 +65,7 @@ impl Export {
     fn finish(&mut self, finished: ExportFinished) {
         *self = Self {
             error: finished.failure().cloned(),
+            replaced: finished.replaced(),
             path: finished.path,
             warnings: finished.warnings,
             ..Self::default()

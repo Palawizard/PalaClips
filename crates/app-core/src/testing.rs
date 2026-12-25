@@ -343,6 +343,13 @@ impl Shell for FakeShell {
         Ok(())
     }
 
+    fn recycle_or_refuse(&self, path: &Path) -> palaclips_engine::Result<()> {
+        if self.with(|seen| seen.recycle_refused) {
+            return Err(EngineError::NoRecycleBin);
+        }
+        self.recycle(path)
+    }
+
     fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
         self.with(|seen| seen.copied.push(paths.to_vec()));
         Ok(())

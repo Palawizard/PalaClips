@@ -31,6 +31,9 @@ impl PlayerPage {
         shown.on_follow_mix(handler(self, |page| {
             page.change(|opened| opened.extract.follow_mix());
         }));
+        shown.on_toggle_replaces(handler(self, |page| {
+            page.change(|opened| opened.extract.replaces = !opened.extract.replaces);
+        }));
         shown.on_name_edited(handler(self, |page| {
             let name = Shown::get(&page.ui).get_extract_name();
             page.change(|opened| opened.extract.name = name.into());
@@ -126,10 +129,15 @@ impl PlayerPage {
     // Gives back the error of an export whose clip is closed: someone else has to tell it.
     pub fn export_finished(&self, finished: ExportFinished) -> Vec<Localized> {
         let mut borrowed = self.opened.borrow_mut();
-        let opened = borrowed.as_mut();
-        let Some(opened) = opened.filter(|opened| opened.export.may_be(finished.id)) else {
+        let Some(opened) = borrowed.as_mut() else {
             return finished.trouble();
         };
+        if opened.clip.path == finished.source {
+            self.take_back(opened, finished.replaced());
+        }
+        if !opened.export.may_be(finished.id) {
+            return finished.trouble();
+        }
         opened.export.ended(finished);
         self.show_extract(opened);
         drop(borrowed);

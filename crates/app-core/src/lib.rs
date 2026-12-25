@@ -14,6 +14,7 @@ pub mod logging;
 pub mod notice;
 mod react;
 mod rendering;
+mod replacing;
 pub mod settings;
 mod shell;
 pub mod status;

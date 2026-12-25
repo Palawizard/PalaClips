@@ -22,6 +22,8 @@ pub enum AppEvent {
     LibraryChanged(LibraryChange),
     CompressChanged(CompressJob),
     ExportProgress(ExportProgress),
+    // The path of a clip that has to be closed: its extract is about to take its place.
+    ExportReplaces(String),
     ExportFinished(ExportFinished),
 }
 
@@ -41,6 +43,8 @@ pub trait Shell: std::fmt::Debug + Send + Sync + 'static {
     fn autostart(&self) -> Result<bool, String>;
     fn set_autostart(&self, enabled: bool) -> Result<(), String>;
     fn recycle(&self, path: &Path) -> palaclips_engine::Result<()>;
+    // Fails, and leaves the file, where Windows would delete it for good.
+    fn recycle_or_refuse(&self, path: &Path) -> palaclips_engine::Result<()>;
     fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()>;
 
     fn watch_windows(
