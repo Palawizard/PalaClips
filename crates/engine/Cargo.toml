@@ -28,5 +28,8 @@ zip = { version = "9.0", default-features = false, features = ["deflate-flate2-z
 
 [dev-dependencies]
 
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Win32_System_StationsAndDesktops"] }
+
 [lints]
 workspace = true

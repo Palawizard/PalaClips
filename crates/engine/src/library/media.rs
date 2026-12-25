@@ -86,6 +86,11 @@ fn put_in_clipboard(wide: &[u16]) -> windows::core::Result<()> {
     // the double-null-terminated wide paths are written inside it before unlocking.
     unsafe {
         let base = GlobalLock(memory).cast::<u8>();
+        if base.is_null() {
+            let error = windows::core::Error::from_thread();
+            GlobalFree(Some(memory)).ok();
+            return Err(error);
+        }
         base.cast::<DROPFILES>().write(DROPFILES {
             pFiles: header as u32,
             fWide: true.into(),
@@ -107,7 +112,61 @@ fn put_in_clipboard(wide: &[u16]) -> windows::core::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::ffi::OsStringExt;
+
+    use windows::Win32::System::DataExchange::{CountClipboardFormats, GetClipboardData};
+    use windows::Win32::System::StationsAndDesktops::{
+        CreateWindowStationW, SetProcessWindowStation,
+    };
+    use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+
     use super::*;
+
+    const ALONE: &str = "PALACLIPS_TEST_OWN_CLIPBOARD";
+    const WHOLE_STATION: u32 = 0x37F;
+
+    // A window station has its own clipboard: a process on another one leaves the clipboard of the desktop alone.
+    #[test]
+    fn copied_files_are_read_back_from_the_clipboard() {
+        if std::env::var_os(ALONE).is_none() {
+            let itself = std::env::current_exe().expect("test");
+            let ended = std::process::Command::new(itself)
+                .args([
+                    "--exact",
+                    "library::media::tests::copied_files_are_read_back_from_the_clipboard",
+                ])
+                .env(ALONE, "1")
+                .output()
+                .expect("started");
+            let told = String::from_utf8_lossy(&ended.stdout);
+            assert!(
+                ended.status.success() && told.contains("1 passed"),
+                "{told}"
+            );
+            return;
+        }
+        // SAFETY: nothing else runs in this process, which keeps the station until it ends.
+        unsafe {
+            let station = CreateWindowStationW(None, 0, WHOLE_STATION, None).expect("station");
+            SetProcessWindowStation(station).expect("moved");
+            assert_eq!(CountClipboardFormats(), 0, "not its own clipboard");
+        }
+        let paths = [r"C:\clips\Été 1.mp4", r"C:\clips\b.mp4"];
+        copy_files_to_clipboard(&paths).expect("copied");
+        let _clipboard = Clipboard::open().expect("open");
+        // SAFETY: the clipboard is open and owns the list for the whole block.
+        let found: Vec<_> = unsafe {
+            let list = HDROP(GetClipboardData(u32::from(CF_HDROP.0)).expect("files").0);
+            let count = DragQueryFileW(list, u32::MAX, None);
+            let name = |index| {
+                let mut name = [0; 260];
+                let length = DragQueryFileW(list, index, Some(&mut name)) as usize;
+                std::ffi::OsString::from_wide(&name[..length])
+            };
+            (0..count).map(name).collect()
+        };
+        assert_eq!(found, paths);
+    }
 
     #[test]
     fn a_clipboard_held_for_a_moment_is_asked_for_again_ten_times_at_most() {
