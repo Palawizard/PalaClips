@@ -62,6 +62,14 @@ impl AppEvent {
             _ => Vec::new(),
         }
     }
+
+    // A video that was not copied is still there, and that page copies it again.
+    fn place_to_retry(&self) -> Opens {
+        match self {
+            Self::CompressChanged(job) if job.was_not_copied() => Opens::Compress,
+            _ => Opens::Status,
+        }
+    }
 }
 
 impl Notice {
@@ -101,18 +109,25 @@ impl AppCore {
 
     // The settings only silence confirmations: a clip must not be lost without a word.
     pub(crate) fn tell_failure(&self, title: &str, body: String) {
-        self.shell.play(Sound::Failed);
-        let title = i18n::text(self.language(), title);
-        self.shell.toast(&Notice::failure(title, body));
+        self.tell_failure_on(title, body, Opens::Status);
     }
 
-    pub(crate) fn tell_trouble(&self, trouble: &Localized) {
+    fn tell_failure_on(&self, title: &str, body: String, opens: Opens) {
+        self.shell.play(Sound::Failed);
+        let title = i18n::text(self.language(), title);
+        self.shell.toast(&Notice {
+            opens,
+            ..Notice::failure(title, body)
+        });
+    }
+
+    pub(crate) fn tell_trouble(&self, trouble: &Localized, opens: Opens) {
         let title = if trouble.code == CLIP_INCOMPLETE {
             "toast.videoIncomplete"
         } else {
             "toast.actionFailed"
         };
-        self.tell_failure(title, i18n::render(self.language(), trouble));
+        self.tell_failure_on(title, i18n::render(self.language(), trouble), opens);
     }
 
     pub fn copy_noticed(&self, paths: &[PathBuf]) {
@@ -126,7 +141,7 @@ impl AppCore {
     pub fn work_moved(&self, event: &AppEvent, sight: Sight) {
         if sight != Sight::Front {
             for told in event.trouble() {
-                self.tell_without_a_window(&[], &told);
+                self.tell_ended(told, event.place_to_retry());
             }
         }
         match event {

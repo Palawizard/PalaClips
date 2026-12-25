@@ -1,4 +1,5 @@
 use super::*;
+use crate::notice::{Opens, Sight};
 use crate::testing::TestApp;
 use palaclips_engine::library::Losses;
 
@@ -383,6 +384,9 @@ fn a_copy_that_the_clipboard_refuses_is_kept_and_can_be_copied_again() {
     let told = || app.core.compress_jobs()[0].trouble();
     assert_eq!(states(&app), [(1, "done")]);
     assert_eq!(told()[0].code, "clip_failed", "not an incomplete video");
+    let ended = AppEvent::CompressChanged(app.core.compress_jobs().remove(0));
+    app.core.work_moved(&ended, Sight::Closed);
+    assert_eq!(app.shell.notices()[0].opens, Opens::Compress);
     let copy = app.core.finished_output(1).expect("output");
     assert!(copy.is_file() && copy.starts_with(app.dir.join("copies")));
     let code = |answer: Result<(), Localized>| answer.err().map(|error| error.code);

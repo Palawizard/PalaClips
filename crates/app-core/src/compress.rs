@@ -85,6 +85,11 @@ impl CompressJob {
         matches!(&self.state, JobState::Done { warnings, .. } if copies && !warnings.iter().any(refused))
     }
 
+    pub(crate) fn was_not_copied(&self) -> bool {
+        let copies = self.asked.is_some_and(|asked| asked.copies);
+        matches!(self.state, JobState::Done { .. }) && copies && !self.is_in_the_clipboard()
+    }
+
     pub(crate) fn forget_the_clipboard(&mut self) {
         if let JobState::Done { warnings, .. } = &mut self.state {
             warnings.retain(|warning| warning.code != CLIPBOARD_FAILED);

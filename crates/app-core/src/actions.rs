@@ -5,6 +5,7 @@ use palaclips_engine::events::{EngineState, Localized, Severity};
 use serde::Serialize;
 
 use crate::hotkeys::HotkeyAction;
+use crate::notice::Opens;
 use crate::status::alert;
 use crate::{AppCore, i18n};
 
@@ -121,8 +122,11 @@ impl AppCore {
 
     // For what ends after the window is closed, with no page left to say it.
     pub fn tell_without_a_window(&self, clips: &[String], error: &Localized) {
-        let told = about_clips(clips, error);
-        self.tell_trouble(&told);
+        self.tell_ended(about_clips(clips, error), Opens::Status);
+    }
+
+    pub(crate) fn tell_ended(&self, told: Localized, opens: Opens) {
+        self.tell_trouble(&told, opens);
         self.publish(alert(Severity::Warning, told));
     }
 }
