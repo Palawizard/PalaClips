@@ -370,7 +370,11 @@ impl AppCore {
         if let Ok(mut queue) = self.compress.lock()
             && let Some(job) = queue.jobs.iter_mut().find(|job| job.id == id)
         {
+            let copied = job.is_in_the_clipboard();
             job.forget_the_clipboard();
+            if job.is_in_the_clipboard() != copied {
+                self.emit_job(job);
+            }
         }
         Ok(())
     }

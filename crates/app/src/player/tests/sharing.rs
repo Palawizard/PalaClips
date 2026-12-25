@@ -61,6 +61,9 @@ fn a_copy_goes_to_the_clipboard_and_leaves_nothing_among_the_clips() {
     let copy = result_of(&job);
     assert_eq!(test.app.shell.copied(), [vec![copy.to_path_buf()]]);
     assert!(copy.is_file() && copy.starts_with(test.app.dir.join("copies")));
+    let probe = test.app.core.compress_probe(&copy.to_string_lossy());
+    let length = probe.expect("copy").source.duration_secs;
+    assert!((0.4..0.8).contains(&length), "{length}");
     assert_eq!(test.files(), std::slice::from_ref(&test.clip));
     let listed = test.app.core.list_clips(&Default::default());
     assert_eq!(listed.expect("clips").len(), 1);

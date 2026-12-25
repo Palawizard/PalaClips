@@ -73,6 +73,8 @@ impl AppCore {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_engine::library::AudioSelection;
+
     use super::*;
     use crate::testing::TestApp;
 
@@ -91,5 +93,41 @@ mod tests {
         assert_eq!(draft(&elsewhere, DraftMix::Stored), Ok(()));
         app.open_library();
         assert_eq!(draft(&clip, DraftMix::Stored), Ok(()));
+    }
+
+    #[test]
+    fn a_compression_asked_for_directly_keeps_the_part_and_the_sound() {
+        let app = TestApp::new("draft-ask");
+        app.core.compress.lock().expect("queue").worker = true;
+        let clip = app.video_clip("ace");
+        app.open_library();
+        let path = clip.to_string_lossy().into_owned();
+        let ask = |mix| {
+            let request = DraftRequest {
+                path: path.clone(),
+                start_secs: 0.2,
+                end_secs: Some(0.6),
+                mix,
+            };
+            let options = CompressOptions::default();
+            app.core.compress_ask(request, &options, None)
+        };
+        let sound = |level: f32| AudioSelection {
+            tracks: vec![0],
+            gains: vec![level],
+        };
+        let chosen = CompressMix {
+            single: sound(0.5),
+            all: sound(1.0),
+        };
+        ask(DraftMix::Chosen(Some(chosen))).expect("asked");
+        let source = app.core.next_request().expect("queued").1.source;
+        assert_eq!((source.start_secs, source.end_secs), (0.2, Some(0.6)));
+        assert_eq!(source.audio, Some(sound(0.5)));
+
+        app.stop_watching();
+        app.break_library();
+        let unread = ask(DraftMix::Stored).expect_err("the muted tracks are not known");
+        assert_eq!(unread.code, "library_failed");
     }
 }

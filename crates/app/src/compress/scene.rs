@@ -98,7 +98,8 @@ pub fn job_row(language: Language, job: &CompressJob, picture: Picture) -> JobRo
         plan: line.plan.into(),
         stage: stage_of(&job.state),
         underway: !job.is_finished(),
-        handed_over: job.asked.is_some_and(|asked| asked.copies),
+        handed_over: job.is_in_the_clipboard(),
+        is_a_copy: job.asked.is_some_and(|asked| asked.copies),
         size: line.size.into(),
         message: line.message.into(),
         ..JobRow::default()
