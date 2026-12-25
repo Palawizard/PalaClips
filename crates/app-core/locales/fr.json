@@ -272,8 +272,13 @@
       },
       "sound": "Son de confirmation",
       "soundHelp": "Joué à chaque clip sauvegardé, même en jeu. Un échec a son propre son, toujours joué.",
-      "muteFullMix": "Couper le Mix complet à la lecture",
-      "muteFullMixHelp": "Dans le lecteur, quand le clip a des pistes séparées. Les exports et la compression gardent la piste 1.",
+      "opening": "Son à l'ouverture d'un clip",
+      "openings": {
+        "separate": "Pistes séparées",
+        "fullMix": "Mix complet seul",
+        "everything": "Tout"
+      },
+      "openingHelp": "Dans le lecteur, quand le clip a des pistes séparées. Les exports et la compression gardent la piste 1.",
       "playOnClick": "Lire un clip en un clic",
       "playOnClickHelp": "Dans la galerie et les derniers clips. Sinon, un double-clic ouvre le clip, en pause.",
       "toast": "Notification de confirmation",

@@ -33,11 +33,6 @@ impl AppCore {
         self.read(|settings| settings.player)
     }
 
-    // The older interface only knows this choice: the others stay as the native app left them.
-    pub fn set_full_mix_muted(&self, muted: bool) -> Result<(), Localized> {
-        self.update(|settings| settings.player.mute_full_mix = muted)
-    }
-
     pub fn theme(&self) -> Theme {
         self.read(|settings| settings.theme)
     }

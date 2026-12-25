@@ -35,6 +35,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   Ctrl+C (copier), Suppr (Corbeille), Page préc. et Page suiv. (clip précédent ou suivant de la galerie).
 - Lecteur : une piste qu'on n'entend pas mais qui part dans l'export le dit sous son nom. C'est le cas du
   Mix complet, coupé à la lecture par défaut.
+- Réglages → Général : "Son à l'ouverture d'un clip" remplace "Couper le Mix complet à la lecture", avec un
+  troisième choix, le Mix complet seul. Le choix fait avant est gardé. Adapté du code de JosueMeserom (#160).
 - Lecteur : les pistes se replient pour laisser la place à la vidéo. Le choix est retenu d'un clip à
   l'autre.
 

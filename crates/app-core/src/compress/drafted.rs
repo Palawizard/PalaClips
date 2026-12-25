@@ -25,8 +25,8 @@ impl AppCore {
                     mix => mix.unwrap_or_default(),
                 };
                 let titles = &probe.source.audio_tracks;
-                let mute = self.player().mute_full_mix;
-                stored_mix(stored, titles, Some(&self.config().audio), mute)
+                let opening = self.player().opening();
+                stored_mix(stored, titles, Some(&self.config().audio), opening)
             }
         };
         Ok((probe, mix))

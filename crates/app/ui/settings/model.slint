@@ -181,7 +181,8 @@ export global GeneralSettings {
     in property <bool> arm-on-startup;
     in property <bool> sound;
     in property <bool> toast;
-    in property <bool> full-mix-muted;
+    in property <[MenuRow]> openings;
+    in property <int> opening;
     in property <bool> play-on-click;
     in property <bool> auto-arm;
     in property <[MenuRow]> delays;
@@ -200,7 +201,7 @@ export global GeneralSettings {
     callback set-arm-on-startup(bool);
     callback set-sound(bool);
     callback set-toast(bool);
-    callback set-full-mix-muted(bool);
+    callback choose-opening(int);
     callback set-play-on-click(bool);
     callback set-auto-arm(bool);
     callback choose-delay(int);

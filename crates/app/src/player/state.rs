@@ -142,7 +142,7 @@ impl Opened {
 
     pub fn heard(&self, player: settings::Player) -> ClipMix {
         ClipMix {
-            tracks: heard_mix(&self.kinds, &self.mix, player.mute_full_mix),
+            tracks: heard_mix(&self.kinds, &self.mix, player.opening()),
             full_mix_chosen: self.mix.full_mix_chosen,
         }
     }
@@ -159,7 +159,7 @@ impl Opened {
 
     // The part that is kept and the mix someone chose go with the clip.
     pub fn to_compress(&self, player: settings::Player) -> DraftRequest {
-        let mix = compress_mix(&self.kinds, &self.mix, player.mute_full_mix);
+        let mix = compress_mix(&self.kinds, &self.mix, player.opening());
         let part = (!self.cut.is_whole(self.duration)).then_some(self.cut);
         DraftRequest {
             path: self.clip.path.clone(),
@@ -187,8 +187,8 @@ impl Opened {
             return;
         };
         change(&mut next);
-        let mute = player.mute_full_mix;
-        change_track(&self.kinds, &mut self.mix, mute, index, next);
+        let opening = player.opening();
+        change_track(&self.kinds, &mut self.mix, opening, index, next);
         self.mix_unsaved = true;
     }
 

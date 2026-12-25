@@ -6,6 +6,7 @@ use palaclips_engine::library::{AudioSelection, CompressCodec, CompressPlan, Sou
 
 use crate::clips::ClipMix;
 use crate::compress::{Asked, PlanInput, PlanView, ProbeView, preview};
+use crate::settings::Opening;
 use crate::view::mix::{CompressMix, compress_mix, opening_mix};
 use crate::view::tracks::kind_of_title;
 
@@ -370,14 +371,14 @@ pub fn stored_mix(
     stored: Option<ClipMix>,
     titles: &[String],
     audio: Option<&AudioSettings>,
-    mute_full_mix: bool,
+    opening: Opening,
 ) -> Option<CompressMix> {
     let opened = opening_mix(titles.len(), Some(stored?));
     let kinds: Vec<_> = titles
         .iter()
         .map(|title| kind_of_title(title, audio))
         .collect();
-    compress_mix(&kinds, &opened, mute_full_mix)
+    compress_mix(&kinds, &opened, opening)
 }
 
 pub fn file_name(path: &str) -> &str {
@@ -632,9 +633,12 @@ mod tests {
                 full_mix_chosen: false,
             })
         };
-        assert_eq!(stored_mix(None, &titles, None, true), None);
-        assert_eq!(stored_mix(stored(1.0), &titles, None, true), None);
-        let mix = stored_mix(stored(0.5), &titles, None, true).expect("mix");
+        assert_eq!(stored_mix(None, &titles, None, Opening::Separate), None);
+        assert_eq!(
+            stored_mix(stored(1.0), &titles, None, Opening::Separate),
+            None
+        );
+        let mix = stored_mix(stored(0.5), &titles, None, Opening::Separate).expect("mix");
         assert_eq!(mix.single.tracks, [1]);
         assert_eq!(mix.all.tracks, [0, 1]);
     }

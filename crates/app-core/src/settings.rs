@@ -123,10 +123,19 @@ fn forget_default_names(audio: &mut AudioSettings) {
     forget(&mut audio.game_label, |names| &names.game);
 }
 
+// What a clip plays when it opens: its separate tracks, its full mix, or both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opening {
+    Separate,
+    FullMix,
+    Everything,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Player {
     pub mute_full_mix: bool,
+    pub solo_full_mix: bool,
     pub play_on_click: bool,
     pub at_cut_end: AtCutEnd,
     pub tracks_height: Option<u32>,
@@ -138,12 +147,28 @@ impl Default for Player {
     fn default() -> Self {
         Self {
             mute_full_mix: true,
+            solo_full_mix: false,
             play_on_click: false,
             at_cut_end: AtCutEnd::default(),
             tracks_height: None,
             tracks_folded: false,
             volume: 100,
         }
+    }
+}
+
+impl Player {
+    pub fn opening(&self) -> Opening {
+        match (self.solo_full_mix, self.mute_full_mix) {
+            (true, _) => Opening::FullMix,
+            (false, true) => Opening::Separate,
+            (false, false) => Opening::Everything,
+        }
+    }
+
+    pub fn open_with(&mut self, opening: Opening) {
+        self.mute_full_mix = opening != Opening::Everything;
+        self.solo_full_mix = opening == Opening::FullMix;
     }
 }
 
@@ -645,6 +670,7 @@ mod tests {
         assert!(loaded.problem.is_none());
         let expected = Player {
             mute_full_mix: false,
+            solo_full_mix: false,
             play_on_click: false,
             at_cut_end: AtCutEnd::Continue,
             tracks_height: None,
@@ -652,6 +678,19 @@ mod tests {
             volume: 100,
         };
         assert_eq!(loaded.settings.player, expected);
+        assert_eq!(expected.opening(), Opening::Everything);
+    }
+
+    #[test]
+    fn what_a_clip_opens_with_is_read_back_as_it_was_chosen() {
+        let path = scratch("player-opening");
+        assert_eq!(Player::default().opening(), Opening::Separate);
+        for opening in [Opening::FullMix, Opening::Everything, Opening::Separate] {
+            let mut settings = Settings::default();
+            settings.player.open_with(opening);
+            save(&path, &settings).expect("saved");
+            assert_eq!(load(&path).settings.player.opening(), opening);
+        }
     }
 
     #[test]

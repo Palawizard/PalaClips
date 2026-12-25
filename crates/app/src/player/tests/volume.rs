@@ -1,3 +1,5 @@
+use palaclips_app_core::settings::Opening;
+
 use super::*;
 
 fn gains(player: &FakePlayer) -> Vec<f32> {
@@ -83,4 +85,23 @@ fn a_full_mix_that_is_exported_without_being_heard_says_so() {
     assert_eq!(asides(), [false; 4], "it is heard");
     shown.invoke_mute(0);
     assert_eq!(asides(), [false; 4], "it is neither heard nor exported");
+}
+
+#[test]
+fn a_clip_opens_with_what_the_setting_says() {
+    let app = TestApp::new("player-opening");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    for (opening, heard) in [
+        (Opening::Separate, [0.0, 1.0, 1.0, 1.0]),
+        (Opening::FullMix, [1.0, 0.0, 0.0, 0.0]),
+        (Opening::Everything, [1.0; 4]),
+    ] {
+        app.core
+            .update(|settings| settings.player.open_with(opening))
+            .expect("saved");
+        opened.play(clip());
+        let page = opened.player();
+        page.change(|opened| assert_eq!(page.first_sound(opened).0, heard, "{opening:?}"));
+        page.close();
+    }
 }

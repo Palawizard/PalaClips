@@ -128,11 +128,15 @@ export component GeneralSection inherits Scroller {
         checked: GeneralSettings.toast;
         toggled(on) => { GeneralSettings.set-toast(on); }
     }
-    SwitchRow {
-        label: Texts.t("settings.general.muteFullMix");
-        help: Texts.t("settings.general.muteFullMixHelp");
-        checked: GeneralSettings.full-mix-muted;
-        toggled(muted) => { GeneralSettings.set-full-mix-muted(muted); }
+    SettingRow {
+        label: Texts.t("settings.general.opening");
+        help: Texts.t("settings.general.openingHelp");
+        Segments {
+            label: Texts.t("settings.general.opening");
+            choices: GeneralSettings.openings;
+            current: GeneralSettings.opening;
+            picked(index) => { GeneralSettings.choose-opening(index); }
+        }
     }
     SwitchRow {
         label: Texts.t("settings.general.playOnClick");

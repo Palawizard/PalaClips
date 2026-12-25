@@ -272,8 +272,13 @@
       },
       "sound": "Confirmation sound",
       "soundHelp": "Played for every saved clip, even in game. A failure has its own sound, always played.",
-      "muteFullMix": "Mute Full mix during playback",
-      "muteFullMixHelp": "In the player, when the clip has separate tracks. Exports and compression keep track 1.",
+      "opening": "Sound when a clip opens",
+      "openings": {
+        "separate": "Separate tracks",
+        "fullMix": "Full mix alone",
+        "everything": "Everything"
+      },
+      "openingHelp": "In the player, when the clip has separate tracks. Exports and compression keep track 1.",
       "playOnClick": "Play a clip on one click",
       "playOnClickHelp": "In the gallery and recent clips. Otherwise a double-click opens the clip, paused.",
       "toast": "Confirmation notification",

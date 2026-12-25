@@ -7,15 +7,16 @@ use palaclips_engine::events::{EngineEvent, Severity};
 use super::*;
 use crate::actions::Action;
 use crate::app::AppPaths;
-use crate::settings::AtCutEnd;
+use crate::settings::{AtCutEnd, Opening};
 use crate::shell::Shell;
 use crate::testing::{FakeShell, Scratch, TestApp, wait_until, write_clip};
 
 #[test]
-fn muting_the_full_mix_keeps_the_other_choices_of_the_player() {
+fn what_a_clip_opens_with_keeps_the_other_choices_of_the_player() {
     let app = TestApp::new("preferences-player");
     let chosen = Player {
         mute_full_mix: true,
+        solo_full_mix: true,
         play_on_click: true,
         at_cut_end: AtCutEnd::Repeat,
         tracks_height: Some(310),
@@ -25,9 +26,12 @@ fn muting_the_full_mix_keeps_the_other_choices_of_the_player() {
     app.core
         .update(|settings| settings.player = chosen)
         .expect("player");
-    app.core.set_full_mix_muted(false).expect("muted");
+    app.core
+        .update(|settings| settings.player.open_with(Opening::Everything))
+        .expect("opening");
     let kept = Player {
         mute_full_mix: false,
+        solo_full_mix: false,
         ..chosen
     };
     assert_eq!(app.core.player(), kept);
