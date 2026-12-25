@@ -1,4 +1,5 @@
 use palaclips_app_core::settings::Opening;
+use slint::platform::PointerEventButton;
 
 use super::*;
 
@@ -104,4 +105,28 @@ fn a_clip_opens_with_what_the_setting_says() {
         page.change(|opened| assert_eq!(page.first_sound(opened).0, heard, "{opening:?}"));
         page.close();
     }
+}
+
+#[test]
+fn a_slider_in_the_hand_of_the_keyboard_leaves_the_clip_alone() {
+    let app = TestApp::new("player-slider-keys");
+    let opened = OnScreen::at(&app, Place::Gallery);
+    let player = opened.play(clip());
+    let shown = opened.player_shown();
+    let cut = || (shown.get_cut_start(), shown.get_cut_end());
+    let whole = cut();
+    player.reaches(20.0);
+    for name in ["Volume général", "Volume de Micro", "Début de la découpe"] {
+        let slider = opened.item(AccessibleRole::Slider, name);
+        for key in [" ", ",", ".", "i", "o"] {
+            assert!(ask_focus(opened.window(), &slider), "{name}");
+            opened.press(key);
+            assert_eq!(player.at(), (20.0, false), "{name} {key:?}");
+            assert_eq!(cut(), whole, "{name} {key:?}");
+        }
+    }
+    let slider = opened.item(AccessibleRole::Slider, "Volume général");
+    opened.click(inside(&slider, 0.5, 0.5), PointerEventButton::Left);
+    opened.press(" ");
+    assert!(player.playing(), "the mouse only took it for a moment");
 }

@@ -33,7 +33,8 @@ component Handle inherits Rectangle {
             }
         }
         key-pressed(event) => {
-            return Player.cut-key(root.side, event) ? accept : reject;
+            if Player.cut-key(root.side, event) { return accept; }
+            return root.ring && Player.stays-on-a-slider(event) ? accept : reject;
         }
     }
     TouchArea {

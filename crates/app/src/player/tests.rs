@@ -373,7 +373,21 @@ fn a_player_that_fails_keeps_the_place_in_the_clip() {
     let shown = opened.player_shown();
     assert_ne!(shown.get_failure(), "");
     assert_eq!(shown.get_time(), "00:12.00");
+
+    opened.player().change(|opened| {
+        opened.waves_error = Some(Localized::new("file_missing"));
+        opened.troubles.no_output = true;
+    });
+    let said_below = [shown.get_waves_error(), shown.get_trouble()];
+    assert_eq!(said_below, ["", ""], "the page says why once");
+    let play = opened.item(AccessibleRole::Button, "Lecture");
+    let enabled = play.accessible_string_property(AccessibleStringProperty::Enabled);
+    assert_eq!(enabled.as_deref(), Some("false"));
+    opened.press(" ");
+    assert!(!shown.get_playing());
+
     shown.invoke_retry();
+    assert_eq!(shown.get_waves_error(), "", "read again too");
     assert_eq!(shown.get_failure(), "");
     let kept = opened.player().opened.borrow();
     assert_eq!(kept.as_ref().map(Opened::position), Some(12.0));
@@ -438,6 +452,9 @@ fn an_export_is_followed_even_when_it_ends_before_its_number_is_known() {
     page.change(|opened| assert!(opened.export.numbered(9).is_empty()));
     page.export_finished(finished(9, None, Some("export_cancelled")));
     assert_eq!(shown.get_export_error(), "");
+    assert_eq!(shown.get_stopped(), "Export annulé.");
+    page.change(|opened| opened.export = Export::started());
+    assert_eq!(shown.get_stopped(), "");
 }
 
 #[test]

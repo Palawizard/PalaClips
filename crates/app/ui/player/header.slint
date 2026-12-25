@@ -162,12 +162,10 @@ export component Header inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             Tool {
-                text: Texts.t("gallery.favorites");
+                text: Player.favorite ? Texts.t("gallery.unfavorite") : Texts.t("gallery.favorite");
                 icon: Player.favorite ? @image-url("../icons/star-current.svg") : @image-url("../icons/star.svg");
                 icon-only: root.narrow;
                 on: Player.favorite;
-                accessible-checkable: true;
-                accessible-checked: Player.favorite;
                 clicked => { Player.toggle-favorite(); }
             }
             Tool {

@@ -9,7 +9,7 @@ use slint::language::KeyEvent;
 use slint::{Global, SharedString, TimerMode};
 
 use super::PlayerPage;
-use super::keys::{Command, command, edge_step};
+use super::keys::{Command, command, edge_step, stays_on_a_slider};
 use super::state::Opened;
 use crate::ui::{CutSide, Player as Shown};
 use crate::wiring::{after, handler, indexed, on, with};
@@ -42,9 +42,16 @@ impl PlayerPage {
         });
         let page = Rc::downgrade(self);
         shown.on_key(move |event| page.upgrade().is_some_and(|page| page.key(&event)));
+        shown.on_stays_on_a_slider(|event| stays_on_a_slider(&event));
         shown.on_retry(handler(self, |page| {
             page.change(Opened::forget_failure);
             page.place();
+            let opened = page.opened.borrow();
+            let waves_failed = opened.as_ref().is_some_and(|it| it.waves_error.is_some());
+            drop(opened);
+            if waves_failed {
+                page.retry_waves();
+            }
         }));
         let page = Rc::downgrade(self);
         on!(shown, page, on_pick_cut_end, |page, index| {
@@ -125,7 +132,11 @@ impl PlayerPage {
 
     fn toggle(self: &Rc<Self>) {
         let at_cut_end = self.at_cut_end();
-        self.change(|opened| opened.toggle(at_cut_end));
+        self.change(|opened| {
+            if opened.failure.is_none() {
+                opened.toggle(at_cut_end);
+            }
+        });
     }
 
     fn key(self: &Rc<Self>, event: &KeyEvent) -> bool {

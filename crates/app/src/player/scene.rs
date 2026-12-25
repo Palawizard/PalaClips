@@ -66,9 +66,16 @@ impl Scene<'_> {
         shown.set_wave_height(waves::HEIGHT);
         shown.set_error(self.message(opened.error.as_ref()));
         shown.set_failure(self.message(opened.failure.as_ref()));
-        shown.set_waves_error(self.message(opened.waves_error.as_ref()));
+        // A clip that does not play says why once, over the video.
+        let plays = opened.failure.is_none();
+        let waves_error = opened.waves_error.as_ref().filter(|_| plays);
+        shown.set_waves_error(self.message(waves_error));
         let has_sound = !opened.kinds.is_empty();
-        shown.set_trouble(opened.troubles.text(language, has_sound).into());
+        shown.set_trouble(if plays {
+            opened.troubles.text(language, has_sound).into()
+        } else {
+            SharedString::default()
+        });
         shown.set_notice(if opened.copied {
             self.text("gallery.copied")
         } else {
@@ -205,6 +212,11 @@ impl Scene<'_> {
                 done: export.progress,
                 percent: self.percent(export.progress).into(),
                 result: result.unwrap_or_default(),
+                stopped: if export.stopped {
+                    text(language, "export.cancelled")
+                } else {
+                    String::new()
+                },
                 trouble: export_troubles(language, export.error.as_ref(), &export.warnings),
             }
         };
@@ -214,6 +226,7 @@ impl Scene<'_> {
         shown.set_progress_label(progress_label(language, sharing).into());
         shown.set_percent(line.percent.into());
         shown.set_exported(line.result.into());
+        shown.set_stopped(line.stopped.into());
         shown.set_shows_file(sharing.asked().is_none() || sharing.can_be_shown());
         shown.set_export_error(line.trouble.into());
     }

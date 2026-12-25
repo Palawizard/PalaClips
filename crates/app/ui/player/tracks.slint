@@ -1,4 +1,4 @@
-import { Theme, Rule, Prose, TrackPalette } from "../theme.slint";
+import { Theme, Rule, Prose, Hint, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Modal, Pressable, TitleButton, Scroller } from "../controls.slint";
 import { Slider } from "../slider.slint";
@@ -69,6 +69,7 @@ component Wave inherits Rectangle {
 
 component Letter inherits Pressable {
     in property <string> text;
+    in property <string> meaning;
     in property <bool> on;
     in property <color> tone: Theme.ink;
     width: 32px;
@@ -85,6 +86,7 @@ component Letter inherits Pressable {
         font-weight: 600;
         accessible-role: none;
     }
+    Tooltip { Hint { text: root.meaning; } }
 }
 
 component Lane inherits Rectangle {
@@ -144,6 +146,7 @@ component Lane inherits Rectangle {
             spacing: 6px;
             Letter {
                 text: Texts.t("player.muteShort");
+                meaning: Texts.t("player.muted");
                 label: root.track.mute-label;
                 on: root.track.mute;
                 accessible-description: root.track.aside;
@@ -151,6 +154,7 @@ component Lane inherits Rectangle {
             }
             Letter {
                 text: Texts.t("player.soloShort");
+                meaning: Texts.t("player.alone");
                 label: root.track.solo-label;
                 on: root.track.solo;
                 tone: root.tone;
@@ -168,6 +172,7 @@ component Lane inherits Rectangle {
                 value: root.track.volume;
                 tone: root.tone;
                 moved(value) => { Player.set-volume(root.index, value); }
+                key(event) => { return Player.stays-on-a-slider(event) ? accept : reject; }
             }
             Text {
                 width: 48px;

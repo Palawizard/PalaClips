@@ -84,10 +84,14 @@ impl ExportFinished {
         }
     }
 
-    // Someone who cancels an export does not have to be told that it stopped.
+    // An export that someone cancelled did not fail.
     pub fn failure(&self) -> Option<&Localized> {
         let error = self.error.as_ref();
         error.filter(|error| error.code != CANCELLED)
+    }
+
+    pub fn was_cancelled(&self) -> bool {
+        self.error.is_some() && self.failure().is_none()
     }
 }
 

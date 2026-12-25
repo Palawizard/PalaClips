@@ -55,6 +55,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   image, et les temps s'affichent au centième de seconde.
 - Lecteur : les avertissements sur le clip tiennent en un seul message au lieu d'un par ligne, et les pistes
   restent visibles.
+- Lecteur : le bouton des favoris dit ce qu'il fait, et les boutons M et S ont une infobulle.
+- Lecteur : annuler un export ou une compression affiche "Export annulé" ou "Compression annulée".
+- Lecteur : un clip qui ne se lit pas dit pourquoi une seule fois, et le bouton Lecture est grisé.
+- Lecteur : Espace, virgule, point, I et O n'agissent plus sur le clip pendant qu'on règle un volume ou une
+  poignée au clavier.
 - Export : le mode, les pistes et le nom du fichier sont réunis sous le bouton "Options". Leur résumé reste
   affiché à côté quand la fenêtre est assez large.
 

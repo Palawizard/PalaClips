@@ -385,6 +385,12 @@ export component Export inherits Rectangle {
             if Player.exported != "" || Player.from-original: Exported {
                 returned => { options.take-focus(); }
             }
+            if Player.stopped != "": Prose {
+                text: Player.stopped;
+                color: Theme.ink-2;
+                font-size: 13px;
+                accessible-live-region: AccessibleLiveness.polite;
+            }
             if Player.export-error != "": Prose {
                 text: Player.export-error;
                 color: Theme.warn;

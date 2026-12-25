@@ -28,6 +28,7 @@ pub struct SharingLine {
     pub done: f64,
     pub percent: String,
     pub result: String,
+    pub stopped: String,
     pub trouble: String,
 }
 
@@ -110,7 +111,7 @@ impl Sharing {
                 line.trouble = warnings.collect::<Vec<_>>().join("\n");
             }
             JobState::Failed { error } => line.trouble = message(language, error),
-            JobState::Cancelled => {}
+            JobState::Cancelled => line.stopped = text(language, "sharing.cancelled"),
         }
         line
     }
@@ -214,6 +215,9 @@ mod tests {
         let queued = job(&sharing, JobState::Queued);
         assert_eq!(sharing.moved(&queued), Some(queued.id));
         sharing.moved(&job(&sharing, JobState::Cancelled));
+        let line = sharing.line(Language::Fr);
+        assert_eq!(line.stopped, "Compression annulée.");
+        assert_eq!((line.result, line.trouble), Default::default());
         assert!(!sharing.running());
         assert_eq!(sharing.moved(&queued), None, "tried again from the queue");
         assert!(sharing.running());

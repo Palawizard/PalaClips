@@ -16,6 +16,7 @@ pub struct Export {
     pub progress: f64,
     pub path: Option<String>,
     pub replaced: bool,
+    pub stopped: bool,
     pub error: Option<Localized>,
     pub warnings: Vec<Localized>,
     pub copied: bool,
@@ -66,6 +67,7 @@ impl Export {
         *self = Self {
             error: finished.failure().cloned(),
             replaced: finished.replaced(),
+            stopped: finished.was_cancelled(),
             path: finished.path,
             warnings: finished.warnings,
             ..Self::default()
@@ -128,11 +130,12 @@ mod tests {
     }
 
     #[test]
-    fn a_cancelled_export_ends_without_an_error() {
+    fn a_cancelled_export_says_so_without_an_error() {
         let mut export = Export::started();
         export.numbered(7);
         export.ended(finished(7, Some("export_cancelled")));
         assert!(!export.running && !export.may_be(7));
-        assert_eq!(export.error, None);
+        assert!(export.stopped && export.error.is_none());
+        assert!(!Export::started().stopped);
     }
 }

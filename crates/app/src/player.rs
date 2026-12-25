@@ -456,10 +456,7 @@ impl PlayerPage {
                 },
             );
         }));
-        shown.on_retry_waves(handler(self, |page| {
-            page.change(|opened| opened.waves_error = None);
-            page.read_waves();
-        }));
+        shown.on_retry_waves(handler(self, |page| page.retry_waves()));
         let page = Rc::downgrade(self);
         shown.on_waves_sized(move |width| with(&page, |page| page.resize_waves(width)));
     }

@@ -44,12 +44,14 @@ component PlayButton inherits Pressable {
     width: 40px;
     height: 40px;
     label: Player.play-label;
-    fill: root.hovered ? Theme.ink.mix(Theme.surface, 90%) : Theme.ink;
+    enabled: Player.failure == "";
+    outline: root.enabled ? transparent : Theme.line-strong;
+    fill: !root.enabled ? Theme.surface-2 : root.hovered ? Theme.ink.mix(Theme.surface, 90%) : Theme.ink;
     clicked => { Player.toggle(); }
     Icon {
         size: 18px;
         source: Player.playing ? @image-url("../icons/pause.svg") : @image-url("../icons/play-current.svg");
-        colorize: Theme.ground;
+        colorize: root.enabled ? Theme.ground : Theme.ink-3;
     }
     Tooltip { Hint { text: root.label; } }
 }
@@ -148,6 +150,7 @@ export component Transport inherits Rectangle {
             value: Player.overall-volume;
             tone: Player.muted ? Theme.ink-3 : Theme.ink;
             moved(value) => { Player.set-overall-volume(value); }
+            key(event) => { return Player.stays-on-a-slider(event) ? accept : reject; }
         }
         AtCutEnd { }
         FullscreenButton { }

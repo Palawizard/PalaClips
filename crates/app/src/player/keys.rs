@@ -63,6 +63,14 @@ pub fn command(event: &KeyEvent) -> Option<Command> {
     (goes_on || !event.repeat).then_some(command)
 }
 
+// Someone who moves a handle or a slider with the keyboard does not mean the clip.
+pub fn stays_on_a_slider(event: &KeyEvent) -> bool {
+    matches!(
+        command(event),
+        Some(Command::Toggle | Command::Frames(_) | Command::Cut(_))
+    )
+}
+
 // How far a handle of the cut goes with one key, in seconds.
 pub fn edge_step(event: &KeyEvent, frame: f64) -> Option<f64> {
     let held = event.modifiers;
@@ -173,6 +181,17 @@ mod tests {
         }
         event.text = Key::RightArrow.into();
         assert_eq!(command(&event), Some(Command::Seconds(1.0)));
+    }
+
+    #[test]
+    fn a_slider_keeps_the_keys_that_would_play_or_cut_the_clip() {
+        for key in [" ", ",", ".", "i", "O"] {
+            assert!(stays_on_a_slider(&pressed(key)), "{key}");
+        }
+        for key in [Key::Escape, Key::Delete, Key::Home] {
+            assert!(!stays_on_a_slider(&pressed(key)));
+        }
+        assert!(!stays_on_a_slider(&pressed("f")));
     }
 
     #[test]

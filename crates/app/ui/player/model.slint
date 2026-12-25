@@ -85,6 +85,7 @@ export global Player {
     in property <float> progress;
     in property <string> percent;
     in property <string> exported;
+    in property <string> stopped;
     in property <bool> shows-file;
     in property <bool> from-original;
     in property <string> export-error;
@@ -99,6 +100,7 @@ export global Player {
     callback compress();
     callback share(bool);
     callback key(KeyEvent) -> bool;
+    pure callback stays-on-a-slider(KeyEvent) -> bool;
 
     pure callback video-height(length, length, length, int) -> length;
     callback video-placed(length, length, length, length);
