@@ -9,13 +9,38 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Réglages → Général : "Armer quand un jeu se lance", désactivé par défaut. Le replay s'arme quand un jeu
   passe au premier plan et se désarme une minute après sa fermeture ; le délai se choisit (#173).
 - Notifications : un clic sur celle d'un clip l'ouvre dans le lecteur, et son bouton "Copier" met le
-  fichier dans le presse-papiers. Un clic sur celle d'un échec ouvre la page État.
+  fichier dans le presse-papiers. Un clic sur celle d'un échec ouvre la page État, ou la page Compression
+  si c'est une copie que le presse-papiers a refusée.
 - Notifications : la fin d'un export ou d'une compression est signalée quand la fenêtre est fermée ou
   réduite.
 - Zone de notification : l'icône et son infobulle disent si le replay est armé, avec sa durée, ou
   désarmé. Le menu montre les raccourcis, grise ce qui est impossible et ouvre le dossier des clips.
 - Réglages → Général : "À la fermeture de la fenêtre", pour garder PalaClips en arrière-plan (par défaut)
   ou le quitter. La première fois que la fenêtre se ferme, une notification dit que l'app reste active.
+- Lecteur : plein écran avec F, un double-clic sur la vidéo ou un bouton. Les commandes s'effacent pendant
+  la lecture et reviennent dès que la souris bouge.
+- Lecteur : le début et la fin de la découpe se tapent au clavier, au centième de seconde.
+- Lecteur : après un export, l'extrait s'ouvre à la place du clip. "Revenir à l'original" rend le clip avec
+  sa découpe et ses options (#173).
+- Lecteur : "Remplacer l'original", dans les options d'export. L'extrait prend le nom, la date et le favori
+  du clip, et l'ancien fichier va à la Corbeille. Si Windows ne peut pas l'y mettre, ou s'il manque une
+  partie de l'extrait, le clip reste en place et le quota ne l'efface pas avant le prochain démarrage.
+  Après un remplacement, les vidéos de ce clip préparées dans la page Compression quittent la file (#173).
+- Lecteur : le bouton "Compresser" ouvre un menu. "Compresser et copier" met la vidéo compressée dans le
+  presse-papiers sans rien ajouter au dossier des clips ; "Compresser et enregistrer" l'écrit à côté du
+  clip. Le lecteur reste ouvert et montre l'avancement. "Autres réglages" ouvre la page Compression.
+- Lecteur : zoom sur la barre de lecture et les ondes, jusqu'à une seconde, avec les boutons de la barre
+  des pistes ou la molette. Sur les ondes, Ctrl+molette zoome ; Maj+molette fait défiler.
+- Lecteur : volume général, retenu d'un clip à l'autre et sans effet sur l'export, avec un bouton pour
+  couper le son.
+- Lecteur : touches M (couper le son), flèches haut et bas (volume), Maj+flèches (5 secondes), E (exporter),
+  Ctrl+C (copier), Suppr (Corbeille), Page préc. et Page suiv. (clip précédent ou suivant de la galerie).
+- Lecteur : une piste qu'on n'entend pas mais qui part dans l'export le dit sous son nom. C'est le cas du
+  Mix complet, coupé à la lecture par défaut.
+- Réglages → Général : "Son à l'ouverture d'un clip" remplace "Couper le Mix complet à la lecture", avec un
+  troisième choix, le Mix complet seul. Le choix fait avant est gardé. Adapté du code de JosueMeserom (#160).
+- Lecteur : les pistes se replient pour laisser la place à la vidéo. Le choix est retenu d'un clip à
+  l'autre.
 
 ### Modifié
 - Un échec (replay désarmé, clip non sauvegardé, enregistrement arrêté...) a son propre son et sa
@@ -24,11 +49,30 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Quitter pendant un enregistrement, un clip en cours, un export ou une compression demande d'abord
   confirmation.
 - Un enregistrement terminé s'annonce "Enregistrement sauvegardé" au lieu de "Clip sauvegardé".
+- Lecteur : la barre de lecture et les ondes des pistes sont à la même échelle, un même instant est au même
+  endroit sur les deux.
+- Lecteur : la vidéo prend la place dont les pistes n'ont pas besoin, et la barre qui les sépare se voit.
+  "Ouvrir l'emplacement" et les raccourcis sont dans le menu "Plus d'actions".
+- Lecteur : déplacer la fin de la découpe montre son image, comme pour le début. Les deux se calent sur une
+  image, et les temps s'affichent au centième de seconde.
+- Lecteur : les avertissements sur le clip tiennent en un seul message au lieu d'un par ligne, et les pistes
+  restent visibles.
+- Lecteur : le bouton des favoris dit ce qu'il fait, et les boutons M et S ont une infobulle.
+- Lecteur : annuler un export ou une compression affiche "Export annulé" ou "Compression annulée".
+- Lecteur : un clip qui ne se lit pas dit pourquoi une seule fois, et le bouton Lecture est grisé.
+- Lecteur : Espace, virgule, point, I et O n'agissent plus sur le clip pendant qu'on règle un volume ou une
+  poignée au clavier.
+- Export : le mode, les pistes et le nom du fichier sont réunis sous le bouton "Options". Leur résumé reste
+  affiché à côté quand la fenêtre est assez large.
 
 ### Corrigé
+- "Copier" réessaie pendant une demi-seconde quand une autre application occupe le presse-papiers, et dit
+  que rien n'a été copié si cela ne suffit pas.
 - Un enregistrement qui doit d'abord sauvegarder le replay dans un fichier à part prévient quand cette
   sauvegarde échoue.
 - Raccourcis : quand plusieurs sont pris par une autre application, l'alerte les nomme tous.
+- Le quota pouvait se désactiver sans alerte quand un clip arrivait dans le dossier au moment où il
+  était changé.
 - Quitter juste après avoir sauvegardé un replay ou arrêté un enregistrement ne laisse plus une vidéo
   illisible.
 - Un encodeur vidéo qui s'arrête n'est plus annoncé comme une source de capture perdue.

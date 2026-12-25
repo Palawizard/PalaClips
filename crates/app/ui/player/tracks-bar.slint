@@ -1,0 +1,162 @@
+import { Theme, Rule, Icon, TrackPalette } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Modal, FocusRing, Pressable, IconButton } from "../controls.slint";
+import { Player, PlayerTrack, Tips } from "model.slint";
+import { Columns } from "columns.slint";
+
+component Grip inherits Rectangle {
+    in property <color> tone;
+    width: 32px;
+    height: 5px;
+    Rectangle { y: 0px; height: 1px; background: root.tone; }
+    Rectangle { y: 4px; height: 1px; background: root.tone; }
+}
+
+// It gives more height to the video or to the tracks.
+component Splitter inherits Rectangle {
+    in property <length> room;
+    in property <length> video;
+    accessible-role: slider;
+    accessible-label: Texts.t("player.tracksHeight");
+    accessible-value: round((root.room - root.video) / 1px);
+    accessible-action-increment => { root.by(16px); }
+    accessible-action-decrement => { root.by(-16px); }
+
+    function by(more: length) {
+        Player.resize-tracks(root.room, root.video - more);
+        Player.tracks-resized();
+    }
+
+    scope := FocusScope {
+        width: 0px;
+        enabled: !Modal.open;
+        key-pressed(event) => {
+            if event.text == Key.UpArrow { root.by(16px); return accept; }
+            if event.text == Key.DownArrow { root.by(-16px); return accept; }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        property <length> grab;
+        mouse-cursor: ns-resize;
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left { return; }
+            if event.kind == PointerEventKind.down {
+                self.grab = root.absolute-position.y + self.mouse-y - root.video;
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                Player.tracks-resized();
+            }
+        }
+        moved => { Player.resize-tracks(root.room, root.absolute-position.y + self.mouse-y - self.grab); }
+    }
+    Rectangle {
+        width: 48px;
+        height: 16px;
+        Grip { tone: touch.has-hover || touch.pressed ? Theme.ink : Theme.ink-3; }
+        if scope.has-focus: FocusRing { }
+    }
+}
+
+component FoldButton inherits Pressable {
+    height: 28px;
+    label: Texts.t("player.tracksBar");
+    fill: root.hovered ? Theme.surface-hover : transparent;
+    accessible-expandable: true;
+    accessible-expanded: !Player.tracks-folded;
+    accessible-action-expand => { root.clicked(); }
+    clicked => { Player.toggle-tracks(); }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 6px;
+        cross-axis-alignment: center;
+        Icon {
+            size: 15px;
+            source: Player.tracks-folded ? @image-url("../icons/chevron-right.svg") : @image-url("../icons/chevron-down.svg");
+            colorize: root.hovered ? Theme.ink : Theme.ink-2;
+        }
+        Text {
+            text: root.label;
+            color: root.hovered ? Theme.ink : Theme.ink-2;
+            font-size: 13px;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+component SmallPlate inherits Rectangle {
+    in property <PlayerTrack> track;
+    property <color> tone: TrackPalette.colors[root.track.color];
+    width: 28px;
+    height: 20px;
+    border-radius: 3px;
+    border-width: root.track.warns || !root.track.audible ? 1px : 0px;
+    border-color: root.track.warns ? Theme.warn : Theme.line-strong;
+    background: root.track.audible ? root.tone : Theme.surface-2;
+    Text {
+        text: root.track.number;
+        color: root.track.audible ? Theme.ground : Theme.ink-2;
+        font-family: Theme.score-font;
+        font-size: 14px;
+        font-weight: 600;
+        accessible-role: none;
+    }
+}
+
+component ZoomButton inherits IconButton {
+    side: 28px;
+    tone: !root.enabled ? Theme.line-strong : root.hovered ? Theme.ink : Theme.ink-2;
+    changed hovered => {
+        if self.hovered {
+            Tips.ask(self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
+        } else {
+            Tips.leave(self.label);
+        }
+    }
+}
+
+export component TracksBar inherits Rectangle {
+    in property <length> room;
+    in property <length> video;
+    height: 32px;
+    background: Theme.surface;
+    if !Player.tracks-folded: Splitter {
+        width: 100%;
+        height: 100%;
+        room: root.room;
+        video: root.video;
+    }
+    FoldButton {
+        x: Columns.edge - 8px;
+        width: self.preferred-width;
+    }
+    if Player.tracks-folded: HorizontalLayout {
+        x: Columns.wave-start(root.width);
+        height: 20px;
+        width: self.preferred-width;
+        spacing: 6px;
+        for track in Player.tracks: SmallPlate { track: track; }
+    }
+    HorizontalLayout {
+        x: root.width - Columns.edge - self.width;
+        width: self.preferred-width;
+        height: 28px;
+        spacing: 4px;
+        ZoomButton {
+            label: Texts.t("player.zoomOut");
+            icon: @image-url("../icons/zoom-out.svg");
+            enabled: Player.can-zoom-out;
+            clicked => { Player.zoom-out(); }
+        }
+        ZoomButton {
+            label: Texts.t("player.zoomIn");
+            icon: @image-url("../icons/zoom-in.svg");
+            enabled: Player.can-zoom-in;
+            clicked => { Player.zoom-in(); }
+        }
+    }
+    Rule { y: 0px; }
+    Rule { y: parent.height - 1px; }
+}

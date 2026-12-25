@@ -1,13 +1,10 @@
-use std::path::Path;
-
-use palaclips_engine::events::{Localized, TrackKind};
+use palaclips_engine::events::TrackKind;
 
 use crate::clips::ClipMix;
 use crate::export::ExportInput;
 use crate::i18n::{Language, phrase, text};
-use crate::view::alerts::message;
 use crate::view::cut::Cut;
-use crate::view::format::{clock, precise_time};
+use crate::view::format::precise_time;
 use crate::view::mix::audible_tracks;
 
 pub fn mode_key(precise: bool) -> &'static str {
@@ -30,30 +27,12 @@ pub fn range_label(language: Language, range: &str, length: &str) -> String {
     format!("{} {range}, {length}", text(language, "export.title"))
 }
 
-pub fn exported_label(language: Language, path: &str) -> String {
-    let name = Path::new(path).file_name().unwrap_or_default();
-    let name = name.to_string_lossy().into_owned();
-    phrase(language, "export.done", &[("name", name.into())])
-}
-
-// The failure comes first, then what the exported file misses.
-pub fn export_troubles(
-    language: Language,
-    error: Option<&Localized>,
-    warnings: &[Localized],
-) -> String {
-    let told = error.into_iter().chain(warnings);
-    let told: Vec<String> = told.map(|trouble| message(language, trouble)).collect();
-    told.join(" ")
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExtractTexts {
-    pub range: String,
     pub length: String,
     pub label: String,
     pub mode_help: String,
-    pub options: String,
+    pub summary: String,
     pub warning: String,
 }
 
@@ -62,6 +41,8 @@ pub struct Extract {
     pub name: String,
     pub precise: bool,
     pub mixed: bool,
+    // Never remembered: each clip opens without it.
+    pub replaces: bool,
     // Until someone picks tracks here, they follow the mix of the player.
     picked: Option<Vec<usize>>,
 }
@@ -103,7 +84,7 @@ impl Extract {
     }
 
     pub fn is_ready(&self) -> bool {
-        !self.name.trim().is_empty()
+        self.replaces || !self.name.trim().is_empty()
     }
 
     pub fn warning(&self, kinds: &[TrackKind], mix: &ClipMix) -> Option<&'static str> {
@@ -129,24 +110,17 @@ impl Extract {
         kinds: &[TrackKind],
         mix: &ClipMix,
     ) -> ExtractTexts {
-        let time = |seconds| {
-            if self.precise {
-                precise_time(seconds, fps)
-            } else {
-                clock(seconds)
-            }
-        };
+        let time = |seconds| precise_time(seconds, fps);
         let range = format!("{} → {}", time(cut.start), time(cut.end));
         let length = [("value", time(cut.length()).into())];
         let length = phrase(language, "export.duration", &length);
-        let options = [
+        let kept = [
             ("count", self.tracks(mix).len().into()),
             ("total", kinds.len().into()),
         ];
         let warning = self.warning(kinds, mix);
         ExtractTexts {
             label: range_label(language, &range, &length),
-            range,
             length,
             mode_help: text(
                 language,
@@ -156,7 +130,12 @@ impl Extract {
                     "export.fastHelp"
                 },
             ),
-            options: phrase(language, "export.options", &options),
+            summary: [
+                text(language, mode_key(self.precise)),
+                text(language, sound_key(self.mixed)),
+                phrase(language, "export.kept", &kept),
+            ]
+            .join(" · "),
             warning: warning.map(|key| text(language, key)).unwrap_or_default(),
         }
     }
@@ -167,6 +146,7 @@ impl Extract {
         ExportInput {
             path: path.to_owned(),
             name: self.name.trim().to_owned(),
+            replaces: self.replaces,
             start_secs: cut.start,
             end_secs: cut.end,
             precise: self.precise,
@@ -203,40 +183,24 @@ mod tests {
     }
 
     #[test]
-    fn the_extract_is_described_with_the_precision_of_its_mode() {
+    fn the_extract_is_described_to_the_hundredth_in_both_modes() {
         let mut extract = extract();
         let fast = extract.texts(Language::Fr, CUT, 60.0, &KINDS, &quiet_app());
-        assert_eq!(fast.range, format!("{} → {}", clock(2.0), clock(5.0)));
-        assert_eq!(fast.length, format!("Durée {}", clock(3.0)));
+        assert_eq!(fast.length, "Durée 00:03.00");
         assert_eq!(
             fast.label,
-            range_label(Language::Fr, &fast.range, &fast.length)
+            range_label(Language::Fr, "00:02.00 → 00:05.00", &fast.length)
         );
-        assert_eq!(fast.options, "Pistes 2/3");
+        assert_eq!(fast.summary, "Rapide · Séparées · Pistes 2/3");
         assert!(fast.mode_help.starts_with("Rapide"));
         assert_eq!(fast.warning, "");
         extract.precise = true;
         let precise = extract.texts(Language::Fr, CUT, 60.0, &KINDS, &quiet_app());
-        let time = |seconds| precise_time(seconds, 60.0);
-        assert_eq!(precise.range, format!("{} → {}", time(2.0), time(5.0)));
-        assert_ne!(precise.range, fast.range);
-        assert!(precise.mode_help.starts_with("Précise"));
-    }
-
-    #[test]
-    fn what_went_wrong_with_an_export_comes_before_what_its_file_misses() {
-        let failed = Localized::new("disk_full");
-        let late = [Localized::new("export_sound_late").with("tracks", "2")];
-        let alone = export_troubles(Language::Fr, None, &late);
-        assert!(alone.starts_with("Du son manque"), "{alone}");
-        let both = export_troubles(Language::Fr, Some(&failed), &late);
-        assert!(both.ends_with(&format!(" {alone}")), "{both}");
-        assert_ne!(both, format!(" {alone}"));
-        assert_eq!(export_troubles(Language::Fr, None, &[]), "");
         assert_eq!(
-            exported_label(Language::Fr, "C:\\Clips\\Fortnite_extrait.mp4"),
-            "Exporté : Fortnite_extrait.mp4"
+            (&precise.label, &precise.length),
+            (&fast.label, &fast.length)
         );
+        assert!(precise.mode_help.starts_with("Précise"));
     }
 
     #[test]
@@ -270,6 +234,8 @@ mod tests {
         assert!(extract.is_ready());
         extract.name = "  ".into();
         assert!(!extract.is_ready());
+        extract.replaces = true;
+        assert!(extract.is_ready(), "the clip gives its own name");
     }
 
     #[test]

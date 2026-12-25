@@ -8,6 +8,7 @@ use rsmpeg::avutil::{AVFrame, AVRational, ra};
 use rsmpeg::error::RsmpegError;
 use rsmpeg::ffi;
 
+use super::super::SAME_IMAGE_SECS;
 use super::super::compress_audio::audio_layout;
 use super::super::losses::Losses;
 use super::super::sounds::{MixedTrack, Part, Sounds};
@@ -217,16 +218,16 @@ impl Encode {
         let mut keep = Vec::new();
         for mut frame in frames(&mut self.decoder, packet)? {
             let at = seconds(frame.best_effort_timestamp, self.video_base);
-            if at < begin {
+            if at < begin - SAME_IMAGE_SECS {
                 continue;
             }
-            if at >= end {
+            if at >= end - SAME_IMAGE_SECS {
                 finished = true;
                 continue;
             }
             progress(((at - begin) / (end - begin)).clamp(0.0, 1.0));
             self.last_image = Some(at);
-            frame.set_pts(timestamp(at - begin, self.video_base));
+            frame.set_pts(timestamp((at - begin).max(0.0), self.video_base));
             keep.push(frame);
         }
         if !keep.is_empty() && !std::mem::replace(&mut self.threads_lowered, true) {

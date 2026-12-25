@@ -3,7 +3,7 @@ use serde_json::json;
 
 use crate::AppCore;
 use crate::i18n::{Language, LanguageSetting, phrase, text};
-use crate::settings::{AutoArm, OnClose, Theme};
+use crate::settings::{AutoArm, OnClose, Opening, Theme};
 use crate::view::choices::{Offer, with_current};
 use crate::view::settings::quality::duration;
 
@@ -17,6 +17,8 @@ pub const LANGUAGES: [LanguageSetting; 4] = [
     LanguageSetting::Es,
 ];
 
+pub const OPENINGS: [Opening; 3] = [Opening::Separate, Opening::FullMix, Opening::Everything];
+
 pub fn theme_key(theme: Theme) -> &'static str {
     match theme {
         Theme::System => "settings.general.themes.system",
@@ -29,6 +31,14 @@ pub fn closing_key(on_close: OnClose) -> &'static str {
     match on_close {
         OnClose::Stay => "settings.general.closings.stay",
         OnClose::Quit => "settings.general.closings.quit",
+    }
+}
+
+pub fn opening_key(opening: Opening) -> &'static str {
+    match opening {
+        Opening::Separate => "settings.general.openings.separate",
+        Opening::FullMix => "settings.general.openings.fullMix",
+        Opening::Everything => "settings.general.openings.everything",
     }
 }
 
@@ -57,7 +67,7 @@ pub enum Choice {
     Autostart(bool),
     Sound(bool),
     Toast(bool),
-    FullMixMuted(bool),
+    Opening(Opening),
     PlayOnClick(bool),
     AutoArm(bool),
     AutoArmDelay(u32),
@@ -72,7 +82,7 @@ impl Choice {
             Self::Autostart(enabled) => core.set_autostart(enabled),
             Self::Sound(on) => core.update(|settings| settings.feedback.sound = on),
             Self::Toast(on) => core.update(|settings| settings.feedback.toast = on),
-            Self::FullMixMuted(muted) => core.set_full_mix_muted(muted),
+            Self::Opening(opening) => core.update(|settings| settings.player.open_with(opening)),
             Self::PlayOnClick(plays) => {
                 core.update(|settings| settings.player.play_on_click = plays)
             }
@@ -91,7 +101,7 @@ pub struct Preferences {
     pub autostart: Option<bool>,
     pub sound: bool,
     pub toast: bool,
-    pub full_mix_muted: bool,
+    pub opening: Opening,
     pub play_on_click: bool,
     pub auto_arm: AutoArm,
     pub on_close: OnClose,
@@ -107,7 +117,7 @@ impl Preferences {
             autostart,
             sound: feedback.sound,
             toast: feedback.toast,
-            full_mix_muted: player.mute_full_mix,
+            opening: player.opening(),
             play_on_click: player.play_on_click,
             auto_arm: core.auto_arm(),
             on_close: core.on_close(),
@@ -121,7 +131,7 @@ impl Preferences {
             Choice::Autostart(enabled) => self.autostart = Some(enabled),
             Choice::Sound(on) => self.sound = on,
             Choice::Toast(on) => self.toast = on,
-            Choice::FullMixMuted(muted) => self.full_mix_muted = muted,
+            Choice::Opening(opening) => self.opening = opening,
             Choice::PlayOnClick(plays) => self.play_on_click = plays,
             Choice::AutoArm(on) => self.auto_arm.enabled = on,
             Choice::AutoArmDelay(secs) => self.auto_arm.delay_secs = secs,
@@ -156,7 +166,8 @@ mod tests {
             Choice::Autostart(true),
             Choice::Sound(!before.sound),
             Choice::Toast(!before.toast),
-            Choice::FullMixMuted(!before.full_mix_muted),
+            Choice::Opening(Opening::FullMix),
+            Choice::Opening(Opening::Everything),
             Choice::PlayOnClick(!before.play_on_click),
             Choice::AutoArm(true),
             Choice::AutoArmDelay(300),

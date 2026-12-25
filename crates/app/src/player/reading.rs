@@ -50,6 +50,11 @@ impl PlayerPage {
         }
     }
 
+    pub(super) fn retry_waves(&self) {
+        self.change(|opened| opened.waves_error = None);
+        self.read_waves();
+    }
+
     fn read_wave(&self, index: usize) {
         let (opened, reading) = (self.opened.borrow(), self.reading.borrow());
         let (Some(opened), Some(reading)) = (&*opened, &*reading) else {
@@ -80,7 +85,7 @@ impl PlayerPage {
             Ok(peaks) => {
                 if let Some(wave) = opened.waves.get_mut(index) {
                     *wave = peaks.map_or(Wave::Missing, |peaks| {
-                        let picture = self.picture(&peaks);
+                        let picture = self.picture(&peaks, opened.zoom);
                         Wave::Read { peaks, picture }
                     });
                 }

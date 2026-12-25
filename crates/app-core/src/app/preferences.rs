@@ -11,6 +11,7 @@ use crate::internal_error;
 use crate::library::QUOTA_TURNED_OFF;
 use crate::settings::{self, Feedback, Player, Settings, Theme};
 use crate::shell::AppEvent;
+use crate::status::alert;
 
 impl AppCore {
     pub(crate) fn read<T: Default>(&self, pick: impl FnOnce(&Settings) -> T) -> T {
@@ -30,11 +31,6 @@ impl AppCore {
 
     pub fn player(&self) -> Player {
         self.read(|settings| settings.player)
-    }
-
-    // The older interface only knows this choice: the others stay as the native app left them.
-    pub fn set_full_mix_muted(&self, muted: bool) -> Result<(), Localized> {
-        self.update(|settings| settings.player.mute_full_mix = muted)
     }
 
     pub fn theme(&self) -> Theme {
@@ -118,19 +114,28 @@ impl AppCore {
         let agreed = resized
             .then(|| self.agreed_by_preview(storage.quota_gb))
             .transpose()?;
-        self.reconfigure(|settings| {
+        let moved = previous.clips_dir != storage.clips_dir;
+        // Cleared once the settings are saved, it could take away what the library has just said of them.
+        let told = (moved || resized)
+            .then(|| self.take_alert(QUOTA_TURNED_OFF))
+            .flatten();
+        let changed = self.reconfigure(|settings| {
             if let Some(agreed) = agreed {
                 let (folder, counted_ms) = agreed.unzip();
                 settings.quota_folder = folder;
                 settings.quota_agreed_ms = counted_ms.unwrap_or_default();
             }
             settings.engine = config;
-        })?;
-        if previous.clips_dir != storage.clips_dir {
-            self.clear_alert(QUOTA_TURNED_OFF);
+        });
+        if let Err(refused) = changed {
+            if let Some(told) = told {
+                self.publish(alert(told.severity, told.text));
+            }
+            return Err(refused);
+        }
+        if moved {
             self.reload_library_in_background();
         } else if resized {
-            self.clear_alert(QUOTA_TURNED_OFF);
             self.library_changed(&[]);
         }
         Ok(())

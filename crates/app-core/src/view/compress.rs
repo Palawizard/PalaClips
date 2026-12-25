@@ -19,7 +19,7 @@ fn megabytes(language: Language, value: f64) -> String {
     phrase(language, "units.mb", &[("value", value.into())])
 }
 
-fn target(language: Language, target_bytes: u64) -> String {
+pub fn target(language: Language, target_bytes: u64) -> String {
     megabytes(language, target_bytes as f64 / BYTES_PER_MB)
 }
 
@@ -240,7 +240,7 @@ pub fn job_line(language: Language, job: &CompressJob) -> JobLine {
         } => {
             let warnings = warnings.iter().map(|warning| message(language, warning));
             let warnings = warnings.collect::<Vec<_>>().join("\n");
-            (Some("compress.done"), bytes(language, *size, 2), warnings)
+            (Some(done_key(job)), bytes(language, *size, 2), warnings)
         }
         JobState::Failed { error } => (None, String::new(), message(language, error)),
         JobState::Cancelled => (Some("compress.cancelled"), String::new(), String::new()),
@@ -253,6 +253,14 @@ pub fn job_line(language: Language, job: &CompressJob) -> JobLine {
         plan,
         size,
         message,
+    }
+}
+
+fn done_key(job: &CompressJob) -> &'static str {
+    if job.is_in_the_clipboard() {
+        "compress.handedOver"
+    } else {
+        "compress.done"
     }
 }
 

@@ -6,7 +6,7 @@ use palaclips_engine::events::Localized;
 use slint::Global;
 
 use super::PlayerPage;
-use super::state::{CopyOf, Opened, keep_error};
+use super::state::{CopyOf, Opened};
 use crate::ui::Player as Shown;
 use crate::wiring::{handler, indexed, on};
 use crate::{app, window};
@@ -31,24 +31,32 @@ impl PlayerPage {
         shown.on_follow_mix(handler(self, |page| {
             page.change(|opened| opened.extract.follow_mix());
         }));
+        shown.on_toggle_replaces(handler(self, |page| {
+            page.change(|opened| opened.extract.replaces = !opened.extract.replaces);
+        }));
         shown.on_name_edited(handler(self, |page| {
             let name = Shown::get(&page.ui).get_extract_name();
             page.change(|opened| opened.extract.name = name.into());
         }));
         shown.on_export(handler(self, |page| page.export()));
         shown.on_cancel_export(handler(self, |page| page.cancel_export()));
+        shown.on_back_to_original(handler(self, |page| page.back_to_original()));
         shown.on_show_exported(handler(self, |page| {
-            if let Some(path) = page.exported() {
+            if let Some(id) = page.shared() {
+                page.show_shared(id);
+            } else if let Some(path) = page.exported() {
                 page.ask(
                     move |core| core.reveal_clip(&path),
                     |_, opened, shown| {
-                        keep_error(&mut opened.export.error, shown);
+                        opened.export.button_error = shown.err();
                     },
                 );
             }
         }));
         shown.on_copy_exported(handler(self, |page| {
-            if let Some(path) = page.exported() {
+            if let Some(id) = page.shared() {
+                page.copy_shared(id);
+            } else if let Some(path) = page.exported() {
                 page.ask(
                     move |core| core.copy_clip(&path),
                     |page, opened, copied| page.show_copied(opened, CopyOf::Export, copied),
@@ -63,6 +71,9 @@ impl PlayerPage {
     }
 
     fn export(self: &Rc<Self>) {
+        if self.sharing.borrow().running() {
+            return;
+        }
         let language = self.core.language();
         let request = {
             let mut opened = self.opened.borrow_mut();
@@ -74,6 +85,7 @@ impl PlayerPage {
         let Some((request, cancelled)) = request else {
             return;
         };
+        self.sharing.take();
         self.draw();
         let core = self.core.clone();
         self.ask(
@@ -98,11 +110,15 @@ impl PlayerPage {
                     self.core.cancel_export(id);
                 }
                 tell_later(opened.export.numbered(id));
+                self.show_extract(opened);
             }
         }
     }
 
     fn cancel_export(self: &Rc<Self>) {
+        if self.stop_sharing() {
+            return;
+        }
         self.change(|opened| {
             opened.export.cancelled.store(true, Ordering::Relaxed);
             if let Some(id) = opened.export.id {
@@ -123,13 +139,19 @@ impl PlayerPage {
 
     // Gives back the error of an export whose clip is closed: someone else has to tell it.
     pub fn export_finished(&self, finished: ExportFinished) -> Vec<Localized> {
-        let mut opened = self.opened.borrow_mut();
-        let export = opened.as_mut().map(|opened| &mut opened.export);
-        let Some(export) = export.filter(|export| export.may_be(finished.id)) else {
+        let mut borrowed = self.opened.borrow_mut();
+        let Some(opened) = borrowed.as_mut() else {
             return finished.trouble();
         };
-        export.ended(finished);
-        drop(opened);
+        if opened.clip.path == finished.source {
+            self.take_back(opened, finished.replaced);
+        }
+        if !opened.export.may_be(finished.id) {
+            return finished.trouble();
+        }
+        opened.export.ended(finished);
+        self.show_extract(opened);
+        drop(borrowed);
         self.draw();
         Vec::new()
     }

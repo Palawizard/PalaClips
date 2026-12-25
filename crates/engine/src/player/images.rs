@@ -1,8 +1,9 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+use crate::library::SAME_IMAGE_SECS;
+
 pub const AHEAD: usize = 4;
-const ROUNDING_SECS: f64 = 0.000_5;
 const LONGEST_FREEZE: Duration = Duration::from_millis(100);
 
 #[derive(Debug)]
@@ -38,7 +39,7 @@ impl<T> Images<T> {
     }
 
     pub fn advance(&mut self, now: f64) -> u64 {
-        let due = |(at, _): &(f64, T)| *at <= now + ROUNDING_SECS;
+        let due = |(at, _): &(f64, T)| *at <= now + SAME_IMAGE_SECS;
         let passed = self.queue.iter().skip(1).rposition(due);
         let passed = passed.map_or(0, |index| index + 1);
         self.queue.drain(..passed);

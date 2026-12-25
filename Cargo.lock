@@ -3675,6 +3675,7 @@ dependencies = [
  "wasapi",
  "windows",
  "windows-capture",
+ "windows-core",
  "zip",
 ]
 

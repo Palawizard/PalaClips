@@ -43,6 +43,7 @@ mod worker;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use palaclips_app_core::compress::forget_copies;
 use palaclips_app_core::i18n::{self, system_language};
 use palaclips_app_core::logging;
 use palaclips_engine::events::Localized;
@@ -74,6 +75,8 @@ fn main() -> ExitCode {
         tracing::warn!(%error, "un second lancement n'ouvrira pas la fenêtre de celui-ci");
     }
     if instance::is_alone(&claim) {
+        // Before the window: a copy made meanwhile would go with the old ones.
+        forget_copies();
         std::thread::spawn(remove_web_data);
     } else if claim.is_ok() {
         tracing::warn!("un autre PalaClips est ouvert et ne reçoit pas les messages");

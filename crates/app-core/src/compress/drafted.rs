@@ -3,9 +3,9 @@ use std::sync::Arc;
 
 use palaclips_engine::events::Localized;
 
-use super::{CompressInput, CompressJob, ProbeView};
+use super::{Asked, CompressInput, CompressJob, ProbeView};
 use crate::AppCore;
-use crate::view::drafts::{DraftMix, StartJob, stored_mix};
+use crate::view::drafts::{CompressOptions, DraftMix, DraftRequest, StartJob, stored_mix};
 use crate::view::mix::CompressMix;
 
 pub type Probed = (ProbeView, Option<CompressMix>);
@@ -25,11 +25,31 @@ impl AppCore {
                     mix => mix.unwrap_or_default(),
                 };
                 let titles = &probe.source.audio_tracks;
-                let mute = self.player().mute_full_mix;
-                stored_mix(stored, titles, Some(&self.config().audio), mute)
+                let opening = self.player().opening();
+                stored_mix(stored, titles, Some(&self.config().audio), opening)
             }
         };
         Ok((probe, mix))
+    }
+
+    // Straight to the queue, with the mix that the compression page would have found.
+    pub fn compress_ask(
+        self: &Arc<Self>,
+        request: DraftRequest,
+        options: &CompressOptions,
+        asked: Option<Asked>,
+    ) -> Result<Vec<CompressJob>, Localized> {
+        let mix = match request.mix {
+            DraftMix::Chosen(mix) => mix,
+            DraftMix::Stored => self.compress_draft(&request.path, request.mix)?.1,
+        };
+        let (start, end) = (request.start_secs, request.end_secs);
+        self.compress_start(vec![StartJob {
+            key: 0,
+            source: options.plan_input(&request.path, mix.as_ref(), start, end),
+            plan: None,
+            asked,
+        }])
     }
 
     pub fn compress_start(
@@ -44,6 +64,7 @@ impl AppCore {
             Ok(CompressInput {
                 source: job.source,
                 plan,
+                asked: job.asked,
             })
         });
         self.compress_add(inputs.collect::<Result<_, Localized>>()?)
@@ -52,6 +73,8 @@ impl AppCore {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_engine::library::AudioSelection;
+
     use super::*;
     use crate::testing::TestApp;
 
@@ -70,5 +93,41 @@ mod tests {
         assert_eq!(draft(&elsewhere, DraftMix::Stored), Ok(()));
         app.open_library();
         assert_eq!(draft(&clip, DraftMix::Stored), Ok(()));
+    }
+
+    #[test]
+    fn a_compression_asked_for_directly_keeps_the_part_and_the_sound() {
+        let app = TestApp::new("draft-ask");
+        app.core.compress.lock().expect("queue").worker = true;
+        let clip = app.video_clip("ace");
+        app.open_library();
+        let path = clip.to_string_lossy().into_owned();
+        let ask = |mix| {
+            let request = DraftRequest {
+                path: path.clone(),
+                start_secs: 0.2,
+                end_secs: Some(0.6),
+                mix,
+            };
+            let options = CompressOptions::default();
+            app.core.compress_ask(request, &options, None)
+        };
+        let sound = |level: f32| AudioSelection {
+            tracks: vec![0],
+            gains: vec![level],
+        };
+        let chosen = CompressMix {
+            single: sound(0.5),
+            all: sound(1.0),
+        };
+        ask(DraftMix::Chosen(Some(chosen))).expect("asked");
+        let source = app.core.next_request().expect("queued").1.source;
+        assert_eq!((source.start_secs, source.end_secs), (0.2, Some(0.6)));
+        assert_eq!(source.audio, Some(sound(0.5)));
+
+        app.stop_watching();
+        app.break_library();
+        let unread = ask(DraftMix::Stored).expect_err("the muted tracks are not known");
+        assert_eq!(unread.code, "library_failed");
     }
 }

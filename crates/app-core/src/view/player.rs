@@ -1,5 +1,12 @@
+use palaclips_engine::events::Localized;
+
 use crate::i18n::{Language, phrase, text};
+use crate::view::alerts::message;
 use crate::view::format::{clock, precise_time};
+use crate::view::zoom::Zoom;
+
+// Far enough for what is drawn at this place to be out of sight.
+const OUT_OF_SIGHT: f64 = 0.5;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Troubles {
@@ -10,31 +17,29 @@ pub struct Troubles {
 
 impl Troubles {
     // A clip without any sound track has nothing to say about the output.
-    pub fn texts(self, language: Language, has_sound: bool) -> Vec<String> {
-        [
+    pub fn text(self, language: Language, has_sound: bool, waves: Option<&Localized>) -> String {
+        let texts = [
             (self.unreadable_image, "player.unreadableImage"),
             (self.incomplete, "player.incomplete"),
             (self.no_output && has_sound, "player.noOutput"),
         ]
         .into_iter()
         .filter(|(there, _)| *there)
-        .map(|(_, key)| text(language, key))
-        .collect()
+        .map(|(_, key)| text(language, key));
+        let waves = waves.map(|error| message(language, error));
+        texts.chain(waves).collect::<Vec<_>>().join(" ")
     }
 }
 
-pub fn share_of(seconds: f64, duration: f64) -> f64 {
-    if duration > 0.0 {
-        (seconds / duration).clamp(0.0, 1.0)
-    } else {
-        0.0
-    }
+pub fn place_of(seconds: f64, zoom: Zoom) -> f64 {
+    zoom.share_of(seconds)
+        .clamp(-OUT_OF_SIGHT, 1.0 + OUT_OF_SIGHT)
 }
 
 // Rounded to the pixel: the bar is not drawn again for a move nobody can see.
-pub fn played_share(position: f64, duration: f64, width: f32) -> f32 {
+pub fn played_share(position: f64, zoom: Zoom, width: f32) -> f32 {
     let steps = f64::from(width.max(1.0));
-    ((share_of(position, duration) * steps).round() / steps) as f32
+    ((place_of(position, zoom) * steps).round() / steps) as f32
 }
 
 pub fn play_key(playing: bool) -> &'static str {
@@ -180,17 +185,21 @@ mod tests {
             incomplete: false,
         };
         assert_eq!(
-            troubles.texts(Language::Fr, true),
-            [
-                "Image illisible à cet endroit du clip.",
-                "Aucune sortie audio sur ce PC : le clip est lu sans son."
-            ]
+            troubles.text(Language::Fr, true, None),
+            "Image illisible à cet endroit du clip. \
+             Aucune sortie audio sur ce PC : le clip est lu sans son."
         );
         assert_eq!(
-            troubles.texts(Language::Fr, false),
-            ["Image illisible à cet endroit du clip."]
+            troubles.text(Language::Fr, false, None),
+            "Image illisible à cet endroit du clip."
         );
-        assert!(Troubles::default().texts(Language::Fr, true).is_empty());
+        assert_eq!(Troubles::default().text(Language::Fr, true, None), "");
+        let waves = Localized::new("file_missing");
+        assert_eq!(
+            troubles.text(Language::Fr, false, Some(&waves)),
+            "Image illisible à cet endroit du clip. \
+             Ce fichier n'existe plus : il a été supprimé ou déplacé."
+        );
     }
 
     #[test]
@@ -201,13 +210,21 @@ mod tests {
 
     #[test]
     fn the_played_part_moves_by_whole_pixels_and_stays_in_the_bar() {
-        assert_eq!(played_share(30.0, 60.0, 200.0), 0.5);
-        assert_eq!(played_share(30.1, 60.0, 200.0), 0.5);
-        assert_eq!(played_share(30.2, 60.0, 200.0), 0.505);
-        assert_eq!(played_share(90.0, 60.0, 200.0), 1.0);
-        assert_eq!(played_share(-1.0, 60.0, 200.0), 0.0);
-        assert_eq!(played_share(30.0, 0.0, 200.0), 0.0);
-        assert_eq!(played_share(30.0, 60.0, 0.0), 1.0);
+        let whole = Zoom::whole(60.0);
+        assert_eq!(played_share(30.0, whole, 200.0), 0.5);
+        assert_eq!(played_share(30.1, whole, 200.0), 0.5);
+        assert_eq!(played_share(30.2, whole, 200.0), 0.505);
+        assert_eq!(played_share(90.0, whole, 200.0), 1.0);
+        assert_eq!(played_share(-1.0, whole, 200.0), 0.0);
+        assert_eq!(played_share(30.0, Zoom::whole(0.0), 200.0), 0.0);
+        assert_eq!(played_share(30.0, whole, 0.0), 1.0);
+    }
+
+    #[test]
+    fn a_moment_far_out_of_sight_stays_close_to_the_bar() {
+        let zoom = Zoom::whole(3600.0).closer(3600.0, 0.5);
+        assert_eq!(place_of(1800.0, zoom), 0.5);
+        assert_eq!((place_of(0.0, zoom), place_of(3600.0, zoom)), (-0.5, 1.5));
     }
 
     #[test]

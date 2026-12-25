@@ -1,6 +1,7 @@
 use std::ops::RangeInclusive;
 
 use crate::i18n::{Language, phrase, text};
+use crate::view::cut::image_at;
 use crate::view::time::Zone;
 
 pub const UNKNOWN: &str = "—";
@@ -59,11 +60,24 @@ pub fn track_number(index: usize) -> String {
 }
 
 pub fn precise_time(seconds: f64, fps: f64) -> String {
-    let rate = 1.0 / super::cut::frame_secs(fps);
-    let seconds = seconds.max(0.0);
-    let frames = (seconds.fract() * rate + 1e-6) as u64;
-    let whole = seconds as u64;
-    format!("{:02}:{:02}.{frames:02}", whole / 60, whole % 60)
+    let hundredths = (image_at(seconds, fps) * 100.0).round() as u64;
+    let whole = clock((hundredths / 100) as f64);
+    format!("{whole}.{:02}", hundredths % 100)
+}
+
+// Hours and minutes may be left out, as in "1:02:03.45", "2:03,4" or "3".
+pub fn typed_time(typed: &str) -> Option<f64> {
+    let typed = typed.trim().replace(',', ".");
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    let (whole, hundredths) = typed.split_once('.').unwrap_or((&typed, "0"));
+    let parts: Vec<&str> = whole.split(':').collect();
+    if parts.len() > 3 || !digits(hundredths) || !parts.iter().all(|part| digits(part)) {
+        return None;
+    }
+    let hundredths: f64 = format!("0.{hundredths}").parse().ok()?;
+    let parts = parts.iter().map(|part| part.parse::<f64>());
+    let whole = parts.reduce(|all, part| Ok(all? * 60.0 + part?))?.ok()?;
+    Some(whole + hundredths)
 }
 
 pub fn number(language: Language, value: f64, max_decimals: usize) -> String {
@@ -315,6 +329,24 @@ mod tests {
             check(&expected["relative"], |input| {
                 relative_time(language, &paris, integer(&input[0]), now)
             });
+        }
+    }
+
+    #[test]
+    fn a_time_is_read_with_or_without_its_hours_and_minutes() {
+        for (typed, seconds) in [
+            ("1:02:03.45", 3723.45),
+            (" 2:03,4 ", 123.4),
+            ("3", 3.0),
+            ("00:12.34", 12.34),
+            ("75", 75.0),
+        ] {
+            assert_eq!(typed_time(typed), Some(seconds), "{typed}");
+        }
+        for typed in [
+            "", ":", "1:", "1:2:3:4", "-3", "1.", ".5", "1e3", "inf", "1.2.3", "ici",
+        ] {
+            assert_eq!(typed_time(typed), None, "{typed}");
         }
     }
 }

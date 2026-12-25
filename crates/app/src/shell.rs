@@ -5,7 +5,7 @@ use palaclips_app_core::notice::Notice;
 use palaclips_app_core::tray::TrayView;
 use palaclips_app_core::{AppEvent, Shell};
 use palaclips_engine::chime::{self, Sound};
-use palaclips_engine::library::{copy_files_to_clipboard, move_to_recycle_bin};
+use palaclips_engine::library::{copy_files_to_clipboard, move_to_recycle_bin, recycle_or_refuse};
 use tauri_winrt_notification::Toast;
 use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
 use windows::core::HSTRING;
@@ -14,21 +14,12 @@ use crate::{app, autostart, shortcuts, window};
 
 pub use palaclips_engine::paths::APP_ID;
 
-// What is told even when no window is left to show it.
-fn is_owed(event: &AppEvent) -> bool {
-    match event {
-        AppEvent::ExportFinished(_) => true,
-        AppEvent::CompressChanged(job) => job.is_finished(),
-        _ => false,
-    }
-}
-
 #[derive(Debug)]
 pub struct NativeShell;
 
 impl Shell for NativeShell {
     fn emit(&self, event: &AppEvent) {
-        if is_owed(event) {
+        if event.ends_a_work() {
             let event = event.clone();
             return app::before_leaving(move || window::receive(event));
         }
@@ -90,6 +81,10 @@ impl Shell for NativeShell {
         move_to_recycle_bin(path)
     }
 
+    fn recycle_or_refuse(&self, path: &Path) -> palaclips_engine::Result<()> {
+        recycle_or_refuse(path)
+    }
+
     fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
         copy_files_to_clipboard(paths)
     }
@@ -121,19 +116,29 @@ fn app_id() -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_app_core::compress::JobState;
-    use palaclips_app_core::testing::TestApp;
-    use palaclips_engine::events::Localized;
+    use palaclips_app_core::testing::Scratch;
+    use palaclips_engine::EngineError;
 
     use super::*;
 
+    // Windows has no recycle bin for a file reached through the network.
     #[test]
-    fn only_the_end_of_a_compression_is_told_without_a_window() {
-        let app = TestApp::new("shell-owed");
-        let owed = |state| is_owed(&AppEvent::CompressChanged(app.held_job("ace.mp4", state)));
-        assert!(!owed(JobState::Queued));
-        assert!(owed(JobState::Cancelled), "it may end the queue");
-        let error = Localized::new("file_missing");
-        assert!(owed(JobState::Failed { error }));
+    fn a_file_without_a_recycle_bin_is_refused_and_left_whole() {
+        let folder = Scratch::new("shell-no-bin");
+        std::fs::create_dir_all(&*folder).expect("folder");
+        let file = folder.join("clip.mp4");
+        std::fs::write(&file, b"clip").expect("file");
+        let local = file.to_string_lossy().replacen(':', "$", 1);
+        let far = PathBuf::from(format!(r"\\localhost\{local}"));
+        assert!(
+            far.exists(),
+            "this test needs the C$ share and an administrator account"
+        );
+        let refused = NativeShell.recycle_or_refuse(&far);
+        assert!(
+            matches!(refused, Err(EngineError::NoRecycleBin)),
+            "{refused:?}"
+        );
+        assert_eq!(std::fs::read(&file).expect("kept"), b"clip");
     }
 }

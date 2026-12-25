@@ -183,6 +183,15 @@ pub(crate) fn first_luma(path: &Path) -> Result<u8> {
     }
 }
 
+pub(crate) fn image_count(path: &Path) -> Result<usize> {
+    let mut input = open_input(path)?;
+    let mut count = 0;
+    while let Some(packet) = input.read_packet().map_err(ffmpeg_error)? {
+        count += usize::from(packet.stream_index == 0);
+    }
+    Ok(count)
+}
+
 pub(crate) fn scratch_dir(group: &str, name: &str) -> PathBuf {
     std::env::temp_dir()
         .join(format!("palaclips-{group}-tests"))

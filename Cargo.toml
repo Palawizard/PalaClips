@@ -34,6 +34,7 @@ url = "2.5"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 
 windows = "0.62.2"
+windows-core = "0.62.2"
 windows-capture = "2.0.1"
 wasapi = "0.26.0"
 

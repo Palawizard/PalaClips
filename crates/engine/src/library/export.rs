@@ -7,6 +7,7 @@ use rsmpeg::ffi;
 use rsmpeg::swscale::SwsContext;
 use serde::Deserialize;
 
+use super::SAME_IMAGE_SECS;
 use super::losses::Losses;
 use super::sounds::{MixedTrack, Part, Sounds};
 use super::streams::{Stream, Streams, UNKNOWN_FPS};
@@ -254,15 +255,15 @@ impl<'a> Export<'a> {
         let mut finished = false;
         for frame in frames(&mut video.decoder, packet)? {
             let at = seconds(frame.best_effort_timestamp, base);
-            if at < start {
+            if at < start - SAME_IMAGE_SECS {
                 continue;
             }
-            if at >= end {
+            if at >= end - SAME_IMAGE_SECS {
                 finished = true;
                 continue;
             }
             let mut converted = to_encoder_format(&frame, video)?;
-            converted.set_pts(timestamp(at - start, base));
+            converted.set_pts(timestamp((at - start).max(0.0), base));
             let writer = &mut self.writer;
             video
                 .encoder

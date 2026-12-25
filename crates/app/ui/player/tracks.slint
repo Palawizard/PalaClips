@@ -1,8 +1,9 @@
-import { Theme, Rule, Prose, TrackPalette } from "../theme.slint";
+import { Theme, Rule, Prose, Hint, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Modal, Pressable, TitleButton, Scroller } from "../controls.slint";
 import { Slider } from "../slider.slint";
 import { Player, PlayerTrack } from "model.slint";
+import { Columns } from "columns.slint";
 
 component Line inherits HorizontalLayout {
     padding: 10px;
@@ -27,11 +28,11 @@ component Wave inherits Rectangle {
     }
     if root.track.message == "": Rectangle {
         x: 0px;
-        width: root.width * Player.cut-from;
+        width: root.width * clamp(Player.cut-from, 0, 1);
         background: Theme.ground.with-alpha(0.55);
     }
     if root.track.message == "": Rectangle {
-        x: root.width * Player.cut-to;
+        x: root.width * clamp(Player.cut-to, 0, 1);
         width: root.width - self.x;
         background: Theme.ground.with-alpha(0.55);
     }
@@ -60,11 +61,15 @@ component Wave inherits Rectangle {
             }
         }
         moved => { Player.scrub-move(self.mouse-x, self.width); }
+        scroll-event(event) => {
+            return Player.wheel(self.mouse-x, self.width, event, true) ? accept : reject;
+        }
     }
 }
 
 component Letter inherits Pressable {
     in property <string> text;
+    in property <string> meaning;
     in property <bool> on;
     in property <color> tone: Theme.ink;
     width: 32px;
@@ -81,25 +86,24 @@ component Letter inherits Pressable {
         font-weight: 600;
         accessible-role: none;
     }
+    Tooltip { Hint { text: root.meaning; } }
 }
 
 component Lane inherits Rectangle {
     in property <PlayerTrack> track;
     in property <int> index;
-    in property <length> name-width;
-    in property <length> volume-width;
     property <color> tone: TrackPalette.colors[root.track.color];
-    height: 53px;
+    height: Player.lane-height;
     accessible-role: groupbox;
     accessible-label: root.track.name;
     HorizontalLayout {
         padding: 8px;
-        padding-left: 20px;
-        padding-right: 20px;
-        spacing: 16px;
+        padding-left: Columns.edge;
+        padding-right: Columns.edge;
+        spacing: Columns.gap;
         cross-axis-alignment: center;
         Rectangle {
-            width: 44px;
+            width: Columns.plate;
             height: 32px;
             border-radius: 4px;
             border-width: root.track.audible ? 0px : 1px;
@@ -114,31 +118,43 @@ component Lane inherits Rectangle {
                 accessible-role: none;
             }
         }
-        Text {
-            width: root.name-width;
-            text: root.track.name;
-            color: root.track.audible ? Theme.ink : Theme.ink-2;
-            font-size: 15px;
-            font-weight: 600;
-            overflow: elide;
-            vertical-alignment: center;
-            accessible-role: none;
+        VerticalLayout {
+            width: Columns.name-width(root.width);
+            alignment: center;
+            Text {
+                text: root.track.name;
+                color: root.track.audible ? Theme.ink : Theme.ink-2;
+                font-size: 15px;
+                font-weight: 600;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if root.track.aside != "": Text {
+                text: root.track.aside;
+                color: Theme.ink-2;
+                font-size: 13px;
+                overflow: elide;
+            }
         }
         Wave {
-            horizontal-stretch: 1;
+            width: Columns.wave-width(root.width);
             track: root.track;
             tone: root.tone;
         }
         HorizontalLayout {
+            width: Columns.letters;
             spacing: 6px;
             Letter {
                 text: Texts.t("player.muteShort");
+                meaning: Texts.t("player.muted");
                 label: root.track.mute-label;
                 on: root.track.mute;
+                accessible-description: root.track.aside;
                 clicked => { Player.mute(root.index); }
             }
             Letter {
                 text: Texts.t("player.soloShort");
+                meaning: Texts.t("player.alone");
                 label: root.track.solo-label;
                 on: root.track.solo;
                 tone: root.tone;
@@ -146,7 +162,7 @@ component Lane inherits Rectangle {
             }
         }
         HorizontalLayout {
-            width: root.volume-width;
+            width: Columns.volume-width(root.width);
             spacing: 10px;
             cross-axis-alignment: center;
             Slider {
@@ -156,6 +172,7 @@ component Lane inherits Rectangle {
                 value: root.track.volume;
                 tone: root.tone;
                 moved(value) => { Player.set-volume(root.index, value); }
+                key(event) => { return Player.stays-on-a-slider(event) ? accept : reject; }
             }
             Text {
                 width: 48px;
@@ -172,85 +189,14 @@ component Lane inherits Rectangle {
     Rule { y: parent.height - 1px; }
 }
 
-// The bar between the video and the tracks: it gives more height to one or to the other.
-export component Splitter inherits Rectangle {
-    in property <length> room;
-    in property <length> video;
-    height: 9px;
-    accessible-role: slider;
-    accessible-label: Texts.t("player.tracksHeight");
-    accessible-value: round((root.room - root.video) / 1px);
-    accessible-action-increment => { root.by(16px); }
-    accessible-action-decrement => { root.by(-16px); }
-
-    function by(more: length) {
-        Player.resize-tracks(root.room, root.video - more);
-        Player.tracks-resized();
-    }
-
-    scope := FocusScope {
-        width: 0px;
-        enabled: !Modal.open;
-        key-pressed(event) => {
-            if event.text == Key.UpArrow { root.by(16px); return accept; }
-            if event.text == Key.DownArrow { root.by(-16px); return accept; }
-            return reject;
-        }
-    }
-    touch := TouchArea {
-        property <length> grab;
-        mouse-cursor: ns-resize;
-        pointer-event(event) => {
-            if event.button != PointerEventButton.left { return; }
-            if event.kind == PointerEventKind.down {
-                self.grab = root.absolute-position.y + self.mouse-y - root.video;
-            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                Player.tracks-resized();
-            }
-        }
-        moved => { Player.resize-tracks(root.room, root.absolute-position.y + self.mouse-y - self.grab); }
-    }
-    Rectangle {
-        height: touch.has-hover || touch.pressed || scope.has-focus ? 3px : 1px;
-        background: touch.has-hover || touch.pressed ? Theme.ink-3 : scope.has-focus ? Theme.focus : Theme.line;
-    }
-}
-
 export component Tracks inherits Rectangle {
-    property <length> name-width: clamp(root.width * 0.16, 110px, 180px);
-    property <length> volume-width: clamp(root.width * 0.15, 130px, 170px);
-    property <length> wave-width: root.width - 40px - 44px - 70px - 64px - root.name-width - root.volume-width;
-    callback retried();
+    property <length> wave-width: Columns.wave-width(root.width);
     init => { Player.waves-sized(self.wave-width); }
     changed wave-width => { Player.waves-sized(self.wave-width); }
     Scroller {
         to-the-ends: false;
         VerticalLayout {
             alignment: start;
-            for trouble in Player.troubles: Line {
-                Prose {
-                    text: trouble;
-                    color: Theme.warn;
-                    accessible-live-region: AccessibleLiveness.polite;
-                }
-            }
-            if Player.waves-error != "": Line {
-                spacing: 12px;
-                cross-axis-alignment: center;
-                Prose {
-                    horizontal-stretch: 1;
-                    text: Player.waves-error;
-                    color: Theme.warn;
-                    accessible-live-region: AccessibleLiveness.polite;
-                }
-                TitleButton {
-                    text: Texts.t("player.retry");
-                    clicked => {
-                        root.retried();
-                        Player.retry-waves();
-                    }
-                }
-            }
             if Player.tracks.length == 0: Line {
                 Prose { text: Texts.t("player.noAudio"); }
             }
@@ -262,10 +208,30 @@ export component Tracks inherits Rectangle {
                     for track[index] in Player.tracks: Lane {
                         track: track;
                         index: index;
-                        name-width: root.name-width;
-                        volume-width: root.volume-width;
                     }
                 }
+            }
+        }
+    }
+}
+
+// What goes wrong with the clip stays in view when the tracks are folded.
+export component Troubles inherits VerticalLayout {
+    callback retried();
+    if Player.trouble != "": Line {
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Prose {
+            horizontal-stretch: 1;
+            text: Player.trouble;
+            color: Theme.warn;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+        if Player.waves-failed: TitleButton {
+            text: Texts.t("player.retry");
+            clicked => {
+                root.retried();
+                Player.retry-waves();
             }
         }
     }

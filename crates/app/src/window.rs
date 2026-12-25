@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use palaclips_app_core::notice::Sight;
 use palaclips_app_core::settings::{OnClose, Theme};
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::engine::LevelRate;
@@ -176,32 +177,24 @@ pub fn tell(errors: Vec<Localized>) {
     }
 }
 
-// An export or a compression may end with nobody to see it: a notification says how it went.
 pub fn receive(event: AppEvent) {
-    let page = page();
-    let in_sight = page.as_ref().is_some_and(|page| !is_minimized(page));
-    let core = page
-        .as_ref()
-        .map_or_else(app::core, |page| Some(page.core().clone()));
-    if let Some(core) = core {
-        core.work_moved(&event, in_sight);
-        if page.as_ref().is_some_and(|page| !is_in_front(page)) {
-            trouble(&event)
-                .iter()
-                .for_each(|told| core.tell_without_a_window(&[], told));
+    let Some(page) = page() else {
+        if let Some(core) = app::core() {
+            core.work_moved(&event, Sight::Closed);
         }
-    }
-    match page {
-        Some(page) => page.receive(event),
-        None => tell(trouble(&event)),
-    }
+        return;
+    };
+    page.core().work_moved(&event, sight(&page));
+    page.receive(event);
 }
 
-fn trouble(event: &AppEvent) -> Vec<Localized> {
-    match event {
-        AppEvent::ExportFinished(finished) => finished.clone().trouble(),
-        AppEvent::CompressChanged(job) => job.trouble(),
-        _ => Vec::new(),
+pub fn sight(page: &Page) -> Sight {
+    if is_minimized(page) {
+        Sight::Minimized
+    } else if is_in_front(page) {
+        Sight::Front
+    } else {
+        Sight::Behind
     }
 }
 
@@ -222,8 +215,8 @@ fn is_minimized(page: &Page) -> bool {
 }
 
 #[cfg(test)]
-fn is_in_front(page: &Page) -> bool {
-    !is_minimized(page) && !BEHIND.get()
+fn is_in_front(_page: &Page) -> bool {
+    !BEHIND.get()
 }
 
 // A failure must not wait behind a game: only a window that has the focus is sure to be looked at.

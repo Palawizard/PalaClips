@@ -156,6 +156,21 @@ pub enum EngineError {
     #[error("ce fichier n'existe plus : il a été supprimé ou déplacé")]
     FileMissing,
 
+    #[error("Windows ne peut pas mettre ce fichier à la Corbeille")]
+    NoRecycleBin,
+
+    #[error("Windows n'a pas mis ce fichier à la Corbeille : {0}")]
+    NotRecycled(String),
+
+    #[error("l'original est remplacé, mais la mise à la Corbeille a signalé une erreur")]
+    OriginalMaybeLost,
+
+    #[error("l'original n'a pas repris sa place, il est gardé sous le nom {0}")]
+    OriginalAside(String),
+
+    #[error("rien n'a été copié, le presse-papiers ne répond pas : {0}")]
+    Clipboard(String),
+
     #[error("cible trop petite pour cette durée : il faut au moins {min_mb} Mo")]
     TargetTooSmall { min_mb: u64 },
 
@@ -199,13 +214,7 @@ impl EngineError {
     pub fn localized(&self) -> Localized {
         match self {
             Self::InvalidConfig(detail) => Localized::new("invalid_config").with("detail", detail),
-            Self::InvalidName(NameProblem::Empty, _) => Localized::new("name_empty"),
-            Self::InvalidName(NameProblem::ForbiddenCharacters, name) => {
-                Localized::new("name_forbidden_characters").with("name", name)
-            }
-            Self::InvalidName(NameProblem::Reserved, name) => {
-                Localized::new("name_reserved").with("name", name)
-            }
+            Self::InvalidName(problem, name) => problem.localized(name),
             Self::ClipNameTaken(name) => Localized::new("clip_name_taken").with("name", name),
             Self::Library(detail) => Localized::new("library_failed").with("detail", detail),
             Self::NoHardwareEncoder => Localized::new("no_hardware_encoder"),
@@ -267,6 +276,11 @@ impl EngineError {
             Self::CompressCancelled => Localized::new("compress_cancelled"),
             Self::NotAVideo => Localized::new("not_a_video"),
             Self::FileMissing => Localized::new("file_missing"),
+            Self::NoRecycleBin => Localized::new("replace_no_bin"),
+            Self::NotRecycled(_) => Localized::new("not_recycled"),
+            Self::OriginalMaybeLost => Localized::new("replace_maybe_lost"),
+            Self::Clipboard(detail) => Localized::new("clipboard_failed").with("detail", detail),
+            Self::OriginalAside(new) => Localized::new("replace_original_aside").with("name", new),
             Self::TargetTooSmall { min_mb } => {
                 Localized::new("target_too_small").with("min_mb", *min_mb)
             }
@@ -276,6 +290,18 @@ impl EngineError {
             Self::ReplayNotArmed => Localized::new("replay_not_armed"),
             Self::NoStream => Localized::new("no_stream"),
             Self::ClipTooShort => Localized::new("clip_too_short").with("seconds", min_clip_secs()),
+        }
+    }
+}
+
+impl NameProblem {
+    fn localized(self, name: &str) -> Localized {
+        match self {
+            Self::Empty => Localized::new("name_empty"),
+            Self::ForbiddenCharacters => {
+                Localized::new("name_forbidden_characters").with("name", name)
+            }
+            Self::Reserved => Localized::new("name_reserved").with("name", name),
         }
     }
 }

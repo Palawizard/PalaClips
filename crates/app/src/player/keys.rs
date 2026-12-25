@@ -9,30 +9,66 @@ pub enum Command {
     Frames(f64),
     GoTo(CutEdge),
     Cut(CutEdge),
+    Sound,
+    Louder(f32),
+    Fullscreen,
+    Export,
+    Copy,
+    Trash,
+    Beside(i32),
     Back,
 }
 
+const FURTHER: f64 = 5.0;
+const LOUDER: f32 = 5.0;
+
 pub fn command(event: &KeyEvent) -> Option<Command> {
     let held = event.modifiers;
-    if held.control || held.alt || held.meta {
+    if held.alt || held.meta {
         return None;
     }
     let is = |key: Key| crate::keys::is(event, key);
+    let seek = if held.shift { FURTHER } else { 1.0 };
     let command = match event.text.to_lowercase().as_str() {
+        "c" if held.control => Command::Copy,
+        _ if held.control => return None,
         " " => Command::Toggle,
         "," => Command::Frames(-1.0),
         "." => Command::Frames(1.0),
         "i" => Command::Cut(CutEdge::Start),
         "o" => Command::Cut(CutEdge::End),
-        _ if is(Key::LeftArrow) => Command::Seconds(-1.0),
-        _ if is(Key::RightArrow) => Command::Seconds(1.0),
+        "f" => Command::Fullscreen,
+        "m" => Command::Sound,
+        "e" => Command::Export,
+        _ if is(Key::LeftArrow) => Command::Seconds(-seek),
+        _ if is(Key::RightArrow) => Command::Seconds(seek),
+        _ if is(Key::UpArrow) => Command::Louder(LOUDER),
+        _ if is(Key::DownArrow) => Command::Louder(-LOUDER),
         _ if is(Key::Home) => Command::GoTo(CutEdge::Start),
         _ if is(Key::End) => Command::GoTo(CutEdge::End),
+        _ if is(Key::PageUp) => Command::Beside(-1),
+        _ if is(Key::PageDown) => Command::Beside(1),
+        _ if is(Key::Delete) && !held.shift => Command::Trash,
         _ if is(Key::Escape) => Command::Back,
         _ => return None,
     };
-    let once = matches!(command, Command::Toggle | Command::Back);
-    (!once || !event.repeat).then_some(command)
+    let goes_on = matches!(
+        command,
+        Command::Seconds(_)
+            | Command::Frames(_)
+            | Command::Louder(_)
+            | Command::GoTo(_)
+            | Command::Cut(_)
+    );
+    (goes_on || !event.repeat).then_some(command)
+}
+
+// Someone who moves a handle or a slider with the keyboard does not mean the clip.
+pub fn stays_on_a_slider(event: &KeyEvent) -> bool {
+    matches!(
+        command(event),
+        Some(Command::Toggle | Command::Frames(_) | Command::Cut(_))
+    )
 }
 
 // How far a handle of the cut goes with one key, in seconds.
@@ -75,6 +111,14 @@ mod tests {
                 "shortcuts.frame" => vec![Command::Frames(-1.0), Command::Frames(1.0)],
                 "shortcuts.cutPoints" => [CutEdge::Start, CutEdge::End].map(Command::Cut).into(),
                 "shortcuts.jumpCut" => [CutEdge::Start, CutEdge::End].map(Command::GoTo).into(),
+                "shortcuts.seekFurther" => vec![Command::Seconds(-5.0), Command::Seconds(5.0)],
+                "shortcuts.mute" => vec![Command::Sound],
+                "shortcuts.volume" => vec![Command::Louder(5.0), Command::Louder(-5.0)],
+                "shortcuts.export" => vec![Command::Export],
+                "shortcuts.copy" => vec![Command::Copy],
+                "shortcuts.trash" => vec![Command::Trash],
+                "shortcuts.beside" => vec![Command::Beside(-1), Command::Beside(1)],
+                "shortcuts.fullscreen" => vec![Command::Fullscreen],
                 "shortcuts.back" => vec![Command::Back],
                 other => panic!("line of the help without its key: {other}"),
             };
@@ -100,6 +144,14 @@ mod tests {
             assert_eq!(command(&pressed(key)), Some(expected));
         }
         assert_eq!(command(&pressed("x")), None);
+        assert_eq!(command(&pressed("c")), None, "only with Ctrl");
+        let mut for_good = pressed(Key::Delete);
+        for_good.modifiers.shift = true;
+        assert_eq!(
+            command(&for_good),
+            None,
+            "it has another meaning in Windows"
+        );
     }
 
     #[test]
@@ -123,8 +175,23 @@ mod tests {
         let mut event = pressed(" ");
         event.repeat = true;
         assert_eq!(command(&event), None);
+        for key in [Key::Delete, Key::PageDown] {
+            event.text = key.into();
+            assert_eq!(command(&event), None);
+        }
         event.text = Key::RightArrow.into();
         assert_eq!(command(&event), Some(Command::Seconds(1.0)));
+    }
+
+    #[test]
+    fn a_slider_keeps_the_keys_that_would_play_or_cut_the_clip() {
+        for key in [" ", ",", ".", "i", "O"] {
+            assert!(stays_on_a_slider(&pressed(key)), "{key}");
+        }
+        for key in [Key::Escape, Key::Delete, Key::Home] {
+            assert!(!stays_on_a_slider(&pressed(key)));
+        }
+        assert!(!stays_on_a_slider(&pressed("f")));
     }
 
     #[test]

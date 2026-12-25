@@ -1,3 +1,4 @@
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
@@ -14,7 +15,7 @@ use palaclips_engine::mux::{Mp4Writer, MuxStream};
 use palaclips_engine::{EngineConfig, EngineError};
 
 use crate::app::AppPaths;
-use crate::compress::{CompressInput, CompressJob, JobState, PlanInput};
+use crate::compress::{Asked, CompressInput, CompressJob, JobState, PlanInput};
 use crate::hotkeys::{self, Shortcut};
 use crate::i18n::LanguageSetting;
 use crate::notice::Notice;
@@ -57,6 +58,15 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         std::fs::remove_dir_all(&self.0).ok();
     }
+}
+
+// As a player does: others can read it, but not move it.
+pub fn hold(clip: &Path) -> File {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ_AND_WRITE: u32 = 3;
+    let mut options = File::options();
+    options.read(true).share_mode(SHARE_READ_AND_WRITE);
+    options.open(clip).expect("held")
 }
 
 pub fn wait_until(done: impl Fn() -> bool) {
@@ -150,7 +160,11 @@ struct Seen {
     autostart_broken: bool,
     recycled: Vec<PathBuf>,
     recycle_refused: bool,
+    recycle_loses: bool,
+    recycle_holds: Option<PathBuf>,
+    held: Option<File>,
     copied: Vec<Vec<PathBuf>>,
+    copy_refused: bool,
     running: Vec<String>,
     watching: Option<Sender<ForegroundWindow>>,
     refuses_notices: bool,
@@ -222,8 +236,26 @@ impl FakeShell {
         self.with(|seen| seen.recycle_refused = true);
     }
 
+    // The recycle bin refuses while another program holds this clip: nothing can move it back.
+    pub fn hold_when_recycled(&self, clip: &Path) {
+        self.with(|seen| seen.recycle_holds = Some(clip.to_path_buf()));
+    }
+
+    pub fn let_go(&self) {
+        self.with(|seen| seen.held = None);
+    }
+
+    // The file goes away, and Windows still answers with an error.
+    pub fn lose_when_recycled(&self) {
+        self.with(|seen| seen.recycle_loses = true);
+    }
+
     pub fn recycled(&self) -> Vec<PathBuf> {
         self.with(|seen| seen.recycled.clone())
+    }
+
+    pub fn refuse_copies(&self, refused: bool) {
+        self.with(|seen| seen.copy_refused = refused);
     }
 
     pub fn copied(&self) -> Vec<Vec<PathBuf>> {
@@ -343,7 +375,25 @@ impl Shell for FakeShell {
         Ok(())
     }
 
+    fn recycle_or_refuse(&self, path: &Path) -> palaclips_engine::Result<()> {
+        let holds = self.with(|seen| {
+            seen.held = seen.recycle_holds.as_deref().map(hold);
+            seen.held.is_some()
+        });
+        if holds || self.with(|seen| seen.recycle_refused) {
+            return Err(EngineError::NoRecycleBin);
+        }
+        self.recycle(path)?;
+        if self.with(|seen| seen.recycle_loses) {
+            return Err(EngineError::NotRecycled("told by the test".into()));
+        }
+        Ok(())
+    }
+
     fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
+        if self.with(|seen| seen.copy_refused) {
+            return Err(EngineError::Clipboard("refused by the test".into()));
+        }
         self.with(|seen| seen.copied.push(paths.to_vec()));
         Ok(())
     }
@@ -465,6 +515,7 @@ impl TestApp {
         let running = crate::export::Running {
             cancel: cancel.clone(),
             output: PathBuf::new(),
+            replaces: false,
         };
         let mut exports = self.core.exports.lock().expect("exports");
         exports.insert(id, running);
@@ -473,6 +524,15 @@ impl TestApp {
 
     // Nothing works on it: the test says how it moves.
     pub fn held_job(&self, source: &str, state: JobState) -> CompressJob {
+        self.held(source, None, state)
+    }
+
+    pub fn held_copy(&self, source: &str, state: JobState) -> CompressJob {
+        let copies = true;
+        self.held(source, Some(Asked { ticket: 1, copies }), state)
+    }
+
+    fn held(&self, source: &str, asked: Option<Asked>, state: JobState) -> CompressJob {
         let mut queue = self.core.compress.lock().expect("queue");
         queue.worker = true;
         queue.next += 1;
@@ -490,6 +550,7 @@ impl TestApp {
                 audio_tracks: 1,
                 copy_bytes: None,
             },
+            asked,
             state,
         };
         let request = CompressInput {
@@ -503,6 +564,7 @@ impl TestApp {
                 end_secs: None,
             },
             plan: job.plan.clone(),
+            asked,
         };
         queue.requests.insert(job.id, request);
         queue.jobs.push(job.clone());
@@ -518,9 +580,18 @@ impl TestApp {
     }
 
     pub fn video_clip(&self, name: &str) -> PathBuf {
+        self.copy_of("blank.mp4", name)
+    }
+
+    pub fn video_clip_with_sound(&self, name: &str) -> PathBuf {
+        self.copy_of("blank-with-sound.mp4", name)
+    }
+
+    fn copy_of(&self, fixture: &str, name: &str) -> PathBuf {
         let path = self.clips_dir().join("Jeu").join(format!("{name}.mp4"));
         std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
-        let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/blank.mp4");
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let video = fixtures.join(fixture);
         std::fs::copy(video, &path).expect("copy");
         path
     }

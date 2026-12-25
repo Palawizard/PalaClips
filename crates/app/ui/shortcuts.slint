@@ -5,7 +5,6 @@ import { MenuOwner, MenuRow } from "menu.slint";
 
 export component Shortcuts inherits Pressable {
     in property <[MenuRow]> rows;
-    in property <bool> own-tip: true;
     width: 36px;
     height: 36px;
     label: Texts.t("shortcuts.title");
@@ -30,5 +29,5 @@ export component Shortcuts inherits Pressable {
     menu := MenuOwner {
         closed => { root.take-focus(); }
     }
-    if root.own-tip: Tooltip { Hint { text: root.label; } }
+    Tooltip { Hint { text: root.label; } }
 }

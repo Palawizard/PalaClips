@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use palaclips_app_core::hotkeys::Hotkeys;
 use palaclips_app_core::i18n::{LanguageSetting, text};
-use palaclips_app_core::settings::{OnClose, Theme};
+use palaclips_app_core::settings::{OnClose, Opening, Theme};
 use palaclips_engine::events::Localized;
 use slint::language::ColorScheme;
 use slint::platform::Key;
@@ -37,7 +37,7 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
     let opened = Opened::on_settings(&app, Section::General);
     let core = &app.core;
     type Read<'a> = Box<dyn Fn() -> bool + 'a>;
-    let switches: [(&str, Read); 6] = [
+    let switches: [(&str, Read); 5] = [
         (
             "Démarrer avec Windows",
             Box::new(|| core.autostart().expect("autostart")),
@@ -48,7 +48,6 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
         ),
         ("Son de confirmation", Box::new(|| core.feedback().sound)),
         ("Notification", Box::new(|| core.feedback().toast)),
-        ("Couper le Mix", Box::new(|| core.player().mute_full_mix)),
         ("Lire un clip", Box::new(|| core.player().play_on_click)),
     ];
     for (name, saved) in switches {
@@ -137,7 +136,7 @@ fn the_start_with_windows_has_no_switch_while_windows_does_not_answer() {
     let opened = Opened::on_settings(&app, Section::General);
     let switches = opened.items(AccessibleRole::Switch);
     assert!(switches.iter().all(|item| !label(item).contains("Windows")));
-    assert_eq!(switches.len(), 6);
+    assert_eq!(switches.len(), 5);
     assert_ne!(opened.footer().get_error(), "");
 }
 
@@ -157,6 +156,24 @@ fn a_language_is_chosen_without_a_restart() {
     opened.work_done();
     assert_eq!(app.core.language_setting(), LanguageSetting::Fr);
     assert_eq!(chosen(&opened, "Langue"), "Français");
+}
+
+#[test]
+fn what_a_clip_opens_with_is_saved_as_soon_as_it_is_chosen() {
+    let app = TestApp::new("general-opening");
+    let opened = Opened::on_settings(&app, Section::General);
+    let group = "Son à l'ouverture d'un clip";
+    assert_eq!(chosen(&opened, group), "Pistes séparées");
+    for (name, opening) in [
+        ("Mix complet seul", Opening::FullMix),
+        ("Tout", Opening::Everything),
+        ("Pistes séparées", Opening::Separate),
+    ] {
+        opened.click_on(AccessibleRole::RadioButton, name);
+        opened.work_done();
+        assert_eq!(app.core.player().opening(), opening);
+        assert_eq!(chosen(&opened, group), name);
+    }
 }
 
 #[test]

@@ -12,10 +12,13 @@ use palaclips_app_core::view::drafts::DraftRequest;
 use palaclips_app_core::view::extract::{mode_key, sound_key};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::menu::player_shortcuts;
+use palaclips_app_core::view::mix::Loudness;
+use palaclips_app_core::view::sharing::Sharing;
+use palaclips_app_core::view::zoom::Zoom;
 use palaclips_app_core::{AppCore, settings};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::Clip;
-use slint::{ComponentHandle, Global, SharedString, Timer, TimerMode};
+use slint::{ComponentHandle, Global, Timer, TimerMode};
 
 use crate::menus::{self, Choices};
 use crate::rows::Rows;
@@ -27,13 +30,17 @@ use crate::worker::{Worker, noted};
 mod extract;
 mod keys;
 mod media;
+mod origin;
 mod playback;
 mod reading;
 mod scene;
+mod sharing;
 mod stage;
 mod state;
 mod surface;
+mod volume;
 mod waves;
+mod zoom;
 
 use reading::Reading;
 use scene::Scene;
@@ -47,7 +54,6 @@ const LAST_WAIT: Duration = Duration::from_millis(500);
 #[derive(Default)]
 struct Models {
     tracks: Rows<PlayerTrack>,
-    troubles: Rows<SharedString>,
     shortcuts: Rows<MenuRow>,
     precise: Choices<bool>,
     mixed: Choices<bool>,
@@ -58,6 +64,7 @@ struct Models {
 struct Timers {
     time: Timer,
     mix: Timer,
+    volume: Timer,
     notice: Timer,
     export: Timer,
     drawing: Timer,
@@ -70,11 +77,13 @@ pub struct PlayerPage {
     worker: Rc<Worker>,
     reading: RefCell<Option<Reading>>,
     wave_width: Cell<f32>,
+    loudness: Cell<Loudness>,
     opened: RefCell<Option<Opened>>,
+    sharing: RefCell<Sharing>,
     closing: RefCell<Vec<(u64, Surface)>>,
     ends: Cell<u64>,
     area: Cell<Area>,
-    covers: Cell<[Area; 3]>,
+    covers: Cell<[Area; 4]>,
     models: Models,
     timers: Timers,
 }
@@ -88,7 +97,9 @@ impl PlayerPage {
             worker: worker.clone(),
             reading: RefCell::default(),
             wave_width: Cell::default(),
+            loudness: Cell::new(Loudness::kept(core.player().volume)),
             opened: RefCell::default(),
+            sharing: RefCell::default(),
             closing: RefCell::default(),
             ends: Cell::default(),
             area: Cell::default(),
@@ -105,14 +116,30 @@ impl PlayerPage {
     }
 
     pub fn open(&self, found: ClipToPlay) {
+        self.set_fullscreen(false);
+        self.go_on_with(found);
+    }
+
+    // Another clip on the same page, in full screen or not.
+    pub fn go_on_with(&self, found: ClipToPlay) {
+        Shown::get(&self.ui).set_options_open(false);
+        self.sharing.take();
+        self.replace(found, |_| {});
+    }
+
+    // Takes the place of the clip on the page, which stays as it is around it.
+    fn replace(&self, found: ClipToPlay, prepare: impl FnOnce(&mut Opened)) {
+        self.save_mix();
+        self.save_volume();
         let area = self.area.get();
-        let replaces = self.close().is_some();
-        let opened = Opened::new(found, &self.core.config().audio, self.core.language());
+        let replaces = self.put_away().is_some();
+        let mut opened = Opened::new(found, &self.core.config().audio, self.core.language());
+        prepare(&mut opened);
         let shown = Shown::get(&self.ui);
         shown.set_extract_name(opened.extract.name.as_str().into());
-        shown.set_options_open(false);
-        let height = self.core.player().tracks_height;
-        shown.set_tracks_height(height.map_or(-1, |height| height as i32));
+        let player = self.core.player();
+        shown.set_tracks_folded(player.tracks_folded);
+        shown.set_tracks_height(player.tracks_height.map_or(-1, |height| height as i32));
         self.opened.replace(Some(opened));
         self.refresh();
         shown.set_open(true);
@@ -126,23 +153,32 @@ impl PlayerPage {
 
     pub fn close(&self) -> Option<Clip> {
         self.save_mix();
+        self.save_volume();
         self.discard()
     }
 
     // For a clip that is gone: there is nothing left to save its mix on.
     pub fn discard(&self) -> Option<Clip> {
+        let clip = self.put_away()?;
+        self.sharing.take();
+        self.set_fullscreen(false);
+        Shown::get(&self.ui).set_open(false);
+        Some(clip)
+    }
+
+    fn put_away(&self) -> Option<Clip> {
         self.timers.mix.stop();
         let mut opened = self.opened.take()?;
         self.reading.take();
         self.area.take();
         self.timers.time.stop();
-        Shown::get(&self.ui).set_open(false);
         self.let_go(opened.media.stop(), opened.surface.take());
         Some(opened.clip)
     }
 
     // The app may stop right after the window, before the worker had time to do it.
     pub fn close_with_the_window(&self) {
+        self.save_volume_now();
         let Some(mut opened) = self.opened.take() else {
             return;
         };
@@ -216,8 +252,10 @@ impl PlayerPage {
         let Some(opened) = &*opened else {
             return;
         };
+        let sharing = self.sharing.borrow();
         let scene = Scene {
             opened,
+            sharing: &sharing,
             calendar: &calendar,
             audio: &config.audio,
             player: self.core.player(),
@@ -228,7 +266,7 @@ impl PlayerPage {
         scene.show_extract(&shown);
         scene.show_time(&shown, self.wave_pixels());
         self.show_choices(&shown, opened);
-        self.models.troubles.replace(scene.troubles());
+        self.show_loudness(&shown);
         self.models.tracks.replace(scene.tracks());
         self.watch_time(opened);
     }
@@ -244,6 +282,7 @@ impl PlayerPage {
     fn show_time(&self, opened: &Opened) {
         let scene = Scene {
             opened,
+            sharing: &self.sharing.borrow(),
             calendar: &self.calendar(),
             audio: &self.core.config().audio,
             player: self.core.player(),
@@ -265,7 +304,11 @@ impl PlayerPage {
 
     fn change(&self, change: impl FnOnce(&mut Opened)) {
         if let Some(opened) = &mut *self.opened.borrow_mut() {
+            let zoom = opened.zoom;
             change(opened);
+            if opened.zoom != zoom {
+                self.draw_waves(opened);
+            }
         }
         self.draw();
     }
@@ -290,13 +333,24 @@ impl PlayerPage {
     }
 
     fn show_copied(&self, opened: &mut Opened, what: CopyOf, copied: Result<(), Localized>) {
-        let (shown, error) = opened.copy_of(what);
+        let mut sharing = self.sharing.borrow_mut();
+        if matches!(what, CopyOf::Export) {
+            opened.export.button_error = None;
+        }
+        let (shown, error) = match what {
+            CopyOf::Clip => (&mut opened.copied, &mut opened.error),
+            CopyOf::Export => (&mut opened.export.copied, &mut opened.export.button_error),
+            CopyOf::Shared => (&mut opened.export.copied, &mut sharing.error),
+        };
         *shown = keep_error(error, copied).is_some();
+        if matches!(what, CopyOf::Shared) && *shown {
+            sharing.copied();
+        }
         let (timer, hide): (_, fn(&Rc<Self>)) = match what {
             CopyOf::Clip => (&self.timers.notice, |page| {
                 page.change(|opened| opened.copied = false);
             }),
-            CopyOf::Export => (&self.timers.export, |page| {
+            CopyOf::Export | CopyOf::Shared => (&self.timers.export, |page| {
                 page.change(|opened| opened.export.copied = false);
             }),
         };
@@ -356,19 +410,23 @@ impl PlayerPage {
         self.wave_width.get() * self.ui.window().scale_factor()
     }
 
-    fn picture(&self, peaks: &[u8]) -> slint::Image {
+    fn picture(&self, peaks: &[u8], zoom: Zoom) -> slint::Image {
         let scale = self.ui.window().scale_factor();
-        waves::picture(peaks, self.wave_width.get(), scale)
+        waves::picture(peaks, zoom, self.wave_width.get(), scale)
+    }
+
+    fn draw_waves(&self, opened: &mut Opened) {
+        for wave in &mut opened.waves {
+            if let Wave::Read { peaks, picture } = wave {
+                *picture = self.picture(peaks, opened.zoom);
+            }
+        }
     }
 
     fn resize_waves(&self, width: f32) {
         self.wave_width.set(width);
         if let Some(opened) = &mut *self.opened.borrow_mut() {
-            for wave in &mut opened.waves {
-                if let Wave::Read { peaks, picture } = wave {
-                    *picture = self.picture(peaks);
-                }
-            }
+            self.draw_waves(opened);
         }
         self.draw_later();
     }
@@ -376,7 +434,6 @@ impl PlayerPage {
     fn connect_models(&self) {
         let shown = Shown::get(&self.ui);
         shown.set_tracks(self.models.tracks.model());
-        shown.set_troubles(self.models.troubles.model());
         shown.set_shortcuts(self.models.shortcuts.model());
         shown.set_modes(self.models.precise.model());
         shown.set_sounds(self.models.mixed.model());
@@ -410,10 +467,7 @@ impl PlayerPage {
                 },
             );
         }));
-        shown.on_retry_waves(handler(self, |page| {
-            page.change(|opened| opened.waves_error = None);
-            page.read_waves();
-        }));
+        shown.on_retry_waves(handler(self, |page| page.retry_waves()));
         let page = Rc::downgrade(self);
         shown.on_waves_sized(move |width| with(&page, |page| page.resize_waves(width)));
     }
