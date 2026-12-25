@@ -13,7 +13,7 @@ pub fn clean(folder: &Path) {
     if let Err(error) = fs::remove_dir_all(folder)
         && error.kind() != ErrorKind::NotFound
     {
-        tracing::warn!(%error, "ancien installeur non effacé");
+        tracing::warn!(%error, "old installer not deleted");
     }
 }
 

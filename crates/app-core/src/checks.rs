@@ -48,7 +48,7 @@ impl AppCore {
             windows_supported: !diagnostic::windows_too_old(windows_build),
             clips_dir_problem: check_writable(&root)
                 .inspect_err(|error| {
-                    tracing::warn!(%error, dir = %root.display(), "dossier des clips refusé");
+                    tracing::warn!(%error, dir = %root.display(), "clips folder refused");
                 })
                 .err()
                 .map(|error| reason(&error)),
@@ -59,7 +59,7 @@ impl AppCore {
     pub fn check_clips_dir(&self, picked: Option<&Path>) -> Result<(), Localized> {
         let root = picked.map_or_else(|| self.clips_root(), |dir| Ok(dir.to_owned()))?;
         check_writable(&root).map_err(|error| {
-            tracing::warn!(%error, dir = %root.display(), "dossier des clips refusé");
+            tracing::warn!(%error, dir = %root.display(), "clips folder refused");
             Localized::new("clips_dir_not_writable")
                 .with("path", root.display().to_string())
                 .with("detail", reason(&error))

@@ -11,6 +11,17 @@ mod sources;
 const LISTS_FORBIDDEN_CHARACTERS: &str = "messages.name_forbidden_characters";
 const AN_ENCODER: &str = "h264_mf";
 const NOT_KEYS: [&str; 5] = [".json", ".tmp", ".bak", ".db", "com.palawi.palaclips"];
+const FRENCH_LETTERS: &str = "àâçéèêëîïôùûœÀÉÈÊ«»";
+const FRENCH_WORDS: &str = "le la les un une des du de et est sont pas ne pour dans avec sans sur par \
+    aucun aucune fichier dossier erreur illisible absent absente introuvable indisponible perdu invalide \
+    piste inconnu";
+// The months of the French dates, and what Windows calls its own programs.
+const FRENCH_ON_PURPOSE: [&str; 4] = [
+    "févr.",
+    "août",
+    "déc.",
+    "système d'exploitation microsoft windows",
+];
 const NOT_SHOWN: [&str; 3] = ["commands:", "font-family:", "-font:"];
 
 fn texts(language: Language) -> BTreeMap<String, String> {
@@ -160,6 +171,36 @@ fn every_code_sent_has_a_text() {
     codes.remove(AN_ENCODER);
     codes.retain(|code| !french.contains_key(&format!("messages.{code}")));
     assert!(codes.is_empty(), "{codes:?}");
+}
+
+fn is_french(text: &str) -> bool {
+    let known: BTreeSet<_> = FRENCH_WORDS.split_whitespace().collect();
+    let mut words = text.split(|letter: char| !letter.is_alphanumeric());
+    text.contains(|letter| FRENCH_LETTERS.contains(letter))
+        || text.contains(" : {")
+        || words.any(|word| known.contains(word.to_lowercase().as_str()))
+}
+
+// The log and the report are read by people who help from any country.
+#[test]
+fn what_goes_in_the_log_is_in_english() {
+    let written = spoken(&["app/src", "app-core/src", "engine/src"]);
+    assert!(written.contains("replay armed"), "the messages are read");
+    let french = written.iter().filter(|text| is_french(text));
+    let left: Vec<_> = french
+        .filter(|text| !FRENCH_ON_PURPOSE.contains(&text.as_str()))
+        .collect();
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn a_french_message_is_found_with_or_without_accents() {
+    for text in ["replay armé", "aucun clip", "encodeur : {error}", "Fichier"] {
+        assert!(is_french(text), "{text}");
+    }
+    for text in ["replay armed", "{encoder}: {error}", "no image at {place}"] {
+        assert!(!is_french(text), "{text}");
+    }
 }
 
 #[test]

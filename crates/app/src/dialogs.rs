@@ -88,7 +88,7 @@ mod shown {
     fn wait_for(answer: impl Future<Output = ()> + 'static) -> Result<(), Localized> {
         let asked = slint::spawn_local(answer);
         asked.map(|_| ()).map_err(|error| {
-            tracing::warn!(%error, "sélecteur de fichier impossible à ouvrir");
+            tracing::warn!(%error, "the file picker could not be opened");
             internal_error()
         })
     }

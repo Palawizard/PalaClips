@@ -57,12 +57,12 @@ impl AppBrowser {
         self.asking.set(false);
         let Some(path) = path.map(Path::to_owned) else {
             // The picker answers the same when it is cancelled and when it breaks.
-            tracing::info!("aucune appli choisie dans le sélecteur de fichier");
+            tracing::info!("no app chosen in the file picker");
             return;
         };
         let picked = self.picked;
         self.worker.run(
-            move |_| noted(PickedApp::at(&path), "appli choisie"),
+            move |_| noted(PickedApp::at(&path), "chosen app"),
             move |answer| window::with_page(|page| picked(page, answer)),
         );
     }

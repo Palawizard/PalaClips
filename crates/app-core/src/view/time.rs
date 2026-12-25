@@ -66,7 +66,7 @@ impl Zone {
         match converted {
             Ok(()) => local,
             Err(error) => {
-                tracing::warn!(%error, "heure locale indisponible, heure UTC affichée");
+                tracing::warn!(%error, "local time not available, UTC time shown");
                 utc
             }
         }
@@ -81,7 +81,7 @@ impl Zone {
         match converted {
             Ok(()) => utc,
             Err(error) => {
-                tracing::warn!(%error, "heure UTC indisponible, heure locale gardée");
+                tracing::warn!(%error, "UTC time not available, local time kept");
                 local
             }
         }

@@ -186,7 +186,7 @@ impl Kept {
             .into_iter()
             .filter(|key| batch.iter().all(|(read, _)| read != key));
         for key in unanswered {
-            tracing::warn!(clip = key.0, "vignette restée sans réponse");
+            tracing::warn!(clip = key.0, "thumbnail left without an answer");
             self.images.insert(key, Image::default());
         }
         let images = batch
@@ -218,7 +218,7 @@ impl Kept {
 fn read_with(batch: Vec<Wanted>, read: fn(&str) -> Option<Pixels>) -> Batch {
     let pictures = batch.into_iter().map(|wanted| {
         let pixels = catch_unwind(|| read(&wanted.file)).unwrap_or_else(|_| {
-            tracing::error!(clip = wanted.key.0, "lecture de la vignette interrompue");
+            tracing::error!(clip = wanted.key.0, "thumbnail reading stopped");
             None
         });
         (wanted.key, pixels)
@@ -234,7 +234,7 @@ fn picture_in(file: &str) -> Option<Pixels> {
     match image {
         Ok(image) => image.to_rgba8(),
         Err(error) => {
-            tracing::warn!(%error, path = file, "vignette illisible");
+            tracing::warn!(%error, path = file, "thumbnail can not be read");
             None
         }
     }

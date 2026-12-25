@@ -20,7 +20,7 @@ impl AppCore {
 
     pub(super) fn start_hotkeys(&self) {
         if let Err(reason) = hotkeys::validate(&self.hotkeys()) {
-            tracing::warn!(%reason, "raccourcis enregistrés invalides, ceux par défaut les remplacent");
+            tracing::warn!(%reason, "saved hotkeys are not valid, the default ones replace them");
             self.publish(alert(
                 Severity::Warning,
                 Localized::new(HOTKEYS_INVALID).with("reason", reason),
@@ -92,7 +92,7 @@ impl AppCore {
             match self.shell.register_hotkey(shortcut) {
                 Ok(()) => registered.push((*action, *shortcut)),
                 Err(error) => {
-                    tracing::warn!(%error, keys = %hotkeys::canonical(shortcut), "raccourci indisponible");
+                    tracing::warn!(%error, keys = %hotkeys::canonical(shortcut), "hotkey not available");
                     failed.push((*action, *shortcut));
                 }
             }

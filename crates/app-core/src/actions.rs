@@ -107,7 +107,7 @@ impl AppCore {
         let Err(error) = self.run(action) else {
             return;
         };
-        tracing::warn!(%error, "action demandée hors de la fenêtre impossible");
+        tracing::warn!(%error, "an action asked outside the window failed");
         let text = Localized::new(ACTION_FAILED)
             .with("action", name)
             .with("reason", error.localized());

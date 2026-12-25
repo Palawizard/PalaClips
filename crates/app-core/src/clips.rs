@@ -121,7 +121,7 @@ impl AppCore {
         done.retain(|path| match act(path) {
             Ok(()) => true,
             Err(error) => {
-                tracing::warn!(code = error.code, params = ?error.params, path, "action refusée sur un clip");
+                tracing::warn!(code = error.code, params = ?error.params, path, "action refused on a clip");
                 failed.get_or_insert(error);
                 false
             }
@@ -149,7 +149,7 @@ impl AppCore {
         Ok(stored.and_then(|json| {
             serde_json::from_str(&json)
                 .inspect_err(
-                    |error| tracing::warn!(%error, clip = %path.display(), "mixage enregistré illisible"),
+                    |error| tracing::warn!(%error, clip = %path.display(), "saved mix can not be read"),
                 )
                 .ok()
         }))

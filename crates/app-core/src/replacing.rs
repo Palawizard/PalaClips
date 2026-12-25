@@ -83,7 +83,7 @@ impl AppCore {
             }
             let tried = self.try_to_replace(clip, request).inspect_err(|error| {
                 let (clip, extract) = (clip.display(), request.output.display());
-                tracing::warn!(%error, %clip, %extract, "original non remplacé, bibliothèque en échec");
+                tracing::warn!(%error, %clip, %extract, "original not replaced, the library failed");
             });
             match tried? {
                 Err(EngineError::ClipBusy(_)) if Instant::now() < limit => {
@@ -123,7 +123,7 @@ impl AppCore {
 
 fn refused(error: &EngineError, request: &ExportRequest) -> Refused {
     let (clip, extract) = (request.source.display(), request.output.display());
-    tracing::warn!(%error, %clip, %extract, "original non remplacé");
+    tracing::warn!(%error, %clip, %extract, "original not replaced");
     let of_the_extract = request.output.file_name().unwrap_or_default();
     match error {
         EngineError::ClipBusy(name) if of_the_extract == name.as_str() => {
@@ -156,7 +156,7 @@ fn drop_extract(extract: &Path) {
             return;
         }
         if Instant::now() >= limit {
-            tracing::warn!(%error, extract = %extract.display(), "extrait annulé non retiré");
+            tracing::warn!(%error, extract = %extract.display(), "cancelled extract not removed");
             return;
         }
         std::thread::sleep(NEXT_TRY);

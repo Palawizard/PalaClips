@@ -69,7 +69,7 @@ fn present(core: &Arc<AppCore>) -> Result<(), StartError> {
     if let Err(error) = taskbar::on_theme_change(|| {
         on_main_thread(theme_of_windows_changed);
     }) {
-        tracing::warn!(%error, "thème de Windows non suivi");
+        tracing::warn!(%error, "Windows theme not followed");
     }
     let hidden = std::env::args().any(|argument| argument == autostart::ARGUMENT);
     if !hidden {
@@ -80,7 +80,7 @@ fn present(core: &Arc<AppCore>) -> Result<(), StartError> {
 
 // Windows may kill the process once it has its answer, an installer waits for the app to leave.
 pub fn end_session() {
-    tracing::info!("fin de la session Windows");
+    tracing::info!("the Windows session is ending");
     if let Some(core) = core() {
         core.shutdown();
     }
@@ -101,7 +101,7 @@ pub fn quit() {
 #[cfg(not(test))]
 pub fn quit() {
     if let Err(error) = slint::quit_event_loop() {
-        tracing::warn!(%error, "fermeture de PalaClips impossible");
+        tracing::warn!(%error, "PalaClips could not be closed");
     }
 }
 
@@ -113,9 +113,7 @@ pub fn on_main_thread(action: impl FnOnce() + Send + 'static) -> bool {
 #[cfg(not(test))]
 pub fn on_main_thread(action: impl FnOnce() + Send + 'static) -> bool {
     slint::invoke_from_event_loop(action)
-        .inspect_err(
-            |error| tracing::debug!(%error, "action reçue hors de la boucle de la fenêtre"),
-        )
+        .inspect_err(|error| tracing::debug!(%error, "action received outside the window loop"))
         .is_ok()
 }
 
@@ -177,7 +175,7 @@ pub fn open_window() {
     if let Some(core) = core()
         && let Err(error) = window::open(&core)
     {
-        tracing::warn!(%error, "ouverture de la fenêtre impossible");
+        tracing::warn!(%error, "the window could not be opened");
         core.tell_without_a_window(&[], &StartError::from(error).localized());
     }
 }

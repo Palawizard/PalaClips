@@ -44,6 +44,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ### Modifié
 - Installeur : en anglais quand Windows n'est ni en français, ni en anglais, ni en espagnol. Il était en français (#173, #184).
+- Journaux et rapport de diagnostic en anglais (#173). Le détail technique d'une erreur affichée dans l'app est
+  donc en anglais aussi, dans les trois langues.
 - Un échec (replay désarmé, clip non sauvegardé, enregistrement arrêté...) a son propre son et sa
   notification, même quand le son et la notification de confirmation sont coupés. Un enregistrement
   interrompu qui ne peut pas être récupéré au démarrage est signalé de la même façon.

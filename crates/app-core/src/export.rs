@@ -144,7 +144,7 @@ impl AppCore {
                 drop(writing);
             })
             .map_err(|error| {
-                tracing::warn!(%error, "export non démarré");
+                tracing::warn!(%error, "export not started");
                 self.forget_export(id);
                 internal_error()
             })?;
@@ -224,7 +224,7 @@ impl AppCore {
             Ok(())
         });
         if let Err(error) = spared {
-            tracing::warn!(%error, "original non protégé du quota");
+            tracing::warn!(%error, "original not protected from the quota");
         }
     }
 

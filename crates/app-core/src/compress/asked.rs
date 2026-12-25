@@ -21,14 +21,14 @@ pub struct Asked {
 pub fn forget_copies() {
     match paths::copies_dir() {
         Ok(dir) => forget(&dir),
-        Err(error) => tracing::warn!(%error, "dossier des copies introuvable"),
+        Err(error) => tracing::warn!(%error, "folder of the copies not found"),
     }
 }
 
 fn forget(dir: &Path) {
     match std::fs::remove_dir_all(dir) {
         Err(error) if error.kind() != ErrorKind::NotFound => {
-            tracing::warn!(%error, dir = %dir.display(), "anciennes copies gardées");
+            tracing::warn!(%error, dir = %dir.display(), "old copies kept");
         }
         _ => {}
     }
@@ -69,7 +69,7 @@ impl AppCore {
             return;
         };
         if let Err(error) = self.shell.copy_files(&[PathBuf::from(&*path)]) {
-            tracing::warn!(%error, path, "vidéo compressée non copiée");
+            tracing::warn!(%error, path, "compressed video not copied");
             warnings.push(error.into());
         }
     }

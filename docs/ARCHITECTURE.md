@@ -104,7 +104,8 @@ reçoit aussi une quand la fenêtre n'a pas le focus.
 
 Les textes viennent de `crates/app-core/locales/` (`fr.json`, `en.json`, `es.json`). Les tests de
 `i18n/catalogue_tests.rs` refusent un texte écrit dans un fichier `.slint`, une clé inconnue ou inutilisée, et
-des langues qui n'ont pas les mêmes clés et paramètres.
+des langues qui n'ont pas les mêmes clés et paramètres. Les journaux, les erreurs techniques et le rapport de
+diagnostic sont en anglais : un autre test refuse un texte français dans le code du moteur et de l'app.
 
 L'app reprend l'instance unique, l'entrée de démarrage et le dossier de données des versions 1.x : une
 ancienne et une nouvelle ne tournent pas ensemble. `pwsh scripts/app-isolated.ps1` la lance avec des
@@ -565,7 +566,7 @@ enregistrement ; chaque fichier terminé arrive en `clip_saved`), `post_roll { e
 (v1.2 : nombre = clip en cours ou prolongé, secondes restantes ; `null` = clip en cours terminé,
 le fichier arrive en `clip_saved` ; le shell joue le carillon et le toast "Clip en cours" et
 tient `AppStatus.clip_ends_at_ms`, heure de fin en ms Unix), `alert { severity, code, params, message }` (`code` + `params` pour le texte
-affiché, `message` en français pour les journaux et la CLI), `alert_cleared { code }` (la
+affiché, `message` en anglais pour les journaux et la CLI), `alert_cleared { code }` (la
 condition d'une alerte a disparu : l'app la retire de `AppStatus.alerts`). Alertes de capture
 (`events::CAPTURE_ALERTS` : `capture_source_rate_limited`, `capture_gpu_saturated`,
 `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `replay_restarted`) : retirées à chaque démarrage ou

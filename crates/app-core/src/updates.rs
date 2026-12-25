@@ -43,7 +43,7 @@ pub fn endpoint_override() -> Option<Url> {
         .filter(|raw| !raw.is_empty())?;
     let url = local_endpoint(&raw);
     if url.is_none() {
-        tracing::warn!(url = %raw, "adresse de mise à jour ignorée : seul 127.0.0.1 est accepté");
+        tracing::warn!(url = %raw, "update address ignored: only 127.0.0.1 is accepted");
     }
     url
 }

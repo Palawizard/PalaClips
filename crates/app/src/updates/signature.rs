@@ -63,7 +63,7 @@ pub fn verified(
     version: &Version,
     key: &Key,
 ) -> Result<Verified, Problem> {
-    let signature = unwrapped(signature).ok_or_else(|| refused("signature illisible"))?;
+    let signature = unwrapped(signature).ok_or_else(|| refused("unreadable signature"))?;
     let signature = Signature::decode(&signature).map_err(refused)?;
     let mut held = OpenOptions::new()
         .read(true)
@@ -83,7 +83,7 @@ pub fn verified(
     let signed = fields.find_map(|field| field.strip_prefix(VERSION_FIELD));
     // An older installer, signed as well, must not pass for the version that was announced.
     if signed != Some(version.to_string().as_str()) {
-        return Err(refused(format!("signé pour la version {signed:?}")));
+        return Err(refused(format!("signed for version {signed:?}")));
     }
     Ok(Verified { path, _held: held })
 }
@@ -160,7 +160,7 @@ mod tests {
         let Err(Problem::Refused(reason)) = answer else {
             panic!("{answer:?}");
         };
-        assert_eq!(reason, "signé pour la version None");
+        assert_eq!(reason, "signed for version None");
     }
 
     #[test]

@@ -238,7 +238,7 @@ impl CapturePage {
     pub fn list(&self) {
         let request = self.state.borrow_mut().ask();
         self.worker.run(
-            |_| noted(desktop::targets(), "écrans et fenêtres"),
+            |_| noted(desktop::targets(), "monitors and windows"),
             move |answer| {
                 window::with_page(|page| {
                     page.capture().listed(request, answer);
@@ -328,7 +328,7 @@ impl CapturePage {
     fn give_up_on(&self, asked: &Asked) {
         let waits = self.state.borrow_mut().previews.waits_for_a_picture(asked);
         if waits {
-            self.without_a_picture(&asked.key, "aucune image reçue");
+            self.without_a_picture(&asked.key, "no image received");
             self.refresh();
         }
     }
@@ -338,7 +338,7 @@ impl CapturePage {
         let card = board.card(key);
         let source = card.map(|card| card.exe.as_deref().unwrap_or(&card.name));
         if self.state.borrow_mut().previews.without_a_picture(key) {
-            tracing::warn!(source, reason, "aperçu indisponible");
+            tracing::warn!(source, reason, "preview not available");
         }
     }
 
@@ -354,14 +354,14 @@ impl CapturePage {
             }
             Shown::Unreadable => {
                 drop(state);
-                self.without_a_picture(&asked.key, "image illisible");
+                self.without_a_picture(&asked.key, "unreadable image");
             }
             // The window was closed, or the screen unplugged: its card goes with the next list.
             Shown::Closed => {
                 let ended = state.previews.ended(asked);
                 drop(state);
                 ended.into_iter().for_each(|id| self.stop(id));
-                self.without_a_picture(&asked.key, "source fermée");
+                self.without_a_picture(&asked.key, "source closed");
                 self.list();
             }
         }

@@ -16,7 +16,7 @@ type Job = Box<dyn FnOnce(&AppCore) + Send>;
 // The page shows the failure for a moment only: the log keeps what it was about.
 pub fn noted<T>(answer: Result<T, Localized>, about: &str) -> Result<T, Localized> {
     answer.inspect_err(|error| {
-        tracing::warn!(code = error.code, params = ?error.params, about, "demande refusée");
+        tracing::warn!(code = error.code, params = ?error.params, about, "request refused");
     })
 }
 
@@ -89,7 +89,7 @@ fn answer_of<T>(
     failed: impl FnOnce(Localized) -> T,
 ) -> T {
     catch_unwind(AssertUnwindSafe(|| work(core))).unwrap_or_else(|_| {
-        tracing::error!("un travail de la fenêtre a paniqué");
+        tracing::error!("a window job panicked");
         failed(internal_error())
     })
 }
@@ -117,7 +117,7 @@ impl Worker {
                 crate::testing::main_thread::join(home);
                 for job in jobs {
                     if catch_unwind(AssertUnwindSafe(|| job(&core))).is_err() {
-                        tracing::error!("un travail de la fenêtre a échoué");
+                        tracing::error!("a window job failed");
                     }
                 }
             })?;
@@ -169,7 +169,7 @@ impl Worker {
 
     fn send(&self, job: Job) {
         if self.0.send(job).is_err() {
-            tracing::warn!("travail de la fenêtre refusé, son fil est arrêté");
+            tracing::warn!("window job refused, its thread is stopped");
         }
     }
 }

@@ -20,7 +20,7 @@ pub fn init() -> Result<(), Localized> {
         .map_err(unavailable)?;
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        tracing::error!(%info, "panique");
+        tracing::error!(%info, "panic");
         default_hook(info);
     }));
     Ok(())
