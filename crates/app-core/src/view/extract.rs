@@ -41,7 +41,7 @@ pub struct Extract {
     pub name: String,
     pub precise: bool,
     pub mixed: bool,
-    // Asked for one export only: never kept for the next one.
+    // Never remembered: each clip opens without it.
     pub replaces: bool,
     // Until someone picks tracks here, they follow the mix of the player.
     picked: Option<Vec<usize>>,

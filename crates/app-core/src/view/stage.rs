@@ -5,8 +5,7 @@ const VIDEO_SHARE: f32 = 0.4;
 const VIDEO_SHARE_OF_ROOM: f32 = 0.6;
 const OTHER_ROWS: f32 = 380.0;
 
-// `room` is what the picture and the tracks share, `lanes` what all the tracks need and `chosen` what someone gave them.
-// What the tracks do not need goes to the picture.
+// `room` is shared with the tracks, which need `lanes` and may have been given `chosen`: the picture takes the rest.
 pub fn video_height(window: f32, room: f32, lanes: f32, chosen: Option<u32>) -> f32 {
     let usual = (window * VIDEO_SHARE)
         .min(window - OTHER_ROWS)
