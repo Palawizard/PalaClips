@@ -12,7 +12,7 @@ const LISTS_FORBIDDEN_CHARACTERS: &str = "messages.name_forbidden_characters";
 const AN_ENCODER: &str = "h264_mf";
 const NOT_KEYS: [&str; 5] = [".json", ".tmp", ".bak", ".db", "com.palawi.palaclips"];
 const FRENCH_LETTERS: &str = "àâçéèêëîïôùûœÀÉÈÊ«»";
-const FRENCH_WORDS: &str = "le la les un une des du de et est sont pas ne pour dans avec sans sur par \
+const FRENCH_WORDS: &str = "tout toute sauf sortie le la les un une des du de et est sont pas ne pour dans avec sans sur par \
     aucun aucune fichier dossier erreur illisible absent absente introuvable indisponible perdu invalide \
     piste inconnu";
 // The months of the French dates, and what Windows calls its own programs.

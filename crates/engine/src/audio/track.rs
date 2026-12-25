@@ -883,7 +883,7 @@ fn open_stream(
     if *source == AudioSource::DesktopExceptPalaClips {
         let pid = std::process::id();
         let client = AudioClient::new_application_loopback_client(pid, false)?;
-        return start_capture(client, format!("tout sauf PalaClips (PID {pid})"), None);
+        return start_capture(client, format!("all but PalaClips (PID {pid})"), None);
     }
     let (direction, device_id) = match source {
         AudioSource::Microphone { device_id, .. } => (Direction::Capture, device_id),

@@ -183,7 +183,7 @@ pub fn audio_sessions(processes: &[Process]) -> Result<Vec<AudioSession>> {
         .get_device_collection(&Direction::Render)
         .map_err(audio_error)?
     {
-        let Some(device) = readable("sortie audio", device) else {
+        let Some(device) = readable("audio output", device) else {
             continue;
         };
         let Some(name) = readable("name of an audio output", device.get_friendlyname()) else {
