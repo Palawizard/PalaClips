@@ -43,6 +43,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   l'autre.
 
 ### Modifié
+- Installeur : en anglais quand Windows n'est ni en français, ni en anglais, ni en espagnol. Il était en français (#173, #184).
 - Un échec (replay désarmé, clip non sauvegardé, enregistrement arrêté...) a son propre son et sa
   notification, même quand le son et la notification de confirmation sont coupés. Un enregistrement
   interrompu qui ne peut pas être récupéré au démarrage est signalé de la même façon.
