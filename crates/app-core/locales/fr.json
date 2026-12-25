@@ -611,6 +611,7 @@
     "video_capture_stopped": "la source de capture n'est plus disponible : la capture vidéo s'est arrêtée",
     "video_encoder_stopped": "l'encodeur vidéo s'est arrêté",
     "pc_was_asleep": "le PC était en veille ou figé",
+    "clipboard_failed": "rien n'a été copié, le presse-papiers ne répond pas : {detail}",
     "disk_error": "erreur disque : {detail}",
     "calibration_busy": "un calibrage est déjà en cours",
     "calibration_stopped": "le calibrage s'est arrêté",

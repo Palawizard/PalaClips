@@ -285,6 +285,7 @@ impl Page {
                 let troubles = self.compress.job_changed(&job);
                 if !followed {
                     self.fail_all(troubles);
+                    self.core.copy_ready(&job, window::sight(self));
                 }
                 self.refresh_quit_question();
             }

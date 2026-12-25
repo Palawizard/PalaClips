@@ -2,11 +2,11 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{CompressRequest, CompressResult, compressed_name};
+use palaclips_engine::library::{CompressRequest, compressed_name};
 use palaclips_engine::{EngineError, paths};
 use serde::Serialize;
 
-use super::CompressInput;
+use super::{CompressInput, JobState};
 use crate::AppCore;
 
 // Who asked for a compression, known before the queue gives it a number.
@@ -63,16 +63,15 @@ impl AppCore {
         })
     }
 
-    pub(super) fn hand_over(&self, written: CompressResult) -> Result<CompressResult, Localized> {
-        let path = PathBuf::from(&written.path);
-        if let Err(error) = self.shell.copy_files(std::slice::from_ref(&path)) {
-            tracing::warn!(%error, "vidéo compressée non copiée");
-            if let Err(error) = std::fs::remove_file(&path) {
-                tracing::warn!(%error, path = %path.display(), "copie gardée");
-            }
-            return Err(error.into());
+    // A file that the clipboard refuses stays: it took time to write, and it can be copied again.
+    pub(super) fn hand_over(&self, state: &mut JobState) {
+        let JobState::Done { path, warnings, .. } = state else {
+            return;
+        };
+        if let Err(error) = self.shell.copy_files(&[PathBuf::from(&*path)]) {
+            tracing::warn!(%error, path, "vidéo compressée non copiée");
+            warnings.push(error.into());
         }
-        Ok(written)
     }
 }
 

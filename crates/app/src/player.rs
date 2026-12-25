@@ -333,8 +333,16 @@ impl PlayerPage {
     }
 
     fn show_copied(&self, opened: &mut Opened, what: CopyOf, copied: Result<(), Localized>) {
-        let (shown, error) = opened.copy_of(what);
+        let mut sharing = self.sharing.borrow_mut();
+        let (shown, error) = match what {
+            CopyOf::Clip => (&mut opened.copied, &mut opened.error),
+            CopyOf::Export => (&mut opened.export.copied, &mut opened.export.error),
+            CopyOf::Shared => (&mut opened.export.copied, &mut sharing.error),
+        };
         *shown = keep_error(error, copied).is_some();
+        if matches!(what, CopyOf::Shared) && *shown {
+            sharing.copied();
+        }
         let (timer, hide): (_, fn(&Rc<Self>)) = match what {
             CopyOf::Clip => (&self.timers.notice, |page| {
                 page.change(|opened| opened.copied = false);

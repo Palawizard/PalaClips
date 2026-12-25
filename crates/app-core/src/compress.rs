@@ -14,6 +14,7 @@ use palaclips_engine::paths::thumbnail_in;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{about_clips, incomplete_clip};
+use crate::clips::CLIPBOARD_FAILED;
 use crate::rendering::{Told, guarded, told};
 use crate::shell::AppEvent;
 use crate::{AppCore, explorer, internal_error};
@@ -78,6 +79,18 @@ impl CompressJob {
         !matches!(self.state, JobState::Queued | JobState::Running { .. })
     }
 
+    pub fn is_in_the_clipboard(&self) -> bool {
+        let copies = self.asked.is_some_and(|asked| asked.copies);
+        let refused = |warning: &Localized| warning.code == CLIPBOARD_FAILED;
+        matches!(&self.state, JobState::Done { warnings, .. } if copies && !warnings.iter().any(refused))
+    }
+
+    pub(crate) fn forget_the_clipboard(&mut self) {
+        if let JobState::Done { warnings, .. } = &mut self.state {
+            warnings.retain(|warning| warning.code != CLIPBOARD_FAILED);
+        }
+    }
+
     // What someone has to read when the queue is not there to show it.
     pub fn trouble(&self) -> Vec<Localized> {
         match &self.state {
@@ -87,7 +100,12 @@ impl CompressJob {
             JobState::Done { warnings, .. } => {
                 let warnings = warnings.iter();
                 warnings
-                    .map(|warning| incomplete_clip(&self.source, warning))
+                    .map(|warning| match warning.code {
+                        CLIPBOARD_FAILED => {
+                            about_clips(std::slice::from_ref(&self.source), warning)
+                        }
+                        _ => incomplete_clip(&self.source, warning),
+                    })
                     .collect()
             }
             _ => Vec::new(),
@@ -348,7 +366,13 @@ impl AppCore {
     }
 
     pub fn compress_copy(&self, id: u32) -> Result<(), Localized> {
-        Ok(self.shell.copy_files(&[self.finished_output(id)?])?)
+        self.copy_written(&[self.finished_output(id)?])?;
+        if let Ok(mut queue) = self.compress.lock()
+            && let Some(job) = queue.jobs.iter_mut().find(|job| job.id == id)
+        {
+            job.forget_the_clipboard();
+        }
+        Ok(())
     }
 
     pub fn compress_reveal(&self, id: u32) -> Result<(), Localized> {
@@ -422,15 +446,14 @@ fn run_queue(
         let result = guarded(&request.source, &request.output, || {
             compress(&request, &encoders, &mut report, &cancel)
         });
-        let result = if copies {
-            result.and_then(|written| core.hand_over(written))
-        } else {
-            if result.is_ok() {
-                core.library_changed(std::slice::from_ref(&request.output));
-            }
-            result
-        };
-        core.update_job(id, ended(result));
+        if result.is_ok() && !copies {
+            core.library_changed(std::slice::from_ref(&request.output));
+        }
+        let mut state = ended(result);
+        if copies {
+            core.hand_over(&mut state);
+        }
+        core.update_job(id, state);
     }
 }
 

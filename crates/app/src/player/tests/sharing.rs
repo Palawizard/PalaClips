@@ -141,6 +141,55 @@ fn a_player_only_follows_its_own_compression_and_can_stop_it() {
 }
 
 #[test]
+fn a_copy_is_announced_only_when_the_player_no_longer_shows_it() {
+    let test = Exported::on(TestApp::with_engine("player-copy-left"));
+    let page = test.opened.player();
+    page.change(|opened| opened.move_edge(CutEdge::End, 0.6));
+    test.choose(0);
+    test.follow();
+    assert!(test.app.shell.notices().is_empty(), "the player says it");
+    test.app.shell.clear();
+    test.choose(0);
+    test.opened.work_done();
+    page.close();
+    let job = test.follow();
+    let notices = test.app.shell.notices();
+    let [notice] = &notices[..] else {
+        panic!("{notices:?}");
+    };
+    let copy = notice.copy.as_ref().expect("button");
+    assert_eq!(copy.paths, [result_of(&job)]);
+}
+
+#[test]
+fn a_copy_the_clipboard_refuses_is_said_beside_the_export_and_can_be_tried_again() {
+    let test = Exported::on(TestApp::with_engine("player-copy-refused"));
+    let shown = test.opened.player_shown();
+    let page = test.opened.player();
+    page.change(|opened| opened.move_edge(CutEdge::End, 0.6));
+    test.app.shell.refuse_copies(true);
+    test.choose(0);
+    test.follow();
+    assert!(
+        shown
+            .get_exported()
+            .starts_with("Compressé : clip_20MB.mp4")
+    );
+    assert!(shown.get_export_error().contains("presse-papiers"));
+    let try_again = || {
+        shown.invoke_copy_exported();
+        test.opened.work_done();
+    };
+    try_again();
+    assert!(!shown.get_copied() && shown.get_error().is_empty());
+    assert!(!shown.get_export_error().is_empty());
+    test.app.shell.refuse_copies(false);
+    try_again();
+    assert!(shown.get_copied() && shown.get_export_error().is_empty());
+    assert!(shown.get_exported().starts_with("Compressé et copié"));
+}
+
+#[test]
 fn a_waiting_compression_says_so_and_holds_the_export() {
     let test = Exported::new("player-share-waits");
     let (opened, shown) = (&test.opened, test.opened.player_shown());

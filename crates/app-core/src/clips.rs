@@ -15,6 +15,8 @@ pub struct Listing {
     pub games: Vec<String>,
 }
 
+pub(crate) const CLIPBOARD_FAILED: &str = "clipboard_failed";
+
 // The clips the action was done for, and the first reason why another one was left aside.
 pub type Done = (Vec<String>, Option<Localized>);
 
@@ -208,6 +210,14 @@ impl AppCore {
     pub fn copy_clips(&self, paths: &[String]) -> Result<(), Localized> {
         let paths: Result<Vec<_>, _> = paths.iter().map(|path| self.known_clip(path)).collect();
         Ok(self.shell.copy_files(&paths?)?)
+    }
+
+    // The files may have left since they were shown: the clipboard would keep dead paths.
+    pub(crate) fn copy_written(&self, paths: &[PathBuf]) -> Result<(), Localized> {
+        match paths.iter().find(|path| !path.is_file()) {
+            Some(gone) => Err(self.missing(gone)),
+            None => Ok(self.shell.copy_files(paths)?),
+        }
     }
 }
 

@@ -35,6 +35,7 @@ export component FullscreenControls inherits Rectangle {
     over := TouchArea { }
     rows := VerticalLayout {
         if Player.error != "": Notice { text: Player.error; tone: Theme.warn; }
+        if Player.export-error != "": Notice { text: Player.export-error; tone: Theme.warn; }
         if Player.notice != "": Notice { text: Player.notice; }
         Rule { }
         transport := Transport { }

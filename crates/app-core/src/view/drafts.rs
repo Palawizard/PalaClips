@@ -58,6 +58,24 @@ impl CompressOptions {
         u64::from(megabytes) * BYTES_PER_MB as u64
     }
 
+    pub fn plan_input(
+        &self,
+        path: &str,
+        mix: Option<&CompressMix>,
+        start_secs: f64,
+        end_secs: Option<f64>,
+    ) -> PlanInput {
+        PlanInput {
+            path: path.to_owned(),
+            target_bytes: self.target_bytes(),
+            codec: self.codec,
+            all_tracks: self.all_tracks,
+            audio: self.audio_of(mix),
+            start_secs,
+            end_secs,
+        }
+    }
+
     fn audio_of(&self, mix: Option<&CompressMix>) -> Option<AudioSelection> {
         mix.map(|mix| {
             if self.all_tracks {
@@ -89,27 +107,6 @@ impl DraftRequest {
         Self {
             path,
             ..Self::default()
-        }
-    }
-
-    pub fn start(&self, options: &CompressOptions, asked: Option<Asked>) -> StartJob {
-        let mix = match &self.mix {
-            DraftMix::Chosen(mix) => mix.as_ref(),
-            DraftMix::Stored => None,
-        };
-        StartJob {
-            key: 0,
-            source: PlanInput {
-                path: self.path.clone(),
-                target_bytes: options.target_bytes(),
-                codec: options.codec,
-                all_tracks: options.all_tracks,
-                audio: options.audio_of(mix),
-                start_secs: self.start_secs,
-                end_secs: self.end_secs,
-            },
-            plan: None,
-            asked,
         }
     }
 }
@@ -148,15 +145,8 @@ impl Draft {
     }
 
     pub fn plan_input(&self, options: &CompressOptions) -> PlanInput {
-        PlanInput {
-            path: self.path.clone(),
-            target_bytes: options.target_bytes(),
-            codec: options.codec,
-            all_tracks: options.all_tracks,
-            audio: options.audio_of(self.mix.as_ref()),
-            start_secs: self.start_secs,
-            end_secs: self.end_secs,
-        }
+        let (start, end) = (self.start_secs, self.end_secs);
+        options.plan_input(&self.path, self.mix.as_ref(), start, end)
     }
 
     fn revise(&mut self) -> Ticket {

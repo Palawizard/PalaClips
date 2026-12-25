@@ -188,7 +188,7 @@ pub fn receive(event: AppEvent) {
     page.receive(event);
 }
 
-fn sight(page: &Page) -> Sight {
+pub fn sight(page: &Page) -> Sight {
     if is_minimized(page) {
         Sight::Minimized
     } else if is_in_front(page) {

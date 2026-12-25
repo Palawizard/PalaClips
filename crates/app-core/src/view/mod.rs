@@ -42,4 +42,5 @@ pub mod steps;
 pub mod time;
 pub mod tracks;
 pub mod trash;
+pub mod work;
 pub mod zoom;

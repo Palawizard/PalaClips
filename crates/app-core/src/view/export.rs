@@ -4,6 +4,10 @@ use std::sync::atomic::AtomicBool;
 use palaclips_engine::events::Localized;
 
 use crate::export::ExportFinished;
+use crate::i18n::{Language, phrase, text};
+use crate::view::drafts::file_name;
+use crate::view::format::percent;
+use crate::view::work::{WorkLine, said_together, text_if};
 
 #[derive(Debug, Default)]
 pub struct Export {
@@ -60,6 +64,26 @@ impl Export {
             self.finish(finished);
         } else {
             self.early.push(finished);
+        }
+    }
+
+    pub fn line(&self, language: Language) -> WorkLine {
+        let key = if self.replaced {
+            "export.replaced"
+        } else {
+            "export.done"
+        };
+        let result = |path: &String| phrase(language, key, &[("name", file_name(path).into())]);
+        WorkLine {
+            label: text(language, "export.progress"),
+            running: self.running,
+            waits: false,
+            done: self.progress,
+            percent: percent(language, self.progress * 100.0, 0),
+            result: self.path.as_ref().map(result).unwrap_or_default(),
+            shows_file: true,
+            stopped: text_if(self.stopped, language, "export.cancelled"),
+            trouble: said_together(language, self.error.iter().chain(&self.warnings)),
         }
     }
 
@@ -137,5 +161,33 @@ mod tests {
         assert!(!export.running && !export.may_be(7));
         assert!(export.stopped && export.error.is_none());
         assert!(!Export::started().stopped);
+        let line = export.line(Language::Fr);
+        assert_eq!(line.stopped, "Export annulé.");
+        assert_eq!((line.result, line.trouble), Default::default());
+    }
+
+    #[test]
+    fn the_line_of_an_export_says_how_far_it_is_then_what_it_made() {
+        let mut export = Export::started();
+        export.numbered(7);
+        export.progress = 0.5;
+        let line = export.line(Language::En);
+        assert!(line.running && !line.waits && line.result.is_empty());
+        assert_eq!((line.done, line.percent.as_str()), (0.5, "50%"));
+        let made = |source: &str| {
+            let mut export = Export::started();
+            export.numbered(7);
+            export.ended(ExportFinished {
+                source: source.into(),
+                path: Some(r"C:\Clips\a.mp4".into()),
+                warnings: vec![Localized::new("export_shorter").with("seconds", 2)],
+                ..finished(7, None)
+            });
+            export.line(Language::Fr)
+        };
+        let line = made(r"C:\Clips\source.mp4");
+        assert_eq!(line.result, "Exporté : a.mp4");
+        assert!(line.shows_file && line.trouble.starts_with("L'extrait est plus court"));
+        assert_eq!(made(r"C:\Clips\a.mp4").result, "Original remplacé : a.mp4");
     }
 }

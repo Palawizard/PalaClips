@@ -2,7 +2,6 @@ use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::settings;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::cut::CutEdge;
-use palaclips_app_core::view::extract::{export_troubles, exported_label};
 use palaclips_app_core::view::format::{bytes, clock, percent, track_number};
 use palaclips_app_core::view::gallery::{
     Calendar, clip_title, game_beside_the_title, read_together,
@@ -12,7 +11,7 @@ use palaclips_app_core::view::player::{
     TrackFindings, TrackState, place_of, play_key, played_share, time, track_name,
 };
 use palaclips_app_core::view::scrub::ScrubMedia;
-use palaclips_app_core::view::sharing::{Sharing, SharingLine, progress_label};
+use palaclips_app_core::view::sharing::Sharing;
 use palaclips_app_core::view::stage::LANE_HEIGHT;
 use palaclips_app_core::view::tracks::{app_order, track_color};
 use palaclips_engine::config::AudioSettings;
@@ -202,34 +201,19 @@ impl Scene<'_> {
 
     // The last of an export and a compression: only one runs at a time.
     fn show_work(&self, shown: &Player<'_>) {
-        let (export, sharing, language) = (&self.opened.export, self.sharing, self.language());
-        let line = if sharing.asked().is_some() {
-            sharing.line(language)
+        let line = if self.sharing.asked().is_some() {
+            self.sharing.line(self.language())
         } else {
-            let path = export.path.as_deref();
-            let result = path.map(|path| exported_label(language, path, export.replaced));
-            SharingLine {
-                running: export.running,
-                waits: false,
-                done: export.progress,
-                percent: self.percent(export.progress).into(),
-                result: result.unwrap_or_default(),
-                stopped: if export.stopped {
-                    text(language, "export.cancelled")
-                } else {
-                    String::new()
-                },
-                trouble: export_troubles(language, export.error.as_ref(), &export.warnings),
-            }
+            self.opened.export.line(self.language())
         };
+        shown.set_progress_label(line.label.into());
         shown.set_exporting(line.running);
         shown.set_waits(line.waits);
         shown.set_progress(line.done as f32);
-        shown.set_progress_label(progress_label(language, sharing).into());
         shown.set_percent(line.percent.into());
         shown.set_exported(line.result.into());
+        shown.set_shows_file(line.shows_file);
         shown.set_stopped(line.stopped.into());
-        shown.set_shows_file(sharing.asked().is_none() || sharing.can_be_shown());
         shown.set_export_error(line.trouble.into());
     }
 }

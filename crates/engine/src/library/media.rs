@@ -1,10 +1,21 @@
 use std::path::Path;
+use std::time::Duration;
 
 use rsmpeg::ffi;
+use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+};
+use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
+use windows::Win32::System::Ole::CF_HDROP;
+use windows::Win32::UI::Shell::DROPFILES;
 
 use crate::decode::{ffmpeg_error, open_input};
 use crate::encode::write_thumbnail;
 use crate::error::{EngineError, Result};
+
+const CLIPBOARD_TRIES: usize = 10;
+const NEXT_CLIPBOARD_TRY: Duration = Duration::from_millis(50);
 
 pub fn thumbnail_from_file(clip: &Path, thumbnail: &Path) -> Result<()> {
     let mut input = open_input(clip)?;
@@ -33,26 +44,40 @@ fn dropped_files<P: AsRef<Path>>(paths: &[P]) -> Vec<u16> {
     names.chain([0]).collect()
 }
 
-pub fn copy_files_to_clipboard<P: AsRef<Path>>(paths: &[P]) -> Result<()> {
-    use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
-    use windows::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
-    };
-    use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
-    use windows::Win32::System::Ole::CF_HDROP;
-    use windows::Win32::UI::Shell::DROPFILES;
+struct Clipboard;
 
-    let wide = dropped_files(paths);
+impl Clipboard {
+    // Another app may hold it for a moment, as a clipboard history does.
+    fn open() -> windows::core::Result<Self> {
+        let mut tries = 1;
+        loop {
+            // SAFETY: opened for this thread, and closed by `Clipboard`.
+            match unsafe { OpenClipboard(None) } {
+                Ok(()) => return Ok(Self),
+                Err(error) if tries == CLIPBOARD_TRIES => return Err(error),
+                Err(_) => std::thread::sleep(NEXT_CLIPBOARD_TRY),
+            }
+            tries += 1;
+        }
+    }
+}
+
+impl Drop for Clipboard {
+    fn drop(&mut self) {
+        // SAFETY: only built after an OpenClipboard that succeeded on this thread.
+        unsafe { CloseClipboard() }.ok();
+    }
+}
+
+pub fn copy_files_to_clipboard<P: AsRef<Path>>(paths: &[P]) -> Result<()> {
+    put_in_clipboard(&dropped_files(paths)).map_err(|error| EngineError::Clipboard(error.message()))
+}
+
+fn put_in_clipboard(wide: &[u16]) -> windows::core::Result<()> {
+    let _clipboard = Clipboard::open()?;
     let header = size_of::<DROPFILES>();
-    let clipboard_error = |error: windows::core::Error| {
-        EngineError::Io(std::io::Error::other(format!(
-            "presse-papiers : {}",
-            error.message()
-        )))
-    };
     // SAFETY: allocates a movable global block owned by this function until the clipboard takes it.
-    let memory: HGLOBAL =
-        unsafe { GlobalAlloc(GMEM_MOVEABLE, header + wide.len() * 2) }.map_err(clipboard_error)?;
+    let memory: HGLOBAL = unsafe { GlobalAlloc(GMEM_MOVEABLE, header + wide.len() * 2) }?;
     // SAFETY: `memory` is a fresh block of `header + wide.len() * 2` bytes; the DROPFILES header and
     // the double-null-terminated wide paths are written inside it before unlocking.
     unsafe {
@@ -65,14 +90,10 @@ pub fn copy_files_to_clipboard<P: AsRef<Path>>(paths: &[P]) -> Result<()> {
         std::ptr::copy_nonoverlapping(wide.as_ptr(), base.add(header).cast::<u16>(), wide.len());
         GlobalUnlock(memory).ok();
     }
-    // SAFETY: the clipboard is opened for this thread and closed before returning; on success the
-    // system owns `memory`, otherwise it is freed here.
+    // SAFETY: the clipboard is open; on success the system owns `memory`, otherwise it is freed here.
     unsafe {
-        OpenClipboard(None).map_err(clipboard_error)?;
         let placed = EmptyClipboard()
-            .and_then(|()| SetClipboardData(u32::from(CF_HDROP.0), Some(HANDLE(memory.0))))
-            .map_err(clipboard_error);
-        CloseClipboard().ok();
+            .and_then(|()| SetClipboardData(u32::from(CF_HDROP.0), Some(HANDLE(memory.0))));
         if placed.is_err() {
             GlobalFree(Some(memory)).ok();
         }

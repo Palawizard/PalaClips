@@ -1,11 +1,8 @@
-use std::path::Path;
-
-use palaclips_engine::events::{Localized, TrackKind};
+use palaclips_engine::events::TrackKind;
 
 use crate::clips::ClipMix;
 use crate::export::ExportInput;
 use crate::i18n::{Language, phrase, text};
-use crate::view::alerts::message;
 use crate::view::cut::Cut;
 use crate::view::format::precise_time;
 use crate::view::mix::audible_tracks;
@@ -28,28 +25,6 @@ pub fn sound_key(mixed: bool) -> &'static str {
 
 pub fn range_label(language: Language, range: &str, length: &str) -> String {
     format!("{} {range}, {length}", text(language, "export.title"))
-}
-
-pub fn exported_label(language: Language, path: &str, replaced: bool) -> String {
-    let name = Path::new(path).file_name().unwrap_or_default();
-    let name = name.to_string_lossy().into_owned();
-    let key = if replaced {
-        "export.replaced"
-    } else {
-        "export.done"
-    };
-    phrase(language, key, &[("name", name.into())])
-}
-
-// The failure comes first, then what the exported file misses.
-pub fn export_troubles(
-    language: Language,
-    error: Option<&Localized>,
-    warnings: &[Localized],
-) -> String {
-    let told = error.into_iter().chain(warnings);
-    let told: Vec<String> = told.map(|trouble| message(language, trouble)).collect();
-    told.join(" ")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -226,21 +201,6 @@ mod tests {
             (&fast.label, &fast.length)
         );
         assert!(precise.mode_help.starts_with("Précise"));
-    }
-
-    #[test]
-    fn what_went_wrong_with_an_export_comes_before_what_its_file_misses() {
-        let failed = Localized::new("disk_full");
-        let late = [Localized::new("export_sound_late").with("tracks", "2")];
-        let alone = export_troubles(Language::Fr, None, &late);
-        assert!(alone.starts_with("Du son manque"), "{alone}");
-        let both = export_troubles(Language::Fr, Some(&failed), &late);
-        assert!(both.ends_with(&format!(" {alone}")), "{both}");
-        assert_ne!(both, format!(" {alone}"));
-        assert_eq!(export_troubles(Language::Fr, None, &[]), "");
-        let label = |replaced| exported_label(Language::Fr, "C:\\Clips\\a.mp4", replaced);
-        assert_eq!(label(false), "Exporté : a.mp4");
-        assert_eq!(label(true), "Original remplacé : a.mp4");
     }
 
     #[test]

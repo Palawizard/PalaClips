@@ -611,6 +611,7 @@
     "video_capture_stopped": "the capture source is gone: video capture stopped",
     "video_encoder_stopped": "the video encoder stopped",
     "pc_was_asleep": "the PC was asleep or frozen",
+    "clipboard_failed": "nothing was copied, the clipboard does not answer: {detail}",
     "disk_error": "disk error: {detail}",
     "calibration_busy": "a calibration is already running",
     "calibration_stopped": "the calibration stopped",

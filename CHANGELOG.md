@@ -64,6 +64,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   affiché à côté quand la fenêtre est assez large.
 
 ### Corrigé
+- "Copier" réessaie pendant une demi-seconde quand une autre application occupe le presse-papiers, et dit
+  que rien n'a été copié si cela ne suffit pas.
 - Un enregistrement qui doit d'abord sauvegarder le replay dans un fichier à part prévient quand cette
   sauvegarde échoue.
 - Raccourcis : quand plusieurs sont pris par une autre application, l'alerte les nomme tous.

@@ -611,6 +611,7 @@
     "video_capture_stopped": "ya no está el origen de la captura: la captura de vídeo se ha detenido",
     "video_encoder_stopped": "el codificador de vídeo se ha detenido",
     "pc_was_asleep": "el PC estaba suspendido o bloqueado",
+    "clipboard_failed": "no se ha copiado nada, el portapapeles no responde: {detail}",
     "disk_error": "error de disco: {detail}",
     "calibration_busy": "ya hay una calibración en curso",
     "calibration_stopped": "la calibración se ha detenido",

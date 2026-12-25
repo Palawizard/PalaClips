@@ -257,7 +257,7 @@ pub fn job_line(language: Language, job: &CompressJob) -> JobLine {
 }
 
 fn done_key(job: &CompressJob) -> &'static str {
-    if job.asked.is_some_and(|asked| asked.copies) {
+    if job.is_in_the_clipboard() {
         "compress.handedOver"
     } else {
         "compress.done"

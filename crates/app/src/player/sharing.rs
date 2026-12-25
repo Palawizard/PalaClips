@@ -22,13 +22,13 @@ impl PlayerPage {
         }
         let sharing = Sharing::started(copies);
         let asked = sharing.asked();
-        let job = draft.start(options, asked);
         self.sharing.replace(sharing);
         self.draw();
-        let (core, path) = (self.core.clone(), draft.path);
+        let (core, path, options) = (self.core.clone(), draft.path.clone(), options.clone());
+        let draft_path = path.clone();
         self.worker.act(
-            vec![path.clone()],
-            move |_| noted(core.compress_start(vec![job]), &path),
+            vec![path],
+            move |_| noted(core.compress_ask(draft, &options, asked), &draft_path),
             move |page, answer| {
                 if let Err(error) = answer {
                     page.player().sharing_refused(asked, error);
@@ -77,8 +77,8 @@ impl PlayerPage {
     pub(super) fn show_shared(self: &Rc<Self>, id: u32) {
         self.ask(
             move |core| core.compress_reveal(id),
-            |_, opened, shown| {
-                keep_error(&mut opened.error, shown);
+            |page, _, shown| {
+                keep_error(&mut page.sharing.borrow_mut().error, shown);
             },
         );
     }

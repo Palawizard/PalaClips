@@ -227,8 +227,8 @@ impl FakeShell {
         self.with(|seen| seen.recycled.clone())
     }
 
-    pub fn refuse_copy(&self) {
-        self.with(|seen| seen.copy_refused = true);
+    pub fn refuse_copies(&self, refused: bool) {
+        self.with(|seen| seen.copy_refused = refused);
     }
 
     pub fn copied(&self) -> Vec<Vec<PathBuf>> {
@@ -357,7 +357,7 @@ impl Shell for FakeShell {
 
     fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()> {
         if self.with(|seen| seen.copy_refused) {
-            return Err(std::io::Error::other("refused by the test").into());
+            return Err(EngineError::Clipboard("refused by the test".into()));
         }
         self.with(|seen| seen.copied.push(paths.to_vec()));
         Ok(())

@@ -215,14 +215,6 @@ impl Opened {
         self.readable = readable;
     }
 
-    pub fn copy_of(&mut self, what: CopyOf) -> (&mut bool, &mut Option<Localized>) {
-        match what {
-            CopyOf::Clip => (&mut self.copied, &mut self.error),
-            CopyOf::Export => (&mut self.export.copied, &mut self.export.error),
-            CopyOf::Shared => (&mut self.export.copied, &mut self.error),
-        }
-    }
-
     pub fn toggle(&mut self, at_cut_end: AtCutEnd) {
         if self.scrub.scrubbing() {
             return;

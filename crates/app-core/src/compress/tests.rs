@@ -365,7 +365,7 @@ fn a_copy_is_named_after_its_clip_outside_of_the_clips() {
 }
 
 #[test]
-fn a_copy_that_the_clipboard_refuses_is_a_failure_that_leaves_no_file() {
+fn a_copy_that_the_clipboard_refuses_is_kept_and_can_be_copied_again() {
     let app = TestApp::new("compress-copy-refused");
     *app.core.encoders_cache() = Some(Vec::new());
     app.core.compress.lock().expect("queue").worker = true;
@@ -377,12 +377,23 @@ fn a_copy_that_the_clipboard_refuses_is_a_failure_that_leaves_no_file() {
         copies: true,
     });
     app.core.compress_add(vec![input]).expect("added");
-    app.shell.refuse_copy();
+    app.shell.refuse_copies(true);
     app.shell.clear();
     run_queue(&app.core, AppCore::encoders);
-    assert_eq!(states(&app), [(1, "failed")]);
-    let copies = std::fs::read_dir(app.dir.join("copies")).expect("copies");
-    assert_eq!(copies.count(), 0);
+    let told = || app.core.compress_jobs()[0].trouble();
+    assert_eq!(states(&app), [(1, "done")]);
+    assert_eq!(told()[0].code, "clip_failed", "not an incomplete video");
+    let copy = app.core.finished_output(1).expect("output");
+    assert!(copy.is_file() && copy.starts_with(app.dir.join("copies")));
+    let code = |answer: Result<(), Localized>| answer.err().map(|error| error.code);
+    assert_eq!(code(app.core.compress_copy(1)), Some("clipboard_failed"));
+    app.shell.refuse_copies(false);
+    assert_eq!(code(app.core.compress_copy(1)), None);
+    assert_eq!(app.shell.copied(), [vec![copy.clone()]]);
+    assert!(told().is_empty(), "it is in the clipboard now");
+    std::fs::remove_file(&copy).expect("remove");
+    assert_eq!(code(app.core.compress_copy(1)), Some("file_missing"));
+    assert_eq!(app.shell.copied().len(), 1);
     let added = |event: &AppEvent| matches!(event, AppEvent::LibraryChanged { .. });
     assert!(!app.shell.events().iter().any(added));
 }

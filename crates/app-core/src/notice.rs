@@ -115,13 +115,8 @@ impl AppCore {
         self.tell_failure(title, i18n::render(self.language(), trouble));
     }
 
-    // The files may have left since the notification: the clipboard would keep dead paths.
     pub fn copy_noticed(&self, paths: &[PathBuf]) {
-        let copied = match paths.iter().find(|path| !path.is_file()) {
-            Some(gone) => Err(self.missing(gone)),
-            None => self.shell.copy_files(paths).map_err(Localized::from),
-        };
-        if let Err(error) = copied {
+        if let Err(error) = self.copy_written(paths) {
             tracing::warn!(code = error.code, "copy asked from a notification failed");
             self.tell_without_a_window(&[], &error);
         }
@@ -186,6 +181,22 @@ impl AppCore {
         self.say_compressed(&done);
     }
 
+    // Nobody follows this copy any more, and nothing else says that it can be pasted.
+    pub fn copy_ready(&self, job: &CompressJob, sight: Sight) {
+        let JobState::Done {
+            path,
+            bytes,
+            warnings,
+            ..
+        } = &job.state
+        else {
+            return;
+        };
+        if job.is_in_the_clipboard() && warnings.is_empty() && sight.shows_the_page() {
+            self.say_compressed(&[(path.clone(), *bytes)]);
+        }
+    }
+
     fn say_compressed(&self, done: &[(String, u64)]) {
         let language = self.language();
         let (body, opens) = match done {
@@ -220,6 +231,7 @@ impl AppCore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compress::Asked;
     use crate::testing::TestApp;
 
     fn exported(path: Option<&Path>, error: Option<&'static str>) -> AppEvent {
@@ -360,8 +372,11 @@ mod tests {
                 Sight::Closed,
             );
             told(&app, app.move_job(next.id, last), Sight::Closed);
-            let notice = app.shell.notices().pop().expect("the files that are done");
-            assert_eq!(notice.title, "Compression terminée");
+            let mut notices = app.shell.notices();
+            notices.retain(|notice| notice.title == "Compression terminée");
+            let [notice] = &notices[..] else {
+                panic!("one notification for all: {notices:?}");
+            };
             assert!(notice.body.starts_with("a.mp4"), "{}", notice.body);
         }
     }
@@ -406,6 +421,20 @@ mod tests {
             Sight::Closed,
         );
         assert!(app.shell.notices().is_empty());
+    }
+
+    #[test]
+    fn a_copy_that_nobody_follows_is_told_when_the_page_shows_something_else() {
+        let app = TestApp::new("copy-ready");
+        let job = |copies| CompressJob {
+            asked: Some(Asked { ticket: 1, copies }),
+            ..app.held_job("a.mp4", done(r"C:\out\a.mp4"))
+        };
+        app.core.copy_ready(&job(false), Sight::Front);
+        app.core.copy_ready(&job(true), Sight::Minimized);
+        assert!(app.shell.notices().is_empty(), "said elsewhere");
+        app.core.copy_ready(&job(true), Sight::Front);
+        assert_eq!(app.shell.notices().len(), 1);
     }
 
     #[test]

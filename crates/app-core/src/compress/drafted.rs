@@ -3,9 +3,9 @@ use std::sync::Arc;
 
 use palaclips_engine::events::Localized;
 
-use super::{CompressInput, CompressJob, ProbeView};
+use super::{Asked, CompressInput, CompressJob, ProbeView};
 use crate::AppCore;
-use crate::view::drafts::{DraftMix, StartJob, stored_mix};
+use crate::view::drafts::{CompressOptions, DraftMix, DraftRequest, StartJob, stored_mix};
 use crate::view::mix::CompressMix;
 
 pub type Probed = (ProbeView, Option<CompressMix>);
@@ -30,6 +30,26 @@ impl AppCore {
             }
         };
         Ok((probe, mix))
+    }
+
+    // Straight to the queue, with the mix that the compression page would have found.
+    pub fn compress_ask(
+        self: &Arc<Self>,
+        request: DraftRequest,
+        options: &CompressOptions,
+        asked: Option<Asked>,
+    ) -> Result<Vec<CompressJob>, Localized> {
+        let mix = match request.mix {
+            DraftMix::Chosen(mix) => mix,
+            DraftMix::Stored => self.compress_draft(&request.path, request.mix)?.1,
+        };
+        let (start, end) = (request.start_secs, request.end_secs);
+        self.compress_start(vec![StartJob {
+            key: 0,
+            source: options.plan_input(&request.path, mix.as_ref(), start, end),
+            plan: None,
+            asked,
+        }])
     }
 
     pub fn compress_start(

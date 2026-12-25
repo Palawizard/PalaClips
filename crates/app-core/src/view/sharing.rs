@@ -4,10 +4,10 @@ use palaclips_engine::events::Localized;
 
 use crate::compress::{Asked, CompressJob, JobState};
 use crate::i18n::{Language, phrase, text};
-use crate::view::alerts::message;
 use crate::view::compress::progress;
 use crate::view::drafts::file_name;
 use crate::view::format::bytes;
+use crate::view::work::{WorkLine, said_together};
 
 static NEXT_TICKET: AtomicU32 = AtomicU32::new(1);
 
@@ -18,18 +18,8 @@ pub struct Sharing {
     job: Option<CompressJob>,
     cancelled: bool,
     refused: Option<Localized>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct SharingLine {
-    pub running: bool,
-    // Other files go first.
-    pub waits: bool,
-    pub done: f64,
-    pub percent: String,
-    pub result: String,
-    pub stopped: String,
-    pub trouble: String,
+    // What the buttons of its file could not do.
+    pub error: Option<Localized>,
 }
 
 impl Sharing {
@@ -73,6 +63,14 @@ impl Sharing {
         self.job.as_ref().map(|job| job.id)
     }
 
+    // Copied again with its button: what the clipboard refused before is no longer true.
+    pub fn copied(&mut self) {
+        self.error = None;
+        if let Some(job) = &mut self.job {
+            job.forget_the_clipboard();
+        }
+    }
+
     pub fn finished(&self) -> Option<u32> {
         let job = self.job.as_ref()?;
         matches!(job.state, JobState::Done { .. }).then_some(job.id)
@@ -83,44 +81,46 @@ impl Sharing {
         self.finished().is_some() && self.asked.is_some_and(|asked| !asked.copies)
     }
 
-    pub fn line(&self, language: Language) -> SharingLine {
-        let mut line = SharingLine {
+    pub fn line(&self, language: Language) -> WorkLine {
+        let mut line = WorkLine {
+            label: text(language, "sharing.progress"),
             running: self.running(),
-            ..SharingLine::default()
+            shows_file: self.can_be_shown(),
+            ..WorkLine::default()
         };
-        if let Some(error) = &self.refused {
-            line.trouble = message(language, error);
-        }
-        let Some(job) = &self.job else {
-            return line;
-        };
-        match &job.state {
-            JobState::Queued => line.waits = true,
-            JobState::Running { attempt, fraction } => {
+        let mut troubles = vec![self.refused.as_ref(), self.error.as_ref()];
+        match self.job.as_ref().map(|job| &job.state) {
+            None => {}
+            Some(JobState::Queued) => line.waits = true,
+            Some(JobState::Running { attempt, fraction }) => {
                 line.done = *fraction;
                 line.percent = progress(language, *attempt, *fraction).percent;
             }
-            JobState::Done {
+            Some(JobState::Done {
                 path,
                 bytes: size,
                 warnings,
                 ..
-            } => {
+            }) => {
                 line.result = self.result(language, path, *size);
-                let warnings = warnings.iter().map(|warning| message(language, warning));
-                line.trouble = warnings.collect::<Vec<_>>().join("\n");
+                troubles.extend(warnings.iter().map(Some));
             }
-            JobState::Failed { error } => line.trouble = message(language, error),
-            JobState::Cancelled => line.stopped = text(language, "sharing.cancelled"),
+            Some(JobState::Failed { error }) => troubles.push(Some(error)),
+            Some(JobState::Cancelled) => line.stopped = text(language, "sharing.cancelled"),
         }
+        line.trouble = said_together(language, troubles.into_iter().flatten());
         line
     }
 
     fn result(&self, language: Language, path: &str, size: u64) -> String {
-        let key = if self.can_be_shown() {
-            "sharing.saved"
-        } else {
+        let copied = self
+            .job
+            .as_ref()
+            .is_some_and(CompressJob::is_in_the_clipboard);
+        let key = if copied {
             "sharing.copied"
+        } else {
+            "sharing.saved"
         };
         let params = [
             ("name", file_name(path).into()),
@@ -130,20 +130,12 @@ impl Sharing {
     }
 }
 
-pub fn progress_label(language: Language, sharing: &Sharing) -> String {
-    let key = if sharing.running() {
-        "sharing.progress"
-    } else {
-        "export.progress"
-    };
-    text(language, key)
-}
-
 #[cfg(test)]
 mod tests {
     use palaclips_engine::library::{CompressCodec, CompressPlan};
 
     use super::*;
+    use crate::clips::CLIPBOARD_FAILED;
 
     fn job(sharing: &Sharing, state: JobState) -> CompressJob {
         CompressJob {
@@ -221,6 +213,32 @@ mod tests {
         assert!(!sharing.running());
         assert_eq!(sharing.moved(&queued), None, "tried again from the queue");
         assert!(sharing.running());
+    }
+
+    #[test]
+    fn a_file_the_clipboard_refused_is_there_and_says_it_was_not_copied() {
+        let mut sharing = Sharing::started(true);
+        let JobState::Done { path, .. } = done() else {
+            panic!("done");
+        };
+        let refused = Localized::new(CLIPBOARD_FAILED).with("detail", "busy");
+        let state = JobState::Done {
+            path,
+            bytes: 9_800_000,
+            attempts: 1,
+            warnings: vec![refused.clone()],
+        };
+        sharing.moved(&job(&sharing, state));
+        let line = sharing.line(Language::Fr);
+        assert_eq!(line.result, "Compressé : ace_20MB.mp4 (9,3 Mo)");
+        assert!(line.trouble.contains("busy") && !line.shows_file);
+        assert!(sharing.finished().is_some(), "it can be copied again");
+        sharing.copied();
+        let line = sharing.line(Language::Fr);
+        assert_eq!(line.result, "Compressé et copié : ace_20MB.mp4 (9,3 Mo)");
+        assert_eq!(line.trouble, "");
+        sharing.error = Some(refused);
+        assert!(sharing.line(Language::Fr).trouble.contains("busy"));
     }
 
     #[test]
