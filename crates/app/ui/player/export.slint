@@ -150,10 +150,11 @@ component Options inherits VerticalLayout {
 }
 
 component Exported inherits HorizontalLayout {
+    callback returned();
     alignment: start;
     cross-axis-alignment: center;
     spacing: 12px;
-    Text {
+    if Player.exported != "": Text {
         min-width: 0px;
         text: Player.exported;
         color: Theme.ink;
@@ -161,15 +162,23 @@ component Exported inherits HorizontalLayout {
         vertical-alignment: center;
         accessible-live-region: AccessibleLiveness.polite;
     }
-    Button {
+    if Player.exported != "": Button {
         text: Texts.t("export.show");
         icon: @image-url("../icons/folder-open.svg");
         clicked => { Player.show-exported(); }
     }
-    Button {
+    if Player.exported != "": Button {
         text: Texts.t("export.copy");
         icon: @image-url("../icons/copy.svg");
         clicked => { Player.copy-exported(); }
+    }
+    if Player.from-original: Button {
+        text: Texts.t("export.original");
+        icon: @image-url("../icons/arrow-left.svg");
+        clicked => {
+            root.returned();
+            Player.back-to-original();
+        }
     }
     if Player.copied: Text {
         text: Texts.t("gallery.copied");
@@ -311,7 +320,9 @@ export component Export inherits Rectangle {
             if Player.options-open: Options {
                 followed => { options.take-focus(); }
             }
-            if Player.exported != "": Exported { }
+            if Player.exported != "" || Player.from-original: Exported {
+                returned => { options.take-focus(); }
+            }
             if Player.export-error != "": Prose {
                 text: Player.export-error;
                 color: Theme.warn;

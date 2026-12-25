@@ -191,5 +191,6 @@ impl Scene<'_> {
         shown.set_exported(done.unwrap_or_default().into());
         shown.set_export_error(told.into());
         shown.set_copied(export.copied);
+        shown.set_from_original(opened.origin.is_some());
     }
 }

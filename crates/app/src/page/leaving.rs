@@ -9,7 +9,7 @@ use slint::Global;
 use super::Page;
 use crate::draft::Owner;
 use crate::player::ClipToPlay;
-use crate::ui::{LeaveRequest, QuitRequest, Shell, Typing};
+use crate::ui::{LeaveRequest, MainWindow, QuitRequest, Shell, Typing};
 use crate::window;
 
 #[cfg(test)]
@@ -53,6 +53,12 @@ impl Leaving {
         }
         applying.take().map(|answered| answered.well)
     }
+}
+
+// A field gives its value at the turn after it lost the focus: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/properties/change_tracker.rs#L237
+pub fn end_typing(ui: &MainWindow) {
+    Typing::get(ui).invoke_end();
+    slint::platform::update_timers_and_animations();
 }
 
 impl Page {
@@ -112,19 +118,13 @@ impl Page {
     }
 
     fn asked_to_leave(&self, action: LeaveAction) -> Option<LeaveAction> {
-        self.end_typing();
+        end_typing(&self.ui);
         let allowed = self.leaving.guard.borrow_mut().leave(action);
         if allowed.is_none() {
             Shell::get(&self.ui).set_quit_asked(QuitRequest::default());
         }
         self.show_leave_request();
         allowed
-    }
-
-    // A field gives its value at the turn after it lost the focus: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/properties/change_tracker.rs#L237
-    fn end_typing(&self) {
-        Typing::get(&self.ui).invoke_end();
-        slint::platform::update_timers_and_animations();
     }
 
     pub(super) fn leave(&self, leaves: bool, action: LeaveAction) {

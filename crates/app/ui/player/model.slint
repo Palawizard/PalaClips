@@ -75,6 +75,7 @@ export global Player {
     in property <float> progress;
     in property <string> percent;
     in property <string> exported;
+    in property <bool> from-original;
     in property <string> export-error;
     in property <bool> copied;
 
@@ -124,6 +125,7 @@ export global Player {
     callback name-edited();
     callback export();
     callback cancel-export();
+    callback back-to-original();
     callback show-exported();
     callback copy-exported();
 }

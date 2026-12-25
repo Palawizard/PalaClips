@@ -19,6 +19,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Lecteur : plein écran avec F, un double-clic sur la vidéo ou un bouton. Les commandes s'effacent pendant
   la lecture et reviennent dès que la souris bouge.
 - Lecteur : le début et la fin de la découpe se tapent au clavier, au centième de seconde.
+- Lecteur : après un export, l'extrait s'ouvre à la place du clip. "Revenir à l'original" rend le clip avec
+  sa découpe et ses options (#173).
 - Lecteur : zoom sur la barre de lecture et les ondes, jusqu'à une seconde, avec les boutons de la barre
   des pistes ou la molette. Sur les ondes, Ctrl+molette zoome ; Maj+molette fait défiler.
 - Lecteur : les pistes se replient pour laisser la place à la vidéo. Le choix est retenu d'un clip à

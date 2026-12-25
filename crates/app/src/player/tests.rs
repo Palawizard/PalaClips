@@ -25,6 +25,7 @@ use palaclips_app_core::view::export::Export;
 
 mod endings;
 mod fullscreen;
+mod origin;
 mod outcomes;
 mod scale;
 mod waves;

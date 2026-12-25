@@ -20,6 +20,7 @@ use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::{EngineEvent, EngineState, Localized};
 use slint::{Global, PlatformError};
 
+pub use self::leaving::end_typing;
 use self::leaving::{LeaveAction, Leaving};
 use self::part::Part;
 use crate::app_icons::AppIcons;

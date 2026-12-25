@@ -28,6 +28,7 @@ use crate::worker::{Worker, noted};
 mod extract;
 mod keys;
 mod media;
+mod origin;
 mod playback;
 mod reading;
 mod scene;
@@ -107,12 +108,20 @@ impl PlayerPage {
     }
 
     pub fn open(&self, found: ClipToPlay) {
+        self.set_fullscreen(false);
+        Shown::get(&self.ui).set_options_open(false);
+        self.replace(found, |_| {});
+    }
+
+    // Takes the place of the clip on the page, which stays as it is around it.
+    fn replace(&self, found: ClipToPlay, prepare: impl FnOnce(&mut Opened)) {
+        self.save_mix();
         let area = self.area.get();
-        let replaces = self.close().is_some();
-        let opened = Opened::new(found, &self.core.config().audio, self.core.language());
+        let replaces = self.put_away().is_some();
+        let mut opened = Opened::new(found, &self.core.config().audio, self.core.language());
+        prepare(&mut opened);
         let shown = Shown::get(&self.ui);
         shown.set_extract_name(opened.extract.name.as_str().into());
-        shown.set_options_open(false);
         let player = self.core.player();
         shown.set_tracks_folded(player.tracks_folded);
         shown.set_tracks_height(player.tracks_height.map_or(-1, |height| height as i32));
@@ -134,13 +143,18 @@ impl PlayerPage {
 
     // For a clip that is gone: there is nothing left to save its mix on.
     pub fn discard(&self) -> Option<Clip> {
+        let clip = self.put_away()?;
+        self.set_fullscreen(false);
+        Shown::get(&self.ui).set_open(false);
+        Some(clip)
+    }
+
+    fn put_away(&self) -> Option<Clip> {
         self.timers.mix.stop();
         let mut opened = self.opened.take()?;
         self.reading.take();
         self.area.take();
         self.timers.time.stop();
-        self.set_fullscreen(false);
-        Shown::get(&self.ui).set_open(false);
         self.let_go(opened.media.stop(), opened.surface.take());
         Some(opened.clip)
     }

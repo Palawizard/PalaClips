@@ -24,6 +24,7 @@ use palaclips_engine::library::Clip;
 use slint::Image;
 
 use super::media::Media;
+use super::origin::Origin;
 use super::surface::Surface;
 
 // What a player of a closed page still says must not reach the clip opened since.
@@ -95,6 +96,7 @@ pub struct Opened {
     pub copied: bool,
     pub extract: Extract,
     pub export: Export,
+    pub origin: Option<Box<Origin>>,
 }
 
 impl Opened {
@@ -128,6 +130,7 @@ impl Opened {
             copied: false,
             extract: Extract::new(&clip.name, language),
             export: Export::default(),
+            origin: None,
             kinds,
             clip,
         }

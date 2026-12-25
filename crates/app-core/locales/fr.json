@@ -778,6 +778,7 @@
     "progress": "Export en cours",
     "done": "Exporté : {name}",
     "show": "Montrer",
+    "original": "Revenir à l'original",
     "copy": "Copier",
     "duration": "Durée {value}",
     "options": "Options",

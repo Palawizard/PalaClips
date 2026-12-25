@@ -37,6 +37,7 @@ impl PlayerPage {
         }));
         shown.on_export(handler(self, |page| page.export()));
         shown.on_cancel_export(handler(self, |page| page.cancel_export()));
+        shown.on_back_to_original(handler(self, |page| page.back_to_original()));
         shown.on_show_exported(handler(self, |page| {
             if let Some(path) = page.exported() {
                 page.ask(
@@ -98,6 +99,7 @@ impl PlayerPage {
                     self.core.cancel_export(id);
                 }
                 tell_later(opened.export.numbered(id));
+                self.show_extract(opened);
             }
         }
     }
@@ -123,13 +125,14 @@ impl PlayerPage {
 
     // Gives back the error of an export whose clip is closed: someone else has to tell it.
     pub fn export_finished(&self, finished: ExportFinished) -> Vec<Localized> {
-        let mut opened = self.opened.borrow_mut();
-        let export = opened.as_mut().map(|opened| &mut opened.export);
-        let Some(export) = export.filter(|export| export.may_be(finished.id)) else {
+        let mut borrowed = self.opened.borrow_mut();
+        let opened = borrowed.as_mut();
+        let Some(opened) = opened.filter(|opened| opened.export.may_be(finished.id)) else {
             return finished.trouble();
         };
-        export.ended(finished);
-        drop(opened);
+        opened.export.ended(finished);
+        self.show_extract(opened);
+        drop(borrowed);
         self.draw();
         Vec::new()
     }
