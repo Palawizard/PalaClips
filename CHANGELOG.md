@@ -19,7 +19,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Galerie : une case au survol de chaque carte sélectionne plusieurs clips. La barre qui s'affiche alors en
   bas permet de tout sélectionner, copier, mettre en favoris, compresser, assembler ou jeter la sélection.
 - Galerie : une carte, ou toute la sélection, se glisse vers Discord, un dossier ou une autre application,
-  qui en reçoit une copie.
+  qui en reçoit une copie. Une carte de "Derniers clips", sur la page État, aussi.
 - Interface et installeur en chinois simplifié, d'office sur un Windows dans cette langue ou au choix dans
   Réglages → Général. Traduction de @Well2333 (#190).
 
