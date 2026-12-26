@@ -255,3 +255,16 @@ fn only_a_second_try_is_numbered_on_screen() {
     assert_eq!(first.said, "43%, attempt 1");
     assert_eq!(progress(Language::Fr, 2, 1.0).attempt, "Essai 2");
 }
+
+#[test]
+fn the_folder_of_the_files_is_said_before_they_are_written() {
+    let said = |sources: &[&str]| destination(Language::Fr, sources.iter().copied());
+    assert_eq!(said(&[]), "");
+    let folder = r"Enregistré à côté de l'original, dans D:\Clips";
+    assert_eq!(said(&[r"D:\Clips\ace.mp4"]), folder);
+    assert_eq!(said(&[r"D:\Clips\ace.mp4", r"D:\Clips\win.mp4"]), folder);
+    assert_eq!(
+        said(&[r"D:\Clips\ace.mp4", r"C:\Videos\win.mp4"]),
+        "Chaque fichier est enregistré à côté de son original"
+    );
+}

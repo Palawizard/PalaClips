@@ -172,7 +172,7 @@ component Exported inherits HorizontalLayout {
         accessible-live-region: AccessibleLiveness.polite;
     }
     if Player.exported != "" && Player.shows-file: Button {
-        text: Texts.t("export.show");
+        text: Texts.t("gallery.reveal");
         icon: @image-url("../icons/folder-open.svg");
         clicked => { Player.show-exported(); }
     }

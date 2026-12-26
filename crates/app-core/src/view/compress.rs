@@ -1,4 +1,6 @@
+use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
+use std::path::Path;
 
 use palaclips_engine::library::{CompressCodec, CompressPlan, MIN_VIDEO_KBPS, Quality, SourceInfo};
 
@@ -91,6 +93,22 @@ pub fn rate_choices(language: Language, source: &SourceInfo) -> Vec<Offer<u32>> 
 
 pub fn start_label(language: Language, ready: usize) -> String {
     phrase(language, "compress.start", &[("count", ready.into())])
+}
+
+// Where the files will be written, known before they are.
+pub fn destination<'a>(language: Language, sources: impl Iterator<Item = &'a str>) -> String {
+    let folders: BTreeSet<_> = sources
+        .filter_map(|source| Path::new(source).parent())
+        .collect();
+    let mut folders = folders.into_iter();
+    match (folders.next(), folders.next()) {
+        (None, _) => String::new(),
+        (Some(folder), None) => {
+            let folder = folder.to_string_lossy();
+            phrase(language, "compress.beside", &[("folder", folder.into())])
+        }
+        _ => text(language, "compress.besideEach"),
+    }
 }
 
 pub fn remove_label(language: Language, name: &str) -> String {

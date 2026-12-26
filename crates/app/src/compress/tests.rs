@@ -94,10 +94,13 @@ fn a_dropped_video_is_read_planned_then_compressed() {
         "a screen reader hears the whole row"
     );
     assert!(draft.label.contains("copie sans réencodage"));
+    let folder = video.parent().expect("folder").to_string_lossy();
+    assert!(opened.queue().get_destination().contains(&*folder));
     app.shell.clear();
     opened.click_on(AccessibleRole::Button, "Compresser (1)");
     opened.work_done();
     assert!(opened.drafts().is_empty() && opened.jobs().len() == 1);
+    assert_eq!(opened.queue().get_destination(), "");
     opened.assert_focus(AccessibleRole::Text, "File d'attente");
     app.shell.wait_for(|event| {
         matches!(event, AppEvent::CompressChanged(job) if matches!(job.state, JobState::Done { .. }))
