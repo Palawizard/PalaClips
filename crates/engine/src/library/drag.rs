@@ -83,7 +83,10 @@ mod tests {
                 ReleaseStgMedium(&mut medium);
                 found
             };
-            assert_eq!(found, paths.each_ref().map(|path| path.as_os_str()));
+            // The temporary folder may have a short name, which Windows gives back in full.
+            let real = |path: &Path| path.canonicalize().expect("file");
+            let found: Vec<PathBuf> = found.iter().map(|path| real(path.as_ref())).collect();
+            assert_eq!(found, paths.each_ref().map(|path| real(path)));
         }
         // SAFETY: pairs with the OleInitialize above.
         unsafe { OleUninitialize() };
