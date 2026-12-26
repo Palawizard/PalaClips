@@ -267,7 +267,7 @@ fn a_compression_that_fails_while_another_page_is_shown_is_told_there() {
     opened.page.receive(AppEvent::CompressChanged(job));
     let told = Gallery::get(opened.page.ui()).get_error();
     assert!(
-        told.contains("Ace.mp4") && told.contains("disque"),
+        told.contains("ace.mp4") && told.contains("disque"),
         "{told}"
     );
 }

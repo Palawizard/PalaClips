@@ -80,7 +80,20 @@ impl Dismissed {
 pub const NOTICE: Duration = Duration::from_secs(6);
 
 pub fn message(language: Language, message: &Localized) -> String {
-    sentence(&render(language, message))
+    let shown = render(language, message);
+    // The name of a file keeps its own first letter.
+    if text(language, &format!("messages.{}", message.code)).starts_with('{') {
+        return format!("{shown}{}", stop(&shown));
+    }
+    sentence(&shown)
+}
+
+fn stop(message: &str) -> &'static str {
+    if message.ends_with(['.', '!', '?', '…']) {
+        ""
+    } else {
+        "."
+    }
 }
 
 // Some messages are written to follow a colon in another one.
@@ -89,11 +102,7 @@ pub fn sentence(message: &str) -> String {
     let Some(first) = letters.next() else {
         return String::new();
     };
-    let stop = if message.ends_with(['.', '!', '?', '…']) {
-        ""
-    } else {
-        "."
-    };
+    let stop = stop(message);
     format!("{}{}{stop}", first.to_uppercase(), letters.as_str())
 }
 
@@ -205,5 +214,19 @@ mod tests {
         ] {
             assert_eq!(sentence(message), shown);
         }
+    }
+
+    #[test]
+    fn the_name_of_a_clip_is_shown_as_it_is_written() {
+        let reason = Localized::new("captured_window_closed");
+        let said = message(
+            Language::En,
+            &about_clips(&["C:/clips/ace.mp4".into()], &reason),
+        );
+        assert_eq!(said, "ace.mp4: the captured window was closed.");
+        assert_eq!(
+            message(Language::En, &reason),
+            "The captured window was closed."
+        );
     }
 }
