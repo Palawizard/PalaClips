@@ -209,6 +209,7 @@ impl GalleryPage {
             (Ok(new), named) => {
                 let typed = named.is_some();
                 self.pictures.renamed(path, &new.path);
+                window::with_page(|page| page.clip_renamed(path, &new.path));
                 state.renamed(path, new);
                 drop(state);
                 if typed {

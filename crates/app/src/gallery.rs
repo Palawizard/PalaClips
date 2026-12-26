@@ -101,6 +101,10 @@ impl GalleryPage {
         self.show();
     }
 
+    pub fn throws_away(&self, path: &str) -> bool {
+        self.state.borrow().trash.hides(path)
+    }
+
     pub fn hide(&self) {
         if self.shown.replace(false) {
             self.timers.notice.stop();

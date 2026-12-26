@@ -152,6 +152,34 @@ fn a_clip_that_cannot_be_read_any_more_is_said_once_then_passed_over() {
 }
 
 #[test]
+fn a_renamed_clip_comes_again_under_its_new_name() {
+    let way = Way::new("moves-renamed");
+    way.open_view(Place::Gallery);
+    way.open_clip();
+    assert_eq!(way.goes(Move::Back), (Place::Gallery, false));
+    let renamed = way
+        .app
+        .core
+        .rename_clip(&way.clip, "other")
+        .expect("rename");
+    way.opened.page.clip_renamed(&way.clip, &renamed.path);
+    assert_eq!(way.goes(Move::Forward), (Place::Gallery, true));
+    assert_eq!(way.opened.page.player().path(), Some(renamed.path));
+}
+
+#[test]
+fn a_clip_on_its_way_to_the_bin_does_not_come_again() {
+    let way = Way::new("moves-binned");
+    way.open_view(Place::Gallery);
+    way.open_clip();
+    assert_eq!(way.goes(Move::Back), (Place::Gallery, false));
+    let clip = way.app.core.get_clip(&way.clip).expect("clip");
+    way.opened.page.gallery().trash_played(&clip);
+    assert!(way.opened.page.gallery().throws_away(&way.clip));
+    assert_eq!(way.goes(Move::Forward), (Place::Gallery, false));
+}
+
+#[test]
 fn a_clip_taken_out_of_the_library_is_passed_over() {
     let way = Way::new("moves-removed");
     way.open_view(Place::Audio);

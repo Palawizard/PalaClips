@@ -1,5 +1,8 @@
 use std::path::{Path, PathBuf};
 
+use palaclips_app_core::library::LibraryChange;
+use palaclips_app_core::view::navigation::Move;
+
 use super::super::state::Wave;
 use super::*;
 
@@ -127,6 +130,56 @@ fn a_clip_that_is_gone_leaves_the_one_on_the_page_and_says_so() {
     assert_eq!(test.playing(), "clip_extrait");
     assert_ne!(shown.get_error(), "");
     assert!(shown.get_from_original());
+}
+
+// From the status page, through the gallery, to the extract of the clip.
+fn extract_from_the_gallery(name: &str) -> Exported {
+    let test = Exported::new(name);
+    test.export();
+    test.opened.work_done();
+    assert_eq!(test.playing(), "clip_extrait");
+    test
+}
+
+fn removed(test: &Exported, path: &str) {
+    let change = LibraryChange {
+        removed: vec![path.to_owned()],
+    };
+    let page = &test.opened.page;
+    page.receive(AppEvent::LibraryChanged(change));
+    test.opened.work_done();
+}
+
+fn goes(test: &Exported, step: Move) -> (Place, bool) {
+    test.opened.page.retrace(step);
+    test.opened.work_done();
+    let shell = Shell::get(test.opened.page.ui());
+    (shell.get_view(), test.opened.player_shown().get_open())
+}
+
+#[test]
+fn an_extract_that_is_closed_is_the_one_that_comes_again() {
+    let test = extract_from_the_gallery("player-extract-again");
+    assert_eq!(goes(&test, Move::Back), (Place::Gallery, false));
+    assert_eq!(goes(&test, Move::Forward), (Place::Gallery, true));
+    assert_eq!(test.playing(), "clip_extrait");
+}
+
+#[test]
+fn an_extract_whose_original_is_gone_still_gives_way_to_the_gallery() {
+    let test = extract_from_the_gallery("player-extract-orphan");
+    removed(&test, &test.clip.to_string_lossy());
+    assert_eq!(goes(&test, Move::Back), (Place::Gallery, false));
+    assert_eq!(goes(&test, Move::Back), (Place::Status, false));
+}
+
+#[test]
+fn an_extract_put_in_the_bin_leaves_no_step_behind() {
+    let test = extract_from_the_gallery("player-extract-binned");
+    test.opened.player_shown().invoke_trash();
+    test.opened.work_done();
+    assert!(!test.opened.player_shown().get_open());
+    assert_eq!(goes(&test, Move::Back), (Place::Status, false));
 }
 
 #[test]

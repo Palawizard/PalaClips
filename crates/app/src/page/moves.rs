@@ -15,6 +15,8 @@ use crate::ui::{Modal, Shell};
 use crate::window;
 use crate::worker::noted;
 
+const GONE: [&str; 2] = ["clip_unknown", "file_missing"];
+
 impl Page {
     pub(super) fn open(&self, destination: Destination) {
         self.open_by(destination, Move::Visit);
@@ -34,12 +36,32 @@ impl Page {
             self.player.step_back();
             return;
         }
-        let there = self.navigation.borrow().next(step).cloned();
-        let Some(there) = there else { return };
+        let Some(there) = self.next_place(step) else {
+            return;
+        };
         match there.clip {
             Some(path) => self.read_clip(path, step),
             None => self.open_by(there, step),
         }
+    }
+
+    // A clip on its way to the recycle bin is already gone.
+    fn next_place(&self, step: Move) -> Option<Destination> {
+        loop {
+            let there = self.navigation.borrow().next(step).cloned()?;
+            match there.clip {
+                Some(clip) if self.gallery.throws_away(&clip) => self.forget(&[clip]),
+                _ => return Some(there),
+            }
+        }
+    }
+
+    pub fn clip_turned_into(&self, path: &str) {
+        self.navigation.borrow_mut().turned_into(path);
+    }
+
+    pub fn clip_renamed(&self, old: &str, new: &str) {
+        self.navigation.borrow_mut().renamed(old, new);
     }
 
     pub fn leave_the_onboarding(&self, destination: &Destination) {
@@ -164,8 +186,9 @@ impl Page {
         if asked != self.asked.get() {
             return;
         }
-        // The next press goes past a clip that cannot be read any more.
-        if found.is_err() && step != Move::Visit {
+        if let Err(error) = &found
+            && GONE.contains(&error.code)
+        {
             self.forget(&[path]);
         }
         self.clip_found_by(found, step);

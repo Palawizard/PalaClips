@@ -10,6 +10,7 @@ use slint::Timer;
 use super::state::{ClipToPlay, Opened};
 use super::{PlayerPage, on_player};
 use crate::page::end_typing;
+use crate::window;
 use crate::worker::noted;
 
 const NEXT_LOOK: Duration = Duration::from_millis(100);
@@ -148,6 +149,7 @@ impl PlayerPage {
         }
         let (warnings, error) = (opened.export.warnings.clone(), opened.export.error.clone());
         drop(borrowed);
+        let path = found.clip.path.clone();
         self.replace(found, |opened| match (turn, left) {
             (Turn::Extract | Turn::Replaced, left) => {
                 opened.export.path = Some(opened.clip.path.clone());
@@ -159,5 +161,6 @@ impl PlayerPage {
             (Turn::Original, Some(origin)) => origin.restore(opened),
             (Turn::Original, None) => {}
         });
+        window::with_page(|page| page.clip_turned_into(&path));
     }
 }

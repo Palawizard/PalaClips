@@ -80,6 +80,23 @@ impl Navigation {
         }
     }
 
+    // The clip on the page gives its place to another file, and stays where it is.
+    pub fn turned_into(&mut self, clip: &str) {
+        if let Some(here) = &mut self.here.clip {
+            clip.clone_into(here);
+        }
+    }
+
+    pub fn renamed(&mut self, old: &str, new: &str) {
+        let before = self.before.iter_mut();
+        let places = before.chain(&mut self.after).chain([&mut self.here]);
+        for clip in places.filter_map(|place| place.clip.as_mut()) {
+            if clip == old {
+                new.clone_into(clip);
+            }
+        }
+    }
+
     // A clip that is gone is no longer a place to go to, nor a reason to stop twice on a page.
     pub fn forget(&mut self, clips: &[String]) {
         let gone =
@@ -266,6 +283,28 @@ mod tests {
             all(&mut navigation, Move::Back),
             [page(View::Capture), gallery, page(View::Status)]
         );
+    }
+
+    #[test]
+    fn a_clip_that_gives_way_to_its_extract_is_the_extract_from_then_on() {
+        let gallery = page(View::Gallery);
+        let mut navigation = through(&[gallery.clone(), clip("a")]);
+        navigation.turned_into("extract");
+        navigation.forget(&["a".into()]);
+        assert_eq!(navigation.exit(), gallery);
+        step(&mut navigation, Move::Back);
+        assert_eq!(navigation.next(Move::Forward), Some(&clip("extract")));
+        navigation.turned_into("nothing is open");
+        assert_eq!(navigation.here, gallery);
+    }
+
+    #[test]
+    fn a_renamed_clip_keeps_its_places() {
+        let mut navigation = through(&[clip("a"), page(View::Audio), clip("a")]);
+        step(&mut navigation, Move::Back);
+        navigation.renamed("a", "b");
+        assert_eq!(navigation.next(Move::Back), Some(&clip("b")));
+        assert_eq!(navigation.next(Move::Forward), Some(&clip("b")));
     }
 
     #[test]
