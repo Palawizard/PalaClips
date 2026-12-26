@@ -310,6 +310,9 @@ fn a_video_gone_before_the_start_is_said_and_nothing_is_lost() {
     assert!(opened.queue().get_error().contains("ace.mp4"));
     assert_eq!((opened.drafts().len(), opened.jobs().len()), (1, 0));
     assert!(opened.start_button(), "it can be tried again");
+    let folder = app.clips_dir().display().to_string();
+    let texts = opened.items(AccessibleRole::Text);
+    assert!(texts.iter().any(|text| label(text).contains(&folder)));
 }
 
 #[test]
