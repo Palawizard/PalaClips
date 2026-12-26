@@ -3,7 +3,9 @@ use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::status::{ActiveAlert, AppStatus};
 use palaclips_app_core::system::StorageStatus;
 use palaclips_app_core::view::alerts::{fix_label, message, to_fix};
-use palaclips_app_core::view::format::{UNKNOWN, bytes, clock, relative_time, track_number};
+use palaclips_app_core::view::format::{
+    UNKNOWN, bytes, clock, read_together, relative_time, track_number,
+};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::labels::{recording_action_key, recording_title_key};
 use palaclips_app_core::view::performance::{
@@ -62,13 +64,16 @@ impl Scene<'_> {
 
     pub fn recording(&self, quality: Option<QualitySummary>, pending: bool) -> RecordingCell {
         let running = self.status.state == EngineState::Recording;
+        let elapsed = clock(self.status.recording_secs);
+        let size = bytes(self.language, self.status.recording_bytes, 0);
         RecordingCell {
             running,
             locked: pending || self.phase.busy(),
             title: self.text(recording_title_key(running)),
             action: self.text(recording_action_key(running)),
-            elapsed: clock(self.status.recording_secs).into(),
-            size: bytes(self.language, self.status.recording_bytes, 0).into(),
+            label: read_together(self.language, &[&elapsed, &size]).into(),
+            elapsed: elapsed.into(),
+            size: size.into(),
             quality: quality.map(Quality::from).unwrap_or_default(),
         }
     }

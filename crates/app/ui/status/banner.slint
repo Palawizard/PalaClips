@@ -203,7 +203,7 @@ component Recording inherits Cell {
     if Status.recording.running: Reading {
         height: root.figures-height;
         spacing: 8px;
-        said: Status.recording.elapsed + ", " + Status.recording.size;
+        said: Status.recording.label;
         Score { text: Status.recording.elapsed; font-size: 28px; }
         VerticalLayout {
             padding-bottom: 3px;
