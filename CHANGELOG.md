@@ -56,8 +56,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Un clip que Windows retire du dossier sans confirmer sa mise à la Corbeille sort de la galerie, et un
   message donne son nom.
 - Débrancher l'écran capturé n'est plus annoncé comme la fermeture d'une fenêtre.
-- Installer une mise à jour attend la fin d'un clip, d'un export ou d'une compression, comme elle attendait
-  déjà la fin d'un enregistrement.
+- Installer une mise à jour est refusé pendant un clip, un export, un assemblage ou une compression, comme
+  pendant un enregistrement, et un message dit pourquoi.
 - Sur un Windows qui n'est pas en chinois, des caractères chinois simplifiés d'un nom de clip, d'application ou de
   fenêtre restaient blancs (#190).
 
