@@ -26,10 +26,28 @@ pub fn fixed_in(code: &str) -> Option<Destination> {
         "hotkey_unavailable" | "hotkeys_taken" | "hotkeys_invalid" => {
             Destination::settings(Section::Hotkeys)
         }
-        "update_available" => Destination::settings(Section::General),
+        "quota_turned_off"
+        | "quota_not_met"
+        | "quota_not_applied"
+        | "disk_almost_full"
+        | "disk_full"
+        | "clips_folder_unreachable" => Destination::settings(Section::Storage),
+        "update_available" | "settings_newer" => Destination::settings(Section::General),
         _ => return None,
     };
     Some(destination)
+}
+
+// An alert without a page of its own leads to the one that fixes its reason.
+pub fn to_fix(alert: &Localized) -> &str {
+    let reason = alert.params.get("reason").and_then(|reason| {
+        let code = reason.get("code")?.as_str()?;
+        fixed_in(code).map(|_| code)
+    });
+    match (fixed_in(alert.code), reason) {
+        (None, Some(reason)) => reason,
+        _ => alert.code,
+    }
 }
 
 pub fn fix_label(language: Language, code: &str) -> Option<String> {
@@ -114,6 +132,20 @@ mod tests {
         let label = |code| fix_label(Language::Fr, code);
         assert_eq!(label("window_missing").as_deref(), Some("Ouvrir Capture"));
         assert_eq!(label("recording_failed"), None);
+    }
+
+    #[test]
+    fn an_alert_without_a_page_leads_to_the_one_of_its_reason() {
+        let because = |code, reason| {
+            let alert = Localized::new(code).with("reason", Localized::new(reason));
+            to_fix(&alert).to_owned()
+        };
+        let closed = "captured_window_closed";
+        assert_eq!(because("replay_stopped", closed), closed);
+        assert_eq!(because("replay_stopped", "track_stopped"), "replay_stopped");
+        assert_eq!(because("quota_not_applied", closed), "quota_not_applied");
+        let plain = Localized::new("recording_failed").with("reason", "x");
+        assert_eq!(to_fix(&plain), "recording_failed");
     }
 
     #[test]

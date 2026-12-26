@@ -493,7 +493,7 @@ mod tests {
         assert!(told[0].starts_with("Enregistrement arrêté"));
         assert!(told[1].starts_with("Le replay s'est arrêté"));
         assert!(told[2].starts_with("Clip arrêté avant la fin"));
-        assert!(told[3].starts_with("La capture s'est interrompue"));
+        assert!(told[3].starts_with("Capture interrompue"));
 
         ends("replay_stopped", Duration::ZERO);
         wait_until(|| app.shell.toasts().len() == 2);

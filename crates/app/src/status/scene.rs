@@ -2,7 +2,7 @@ use palaclips_app_core::actions::replay_toggle;
 use palaclips_app_core::i18n::{Language, text};
 use palaclips_app_core::status::{ActiveAlert, AppStatus};
 use palaclips_app_core::system::StorageStatus;
-use palaclips_app_core::view::alerts::{fix_label, message};
+use palaclips_app_core::view::alerts::{fix_label, message, to_fix};
 use palaclips_app_core::view::format::{UNKNOWN, bytes, clock, relative_time, track_number};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::labels::{recording_action_key, recording_title_key};
@@ -110,18 +110,17 @@ impl Scene<'_> {
     pub fn alerts(&self, visible: &[&ActiveAlert]) -> Vec<AlertRow> {
         visible
             .iter()
-            .map(|alert| AlertRow {
+            .map(|alert| (alert, to_fix(&alert.text)))
+            .map(|(alert, code)| AlertRow {
                 key: alert.key().into(),
-                code: alert.text.code.into(),
+                code: code.into(),
                 gravity: match alert.severity {
                     Severity::Info => Gravity::Info,
                     Severity::Warning => Gravity::Warning,
                     Severity::Error => Gravity::Error,
                 },
                 text: message(self.language, &alert.text).into(),
-                fix: fix_label(self.language, alert.text.code)
-                    .unwrap_or_default()
-                    .into(),
+                fix: fix_label(self.language, code).unwrap_or_default().into(),
             })
             .collect()
     }
