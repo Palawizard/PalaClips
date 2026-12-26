@@ -8,8 +8,8 @@ use palaclips_engine::library::{Clip, ClipQuery, clip_peaks, delete_for_good};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::about_clips;
+use crate::left_aside::LeftAside;
 use crate::library::folder_unreachable;
-use crate::refusals::Refusals;
 use crate::{AppCore, explorer, internal_error};
 
 #[derive(Debug)]
@@ -21,7 +21,7 @@ pub struct Listing {
 pub(crate) const CLIPBOARD_FAILED: &str = "clipboard_failed";
 
 // The clips the action was done for, and why the others were left aside.
-pub type Done = (Vec<String>, Refusals);
+pub type Done = (Vec<String>, LeftAside);
 
 const NO_RECYCLE_BIN: &str = "no_recycle_bin";
 const MAYBE_LOST: &str = "clip_maybe_lost";
@@ -33,7 +33,7 @@ pub struct Trashed {
     pub without_bin: Vec<String>,
     // No longer in the folder, and Windows does not say that they are in the recycle bin.
     pub maybe_lost: Vec<String>,
-    pub refused: Refusals,
+    pub refused: LeftAside,
 }
 
 impl Trashed {
@@ -156,7 +156,7 @@ impl AppCore {
         paths: Vec<String>,
         mut act: impl FnMut(&str) -> Result<(), Localized>,
     ) -> Done {
-        let mut failed = Refusals::default();
+        let mut failed = LeftAside::default();
         let mut done = paths;
         done.retain(|path| match act(path) {
             Ok(()) => true,
@@ -387,7 +387,7 @@ mod tests {
         assert!(app.core.get_clip(&text(&clip)).expect("clip").favorite);
     }
 
-    fn reasons(refusals: &Refusals) -> Vec<serde_json::Value> {
+    fn reasons(refusals: &LeftAside) -> Vec<serde_json::Value> {
         let troubles = refusals.troubles(&[]).into_iter();
         troubles
             .map(|told| told.params["reason"]["code"].clone())

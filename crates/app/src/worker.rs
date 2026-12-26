@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use palaclips_app_core::actions::about_clips;
 use palaclips_app_core::clips::{Done, Trashed};
-use palaclips_app_core::refusals::Refusals;
+use palaclips_app_core::left_aside::LeftAside;
 use palaclips_app_core::{AppCore, internal_error};
 use palaclips_engine::events::Localized;
 
@@ -48,7 +48,7 @@ impl Outcome for Done {
     }
 
     fn failed(error: Localized) -> Self {
-        (Vec::new(), Refusals::of_all(error))
+        (Vec::new(), LeftAside::of_all(error))
     }
 }
 
@@ -62,7 +62,7 @@ impl Outcome for Trashed {
 
     fn failed(error: Localized) -> Self {
         Self {
-            refused: Refusals::of_all(error),
+            refused: LeftAside::of_all(error),
             ..Self::default()
         }
     }
@@ -214,7 +214,7 @@ mod tests {
             "C:/clips/done.mp4".to_owned(),
             "C:/clips/left.mp4".to_owned(),
         ];
-        let mut refused = Refusals::default();
+        let mut refused = LeftAside::default();
         refused.add(&asked[1], Localized::new("disk_full"));
         let done: Done = (vec![asked[0].clone()], refused);
         worker.act(asked, move |_| done, |_, _| panic!("no page is open"));
@@ -237,7 +237,7 @@ mod tests {
     fn clips_left_for_different_reasons_are_each_told_with_their_own() {
         let app = TestApp::new("worker-lost-apart");
         let asked = ["gone", "kept", "lost", "held"].map(|name| format!("C:/clips/{name}.mp4"));
-        let mut held = Refusals::default();
+        let mut held = LeftAside::default();
         held.add(&asked[3], Localized::new("not_recycled"));
         let trashed = Trashed {
             gone: vec![asked[0].clone()],
