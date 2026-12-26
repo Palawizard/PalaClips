@@ -179,14 +179,6 @@ impl GalleryPage {
         );
     }
 
-    pub(super) fn thrown(&self, paths: &[String], error: Option<Localized>) {
-        self.state.borrow_mut().thrown(paths);
-        if let Some(error) = error {
-            self.fail(error);
-            self.load();
-        }
-    }
-
     pub(super) fn undo(self: &Rc<Self>) {
         self.timers.trash.stop();
         Gallery::get(&self.ui).set_undo_keeps_focus(false);

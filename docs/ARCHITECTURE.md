@@ -658,8 +658,9 @@ Erreurs du remplacement d'un clip par son extrait (v2.1) : `replace_in_use`, `re
 `replace_incomplete`, `replace_original_aside { name }`, `replace_failed { detail }`, `replace_not_recycled`,
 `replace_maybe_lost`. Une suppression ordinaire que la Corbeille refuse : `not_recycled`, ou
 `no_recycle_bin` (lecteur sans Corbeille, fichier trop gros). Si le fichier a disparu sans que Windows confirme la
-Corbeille : `clip_maybe_lost { name }`, et le clip sort de la bibliothèque. Une suppression définitive refusée parce que
-le fichier est ouvert ailleurs : `clip_in_use { name }`.
+Corbeille : `clip_maybe_lost`, et le clip sort de la bibliothèque. Une suppression définitive refusée parce que
+le fichier est ouvert ailleurs : `clip_in_use`. Ces raisons arrivent dans `clip_failed` ou `clips_failed`, qui
+nomment le clip.
 Raisons (`reason`) d'une capture arrêtée : `video_capture_stopped` (fil de capture ou d'encodage terminé sans autre
 cause), `video_encoder_stopped` (encodeur en erreur), `track_stopped` (fil d'une piste audio terminé),
 `captured_window_closed` (fenêtre seulement : un écran débranché donne `video_capture_stopped` ou l'écran manquant),

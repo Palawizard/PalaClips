@@ -155,6 +155,22 @@ fn clips_without_a_recycle_bin_are_deleted_once_it_is_confirmed() {
 }
 
 #[test]
+fn a_clip_open_elsewhere_is_named_and_stays_on_the_page() {
+    let app = TestApp::new("gallery-no-bin-held");
+    let (opened, shown) = refused(&app);
+    let held = palaclips_app_core::testing::hold(&shown[0]);
+    opened.press(Key::Tab);
+    opened.press(Key::Return);
+    opened.work_done();
+    opened.work_done();
+    drop(held);
+    let name = shown[0].file_name().and_then(|name| name.to_str());
+    let error = opened.shown().get_error();
+    assert!(error.starts_with(name.expect("name")), "{error}");
+    assert_eq!(opened.paths(), [shown[0].clone(), shown[2].clone()]);
+}
+
+#[test]
 fn escape_keeps_the_clips_without_a_recycle_bin() {
     let app = TestApp::new("gallery-no-bin-escape");
     let (opened, shown) = refused(&app);

@@ -14,7 +14,7 @@ pub(crate) const CLIPS_FAILED: &str = "clips_failed";
 pub(crate) const CLIP_INCOMPLETE: &str = "clip_incomplete";
 
 // The alert outlives the page that knew which clip it was about.
-pub(crate) fn about_clips(clips: &[String], error: &Localized) -> Localized {
+pub fn about_clips(clips: &[String], error: &Localized) -> Localized {
     let Some((first, others)) = clips.split_first() else {
         return error.clone();
     };

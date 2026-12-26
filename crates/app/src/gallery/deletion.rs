@@ -5,16 +5,23 @@ use slint::Global;
 
 use super::GalleryPage;
 use crate::ui::Gallery;
+use crate::window;
 use crate::wiring::handler;
+use crate::worker::Outcome;
 
 impl GalleryPage {
     pub(super) fn trashed(&self, asked: &[String], answer: Trashed) {
-        self.thrown(asked, answer.trouble().cloned());
+        self.state.borrow_mut().thrown(asked);
+        let troubles = answer.troubles(asked);
+        if troubles.is_empty() && answer.without_bin.is_empty() {
+            return;
+        }
+        window::tell(troubles);
         if !answer.without_bin.is_empty() {
             self.deletion.borrow_mut().add(answer.without_bin);
             self.draw_deletion();
-            self.load();
         }
+        self.load();
     }
 
     pub(super) fn draw_deletion(&self) {
@@ -36,13 +43,12 @@ impl GalleryPage {
     fn delete_for_good(&self) {
         let paths = self.deletion.borrow_mut().take();
         self.draw_deletion();
+        let asked = paths.clone();
         self.change(
             paths.clone(),
-            move |core| core.delete_clips_for_good(paths),
-            |page, (_, error)| {
-                if let Some(error) = error {
-                    page.fail(error);
-                }
+            move |core| core.delete_clips_for_good(asked),
+            move |page, answer| {
+                window::tell(answer.troubles(&paths));
                 page.load();
             },
         );
