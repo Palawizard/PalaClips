@@ -672,7 +672,8 @@ Erreurs de lecture d'une vidéo (lecteur, export, compression, calibrage, ondes)
 `file_missing`, `not_a_video`. Lecteur natif, en plus : `clip_damaged` (images illisibles, son et images trop
 éloignés), `playback_screen_lost { detail }` (carte graphique ou fenêtre perdue), `playback_stopped` (erreur
 interne).
-Paramètres : `replay_stopped`, `replay_arm_failed`, `clip_save_failed { reason }`,
+Paramètres : `replay_stopped`, `replay_arm_failed`, `replay_not_disarmed { reason }` (l'ordre de désarmer est
+arrivé au moteur juste après le début d'un enregistrement), `clip_save_failed { reason }`,
 `clip_cut_short { reason }` (v1.2 : écriture d'un clip en cours interrompue, disque plein par
 exemple, ou capture tombée en panne pendant le clip ; le début déjà écrit reste lisible) ;
 `clip_too_short { seconds }` ; `capture_fallback_monitor { title }` ;

@@ -203,6 +203,21 @@ fn the_end_of_a_game_waits_for_the_recording_in_the_queue_of_the_engine() {
 }
 
 #[test]
+fn a_recording_that_has_just_started_is_not_cut_by_an_order_to_disarm() {
+    let (mut core, received) = running_core(without_its_window());
+    core.recording = Some(Recording {
+        replay_was_armed: true,
+    });
+    let (commands, orders) = bounded(3);
+    for command in [Command::Disarm, Command::StopRecording, Command::Shutdown] {
+        commands.send(command).expect("order");
+    }
+    core.run(&orders);
+    let expected = ["replay_not_disarmed", "ReplayArmed", "Idle"];
+    assert_eq!(said(&received), expected);
+}
+
+#[test]
 fn a_game_that_ends_during_a_calibration_leaves_the_replay_disarmed() {
     let (mut core, received) = running_core(without_its_window());
     let (reply, _answer) = bounded(1);

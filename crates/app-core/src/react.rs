@@ -18,7 +18,9 @@ fn failure_title(code: &str) -> Option<&'static str> {
         "recording_not_recovered" | "recordings_not_recovered" | "recordings_unreadable" => {
             Some("toast.recordingNotRecovered")
         }
-        REPLAY_ARM_FAILED | "calibration_running" => Some("toast.actionFailed"),
+        REPLAY_ARM_FAILED | "replay_not_disarmed" | "calibration_running" => {
+            Some("toast.actionFailed")
+        }
         _ => None,
     }
 }
@@ -445,6 +447,7 @@ mod tests {
         for (code, title) in [
             ("clip_save_failed", "Clip non sauvegardé"),
             ("replay_arm_failed", "Action impossible"),
+            ("replay_not_disarmed", "Action impossible"),
             ("clip_cut_short", "Clip interrompu"),
             ("recording_failed", "Enregistrement arrêté"),
             ("replay_stopped", "Replay arrêté"),
