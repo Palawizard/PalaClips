@@ -2,6 +2,7 @@ use palaclips_app_core::system::StorageStatus;
 use palaclips_app_core::view::alerts::Dismissed;
 use palaclips_app_core::view::last_list::LastList;
 use palaclips_app_core::view::library::{PendingRefresh, brings_a_clip};
+use palaclips_app_core::view::menu::CardAction;
 use palaclips_app_core::view::performance::Measures;
 use palaclips_app_core::view::status::PendingActions;
 use palaclips_engine::events::{EngineEvent, Localized};
@@ -24,6 +25,7 @@ pub struct State {
     pub performance_open: bool,
     pub action_error: Option<Localized>,
     pub notice: Option<Localized>,
+    pub menu: Option<(String, Vec<CardAction>)>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]

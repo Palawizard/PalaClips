@@ -8,7 +8,7 @@ use palaclips_engine::events::{EngineEvent, EngineState, Localized, SaveOrigin, 
 use crate::AppCore;
 use crate::i18n;
 use crate::notice::Opens;
-use crate::status::{CLIP_NOT_LISTED, REPLAY_ARM_FAILED, alert};
+use crate::status::{CLIP_NOT_LISTED, REPLAY_ARM_FAILED, REPLAY_NOT_DISARMED, alert};
 use crate::view::format::clock;
 
 // Nobody looks at the app when these come: after an accepted action, or as it starts with Windows.
@@ -18,7 +18,9 @@ fn failure_title(code: &str) -> Option<&'static str> {
         "recording_not_recovered" | "recordings_not_recovered" | "recordings_unreadable" => {
             Some("toast.recordingNotRecovered")
         }
-        REPLAY_ARM_FAILED | "calibration_running" => Some("toast.actionFailed"),
+        REPLAY_ARM_FAILED | REPLAY_NOT_DISARMED | "calibration_running" => {
+            Some("toast.actionFailed")
+        }
         _ => None,
     }
 }
@@ -30,6 +32,8 @@ const CUT: [(&str, &str); 4] = [
     ("clip_cut_short", "toast.clipCutShort"),
     ("encoder_reset", "toast.captureInterrupted"),
 ];
+// The end of a game is no failure.
+const EXPECTED: &str = "captured_window_closed";
 const ONE_CUT: Duration = Duration::from_secs(1);
 
 impl AppCore {
@@ -94,7 +98,16 @@ impl AppCore {
             return;
         };
         let bodies: Vec<&str> = told.iter().map(|(_, body)| body.as_str()).collect();
-        self.tell_failure(title, bodies.join("\n"));
+        let body = bodies.join("\n");
+        let expected = |text: &Localized| {
+            let reason = text.params.get("reason");
+            reason.is_some_and(|reason| reason["code"] == EXPECTED)
+        };
+        if cut.iter().all(expected) {
+            self.tell_quietly(title, body);
+        } else {
+            self.tell_failure(title, body);
+        }
     }
 
     fn state_changed(&self, state: EngineState) {
@@ -434,6 +447,7 @@ mod tests {
         for (code, title) in [
             ("clip_save_failed", "Clip non sauvegardé"),
             ("replay_arm_failed", "Action impossible"),
+            ("replay_not_disarmed", "Action impossible"),
             ("clip_cut_short", "Clip interrompu"),
             ("recording_failed", "Enregistrement arrêté"),
             ("replay_stopped", "Replay arrêté"),
@@ -482,11 +496,34 @@ mod tests {
         assert!(told[0].starts_with("Enregistrement arrêté"));
         assert!(told[1].starts_with("Le replay s'est arrêté"));
         assert!(told[2].starts_with("Clip arrêté avant la fin"));
-        assert!(told[3].starts_with("La capture s'est interrompue"));
+        assert!(told[3].starts_with("Capture interrompue"));
 
         ends("replay_stopped", Duration::ZERO);
         wait_until(|| app.shell.toasts().len() == 2);
         assert_eq!(app.shell.toasts()[1].0, "Replay arrêté");
+    }
+
+    #[test]
+    fn the_end_of_a_game_is_seen_without_the_sound_of_a_failure() {
+        let ends = |app: &TestApp, code, reason| {
+            let text = Localized::new(code).with("reason", Localized::new(reason));
+            app.core.part_of_a_cut(&text, NEVER);
+        };
+        let app = TestApp::new("game-over");
+        ends(&app, "clip_cut_short", EXPECTED);
+        ends(&app, "replay_stopped", EXPECTED);
+        app.core.tell_the_cut();
+        let [(title, body)] = &app.shell.toasts()[..] else {
+            panic!("{:?}", app.shell.toasts());
+        };
+        assert_eq!(title, "Replay arrêté");
+        assert!(body.contains("la fenêtre capturée a été fermée"), "{body}");
+        assert!(app.shell.sounds().is_empty());
+
+        ends(&app, "clip_cut_short", EXPECTED);
+        ends(&app, "recording_failed", "disk_full");
+        app.core.tell_the_cut();
+        assert_eq!(app.shell.sounds(), [Sound::Failed]);
     }
 
     #[test]

@@ -1,8 +1,8 @@
 import { Theme, Icon, Separator } from "theme.slint";
 import { Texts } from "texts.slint";
 import { Pressable } from "controls.slint";
-import { Dot } from "dot.slint";
-import { Shell, Place, RailMark } from "model.slint";
+import { StateDot } from "dot.slint";
+import { Shell, Place, ReplayMark } from "model.slint";
 
 export component Mark inherits Rectangle {
     width: 32px;
@@ -62,19 +62,13 @@ component RailItem inherits Pressable {
 }
 
 component ReplayState inherits VerticalLayout {
-    property <bool> off: Shell.replay.mark == RailMark.disarmed;
+    property <bool> off: Shell.replay.mark == ReplayMark.disarmed;
     spacing: 6px;
     accessible-role: text;
     accessible-label: Texts.t(Shell.replay.said);
     HorizontalLayout {
         alignment: center;
-        Dot {
-            filled: !root.off;
-            tone: root.off ? Theme.ink-3
-                : Shell.replay.mark == RailMark.recording ? Theme.rec
-                : Shell.replay.mark == RailMark.failed ? Theme.warn
-                : Theme.ink;
-        }
+        StateDot { mark: Shell.replay.mark; }
     }
     Text {
         text: Texts.t(Shell.replay.word);

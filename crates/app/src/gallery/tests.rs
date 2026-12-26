@@ -1,7 +1,8 @@
 use std::ops::Range;
 
 use palaclips_app_core::AppEvent;
-use palaclips_app_core::testing::{TestApp, listed_clip};
+use palaclips_app_core::clips::Trashed;
+use palaclips_app_core::testing::{TestApp, delete_once_free, listed_clip};
 use palaclips_engine::library::ClipKind;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::private_unstable_api::re_exports::AccessibleRole;
@@ -13,8 +14,10 @@ use crate::ui::{Compress, Menus, Place, Shell};
 
 // Noon in London on 14 November 2023: an hour of clips is on the same day.
 mod changes;
+mod joining;
 mod outcomes;
 mod recycle;
+mod selecting;
 
 const NEWEST_MS: u64 = 1_699_963_200_000;
 const MINUTE_MS: u64 = 60_000;
@@ -71,7 +74,7 @@ impl Opened {
     }
 
     fn middle(&self, title: &str) -> (f32, f32) {
-        inside(&self.item(AccessibleRole::ListItem, title), 0.5, 1.0 / 3.0)
+        inside(&self.item(AccessibleRole::ListItem, title), 0.25, 1.0 / 3.0)
     }
 
     fn focus_first(&self) {
@@ -231,7 +234,7 @@ fn the_mouse_selects_one_clip_or_several() {
     }
     assert_eq!(opened.selected(), ["clip 0", "clip 2"]);
     opened.click(opened.middle("clip 1,"), left);
-    assert_eq!(opened.shown().get_selected(), 0);
+    assert_eq!(opened.selected(), ["clip 1"]);
     opened.assert_card_focus("clip 1,");
 }
 
@@ -249,6 +252,9 @@ fn one_click_plays_a_clip_only_when_asked_and_never_while_selecting() {
     assert_eq!(asked.take(), Vec::<String>::new());
     let first = opened.cards()[0].path.to_string();
 
+    app.core
+        .update(|settings| settings.player.play_on_click = true)
+        .expect("settings");
     Shell::get(opened.page.ui()).set_play_on_click(true);
     opened.settle();
     opened.click(opened.middle("clip 0,"), left);
@@ -288,7 +294,7 @@ fn a_menu_acts_on_the_whole_selection_or_on_the_card_below_it() {
     opened.hold(&[Key::Shift], Key::RightArrow);
     let right = PointerEventButton::Right;
     opened.click(opened.middle("clip 0,"), right);
-    assert_eq!(opened.menu().len(), 5);
+    assert_eq!(opened.menu().len(), 6);
     opened.press(Key::Escape);
     opened.assert_card_focus("clip 0,");
     assert_eq!(opened.shown().get_selected(), 2);
@@ -405,9 +411,11 @@ fn the_time_to_undo_ends_with_its_notice() {
     opened.answer(Ok(clips(0..3)));
     assert_eq!(opened.titles(), ["clip 1", "clip 2"], "still leaving");
     let path = clips(0..1)[0].path.clone();
-    opened
-        .gallery()
-        .thrown(&[path], Some(Localized::new("clip_unknown")));
+    let refused = Trashed {
+        refused: Some(Localized::new("clip_unknown")),
+        ..Trashed::default()
+    };
+    opened.gallery().trashed(&[path], refused);
     opened.answer(Ok(clips(0..3)));
     assert_eq!(opened.titles().len(), 3, "it could not be deleted");
     assert_ne!(opened.shown().get_error(), "");
@@ -541,7 +549,7 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     let app = TestApp::new("gallery-screen-reader");
     let opened = Opened::with(&app, clips(0..8));
     assert_eq!(opened.cards().len(), 8);
-    assert_eq!(opened.reach_every_control(), 39);
+    assert_eq!(opened.reach_every_control(), 47);
 }
 
 #[test]

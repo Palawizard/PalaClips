@@ -1,12 +1,10 @@
 use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::view::format::{bytes, clock};
 use palaclips_app_core::view::gallery::{
-    Calendar, card_description, card_time, clip_title, game_beside_the_title,
+    Calendar, card_description, card_time, clip_title, game_beside_the_title, track_names,
 };
 use palaclips_app_core::view::grid::{PlacedCard, PlacedDay};
-use palaclips_app_core::view::menu::{
-    CardAction, CardMenuRow, favorite_key, gallery_shortcuts, standing_key,
-};
+use palaclips_app_core::view::menu::{favorite_key, gallery_shortcuts, standing_key};
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::library::{Clip, ClipKind, ClipSort};
 use slint::Model;
@@ -14,7 +12,7 @@ use slint::Model;
 use crate::menus::shortcuts;
 use crate::pictures::Picture;
 use crate::tiles::track_colors;
-use crate::ui::{GalleryCard, GalleryDay, MenuIcon, MenuRow};
+use crate::ui::{GalleryCard, GalleryDay, MenuRow};
 
 pub struct Scene<'a> {
     pub calendar: &'a Calendar,
@@ -31,15 +29,15 @@ impl Scene<'_> {
         selected: bool,
     ) -> GalleryCard {
         let language = self.calendar.language;
-        let title = clip_title(language, clip);
-        let named = |key| phrase(language, key, &[("name", title.as_str().into())]).into();
+        let title = clip_title(clip);
+        let named = |key| phrase(language, key, &[("name", title.into())]).into();
         GalleryCard {
             path: clip.path.as_str().into(),
             index: place.index as i32,
             x: place.x,
             y: place.y,
             file_name: clip.name.as_str().into(),
-            game: game_beside_the_title(language, clip).into(),
+            game: game_beside_the_title(clip).into(),
             time: card_time(self.calendar, self.sort, clip.modified_ms).into(),
             size: bytes(language, clip.size_bytes, 0).into(),
             duration: clock(clip.duration_secs).into(),
@@ -57,6 +55,7 @@ impl Scene<'_> {
                 .into(),
             selected,
             tracks: track_colors(&clip.tracks, self.audio),
+            track_names: track_names(language, &clip.tracks).into(),
             title: title.into(),
         }
     }
@@ -86,22 +85,4 @@ pub fn same_card(a: &GalleryCard, b: &GalleryCard) -> bool {
 
 pub fn shortcut_rows(language: Language) -> Vec<MenuRow> {
     shortcuts(gallery_shortcuts(language))
-}
-
-pub fn menu_row(row: CardMenuRow) -> MenuRow {
-    MenuRow {
-        text: row.text.into(),
-        keys: row.keys.into(),
-        icon: match row.action {
-            CardAction::Open => MenuIcon::Open,
-            CardAction::Favorite => MenuIcon::Star,
-            CardAction::Rename => MenuIcon::Pencil,
-            CardAction::Copy => MenuIcon::Copy,
-            CardAction::Compress => MenuIcon::Shrink,
-            CardAction::Reveal => MenuIcon::Folder,
-            CardAction::Select => MenuIcon::Select,
-            CardAction::Trash => MenuIcon::Trash,
-        },
-        disabled: false,
-    }
 }

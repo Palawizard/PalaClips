@@ -12,6 +12,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Boutons latéraux de la souris : Précédent sort du plein écran, ferme le clip, puis revient à la page d'avant ;
   Suivant refait le chemin et rouvre le clip. Des changements non appliqués posent la même question qu'un clic
   dans la barre latérale (#173).
+- Galerie : "Assembler" met plusieurs clips sélectionnés bout à bout dans un nouveau fichier, sans
+  réencodage et avec toutes leurs pistes. L'ordre se change avant de lancer et les originaux restent. Des
+  clips trop différents (codec, taille, images par seconde, pistes...) sont refusés avec la raison. Adapté
+  du code de JosueMeserom (#160).
+- Galerie : une case au survol de chaque carte sélectionne plusieurs clips. La barre qui s'affiche alors en
+  bas permet de tout sélectionner, copier, mettre en favoris, compresser, assembler ou jeter la sélection.
+- Galerie : une carte, ou toute la sélection, se glisse vers Discord, un dossier ou une autre application,
+  qui en reçoit une copie.
 - Interface et installeur en chinois simplifié, d'office sur un Windows dans cette langue ou au choix dans
   Réglages → Général. Traduction de @Well2333 (#190).
 
@@ -19,8 +27,37 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande
   d'abord confirmation, avec le nom du fichier qui va à la Corbeille. "Ne plus demander" coupe la
   question, et Réglages → Général la fait revenir (#173).
+- Page État : une alerte tient sur une ligne, avec un bouton vers le réglage quand il y en a un pour la
+  corriger. Un chevron ouvre le texte entier, et "Tout masquer" retire toutes les alertes. Avec trois alertes, les pistes restent
+  visibles dans la plus petite fenêtre.
+- Messages d'alerte plus courts.
+- Replay armé : la pastille est pleine, de la couleur du texte. Le rouge ne sert plus qu'à un enregistrement
+  en cours.
+- Page État : un clic droit sur un des derniers clips l'ouvre, le copie, le compresse ou le montre dans son
+  dossier, Ctrl+C copie le fichier, et "Voir tout" mène à la galerie. Dans une grande fenêtre, les derniers
+  clips s'affichent sur deux colonnes.
+- Page État : le temps et la taille d'un enregistrement ne s'affichent que quand il tourne, et la mémoire du
+  tampon n'est plus que dans Performances.
 
 ### Corrigé
+- Galerie : un clic sur la pastille Lecture lit le clip, un clic ailleurs sur la carte le sélectionne.
+- Galerie : le tri et les raccourcis restent visibles pendant une sélection. Les messages s'affichent un par
+  un en bas de la page et ne déplacent plus les clips.
+- Galerie : le titre d'un clip prend toute la largeur de la carte, l'étoile reste au bord, et les noms des
+  pistes s'affichent au survol de leurs couleurs.
+- Un clip rangé hors d'un dossier de jeu ne s'affiche plus comme un clip du jeu "Clip", et la page État
+  montre le nom d'un clip renommé.
+- Fermer le jeu dont la fenêtre est capturée donne une seule notification, sans son d'échec, au lieu de deux.
+- Désarmer le replay pendant un enregistrement n'arrête plus l'enregistrement : le bouton est grisé avec la
+  raison, et le raccourci affiche un message.
+- Un raccourci déjà pris par une autre application est annoncé par une notification au lancement.
+- Galerie : sur un disque sans Corbeille, un clip n'est plus supprimé définitivement sans prévenir. Une
+  question le dit d'abord, et le clip reste si la réponse est non.
+- Un clip que Windows retire du dossier sans confirmer sa mise à la Corbeille sort de la galerie, et un
+  message donne son nom.
+- Débrancher l'écran capturé n'est plus annoncé comme la fermeture d'une fenêtre.
+- Installer une mise à jour est refusé pendant un clip, un export, un assemblage ou une compression, comme
+  pendant un enregistrement, et un message dit pourquoi.
 - Sur un Windows qui n'est pas en chinois, des caractères chinois simplifiés d'un nom de clip, d'application ou de
   fenêtre restaient blancs (#190).
 

@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
@@ -257,6 +258,17 @@ fn alerts(app: &TestApp) -> Vec<&'static str> {
     told(&app.core)
 }
 
+// The watch of the folder may be the one that applies the quota, and tells it a moment later.
+fn told_of_the_deletion(app: &TestApp) {
+    wait_until(|| alerts(app) == ["quota_deleted"]);
+}
+
+fn alone() -> std::fs::OpenOptions {
+    let mut options = std::fs::OpenOptions::new();
+    options.share_mode(0);
+    options
+}
+
 #[test]
 fn a_folder_already_over_the_quota_loses_nothing_and_turns_the_quota_off() {
     let app = TestApp::with_engine("quota-folder-over");
@@ -318,16 +330,16 @@ fn another_setting_does_not_take_back_what_was_agreed_to() {
     let other = serde_json::json!({ "replay": { "duration_secs": 45 } });
     app.core.set_config(other).expect("setting");
     set_quota(&app, 1);
-    assert_eq!(alerts(&app), ["quota_deleted"]);
+    told_of_the_deletion(&app);
     assert!(!videos.exists());
 }
 
 #[test]
 fn a_quota_waits_for_a_clip_out_of_reach_and_then_shows_it() {
     let app = TestApp::with_engine("quota-locked");
+    app.stop_watching();
     let videos = app.large_clip("locked", 2_000_000_000);
-    let mut alone = std::fs::OpenOptions::new();
-    let lock = alone.read(true).share_mode(0).open(&videos).expect("lock");
+    let lock = alone().read(true).open(&videos).expect("lock");
     app.open_library();
     let refused = app.core.quota_preview(1).expect_err("locked");
     let name = videos.file_name().expect("name").to_string_lossy();
@@ -337,7 +349,7 @@ fn a_quota_waits_for_a_clip_out_of_reach_and_then_shows_it() {
     let preview = app.core.quota_preview(1).expect("preview");
     assert_eq!(preview.deleted.len(), 1);
     set_quota(&app, 1);
-    assert_eq!(alerts(&app), ["quota_deleted"]);
+    told_of_the_deletion(&app);
     assert!(!videos.exists());
 }
 
@@ -347,9 +359,10 @@ fn a_clip_copied_during_the_question_refuses_the_quota_and_says_why() {
     let videos = app.large_clip("shown", 2_000_000_000);
     app.open_library();
     app.core.quota_preview(1).expect("preview");
-    let copied = app.clip("copied");
-    let mut alone = std::fs::OpenOptions::new();
-    let lock = alone.read(true).share_mode(0).open(&copied).expect("lock");
+    let copied = videos.with_file_name("copied.mp4");
+    let lock = alone().write(true).create_new(true).open(&copied);
+    let mut lock = lock.expect("lock");
+    lock.write_all(b"the start of a clip").expect("copy");
     let quota = serde_json::json!({ "storage": { "quota_gb": 1 } });
     let refused = app.core.set_config(quota).expect_err("being copied");
     assert_eq!(refused.code, "clip_busy");
@@ -424,7 +437,7 @@ fn a_quota_agreed_to_in_a_folder_deletes_nothing_in_another() {
     assert_eq!(quota_of(&app), None);
     app.core.quota_preview(1).expect("preview");
     set_quota(&app, 1);
-    assert_eq!(alerts(&app), ["quota_deleted"]);
+    told_of_the_deletion(&app);
     assert!(!videos.exists());
 }
 

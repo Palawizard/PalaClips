@@ -52,11 +52,11 @@ impl Scene<'_> {
     pub fn show_clip(&self, shown: &Player<'_>) {
         let (opened, language) = (self.opened, self.language());
         let clip = &opened.clip;
-        let game = game_beside_the_title(language, clip);
-        let title = clip_title(language, clip);
+        let game = game_beside_the_title(clip);
+        let title = clip_title(clip);
         let when = self.calendar.day_and_time(clip.modified_ms);
         let size = bytes(language, clip.size_bytes, 0);
-        shown.set_heading_label(read_together(&[&title, &when, &size, &game]).into());
+        shown.set_heading_label(read_together(&[title, &when, &size, game]).into());
         shown.set_title(title.into());
         shown.set_file_name(clip.name.as_str().into());
         shown.set_when(when.into());
@@ -78,7 +78,7 @@ impl Scene<'_> {
             SharedString::default()
         });
         shown.set_notice(if opened.copied {
-            self.text("gallery.copied")
+            self.text("messages.clip_copied")
         } else {
             SharedString::default()
         });

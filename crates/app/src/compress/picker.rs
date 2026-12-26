@@ -327,7 +327,7 @@ fn card(
         index: place.index as i32,
         x: place.x,
         y: place.y,
-        title: clip_title(calendar.language, clip).into(),
+        title: clip_title(clip).into(),
         detail: card_detail(calendar, clip).into(),
         duration: clock(clip.duration_secs).into(),
         label: card_description(calendar, clip).into(),

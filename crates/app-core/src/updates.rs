@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use palaclips_engine::events::{EngineState, Localized, Severity};
+use palaclips_engine::events::{Localized, Severity};
 use url::Url;
 
 use crate::AppCore;
@@ -57,18 +57,26 @@ impl AppCore {
     }
 
     pub fn allow_update(&self) -> Result<(), Localized> {
-        if self.state() == EngineState::Recording {
-            return Err(Localized::new("update_while_recording"));
-        }
-        Ok(())
+        let work = self.work_to_stop();
+        let refused = if work.recording {
+            "update_while_recording"
+        } else if work.clip {
+            "update_while_clip"
+        } else if work.files {
+            "update_while_writing"
+        } else {
+            return Ok(());
+        };
+        Err(Localized::new(refused))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::events::EngineEvent;
+    use palaclips_engine::events::{EngineEvent, EngineState};
 
     use super::*;
+    use crate::compress::JobState;
     use crate::testing::TestApp;
 
     #[test]
@@ -80,6 +88,24 @@ mod tests {
         });
         let refused = app.core.allow_update().expect_err("recording");
         assert_eq!(refused.code, "update_while_recording");
+    }
+
+    #[test]
+    fn an_update_waits_for_the_end_of_a_clip_or_of_a_video() {
+        let app = TestApp::new("update-writing");
+        let refused = || app.core.allow_update().err().map(|error| error.code);
+        let clip = |ends_in_secs| app.receive(EngineEvent::PostRoll { ends_in_secs });
+        clip(Some(10.0));
+        assert_eq!(refused(), Some("update_while_clip"));
+        clip(None);
+        assert_eq!(refused(), None);
+        app.running_export(7);
+        assert_eq!(refused(), Some("update_while_writing"));
+        app.core.forget_export(7);
+        let job = app.held_job("a.mp4", JobState::Queued);
+        assert_eq!(refused(), Some("update_while_writing"));
+        app.move_job(job.id, JobState::Cancelled);
+        assert_eq!(refused(), None);
     }
 
     #[test]

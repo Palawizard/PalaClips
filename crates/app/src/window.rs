@@ -21,7 +21,7 @@ use crate::keyboard::Keyboard;
 use crate::page::Page;
 use crate::ui::{MainWindow, Motion, Palette, Shell};
 use crate::worker::Worker;
-use crate::{app, desktop, icons, motion};
+use crate::{app, desktop, drag, icons, motion};
 
 const TEST_WINDOW_ENV: &str = "PALACLIPS_TEST_WINDOW";
 const LAST_WORK: Duration = Duration::from_secs(2);
@@ -348,6 +348,10 @@ fn watch(page: &Rc<Page>) {
 
 // Windows says each file on its own, when it comes over the window then when it is dropped.
 fn follow_files(event: &WindowEvent) {
+    // A clip of the gallery that passes over its own window.
+    if drag::under_way() {
+        return;
+    }
     match event {
         WindowEvent::HoveredFile(_) => {
             app::on_main_thread(|| with_page(|page| page.compress().files_over(true)));
@@ -371,10 +375,32 @@ pub fn follow_rate(page: &Page, rate: LevelRate) {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_app_core::testing::TestApp;
+    use slint::Model;
     use slint::winit_030::winit::dpi::PhysicalSize;
     use slint::winit_030::winit::event::DeviceId;
 
     use super::*;
+    use crate::testing::Opened;
+    use crate::ui::{Compress, Place};
+
+    #[test]
+    fn a_clip_dragged_over_its_own_window_is_not_dropped_on_it() {
+        let app = TestApp::with_engine("window-own-drag");
+        let video = app.video_clip("ace");
+        let opened = Opened::at(&app, Place::Compress);
+        listen(&opened.page);
+        let shown = Compress::get(opened.page.ui());
+        for (its_own, taken) in [(true, 0), (false, 1)] {
+            drag::UNDER_WAY.set(its_own);
+            follow_files(&WindowEvent::HoveredFile(video.clone()));
+            opened.work_done();
+            assert_eq!(shown.get_dropping(), !its_own);
+            follow_files(&WindowEvent::DroppedFile(video.clone()));
+            opened.work_done();
+            assert_eq!(shown.get_drafts().row_count(), taken);
+        }
+    }
 
     #[test]
     fn the_side_buttons_of_the_mouse_move_when_they_are_pressed() {

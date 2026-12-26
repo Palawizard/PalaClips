@@ -501,17 +501,21 @@ d'une erreur système.
 | `clip_beside` | clip précédent ou suivant dans la liste de `list_clips` (Page préc. et Page suiv. dans le lecteur) ; un clip que les filtres cachent a ses voisins dans toute la bibliothèque ; rien avant le premier ni après le dernier |
 | `get_clip` | un clip de la bibliothèque ; fichier disparu → `file_missing` et retrait de la bibliothèque (`LibraryChanged { removed }`) si le dossier des clips est accessible, chemin inconnu → `clip_unknown`. Sert à ouvrir le lecteur depuis "Derniers clips" |
 | `clip_mix` / `set_clip_mix` | GAL-04 : état du lecteur par clip, `{ tracks: [{ volume, mute, solo }], full_mix_chosen }` (colonne `mix` de la bibliothèque, suit le renommage ; volume borné à 0-1) ; `null` = jamais réglé. `full_mix_chosen` = la piste 1 a été coupée ou réactivée à la main, ou le solo donné par le réglage a été relâché ; sinon les réglages `mute_full_mix` et `solo_full_mix` s'appliquent par-dessus : piste 1 coupée, sauf si elle est en solo, ou seule, sauf si une autre piste a été réglée |
-| `set_clip_favorite` / `rename_clip` / `trash_clip` / `reveal_clip` | GAL-05 : favori ; renommer le fichier (mêmes règles de nom que les dossiers de jeux, miniature renommée, favori gardé) ; Corbeille (`SHFileOperationW` + `FOF_ALLOWUNDO`) ; Explorateur sur le fichier. Un chemin absent de la bibliothèque est refusé (`clip_unknown`) |
+| `set_clip_favorite` / `rename_clip` / `trash_clip` / `reveal_clip` | GAL-05 : favori ; renommer le fichier (mêmes règles de nom que les dossiers de jeux, miniature renommée, favori gardé) ; Corbeille (`IFileOperation` + `FOFX_RECYCLEONDELETE`), refusée avec `no_recycle_bin` là où Windows supprimerait pour de bon : le clip revient dans la galerie, qui demande avant `delete_clips_for_good` ; Explorateur sur le fichier. Un chemin absent de la bibliothèque est refusé (`clip_unknown`) |
 | `quota_preview` | STO-04 : taille totale et clips qui seraient supprimés (plus anciens, jamais un favori ni un enregistrement en cours) ; relit d'abord tout le dossier : inaccessible → `clips_folder_unreachable`, sous-dossier ou vidéo impossible à lire → `clips_unreadable { path }`, vidéo encore en cours d'écriture ou verrouillée → `clip_busy { name }`. Exceptions : le dossier par défaut pas encore créé, les sous-dossiers cachés et système de Windows et, quand le dossier des clips est un disque entier, ceux que le compte n'a pas le droit de lire (`WindowsApps`) sans clip connu. Un `.mp4` abîmé est ignoré, donc jamais compté ni supprimé. Sans ce refus, des clips jamais montrés seraient supprimés plus tard |
 | `clip_peaks` | forme d'onde de chaque piste, lue dans le clip lui-même : 200 pics (0-255) par seconde, chacun à son temps dans le fichier, sans fichier intermédiaire |
+| `clip_files` | GAL-05 : chemins vérifiés des clips glissés hors de la fenêtre ; `library::drag_files` les donne à Windows comme l'Explorateur, en copie seulement, et rend la main au dépôt |
 | `copy_clip` | GAL-05 : copie le fichier dans le presse-papiers (`CF_HDROP`) pour le coller dans Discord ou l'Explorateur |
 | `start_export` / `cancel_export` | GAL-06/07 : `{ path, name, replaces, start_secs, end_secs, precise, tracks, gains, mix, mix_title }` → id. `gains` : un volume (0-1) par piste choisie, appliqué au mixage (le lecteur envoie ses volumes ; absent = 1). Rapide : copie depuis l'image clé au début ou juste avant ; précis : décodage puis réencodage matériel, ou sur le processeur sans encodeur matériel du codec (même codec, débit de la source) à partir de l'image exacte. Pistes audio choisies (positions parmi les pistes audio), copiées, ou mixées en une piste AAC titrée `mix_title`. Fichier `<name>.mp4` dans le dossier du clip (suffixe `_2`... si pris par un fichier ou par un export en cours), écrit en `.part.mp4` puis renommé (la bibliothèque ignore les `.part`). Avec `replaces` (faux par défaut, `name` ignoré), l'extrait fini prend ensuite la place du clip : `ExportReplaces(path)` demande au lecteur de fermer le fichier, le clip est renommé `<clip>_original.mp4`, l'extrait reçoit son nom, sa date, son favori et son compte dans le quota (son mixage aussi si les pistes sont les mêmes), puis l'ancien fichier va à la Corbeille. À la moindre erreur, le clip reprend sa place et l'extrait reste à côté : `ExportFinished` donne alors son `path` et l'`error`, `replace_in_use` (clip encore ouvert après 5 s, ou en attente de compression), `replace_extract_in_use` (l'extrait est ouvert ailleurs), `replace_extract_gone` (l'extrait a disparu, `path` est `null`), `replace_no_bin`, `replace_incomplete` (l'export a un avertissement : le remplacement n'est pas tenté), `replace_not_recycled` (la Corbeille a échoué), `replace_failed { detail }`, ou `replace_original_aside { name }` quand le clip ne peut pas reprendre sa place en 2 s (il garde alors son nom provisoire et son favori, et rien n'est écrasé). Jusqu'au prochain démarrage, le quota ne supprime ni l'original ni l'extrait d'un remplacement raté, même renommés dans l'app ; un remplacement annulé ne protège rien. `replace_maybe_lost` : l'extrait a pris la place du clip et l'ancien fichier n'est plus là, mais Windows a signalé une erreur. Après un remplacement, les compressions de ce clip échouées, annulées ou encore en préparation quittent la file. La mise à la Corbeille passe par `IFileOperation` et refuse ce que Windows supprimerait définitivement (lecteur réseau ou sans Corbeille, fichier trop gros). Erreur `export_empty` si la partie demandée ne contient aucune image. Événements `ExportProgress { id, progress }` (pas de 1 %) et `ExportFinished { id, source, path, replaced, error, warnings }` (`replaced` : `path` est le clip remplacé, y compris avec `replace_maybe_lost` ; sinon c'est un extrait) ; `warnings` accompagne un export réussi : `export_starts_late { seconds }` quand la première image lisible arrive plus de 0,5 s après le début de la découpe, `export_shorter { seconds }` quand le clip s'arrête avant la fin de la découpe, `export_sound_late { tracks }` quand le son d'une piste mixée arrive plus de 10 s après les autres et manque |
+| `can_join` / `next_join` / `start_join` | GAL-09 : `can_join(paths)` compare les clips au premier et refuse avec `join_codec_differs`, `join_encoder_differs`, `join_size_differs`, `join_fps_differs`, `join_sound_differs` ou `join_tracks_differ`. `next_join` donne le numéro avant le départ, parce qu'un événement peut arriver avant la réponse de `start_join(id, paths)`, qui refait le contrôle puis écrit `<premier clip>_assemblage.mp4` à côté du premier clip, dans l'ordre reçu, par copie des paquets et en `.part.mp4` comme un export. `cancel_export(id)` l'arrête et ne laisse aucun fichier. Deux clips ont la même cadence si celle que le fichier déclare (`r_frame_rate`), ou leur moyenne, est la même une fois arrondie. Jusqu'au prochain démarrage, le quota ne supprime ni les clips réunis ni le fichier neuf. Un clip illisible, absent ou inconnu est nommé : `clip_failed { clip, reason }`. Événements `JoinProgress { id, progress }` (pas de 1 %) et `JoinFinished { id, sources, path, error }` |
 | `hotkeys` / `set_hotkeys` | raccourcis globaux (APP-05) : `save_replay`, `toggle_replay`, `toggle_recording` (défaut `Ctrl+Alt+F9`) ; refus des touches sans modificateur (sauf F1 à F11 et F13 à F24), des raccourcis système (Alt+F4, Alt+Tab...), de la touche Windows, de Maj + lettre et des doublons ; conflit = `RegisterHotKey` refusé → retour aux raccourcis précédents. `unavailable_hotkeys` donne les actions dont le raccourci est indisponible, `hotkeys_kept_from_games` celles dont la touche seule n'arrive plus au jeu. Limite : les applis qui lisent le clavier sans `RegisterHotKey` (Discord, overlay NVIDIA) ne sont pas détectées |
 
 Mises à jour (`crates/app/src/updates.rs`) : recherche au démarrage puis toutes les 6 h. Une version nouvelle
 lève l'alerte `update_available { version }` (info). Installer télécharge l'installeur, vérifie sa
 signature minisign puis le lance (`/P /UPDATE`) : c'est lui qui ferme l'app. S'il ne démarre pas ou
-s'arrête, l'app continue et le dit. Erreurs : `update_failed { detail }`, `update_while_recording`, `update_none`.
+s'arrête, l'app continue et le dit. Refusé tant que quelque chose s'écrit : `update_while_recording`,
+`update_while_clip` (clip en cours), `update_while_writing` (export, assemblage ou compression). Autres
+erreurs : `update_failed { detail }`, `update_none`.
 `detail` est un code traduit (`updates/problem.rs`) : `update_unreachable`, `update_server_error`,
 `update_unreadable`, `update_refused`, `update_not_written` (disque plein), `update_blocked` (fichier refusé par
 Windows, par exemple à cause d'un antivirus), `update_not_started`, `update_stopped`.
@@ -585,7 +589,8 @@ dernières.
 
 Une coupure de la capture peut lever plusieurs alertes à la suite (`recording_failed`, `replay_stopped`,
 `clip_cut_short`, `encoder_reset`). `react.rs` les regroupe pendant une seconde en une seule notification,
-titrée d'après la plus grave.
+titrée d'après la plus grave. La fermeture de la fenêtre capturée (`captured_window_closed`) n'est pas un échec : sa
+notification n'a pas de son (`AppCore::tell_quietly`).
 
 Un échec (`AppCore::tell_failure`) a toujours sa notification et son propre son (`Sound::Failed`) ; les
 réglages "Son de confirmation" et "Notification de confirmation" ne coupent que les confirmations. Windows ne joue
@@ -601,7 +606,8 @@ copie demandée depuis un clip que le lecteur ne montre plus a sa propre notific
 
 La zone de notification affiche une `TrayView` (`tray.rs`) calculée d'un bloc : icône (désarmé, estompée ; armé ;
 enregistrement, point rouge), infobulle, et entrées avec leur raccourci. "Sauvegarder" est grisé replay
-désarmé, "Désarmer" pendant un enregistrement. `AppCore::refresh_tray` la recalcule après un changement d'état,
+désarmé, "Désarmer" pendant un enregistrement : `Action::refused` donne la raison (`disarm_while_recording`), que
+`AppCore::run` rend aussi au raccourci et à la page État. `AppCore::refresh_tray` la recalcule après un changement d'état,
 de réglage ou de raccourci et ne l'envoie au shell que si elle a changé.
 
 L'armement automatique (`auto_arm.rs`, réglage `Settings::auto_arm`, désactivé par défaut) n'existe que quand
@@ -623,7 +629,7 @@ ou un replay déjà armé l'oublie. Le désarmement n'est pas annoncé.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `replay_folder_unavailable { path }`, `no_hardware_encoder`, `no_video_encoder`,
-`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
+`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA ; une notification sans son les annonce aussi au lancement), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
 enregistrement, une fois), `recording_recovered { name }` (enregistrement interrompu remuxé au
@@ -654,15 +660,25 @@ retirées par `alert_cleared` dès qu'un chargement réussit).
 Erreurs du remplacement d'un clip par son extrait (v2.1) : `replace_in_use`, `replace_extract_in_use`,
 `replace_extract_gone`, `replace_no_bin`,
 `replace_incomplete`, `replace_original_aside { name }`, `replace_failed { detail }`, `replace_not_recycled`,
-`replace_maybe_lost`. Une suppression ordinaire que la Corbeille refuse : `not_recycled`.
+`replace_maybe_lost`. Une suppression ordinaire que la Corbeille refuse : `not_recycled`, ou
+`no_recycle_bin` (lecteur sans Corbeille, fichier trop gros). Si le fichier a disparu sans que Windows confirme la
+Corbeille : `clip_maybe_lost`, et le clip sort de la bibliothèque. Une suppression définitive refusée parce que
+le fichier est ouvert ailleurs : `clip_in_use`. Ces raisons arrivent dans `clip_failed` ou `clips_failed`, qui
+nomment le clip.
+Raisons (`reason`) d'une capture arrêtée : `video_capture_stopped` (fil de capture ou d'encodage terminé sans autre
+cause), `video_encoder_stopped` (encodeur en erreur), `track_stopped` (fil d'une piste audio terminé),
+`captured_window_closed` (fenêtre seulement : un écran débranché donne `video_capture_stopped` ou l'écran manquant),
+`pc_was_asleep`.
 Copie dans le presse-papiers, encore refusée après une demi-seconde d'essais (v2.1) : `clipboard_failed { detail }`.
+Clips glissés vers une autre appli, refusés par Windows (v2.2) : `drag_failed { detail }`.
 Erreurs de compression (v1.2) : `not_a_video`, `target_too_small { min_mb }`, `over_target`,
 `compress_cancelled`.
 Erreurs de lecture d'une vidéo (lecteur, export, compression, calibrage, ondes) : `read_failed { detail }`,
 `file_missing`, `not_a_video`. Lecteur natif, en plus : `clip_damaged` (images illisibles, son et images trop
 éloignés), `playback_screen_lost { detail }` (carte graphique ou fenêtre perdue), `playback_stopped` (erreur
 interne).
-Paramètres : `replay_stopped`, `replay_arm_failed`, `clip_save_failed { reason }`,
+Paramètres : `replay_stopped`, `replay_arm_failed`, `replay_not_disarmed { reason }` (l'ordre de désarmer est
+arrivé au moteur juste après le début d'un enregistrement ; retirée à la fin de celui-ci), `clip_save_failed { reason }`,
 `clip_cut_short { reason }` (v1.2 : écriture d'un clip en cours interrompue, disque plein par
 exemple, ou capture tombée en panne pendant le clip ; le début déjà écrit reste lisible) ;
 `clip_too_short { seconds }` ; `capture_fallback_monitor { title }` ;
@@ -675,7 +691,9 @@ que la capture est revenue, même si le nouveau fichier est refusé ; après tro
 qui retombe moins de 10 s après sa relance ne retrouve pas les essais déjà pris, sauf si l'utilisateur a arrêté
 le replay ou changé de source entre-temps. Après une veille du PC (`pc_was_asleep`) plus longue que
 le replay, l'alerte ne part que si un enregistrement ou un clip en cours a été coupé : les secondes d'avant
-auraient quitté la mémoire de toute façon) ;
+auraient quitté la mémoire de toute façon. Fenêtre capturée fermée (`captured_window_closed`) : les mêmes essais ont
+lieu, car un jeu peut rouvrir sa fenêtre, mais rien n'est dit avant leur fin. Fenêtre revenue : `encoder_reset`, retirée
+aussitôt ; sinon `replay_stopped`, avec `recording_failed` et `clip_cut_short` s'il y a lieu) ;
 `replay_restarted` (avertissement : la capture est revenue et le replay continue sans les secondes d'avant, mais
 l'enregistrement n'a pas pu reprendre ; retirée quand la capture s'arrête ou redémarre) ;
 `capture_source_rate_limited { rate, fps }` (cadence de composition DWM sous le fps demandé

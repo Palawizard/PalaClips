@@ -18,11 +18,7 @@ component Tool inherits Pressable {
     outline: root.bare ? transparent : root.on ? Theme.ink : Theme.line-strong;
     fill: root.hovered ? Theme.surface-hover : root.on ? Theme.surface-2 : transparent;
     changed hovered => {
-        if self.hovered && self.icon-only {
-            Tips.ask(self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
-        } else {
-            Tips.leave(self.label);
-        }
+        Tips.hover(self.hovered && self.icon-only, self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
     }
     HorizontalLayout {
         cross-axis-alignment: center;
@@ -101,11 +97,7 @@ component Heading inherits Rectangle {
     TouchArea {
         mouse-cursor: default;
         changed has-hover => {
-            if self.has-hover {
-                Tips.ask(Player.file-name, self.absolute-position.x + min(self.width, name.preferred-width) / 2, self.absolute-position.y + self.height);
-            } else {
-                Tips.leave(Player.file-name);
-            }
+            Tips.hover(self.has-hover, Player.file-name, self.absolute-position.x + min(self.width, name.preferred-width) / 2, self.absolute-position.y + self.height);
         }
     }
     name := Text {

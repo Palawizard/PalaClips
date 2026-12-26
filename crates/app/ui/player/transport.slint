@@ -89,11 +89,7 @@ component Tipped inherits Pressable {
     height: 36px;
     fill: root.hovered ? Theme.surface-hover : transparent;
     changed hovered => {
-        if self.hovered {
-            Tips.ask(self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
-        } else {
-            Tips.leave(self.label);
-        }
+        Tips.hover(self.hovered, self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
     }
 }
 

@@ -74,7 +74,7 @@ mod tests {
             assert_eq!(found.body, body);
         };
         let clip_too = "Le clip en cours s'arrête aussi.";
-        let files_too = "L'export ou la compression en cours s'arrête aussi.";
+        let files_too = "L'export, l'assemblage ou la compression en cours s'arrête aussi.";
         said(asked(true, true, false), &recording, &[clip_too]);
         said(asked(true, false, true), &recording, &[files_too]);
         said(asked(true, true, true), &recording, &[clip_too, files_too]);

@@ -1,6 +1,8 @@
 import { Theme, Motion, Title, Prose, Hint } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { ClipTile, TrackPills } from "../clip-tile.slint";
+import { IconButton, TitleButton } from "../controls.slint";
+import { Menus, MenuOwner, MenuPlace } from "../menu.slint";
 import { NoClips } from "../empty.slint";
 import { Shell, Status, ClipCard } from "../model.slint";
 
@@ -15,6 +17,7 @@ component Card inherits ClipTile {
     property <string> hint: Shell.clip-hint;
     accessible-description: root.hint;
     drawn-back: 1 - root.arrival;
+    lit: root.hovered || root.focused || more.hovered || menu.open;
     property <bool> asked: Status.focus-asked == root.clip-card.path;
 
     function answer() {
@@ -22,6 +25,35 @@ component Card inherits ClipTile {
             Status.focus-asked = "";
             root.take-focus();
         }
+    }
+
+    function open-menu(place: MenuPlace, by-keys: bool) {
+        Status.open-menu(root.clip-card.path);
+        menu.show(Status.menu, more.label, place, -1, by-keys);
+    }
+
+    function menu-place() -> MenuPlace {
+        return {
+            x: more.absolute-position.x,
+            y: more.absolute-position.y,
+            width: more.width,
+            height: more.height,
+            from-end: true,
+        };
+    }
+
+    pointed(event) => {
+        if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+            root.take-focus-by-mouse();
+            root.open-menu({ x: root.absolute-position.x + root.pointer-x, y: root.absolute-position.y + root.pointer-y }, false);
+        }
+    }
+    key(event) => {
+        if Menus.asked-by(event) {
+            root.open-menu(root.menu-place(), true);
+            return accept;
+        }
+        return Status.clip-key(root.clip-card.path, event) ? accept : reject;
     }
 
     init => {
@@ -65,10 +97,28 @@ component Card inherits ClipTile {
     TrackPills {
         x: 12px;
         y: root.picture-height + 36px;
-        width: root.plate-width - 24px;
+        width: root.plate-width - 24px - (more.shown ? 28px : 0px);
         tracks: root.clip-card.tracks;
     }
     Tooltip { Hint { text: root.hint; } }
+    more := IconButton {
+        property <bool> shown: root.lit;
+        x: root.plate-width - self.width - 8px;
+        y: root.picture-height + 28px;
+        tab-stop: false;
+        opacity: self.shown ? 1 : 0;
+        icon: @image-url("../icons/ellipsis.svg");
+        label: root.clip-card.actions;
+        clicked => {
+            root.take-focus-by-mouse();
+            root.open-menu(root.menu-place(), false);
+        }
+        Tooltip { Hint { text: more.label + " (" + Texts.t("keys.menu") + ")"; } }
+    }
+    menu := MenuOwner {
+        closed => { root.take-focus(); }
+        chosen(item) => { Status.choose(item); }
+    }
 }
 
 export component RecentClips inherits Rectangle {
@@ -88,7 +138,14 @@ export component RecentClips inherits Rectangle {
         padding: 20px;
         padding-bottom: 24px;
         spacing: 12px;
-        Title { text: Texts.t("clips.title"); }
+        HorizontalLayout {
+            alignment: space-between;
+            Title { text: Texts.t("clips.title"); }
+            if Status.clips.length > 0: TitleButton {
+                text: Texts.t("clips.seeAll");
+                clicked => { Status.open-gallery(); }
+            }
+        }
         if Status.clips-error != "": Prose {
             text: Status.clips-error;
             color: Theme.warn;

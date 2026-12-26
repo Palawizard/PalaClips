@@ -34,6 +34,11 @@ impl Replaced {
         let (clip, extract, aside) = (&self.clip, &self.extract, &self.aside);
         self.library
             .replace(clip, extract, aside, keeps_mix, recycle)
+            .map_err(|refused| {
+                let extract_moved = !extract.exists() && clip.exists();
+                assert_eq!(refused.in_place, extract_moved, "{:?}", refused.error);
+                refused.error
+            })
     }
 
     fn files(&self) -> Vec<Option<(u64, std::time::SystemTime)>> {

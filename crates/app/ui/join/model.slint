@@ -1,0 +1,35 @@
+export struct JoinRow {
+    title: string,
+    detail: string,
+    up: string,
+    down: string,
+    can-rise: bool,
+    can-sink: bool,
+}
+
+export global Join {
+    in property <bool> open;
+    in property <string> title;
+    in property <[JoinRow]> rows;
+    in property <string> total;
+    in property <string> trouble;
+    in property <bool> ready;
+    in property <bool> running;
+    in property <float> done;
+    in property <string> percent;
+
+    out property <int> asked-row;
+    out property <bool> asked-up;
+    out property <int> focus-requests;
+    in-out property <bool> on-the-first;
+
+    callback shift(int, bool) -> int;
+    callback start();
+    callback cancel();
+
+    public function ask-focus(row: int, up: bool) {
+        self.asked-row = row;
+        self.asked-up = up;
+        self.focus-requests += 1;
+    }
+}

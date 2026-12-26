@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
-use palaclips_app_core::clips::Done;
+use palaclips_app_core::actions::about_clips;
+use palaclips_app_core::clips::{Done, Trashed};
 use palaclips_app_core::{AppCore, internal_error};
 use palaclips_engine::events::Localized;
 
@@ -21,17 +22,18 @@ pub fn noted<T>(answer: Result<T, Localized>, about: &str) -> Result<T, Localize
 }
 
 pub trait Outcome {
-    fn failure(&self) -> Option<&Localized>;
+    // Only the clips the action left aside are named: the others went well.
+    fn troubles(&self, asked: &[String]) -> Vec<Localized>;
     fn failed(error: Localized) -> Self;
-
-    fn left_aside(&self, asked: &[String]) -> Vec<String> {
-        asked.to_vec()
-    }
 }
 
 impl<T> Outcome for Result<T, Localized> {
-    fn failure(&self) -> Option<&Localized> {
-        self.as_ref().err()
+    fn troubles(&self, asked: &[String]) -> Vec<Localized> {
+        let error = self.as_ref().err();
+        error
+            .map(|error| about_clips(asked, error))
+            .into_iter()
+            .collect()
     }
 
     fn failed(error: Localized) -> Self {
@@ -40,17 +42,35 @@ impl<T> Outcome for Result<T, Localized> {
 }
 
 impl Outcome for Done {
-    fn failure(&self) -> Option<&Localized> {
-        self.1.as_ref()
+    fn troubles(&self, asked: &[String]) -> Vec<Localized> {
+        let (done, refused) = self;
+        let left = asked.iter().filter(|clip| !done.contains(clip));
+        let left: Vec<String> = left.cloned().collect();
+        let refused = refused.as_ref();
+        refused
+            .map(|error| about_clips(&left, error))
+            .into_iter()
+            .collect()
     }
 
     fn failed(error: Localized) -> Self {
         (Vec::new(), Some(error))
     }
+}
 
-    fn left_aside(&self, asked: &[String]) -> Vec<String> {
-        let left = asked.iter().filter(|clip| !self.0.contains(clip));
-        left.cloned().collect()
+impl Outcome for Trashed {
+    // Nobody is there to answer the question about the clips without a recycle bin.
+    fn troubles(&self, asked: &[String]) -> Vec<Localized> {
+        let mut troubles = self.troubles_beside_the_question(asked);
+        troubles.extend(self.kept_without_bin());
+        troubles
+    }
+
+    fn failed(error: Localized) -> Self {
+        Self {
+            refused: Some(error),
+            ..Self::default()
+        }
     }
 }
 
@@ -94,10 +114,9 @@ fn answer_of<T>(
     })
 }
 
-// Only the clips the action left aside are named: the others went well.
 pub fn tell_lost(core: &AppCore, clips: &[String], answer: &impl Outcome) {
-    if let Some(error) = answer.failure() {
-        core.tell_without_a_window(&answer.left_aside(clips), error);
+    for trouble in answer.troubles(clips) {
+        core.tell_without_a_window(&[], &trouble);
     }
 }
 
@@ -216,6 +235,33 @@ mod tests {
             "not the one that went well"
         );
         assert_eq!(app.shell.toasts().len(), 2);
+    }
+
+    #[test]
+    fn clips_left_for_different_reasons_are_each_told_with_their_own() {
+        let app = TestApp::new("worker-lost-apart");
+        let asked = ["gone", "kept", "lost", "held"].map(|name| format!("C:/clips/{name}.mp4"));
+        let trashed = Trashed {
+            gone: vec![asked[0].clone()],
+            without_bin: vec![asked[1].clone()],
+            maybe_lost: vec![asked[2].clone()],
+            refused: Some(Localized::new("not_recycled")),
+        };
+        tell_lost(&app.core, &asked, &trashed);
+        let alerts = app.core.status().expect("status").alerts;
+        let told = alerts.iter().map(|alert| {
+            let params = &alert.text.params;
+            (params["clip"].clone(), params["reason"]["code"].clone())
+        });
+        let expected = [
+            ("lost.mp4", "clip_maybe_lost"),
+            ("held.mp4", "not_recycled"),
+            ("kept.mp4", "no_recycle_bin"),
+        ];
+        assert_eq!(
+            told.collect::<Vec<_>>(),
+            expected.map(|(clip, code)| (clip.into(), code.into()))
+        );
     }
 
     #[test]

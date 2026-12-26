@@ -388,12 +388,30 @@ struct Shared {
     latest: Mutex<Option<LatestFrame>>,
     counters: Mutex<CaptureCounters>,
     closed: AtomicBool,
+    of_a_window: bool,
     stop: AtomicBool,
 }
 
 impl Shared {
+    fn of(target: &ResolvedTarget) -> Self {
+        Self {
+            of_a_window: matches!(target, ResolvedTarget::Window(_)),
+            ..Self::default()
+        }
+    }
+
     fn latest(&self) -> Option<LatestFrame> {
         self.latest.lock().clone()
+    }
+
+    // A screen that is unplugged ends its capture the same way as a game that closes.
+    fn why_it_closed(&self) -> Option<EngineError> {
+        let closed = self.closed.load(Ordering::Relaxed);
+        closed.then_some(if self.of_a_window {
+            EngineError::CapturedWindowClosed
+        } else {
+            EngineError::VideoCaptureStopped
+        })
     }
 }
 
@@ -460,7 +478,7 @@ fn start_session(
     settings: &VideoSettings,
     color_format: ColorFormat,
 ) -> Result<(Arc<Shared>, CaptureControl<FrameSink, EngineError>)> {
-    let shared = Arc::new(Shared::default());
+    let shared = Arc::new(Shared::of(&target));
     let (first_tx, first_rx) = bounded(1);
     let flags = (shared.clone(), first_tx);
     let control = match target {
@@ -593,9 +611,9 @@ fn run_encoder(
         .then(|| source_mode(&shared, source_screen.as_deref()))
         .flatten();
     while !role.stopped(&shared) {
-        if shared.closed.load(Ordering::Relaxed) {
+        if let Some(closed) = shared.why_it_closed() {
             encoder.finish(&mut send)?;
-            return Err(EngineError::CapturedWindowClosed);
+            return Err(closed);
         }
         let wait = clock.next_deadline() - Hns::now();
         if wait > Hns::ZERO {

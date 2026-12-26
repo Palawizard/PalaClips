@@ -4,7 +4,7 @@ use palaclips_app_core::AppEvent;
 use palaclips_app_core::compress::JobState;
 use palaclips_app_core::export::ExportFinished;
 use palaclips_app_core::i18n::LanguageSetting;
-use palaclips_app_core::testing::TestApp;
+use palaclips_app_core::testing::{TestApp, delete_once_free};
 use palaclips_app_core::view::drafts::DraftRequest;
 use slint::Model;
 use slint::platform::{Key, PointerEventButton};
@@ -267,7 +267,7 @@ fn a_compression_that_fails_while_another_page_is_shown_is_told_there() {
     opened.page.receive(AppEvent::CompressChanged(job));
     let told = Gallery::get(opened.page.ui()).get_error();
     assert!(
-        told.contains("Ace.mp4") && told.contains("disque"),
+        told.contains("ace.mp4") && told.contains("disque"),
         "{told}"
     );
 }
@@ -298,7 +298,7 @@ fn a_video_gone_before_the_start_is_said_and_nothing_is_lost() {
     let (app, opened) = page("compress-gone");
     let video = app.video_clip("ace");
     opened.drop_file(&video);
-    std::fs::remove_file(&video).expect("remove");
+    delete_once_free(&video);
     opened.click_on(AccessibleRole::Button, "Compresser (1)");
     opened.work_done();
     assert!(opened.queue().get_error().contains("ace.mp4"));

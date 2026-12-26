@@ -74,8 +74,11 @@ impl Calendar {
 }
 
 pub fn auto_named(clip: &Clip) -> bool {
-    clip.name
-        .strip_prefix(clip.game.as_str())
+    is_automatic(&clip.game, &clip.name)
+}
+
+fn is_automatic(game: &str, name: &str) -> bool {
+    name.strip_prefix(game)
         .and_then(|rest| strip_pattern(rest, "_0000-00-00_00-00-00"))
         .is_some_and(|rest| {
             let rest = rest.strip_prefix("_replay").unwrap_or(rest);
@@ -98,11 +101,15 @@ fn strip_pattern<'a>(text: &'a str, pattern: &str) -> Option<&'a str> {
     matches.then_some(rest)
 }
 
-pub fn clip_title(language: Language, clip: &Clip) -> String {
-    if auto_named(clip) {
-        game_name(language, &clip.game)
+pub fn clip_title(clip: &Clip) -> &str {
+    title_of(&clip.game, &clip.name)
+}
+
+pub fn title_of<'a>(game: &'a str, name: &'a str) -> &'a str {
+    if !game.is_empty() && is_automatic(game, name) {
+        game
     } else {
-        clip.name.clone()
+        name
     }
 }
 
@@ -114,6 +121,7 @@ pub fn new_name(typed: &str, clip: &Clip) -> Option<String> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Notice {
     Copied(usize),
+    Joined(String),
     Gone(Box<Clip>),
 }
 
@@ -130,10 +138,11 @@ pub fn counted(language: Language, key: &str, count: usize) -> String {
 impl Notice {
     pub fn text(&self, language: Language) -> String {
         match self {
-            Self::Copied(1) => text(language, "gallery.copied"),
+            Self::Copied(1) => text(language, "messages.clip_copied"),
             Self::Copied(count) => counted(language, "gallery.copiedMany", *count),
+            Self::Joined(name) => phrase(language, "join.ready", &[("name", name.as_str().into())]),
             Self::Gone(clip) => {
-                let name = clip_title(language, clip);
+                let name = clip_title(clip);
                 phrase(language, "gallery.clipGone", &[("name", name.into())])
             }
         }
@@ -152,7 +161,7 @@ impl TrashNotice {
     pub fn text(&self, language: Language) -> String {
         match self {
             Self::One(clip) => {
-                let name = clip_title(language, clip);
+                let name = clip_title(clip);
                 phrase(language, "gallery.trashPending", &[("name", name.into())])
             }
             Self::Many(count) => counted(language, "gallery.trashPendingMany", *count),
@@ -189,12 +198,8 @@ pub fn error_shown<'a>(
 }
 
 // An automatic name already says the game.
-pub fn game_beside_the_title(language: Language, clip: &Clip) -> String {
-    if auto_named(clip) {
-        String::new()
-    } else {
-        game_name(language, &clip.game)
-    }
+pub fn game_beside_the_title(clip: &Clip) -> &str {
+    if auto_named(clip) { "" } else { &clip.game }
 }
 
 pub fn read_together(parts: &[&str]) -> String {
@@ -204,14 +209,6 @@ pub fn read_together(parts: &[&str]) -> String {
         .filter(|part| !part.is_empty())
         .collect();
     said.join(", ")
-}
-
-pub fn game_name(language: Language, game: &str) -> String {
-    if game.is_empty() {
-        text(language, "clips.fallbackName")
-    } else {
-        game.to_owned()
-    }
 }
 
 pub fn track_names(language: Language, tracks: &[String]) -> String {
@@ -224,14 +221,13 @@ pub fn track_names(language: Language, tracks: &[String]) -> String {
 
 pub fn card_description(calendar: &Calendar, clip: &Clip) -> String {
     let language = calendar.language;
-    let params = [
-        ("name", clip_title(language, clip).into()),
-        ("game", game_name(language, &clip.game).into()),
-        ("date", calendar.day_and_time(clip.modified_ms).into()),
-        ("duration", clock(clip.duration_secs).into()),
-        ("tracks", track_names(language, &clip.tracks).into()),
-    ];
-    phrase(language, "gallery.card", &params)
+    read_together(&[
+        clip_title(clip),
+        game_beside_the_title(clip),
+        &calendar.day_and_time(clip.modified_ms),
+        &clock(clip.duration_secs),
+        &track_names(language, &clip.tracks),
+    ])
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

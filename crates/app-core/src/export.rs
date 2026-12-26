@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use palaclips_engine::config::check_file_name;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{ExportRequest, Losses, export_clip, partial_path};
+use palaclips_engine::library::{ExportRequest, Losses, export_clip, free_path};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{about_clips, incomplete_clip};
@@ -63,6 +63,22 @@ pub(crate) struct Running {
     pub(crate) replaces: bool,
 }
 
+// What a video has to itself until it ends.
+pub(crate) struct Reserved {
+    pub(crate) cancel: Arc<AtomicBool>,
+    pub(crate) output: PathBuf,
+}
+
+pub(crate) fn by_steps(mut report: impl FnMut(f64)) -> impl FnMut(f64) {
+    let mut reported = -1.0;
+    move |progress| {
+        if progress - reported >= PROGRESS_STEP || progress >= 1.0 {
+            reported = progress;
+            report(progress);
+        }
+    }
+}
+
 impl ExportFinished {
     // What someone has to read when the export bar is not there to show it.
     pub fn trouble(self) -> Vec<Localized> {
@@ -105,24 +121,8 @@ impl AppCore {
         } else {
             Vec::new()
         };
-        let id = self.next_export.fetch_add(1, Ordering::Relaxed);
-        let cancel = Arc::new(AtomicBool::new(false));
-        let output = {
-            let mut exports = self.exports.lock().map_err(|_| internal_error())?;
-            let output = unique_path(&wanted, |path| {
-                exports.values().any(|running| running.output == path)
-            });
-            let (cancel, reserved) = (cancel.clone(), output.clone());
-            exports.insert(
-                id,
-                Running {
-                    cancel,
-                    output: reserved,
-                    replaces: input.replaces,
-                },
-            );
-            output
-        };
+        let id = self.next_video();
+        let Reserved { cancel, output } = self.reserve(id, &wanted, input.replaces)?;
         let request = ExportRequest {
             source,
             output,
@@ -135,20 +135,54 @@ impl AppCore {
             mix_title: input.mix_title,
             mix_kbps: self.config().audio.bitrate_kbps,
         };
+        self.write_apart(id, move |core| {
+            let written = core.export(id, &request, &encoders, &cancel);
+            core.end_export(id, &request, written, input.replaces.then_some(&*cancel));
+        })?;
+        Ok(id)
+    }
+
+    pub(crate) fn next_video(&self) -> u32 {
+        self.next_export.fetch_add(1, Ordering::Relaxed)
+    }
+
+    pub(crate) fn reserve(
+        &self,
+        id: u32,
+        wanted: &Path,
+        replaces: bool,
+    ) -> Result<Reserved, Localized> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let mut exports = self.exports.lock().map_err(|_| internal_error())?;
+        let output = free_path(wanted, |path| {
+            exports.values().any(|running| running.output == path)
+        });
+        let running = Running {
+            cancel: cancel.clone(),
+            output: output.clone(),
+            replaces,
+        };
+        exports.insert(id, running);
+        Ok(Reserved { cancel, output })
+    }
+
+    pub(crate) fn write_apart(
+        self: &Arc<Self>,
+        id: u32,
+        write: impl FnOnce(&Self) + Send + 'static,
+    ) -> Result<(), Localized> {
         let (core, writing) = (self.clone(), self.writers.clone());
-        std::thread::Builder::new()
+        let started = std::thread::Builder::new()
             .name("palaclips-export".into())
             .spawn(move || {
-                let written = core.export(id, &request, &encoders, &cancel);
-                core.end_export(id, &request, written, input.replaces.then_some(&*cancel));
+                write(&core);
                 drop(writing);
-            })
-            .map_err(|error| {
-                tracing::warn!(%error, "export not started");
-                self.forget_export(id);
-                internal_error()
-            })?;
-        Ok(id)
+            });
+        started.map(drop).map_err(|error| {
+            tracing::warn!(%error, "video not started");
+            self.forget_export(id);
+            internal_error()
+        })
     }
 
     fn export(
@@ -158,14 +192,10 @@ impl AppCore {
         encoders: &[EncoderInfo],
         cancel: &AtomicBool,
     ) -> Result<Losses, Localized> {
-        let mut reported = -1.0;
-        let mut report = |progress: f64| {
-            if progress - reported >= PROGRESS_STEP || progress >= 1.0 {
-                reported = progress;
-                let moved = ExportProgress { id, progress };
-                self.shell.emit(&AppEvent::ExportProgress(moved));
-            }
-        };
+        let mut report = by_steps(|progress| {
+            let moved = ExportProgress { id, progress };
+            self.shell.emit(&AppEvent::ExportProgress(moved));
+        });
         guarded(&request.source, &request.output, || {
             export_clip(request, encoders, &mut report, cancel)
         })
@@ -201,7 +231,7 @@ impl AppCore {
         // The quota may already be over: it would take the original that was just said to be kept.
         let gave_up = error.as_ref().is_some_and(|error| error.code != CANCELLED);
         if was_written && replaces.is_some() && gave_up {
-            self.spare_originals(changed.iter().chain([&request.source]));
+            self.keep_from_the_quota(changed.iter().chain([&request.source]));
         }
         self.forget_export(id);
         // The quota waited for the end of a replacement, whatever this end is.
@@ -218,13 +248,13 @@ impl AppCore {
         }));
     }
 
-    fn spare_originals<'a>(&self, files: impl Iterator<Item = &'a PathBuf>) {
+    pub(crate) fn keep_from_the_quota<'a>(&self, files: impl Iterator<Item = &'a PathBuf>) {
         let spared = self.with_library(|library| {
             files.for_each(|file| library.spare(file.clone()));
             Ok(())
         });
         if let Err(error) = spared {
-            tracing::warn!(%error, "original not protected from the quota");
+            tracing::warn!(%error, "clips not protected from the quota");
         }
     }
 
@@ -234,7 +264,7 @@ impl AppCore {
         exports.is_ok_and(|exports| exports.values().any(|running| running.replaces))
     }
 
-    fn forget_export(&self, id: u32) {
+    pub(crate) fn forget_export(&self, id: u32) {
         if let Ok(mut exports) = self.exports.lock() {
             exports.remove(&id);
         }
@@ -257,23 +287,11 @@ impl AppCore {
     }
 }
 
-pub(crate) fn unique_path(wanted: &Path, reserved: impl Fn(&Path) -> bool) -> PathBuf {
-    let stem = wanted
-        .file_stem()
-        .map(|stem| stem.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let mut path = wanted.to_path_buf();
-    let mut index = 2;
-    while path.exists() || partial_path(&path).exists() || reserved(&path) {
-        path = wanted.with_file_name(format!("{stem}_{index}.mp4"));
-        index += 1;
-    }
-    path
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use palaclips_engine::library::partial_path;
+
     use crate::testing::{Scratch, TestApp, write_clip};
 
     fn input(path: &Path, name: &str) -> ExportInput {
@@ -433,12 +451,12 @@ mod tests {
         let dir = Scratch::new("export-name");
         let wanted = dir.join("a.mp4");
         let free = |_: &Path| false;
-        assert_eq!(unique_path(&wanted, free), wanted);
+        assert_eq!(free_path(&wanted, free), wanted);
         std::fs::write(&wanted, b"").expect("first");
         std::fs::write(dir.join("a_2.part.mp4"), b"").expect("second, being written");
-        assert_eq!(unique_path(&wanted, free), dir.join("a_3.mp4"));
+        assert_eq!(free_path(&wanted, free), dir.join("a_3.mp4"));
         let third_taken = |path: &Path| path == dir.join("a_3.mp4");
-        assert_eq!(unique_path(&wanted, third_taken), dir.join("a_4.mp4"));
+        assert_eq!(free_path(&wanted, third_taken), dir.join("a_4.mp4"));
     }
 
     #[test]

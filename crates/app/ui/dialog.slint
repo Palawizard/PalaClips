@@ -1,13 +1,16 @@
 import { Theme, Title, Prose, Rule, Motion } from "theme.slint";
 import { Modal } from "controls.slint";
 
-export component Dialog inherits Rectangle {
+// Over the whole window: only what is in the box can be reached.
+export component DialogLayer inherits Rectangle {
+    in property <length> box-width;
+    in property <length> box-height;
+    in property <color> ground: Theme.surface-2;
     in property <string> title;
-    in property <string> body;
-    in property <string> warning;
-    in property <LayoutAlignment> spread: LayoutAlignment.end;
-    callback given-up();
-    callback moved(bool);
+    in property <string> description;
+    // Before the control that has the focus, then once it left the key.
+    callback key-first(KeyEvent) -> EventResult;
+    callback key-left(KeyEvent) -> EventResult;
     background: Theme.backdrop;
     opacity: 0;
     animate opacity { duration: Motion.allowed ? 150ms : 0ms; easing: Theme.ease-out; }
@@ -22,44 +25,58 @@ export component Dialog inherits Rectangle {
     FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
-        capture-key-pressed(event) => {
-            if event.text == Key.Escape { root.given-up(); return accept; }
-            if event.text == Key.Backtab { root.moved(false); return accept; }
-            if event.text == Key.Tab { root.moved(true); return accept; }
-            return reject;
-        }
+        capture-key-pressed(event) => { return root.key-first(event); }
+        key-pressed(event) => { return root.key-left(event); }
 
         Rectangle {
-            width: min(440px, root.width - 48px);
-            height: content.preferred-height;
-            background: Theme.surface-2;
+            width: root.box-width;
+            height: root.box-height;
+            background: root.ground;
             border-width: 1px;
             border-color: Theme.line-strong;
             border-radius: 6px;
             accessible-role: groupbox;
             accessible-label: root.title;
-            accessible-description: root.body + " " + root.warning;
+            accessible-description: root.description;
+            @children
+        }
+    }
+}
 
-            content := VerticalLayout {
-                VerticalLayout {
-                    padding: 20px;
-                    padding-bottom: 16px;
-                    spacing: 8px;
-                    Title { text: root.title; }
-                    Prose { text: root.body; }
-                    if root.warning != "": Prose { text: root.warning; }
-                }
-                Rule { }
-                HorizontalLayout {
-                    alignment: root.spread;
-                    cross-axis-alignment: center;
-                    padding: 12px;
-                    padding-left: 20px;
-                    padding-right: 20px;
-                    spacing: 8px;
-                    @children
-                }
-            }
+export component Dialog inherits DialogLayer {
+    in property <string> body;
+    in property <string> warning;
+    in property <LayoutAlignment> spread: LayoutAlignment.end;
+    callback given-up();
+    callback moved(bool);
+    box-width: min(440px, root.width - 48px);
+    box-height: content.preferred-height;
+    description: root.body + " " + root.warning;
+    key-first(event) => {
+        if event.text == Key.Escape { root.given-up(); return accept; }
+        if event.text == Key.Backtab { root.moved(false); return accept; }
+        if event.text == Key.Tab { root.moved(true); return accept; }
+        return reject;
+    }
+
+    content := VerticalLayout {
+        VerticalLayout {
+            padding: 20px;
+            padding-bottom: 16px;
+            spacing: 8px;
+            Title { text: root.title; }
+            if root.body != "": Prose { text: root.body; }
+            if root.warning != "": Prose { text: root.warning; }
+        }
+        Rule { }
+        HorizontalLayout {
+            alignment: root.spread;
+            cross-axis-alignment: center;
+            padding: 12px;
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 8px;
+            @children
         }
     }
 }

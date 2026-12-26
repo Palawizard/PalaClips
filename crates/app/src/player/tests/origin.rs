@@ -124,7 +124,7 @@ fn a_clip_that_is_gone_leaves_the_one_on_the_page_and_says_so() {
     let shown = test.opened.player_shown();
     test.export();
     test.opened.work_done();
-    std::fs::remove_file(&test.clip).expect("removed");
+    delete_once_free(&test.clip);
     shown.invoke_back_to_original();
     test.opened.work_done();
     assert_eq!(test.playing(), "clip_extrait");
@@ -319,7 +319,7 @@ fn a_replaced_clip_that_can_not_be_read_again_still_reads_its_waves() {
     let path = test.clip.to_string_lossy().into_owned();
     page.change(|opened| opened.waves = vec![Wave::Waiting]);
     page.release(&path);
-    std::fs::remove_file(&test.clip).expect("removed");
+    delete_once_free(&test.clip);
     page.export_finished(ExportFinished {
         id: 9,
         source: path.clone(),

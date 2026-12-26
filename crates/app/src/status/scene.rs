@@ -1,7 +1,8 @@
-use palaclips_app_core::i18n::{Language, text};
+use palaclips_app_core::actions::replay_toggle;
+use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::status::{ActiveAlert, AppStatus};
 use palaclips_app_core::system::StorageStatus;
-use palaclips_app_core::view::alerts::{fix_label, message};
+use palaclips_app_core::view::alerts::{fix_label, message, to_fix};
 use palaclips_app_core::view::format::{UNKNOWN, bytes, clock, relative_time, track_number};
 use palaclips_app_core::view::gallery::Calendar;
 use palaclips_app_core::view::labels::{recording_action_key, recording_title_key};
@@ -9,8 +10,9 @@ use palaclips_app_core::view::performance::{
     Measures, capture_cells, encoder_name, engine_cell, lacks_encoder,
 };
 use palaclips_app_core::view::status::{
-    HintWord, QualitySummary, ReplayPhase, TrackTone, clip_description, clip_name, countdown,
-    fell_back, save_key, short_path, source_mode, source_name, track_state_key, track_tone,
+    HintWord, QualitySummary, ReplayMark, ReplayPhase, TrackTone, clip_description, clip_name,
+    countdown, fell_back, save_key, short_path, source_mode, source_name, track_state_key,
+    track_tone,
 };
 use palaclips_app_core::view::tracks::{running_order, track_color};
 use palaclips_engine::EngineConfig;
@@ -21,7 +23,7 @@ use crate::pictures::Pictures;
 use crate::tiles::{color_index, icon_of, track_colors};
 use crate::ui::{
     AlertRow, ClipCard, DiskCell, Gravity, PerformanceCells, Quality, RecordingCell, ReplayCell,
-    SourceCell, TrackRow, Witness,
+    SourceCell, TrackRow,
 };
 
 pub struct Scene<'a> {
@@ -37,17 +39,12 @@ impl Scene<'_> {
         let total = f64::from(self.config.replay.duration_secs);
         let ends_at = self.status.clip_ends_at_ms;
         ReplayCell {
-            witness: match self.phase {
-                ReplayPhase::Armed => Witness::Armed,
-                ReplayPhase::Error => Witness::Failed,
-                _ => Witness::Idle,
-            },
+            mark: self.phase.mark().into(),
             phase: self.text(self.phase.name_key()),
             armed,
             busy: self.phase.busy(),
             buffered: clock(self.status.buffered_secs.min(total)).into(),
             total: clock(total).into(),
-            memory: bytes(self.language, self.status.buffer_bytes, 0).into(),
             quality: quality.map(Quality::from).unwrap_or_default(),
             countdown: ends_at
                 .map(|ends_at| countdown(ends_at, now_ms))
@@ -55,6 +52,11 @@ impl Scene<'_> {
                 .into(),
             save: self.text(save_key(ends_at.is_some())),
             toggle: self.text(self.phase.toggle_key()),
+            toggle_refused: replay_toggle(self.status.state)
+                .refused(self.status.state)
+                .map(|refused| message(self.language, &refused.localized()))
+                .unwrap_or_default()
+                .into(),
         }
     }
 
@@ -104,18 +106,17 @@ impl Scene<'_> {
     pub fn alerts(&self, visible: &[&ActiveAlert]) -> Vec<AlertRow> {
         visible
             .iter()
-            .map(|alert| AlertRow {
+            .map(|alert| (alert, to_fix(&alert.text)))
+            .map(|(alert, code)| AlertRow {
                 key: alert.key().into(),
-                code: alert.text.code.into(),
+                code: code.into(),
                 gravity: match alert.severity {
                     Severity::Info => Gravity::Info,
                     Severity::Warning => Gravity::Warning,
                     Severity::Error => Gravity::Error,
                 },
                 text: message(self.language, &alert.text).into(),
-                fix: fix_label(self.language, alert.text.code)
-                    .unwrap_or_default()
-                    .into(),
+                fix: fix_label(self.language, code).unwrap_or_default().into(),
             })
             .collect()
     }
@@ -152,7 +153,7 @@ impl Scene<'_> {
             let picture = pictures.of(&clip.into());
             ClipCard {
                 path: clip.path.as_str().into(),
-                name: clip_name(self.language, clip).into(),
+                name: clip_name(clip).into(),
                 age: relative_time(
                     self.language,
                     &calendar.zone,
@@ -162,6 +163,12 @@ impl Scene<'_> {
                 .into(),
                 duration: clock(clip.duration_secs).into(),
                 description: clip_description(calendar, clip).into(),
+                actions: phrase(
+                    self.language,
+                    "gallery.actions",
+                    &[("name", clip_name(clip).into())],
+                )
+                .into(),
                 thumbnail: picture.image,
                 waiting: picture.waits,
                 tracks: track_colors(&clip.tracks, audio),
@@ -203,6 +210,17 @@ impl Scene<'_> {
 
     fn text(&self, key: &str) -> slint::SharedString {
         text(self.language, key).into()
+    }
+}
+
+impl From<ReplayMark> for crate::ui::ReplayMark {
+    fn from(mark: ReplayMark) -> Self {
+        match mark {
+            ReplayMark::Disarmed => Self::Disarmed,
+            ReplayMark::Armed => Self::Armed,
+            ReplayMark::Recording => Self::Recording,
+            ReplayMark::Failed => Self::Failed,
+        }
     }
 }
 

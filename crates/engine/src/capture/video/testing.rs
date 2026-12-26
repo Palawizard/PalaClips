@@ -7,12 +7,21 @@ fn failed_encoder() -> Option<output::EncoderThread> {
 
 impl VideoOutput {
     pub(crate) fn whose_encoder_failed() -> Self {
+        Self::ended(failed_encoder())
+    }
+
+    pub(crate) fn whose_window_closed() -> Self {
+        let closed = || Err(EngineError::CapturedWindowClosed);
+        Self::ended(Some(std::thread::spawn(closed)))
+    }
+
+    fn ended(thread: Option<output::EncoderThread>) -> Self {
         Self {
             stream: VideoCapture::without_a_screen().stream.clone(),
             packets: bounded(1).1,
             alerts: bounded(1).1,
             stop: Arc::default(),
-            thread: failed_encoder(),
+            thread,
         }
     }
 }
@@ -40,6 +49,7 @@ impl VideoCapture {
                 latest: Mutex::new(None),
                 counters: Mutex::default(),
                 closed: AtomicBool::new(false),
+                of_a_window: false,
                 stop: AtomicBool::new(false),
             }),
             hdr_white: None,

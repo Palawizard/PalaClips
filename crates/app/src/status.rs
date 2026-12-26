@@ -21,11 +21,12 @@ use crate::estimates::{Measured, measure};
 use crate::meters::LevelMeters;
 use crate::pictures::{Holder, Pictures};
 use crate::rows::Rows;
-use crate::ui::{AlertRow, ClipCard, HintWord, MainWindow, Status, TrackRow};
+use crate::ui::{AlertRow, ClipCard, HintWord, MainWindow, MenuRow, Status, TrackRow};
 use crate::window;
 use crate::wiring::with;
 use crate::worker::Worker;
 
+mod clips;
 mod messages;
 pub(crate) mod scene;
 mod state;
@@ -41,6 +42,7 @@ struct Models {
     alerts: Rows<AlertRow>,
     tracks: Rows<TrackRow>,
     clips: Rows<ClipCard>,
+    menu: Rows<MenuRow>,
     empty_words: Rows<HintWord>,
 }
 
@@ -104,7 +106,9 @@ impl StatusPage {
             return;
         }
         self.timers.countdown.stop();
-        Status::get(&self.ui).set_held_line(SharedString::new());
+        let shown = Status::get(&self.ui);
+        shown.set_held_line(SharedString::new());
+        shown.set_dismiss_all_held(false);
         self.state.borrow_mut().fresh = None;
         self.apply_performance_panel();
     }
@@ -238,6 +242,7 @@ impl StatusPage {
                     .update(alerts, |row| row.key.clone(), AlertRow::eq);
             },
         );
+        self.leave_dismiss_all();
         self.meters.resize(status.tracks.len());
         self.models.tracks.replace(scene.tracks());
         if state.clips.is_known() {
@@ -255,7 +260,7 @@ impl StatusPage {
         }
         shown.set_clips_loaded(state.clips.is_known());
         self.show_messages(&shown, state, language);
-        self.follow_countdown(status.clip_ends_at_ms.is_some());
+        self.follow_countdown(status.has_a_clip_running());
     }
 
     // The focus goes to a line next to the one it was on when that one leaves, else to the tracks.
@@ -280,6 +285,20 @@ impl StatusPage {
         shown.set_held_line(SharedString::new());
         match focus_after_removal(index, left.len()) {
             Some(next) => shown.set_focus_asked(left[next].clone()),
+            None => shown.set_tracks_asked(true),
+        }
+    }
+
+    // Its button leaves with the last alert but one.
+    fn leave_dismiss_all(&self) {
+        let shown = Status::get(&self.ui);
+        let alerts = self.models.alerts.model();
+        if alerts.row_count() > 1 || !shown.get_dismiss_all_held() {
+            return;
+        }
+        shown.set_dismiss_all_held(false);
+        match alerts.row_data(0) {
+            Some(alert) => shown.set_focus_asked(alert.key),
             None => shown.set_tracks_asked(true),
         }
     }
@@ -321,6 +340,25 @@ impl StatusPage {
             let mut alerts = status.alerts.iter();
             if let Some(alert) = alerts.find(|alert| alert.key() == key) {
                 self.state.borrow_mut().dismissed.dismiss(alert);
+            }
+        }
+        self.refresh();
+    }
+
+    fn dismiss_all(self: &Rc<Self>) {
+        if let Ok(status) = self.core.status() {
+            // One that came since the page was drawn has not been seen.
+            let seen: Vec<_> = self
+                .models
+                .alerts
+                .model()
+                .iter()
+                .map(|alert| alert.key)
+                .collect();
+            let mut state = self.state.borrow_mut();
+            let alerts = status.alerts.iter();
+            for alert in alerts.filter(|alert| seen.iter().any(|key| *key == alert.key())) {
+                state.dismissed.dismiss(alert);
             }
         }
         self.refresh();
@@ -378,6 +416,7 @@ impl StatusPage {
         status.set_alerts(self.models.alerts.model());
         status.set_tracks(self.models.tracks.model());
         status.set_clips(self.models.clips.model());
+        status.set_menu(self.models.menu.model());
         status.set_empty_words(self.models.empty_words.model());
     }
 
@@ -400,6 +439,15 @@ impl StatusPage {
         });
         let page = Rc::downgrade(self);
         status.on_dismiss(move |key| with(&page, |page| page.dismiss(&key)));
+        let page = Rc::downgrade(self);
+        status.on_dismiss_all(move || with(&page, Self::dismiss_all));
+        let page = Rc::downgrade(self);
+        status.on_open_menu(move |path| with(&page, |page| page.open_menu(&path)));
+        let page = Rc::downgrade(self);
+        status.on_clip_key(move |path, event| {
+            let page = page.upgrade();
+            page.is_some_and(|page| page.clip_key(path.into(), &event))
+        });
     }
 }
 

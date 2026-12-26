@@ -22,6 +22,7 @@ export struct GalleryCard {
     standing: string,
     selected: bool,
     tracks: [int],
+    track-names: string,
 }
 
 export struct GalleryDay {
@@ -50,6 +51,9 @@ export global Gallery {
     in property <int> tab-stop;
     in property <int> selected;
     in property <string> selected-text;
+    in property <bool> selection-bar;
+    in property <bool> selected-favorites;
+    in property <string> selected-favorite-label;
     in property <string> error;
     in property <string> notice;
     in property <string> trash-notice;
@@ -100,7 +104,19 @@ export global Gallery {
     callback leave-name(string);
     callback stop-renaming();
     callback undo();
+    callback select-all();
+    callback copy();
+    callback drag(int);
+    callback favorite();
     callback compress();
+    callback join();
+    callback box-closed();
+    in property <bool> deletion-asked;
+    in property <string> deletion-title;
+    in property <string> deletion-body;
+    in property <string> deletion-warning;
+    callback keep-clips();
+    callback delete-for-good();
     callback trash();
     callback clear-selection();
 }

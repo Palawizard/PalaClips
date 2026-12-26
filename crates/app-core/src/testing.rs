@@ -1,7 +1,7 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -68,6 +68,11 @@ pub fn hold(clip: &Path) -> File {
     let mut options = File::options();
     options.read(true).share_mode(SHARE_READ_AND_WRITE);
     options.open(clip).expect("held")
+}
+
+// The app may still be reading the file for its picture or its player.
+pub fn delete_once_free(file: impl AsRef<Path>) {
+    wait_until(|| std::fs::remove_file(&file).is_ok());
 }
 
 pub fn wait_until(done: impl Fn() -> bool) {
@@ -170,6 +175,8 @@ struct Seen {
     watching: Option<Sender<ForegroundWindow>>,
     refuses_notices: bool,
     refuses_to_watch: bool,
+    recycle_unplugs: Option<PathBuf>,
+    held_join: Option<Receiver<()>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -259,6 +266,18 @@ impl FakeShell {
         self.with(|seen| seen.copy_refused = refused);
     }
 
+    // The next video waits at its first progress until something is sent.
+    pub fn hold_a_join(&self) -> Sender<()> {
+        let (release, held) = channel();
+        self.with(|seen| seen.held_join = Some(held));
+        release
+    }
+
+    // The drive goes away with its clips while Windows moves one of them.
+    pub fn unplug_when_recycled(&self, clips_dir: &Path) {
+        self.with(|seen| seen.recycle_unplugs = Some(clips_dir.to_path_buf()));
+    }
+
     pub fn copied(&self) -> Vec<Vec<PathBuf>> {
         self.with(|seen| seen.copied.clone())
     }
@@ -312,7 +331,14 @@ impl Drop for FakeWatch {
 
 impl Shell for FakeShell {
     fn emit(&self, event: &AppEvent) {
-        self.with(|seen| seen.events.push(event.clone()));
+        let held = self.with(|seen| {
+            seen.events.push(event.clone());
+            let moved = matches!(event, AppEvent::JoinProgress(_));
+            moved.then(|| seen.held_join.take()).flatten()
+        });
+        if let Some(held) = held {
+            held.recv_timeout(PATIENCE).expect("the join is let go");
+        }
     }
 
     fn toast(&self, notice: &Notice) -> bool {
@@ -367,15 +393,6 @@ impl Shell for FakeShell {
         })
     }
 
-    fn recycle(&self, path: &Path) -> palaclips_engine::Result<()> {
-        if self.with(|seen| seen.recycle_refused) {
-            return Err(std::io::Error::other("refused by the test").into());
-        }
-        std::fs::remove_file(path)?;
-        self.with(|seen| seen.recycled.push(path.to_path_buf()));
-        Ok(())
-    }
-
     fn recycle_or_refuse(&self, path: &Path) -> palaclips_engine::Result<()> {
         let holds = self.with(|seen| {
             seen.held = seen.recycle_holds.as_deref().map(hold);
@@ -384,7 +401,12 @@ impl Shell for FakeShell {
         if holds || self.with(|seen| seen.recycle_refused) {
             return Err(EngineError::NoRecycleBin);
         }
-        self.recycle(path)?;
+        if let Some(clips) = self.with(|seen| seen.recycle_unplugs.take()) {
+            std::fs::rename(&clips, clips.with_file_name("away"))?;
+            return Err(EngineError::NotRecycled("told by the test".into()));
+        }
+        std::fs::remove_file(path)?;
+        self.with(|seen| seen.recycled.push(path.to_path_buf()));
         if self.with(|seen| seen.recycle_loses) {
             return Err(EngineError::NotRecycled("told by the test".into()));
         }

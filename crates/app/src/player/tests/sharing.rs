@@ -124,7 +124,7 @@ fn the_last_choice_opens_the_compression_page() {
 fn a_compression_that_fails_is_told_once_by_the_player_that_asked() {
     let test = Exported::new("player-share-refused");
     let shown = test.opened.player_shown();
-    std::fs::remove_file(&test.clip).expect("remove");
+    delete_once_free(&test.clip);
     shown.invoke_share(true);
     assert!(shown.get_exporting());
     test.opened.work_done();

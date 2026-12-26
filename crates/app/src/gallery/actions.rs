@@ -12,6 +12,7 @@ use palaclips_engine::library::Clip;
 use slint::Global;
 
 use super::GalleryPage;
+use crate::drag;
 use crate::ui::Gallery;
 use crate::window;
 use crate::wiring::after;
@@ -27,15 +28,13 @@ impl GalleryPage {
         let Some(first) = targets.first().map(|clip| clip.path.clone()) else {
             return;
         };
-        {
-            let mut state = self.state.borrow_mut();
-            (state.notice, state.error) = (None, None);
-        }
+        self.state.borrow_mut().forget_messages();
         let paths: Vec<String> = targets.iter().map(|clip| clip.path.clone()).collect();
         match action {
             CardAction::Open => Gallery::get(&self.ui).invoke_open(first.into()),
             CardAction::Compress => compress(paths),
             CardAction::Favorite => self.set_favorites(paths, !all_favorites(targets)),
+            CardAction::Join => self.joining.open(targets.to_vec()),
             CardAction::Copy => self.copy(paths),
             CardAction::Reveal => self.change(
                 vec![first.clone()],
@@ -90,9 +89,32 @@ impl GalleryPage {
         );
     }
 
+    // The files are looked for away from the window, and the button may be released meanwhile.
+    pub(super) fn drag(&self, index: usize) {
+        let targets = self.targets(index);
+        let paths: Vec<String> = targets.into_iter().map(|clip| clip.path).collect();
+        self.change(
+            paths.clone(),
+            move |core| noted(core.clip_files(&paths), &paths.join(", ")),
+            |page, files| match files {
+                Ok(files) => drag::start(files),
+                Err(error) => page.fail(error),
+            },
+        );
+    }
+
     pub fn notify(self: &Rc<Self>, notice: Notice) {
         self.state.borrow_mut().notice = Some(notice);
         self.draw();
+        self.time_the_notice();
+    }
+
+    // A notice hidden by the one about the recycle bin has its whole time once it shows.
+    fn time_the_notice(self: &Rc<Self>) {
+        if self.state.borrow().trash_notice.is_some() {
+            self.timers.notice.stop();
+            return;
+        }
         after(&Rc::downgrade(self), &self.timers.notice, NOTICE, |page| {
             page.state.borrow_mut().notice = None;
             page.draw();
@@ -133,6 +155,7 @@ impl GalleryPage {
         drop(state);
         self.throw(waited);
         self.draw();
+        self.time_the_notice();
         self.give_focus(focus);
     }
 
@@ -154,23 +177,16 @@ impl GalleryPage {
         self.change(
             paths.clone(),
             move |core| core.trash_clips(asked),
-            move |page, (_, error)| page.thrown(&paths, error),
+            move |page, answer| page.trashed(&paths, answer),
         );
     }
 
-    pub(super) fn thrown(&self, paths: &[String], error: Option<Localized>) {
-        self.state.borrow_mut().thrown(paths);
-        if let Some(error) = error {
-            self.fail(error);
-            self.load();
-        }
-    }
-
-    pub(super) fn undo(&self) {
+    pub(super) fn undo(self: &Rc<Self>) {
         self.timers.trash.stop();
         Gallery::get(&self.ui).set_undo_keeps_focus(false);
         self.state.borrow_mut().undo_trash();
         self.draw();
+        self.time_the_notice();
         self.load();
     }
 

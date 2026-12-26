@@ -5,16 +5,18 @@ use std::time::{Duration, Instant};
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::clips::Listing;
-use palaclips_app_core::i18n::Language;
+use palaclips_app_core::i18n::{Language, text};
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::choices::named;
+use palaclips_app_core::view::deletion::Deletion;
 use palaclips_app_core::view::filters::{
     Filters, KINDS, PERIODS, SORTS, game_choices, kind_key, period_key, sort_key,
 };
-use palaclips_app_core::view::gallery::state::{FocusTo, State};
-use palaclips_app_core::view::gallery::{Calendar, Listed, Period, counted, error_shown, listed};
+use palaclips_app_core::view::gallery::state::{FocusTo, Message, State};
+use palaclips_app_core::view::gallery::{Calendar, Listed, Period, counted, listed};
 use palaclips_app_core::view::grid::{DAY_HEIGHT, GAP, INSET, Viewport};
+use palaclips_app_core::view::menu::{all_favorites, favorite_key};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{Clip, ClipKind, ClipQuery, ClipSort};
 use slint::{ComponentHandle, Global, SharedString, Timer};
@@ -29,12 +31,16 @@ use crate::worker::{Outcome, Unanswered, Worker, noted};
 
 mod actions;
 mod cards;
-mod keys;
+mod deletion;
+mod joining;
+pub(crate) mod keys;
 mod scene;
 
+use joining::JoinBox;
 use scene::Scene;
 
 const SEARCH_PAUSE: Duration = Duration::from_millis(150);
+const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 struct Models {
@@ -54,6 +60,7 @@ struct Timers {
     search: Timer,
     notice: Timer,
     trash: Timer,
+    bar: Timer,
 }
 
 pub struct GalleryPage {
@@ -65,6 +72,9 @@ pub struct GalleryPage {
     pictures: Rc<Pictures>,
     models: Models,
     timers: Timers,
+    joining: Rc<JoinBox>,
+    deletion: RefCell<Deletion>,
+    bar_waits: Cell<bool>,
 }
 
 impl GalleryPage {
@@ -83,10 +93,14 @@ impl GalleryPage {
             pictures: pictures.clone(),
             models: Models::default(),
             timers: Timers::default(),
+            joining: JoinBox::new(ui, core, worker),
+            deletion: RefCell::default(),
+            bar_waits: Cell::new(false),
         });
         page.connect_models();
         page.connect_filters();
         page.connect_cards();
+        page.connect_deletion();
         page
     }
 
@@ -96,9 +110,8 @@ impl GalleryPage {
         self.load();
     }
 
-    pub fn show_on(&self, path: String) {
-        self.state.borrow_mut().focus_on_after_load(path);
-        self.show();
+    pub fn focus_after_load(&self, path: &str) {
+        self.state.borrow_mut().focus_on_after_load(path.to_owned());
     }
 
     pub fn is_renaming(&self) -> bool {
@@ -112,6 +125,9 @@ impl GalleryPage {
     pub fn hide(&self) {
         if self.shown.replace(false) {
             self.timers.notice.stop();
+            self.bar_waits.set(false);
+            self.joining.close();
+            self.keep_unread_error();
             self.throw_waiting();
             self.state.borrow_mut().hidden();
             self.pictures.leave(Holder::Gallery);
@@ -123,12 +139,16 @@ impl GalleryPage {
 
     // The app may stop right after the window, before the worker had time to do it.
     pub fn close(&self) {
+        self.keep_unread_error();
         let waiting = self.state.borrow_mut().trash.flush();
-        let answer = self.core.trash_clips(waiting.clone());
+        let mut answer = self.core.trash_clips(waiting.clone());
+        // The question about these ones leaves with the window.
+        answer.without_bin.extend(self.deletion.borrow_mut().take());
         crate::worker::tell_lost(&self.core, &waiting, &answer);
     }
 
     pub fn refresh(&self) {
+        self.draw_deletion();
         if !self.shown.get() {
             return;
         }
@@ -140,6 +160,15 @@ impl GalleryPage {
         models.shortcuts.replace(scene::shortcut_rows(language));
         self.state.borrow_mut().arrange(&calendar);
         self.draw();
+        self.joining.draw();
+    }
+
+    pub fn is_shown(&self) -> bool {
+        self.shown.get()
+    }
+
+    pub fn joining(&self) -> &Rc<JoinBox> {
+        &self.joining
     }
 
     fn calendar(&self) -> Calendar {
@@ -216,8 +245,16 @@ impl GalleryPage {
     }
 
     pub fn tell(&self, error: Localized) {
+        self.keep_unread_error();
         self.state.borrow_mut().error = Some(error);
         self.draw();
+    }
+
+    fn keep_unread_error(&self) {
+        let unread = self.state.borrow_mut().unread_error();
+        if let Some(error) = unread {
+            self.core.keep_failure(error);
+        }
     }
 
     fn give_focus(&self, focus: Option<FocusTo>) {
@@ -253,6 +290,10 @@ impl GalleryPage {
             shown.set_count(count.unwrap_or_default().into());
             shown.set_selected(selected as i32);
             shown.set_selected_text(counted(language, "gallery.selected", selected).into());
+            shown.set_selection_bar(selected > 0 && !self.bar_waits.get());
+            let favorites = selected > 0 && all_favorites(&state.selected());
+            shown.set_selected_favorites(favorites);
+            shown.set_selected_favorite_label(text(language, favorite_key(favorites)).into());
             show_messages(&shown, &state, language);
             self.show_filters(&shown, &state, language);
         }
@@ -431,14 +472,17 @@ fn show_messages(shown: &Gallery<'_>, state: &State, language: Language) {
     let renaming = state.renaming.as_ref();
     let refused = renaming.and_then(|renaming| renaming.error.as_ref());
     let renamed = renaming.map(|renaming| renaming.path.as_str().into());
-    let notice = state.notice.as_ref();
-    let notice = notice.map(|notice| notice.text(language));
-    let trash = state.trash_notice.as_ref();
-    let trash = trash.map(|notice| notice.text(language));
-    let error = error_shown(state.error.as_ref(), state.list_error.as_ref());
-    shown.set_error(error.map(message).unwrap_or_default());
-    shown.set_notice(notice.unwrap_or_default().into());
-    shown.set_trash_notice(trash.unwrap_or_default().into());
+    let (mut error, mut notice, mut trash) =
+        <(SharedString, SharedString, SharedString)>::default();
+    match state.message() {
+        Some(Message::Trash(told)) => trash = told.text(language).into(),
+        Some(Message::Error(told)) => error = message(told),
+        Some(Message::Notice(told)) => notice = told.text(language).into(),
+        None => {}
+    }
+    shown.set_error(error);
+    shown.set_notice(notice);
+    shown.set_trash_notice(trash);
     shown.set_rename_error(refused.map(message).unwrap_or_default());
     shown.set_renaming(renamed.unwrap_or_default());
 }

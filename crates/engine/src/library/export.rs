@@ -40,6 +40,17 @@ pub fn partial_path(output: &Path) -> PathBuf {
     output.with_extension("part.mp4")
 }
 
+// `reserved` tells the names that files about to be written already have.
+pub fn free_path(wanted: &Path, reserved: impl Fn(&Path) -> bool) -> PathBuf {
+    let stem = wanted.file_stem().unwrap_or_default().to_string_lossy();
+    let others = (2..).map(|index| wanted.with_file_name(format!("{stem}_{index}.mp4")));
+    let taken = |path: &Path| path.exists() || partial_path(path).exists() || reserved(path);
+    std::iter::once(wanted.to_path_buf())
+        .chain(others)
+        .find(|path| !taken(path))
+        .unwrap_or_else(|| wanted.to_path_buf())
+}
+
 pub(super) fn publish(partial: &Path, output: &Path) -> Result<()> {
     let renamed = std::fs::rename(partial, output);
     if renamed.is_err()

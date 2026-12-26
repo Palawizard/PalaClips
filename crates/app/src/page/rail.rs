@@ -2,7 +2,7 @@ use palaclips_app_core::view::status::ReplayMark;
 use slint::Global;
 
 use super::Page;
-use crate::ui::{RailMark, RailState, Shell};
+use crate::ui::{RailState, Shell};
 
 impl Page {
     pub(super) fn show_state(&self) {
@@ -11,12 +11,7 @@ impl Page {
         };
         let mark = ReplayMark::of(&status);
         Shell::get(&self.ui).set_replay(RailState {
-            mark: match mark {
-                ReplayMark::Disarmed => RailMark::Disarmed,
-                ReplayMark::Armed => RailMark::Armed,
-                ReplayMark::Recording => RailMark::Recording,
-                ReplayMark::Failed => RailMark::Failed,
-            },
+            mark: mark.into(),
             word: mark.short_key().into(),
             said: mark.name_key().into(),
         });
@@ -34,7 +29,7 @@ mod tests {
     use super::super::place_of;
     use super::*;
     use crate::testing::{Opened, inside, label, state_changed};
-    use crate::ui::{Palette, Place};
+    use crate::ui::{Palette, Place, ReplayMark as Mark};
 
     fn failed(code: &'static str) -> EngineEvent {
         EngineEvent::Alert {
@@ -44,33 +39,33 @@ mod tests {
         }
     }
 
-    fn marks() -> [(EngineEvent, RailMark, &'static str); 6] {
+    fn marks() -> [(EngineEvent, Mark, &'static str); 6] {
         let error = "Replay arrêté sur erreur";
         [
             (
                 state_changed(EngineState::Recording),
-                RailMark::Recording,
+                Mark::Recording,
                 "Enregistrement en cours",
             ),
             (
                 state_changed(EngineState::ReplayArmed),
-                RailMark::Armed,
+                Mark::Armed,
                 "Replay armé",
             ),
             (
                 state_changed(EngineState::Idle),
-                RailMark::Disarmed,
+                Mark::Disarmed,
                 "Replay désarmé",
             ),
-            (failed("replay_arm_failed"), RailMark::Failed, error),
+            (failed("replay_arm_failed"), Mark::Failed, error),
             (
                 state_changed(EngineState::ReplayArmed),
-                RailMark::Armed,
+                Mark::Armed,
                 "Replay armé",
             ),
             (
                 state_changed(EngineState::Idle),
-                RailMark::Disarmed,
+                Mark::Disarmed,
                 "Replay désarmé",
             ),
         ]
@@ -111,10 +106,10 @@ mod tests {
         happens(&app, &opened, state_changed(EngineState::ReplayArmed));
         happens(&app, &opened, failed("replay_stopped"));
         happens(&app, &opened, state_changed(EngineState::Idle));
-        assert_eq!(shell.get_replay().mark, RailMark::Failed);
+        assert_eq!(shell.get_replay().mark, Mark::Failed);
         let code = "replay_stopped";
         happens(&app, &opened, EngineEvent::AlertCleared { code });
-        assert_eq!(shell.get_replay().mark, RailMark::Disarmed);
+        assert_eq!(shell.get_replay().mark, Mark::Disarmed);
     }
 
     #[test]
@@ -150,7 +145,7 @@ mod tests {
                 let at =
                     |across: f32| pixels[(top as usize + 6) * WIDTH as usize + across as usize];
                 let (dot, beside) = (at(across), at(across - 20.0));
-                assert_eq!(dot == beside, mark == RailMark::Disarmed, "{mark:?}");
+                assert_eq!(dot == beside, mark == Mark::Disarmed, "{mark:?}");
                 assert!(!seen.contains(&dot), "{mark:?}");
                 seen.push(dot);
             }

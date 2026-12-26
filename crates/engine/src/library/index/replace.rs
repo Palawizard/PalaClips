@@ -6,6 +6,22 @@ use super::*;
 const TRIES: usize = 40;
 const NEXT_TRY: Duration = Duration::from_millis(50);
 
+#[derive(Debug)]
+pub struct NotReplaced {
+    pub error: EngineError,
+    // The extract has the name of the clip all the same: only the original was not put away as it should.
+    pub in_place: bool,
+}
+
+impl From<EngineError> for NotReplaced {
+    fn from(error: EngineError) -> Self {
+        Self {
+            error,
+            in_place: false,
+        }
+    }
+}
+
 impl Library {
     // The original goes to the recycle bin under another name: put back from there, it does not fall on the extract.
     pub fn replace(
@@ -15,17 +31,17 @@ impl Library {
         aside: &Path,
         keeps_mix: bool,
         recycle: impl Fn(&Path) -> Result<()>,
-    ) -> Result<()> {
+    ) -> std::result::Result<(), NotReplaced> {
         let written = modified(extract)?;
         let dated = modified(clip)?;
         self.know_aside(clip, aside)?;
         let swapped = date(extract, dated).and_then(|()| swap(clip, extract, aside, recycle));
-        let took_the_place = match &swapped {
+        let in_place = match &swapped {
             Ok(()) | Err(EngineError::OriginalMaybeLost) => true,
-            Err(EngineError::OriginalAside(_)) => !extract.exists(),
+            Err(EngineError::OriginalAside(_)) => !extract.exists() && clip.exists(),
             Err(_) => false,
         };
-        if !took_the_place {
+        if !in_place {
             if let Err(error) = date(extract, written) {
                 tracing::warn!(%error, extract = %extract.display(), "date of the extract not given back");
             }
@@ -37,7 +53,7 @@ impl Library {
         {
             tracing::warn!(%error, aside = %aside.display(), "temporary name still in the index");
         }
-        swapped
+        swapped.map_err(|error| NotReplaced { error, in_place })
     }
 
     // Written before anything moves: an original left there, even by a power cut, is still a favorite and still counted.
@@ -102,6 +118,10 @@ fn date(path: &Path, modified: SystemTime) -> Result<()> {
     let file = File::options().write(true).open(path);
     file.and_then(|file| file.set_modified(modified))
         .map_err(|error| refused(path, error))
+}
+
+pub fn delete_for_good(clip: &Path) -> Result<()> {
+    std::fs::remove_file(clip).map_err(|error| refused(clip, error))
 }
 
 fn refused(path: &Path, error: std::io::Error) -> EngineError {

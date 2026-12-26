@@ -115,6 +115,10 @@ impl Pipeline {
         let reason = output.map_or(EngineError::VideoCaptureStopped, |record| {
             record.output.why_it_ended()
         });
+        // The replay lost the same window: both are told at once.
+        if matches!(reason, EngineError::CapturedWindowClosed) {
+            return Err(reason);
+        }
         tracing::error!(%reason, "the second encoding stopped: end of the recording");
         tell(
             events,

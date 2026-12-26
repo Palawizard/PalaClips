@@ -4,6 +4,7 @@ use palaclips_app_core::notice::Opens;
 use palaclips_app_core::view::destination::{Destination, View};
 use palaclips_app_core::view::drafts::DraftRequest;
 use palaclips_app_core::view::gallery::Notice;
+use palaclips_app_core::view::menu::CardAction;
 use palaclips_app_core::view::navigation::Move;
 use palaclips_engine::events::Localized;
 use slint::Global;
@@ -107,26 +108,24 @@ impl Page {
     }
 
     pub(super) fn leave_player(&self) {
-        let exit = self.navigation.borrow().exit();
-        if exit.view != View::Gallery {
-            let played = self.player.path().filter(|_| exit.view == View::Status);
-            self.open_by(exit, Move::Back);
-            if let Some(path) = played {
-                self.status.focus_clip(&path);
-            }
+        let Some(played) = self.player.path() else {
             return;
+        };
+        let exit = self.navigation.borrow().exit();
+        let view = exit.view;
+        if view == View::Gallery {
+            self.gallery.focus_after_load(&played);
         }
-        self.next_asked();
-        if let Some(clip) = self.player.close() {
-            self.navigation.borrow_mut().open(&exit, Move::Back);
-            self.gallery.show_on(clip.path);
+        self.open_by(exit, Move::Back);
+        if view == View::Status {
+            self.status.focus_clip(&played);
         }
     }
 
     pub(super) fn trash_played(&self) {
         if let Some(clip) = self.player.close() {
             self.forget(std::slice::from_ref(&clip.path));
-            self.gallery.show();
+            self.open(Destination::page(View::Gallery));
             self.gallery.trash_played(&clip);
         }
     }
@@ -137,7 +136,7 @@ impl Page {
 
     pub(super) fn clip_gone(&self) {
         if let Some(clip) = self.player.discard() {
-            self.gallery.show();
+            self.open(Destination::page(View::Gallery));
             self.gallery.notify(Notice::Gone(Box::new(clip)));
         }
     }
@@ -161,6 +160,18 @@ impl Page {
 
     pub(super) fn open_clip(self: &Rc<Self>, path: String) {
         self.read_clip(path, Move::Visit);
+    }
+
+    pub(super) fn choose_recent(self: &Rc<Self>, item: usize) {
+        let Some((action, path)) = self.status.chosen(item) else {
+            return;
+        };
+        match action {
+            CardAction::Copy => self.status.copy_clip(path),
+            CardAction::Compress => self.compress_videos(vec![DraftRequest::whole(path)]),
+            CardAction::Reveal => self.status.reveal_clip(path),
+            _ => self.open_clip(path),
+        }
     }
 
     fn read_clip(self: &Rc<Self>, path: String, step: Move) {

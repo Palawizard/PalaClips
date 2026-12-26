@@ -8,8 +8,9 @@ use serde_json::Value;
 use crate::actions::Action;
 use crate::i18n::{Language, phrase, render, text};
 use crate::status::{AppStatus, REPLAY_ARM_FAILED};
+use crate::view::drafts::file_name;
 use crate::view::format::{bytes, clock, dimensions};
-use crate::view::gallery::{Calendar, game_name, track_names};
+use crate::view::gallery::{Calendar, read_together, title_of, track_names};
 use crate::view::games::app_name;
 
 const NO_BREAK_SPACE: &str = "\u{a0}";
@@ -42,12 +43,19 @@ impl ReplayPhase {
         }
     }
 
+    pub fn mark(self) -> ReplayMark {
+        match self {
+            Self::Armed => ReplayMark::Armed,
+            Self::Idle | Self::Arming | Self::Disarming => ReplayMark::Disarmed,
+            Self::Error => ReplayMark::Failed,
+        }
+    }
+
     pub fn busy(self) -> bool {
         matches!(self, Self::Arming | Self::Disarming)
     }
 }
 
-// What the rail shows on every page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReplayMark {
     Disarmed,
@@ -316,22 +324,22 @@ pub fn track_state_key(state: TrackState) -> &'static str {
     }
 }
 
-pub fn clip_name(language: Language, clip: &ClipSummary) -> String {
-    game_name(language, &clip.game)
+pub fn clip_name(clip: &ClipSummary) -> &str {
+    let file = file_name(&clip.path);
+    let name = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    title_of(&clip.game, name)
 }
 
 pub fn clip_description(calendar: &Calendar, clip: &ClipSummary) -> String {
     let language = calendar.language;
-    phrase(
-        language,
-        "clips.card",
-        &[
-            ("game", clip_name(language, clip).into()),
-            ("date", calendar.day_and_time(clip.modified_ms).into()),
-            ("duration", clock(clip.duration_secs).into()),
-            ("tracks", track_names(language, &clip.tracks).into()),
-        ],
-    )
+    let name = clip_name(clip);
+    read_together(&[
+        name,
+        if name == clip.game { "" } else { &clip.game },
+        &calendar.day_and_time(clip.modified_ms),
+        &clock(clip.duration_secs),
+        &track_names(language, &clip.tracks),
+    ])
 }
 
 #[cfg(test)]
@@ -578,8 +586,8 @@ mod tests {
     }
 
     #[test]
-    fn a_card_reads_out_the_game_the_day_the_length_and_the_tracks() {
-        let clip = ClipSummary {
+    fn a_card_reads_out_the_name_the_day_the_length_and_the_tracks() {
+        let mut clip = ClipSummary {
             path: r"C:\Clips\a.mp4".into(),
             game: String::new(),
             modified_ms: 0,
@@ -594,7 +602,13 @@ mod tests {
             now_ms: 0,
         };
         let read = clip_description(&calendar, &clip);
-        assert!(read.starts_with("Clip, aujourd'hui") || read.starts_with("Clip, Aujourd'hui"));
+        assert!(read.to_lowercase().starts_with("a, aujourd'hui"), "{read}");
         assert!(read.ends_with("01:02, 2 pistes : Mix complet, Micro"));
+        clip.game = "Fortnite".into();
+        assert!(clip_description(&calendar, &clip).starts_with("a, Fortnite, "));
+        clip.path = r"C:\Clips\Fortnite\Fortnite_2026-12-19_14-05-09_replay.mp4".into();
+        assert_eq!(clip_name(&clip), "Fortnite");
+        let read = clip_description(&calendar, &clip);
+        assert_eq!(read.matches("Fortnite").count(), 1, "{read}");
     }
 }

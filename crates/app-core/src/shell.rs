@@ -10,6 +10,7 @@ use palaclips_engine::foreground::{ForegroundWatch, ForegroundWindow};
 use crate::compress::CompressJob;
 use crate::export::{ExportFinished, ExportProgress};
 use crate::hotkeys::Shortcut;
+use crate::joining::{JoinFinished, JoinProgress};
 use crate::library::LibraryChange;
 use crate::notice::Notice;
 use crate::tray::TrayView;
@@ -25,6 +26,8 @@ pub enum AppEvent {
     // The path of a clip that has to be closed: its extract is about to take its place.
     ExportReplaces(String),
     ExportFinished(ExportFinished),
+    JoinProgress(JoinProgress),
+    JoinFinished(JoinFinished),
 }
 
 // Stops when it is dropped.
@@ -42,7 +45,6 @@ pub trait Shell: std::fmt::Debug + Send + Sync + 'static {
     fn unregister_hotkey(&self, shortcut: &Shortcut);
     fn autostart(&self) -> Result<bool, String>;
     fn set_autostart(&self, enabled: bool) -> Result<(), String>;
-    fn recycle(&self, path: &Path) -> palaclips_engine::Result<()>;
     // Fails, and leaves the file, where Windows would delete it for good.
     fn recycle_or_refuse(&self, path: &Path) -> palaclips_engine::Result<()>;
     fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()>;

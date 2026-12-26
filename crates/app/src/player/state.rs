@@ -246,13 +246,6 @@ impl Opened {
         self.before = self.media.position();
     }
 
-    // The playhead stays in sight, except after someone looked away from it.
-    fn follow(&mut self, before: f64, now: f64) {
-        if self.zoom.shows(before) {
-            self.zoom = self.zoom.showing(now);
-        }
-    }
-
     pub fn move_edge(&mut self, edge: CutEdge, seconds: f64) {
         let seconds = if seconds < self.duration {
             image_at(seconds, self.clip.fps)
@@ -304,7 +297,7 @@ impl Opened {
         let position = self.position();
         let before = std::mem::replace(&mut self.before, position);
         if self.media.playing() {
-            self.follow(before, position);
+            self.zoom = self.zoom.following(before, position);
             self.jump(at_cut_end.after(self.cut, before, position));
         }
     }
@@ -328,6 +321,6 @@ impl Opened {
                 self.media.play();
             }
         }
-        self.follow(from, self.before);
+        self.zoom = self.zoom.following(from, self.before);
     }
 }

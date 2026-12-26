@@ -60,17 +60,8 @@ impl PlayerPage {
         });
     }
 
-    // Around the playhead when it is in sight, or else around the middle.
     fn zoom(&self, times: f64) {
-        self.change(|opened| {
-            let (zoom, position) = (opened.zoom, opened.position());
-            let share = if zoom.shows(position) {
-                zoom.share_of(position)
-            } else {
-                0.5
-            };
-            opened.zoom = zoom.closer(times, share);
-        });
+        self.change(|opened| opened.zoom = opened.zoom.closer_to(opened.position(), times));
     }
 }
 

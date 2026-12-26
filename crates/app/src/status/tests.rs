@@ -10,13 +10,23 @@ use palaclips_app_core::{AppEvent, i18n};
 use palaclips_engine::events::{EngineState, SaveOrigin, Severity, TrackKind, TrackState};
 use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
 use slint::Model;
+use slint::language::ColorScheme;
+use slint::platform::{Key, PointerEventButton};
+use slint::private_unstable_api::re_exports::{
+    AccessibilityAction, AccessibleRole, AccessibleStringProperty, ItemRc,
+};
 
 use super::*;
 use crate::pictures::Pictures;
-use crate::testing::{Opened, Screen, draw_without_a_screen};
+use crate::testing::{
+    LANGUAGES, Opened, Screen, ask_focus, draw_without_a_screen, inside, is_enabled, label,
+    state_changed,
+};
 use crate::tiles::FIRST_APPLICATION_COLOR;
 use crate::ui::{Motion, Place, TrackPalette};
 
+mod alerts;
+mod recent;
 mod screen_reader;
 
 fn page_on_screen(app: &TestApp) -> (Rc<StatusPage>, Screen) {
@@ -58,6 +68,26 @@ fn clip(path: &str, thumbnail: Option<&std::path::Path>) -> ClipSummary {
         duration_secs: 1.0,
         tracks: Vec::new(),
         thumbnail: thumbnail.map(|path| path.to_string_lossy().into_owned()),
+    }
+}
+
+fn speak_english(app: &TestApp) {
+    let english = i18n::LanguageSetting::En;
+    app.core
+        .update(|settings| settings.language = english)
+        .expect("language");
+}
+
+fn estimate(height: u32) -> ReplayEstimate {
+    ReplayEstimate {
+        source_width: 2560,
+        source_height: 1440,
+        width: 1280,
+        height,
+        video_kbps: 1_000,
+        audio_tracks: 1,
+        bytes: 1,
+        file_bytes_per_minute: 1,
     }
 }
 
@@ -200,6 +230,14 @@ fn every_button_asks_the_engine_for_its_own_action() {
     assert!(announced().is_empty());
 
     status.invoke_toggle_replay();
+    assert!(status.get_action_error().contains("arrête-le avant"));
+    assert!(!page.state.borrow().pending.recording_locked());
+    let armed = EngineEvent::StateChanged {
+        state: EngineState::ReplayArmed,
+    };
+    receive(&app, &page, armed);
+
+    status.invoke_toggle_replay();
     assert_eq!(
         status.get_replay().phase.as_str(),
         i18n::text(app.core.language(), "status.phase.disarming")
@@ -214,16 +252,6 @@ fn every_button_asks_the_engine_for_its_own_action() {
 fn each_estimate_is_shown_on_its_own_cell() {
     let app = TestApp::new("page-estimates");
     let (page, _screen) = page_on_screen(&app);
-    let estimate = |height| ReplayEstimate {
-        source_width: 2560,
-        source_height: 1440,
-        width: 1280,
-        height,
-        video_kbps: 1_000,
-        audio_tracks: 1,
-        bytes: 1,
-        file_bytes_per_minute: 1,
-    };
     let shown = Status::get(&page.ui);
     page.estimated((Some(estimate(720)), Some(estimate(1080))));
     assert!(shown.get_replay().quality.format.starts_with("720p"));
@@ -315,6 +343,65 @@ fn every_track_has_a_color_of_its_own_in_both_themes() {
         let different: HashSet<u32> = colors.iter().map(|color| color.as_argb_encoded()).collect();
         assert_eq!((colors.row_count(), different.len()), (known, known));
     }
+}
+
+#[test]
+fn only_a_recording_is_red_in_both_themes() {
+    let app = TestApp::new("only-recording-red");
+    let opened = Opened::at(&app, Place::Status);
+    let started = capture_started(&TRACKS);
+    app.receive(started.clone());
+    opened.receive(started);
+    for view in [Place::Status, Place::Gallery, Place::Capture] {
+        crate::ui::Shell::get(opened.page.ui()).invoke_open_view(view);
+        for (scheme, red) in [
+            (ColorScheme::Dark, [0xff, 0x4d, 0x5e]),
+            (ColorScheme::Light, [0xd9, 0x26, 0x39]),
+        ] {
+            crate::ui::Palette::get(opened.page.ui()).set_color_scheme(scheme);
+            for (state, shown) in [
+                (EngineState::Idle, false),
+                (EngineState::ReplayArmed, false),
+                (EngineState::Recording, true),
+            ] {
+                app.receive(state_changed(state));
+                opened.receive(state_changed(state));
+                let pixels = opened.screen.after(1000);
+                let is_red = pixels
+                    .iter()
+                    .any(|pixel| [pixel.r, pixel.g, pixel.b] == red);
+                assert_eq!(is_red, shown, "{view:?} {scheme:?} {state:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_replay_is_disarmed_from_its_button_but_not_during_a_recording() {
+    let app = TestApp::with_engine("page-disarm-button");
+    let opened = Opened::at(&app, Place::Status);
+    let button = |state| {
+        app.receive(state_changed(state));
+        opened.receive(state_changed(state));
+        opened.settle();
+        opened.item(AccessibleRole::Button, "Désarmer")
+    };
+    let said = |item: &ItemRc| {
+        let said = item.accessible_string_property(AccessibleStringProperty::Description);
+        said.unwrap_or_default().to_string()
+    };
+    let armed = button(EngineState::ReplayArmed);
+    assert!(is_enabled(&armed));
+    assert_eq!(said(&armed), "");
+
+    let recording = button(EngineState::Recording);
+    assert!(!is_enabled(&recording));
+    assert!(said(&recording).contains("arrête-le avant de désarmer"));
+    opened.click(inside(&recording, 0.5, 0.5), PointerEventButton::Left);
+    ask_focus(opened.window(), &recording);
+    opened.press(Key::Return);
+    assert_eq!(app.core.state(), EngineState::Recording);
+    assert_eq!(Status::get(opened.page.ui()).get_action_error(), "");
 }
 
 #[test]
@@ -506,5 +593,20 @@ fn every_language_fits_in_the_smallest_window() {
         app.receive(event.clone());
         opened.receive(event);
     }
-    opened.assert_every_language_fits(&app);
+    for language in LANGUAGES {
+        let chosen = app.core.update(|settings| settings.language = language);
+        chosen.expect("language");
+        opened.page.refresh();
+        opened.settle();
+        let more = i18n::text(app.core.language(), "alerts.showDetail");
+        while let Some(button) = opened
+            .items(AccessibleRole::Button)
+            .into_iter()
+            .find(|button| label(button) == more)
+        {
+            button.accessible_action(&AccessibilityAction::Expand);
+            opened.settle();
+        }
+        opened.assert_texts_are_whole(language);
+    }
 }

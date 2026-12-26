@@ -11,8 +11,10 @@ use crate::paths;
 
 mod compress;
 mod compress_audio;
+mod drag;
 mod export;
 mod index;
+mod join;
 mod losses;
 mod media;
 mod mixer;
@@ -31,14 +33,17 @@ pub use compress::{
     Quality, SourceInfo, compress, compressed_name, plan as plan_compression, probe_source,
 };
 pub use compress_audio::AudioSelection;
-pub use export::{ExportRequest, MIN_EXPORT_SECS, export_clip, partial_path};
+pub use drag::drag_files;
+pub use export::{ExportRequest, MIN_EXPORT_SECS, export_clip, free_path, partial_path};
 pub use index::{
-    Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, QuotaPlan, SyncReport, log_unseen,
+    Clip, ClipKind, ClipQuery, ClipSort, Library, NotReplaced, QuotaOutcome, QuotaPlan, SyncReport,
+    delete_for_good, log_unseen,
 };
+pub use join::{JoinRequest, check_join, join_clips};
 pub use losses::Losses;
 pub use media::{copy_files_to_clipboard, thumbnail_from_file};
 pub use peaks::{PEAKS_PER_SEC, clip_peaks};
-pub use recycle::{move_to_recycle_bin, recycle_or_refuse};
+pub use recycle::recycle_or_refuse;
 pub use streams::UNKNOWN_FPS;
 pub(crate) use streams::{Stream, Streams};
 #[cfg(test)]

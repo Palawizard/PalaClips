@@ -163,6 +163,11 @@ export global Tips {
         self.text = text;
     }
 
+    // Under the middle of what is pointed at.
+    public function hover(over: bool, text: string, x: length, y: length) {
+        if over { self.ask(text, x, y); } else { self.leave(text); }
+    }
+
     public function leave(text: string) {
         if self.text == text { self.text = ""; }
     }

@@ -26,10 +26,28 @@ pub fn fixed_in(code: &str) -> Option<Destination> {
         "hotkey_unavailable" | "hotkeys_taken" | "hotkeys_invalid" => {
             Destination::settings(Section::Hotkeys)
         }
-        "update_available" => Destination::settings(Section::General),
+        "quota_turned_off"
+        | "quota_not_met"
+        | "quota_not_applied"
+        | "disk_almost_full"
+        | "disk_full"
+        | "clips_folder_unreachable" => Destination::settings(Section::Storage),
+        "update_available" | "settings_newer" => Destination::settings(Section::General),
         _ => return None,
     };
     Some(destination)
+}
+
+// An alert without a page of its own leads to the one that fixes its reason.
+pub fn to_fix(alert: &Localized) -> &str {
+    let reason = alert.params.get("reason").and_then(|reason| {
+        let code = reason.get("code")?.as_str()?;
+        fixed_in(code).map(|_| code)
+    });
+    match (fixed_in(alert.code), reason) {
+        (None, Some(reason)) => reason,
+        _ => alert.code,
+    }
 }
 
 pub fn fix_label(language: Language, code: &str) -> Option<String> {
@@ -62,28 +80,29 @@ impl Dismissed {
 pub const NOTICE: Duration = Duration::from_secs(6);
 
 pub fn message(language: Language, message: &Localized) -> String {
-    let mut rendered = render(language, message);
-    if language != Language::ZhCn {
-        return sentence(&rendered);
+    let shown = render(language, message);
+    if language == Language::ZhCn {
+        return with_stop(shown, '。');
     }
-    if !rendered.is_empty() && !rendered.ends_with(['。', '！', '？', '…', '.', '!', '?']) {
-        rendered.push('。');
+    // The name of a file keeps its own first letter.
+    if text(language, &format!("messages.{}", message.code)).starts_with('{') {
+        return with_stop(shown, '.');
     }
-    rendered
+    sentence(&shown)
 }
 
 // Some messages are written to follow a colon in another one.
 pub fn sentence(message: &str) -> String {
     let mut letters = message.chars();
-    let Some(first) = letters.next() else {
-        return String::new();
-    };
-    let stop = if message.ends_with(['.', '!', '?', '…']) {
-        ""
-    } else {
-        "."
-    };
-    format!("{}{}{stop}", first.to_uppercase(), letters.as_str())
+    let first = letters.next().map(char::to_uppercase);
+    with_stop(first.into_iter().flatten().chain(letters).collect(), '.')
+}
+
+fn with_stop(mut message: String, stop: char) -> String {
+    if !message.is_empty() && !message.ends_with(['.', '!', '?', '…', '。', '！', '？']) {
+        message.push(stop);
+    }
+    message
 }
 
 pub fn focus_after_removal(removed: usize, left: usize) -> Option<usize> {
@@ -134,6 +153,20 @@ mod tests {
         let label = |code| fix_label(Language::Fr, code);
         assert_eq!(label("window_missing").as_deref(), Some("Ouvrir Capture"));
         assert_eq!(label("recording_failed"), None);
+    }
+
+    #[test]
+    fn an_alert_without_a_page_leads_to_the_one_of_its_reason() {
+        let because = |code, reason| {
+            let alert = Localized::new(code).with("reason", Localized::new(reason));
+            to_fix(&alert).to_owned()
+        };
+        let closed = "captured_window_closed";
+        assert_eq!(because("replay_stopped", closed), closed);
+        assert_eq!(because("replay_stopped", "track_stopped"), "replay_stopped");
+        assert_eq!(because("quota_not_applied", closed), "quota_not_applied");
+        let plain = Localized::new("recording_failed").with("reason", "x");
+        assert_eq!(to_fix(&plain), "recording_failed");
     }
 
     #[test]
@@ -193,5 +226,19 @@ mod tests {
         ] {
             assert_eq!(sentence(message), shown);
         }
+    }
+
+    #[test]
+    fn the_name_of_a_clip_is_shown_as_it_is_written() {
+        let reason = Localized::new("captured_window_closed");
+        let said = message(
+            Language::En,
+            &about_clips(&["C:/clips/ace.mp4".into()], &reason),
+        );
+        assert_eq!(said, "ace.mp4: the captured window was closed.");
+        assert_eq!(
+            message(Language::En, &reason),
+            "The captured window was closed."
+        );
     }
 }

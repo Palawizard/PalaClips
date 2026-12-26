@@ -8,9 +8,10 @@ use slint::Global;
 use slint::language::KeyEvent;
 
 use super::keys::{Command, command};
-use super::{GalleryPage, scene};
+use super::{DOUBLE_CLICK, GalleryPage};
+use crate::menus;
 use crate::ui::Gallery;
-use crate::wiring::{handler, indexed, with};
+use crate::wiring::{after, handler, indexed, with};
 
 impl GalleryPage {
     fn focus_card(&self, index: usize) {
@@ -26,8 +27,29 @@ impl GalleryPage {
         }
     }
 
-    fn press(&self, index: usize, pick: Pick) {
+    fn press(self: &Rc<Self>, index: usize, held: Pick) {
+        let one = held == Pick::Only;
+        let pick = if one && self.core.player().play_on_click {
+            Pick::None
+        } else {
+            held
+        };
         self.state.borrow_mut().pick(index, pick);
+        // The second press of a double click must find the card, not the bar that would cover it.
+        if one && !Gallery::get(&self.ui).get_selection_bar() {
+            self.bar_waits.set(true);
+            after(
+                &Rc::downgrade(self),
+                &self.timers.bar,
+                DOUBLE_CLICK,
+                |page| {
+                    page.bar_waits.set(false);
+                    page.draw();
+                },
+            );
+        } else {
+            self.bar_waits.set(false);
+        }
         self.draw();
     }
 
@@ -47,10 +69,7 @@ impl GalleryPage {
                 self.state.borrow_mut().selection.clear();
                 self.draw();
             }
-            Command::SelectAll => {
-                self.state.borrow_mut().select_all();
-                self.draw();
-            }
+            Command::SelectAll => self.select_all(),
             Command::Act(action) => {
                 let chosen = self.targets(index);
                 let targets = action.targets(self.state.borrow().listed(), index, chosen);
@@ -60,7 +79,7 @@ impl GalleryPage {
         true
     }
 
-    fn targets(&self, index: usize) -> Vec<Clip> {
+    pub(super) fn targets(&self, index: usize) -> Vec<Clip> {
         let state = self.state.borrow();
         state.selection.targets(state.listed(), index)
     }
@@ -72,12 +91,12 @@ impl GalleryPage {
         };
         let selected = state.selection.has(&path);
         if !selected {
-            state.pick(index, Pick::Alone);
+            state.pick(index, Pick::None);
         }
         let targets = state.selection.targets(state.listed(), index);
         let rows = card_menu(self.core.language(), &targets, selected);
         let actions = rows.iter().map(|row| row.action).collect();
-        let rows = rows.into_iter().map(scene::menu_row).collect();
+        let rows = rows.into_iter().map(menus::card_row).collect();
         self.models.menu.replace(rows);
         state.menu = Some(OpenMenu { targets, actions });
         drop(state);
@@ -98,6 +117,11 @@ impl GalleryPage {
         self.load_if_late();
     }
 
+    fn select_all(&self) {
+        self.state.borrow_mut().select_all();
+        self.draw();
+    }
+
     fn clear_selection(&self) {
         let mut state = self.state.borrow_mut();
         state.selection.clear();
@@ -105,6 +129,14 @@ impl GalleryPage {
         drop(state);
         self.draw();
         self.give_focus(Some(focus));
+    }
+
+    // Only once the page under the box can have the focus again.
+    fn box_closed(&self) {
+        if self.shown.get() {
+            let focus = self.state.borrow_mut().focus_here();
+            self.give_focus(Some(focus));
+        }
     }
 
     fn act_on_selected(self: &Rc<Self>, action: CardAction) {
@@ -117,6 +149,7 @@ impl GalleryPage {
         shown.on_focus_card(indexed(self, |page, index| page.focus_card(index)));
         shown.on_leave_card(indexed(self, |page, index| page.leave_card(index)));
         shown.on_open_menu(indexed(self, |page, index| page.open_menu(index)));
+        shown.on_drag(indexed(self, |page, index| page.drag(index)));
         shown.on_choose(indexed(self, Self::choose));
         shown.on_menu_closed(handler(self, |page| page.menu_closed()));
         shown.on_toggle_favorite(indexed(self, |page, index| {
@@ -140,12 +173,14 @@ impl GalleryPage {
         shown.on_leave_name(move |name| with(&page, |page| page.rename(&name, true)));
         shown.on_stop_renaming(handler(self, |page| page.stop_renaming()));
         shown.on_undo(handler(self, |page| page.undo()));
-        shown.on_trash(handler(self, |page| {
-            page.act_on_selected(CardAction::Trash)
-        }));
-        shown.on_compress(handler(self, |page| {
-            page.act_on_selected(CardAction::Compress);
-        }));
+        let selected = |action| handler(self, move |page| page.act_on_selected(action));
+        shown.on_copy(selected(CardAction::Copy));
+        shown.on_favorite(selected(CardAction::Favorite));
+        shown.on_compress(selected(CardAction::Compress));
+        shown.on_join(selected(CardAction::Join));
+        shown.on_trash(selected(CardAction::Trash));
+        shown.on_select_all(handler(self, |page| page.select_all()));
+        shown.on_box_closed(handler(self, |page| page.box_closed()));
         shown.on_clear_selection(handler(self, |page| page.clear_selection()));
     }
 }

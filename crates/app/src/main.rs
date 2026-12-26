@@ -10,6 +10,7 @@ mod compress;
 mod desktop;
 mod dialogs;
 mod draft;
+mod drag;
 mod estimates;
 mod fonts;
 mod gallery;

@@ -17,6 +17,7 @@ use crate::foreground::CurrentGame;
 use crate::record::Recorder;
 use crate::replay::PostRollCut;
 
+mod closed_window;
 mod writing;
 
 fn stopped_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {

@@ -256,9 +256,6 @@ impl Page {
                 if let EngineEvent::StateChanged { state } = &event {
                     self.engine_state(*state);
                 }
-                if let EngineEvent::PostRoll { .. } = &event {
-                    self.refresh_quit_question();
-                }
                 if let EngineEvent::StateChanged { .. }
                 | EngineEvent::Alert { .. }
                 | EngineEvent::AlertCleared { .. } = &event
@@ -271,10 +268,10 @@ impl Page {
             }
             AppEvent::ConfigChanged(_) | AppEvent::HotkeysChanged => self.refresh(),
             AppEvent::LibraryChanged(change) => {
+                self.forget(&change.removed);
                 if self.player.shows(&change.removed) {
                     self.clip_gone();
                 }
-                self.forget(&change.removed);
                 self.compress.library_changed(&change);
                 self.gallery.library_changed(change.clone());
                 self.status.library_changed(change);
@@ -287,7 +284,13 @@ impl Page {
                     self.compress.clip_replaced(&finished.source);
                 }
                 self.fail_all(self.player.export_finished(finished));
-                self.refresh_quit_question();
+            }
+            AppEvent::JoinProgress(moved) => self.gallery.joining().moved(&moved),
+            AppEvent::JoinFinished(finished) => {
+                self.fail_all(self.gallery.join_ended(&finished).into_iter().collect());
+                if !self.gallery.is_shown() {
+                    self.core.join_ready(&finished, window::sight(self));
+                }
             }
             AppEvent::CompressChanged(job) => {
                 let followed = self.player.compression_moved(&job);
@@ -296,20 +299,20 @@ impl Page {
                     self.fail_all(troubles);
                     self.core.copy_ready(&job, window::sight(self));
                 }
-                self.refresh_quit_question();
             }
         }
+        self.refresh_quit_question();
     }
 
     pub fn catch_up(&self) {
         self.engine_state(self.core.state());
         self.show_state();
+        self.refresh_quit_question();
     }
 
     fn engine_state(&self, state: EngineState) {
         let drafts = self.drafts();
         drafts.iter().for_each(|draft| draft.engine_state(state));
-        self.refresh_quit_question();
     }
 
     pub fn set_rate(&self, rate: LevelRate) {
@@ -345,7 +348,6 @@ impl Page {
         self.player.refresh();
         self.show_target();
         self.onboarding.refresh();
-        self.refresh_quit_question();
     }
 
     // A page shows one message at a time: the others wait on the status page.
@@ -425,6 +427,9 @@ impl Page {
         });
         let page = Rc::downgrade(self);
         status.on_open_clip(move |path| with(&page, |page| page.open_clip(path.into())));
+        status.on_open_gallery(opens(|| Destination::page(View::Gallery)));
+        let page = Rc::downgrade(self);
+        status.on_choose(move |item| with(&page, |page| page.choose_recent(item as usize)));
         let gallery = Gallery::get(&self.ui);
         let page = Rc::downgrade(self);
         gallery.on_open(move |path| with(&page, |page| page.open_clip(path.into())));

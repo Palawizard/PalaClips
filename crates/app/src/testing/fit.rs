@@ -6,7 +6,7 @@ use slint::private_unstable_api::re_exports::{
 
 use super::{Opened, ROUNDING, children};
 
-const LANGUAGES: [LanguageSetting; 4] = [
+pub const LANGUAGES: [LanguageSetting; 4] = [
     LanguageSetting::ZhCn,
     LanguageSetting::Es,
     LanguageSetting::En,
@@ -57,6 +57,11 @@ fn cut_below(
     } else {
         (left, right)
     };
+    // What is not visible is under a clip without a width nor a height.
+    let size = item.geometry().size;
+    if clips && size.width == 0.0 && size.height == 0.0 {
+        return;
+    }
     for child in children(item) {
         if let Some((text, wraps)) = written(&child) {
             let (first, last) = sides(&child);
@@ -123,6 +128,16 @@ mod tests {
                 clip: true;
                 for text in ["hidden by what is around"]: Text { text: text; x: 0px; width: 300px; }
             }
+            Rectangle {
+                width: 0px;
+                height: 20px;
+                clip: true;
+                for text in ["in a panel that lost its width"]: Text { text: text; x: 0px; width: 300px; }
+            }
+            Rectangle {
+                visible: false;
+                for text in ["not visible"]: Text { text: text; width: 20px; }
+            }
         }
     }
 
@@ -141,6 +156,7 @@ mod tests {
                 "one-word-wider-than-its-place",
                 "out of the window",
                 "hidden by what is around",
+                "in a panel that lost its width",
             ]
         );
     }

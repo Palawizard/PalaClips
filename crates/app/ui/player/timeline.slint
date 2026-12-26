@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Modal, FocusRing } from "../controls.slint";
 import { Player, CutSide } from "model.slint";
+import { ScrubArea } from "scrub-area.slint";
 
 component Handle inherits Rectangle {
     in property <CutSide> side;
@@ -74,21 +75,7 @@ export component Timeline inherits Rectangle {
     height: 40px;
     min-width: 80px;
 
-    TouchArea {
-        mouse-cursor: pointer;
-        pointer-event(event) => {
-            if event.button != PointerEventButton.left { return; }
-            if event.kind == PointerEventKind.down {
-                Player.scrub-start(self.mouse-x, self.width);
-            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                Player.scrub-end();
-            }
-        }
-        moved => { Player.scrub-move(self.mouse-x, self.width); }
-        scroll-event(event) => {
-            return Player.wheel(self.mouse-x, self.width, event, false) ? accept : reject;
-        }
-    }
+    ScrubArea { }
     Rectangle {
         height: 8px;
         border-radius: 2px;
