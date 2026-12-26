@@ -241,7 +241,7 @@ fn an_extract_that_goes_away_meanwhile_replaces_nothing() {
 
 #[test]
 fn a_cancelled_extract_that_something_reads_for_a_moment_does_not_stay() {
-    let (app, clip, _) = with_a_clip("replace-cancelled-read");
+    let (app, clip, before) = with_a_clip("replace-cancelled-read");
     let playing = hold(&clip);
     let id = app.core.start_export(replaces(&clip)).expect("export");
     app.shell.wait_for(asked_to_let_go);
@@ -250,8 +250,14 @@ fn a_cancelled_extract_that_something_reads_for_a_moment_does_not_stay() {
     app.core.cancel_export(id);
     std::thread::sleep(NEXT_TRY * 3);
     assert!(extract.exists());
-    drop((reading, playing));
-    assert!(ended(&app).was_cancelled() && !extract.exists());
+    // Only the extract reader leaves. A pending replacement must still find the
+    // original busy until the worker has acknowledged cancellation.
+    drop(reading);
+    let finished = ended(&app);
+    drop(playing);
+    assert!(finished.was_cancelled(), "{:?}", finished.error);
+    assert!(!extract.exists());
+    assert_eq!(std::fs::read(&clip).expect("original"), before);
 }
 
 #[test]
