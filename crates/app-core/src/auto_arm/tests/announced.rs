@@ -122,6 +122,28 @@ fn each_confirmation_is_turned_off_on_its_own() {
 }
 
 #[test]
+fn a_game_launched_again_is_the_one_announced() {
+    let mut play = Play::new("announced-again");
+    play.launch(0, GAME);
+    play.launch(5, NEXT);
+    play.close(GAME);
+    play.launch(10, GAME);
+    assert_eq!(play.following.played(), Some(GAME));
+}
+
+#[test]
+fn the_order_given_for_a_game_keeps_its_name() {
+    let app = TestApp::with_engine("announced-order");
+    let mut following = Following::default();
+    following.sees(GAME, 1, true);
+    let arming_for = || app.core.passed.lock().expect("passed").arming_for.clone();
+    app.core.run_for_the_games(Action::EndReplay, &following);
+    assert_eq!(arming_for().as_deref(), Some(GAME));
+    app.core.run(Action::EndReplay).expect("by hand");
+    assert_eq!(arming_for(), None);
+}
+
+#[test]
 fn the_game_announced_is_the_last_one_still_played() {
     let mut play = Play::new("announced-among-games");
     play.state(EngineState::Recording);

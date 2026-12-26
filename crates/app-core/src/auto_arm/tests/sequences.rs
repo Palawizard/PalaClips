@@ -40,6 +40,8 @@ struct Simulated {
     clip: bool,
     records_first: Option<bool>,
     passed: Passed,
+    armed_for: Vec<String>,
+    announced: Vec<String>,
 }
 
 impl Simulated {
@@ -52,7 +54,8 @@ impl Simulated {
     }
 
     fn tells(&mut self, state: EngineState) {
-        self.passed.note(&EngineEvent::StateChanged { state });
+        let game = self.passed.note(&EngineEvent::StateChanged { state });
+        self.announced.extend(game);
     }
 
     fn record(&mut self, on: bool) {
@@ -63,17 +66,22 @@ impl Simulated {
         self.tells(self.state());
     }
 
-    fn follow(&mut self, order: Option<Action>) {
-        if order.is_none() {
+    fn follow(&mut self, order: Option<Action>, game: Option<&str>) {
+        let Some(order) = order else {
             return;
-        }
+        };
+        self.passed.ordered(order, game.map(str::to_owned));
         if let Some(over_at_once) = self.records_first.take() {
             self.record(true);
             if over_at_once {
                 self.record(false);
             }
         } else {
-            self.arm(order == Some(Action::Arm));
+            let arms = order == Action::Arm;
+            if arms && !self.armed {
+                self.armed_for.extend(game.map(str::to_owned));
+            }
+            self.arm(arms);
         }
     }
 
@@ -174,7 +182,7 @@ impl Session {
         let delay = Duration::from_secs(Self::DELAY);
         self.following.check(now, delay, |exe| open[place(exe)]);
         let order = self.following.order(self.engine.state(), self.engine.clip);
-        self.engine.follow(order);
+        self.engine.follow(order, self.following.played());
         Passes { order, followed }
     }
 }
@@ -269,6 +277,7 @@ proptest! {
             session.secs += wait;
             session.pass([false; 3], None);
         }
+        prop_assert_eq!(&session.engine.announced, &session.engine.armed_for);
         prop_assert!(session.following.is_idle());
         prop_assert!(!session.engine.armed || expected.armed_alone);
     }

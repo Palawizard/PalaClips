@@ -10,6 +10,7 @@ use crate::AppCore;
 use crate::actions::Action;
 use crate::notice::Opens;
 use crate::settings::AutoArm;
+use crate::status::REPLAY_ARM_FAILED;
 use crate::tray::TrayAction;
 use crate::view::games::app_name;
 
@@ -76,7 +77,7 @@ impl Passed {
                 EngineState::Recording => self.video = true,
             },
             EngineEvent::PostRoll { .. } => self.video = true,
-            EngineEvent::Alert { text, .. } if text.code == "replay_arm_failed" => {
+            EngineEvent::Alert { text, .. } if text.code == REPLAY_ARM_FAILED => {
                 self.arming_for = None;
             }
             _ => {}
@@ -150,6 +151,11 @@ impl Following {
     }
 
     fn sees(&mut self, exe: &str, pid: u32, is_a_game: bool) {
+        let known = self.games.iter().position(|game| same(&game.exe, exe));
+        // The last one launched comes last.
+        if let Some(place) = known.filter(|place| self.games[*place].pid != pid) {
+            self.games[place..].rotate_left(1);
+        }
         let known = self.games.iter_mut().find(|game| same(&game.exe, exe));
         match known {
             Some(game) if is_a_game => {
@@ -286,14 +292,14 @@ impl AppCore {
         following.order(status.state, status.clip_ends_at_ms.is_some())
     }
 
-    fn run_for_the_games(&self, order: Action, game: Option<&str>) {
+    fn run_for_the_games(&self, order: Action, following: &Following) {
         tracing::info!(?order, "a game started or ended");
         let named = if order == Action::Arm {
             TrayAction::Arm
         } else {
             TrayAction::Disarm
         };
-        let done = self.run_for(order, game.map(str::to_owned));
+        let done = self.run_for(order, following.played().map(str::to_owned));
         self.answer_outside(done, named.name(self.language(), self.state()));
     }
 
@@ -322,7 +328,7 @@ fn follow(core: &Weak<AppCore>, windows: &Receiver<ForegroundWindow>) {
         let Some(core) = core.upgrade() else { return };
         let order = core.order_for_the_games(&mut following, window.as_ref(), Instant::now());
         if let Some(order) = order {
-            core.run_for_the_games(order, following.played());
+            core.run_for_the_games(order, &following);
         }
     }
 }
