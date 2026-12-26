@@ -54,11 +54,12 @@ mod tests {
     use windows::Win32::UI::Shell::HDROP;
 
     use super::super::media::files_listed;
+    use super::super::scratch;
     use super::*;
 
     #[test]
     fn dragged_files_are_offered_as_the_explorer_does() {
-        let folder = std::env::temp_dir().join("palaclips-drag");
+        let folder = scratch("drag", "offered");
         let paths = [folder.join("Jeu").join("Été 1.mp4"), folder.join("b.mp4")];
         for path in &paths {
             std::fs::create_dir_all(path.parent().expect("folder")).expect("folder");
@@ -87,5 +88,6 @@ mod tests {
         // SAFETY: pairs with the OleInitialize above.
         unsafe { OleUninitialize() };
         assert!(files_to_give(&[folder.join("gone.mp4")]).is_err());
+        std::fs::remove_dir_all(&folder).ok();
     }
 }
