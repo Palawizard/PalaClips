@@ -632,6 +632,7 @@
     "playback_stopped": "El reproductor se ha detenido por un error interno.",
     "track_stopped": "ha fallado la captura de audio: la pista «{track}» se ha detenido",
     "captured_window_closed": "se ha cerrado la ventana capturada",
+    "disarm_while_recording": "hay una grabación en curso: detenla antes de desactivar la repetición",
     "video_capture_stopped": "ya no está el origen de la captura: la captura de vídeo se ha detenido",
     "video_encoder_stopped": "el codificador de vídeo se ha detenido",
     "pc_was_asleep": "el PC estaba suspendido o bloqueado",

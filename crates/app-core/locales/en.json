@@ -632,6 +632,7 @@
     "playback_stopped": "The player stopped because of an internal error.",
     "track_stopped": "audio capture failed: the “{track}” track stopped",
     "captured_window_closed": "the captured window was closed",
+    "disarm_while_recording": "a recording is running: stop it before disarming the replay",
     "video_capture_stopped": "the capture source is gone: video capture stopped",
     "video_encoder_stopped": "the video encoder stopped",
     "pc_was_asleep": "the PC was asleep or frozen",

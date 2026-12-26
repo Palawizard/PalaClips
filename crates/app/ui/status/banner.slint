@@ -162,9 +162,11 @@ component Replay inherits Cell {
         }
         Button {
             text: Status.replay.toggle;
-            enabled: !Status.replay.busy;
-            blocked-cursor: MouseCursor.wait;
+            enabled: !Status.replay.busy && Status.replay.toggle-refused == "";
+            blocked-cursor: Status.replay.busy ? MouseCursor.wait : MouseCursor.not-allowed;
+            accessible-description: Status.replay.toggle-refused;
             clicked => { Status.toggle-replay(); }
+            if Status.replay.toggle-refused != "": Tooltip { Hint { text: Status.replay.toggle-refused; } }
         }
     }
 }

@@ -200,6 +200,14 @@ fn every_button_asks_the_engine_for_its_own_action() {
     assert!(announced().is_empty());
 
     status.invoke_toggle_replay();
+    assert!(status.get_action_error().contains("arrête-le avant"));
+    assert!(!page.state.borrow().pending.recording_locked());
+    let armed = EngineEvent::StateChanged {
+        state: EngineState::ReplayArmed,
+    };
+    receive(&app, &page, armed);
+
+    status.invoke_toggle_replay();
     assert_eq!(
         status.get_replay().phase.as_str(),
         i18n::text(app.core.language(), "status.phase.disarming")

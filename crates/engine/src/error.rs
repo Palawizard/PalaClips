@@ -131,6 +131,8 @@ pub enum EngineError {
 
     #[error("the capture source is no longer available: the captured window was closed")]
     CapturedWindowClosed,
+    #[error("a recording is running: stop it before disarming the replay")]
+    DisarmWhileRecording,
 
     #[error("the capture source is no longer available: the video capture stopped")]
     VideoCaptureStopped,
@@ -290,6 +292,7 @@ impl EngineError {
             Self::PlaybackStopped(_) => Localized::new("playback_stopped"),
             Self::TrackStopped(track) => Localized::new("track_stopped").with("track", track),
             Self::CapturedWindowClosed => Localized::new("captured_window_closed"),
+            Self::DisarmWhileRecording => Localized::new("disarm_while_recording"),
             Self::VideoCaptureStopped => Localized::new("video_capture_stopped"),
             Self::VideoEncoderStopped => Localized::new("video_encoder_stopped"),
             Self::PcWasAsleep(_) => Localized::new("pc_was_asleep"),

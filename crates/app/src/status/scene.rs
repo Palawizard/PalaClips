@@ -1,3 +1,4 @@
+use palaclips_app_core::actions::replay_toggle;
 use palaclips_app_core::i18n::{Language, text};
 use palaclips_app_core::status::{ActiveAlert, AppStatus};
 use palaclips_app_core::system::StorageStatus;
@@ -55,6 +56,11 @@ impl Scene<'_> {
                 .into(),
             save: self.text(save_key(ends_at.is_some())),
             toggle: self.text(self.phase.toggle_key()),
+            toggle_refused: replay_toggle(self.status.state)
+                .refused(self.status.state)
+                .map(|refused| message(self.language, &refused.localized()))
+                .unwrap_or_default()
+                .into(),
         }
     }
 

@@ -76,13 +76,10 @@ impl TrayAction {
         i18n::text(language, key)
     }
 
-    // Disarming would end the recording with it, and nothing is in memory until the capture runs.
+    // Nothing is in memory until the capture runs.
     fn possible(self, engine: EngineState) -> bool {
-        match self {
-            Self::Save => engine != EngineState::Idle,
-            Self::Disarm => engine != EngineState::Recording,
-            _ => true,
-        }
+        let refused = self.order(engine).and_then(|action| action.refused(engine));
+        refused.is_none() && (self != Self::Save || engine != EngineState::Idle)
     }
 
     fn hotkey(self) -> Option<HotkeyAction> {

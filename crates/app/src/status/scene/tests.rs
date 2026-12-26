@@ -64,6 +64,23 @@ fn the_replay_cell_follows_the_phase() {
 }
 
 #[test]
+fn the_replay_can_not_be_disarmed_while_it_records() {
+    let config = EngineConfig::default();
+    for (state, refused) in [
+        (EngineState::Idle, ""),
+        (EngineState::ReplayArmed, ""),
+        (
+            EngineState::Recording,
+            "Un enregistrement est en cours : arrête-le avant de désarmer le replay.",
+        ),
+    ] {
+        let status = after(&[EngineEvent::StateChanged { state }]);
+        let cell = scene(Language::Fr, ReplayPhase::Armed, &status, &config).replay(None, 0);
+        assert_eq!(cell.toggle_refused, refused);
+    }
+}
+
+#[test]
 fn the_buffer_shown_never_exceeds_the_replay_length() {
     let mut config = EngineConfig::default();
     config.replay.duration_secs = 90;
