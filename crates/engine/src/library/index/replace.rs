@@ -120,6 +120,10 @@ fn date(path: &Path, modified: SystemTime) -> Result<()> {
         .map_err(|error| refused(path, error))
 }
 
+pub fn delete_for_good(clip: &Path) -> Result<()> {
+    std::fs::remove_file(clip).map_err(|error| refused(clip, error))
+}
+
 fn refused(path: &Path, error: std::io::Error) -> EngineError {
     if is_used_by_another(&error) {
         let name = path.file_name().unwrap_or_default();

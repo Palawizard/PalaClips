@@ -4,10 +4,11 @@ use std::sync::atomic::AtomicBool;
 
 use palaclips_engine::EngineError;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{Clip, ClipQuery, clip_peaks};
+use palaclips_engine::library::{Clip, ClipQuery, clip_peaks, delete_for_good};
 use serde::{Deserialize, Serialize};
 
 use crate::library::folder_unreachable;
+use crate::view::drafts::file_name;
 use crate::{AppCore, explorer, internal_error};
 
 #[derive(Debug)]
@@ -50,6 +51,11 @@ pub struct TrackMix {
 pub struct ClipMix {
     pub tracks: Vec<TrackMix>,
     pub full_mix_chosen: bool,
+}
+
+// A drive that was unplugged hides the file without taking it away.
+fn is_gone(path: &Path) -> bool {
+    matches!(path.try_exists(), Ok(false)) && path.parent().is_some_and(Path::is_dir)
 }
 
 impl TrackMix {
@@ -177,7 +183,10 @@ impl AppCore {
     pub fn delete_clips_for_good(&self, paths: Vec<String>) -> Done {
         self.for_each(paths, |path| {
             let path = self.known_clip(path)?;
-            std::fs::remove_file(&path).map_err(EngineError::from)?;
+            delete_for_good(&path).map_err(|error| match error {
+                EngineError::ClipBusy(name) => Localized::new("clip_in_use").with("name", name),
+                error => error.localized(),
+            })?;
             self.forget_clip(&path)
         })
     }
@@ -227,8 +236,14 @@ impl AppCore {
 
     pub fn trash_clip(&self, path: &str) -> Result<(), Localized> {
         let path = self.known_clip(path)?;
-        self.shell.recycle_or_refuse(&path)?;
-        self.forget_clip(&path)
+        let Err(refused) = self.shell.recycle_or_refuse(&path) else {
+            return self.forget_clip(&path);
+        };
+        if !is_gone(&path) {
+            return Err(refused.localized());
+        }
+        self.forget_clip(&path)?;
+        Err(Localized::new("clip_maybe_lost").with("name", file_name(&path.to_string_lossy())))
     }
 
     fn forget_clip(&self, path: &PathBuf) -> Result<(), Localized> {
@@ -299,6 +314,38 @@ mod tests {
             text(&clip)
         );
         assert!(app.shell.removed_clips().is_empty());
+    }
+
+    #[test]
+    fn a_clip_that_windows_took_away_without_the_recycle_bin_leaves_the_library() {
+        let app = TestApp::new("recycle-lost");
+        let (clip, kept) = (app.clip("lost"), app.clip("kept"));
+        app.core.open_library().expect("library");
+        app.shell.lose_when_recycled();
+        app.shell.clear();
+        let trashed = app.core.trash_clips(vec![text(&clip)]);
+        let trouble = trashed.trouble().expect("trouble");
+        assert_eq!(trouble.code, "clip_maybe_lost");
+        assert_eq!(trouble.params["name"], "app-core-lost.mp4");
+        assert!(!clip.exists() && trashed.without_bin.is_empty());
+        assert_eq!(app.shell.removed_clips(), [text(&clip)]);
+        assert_eq!(code(app.core.get_clip(&text(&clip))), "clip_unknown");
+        assert!(app.core.get_clip(&text(&kept)).is_ok());
+    }
+
+    #[test]
+    fn a_clip_open_elsewhere_is_not_deleted_and_is_named() {
+        let app = TestApp::new("delete-held");
+        let clip = app.clip("held");
+        app.core.open_library().expect("library");
+        let held = crate::testing::hold(&clip);
+        let (gone, error) = app.core.delete_clips_for_good(vec![text(&clip)]);
+        drop(held);
+        let error = error.expect("refused");
+        assert_eq!(error.code, "clip_in_use");
+        assert_eq!(error.params["name"], "app-core-held.mp4");
+        assert!(gone.is_empty() && clip.exists());
+        assert!(app.core.get_clip(&text(&clip)).is_ok());
     }
 
     #[test]

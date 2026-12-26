@@ -16,7 +16,7 @@ mod replace;
 mod scan;
 
 pub use quota::{QuotaOutcome, QuotaPlan, log_unseen};
-pub use replace::NotReplaced;
+pub use replace::{NotReplaced, delete_for_good};
 pub(super) use scan::is_clip;
 use scan::{Scan, Scanned, hold, is_used_by_another, modified_ms};
 

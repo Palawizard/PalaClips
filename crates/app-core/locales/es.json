@@ -787,6 +787,8 @@
     "replace_maybe_lost": "El original se ha reemplazado, pero Windows ha indicado un error: puede que el archivo antiguo no esté en la Papelera.",
     "no_recycle_bin": "Windows no puede mover este archivo a la Papelera (disco sin Papelera o archivo demasiado grande). Se conserva.",
     "not_recycled": "Windows no ha podido mover este archivo a la Papelera. Inténtalo de nuevo o bórralo desde el Explorador.",
+    "clip_in_use": "«{name}» está abierto en otra aplicación: no se ha borrado. Ciérrala y vuelve a intentarlo.",
+    "clip_maybe_lost": "«{name}» ya no está en la carpeta, pero Windows no ha confirmado que esté en la Papelera: puede haberse borrado definitivamente.",
     "file_missing": "Este archivo ya no existe: se ha borrado o movido.",
     "clips_folder_unreachable": "No se puede acceder a la carpeta de los clips: {dir}. Vuelve a conectar el disco o elige otra carpeta en los ajustes.",
     "not_a_video": "Este archivo no tiene ninguna pista de vídeo legible.",
