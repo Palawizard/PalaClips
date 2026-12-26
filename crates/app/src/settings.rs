@@ -157,8 +157,8 @@ impl SettingsPage {
         }
         self.draft.draw_footer(&self.ui);
         match self.section.get() {
-            Section::Replay => self.quality.draw(false),
-            Section::Hardware => self.quality.draw(true),
+            Section::Replay => self.quality.draw(),
+            Section::Hardware => self.quality.draw_hardware(),
             Section::Games => self.games.draw(),
             Section::Hotkeys => self.hotkeys.draw(),
             Section::Storage => self.storage.draw(),
@@ -187,6 +187,9 @@ impl SettingsPage {
     }
 
     fn restored(&self, section: Section, config: &EngineConfig) -> EngineConfig {
+        if section == Section::Hardware {
+            return self.quality.restored_encoder(config);
+        }
         let mut restored = defaults::restored(section, config);
         if section == Section::Replay {
             self.quality.lower_the_defaults(&mut restored, config);
@@ -208,7 +211,7 @@ impl SettingsPage {
             | Section::General => {
                 let config = self.draft.config();
                 let restored = match section {
-                    Section::Hardware => self.quality.restored_encoder(&config),
+                    Section::Hardware => self.quality.restore_the_encoder(&config),
                     _ => self.restored(section, &config),
                 };
                 if restored != config {

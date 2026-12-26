@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::checks::check_buffer_folder;
-use palaclips_app_core::i18n::{Language, text};
+use palaclips_app_core::i18n::Language;
 use palaclips_app_core::system::memory_status;
 use palaclips_app_core::view::destination::{Destination, Section};
 use palaclips_app_core::view::quality_tabs::{QualityTab, TabKey, changed_tabs};
@@ -105,18 +105,8 @@ impl QualitySection {
         shown.set_details(self.models.details.model());
         shown.set_questions(self.models.easy.model());
         shown.set_advanced(self.models.advanced.model());
+        self.offer_the_test();
         let section = Rc::downgrade(self);
-        on!(shown, section, on_probe_again, |section| {
-            let choice = section.draft.config().video.encoder;
-            {
-                let state = section.state.borrow();
-                section
-                    .probes
-                    .borrow_mut()
-                    .retry(&state.encoders.capabilities(choice));
-            }
-            section.draw(true);
-        });
         on!(shown, section, on_choose_tab, |section, index| {
             section.choose(QualityTab::ALL[index as usize]);
         });
@@ -130,7 +120,7 @@ impl QualitySection {
             .answer(Answer::Storage(ReplayStorage::Disk)));
         on!(shown, section, on_toggle_advanced, |section| {
             section.unfolded.set(!section.unfolded.get());
-            section.draw(false);
+            section.draw();
         });
         on!(shown, section, on_change_folder, |section| section
             .change_folder());
@@ -215,27 +205,6 @@ impl QualitySection {
         self.probes.borrow_mut().stop();
     }
 
-    #[cfg(test)]
-    pub(super) fn set_formats(
-        &self,
-        encoder: &EncoderInfo,
-        rows: Vec<palaclips_engine::encode::FormatCapability>,
-    ) {
-        let target = palaclips_engine::encode::EncoderTarget::for_encoder(encoder).expect("target");
-        let complete = true;
-        let measured = crate::encoder_probe::Measured { rows, complete };
-        self.probes.borrow_mut().remember(target, measured);
-    }
-
-    #[cfg(test)]
-    pub(super) fn pretend_to_measure(
-        &self,
-        encoder: &EncoderInfo,
-    ) -> Arc<std::sync::atomic::AtomicBool> {
-        let target = palaclips_engine::encode::EncoderTarget::for_encoder(encoder).expect("target");
-        self.probes.borrow_mut().begin(&target)
-    }
-
     fn estimate(&self, config: &EngineConfig) {
         if self.state.borrow_mut().estimates.ask(config) {
             let config = config.clone();
@@ -255,7 +224,7 @@ impl QualitySection {
 
     fn choose(&self, tab: QualityTab) {
         self.tab.set(tab);
-        self.draw(false);
+        self.draw();
     }
 
     fn asked<T>(&self, question: i32, read: impl FnOnce(&Asked) -> Option<T>) -> Option<T> {
@@ -281,9 +250,15 @@ impl QualitySection {
     }
 
     pub fn restored_encoder(&self, saved: &EngineConfig) -> EngineConfig {
-        let mut state = self.state.borrow_mut();
+        let state = self.state.borrow();
         let source = source_height(state.estimates.replay.as_ref());
         state.encoders.restored(saved, source)
+    }
+
+    pub fn restore_the_encoder(&self, saved: &EngineConfig) -> EngineConfig {
+        let mut state = self.state.borrow_mut();
+        let source = source_height(state.estimates.replay.as_ref());
+        state.encoders.restore(saved, source)
     }
 
     fn change_folder(self: &Rc<Self>) {
@@ -332,38 +307,24 @@ impl QualitySection {
         );
     }
 
-    pub fn draw(&self, hardware: bool) {
-        let config = self.draft.config();
-        self.estimate(&config);
-        let tab = self.tab.get();
-        if !hardware {
-            self.draw_the_tabs(tab, &config);
-        }
-        let state = self.state.borrow();
-        let facts = Facts {
+    fn facts<'a>(&self, state: &'a State, config: &'a EngineConfig) -> Facts<'a> {
+        Facts {
             language: self.core.language(),
-            config: &config,
+            config,
             replay: state.estimates.replay.as_ref(),
             recording: state.estimates.of_the_recordings(),
             encoders: &state.encoders,
             free_memory: state.free_memory,
-        };
-        if hardware {
-            let shown = QualitySettings::get(&self.ui);
-            let choice = config.video.encoder;
-            shown.set_device(state.encoders.processor_name(facts.language, choice).into());
-            let encoders = state.encoders.capabilities(choice);
-            let capturing = self.draft.armed();
-            let (rows, waits) = {
-                let mut probes = self.probes.borrow_mut();
-                probes.table(facts.language, &encoders, capturing)
-            };
-            shown.set_capabilities(rows.as_slice().into());
-            let waits = waits.then(|| text(facts.language, "settings.hardware.waiting"));
-            shown.set_test_waits(waits.unwrap_or_default().into());
-            self.draw_the_questions(facts.hardware_questions());
-            return;
         }
+    }
+
+    pub fn draw(&self) {
+        let config = self.draft.config();
+        self.estimate(&config);
+        let tab = self.tab.get();
+        self.draw_the_tabs(tab, &config);
+        let state = self.state.borrow();
+        let facts = self.facts(&state, &config);
         let shown = QualitySettings::get(&self.ui);
         let estimate = line_row(&facts.estimate(tab), facts.language);
         if !same_line(&shown.get_estimate(), &estimate) {

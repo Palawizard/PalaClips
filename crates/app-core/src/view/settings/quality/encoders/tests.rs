@@ -166,7 +166,7 @@ fn leaving_a_card_for_the_processor_lowers_what_it_cannot_follow() {
     ]));
     let mut saved = config(144, OutputResolution::Native, VideoCodec::Hevc);
     saved.video.encoder = EncoderChoice::Device(card(2, false).id);
-    let lowered = encoders.restored(&saved, SOURCE);
+    let lowered = encoders.restore(&saved, SOURCE);
     assert_eq!(lowered.video.encoder, EncoderChoice::Auto);
     assert_eq!(
         (lowered.video.fps, lowered.video.codec),
@@ -353,4 +353,22 @@ fn the_usual_encoder_never_comes_with_a_codec_it_does_not_have() {
     let restored = encoders.restored(&saved, SOURCE);
     assert_eq!(restored.video.encoder, EncoderChoice::Auto);
     assert_eq!(restored.video.codec, VideoCodec::Av1);
+    assert_eq!(encoders.restored(&restored, SOURCE), restored);
+}
+
+#[test]
+fn the_usual_encoder_is_still_the_one_of_new_settings() {
+    assert_eq!(EngineConfig::default().video.encoder, USUAL);
+}
+
+#[test]
+fn a_quality_raised_on_the_processor_stays_when_it_keeps_making_the_video() {
+    let mut encoders = known(&[]);
+    let mut raised = config(60, OutputResolution::Native, VideoCodec::H264);
+    raised.video.encoder = EncoderChoice::Cpu;
+    let mut usual = raised.clone();
+    usual.video.encoder = EncoderChoice::Auto;
+    assert_eq!(encoders.restored(&raised, SOURCE), usual);
+    encoders.choose(&mut raised, EncoderChoice::Auto, SOURCE);
+    assert_eq!(raised, usual);
 }

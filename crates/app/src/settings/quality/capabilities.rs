@@ -1,3 +1,4 @@
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -18,6 +19,64 @@ pub(super) struct Probes {
     // A measure takes the card for a moment: during a capture, only the button starts it.
     asked: Vec<EncoderTarget>,
     active: Option<(EncoderTarget, Arc<AtomicBool>)>,
+}
+
+impl QualitySection {
+    pub(super) fn offer_the_test(self: &Rc<Self>) {
+        let section = Rc::downgrade(self);
+        on!(
+            QualitySettings::get(&self.ui),
+            section,
+            on_probe_again,
+            |section| {
+                let choice = section.draft.config().video.encoder;
+                {
+                    let state = section.state.borrow();
+                    let encoders = state.encoders.capabilities(choice);
+                    section.probes.borrow_mut().retry(&encoders);
+                }
+                section.draw_hardware();
+            }
+        );
+    }
+
+    pub fn draw_hardware(&self) {
+        let config = self.draft.config();
+        self.estimate(&config);
+        let state = self.state.borrow();
+        let facts = self.facts(&state, &config);
+        let shown = QualitySettings::get(&self.ui);
+        let choice = config.video.encoder;
+        shown.set_device(state.encoders.processor_name(facts.language, choice).into());
+        let encoders = state.encoders.capabilities(choice);
+        let capturing = self.draft.armed();
+        let (rows, waits) = {
+            let mut probes = self.probes.borrow_mut();
+            probes.table(facts.language, &encoders, capturing)
+        };
+        shown.set_capabilities(rows.as_slice().into());
+        let waits = waits.then(|| text(facts.language, "settings.hardware.waiting"));
+        shown.set_test_waits(waits.unwrap_or_default().into());
+        self.draw_the_questions(facts.hardware_questions());
+    }
+
+    #[cfg(test)]
+    pub(in crate::settings) fn set_formats(
+        &self,
+        encoder: &EncoderInfo,
+        rows: Vec<FormatCapability>,
+    ) {
+        let target = EncoderTarget::for_encoder(encoder).expect("target");
+        let complete = true;
+        let measured = Measured { rows, complete };
+        self.probes.borrow_mut().remember(target, measured);
+    }
+
+    #[cfg(test)]
+    pub(in crate::settings) fn pretend_to_measure(&self, encoder: &EncoderInfo) -> Arc<AtomicBool> {
+        let target = EncoderTarget::for_encoder(encoder).expect("target");
+        self.probes.borrow_mut().begin(&target)
+    }
 }
 
 impl Drop for Probes {

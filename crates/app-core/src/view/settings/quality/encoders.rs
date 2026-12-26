@@ -23,6 +23,8 @@ const CHOICES: [EncoderChoice; 3] = [
     EncoderChoice::Cpu,
 ];
 
+const USUAL: EncoderChoice = EncoderChoice::Auto;
+
 fn choice_key(choice: EncoderChoice) -> &'static str {
     match choice {
         EncoderChoice::Auto => "settings.replay.encoders.auto",
@@ -334,41 +336,58 @@ impl Encoders {
     }
 
     pub fn choose(&mut self, config: &mut EngineConfig, choice: EncoderChoice, source: u32) {
+        let chosen = self.chosen(config, choice, source);
+        self.remember_the_quality(config, choice);
+        *config = chosen;
+    }
+
+    fn remember_the_quality(&mut self, config: &EngineConfig, choice: EncoderChoice) {
+        match (self.chip(config.video.encoder), self.chip(choice)) {
+            (Some(Chip::Processor), Some(Chip::Processor)) | (_, None) => {}
+            (_, Some(Chip::Processor)) => {
+                self.before_the_processor = Some((
+                    Heavy::of(QualityTab::Replay.video(config)),
+                    config.record.video.map(Heavy::of),
+                ));
+            }
+            (_, Some(Chip::Graphics)) => self.before_the_processor = None,
+        }
+    }
+
+    fn chosen(&self, config: &EngineConfig, choice: EncoderChoice, source: u32) -> EngineConfig {
         let before = self.chip(config.video.encoder);
+        let mut config = config.clone();
         config.video.encoder = choice;
         match self.chip(choice) {
-            Some(Chip::Processor) => {
-                if before != Some(Chip::Processor) {
-                    self.before_the_processor = Some((
-                        Heavy::of(QualityTab::Replay.video(config)),
-                        config.record.video.map(Heavy::of),
-                    ));
-                }
-                self.lower_for_the_processor(config, source);
+            // What was raised again on the processor is a choice of its own.
+            Some(Chip::Processor) if before != Some(Chip::Processor) => {
+                self.lower_for_the_processor(&mut config, source);
             }
             Some(Chip::Graphics) => {
-                let kept = self.before_the_processor.take();
+                let kept = self.before_the_processor;
                 if let Some((replay, recording)) = kept.filter(|_| before == Some(Chip::Processor))
                 {
-                    for (scope, kept) in tabs(config).into_iter().zip([Some(replay), recording]) {
+                    for (scope, kept) in tabs(&config).into_iter().zip([Some(replay), recording]) {
                         if let Some(kept) = kept {
-                            scope.change_video(config, kept.back_in(scope.video(config)));
+                            let video = kept.back_in(scope.video(&config));
+                            scope.change_video(&mut config, video);
                         }
                     }
                 }
                 let codecs = self.capabilities(choice);
                 if let Some(first) = codecs.first() {
-                    for scope in tabs(config) {
-                        let mut video = scope.video(config);
+                    for scope in tabs(&config) {
+                        let mut video = scope.video(&config);
                         if !codecs.iter().any(|e| e.codec == video.codec) {
                             video.codec = first.codec;
-                            scope.change_video(config, video);
+                            scope.change_video(&mut config, video);
                         }
                     }
                 }
             }
-            None => {}
+            Some(Chip::Processor) | None => {}
         }
+        config
     }
 
     fn uses_processor(&self, config: &EngineConfig) -> bool {
@@ -410,18 +429,23 @@ impl Encoders {
     }
 
     // Leaving a card or going back to it changes the quality, whoever makes the choice.
-    pub fn restored(&mut self, saved: &EngineConfig, source: u32) -> EngineConfig {
-        let usual = EngineConfig::default().video.encoder;
-        let mut config = saved.clone();
-        let changes = config.video.encoder != usual;
-        if changes {
-            self.choose(&mut config, usual, source);
-        }
+    pub fn restored(&self, saved: &EngineConfig, source: u32) -> EngineConfig {
+        let config = self.chosen(saved, USUAL, source);
         let mut restored = defaults::restored(Section::Hardware, &config);
-        if changes {
+        for tab in tabs(&restored) {
             // The usual codec may be one the processor does not have.
-            self.lower_for_the_processor(&mut restored, source);
+            if self.uses_processor(&restored) {
+                let mut video = tab.video(&restored);
+                video.codec = self.processor_codec(video.codec);
+                tab.change_video(&mut restored, video);
+            }
         }
+        restored
+    }
+
+    pub fn restore(&mut self, saved: &EngineConfig, source: u32) -> EngineConfig {
+        let restored = self.restored(saved, source);
+        self.remember_the_quality(saved, USUAL);
         restored
     }
 
