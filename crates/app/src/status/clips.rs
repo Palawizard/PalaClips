@@ -5,6 +5,7 @@ use palaclips_engine::events::Localized;
 use slint::language::KeyEvent;
 
 use super::StatusPage;
+use crate::drag;
 use crate::gallery::keys::{Command, command};
 use crate::menus;
 use crate::window;
@@ -42,6 +43,18 @@ impl StatusPage {
                     Ok(()) => page.status().notify(Some(Localized::new("clip_copied"))),
                     Err(error) => page.fail(error),
                 });
+            },
+        );
+    }
+
+    // The file is looked for away from the window, and the button may be released meanwhile.
+    pub(super) fn drag_clip(&self, path: String) {
+        self.worker.act(
+            vec![path.clone()],
+            move |core| noted(core.clip_files(std::slice::from_ref(&path)), &path),
+            |_, files| match files {
+                Ok(files) => drag::start(files),
+                Err(error) => window::with_page(|page| page.fail(error)),
             },
         );
     }

@@ -444,6 +444,8 @@ impl StatusPage {
         let page = Rc::downgrade(self);
         status.on_open_menu(move |path| with(&page, |page| page.open_menu(&path)));
         let page = Rc::downgrade(self);
+        status.on_drag_clip(move |path| with(&page, |page| page.drag_clip(path.into())));
+        let page = Rc::downgrade(self);
         status.on_clip_key(move |path, event| {
             let page = page.upgrade();
             page.is_some_and(|page| page.clip_key(path.into(), &event))

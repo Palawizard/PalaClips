@@ -348,7 +348,7 @@ fn watch(page: &Rc<Page>) {
 
 // Windows says each file on its own, when it comes over the window then when it is dropped.
 fn follow_files(event: &WindowEvent) {
-    // A clip of the gallery that passes over its own window.
+    // One of our own clips that passes over its own window.
     if drag::under_way() {
         return;
     }
