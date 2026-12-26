@@ -21,7 +21,7 @@ const ARM_TIMEOUT: Duration = Duration::from_secs(30);
 #[derive(Debug, clap::Args)]
 pub struct ReplayArgs {
     #[command(flatten)]
-    pub video: crate::VideoArgs,
+    pub video: crate::capture::VideoArgs,
     #[arg(long, default_value_t = 60, help = "Durée du replay en secondes")]
     pub duration: u32,
     #[arg(
@@ -104,7 +104,7 @@ pub struct ReplayArgs {
         help = "Enregistrement dans sa propre qualité : images par seconde"
     )]
     pub record_fps: Option<u32>,
-    #[arg(long, value_parser = crate::parse_codec, help = "Enregistrement dans sa propre qualité : codec")]
+    #[arg(long, value_parser = crate::parsing::parse_codec, help = "Enregistrement dans sa propre qualité : codec")]
     pub record_codec: Option<palaclips_engine::config::VideoCodec>,
     #[arg(long, help = "Enregistrement dans sa propre qualité : débit en Mb/s")]
     pub record_bitrate_mbps: Option<u32>,
