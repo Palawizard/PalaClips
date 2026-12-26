@@ -46,7 +46,7 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 - **Replay instantané** : les 5 dernières secondes à 60 dernières minutes restent en mémoire, ou
   sur le disque dans le dossier de ton choix. Un raccourci (`Alt+F10` par défaut) les
   sauvegarde sans quitter le jeu ; un son et une notification confirment. Il peut s'armer tout
-  seul quand un jeu se lance.
+  seul quand un jeu se lance, et te le dit.
 - **Après l'appui** : le clip peut aussi continuer jusqu'à 10 min après le raccourci (par
   exemple 1 min avant + 10 s après) ; un nouvel appui le prolonge.
 - **Enregistrement d'écran** (`Ctrl+Alt+F9`) en MP4 fragmenté, lisible même si le PC plante en
@@ -68,6 +68,10 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
   volume, retenus par clip ; Mix complet coupé à l'ouverture pour ne rien entendre en double),
   plein écran, déplacement fluide même sur un long clip HEVC, découpe à la souris ou en tapant
   les temps, export à côté de l'original ou à sa place, copie du fichier pour le coller dans Discord.
+- **Assemblage** de plusieurs clips bout à bout dans un nouveau fichier, sans réencodage et avec
+  toutes les pistes audio, quand ils ont les mêmes réglages vidéo et audio.
+- **Glisser-déposer** d'un ou de plusieurs clips de la galerie vers Discord, un dossier ou une autre
+  application.
 - **Compression à une taille cible** : 20 Mo pour Discord, 50 Mo pour Nitro Basic, 1 Go pour Nitro, ou une taille
   libre ; résolution et images par seconde choisies selon la taille, taille finale vérifiée.
   Depuis la galerie (un ou plusieurs clips), le lecteur ou par glisser-déposer depuis

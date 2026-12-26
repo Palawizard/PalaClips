@@ -13,8 +13,11 @@ Jusqu'ici, PalaClips a été testé sur un PC (Windows 11, NVIDIA RTX 4070 Super
 240 Hz et deux autres écrans) et dans une machine virtuelle Windows 11 sans carte graphique.
 Ensuite :
 
-- Cartes graphiques AMD (AMF) et Intel (Quick Sync) sur du vrai matériel : le code les prend en
-  charge, mais elles n'ont jamais été essayées hors de la détection automatique.
+- Cartes graphiques AMD (AMF) : un utilisateur enregistre avec la sienne
+  ([#160](https://github.com/Palawizard/PalaClips/issues/160)), et la correction du débit de la 2.2.0 reste
+  à mesurer sur une de ces cartes.
+- Puces graphiques Intel (Quick Sync) : le code les prend en charge, mais elles n'ont jamais été
+  essayées hors de la détection automatique.
 - PC portables à deux puces graphiques (intégrée et dédiée).
 - Autres versions de Windows 11 et Windows Server 2022 ; mise à l'échelle de 100 à 200 %.
 - Plus d'anti-triches : testé avec Easy Anti-Cheat (Fortnite) ; BattlEye et Vanguard à essayer.
@@ -48,6 +51,9 @@ pourrait marcher :
 
 ## Fait
 
+- **Version 2.2.0** : les clips s'assemblent sans réencodage, se glissent vers une autre application et se
+  traitent à plusieurs ; l'état du replay se voit sur toutes les pages ; les réglages ne montrent que les
+  plus courants, les autres sont sous *Avancé* ; interface et installeur en chinois simplifié.
 - **Version 2.1.0** : les échecs ont un son à part et une notification ; le replay peut s'armer quand
   un jeu se lance ; le lecteur gagne le plein écran, les temps de découpe au clavier, un zoom,
   *Remplacer l'original* et *Compresser et copier* ; le dossier du tampon sur disque et le codec
