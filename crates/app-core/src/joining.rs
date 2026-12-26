@@ -40,7 +40,7 @@ impl JoinFinished {
 }
 
 impl AppCore {
-    fn known_clips(&self, paths: &[String]) -> Result<Vec<PathBuf>, Localized> {
+    pub(crate) fn known_clips(&self, paths: &[String]) -> Result<Vec<PathBuf>, Localized> {
         let known = paths.iter().map(|path| {
             let known = self.known_clip(path);
             known.map_err(|error| about_clips(std::slice::from_ref(path), &error))
@@ -67,6 +67,7 @@ impl AppCore {
         let suffix = text(self.language(), "join.suffix");
         let wanted = first.with_file_name(format!("{stem}_{suffix}.mp4"));
         let Reserved { cancel, output } = self.reserve(id, &wanted, false)?;
+        self.keep_from_the_quota(sources.iter());
         let request = JoinRequest { sources, output };
         self.write_apart(id, move |core| {
             let mut report = by_steps(|progress| {
@@ -79,6 +80,8 @@ impl AppCore {
             core.forget_export(id);
             let output = request.output.to_string_lossy().into_owned();
             if written.is_ok() {
+                // With its clips kept, it could be the only one left to delete.
+                core.keep_from_the_quota(std::iter::once(&request.output));
                 core.library_changed(&[request.output]);
             }
             core.shell.emit(&AppEvent::JoinFinished(JoinFinished {
@@ -160,9 +163,13 @@ mod tests {
         let app = TestApp::new("join-stopped");
         let [first, second] = ["premier", "second"].map(|name| app.video_clip_with_sound(name));
         app.core.open_library().expect("library");
-        app.shell.cancel_joins_on_their_way(&app.core);
+        let held = app.shell.hold_a_join();
         let clips = named(&[&first, &second]);
         app.core.start_join(7, clips).expect("started");
+        app.shell
+            .wait_for(|event| matches!(event, AppEvent::JoinProgress(_)));
+        app.core.cancel_export(7);
+        held.send(()).expect("held");
         let finished = finished(&app);
         assert_eq!(
             finished.error.as_ref().map(|error| error.code),
@@ -175,6 +182,37 @@ mod tests {
         let left: Vec<String> = names.filter(|name| name.contains("assemblage")).collect();
         assert_eq!(left, Vec::<String>::new());
         assert!(app.core.exports.lock().expect("exports").is_empty());
+    }
+
+    #[test]
+    fn the_quota_takes_neither_the_joined_clips_nor_their_video() {
+        let app = TestApp::with_engine("join-quota");
+        let clips = ["premier", "second"].map(|name| app.video_clip(name));
+        let size = |path: &Path| std::fs::metadata(path).expect("clip").len();
+        let left = 1_000_000_000 - clips.iter().map(|clip| size(clip)).sum::<u64>();
+        let filler = app.large_clip("filler", left);
+        app.core.open_library().expect("library");
+        app.stop_watching();
+        let filler = named(&[&filler]);
+        assert_eq!(app.core.set_clips_favorite(filler, true).1, None);
+        app.core.quota_preview(1).expect("preview");
+        let quota = serde_json::json!({ "storage": { "quota_gb": 1 } });
+        app.core.set_config(quota).expect("quota");
+
+        let held = app.shell.hold_a_join();
+        let asked = named(&[&clips[0], &clips[1]]);
+        app.core.start_join(7, asked).expect("started");
+        app.shell
+            .wait_for(|event| matches!(event, AppEvent::JoinProgress(_)));
+        let saved = app.video_clip("saved-meanwhile");
+        app.core.library_changed(std::slice::from_ref(&saved));
+        assert!(!saved.exists(), "the quota is over");
+        assert!(clips.iter().all(|clip| clip.exists()), "still being read");
+
+        held.send(()).expect("held");
+        let joined = finished(&app).path.expect("joined");
+        assert!(Path::new(&joined).exists());
+        assert!(clips.iter().all(|clip| clip.exists()));
     }
 
     #[test]

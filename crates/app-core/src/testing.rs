@@ -1,8 +1,8 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::mpsc::Sender;
-use std::sync::{Arc, LazyLock, Mutex, Weak};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use palaclips_engine::calibrate::Calibration;
@@ -170,7 +170,8 @@ struct Seen {
     watching: Option<Sender<ForegroundWindow>>,
     refuses_notices: bool,
     refuses_to_watch: bool,
-    cancels_joins: Option<Weak<AppCore>>,
+    recycle_unplugs: Option<PathBuf>,
+    held_join: Option<Receiver<()>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -260,8 +261,16 @@ impl FakeShell {
         self.with(|seen| seen.copy_refused = refused);
     }
 
-    pub fn cancel_joins_on_their_way(&self, core: &Arc<AppCore>) {
-        self.with(|seen| seen.cancels_joins = Some(Arc::downgrade(core)));
+    // The next video waits at its first progress until something is sent.
+    pub fn hold_a_join(&self) -> Sender<()> {
+        let (release, held) = channel();
+        self.with(|seen| seen.held_join = Some(held));
+        release
+    }
+
+    // The drive goes away with its clips while Windows moves one of them.
+    pub fn unplug_when_recycled(&self, clips_dir: &Path) {
+        self.with(|seen| seen.recycle_unplugs = Some(clips_dir.to_path_buf()));
     }
 
     pub fn copied(&self) -> Vec<Vec<PathBuf>> {
@@ -317,14 +326,13 @@ impl Drop for FakeWatch {
 
 impl Shell for FakeShell {
     fn emit(&self, event: &AppEvent) {
-        let cancels = self.with(|seen| {
+        let held = self.with(|seen| {
             seen.events.push(event.clone());
-            seen.cancels_joins.clone()
+            let moved = matches!(event, AppEvent::JoinProgress(_));
+            moved.then(|| seen.held_join.take()).flatten()
         });
-        if let (AppEvent::JoinProgress(moved), Some(core)) = (event, cancels)
-            && let Some(core) = core.upgrade()
-        {
-            core.cancel_export(moved.id);
+        if let Some(held) = held {
+            held.recv_timeout(PATIENCE).expect("the join is let go");
         }
     }
 
@@ -387,6 +395,10 @@ impl Shell for FakeShell {
         });
         if holds || self.with(|seen| seen.recycle_refused) {
             return Err(EngineError::NoRecycleBin);
+        }
+        if let Some(clips) = self.with(|seen| seen.recycle_unplugs.take()) {
+            std::fs::rename(&clips, clips.with_file_name("away"))?;
+            return Err(EngineError::NotRecycled("told by the test".into()));
         }
         std::fs::remove_file(path)?;
         self.with(|seen| seen.recycled.push(path.to_path_buf()));

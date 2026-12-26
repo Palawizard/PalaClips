@@ -231,7 +231,7 @@ impl AppCore {
         // The quota may already be over: it would take the original that was just said to be kept.
         let gave_up = error.as_ref().is_some_and(|error| error.code != CANCELLED);
         if was_written && replaces.is_some() && gave_up {
-            self.spare_originals(changed.iter().chain([&request.source]));
+            self.keep_from_the_quota(changed.iter().chain([&request.source]));
         }
         self.forget_export(id);
         // The quota waited for the end of a replacement, whatever this end is.
@@ -248,13 +248,13 @@ impl AppCore {
         }));
     }
 
-    fn spare_originals<'a>(&self, files: impl Iterator<Item = &'a PathBuf>) {
+    pub(crate) fn keep_from_the_quota<'a>(&self, files: impl Iterator<Item = &'a PathBuf>) {
         let spared = self.with_library(|library| {
             files.for_each(|file| library.spare(file.clone()));
             Ok(())
         });
         if let Err(error) = spared {
-            tracing::warn!(%error, "original not protected from the quota");
+            tracing::warn!(%error, "clips not protected from the quota");
         }
     }
 
