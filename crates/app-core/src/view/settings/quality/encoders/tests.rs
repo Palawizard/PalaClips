@@ -166,13 +166,7 @@ fn leaving_a_card_for_the_processor_lowers_what_it_cannot_follow() {
     ]));
     let mut saved = config(144, OutputResolution::Native, VideoCodec::Hevc);
     saved.video.encoder = EncoderChoice::Device(card(2, false).id);
-    let restored = |saved: &EngineConfig| {
-        let section = crate::view::destination::Section::Hardware;
-        let mut restored = crate::view::settings::defaults::restored(section, saved);
-        encoders.lower_without_the_card(&mut restored, saved, SOURCE);
-        restored
-    };
-    let lowered = restored(&saved);
+    let lowered = encoders.restored(&saved, SOURCE);
     assert_eq!(lowered.video.encoder, EncoderChoice::Auto);
     assert_eq!(
         (lowered.video.fps, lowered.video.codec),
@@ -180,10 +174,24 @@ fn leaving_a_card_for_the_processor_lowers_what_it_cannot_follow() {
     );
     let height = OutputResolution::Height { height: 1080 };
     assert_eq!(lowered.video.resolution, height);
-    assert_eq!(restored(&lowered), lowered);
+    assert_eq!(encoders.restored(&lowered, SOURCE), lowered);
     let mut fast = lowered.clone();
     fast.video.fps = 60;
-    assert_eq!(restored(&fast), fast, "already on the processor");
+    let untouched = encoders.restored(&fast, SOURCE);
+    assert_eq!(untouched, fast, "already on the processor");
+    let mut back = lowered;
+    encoders.choose(&mut back, saved.video.encoder, SOURCE);
+    assert_eq!(back, saved);
+}
+
+#[test]
+fn going_back_to_the_usual_encoder_gives_the_quality_back() {
+    let mut encoders = known(&CODECS);
+    let before = config(144, OutputResolution::Native, VideoCodec::H264);
+    let mut config = before.clone();
+    encoders.choose(&mut config, EncoderChoice::Cpu, SOURCE);
+    assert_eq!(config.video.fps, 30);
+    assert_eq!(encoders.restored(&config, SOURCE), before);
 }
 
 #[test]
@@ -331,4 +339,18 @@ fn the_codecs_that_are_missing_are_named() {
     let every = known(&CODECS);
     let nothing = codec_help(&every, EncoderChoice::Auto, VideoCodec::H264);
     assert_eq!(nothing, None);
+}
+
+#[test]
+fn the_usual_encoder_never_comes_with_a_codec_it_does_not_have() {
+    let mut encoders = Encoders::default();
+    encoders.answered(Ok(vec![
+        encoder(VideoCodec::Av1, false, true),
+        encoder(VideoCodec::H264, true, false),
+    ]));
+    let mut saved = config(60, OutputResolution::Native, VideoCodec::H264);
+    saved.video.encoder = EncoderChoice::Hardware;
+    let restored = encoders.restored(&saved, SOURCE);
+    assert_eq!(restored.video.encoder, EncoderChoice::Auto);
+    assert_eq!(restored.video.codec, VideoCodec::Av1);
 }

@@ -8,9 +8,11 @@ use super::questions::Help;
 use crate::i18n::{Language, phrase, text};
 use crate::view::alerts::message;
 use crate::view::choices::Offer;
+use crate::view::destination::Section;
 use crate::view::format::enumerated;
 use crate::view::last_list::LastList;
 use crate::view::quality_tabs::QualityTab;
+use crate::view::settings::defaults;
 
 const CPU_FPS: u32 = 30;
 const CPU_HEIGHT: u32 = 1080;
@@ -407,16 +409,20 @@ impl Encoders {
         }
     }
 
-    // Without the card that was chosen, the processor may have to make the video.
-    pub fn lower_without_the_card(
-        &self,
-        restored: &mut EngineConfig,
-        saved: &EngineConfig,
-        source: u32,
-    ) {
-        if !self.uses_processor(saved) {
-            self.lower_for_the_processor(restored, source);
+    // Leaving a card or going back to it changes the quality, whoever makes the choice.
+    pub fn restored(&mut self, saved: &EngineConfig, source: u32) -> EngineConfig {
+        let usual = EngineConfig::default().video.encoder;
+        let mut config = saved.clone();
+        let changes = config.video.encoder != usual;
+        if changes {
+            self.choose(&mut config, usual, source);
         }
+        let mut restored = defaults::restored(Section::Hardware, &config);
+        if changes {
+            // The usual codec may be one the processor does not have.
+            self.lower_for_the_processor(&mut restored, source);
+        }
+        restored
     }
 
     fn processor_quality(video: RecordVideo, source: u32) -> RecordVideo {

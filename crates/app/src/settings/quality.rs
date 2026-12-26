@@ -269,11 +269,10 @@ impl QualitySection {
         state.encoders.lower_the_defaults(defaults, saved, source);
     }
 
-    pub fn lower_without_the_card(&self, restored: &mut EngineConfig, saved: &EngineConfig) {
-        let state = self.state.borrow();
+    pub fn restored_encoder(&self, saved: &EngineConfig) -> EngineConfig {
+        let mut state = self.state.borrow_mut();
         let source = source_height(state.estimates.replay.as_ref());
-        let encoders = &state.encoders;
-        encoders.lower_without_the_card(restored, saved, source);
+        state.encoders.restored(saved, source)
     }
 
     fn change_folder(self: &Rc<Self>) {

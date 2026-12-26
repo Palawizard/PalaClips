@@ -188,10 +188,8 @@ impl SettingsPage {
 
     fn restored(&self, section: Section, config: &EngineConfig) -> EngineConfig {
         let mut restored = defaults::restored(section, config);
-        match section {
-            Section::Replay => self.quality.lower_the_defaults(&mut restored, config),
-            Section::Hardware => self.quality.lower_without_the_card(&mut restored, config),
-            _ => {}
+        if section == Section::Replay {
+            self.quality.lower_the_defaults(&mut restored, config);
         }
         restored
     }
@@ -209,7 +207,10 @@ impl SettingsPage {
             | Section::Playback
             | Section::General => {
                 let config = self.draft.config();
-                let restored = self.restored(section, &config);
+                let restored = match section {
+                    Section::Hardware => self.quality.restored_encoder(&config),
+                    _ => self.restored(section, &config),
+                };
                 if restored != config {
                     self.draft.change(&restored);
                 }
