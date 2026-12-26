@@ -108,26 +108,24 @@ impl Page {
     }
 
     pub(super) fn leave_player(&self) {
-        let exit = self.navigation.borrow().exit();
-        if exit.view != View::Gallery {
-            let played = self.player.path().filter(|_| exit.view == View::Status);
-            self.open_by(exit, Move::Back);
-            if let Some(path) = played {
-                self.status.focus_clip(&path);
-            }
+        let Some(played) = self.player.path() else {
             return;
+        };
+        let exit = self.navigation.borrow().exit();
+        let view = exit.view;
+        if view == View::Gallery {
+            self.gallery.focus_after_load(&played);
         }
-        self.next_asked();
-        if let Some(clip) = self.player.close() {
-            self.navigation.borrow_mut().open(&exit, Move::Back);
-            self.gallery.show_on(clip.path);
+        self.open_by(exit, Move::Back);
+        if view == View::Status {
+            self.status.focus_clip(&played);
         }
     }
 
     pub(super) fn trash_played(&self) {
         if let Some(clip) = self.player.close() {
             self.forget(std::slice::from_ref(&clip.path));
-            self.gallery.show();
+            self.open(Destination::page(View::Gallery));
             self.gallery.trash_played(&clip);
         }
     }
@@ -138,7 +136,7 @@ impl Page {
 
     pub(super) fn clip_gone(&self) {
         if let Some(clip) = self.player.discard() {
-            self.gallery.show();
+            self.open(Destination::page(View::Gallery));
             self.gallery.notify(Notice::Gone(Box::new(clip)));
         }
     }

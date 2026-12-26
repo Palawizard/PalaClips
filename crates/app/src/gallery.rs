@@ -110,9 +110,8 @@ impl GalleryPage {
         self.load();
     }
 
-    pub fn show_on(&self, path: String) {
-        self.state.borrow_mut().focus_on_after_load(path);
-        self.show();
+    pub fn focus_after_load(&self, path: &str) {
+        self.state.borrow_mut().focus_on_after_load(path.to_owned());
     }
 
     pub fn is_renaming(&self) -> bool {
