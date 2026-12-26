@@ -2,13 +2,16 @@ use std::sync::Weak;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
+use palaclips_engine::chime::Sound;
 use palaclips_engine::events::{EngineEvent, EngineState, Localized};
 use palaclips_engine::foreground::{CurrentGame, ForegroundWindow};
 
 use crate::AppCore;
 use crate::actions::Action;
+use crate::notice::Opens;
 use crate::settings::AutoArm;
 use crate::tray::TrayAction;
+use crate::view::games::app_name;
 
 #[cfg(not(test))]
 const CHECK: Duration = Duration::from_secs(5);
@@ -27,7 +30,7 @@ struct Followed {
 }
 
 // What the engine went through between two checks: a state may come and go without being seen.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Default)]
 pub(crate) struct Passed {
     armed: bool,
     idle: bool,
@@ -35,10 +38,15 @@ pub(crate) struct Passed {
     // Kept from one check to the next: a recording does not say what goes on under it.
     replay_on: bool,
     disarmed_by_hand: Option<bool>,
+    // The game the replay is being armed for, until it is armed or cannot be.
+    arming_for: Option<String>,
 }
 
 impl Passed {
-    pub(crate) fn ordered(&mut self, action: Action) {
+    pub(crate) fn ordered(&mut self, action: Action, game: Option<String>) {
+        if matches!(action, Action::Arm | Action::Disarm | Action::EndReplay) {
+            self.arming_for = game;
+        }
         match action {
             Action::Arm => self.disarmed_by_hand = Some(false),
             Action::Disarm => self.disarmed_by_hand = Some(true),
@@ -49,21 +57,31 @@ impl Passed {
     fn read(&mut self) -> Self {
         let next = Self {
             replay_on: self.replay_on,
+            arming_for: self.arming_for.take(),
             ..Self::default()
         };
         std::mem::replace(self, next)
     }
 
-    pub(crate) fn note(&mut self, event: &EngineEvent) {
+    // Gives the game the replay has just been armed for.
+    pub(crate) fn note(&mut self, event: &EngineEvent) -> Option<String> {
         match event {
             EngineEvent::StateChanged { state } => match state {
-                EngineState::ReplayArmed => (self.armed, self.replay_on) = (true, true),
+                EngineState::ReplayArmed => {
+                    let was_on = std::mem::replace(&mut self.replay_on, true);
+                    self.armed = true;
+                    return self.arming_for.take().filter(|_| !was_on);
+                }
                 EngineState::Idle => (self.idle, self.replay_on) = (true, false),
                 EngineState::Recording => self.video = true,
             },
             EngineEvent::PostRoll { .. } => self.video = true,
+            EngineEvent::Alert { text, .. } if text.code == "replay_arm_failed" => {
+                self.arming_for = None;
+            }
             _ => {}
         }
+        None
     }
 }
 
@@ -113,6 +131,12 @@ struct Following {
 impl Following {
     fn is_idle(&self) -> bool {
         self.games.is_empty() && self.disarms == Due::No
+    }
+
+    fn played(&self) -> Option<&str> {
+        let open = |game: &&Followed| game.looks_like_a_game && game.closed.is_none();
+        let played = self.games.iter().rev().find(open);
+        played.or(self.games.last()).map(|game| game.exe.as_str())
     }
 
     fn went_through(&mut self, passed: Passed) {
@@ -262,14 +286,22 @@ impl AppCore {
         following.order(status.state, status.clip_ends_at_ms.is_some())
     }
 
-    fn run_for_the_games(&self, order: Action) {
+    fn run_for_the_games(&self, order: Action, game: Option<&str>) {
         tracing::info!(?order, "a game started or ended");
         let named = if order == Action::Arm {
             TrayAction::Arm
         } else {
             TrayAction::Disarm
         };
-        self.run_from_outside(order, named.name(self.language(), self.state()));
+        let done = self.run_for(order, game.map(str::to_owned));
+        self.answer_outside(done, named.name(self.language(), self.state()));
+    }
+
+    // The failure of an arming has its own notification, and a disarming has none.
+    pub(crate) fn say_armed(&self, game: &str) {
+        self.chime(Sound::ReplayArmed);
+        let name = app_name(&self.config().storage.game_names, game).to_owned();
+        self.confirm("toast.replayArmed", name, Opens::Status, Vec::new());
     }
 }
 
@@ -290,7 +322,7 @@ fn follow(core: &Weak<AppCore>, windows: &Receiver<ForegroundWindow>) {
         let Some(core) = core.upgrade() else { return };
         let order = core.order_for_the_games(&mut following, window.as_ref(), Instant::now());
         if let Some(order) = order {
-            core.run_for_the_games(order);
+            core.run_for_the_games(order, following.played());
         }
     }
 }

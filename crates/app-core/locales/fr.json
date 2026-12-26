@@ -271,7 +271,7 @@
         "quit": "Quitter"
       },
       "sound": "Son de confirmation",
-      "soundHelp": "Joué à chaque clip sauvegardé, même en jeu. Un échec a son propre son, toujours joué.",
+      "soundHelp": "Joué à chaque clip sauvegardé et quand le replay s'arme tout seul, même en jeu. Un échec a son propre son, toujours joué.",
       "opening": "Son à l'ouverture d'un clip",
       "openings": {
         "separate": "Pistes séparées",
@@ -578,7 +578,8 @@
     "replayStopped": "Replay arrêté",
     "captureInterrupted": "Capture interrompue",
     "clipInProgress": "Clip en cours",
-    "clipInProgressBody": "+{seconds} s"
+    "clipInProgressBody": "+{seconds} s",
+    "replayArmed": "Replay armé"
   },
   "dialog": {
     "clipsDir": "Dossier des clips",

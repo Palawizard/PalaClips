@@ -87,10 +87,10 @@ impl Simulated {
     // Someone who disarms the replay also stops what it writes.
     fn arm_by_hand(&mut self, arms: bool) {
         if arms && !self.recording {
-            self.passed.ordered(Action::Arm);
+            self.passed.ordered(Action::Arm, None);
             self.arm(true);
         } else if !arms && self.state() != EngineState::Idle {
-            self.passed.ordered(Action::Disarm);
+            self.passed.ordered(Action::Disarm, None);
             self.breaks();
         }
     }

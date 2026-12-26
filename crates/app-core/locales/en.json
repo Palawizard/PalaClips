@@ -271,7 +271,7 @@
         "quit": "Quit"
       },
       "sound": "Confirmation sound",
-      "soundHelp": "Played for every saved clip, even in game. A failure has its own sound, always played.",
+      "soundHelp": "Played for every saved clip and when the replay arms by itself, even in game. A failure has its own sound, always played.",
       "opening": "Sound when a clip opens",
       "openings": {
         "separate": "Separate tracks",
@@ -578,7 +578,8 @@
     "replayStopped": "Replay stopped",
     "captureInterrupted": "Capture interrupted",
     "clipInProgress": "Clip in progress",
-    "clipInProgressBody": "+{seconds} s"
+    "clipInProgressBody": "+{seconds} s",
+    "replayArmed": "Replay armed"
   },
   "dialog": {
     "clipsDir": "Clips folder",

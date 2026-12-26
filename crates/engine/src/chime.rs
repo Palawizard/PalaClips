@@ -12,6 +12,7 @@ pub enum Sound {
     RecordingStopped,
     ClipFinished,
     Failed,
+    ReplayArmed,
 }
 
 impl Sound {
@@ -30,6 +31,7 @@ impl Sound {
                 (311.13, 0.16, 0.13),
                 (207.65, 0.32, 0.26),
             ],
+            Self::ReplayArmed => &[(987.77, 0.0, 0.07), (987.77, 0.1, 0.18)],
         }
     }
 
@@ -40,6 +42,7 @@ impl Sound {
             Self::RecordingStopped => 2,
             Self::ClipFinished => 3,
             Self::Failed => 4,
+            Self::ReplayArmed => 5,
         }
     }
 }
@@ -102,7 +105,7 @@ pub fn play(sound: Sound) {
     use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
     use windows::core::PCWSTR;
 
-    static SOUNDS: [OnceLock<Vec<u8>>; 5] = [const { OnceLock::new() }; 5];
+    static SOUNDS: [OnceLock<Vec<u8>>; 6] = [const { OnceLock::new() }; 6];
     static LAST_FAILURE: Mutex<Option<Instant>> = Mutex::new(None);
     if let Ok(mut last) = LAST_FAILURE.lock() {
         if gives_way(sound, last.map(|last| last.elapsed())) {
@@ -131,12 +134,13 @@ pub fn play(sound: Sound) {
 mod tests {
     use super::*;
 
-    const ALL: [Sound; 5] = [
+    const ALL: [Sound; 6] = [
         Sound::Saved,
         Sound::RecordingStarted,
         Sound::RecordingStopped,
         Sound::ClipFinished,
         Sound::Failed,
+        Sound::ReplayArmed,
     ];
 
     #[test]

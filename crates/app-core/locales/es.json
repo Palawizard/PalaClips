@@ -271,7 +271,7 @@
         "quit": "Salir"
       },
       "sound": "Sonido de confirmación",
-      "soundHelp": "Suena con cada clip guardado, también en el juego. Un fallo tiene su propio sonido y siempre suena.",
+      "soundHelp": "Suena con cada clip guardado y cuando la repetición se activa sola, también en el juego. Un fallo tiene su propio sonido y siempre suena.",
       "opening": "Sonido al abrir un clip",
       "openings": {
         "separate": "Pistas separadas",
@@ -578,7 +578,8 @@
     "replayStopped": "Repetición detenida",
     "captureInterrupted": "Captura interrumpida",
     "clipInProgress": "Clip en curso",
-    "clipInProgressBody": "+{seconds} s"
+    "clipInProgressBody": "+{seconds} s",
+    "replayArmed": "Repetición activada"
   },
   "dialog": {
     "clipsDir": "Carpeta de los clips",

@@ -613,6 +613,10 @@ montre son nouveau numéro de processus. Une application vue une fois en plein �
 le replay armé dès qu'elle repasse en fenêtre à côté d'un vrai jeu ; elle reste connue, et son retour en plein écran
 n'est pas un jeu nouveau.
 
+Un armement demandé pour un jeu est annoncé quand le moteur dit l'avoir fait (`AppCore::say_armed`) : notification au nom
+du jeu et `Sound::ReplayArmed`. `Passed` garde le jeu entre l'ordre et la réponse ; un ordre donné à la main, un échec
+ou un replay déjà armé l'oublie. Le désarmement n'est pas annoncé.
+
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `replay_folder_unavailable { path }`, `no_hardware_encoder`, `no_video_encoder`,
 `hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`

@@ -5,6 +5,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+### Ajouté
+- Armement automatique : une notification "Replay armé" nomme le jeu et un son court l'annonce quand le replay
+  s'arme tout seul. Rien au désarmement. Les deux suivent les réglages de confirmation (#173).
+
 ### Modifié
 - Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande
   d'abord confirmation, en rappelant que l'ancien fichier va à la Corbeille. "Ne plus demander" coupe la

@@ -184,7 +184,7 @@ impl AppCore {
         }
     }
 
-    fn chime(&self, sound: Sound) {
+    pub(crate) fn chime(&self, sound: Sound) {
         if self.feedback().sound {
             self.shell.play(sound);
         }

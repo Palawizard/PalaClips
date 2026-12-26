@@ -84,10 +84,14 @@ pub fn of_hotkey(hotkey: HotkeyAction, state: EngineState) -> Action {
 
 impl AppCore {
     pub fn run(&self, action: Action) -> Result<()> {
+        self.run_for(action, None)
+    }
+
+    pub(crate) fn run_for(&self, action: Action, game: Option<String>) -> Result<()> {
         let engine = self.engine()?;
         // Before the engine answers: its events do not say who disarmed the replay.
         if let Ok(mut passed) = self.passed.lock() {
-            passed.ordered(action);
+            passed.ordered(action, game);
         }
         match action {
             Action::Arm => engine.arm(),
@@ -104,7 +108,11 @@ impl AppCore {
 
     // A shortcut and the tray have no page to answer on: their failures are announced.
     pub(crate) fn run_from_outside(&self, action: Action, name: impl Serialize) {
-        let Err(error) = self.run(action) else {
+        self.answer_outside(self.run(action), name);
+    }
+
+    pub(crate) fn answer_outside(&self, done: Result<()>, name: impl Serialize) {
+        let Err(error) = done else {
             return;
         };
         tracing::warn!(%error, "an action asked outside the window failed");

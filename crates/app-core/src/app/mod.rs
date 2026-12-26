@@ -300,11 +300,12 @@ impl AppCore {
         {
             *captured = Some((**config).clone());
         }
-        if let Ok(mut passed) = self.passed.lock() {
-            passed.note(&event);
-        }
+        let armed_for = self.passed.lock().map(|mut passed| passed.note(&event));
         self.react(&event);
         self.publish(event);
+        if let Ok(Some(game)) = armed_for {
+            self.say_armed(&game);
+        }
     }
 
     pub(crate) fn publish(&self, event: EngineEvent) {
