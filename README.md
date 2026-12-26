@@ -61,7 +61,8 @@ Anti-Cheat.
   name and the right Game track.
 - **Hardware encoding** on the graphics card (NVIDIA NVENC, AMD AMF, Intel Quick Sync) in
   H.264, HEVC or AV1, at a constant frame rate up to 240 fps, with HDR screens supported.
-  Without a hardware encoder, **encoding on the processor** in H.264 or AV1.
+  With two graphics cards, choose the one that captures and encodes. Without a hardware
+  encoder, **encoding on the processor** in H.264 or AV1.
 - **Screen or window capture** through Windows Graphics Capture; a window is found again by
   its program name after a restart.
 - **Clip gallery** with a multitrack player: listen track by track (mute, solo, volume,

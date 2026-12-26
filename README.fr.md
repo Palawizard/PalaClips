@@ -60,8 +60,9 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 - **Détection du jeu corrigeable** : classe une appli comme jeu ou ignore-la, et les clips ont le
   bon nom et la bonne piste Jeu.
 - **Encodage matériel** par la carte graphique (NVIDIA NVENC, AMD AMF, Intel Quick Sync) en
-  H.264, HEVC ou AV1, à fps constant jusqu'à 240 i/s, écrans HDR pris en charge. Sans
-  encodeur matériel, **encodage par le processeur** en H.264 ou AV1.
+  H.264, HEVC ou AV1, à fps constant jusqu'à 240 i/s, écrans HDR pris en charge. Avec deux
+  cartes graphiques, choisis celle qui capture et encode. Sans encodeur matériel,
+  **encodage par le processeur** en H.264 ou AV1.
 - **Capture d'un écran ou d'une fenêtre** par Windows Graphics Capture ; une fenêtre est
   retrouvée par le nom de son programme après un redémarrage.
 - **Galerie de clips** avec un lecteur multipiste : écoute piste par piste (muet, solo,
