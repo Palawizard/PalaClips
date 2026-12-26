@@ -55,6 +55,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   prise par le replay n'est plus que dans Performances.
 
 ### Corrigé
+- Cartes AMD : le débit réglé est maintenant imposé à l'encodeur. Un utilisateur relevait 51 à 59 Mb/s pour 50
+  réglés (#160). Le changement n'a pas encore été mesuré sur une carte AMD.
 - Galerie : un clic sur la pastille Lecture lit le clip, un clic ailleurs sur la carte le sélectionne.
 - Galerie : le tri et les raccourcis restent visibles pendant une sélection. Les messages s'affichent un par
   un en bas de la page et ne déplacent plus les clips.

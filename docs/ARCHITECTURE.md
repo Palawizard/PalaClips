@@ -238,6 +238,8 @@ charges :
   `hardware` ou `cpu` (`pick_encoder`) ; HEVC n'existe qu'en matériel. Au démarrage du replay,
   `working_encoder` n'essaie que les encodeurs du codec et du type choisis, et tous seulement si
   aucun de ceux-là ne marche.
+- Débit constant : crête égale au débit réglé, tampon d'une seconde (`set_bitrate`). Le pilote AMD ne s'y tient que si
+  on le demande (`enforce_hrd=1`) ; sans remplissage (`filler_data`), une scène calme prend moins que le débit réglé.
 - Encodeur CPU : BGRA → NV12 par le Video Processor dans une texture NV12, une seule relecture
   par texture de staging, puis swscale vers le format de l'encodeur (NV12, ou yuv420p pour
   SVT-AV1). Sans Video Processor (création ou `VideoProcessorBlt` en échec, VM, WARP) :
