@@ -8,7 +8,8 @@ use slint::Global;
 use slint::language::KeyEvent;
 
 use super::keys::{Command, command};
-use super::{DOUBLE_CLICK, GalleryPage, scene};
+use super::{DOUBLE_CLICK, GalleryPage};
+use crate::menus;
 use crate::ui::Gallery;
 use crate::wiring::{after, handler, indexed, with};
 
@@ -95,7 +96,7 @@ impl GalleryPage {
         let targets = state.selection.targets(state.listed(), index);
         let rows = card_menu(self.core.language(), &targets, selected);
         let actions = rows.iter().map(|row| row.action).collect();
-        let rows = rows.into_iter().map(scene::menu_row).collect();
+        let rows = rows.into_iter().map(menus::card_row).collect();
         self.models.menu.replace(rows);
         state.menu = Some(OpenMenu { targets, actions });
         drop(state);

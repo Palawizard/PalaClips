@@ -206,7 +206,7 @@ fn tab_stops_on_every_enabled_control_and_never_on_a_line_to_read() {
     };
     let read = read_in(window);
     let is_stop = |item: &ItemRc| match item.accessible_role() {
-        AccessibleRole::Button => is_enabled(item),
+        AccessibleRole::Button => is_enabled(item) && !label(item).starts_with("Actions"),
         AccessibleRole::ListItem => label(item).contains("00:01"),
         _ => false,
     };

@@ -1,0 +1,64 @@
+use palaclips_app_core::notice::Opens;
+use slint::platform::Key;
+use slint::private_unstable_api::re_exports::AccessibleRole;
+
+use super::*;
+use crate::ui::{Menus, Shell};
+
+const CARD: AccessibleRole = AccessibleRole::ListItem;
+
+fn with_a_clip(app: &TestApp) -> Opened {
+    app.clip("a");
+    app.open_library();
+    let opened = Opened::at(app, Place::Status);
+    opened.page.status().load_library();
+    opened.work_done();
+    opened.settle();
+    opened
+}
+
+fn open_the_menu(opened: &Opened) {
+    let card = opened.item(CARD, "app-core-a");
+    assert!(crate::testing::ask_focus(opened.window(), &card));
+    opened.press(Key::Menu);
+}
+
+#[test]
+fn the_menu_of_a_recent_clip_copies_its_file() {
+    let app = TestApp::new("recent-copy");
+    speak_english(&app);
+    let opened = with_a_clip(&app);
+    open_the_menu(&opened);
+    let rows = Menus::get(opened.page.ui()).get_rows();
+    let rows: Vec<String> = rows.iter().map(|row| row.text.into()).collect();
+    assert_eq!(rows.len(), 4);
+    opened.press(Key::DownArrow);
+    opened.press(Key::Return);
+    opened.work_done();
+    assert_eq!(app.shell.copied().len(), 1);
+    let notice = Status::get(opened.page.ui()).get_notice();
+    assert!(notice.starts_with("File copied"), "{notice}");
+    opened.assert_focus(CARD, "app-core-a");
+
+    opened.hold(&[Key::Control], "c");
+    opened.work_done();
+    assert_eq!(app.shell.copied().len(), 2, "with the keys too");
+}
+
+#[test]
+fn the_menu_of_a_recent_clip_compresses_it_and_the_link_shows_them_all() {
+    let app = TestApp::new("recent-compress");
+    speak_english(&app);
+    let opened = with_a_clip(&app);
+    let place = || Shell::get(opened.page.ui()).get_view();
+    opened.click_on(AccessibleRole::Button, "See all");
+    assert_eq!(place(), Place::Gallery);
+    opened.page.show_noticed(&Opens::Status);
+    opened.settle();
+    open_the_menu(&opened);
+    opened.press(Key::DownArrow);
+    opened.press(Key::DownArrow);
+    opened.press(Key::Return);
+    opened.settle();
+    assert_eq!(place(), Place::Compress);
+}

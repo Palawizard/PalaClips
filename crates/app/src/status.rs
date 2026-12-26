@@ -21,11 +21,12 @@ use crate::estimates::{Measured, measure};
 use crate::meters::LevelMeters;
 use crate::pictures::{Holder, Pictures};
 use crate::rows::Rows;
-use crate::ui::{AlertRow, ClipCard, HintWord, MainWindow, Status, TrackRow};
+use crate::ui::{AlertRow, ClipCard, HintWord, MainWindow, MenuRow, Status, TrackRow};
 use crate::window;
 use crate::wiring::with;
 use crate::worker::Worker;
 
+mod clips;
 mod messages;
 pub(crate) mod scene;
 mod state;
@@ -41,6 +42,7 @@ struct Models {
     alerts: Rows<AlertRow>,
     tracks: Rows<TrackRow>,
     clips: Rows<ClipCard>,
+    menu: Rows<MenuRow>,
     empty_words: Rows<HintWord>,
 }
 
@@ -240,9 +242,9 @@ impl StatusPage {
                     .update(alerts, |row| row.key.clone(), AlertRow::eq);
             },
         );
+        self.leave_dismiss_all();
         self.meters.resize(status.tracks.len());
         self.models.tracks.replace(scene.tracks());
-        self.leave_dismiss_all();
         if state.clips.is_known() {
             let clips = state.clips.items();
             let cards = scene.clips(clips, &self.pictures, state.fresh.as_deref(), &calendar);
@@ -287,8 +289,6 @@ impl StatusPage {
         }
     }
 
-    pub fn focus_clip(&self, path: &str) {
-        let clips = self.models.clips.model();
     // Its button leaves with the last alert but one.
     fn leave_dismiss_all(&self) {
         let shown = Status::get(&self.ui);
@@ -303,6 +303,8 @@ impl StatusPage {
         }
     }
 
+    pub fn focus_clip(&self, path: &str) {
+        let clips = self.models.clips.model();
         if clips.iter().any(|clip| clip.path == path) {
             Status::get(&self.ui).set_focus_asked(path.into());
         }
@@ -343,8 +345,6 @@ impl StatusPage {
         self.refresh();
     }
 
-    pub fn notify(self: &Rc<Self>, notice: Option<Localized>) {
-        let shown = notice.is_some();
     fn dismiss_all(self: &Rc<Self>) {
         if let Ok(status) = self.core.status() {
             let mut state = self.state.borrow_mut();
@@ -355,6 +355,8 @@ impl StatusPage {
         self.refresh();
     }
 
+    pub fn notify(self: &Rc<Self>, notice: Option<Localized>) {
+        let shown = notice.is_some();
         self.state.borrow_mut().notice = notice;
         self.refresh();
         if shown {
@@ -405,6 +407,7 @@ impl StatusPage {
         status.set_alerts(self.models.alerts.model());
         status.set_tracks(self.models.tracks.model());
         status.set_clips(self.models.clips.model());
+        status.set_menu(self.models.menu.model());
         status.set_empty_words(self.models.empty_words.model());
     }
 
@@ -427,11 +430,18 @@ impl StatusPage {
         });
         let page = Rc::downgrade(self);
         status.on_dismiss(move |key| with(&page, |page| page.dismiss(&key)));
+        let page = Rc::downgrade(self);
+        status.on_dismiss_all(move || with(&page, Self::dismiss_all));
+        let page = Rc::downgrade(self);
+        status.on_open_menu(move |path| with(&page, |page| page.open_menu(&path)));
+        let page = Rc::downgrade(self);
+        status.on_clip_key(move |path, event| {
+            let page = page.upgrade();
+            page.is_some_and(|page| page.clip_key(path.into(), &event))
+        });
     }
 }
 
-        let page = Rc::downgrade(self);
-        status.on_dismiss_all(move || with(&page, Self::dismiss_all));
 fn read_clips(core: &AppCore) -> Result<Vec<ClipSummary>, Localized> {
     core.recent_clips(RECENT_CLIPS)
         .inspect_err(|error| tracing::warn!(code = error.code, "latest clips can not be read"))

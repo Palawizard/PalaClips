@@ -243,6 +243,7 @@
   },
   "clips": {
     "title": "Derniers clips",
+    "seeAll": "Voir tout",
     "openHint": "Double-clic ou Entrée : ouvrir dans le lecteur",
     "playHint": "Clic ou Entrée : lire le clip",
     "desktop": "Bureau",
@@ -611,6 +612,7 @@
     "videos": "Vidéos"
   },
   "messages": {
+    "clip_copied": "Fichier copié : colle-le dans Discord ou dans l'Explorateur.",
     "games_not_followed": "PalaClips ne voit pas les jeux se lancer : le replay ne s'armera pas tout seul. Relance PalaClips.",
     "app_not_started": "PalaClips n'a pas pu démarrer : {reason}",
     "app_not_answering": "PalaClips est déjà ouvert mais ne répond pas. Ferme-le dans le Gestionnaire des tâches, puis relance-le.",

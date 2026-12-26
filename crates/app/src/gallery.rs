@@ -31,7 +31,7 @@ use crate::worker::{Outcome, Unanswered, Worker, noted};
 mod actions;
 mod cards;
 mod joining;
-mod keys;
+pub(crate) mod keys;
 mod scene;
 
 use joining::JoinBox;

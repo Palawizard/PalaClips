@@ -243,6 +243,7 @@
   },
   "clips": {
     "title": "Latest clips",
+    "seeAll": "See all",
     "openHint": "Double-click or Enter: open in the player",
     "playHint": "Click or Enter: play the clip",
     "desktop": "Desktop",
@@ -611,6 +612,7 @@
     "videos": "Videos"
   },
   "messages": {
+    "clip_copied": "File copied: paste it in Discord or File Explorer.",
     "games_not_followed": "PalaClips cannot see games start: the replay will not arm by itself. Restart PalaClips.",
     "app_not_started": "PalaClips could not start: {reason}",
     "app_not_answering": "PalaClips is already running but isn't responding. End it in Task Manager, then start it again.",

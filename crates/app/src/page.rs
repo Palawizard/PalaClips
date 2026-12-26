@@ -429,6 +429,9 @@ impl Page {
         });
         let page = Rc::downgrade(self);
         status.on_open_clip(move |path| with(&page, |page| page.open_clip(path.into())));
+        status.on_open_gallery(opens(|| Destination::page(View::Gallery)));
+        let page = Rc::downgrade(self);
+        status.on_choose(move |item| with(&page, |page| page.choose_recent(item as usize)));
         let gallery = Gallery::get(&self.ui);
         let page = Rc::downgrade(self);
         gallery.on_open(move |path| with(&page, |page| page.open_clip(path.into())));

@@ -19,6 +19,7 @@ use crate::tiles::FIRST_APPLICATION_COLOR;
 use crate::ui::{Motion, Place, TrackPalette};
 
 mod alerts;
+mod recent;
 mod screen_reader;
 
 fn page_on_screen(app: &TestApp) -> (Rc<StatusPage>, Screen) {
@@ -63,7 +64,6 @@ fn clip(path: &str, thumbnail: Option<&std::path::Path>) -> ClipSummary {
     }
 }
 
-fn every_event() -> Vec<EngineEvent> {
 fn speak_english(app: &TestApp) {
     let english = i18n::LanguageSetting::En;
     app.core
@@ -84,6 +84,7 @@ fn estimate(height: u32) -> ReplayEstimate {
     }
 }
 
+fn every_event() -> Vec<EngineEvent> {
     vec![
         capture_started(&TRACKS),
         EngineEvent::StateChanged {

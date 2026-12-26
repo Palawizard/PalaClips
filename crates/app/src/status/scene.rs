@@ -1,5 +1,5 @@
 use palaclips_app_core::actions::replay_toggle;
-use palaclips_app_core::i18n::{Language, text};
+use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::status::{ActiveAlert, AppStatus};
 use palaclips_app_core::system::StorageStatus;
 use palaclips_app_core::view::alerts::{fix_label, message, to_fix};
@@ -163,6 +163,12 @@ impl Scene<'_> {
                 .into(),
                 duration: clock(clip.duration_secs).into(),
                 description: clip_description(calendar, clip).into(),
+                actions: phrase(
+                    self.language,
+                    "gallery.actions",
+                    &[("name", clip_name(clip).into())],
+                )
+                .into(),
                 thumbnail: picture.image,
                 waiting: picture.waits,
                 tracks: track_colors(&clip.tracks, audio),
@@ -207,12 +213,6 @@ impl Scene<'_> {
     }
 }
 
-impl From<TrackTone> for crate::ui::TrackTone {
-    fn from(tone: TrackTone) -> Self {
-        match tone {
-            TrackTone::Active => Self::Active,
-            TrackTone::Faint => Self::Faint,
-            TrackTone::Warning => Self::Warning,
 impl From<ReplayMark> for crate::ui::ReplayMark {
     fn from(mark: ReplayMark) -> Self {
         match mark {
@@ -224,6 +224,12 @@ impl From<ReplayMark> for crate::ui::ReplayMark {
     }
 }
 
+impl From<TrackTone> for crate::ui::TrackTone {
+    fn from(tone: TrackTone) -> Self {
+        match tone {
+            TrackTone::Active => Self::Active,
+            TrackTone::Faint => Self::Faint,
+            TrackTone::Warning => Self::Warning,
         }
     }
 }

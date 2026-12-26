@@ -31,6 +31,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Messages d'alerte plus courts.
 - Replay armé : la pastille est pleine, de la couleur du texte. Le rouge ne sert plus qu'à un enregistrement
   en cours.
+- Page État : un clic droit sur un des derniers clips l'ouvre, le copie, le compresse ou le montre dans son
+  dossier, Ctrl+C copie le fichier, et "Voir tout" mène à la galerie. Dans une grande fenêtre, les derniers
+  clips s'affichent sur deux colonnes.
 - Page État : le temps et la taille d'un enregistrement ne s'affichent que quand il tourne, et la mémoire du
   tampon n'est plus que dans Performances.
 

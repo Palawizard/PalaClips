@@ -81,16 +81,35 @@ pub fn card_menu(language: Language, targets: &[Clip], selected: bool) -> Vec<Ca
     ];
     rows.into_iter()
         .filter(|(action, ..)| action.is_offered_for(targets.len()))
-        .map(|(action, key, keys)| CardMenuRow {
-            action,
-            text: text(language, key),
-            keys: if keys.is_empty() {
-                String::new()
-            } else {
-                text(language, keys)
-            },
-        })
+        .map(|row| menu_row(language, row))
         .collect()
+}
+
+const RECENT_MENU: [(CardAction, &str, &str); 4] = [
+    (CardAction::Open, "gallery.openItem", "keys.enter"),
+    (CardAction::Copy, "gallery.copy", "keys.copy"),
+    (CardAction::Compress, "gallery.compress", ""),
+    (CardAction::Reveal, "gallery.reveal", ""),
+];
+
+pub fn recent_menu(language: Language) -> Vec<CardMenuRow> {
+    let rows = RECENT_MENU.into_iter();
+    rows.map(|row| menu_row(language, row)).collect()
+}
+
+fn menu_row(
+    language: Language,
+    (action, key, keys): (CardAction, &'static str, &'static str),
+) -> CardMenuRow {
+    CardMenuRow {
+        action,
+        text: text(language, key),
+        keys: if keys.is_empty() {
+            String::new()
+        } else {
+            text(language, keys)
+        },
+    }
 }
 
 fn shortcuts(language: Language, rows: &[(&str, &str)]) -> Vec<(String, String)> {

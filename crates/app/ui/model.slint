@@ -1,3 +1,5 @@
+import { MenuRow } from "menu.slint";
+
 export enum Place { status, gallery, capture, audio, compress, settings }
 export enum Gravity { info, warning, error }
 export enum ReplayMark { disarmed, armed, recording, failed }
@@ -75,6 +77,7 @@ export struct ClipCard {
     age: string,
     duration: string,
     description: string,
+    actions: string,
     thumbnail: image,
     waiting: bool,
     tracks: [int],
@@ -137,6 +140,7 @@ export global Status {
     in property <int> saved-count;
     in property <[ClipCard]> clips;
     in property <bool> clips-loaded;
+    in property <[MenuRow]> menu;
     in property <string> clips-error;
     in property <PerformanceCells> performance;
     in property <bool> performance-open;
@@ -150,11 +154,11 @@ export global Status {
     in-out property <string> held-line;
     in-out property <string> focus-asked;
     in-out property <bool> tracks-asked;
+    in-out property <bool> dismiss-all-held;
 
     callback save();
     callback toggle-replay();
     callback finish-clip();
-    in-out property <bool> dismiss-all-held;
     callback toggle-recording();
     callback open-replay-quality();
     callback open-recording-quality();
@@ -162,11 +166,15 @@ export global Status {
     callback open-audio();
     callback open-fix(string);
     callback dismiss(string);
+    callback dismiss-all();
+    callback clip-key(string, KeyEvent) -> bool;
+    callback open-menu(string);
+    callback choose(int);
+    callback open-gallery();
     callback open-clip(string);
     callback toggle-performance();
 }
 
-    callback dismiss-all();
 export global Shell {
     in property <bool> play-on-click;
     in property <string> clip-hint;

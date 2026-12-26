@@ -4,9 +4,7 @@ use palaclips_app_core::view::gallery::{
     Calendar, card_description, card_time, clip_title, game_beside_the_title, track_names,
 };
 use palaclips_app_core::view::grid::{PlacedCard, PlacedDay};
-use palaclips_app_core::view::menu::{
-    CardAction, CardMenuRow, favorite_key, gallery_shortcuts, standing_key,
-};
+use palaclips_app_core::view::menu::{favorite_key, gallery_shortcuts, standing_key};
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::library::{Clip, ClipKind, ClipSort};
 use slint::Model;
@@ -14,7 +12,7 @@ use slint::Model;
 use crate::menus::shortcuts;
 use crate::pictures::Picture;
 use crate::tiles::track_colors;
-use crate::ui::{GalleryCard, GalleryDay, MenuIcon, MenuRow};
+use crate::ui::{GalleryCard, GalleryDay, MenuRow};
 
 pub struct Scene<'a> {
     pub calendar: &'a Calendar,
@@ -87,23 +85,4 @@ pub fn same_card(a: &GalleryCard, b: &GalleryCard) -> bool {
 
 pub fn shortcut_rows(language: Language) -> Vec<MenuRow> {
     shortcuts(gallery_shortcuts(language))
-}
-
-pub fn menu_row(row: CardMenuRow) -> MenuRow {
-    MenuRow {
-        text: row.text.into(),
-        keys: row.keys.into(),
-        icon: match row.action {
-            CardAction::Open => MenuIcon::Open,
-            CardAction::Favorite => MenuIcon::Star,
-            CardAction::Rename => MenuIcon::Pencil,
-            CardAction::Copy => MenuIcon::Copy,
-            CardAction::Compress => MenuIcon::Shrink,
-            CardAction::Join => MenuIcon::Join,
-            CardAction::Reveal => MenuIcon::Folder,
-            CardAction::Select => MenuIcon::Select,
-            CardAction::Trash => MenuIcon::Trash,
-        },
-        disabled: false,
-    }
 }

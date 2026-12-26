@@ -243,6 +243,7 @@
   },
   "clips": {
     "title": "Últimos clips",
+    "seeAll": "Ver todo",
     "openHint": "Doble clic o Intro: abrir en el reproductor",
     "playHint": "Clic o Intro: reproducir el clip",
     "desktop": "Escritorio",
@@ -611,6 +612,7 @@
     "videos": "Vídeos"
   },
   "messages": {
+    "clip_copied": "Archivo copiado: pégalo en Discord o en el Explorador.",
     "games_not_followed": "PalaClips no ve cuándo se inicia un juego: la repetición no se activará sola. Reinicia PalaClips.",
     "app_not_started": "PalaClips no ha podido iniciarse: {reason}",
     "app_not_answering": "PalaClips ya está abierto, pero no responde. Ciérralo en el Administrador de tareas y vuelve a abrirlo.",
