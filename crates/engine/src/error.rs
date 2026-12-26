@@ -248,6 +248,7 @@ impl EngineError {
                 | Self::TrackStopped(_)
                 | Self::VideoCaptureStopped
                 | Self::VideoEncoderStopped
+                | Self::CapturedWindowClosed
                 | Self::PcWasAsleep(_)
         )
     }
@@ -375,7 +376,7 @@ mod tests {
         assert!(EngineError::VideoEncoderStopped.is_transient());
         assert!(EngineError::TrackStopped("Micro".into()).is_transient());
         assert!(EngineError::PcWasAsleep(Hns::ZERO).is_transient());
-        assert!(!EngineError::CapturedWindowClosed.is_transient());
+        assert!(EngineError::CapturedWindowClosed.is_transient());
         assert!(!EngineError::DiskFull.is_transient());
         assert!(!EngineError::NoHardwareEncoder.is_transient());
         assert!(!EngineError::NoVideoEncoder.is_transient());

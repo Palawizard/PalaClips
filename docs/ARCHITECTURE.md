@@ -585,7 +585,8 @@ dernières.
 
 Une coupure de la capture peut lever plusieurs alertes à la suite (`recording_failed`, `replay_stopped`,
 `clip_cut_short`, `encoder_reset`). `react.rs` les regroupe pendant une seconde en une seule notification,
-titrée d'après la plus grave.
+titrée d'après la plus grave. La fermeture de la fenêtre capturée (`captured_window_closed`) n'est pas un échec : sa
+notification n'a pas de son (`AppCore::tell_quietly`).
 
 Un échec (`AppCore::tell_failure`) a toujours sa notification et son propre son (`Sound::Failed`) ; les
 réglages "Son de confirmation" et "Notification de confirmation" ne coupent que les confirmations. Windows ne joue
@@ -601,7 +602,8 @@ copie demandée depuis un clip que le lecteur ne montre plus a sa propre notific
 
 La zone de notification affiche une `TrayView` (`tray.rs`) calculée d'un bloc : icône (désarmé, estompée ; armé ;
 enregistrement, point rouge), infobulle, et entrées avec leur raccourci. "Sauvegarder" est grisé replay
-désarmé, "Désarmer" pendant un enregistrement. `AppCore::refresh_tray` la recalcule après un changement d'état,
+désarmé, "Désarmer" pendant un enregistrement : `Action::refused` donne la raison (`disarm_while_recording`), que
+`AppCore::run` rend aussi au raccourci et à la page État. `AppCore::refresh_tray` la recalcule après un changement d'état,
 de réglage ou de raccourci et ne l'envoie au shell que si elle a changé.
 
 L'armement automatique (`auto_arm.rs`, réglage `Settings::auto_arm`, désactivé par défaut) n'existe que quand
@@ -623,7 +625,7 @@ ou un replay déjà armé l'oublie. Le désarmement n'est pas annoncé.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `replay_folder_unavailable { path }`, `no_hardware_encoder`, `no_video_encoder`,
-`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
+`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA ; une notification sans son les annonce aussi au lancement), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
 enregistrement, une fois), `recording_recovered { name }` (enregistrement interrompu remuxé au
@@ -655,6 +657,9 @@ Erreurs du remplacement d'un clip par son extrait (v2.1) : `replace_in_use`, `re
 `replace_extract_gone`, `replace_no_bin`,
 `replace_incomplete`, `replace_original_aside { name }`, `replace_failed { detail }`, `replace_not_recycled`,
 `replace_maybe_lost`. Une suppression ordinaire que la Corbeille refuse : `not_recycled`.
+Raisons (`reason`) d'une capture arrêtée : `video_capture_stopped` (fil de capture ou d'encodage terminé sans autre
+cause), `video_encoder_stopped` (encodeur en erreur), `track_stopped` (fil d'une piste audio terminé),
+`captured_window_closed`, `pc_was_asleep`.
 Copie dans le presse-papiers, encore refusée après une demi-seconde d'essais (v2.1) : `clipboard_failed { detail }`.
 Clips glissés vers une autre appli, refusés par Windows (v2.2) : `drag_failed { detail }`.
 Erreurs de compression (v1.2) : `not_a_video`, `target_too_small { min_mb }`, `over_target`,
@@ -676,7 +681,9 @@ que la capture est revenue, même si le nouveau fichier est refusé ; après tro
 qui retombe moins de 10 s après sa relance ne retrouve pas les essais déjà pris, sauf si l'utilisateur a arrêté
 le replay ou changé de source entre-temps. Après une veille du PC (`pc_was_asleep`) plus longue que
 le replay, l'alerte ne part que si un enregistrement ou un clip en cours a été coupé : les secondes d'avant
-auraient quitté la mémoire de toute façon) ;
+auraient quitté la mémoire de toute façon. Fenêtre capturée fermée (`captured_window_closed`) : les mêmes essais ont
+lieu, car un jeu peut rouvrir sa fenêtre, mais rien n'est dit avant leur fin. Fenêtre revenue : `encoder_reset`, retirée
+aussitôt ; sinon `replay_stopped`, avec `recording_failed` et `clip_cut_short` s'il y a lieu) ;
 `replay_restarted` (avertissement : la capture est revenue et le replay continue sans les secondes d'avant, mais
 l'enregistrement n'a pas pu reprendre ; retirée quand la capture s'arrête ou redémarre) ;
 `capture_source_rate_limited { rate, fps }` (cadence de composition DWM sous le fps demandé

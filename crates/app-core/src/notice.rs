@@ -115,6 +115,15 @@ impl AppCore {
 
     fn tell_failure_on(&self, title: &str, body: String, opens: Opens) {
         self.shell.play(Sound::Failed);
+        self.show(title, body, opens);
+    }
+
+    // For what has to be known but is no failure of what was just asked.
+    pub(crate) fn tell_quietly(&self, title: &str, body: String) {
+        self.show(title, body, Opens::Status);
+    }
+
+    fn show(&self, title: &str, body: String, opens: Opens) {
         let title = i18n::text(self.language(), title);
         self.shell.toast(&Notice {
             opens,

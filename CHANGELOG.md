@@ -34,6 +34,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   pistes s'affichent au survol de leurs couleurs.
 - Un clip rangé hors d'un dossier de jeu ne s'affiche plus comme un clip du jeu "Clip", et la page État
   montre le nom d'un clip renommé.
+- Fermer le jeu dont la fenêtre est capturée donne une seule notification, sans son d'échec, au lieu de deux.
 - Installer une mise à jour attend la fin d'un clip, d'un export ou d'une compression, comme elle attendait
   déjà la fin d'un enregistrement.
 

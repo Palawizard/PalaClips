@@ -23,6 +23,7 @@ pub(super) fn why_it_ended(thread: &mut Option<EncoderThread>) -> EngineError {
         EngineError::Encoder(_) | EngineError::VideoEncoderStopped => {
             EngineError::VideoEncoderStopped
         }
+        EngineError::CapturedWindowClosed => EngineError::CapturedWindowClosed,
         _ => EngineError::VideoCaptureStopped,
     }
 }
@@ -101,8 +102,9 @@ mod tests {
         for reason in encoder {
             assert_eq!(reason.localized().code, "video_encoder_stopped");
         }
+        let closed = ended(|| Err(EngineError::CapturedWindowClosed));
+        assert_eq!(closed.localized().code, "captured_window_closed");
         let source = [
-            ended(|| Err(EngineError::CapturedWindowClosed)),
             ended(|| Err(EngineError::Capture("lost".into()))),
             ended(|| Ok(VideoCaptureStats::default())),
             why_it_ended(&mut None),

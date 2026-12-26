@@ -63,12 +63,24 @@ impl Core {
 
     fn say_the_clip_is_cut(&mut self, error: &EngineError) {
         if self.cuts_a_clip() {
-            self.alert(
-                Severity::Error,
-                Localized::new("clip_cut_short").with("reason", error.localized()),
-                format!("Clip stopped before its end: {error}. Its beginning is kept."),
-            );
+            self.say_a_clip_was_cut(error);
         }
+    }
+
+    fn say_a_clip_was_cut(&self, error: &EngineError) {
+        self.alert(
+            Severity::Error,
+            Localized::new("clip_cut_short").with("reason", error.localized()),
+            format!("Clip stopped before its end: {error}. Its beginning is kept."),
+        );
+    }
+
+    fn say_it_starts_again(&self, error: &EngineError) {
+        self.alert(
+            Severity::Warning,
+            Localized::new("encoder_reset").with("reason", error.localized()),
+            format!("The capture was interrupted ({error}): PalaClips restarts it, the seconds in memory are lost. A running recording goes on in a new file."),
+        );
     }
 
     pub(super) fn cuts_a_clip(&self) -> bool {
@@ -85,18 +97,31 @@ impl Core {
             .recording
             .as_ref()
             .map(|recording| recording.replay_was_armed);
-        if recording.is_some() || self.cuts_a_clip() || !self.slept_past_the_replay(&error) {
-            self.alert(
-                Severity::Warning,
-                Localized::new("encoder_reset").with("reason", error.localized()),
-                format!("The capture was interrupted ({error}): PalaClips restarts it, the seconds in memory are lost. A running recording goes on in a new file."),
-            );
+        // A game may open its window again: what became of the replay is only known after the tries.
+        let closed = matches!(error, EngineError::CapturedWindowClosed);
+        let cut_a_clip = self.cuts_a_clip();
+        if closed {
+            tracing::info!("the captured window was closed");
+        } else {
+            if recording.is_some() || cut_a_clip || !self.slept_past_the_replay(&error) {
+                self.say_it_starts_again(&error);
+            }
+            self.say_the_clip_is_cut(&error);
         }
-        self.say_the_clip_is_cut(&error);
         // The state stays "recording" through the cut: a stop asked meanwhile must not be a start.
         self.pause_capture();
-        self.start_after(error, delays, start)
-            .inspect_err(|_| self.changed_to(EngineState::Idle))?;
+        let back = self.start_after(error, delays, start);
+        if closed && cut_a_clip {
+            self.say_a_clip_was_cut(&EngineError::CapturedWindowClosed);
+        }
+        if closed && back.is_ok() {
+            self.say_it_starts_again(&EngineError::CapturedWindowClosed);
+        }
+        back.map_err(|last| match last {
+            EngineError::TargetNotFound(_) if closed => EngineError::CapturedWindowClosed,
+            last => last,
+        })
+        .inspect_err(|_| self.changed_to(EngineState::Idle))?;
         match recording {
             Some(replay_was_armed) => self.record_again(replay_was_armed),
             None => self.changed_to(EngineState::ReplayArmed),

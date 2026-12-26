@@ -631,7 +631,7 @@
     "playback_screen_lost": "The graphics card no longer shows the clip: {detail}.",
     "playback_stopped": "The player stopped because of an internal error.",
     "track_stopped": "audio capture failed: the “{track}” track stopped",
-    "captured_window_closed": "the capture source is gone: the captured window was closed",
+    "captured_window_closed": "the captured window was closed",
     "video_capture_stopped": "the capture source is gone: video capture stopped",
     "video_encoder_stopped": "the video encoder stopped",
     "pc_was_asleep": "the PC was asleep or frozen",
