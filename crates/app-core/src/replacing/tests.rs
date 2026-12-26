@@ -250,8 +250,7 @@ fn a_cancelled_extract_that_something_reads_for_a_moment_does_not_stay() {
     app.core.cancel_export(id);
     std::thread::sleep(NEXT_TRY * 3);
     assert!(extract.exists());
-    // Only the extract reader leaves. A pending replacement must still find the
-    // original busy until the worker has acknowledged cancellation.
+    // The original stays busy, so only the cancellation can end the replacement.
     drop(reading);
     let finished = ended(&app);
     drop(playing);
