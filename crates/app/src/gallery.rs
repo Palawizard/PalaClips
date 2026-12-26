@@ -141,7 +141,9 @@ impl GalleryPage {
     pub fn close(&self) {
         self.keep_unread_error();
         let waiting = self.state.borrow_mut().trash.flush();
-        let answer = self.core.trash_clips(waiting.clone());
+        let mut answer = self.core.trash_clips(waiting.clone());
+        // The question about these ones leaves with the window.
+        answer.without_bin.extend(self.deletion.borrow_mut().take());
         crate::worker::tell_lost(&self.core, &waiting, &answer);
     }
 

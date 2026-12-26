@@ -195,6 +195,16 @@ fn a_clip_without_a_recycle_bin_stays_when_the_window_closes() {
 }
 
 #[test]
+fn a_question_left_with_the_window_says_that_the_clips_are_kept() {
+    let app = TestApp::new("gallery-no-bin-unanswered");
+    let (opened, shown) = refused(&app);
+    assert!(app.shell.toasts().is_empty());
+    opened.gallery().close();
+    assert!(shown.iter().all(|clip| clip.exists()));
+    assert_eq!(app.shell.toasts().len(), 1);
+}
+
+#[test]
 fn a_clip_without_a_recycle_bin_is_asked_about_on_the_page_that_follows() {
     let app = TestApp::new("gallery-no-bin-left");
     let opened = Opened::with(&app, on_disk(&app, &["a", "b"]));
