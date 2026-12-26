@@ -289,7 +289,10 @@
       "limit": "Largeur × hauteur max.",
       "probing": "Test…",
       "unknown": "Inconnu",
-      "retry": "Retester",
+      "test": "Lancer le test",
+      "untested": "Non testé",
+      "partial": "Test incomplet",
+      "waiting": "Une capture est en cours. Le test peut la ralentir un instant : lance-le quand tu veux.",
       "probe": "La chroma et la profondeur sont lues dans la vidéo encodée. Un astérisque (*) indique que les limites de largeur et de hauteur ont été mesurées séparément. Les autres tailles ont été vérifiées sur une image entière. Le replay et l'enregistrement utilisent le 4:2:0 sur 8 bits.",
       "checking": "Test des encodeurs…",
       "missing": "Périphérique indisponible"

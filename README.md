@@ -160,9 +160,10 @@ GPU for capture and the CPU for encoding.
 
 The table shows the chroma sampling and bit depth read back from encoded test frames on
 the selected device. Each size is the largest width and height found for that combination.
-An asterisk means the two dimensions were verified separately only. A dash means the
-limit is unknown. Choose *Test again* to repeat the measurements. Testing may briefly
-use the GPU or CPU. A single frame cannot predict sustained recording performance.
+An asterisk means the two dimensions were verified separately only. "Unknown" or a dash
+means the limit was not found. *Run the test* measures again. Testing uses the GPU or CPU for
+a few seconds, so while the replay or a recording is running it waits for that button.
+A single frame cannot predict sustained recording performance.
 Replay and recording still use 8-bit 4:2:0 and keep their own size limits.
 
 Choose a codec here for the replay and, if *Same as replay* is off, for recording.

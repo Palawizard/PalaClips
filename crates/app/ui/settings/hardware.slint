@@ -29,7 +29,7 @@ component CapabilityLine inherits HorizontalLayout {
 
 export component HardwareSection inherits Scroller {
     Note { text: Texts.t("settings.hardware.help"); }
-    RestartLegend { }
+    RestartLegend { padding-left: 20px; }
     for question in QualitySettings.questions: QuestionRow {
         asked: question;
         wide: true;
@@ -39,9 +39,9 @@ export component HardwareSection inherits Scroller {
         spacing: 10px;
         HorizontalLayout {
             spacing: 16px;
-            Text {
+            cross-axis-alignment: center;
+            Prose {
                 text: Texts.t("settings.hardware.device");
-                color: Theme.ink-2;
                 font-weight: 600;
             }
             Prose {
@@ -51,10 +51,11 @@ export component HardwareSection inherits Scroller {
                 accessible-live-region: AccessibleLiveness.polite;
             }
             if QualitySettings.capabilities.length > 0: RowButton {
-                text: Texts.t("settings.hardware.retry");
+                text: Texts.t("settings.hardware.test");
                 clicked => { QualitySettings.probe-again(); }
             }
         }
+        if QualitySettings.test-waits != "": Prose { text: QualitySettings.test-waits; }
         if QualitySettings.capabilities.length > 0: VerticalLayout {
             CapabilityLine {
                 header: true;
@@ -72,10 +73,12 @@ export component HardwareSection inherits Scroller {
                 depth: row.depth;
                 limit: row.limit;
             }
-            Prose {
-                text: Texts.t("settings.hardware.probe");
-                font-size: 13px;
-                color: Theme.ink-2;
+            VerticalLayout {
+                padding-top: 8px;
+                Prose {
+                    text: Texts.t("settings.hardware.probe");
+                    font-size: 13px;
+                }
             }
         }
     }

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::checks::check_buffer_folder;
-use palaclips_app_core::i18n::Language;
+use palaclips_app_core::i18n::{Language, text};
 use palaclips_app_core::system::memory_status;
 use palaclips_app_core::view::destination::{Destination, Section};
 use palaclips_app_core::view::quality_tabs::{QualityTab, TabKey, changed_tabs};
@@ -222,7 +222,18 @@ impl QualitySection {
         rows: Vec<palaclips_engine::encode::FormatCapability>,
     ) {
         let target = palaclips_engine::encode::EncoderTarget::for_encoder(encoder).expect("target");
-        self.probes.borrow_mut().remember(target, rows);
+        let complete = true;
+        let measured = crate::encoder_probe::Measured { rows, complete };
+        self.probes.borrow_mut().remember(target, measured);
+    }
+
+    #[cfg(test)]
+    pub(super) fn pretend_to_measure(
+        &self,
+        encoder: &EncoderInfo,
+    ) -> Arc<std::sync::atomic::AtomicBool> {
+        let target = palaclips_engine::encode::EncoderTarget::for_encoder(encoder).expect("target");
+        self.probes.borrow_mut().begin(&target)
     }
 
     fn estimate(&self, config: &EngineConfig) {
@@ -342,8 +353,14 @@ impl QualitySection {
             let choice = config.video.encoder;
             shown.set_device(state.encoders.processor_name(facts.language, choice).into());
             let encoders = state.encoders.capabilities(choice);
-            let rows = self.probes.borrow_mut().table(facts.language, &encoders);
+            let capturing = self.draft.armed();
+            let (rows, waits) = {
+                let mut probes = self.probes.borrow_mut();
+                probes.table(facts.language, &encoders, capturing)
+            };
             shown.set_capabilities(rows.as_slice().into());
+            let waits = waits.then(|| text(facts.language, "settings.hardware.waiting"));
+            shown.set_test_waits(waits.unwrap_or_default().into());
             self.draw_the_questions(facts.hardware_questions());
             return;
         }

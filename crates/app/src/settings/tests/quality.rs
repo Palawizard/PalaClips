@@ -437,8 +437,6 @@ fn every_control_of_the_quality_section_can_be_reached() {
     opened.believe_the_screen(&app.core.config());
     for (tab, folded, least) in [
         ("Replay", true, 20),
-        // The six encoder and codec radio buttons moved to Hardware.
-        // A link and a section entry now lead to that page.
         ("Replay", false, 36),
         ("Enregistrement", false, 36),
         ("Enregistrement", true, 20),

@@ -91,6 +91,7 @@ export struct EncoderCapability {
 export global QualitySettings {
     in property <string> device;
     in property <[EncoderCapability]> capabilities;
+    in property <string> test-waits;
     callback probe-again();
     in property <[QualityTabRow]> tabs;
     in property <int> tab;

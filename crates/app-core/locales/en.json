@@ -289,7 +289,10 @@
       "limit": "Max width × height",
       "probing": "Testing…",
       "unknown": "Unknown",
-      "retry": "Test again",
+      "test": "Run the test",
+      "untested": "Not tested",
+      "partial": "Test incomplete",
+      "waiting": "A capture is running. The test can slow it down for a moment: run it whenever you want.",
       "probe": "Chroma and bit depth are read from the encoded video. An asterisk (*) marks separately measured width and height limits. Other dimensions were verified with a full frame. Replay and recording use 8-bit 4:2:0.",
       "checking": "Checking encoders…",
       "missing": "Device unavailable"

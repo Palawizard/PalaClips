@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use palaclips_engine::config::{
     AdapterId, AdapterLocation, EncoderChoice, OutputResolution, RecordVideo, VideoCodec,
 };
@@ -174,7 +176,7 @@ fn hardware_draws_only_the_selected_encoders_supported_formats() {
         opened.work_done();
         assert_format_table(&opened, rows);
     }
-    opened.click_on(AccessibleRole::Button, "重新检测");
+    opened.click_on(AccessibleRole::Button, "开始检测");
     opened.settle();
     let shown = QualitySettings::get(opened.page.ui());
     assert!(
@@ -252,7 +254,7 @@ fn a_format_that_could_not_be_measured_is_unknown_and_can_be_tested_again() {
         rows.iter().map(|row| row.limit.into()).collect()
     };
     assert_eq!(limits(), ["Inconnu", "— × 2160"]);
-    opened.click_on(AccessibleRole::Button, "Retester");
+    opened.click_on(AccessibleRole::Button, "Lancer le test");
     assert_eq!(limits(), ["Test…", "Test…"]);
 }
 
@@ -297,4 +299,56 @@ fn giving_up_a_card_for_the_processor_lowers_the_video() {
     let config = opened.page.settings().draft().config();
     assert_eq!(config.video.encoder, EncoderChoice::Auto);
     assert_eq!(config.video.fps, 30);
+}
+
+#[test]
+fn leaving_the_section_or_the_page_stops_the_measure() {
+    let app = TestApp::with_engine("hardware-left");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    install_test_encoders(&app, &opened);
+    let encoders = app.core.encoders().expect("encoders");
+    let quality = opened.page.settings().quality();
+    let begin = || {
+        let running = quality.pretend_to_measure(&encoders[0]);
+        assert!(!running.load(Ordering::Relaxed));
+        running
+    };
+    let running = begin();
+    opened.choose_section(Section::Games);
+    assert!(running.load(Ordering::Relaxed));
+    opened.choose_section(Section::Hardware);
+    let running = begin();
+    opened.page.settings().hide();
+    assert!(running.load(Ordering::Relaxed));
+}
+
+#[test]
+fn the_quality_lowered_for_the_processor_is_kept_once_the_page_is_left() {
+    let app = TestApp::with_engine("hardware-forgotten");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    install_test_encoders(&app, &opened);
+    opened.pick("Encodeur", "Logiciel · CPU");
+    opened.work_done();
+    for section in [Section::Games, Section::Hardware] {
+        opened.choose_section(section);
+        opened.work_done();
+    }
+    opened.believe_armed();
+    opened.pick("Encodeur", "NVENC · Discrete");
+    assert_eq!(opened.page.settings().draft().config().video.fps, 30);
+}
+
+#[test]
+fn the_usual_settings_give_the_card_its_quality_back() {
+    let app = TestApp::with_engine("hardware-given-back");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    opened.believe_armed();
+    install_test_encoders(&app, &opened);
+    let video = || opened.page.settings().draft().config().video;
+    let before = video();
+    opened.pick("Encodeur", "Logiciel · CPU");
+    assert_eq!(video().fps, 30);
+    opened.click_on(AccessibleRole::Button, "Valeurs par défaut…");
+    opened.click_on(AccessibleRole::Button, "Rétablir");
+    assert_eq!(video(), before);
 }

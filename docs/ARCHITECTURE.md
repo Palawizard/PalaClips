@@ -251,8 +251,11 @@ charges :
   annule la mesure en quittant la page ou en changeant de carte et permet de la relancer.
   Le processus écrit une ligne JSON par format, d'abord sans limites, puis avec les siennes. Un
   pilote peut le faire planter (Quick Sync en HEVC 10 bits sur un pilote 32.0.101.6790) : les
-  lignes déjà reçues restent affichées, et la cause va dans le journal. Il tourne en priorité basse
+  lignes déjà reçues restent affichées avec "Test incomplet", et la cause va dans le journal, comme
+  celle de chaque format refusé. Il tourne en priorité basse
   et s'arrête avec l'application, même si elle plante (Job Object).
+  La mesure peut retarder la capture (jusqu'à 0,4 s relevé avec une carte Intel et une RTX 4060
+  mesurées ensemble) : replay armé ou enregistrement en cours, elle ne part que par le bouton.
   Le délai maximal est de 45 secondes par encodeur. Le test détaillé est indépendant du test
   de disponibilité du moteur et ne touche pas au tampon de replay.
   `encode::capabilities` énumère les formats YUV proposés par FFmpeg et lit la chroma et la
@@ -350,12 +353,14 @@ tenu pendant un appel système bloquant.
 |---|---|---|---|
 | Capture (callback WGC) | images WGC | "dernière image" (texture GPU) | un `CopyResource`, jamais de travail lourd |
 | Vidéo (`palaclips-video`) | dernière image | `AVPacket` vidéo (canal borné) | pacer CFR sur QPC + conversion GPU + encodeur : une seule session matérielle |
+| Capture sur une carte choisie (`palaclips-wgc`) | carte graphique, cible | session WGC | ouvre la session sur la carte choisie, puis fait tourner sa file de messages |
 | Audio × N (`palaclips-audio-<piste>`, un par source) | WASAPI | `AVPacket` AAC ou Opus (canal borné) | 48 kHz stéréo f32, `WaitForMultipleObjects` (arrêt, données, défaut changé), réveil après 50 ms sans paquet pour combler ; gain, décalage de synchro, `GapFiller`, encodage dans le même fil |
 | Moteur (`palaclips-engine`) | commandes (`EngineHandle`) + paquets de tous les flux + alertes des pistes | un `PacketRing` par flux, événements | un seul fil : armer, désarmer, sauvegarder, reconfigurer ; `select` sur les canaux, réveil chaque seconde pour `replay_stats` ; paquets partagés par référence FFmpeg (`av_packet_clone`), sans copie, pour le replay et (phase 6) l'enregistreur |
 | Écriture replay (`palaclips-replay-save`) | instantané du `PacketRing` | MP4 | lancée à la sauvegarde, n'arrête pas la capture ; un fil par sauvegarde, attendu à l'arrêt du moteur |
 | Enregistreur | paquets | MP4 hybride | écriture continue ; la fin d'un enregistrement ou d'un clip prolongé s'écrit dans son propre fil, attendu à l'arrêt du moteur |
 | Sources | sondes Windows | listes + crêtes | actif seulement si l'UI est ouverte ou rattachement en attente |
 | Bibliothèque | dossier des clips | index SQLite + miniatures | notifications de fichiers, pas de polling |
+| Mesure des formats (`encoder-probe`) | encodeur, carte | lignes du tableau de Matériel | un processus par encodeur, attendu par ce fil |
 | Lecteur, fichier (`player-file`) | MP4 | paquets vidéo, échantillons par piste | seul à lire le fichier ; s'arrête à 0,5 s de son et 8 images d'avance, à 10 s de son si seules des images manquent, ou à 96 Mo de paquets |
 | Lecteur, image (`player-image`) | paquets vidéo, horloge | fenêtre donnée par l'appelant | décode, convertit et affiche sur le même fil et le même périphérique D3D11 |
 | Lecteur, son (`player-sound`) | échantillons par piste | sortie WASAPI partagée, horloge | mélange les pistes et publie la position entendue |

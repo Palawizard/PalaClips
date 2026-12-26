@@ -24,7 +24,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 pub use adapter::AdapterInfo;
 pub(crate) use adapter::{capture_device, device_id};
 pub use audio::SoundEncoder;
-pub use capabilities::{EncoderTarget, FormatCapability, probe_formats};
+pub use capabilities::{EncoderTarget, Finding, FormatCapability, probe_formats};
 pub use convert::{GpuConverter, Size, fit_rect, output_size};
 use d3d11::release_memory;
 pub use d3d11::{create_device, frame_texture, render_texture, staging_texture};
@@ -159,11 +159,15 @@ fn why_the_card_cannot(codec: VideoCodec, choice: EncoderChoice) -> Result<Engin
         let failure = encoder.failure.as_deref().unwrap_or("none");
         tracing::warn!(encoder = %encoder.name, failure, "encoder of the chosen graphics card");
     }
-    Ok(if encoders.iter().any(EncoderInfo::is_available) {
+    Ok(refusal(codec, &encoders))
+}
+
+fn refusal(codec: VideoCodec, on_the_card: &[EncoderInfo]) -> EngineError {
+    if on_the_card.iter().any(EncoderInfo::is_available) {
         EngineError::CodecUnavailable(codec)
     } else {
         EngineError::AdapterUnavailable
-    })
+    }
 }
 
 fn probed(
@@ -435,10 +439,55 @@ mod tests {
     }
 
     #[test]
+    fn a_card_without_the_codec_is_not_said_to_be_missing() {
+        let refused = |encoders: &[EncoderInfo]| {
+            let error = refusal(VideoCodec::Av1, encoders);
+            error.localized().code
+        };
+        let on_card = |codec, works| encoder("card", codec, true, works);
+        assert_eq!(refused(&[]), "adapter_unavailable");
+        let none = [
+            on_card(VideoCodec::H264, false),
+            on_card(VideoCodec::Av1, false),
+        ];
+        assert_eq!(refused(&none), "adapter_unavailable");
+        let another = [
+            on_card(VideoCodec::H264, true),
+            on_card(VideoCodec::Av1, false),
+        ];
+        assert_eq!(refused(&another), "codec_unavailable");
+    }
+
+    #[test]
+    fn listing_every_card_does_not_change_what_a_generic_choice_takes() {
+        let (all, default) = (capture_encoders(), video_encoders());
+        let (all, default) = (all.expect("cards"), default.expect("default card"));
+        for codec in [VideoCodec::H264, VideoCodec::Hevc, VideoCodec::Av1] {
+            for choice in [
+                EncoderChoice::Auto,
+                EncoderChoice::Hardware,
+                EncoderChoice::Cpu,
+            ] {
+                let expected = picked(&default, codec, choice);
+                assert_eq!(
+                    picked(&all, codec, choice),
+                    expected,
+                    "{codec:?} {choice:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     #[ignore = "requires a working hardware encoder"]
     fn capture_devices_reopen_on_the_card_that_passed_the_probe() {
         let encoders = capture_encoders().expect("enumerate capture encoders");
         assert!(encoders.iter().any(|e| e.hardware && e.is_available()));
+        let mut default = Vec::new();
+        let cards = encoders.iter().filter_map(|e| e.adapter.as_ref());
+        default.extend(cards.filter(|card| card.is_default).map(|card| card.id));
+        default.dedup();
+        assert!(default.len() <= 1, "{default:?}");
         for encoder in encoders.iter().filter(|e| e.is_available()) {
             let Some(card) = &encoder.adapter else {
                 assert!(!encoder.hardware);

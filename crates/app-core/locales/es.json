@@ -289,7 +289,10 @@
       "limit": "Ancho × alto máx.",
       "probing": "Probando…",
       "unknown": "Sin confirmar",
-      "retry": "Volver a probar",
+      "test": "Iniciar la prueba",
+      "untested": "Sin probar",
+      "partial": "Prueba incompleta",
+      "waiting": "Hay una captura en curso. La prueba puede ralentizarla un momento: iníciala cuando quieras.",
       "probe": "El croma y la profundidad se leen del vídeo codificado. El asterisco (*) indica que los límites de ancho y alto se midieron por separado. Los demás tamaños se verificaron con un fotograma completo. Las repeticiones y grabaciones usan 4:2:0 de 8 bits.",
       "checking": "Comprobando codificadores…",
       "missing": "Dispositivo no disponible"

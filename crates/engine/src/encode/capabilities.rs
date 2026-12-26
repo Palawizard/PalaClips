@@ -68,10 +68,24 @@ impl FormatCapability {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Finding {
+    Format(FormatCapability),
+    // Why a format is not in the list, or has no limits.
+    Refused(String),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Layout {
     chroma: &'static str,
     depth: i32,
+}
+
+impl std::fmt::Display for Layout {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} in {} bits", self.chroma, self.depth)
+    }
 }
 
 fn layout(format: ffi::AVPixelFormat) -> Option<Layout> {
@@ -170,35 +184,28 @@ impl Probe<'_> {
         }
         Err(EngineError::Encoder("no matching decoded image".into()))
     }
+}
 
-    fn limits(&self, format: ffi::AVPixelFormat, output: Layout) -> FormatCapability {
-        let works = |size| {
-            self.sample(format, size)
-                .is_ok_and(|actual| actual == output)
-        };
-        let width = axis_limit(|width| works(Size::new(width, SHORT_SIDE)));
-        let height = axis_limit(|height| works(Size::new(SHORT_SIDE, height)));
-        let full_frame = width.zip(height).is_some_and(|(w, h)| {
-            let size = Size::new(w, h);
-            let free = crate::paths::physical_memory().map(|(_, free)| free);
-            free.is_some_and(|free| enough_memory(size, output, self.device.is_some(), free))
-                && works(size)
-        });
-        // A driver that stopped answering refuses every size: its limits would be false.
-        if !works(REFERENCE) {
-            tracing::warn!(
-                encoder = self.name,
-                "limits dropped: the encoder stopped working"
-            );
-            return FormatCapability::unmeasured(output);
-        }
-        FormatCapability {
-            width,
-            height,
-            full_frame,
-            ..FormatCapability::unmeasured(output)
-        }
-    }
+fn limits(
+    output: Layout,
+    sample: impl Fn(Size) -> Result<Layout>,
+    roomy: impl Fn(Size) -> bool,
+) -> Result<FormatCapability> {
+    let works = |size| sample(size).is_ok_and(|actual| actual == output);
+    let width = axis_limit(|width| works(Size::new(width, SHORT_SIDE)));
+    let height = axis_limit(|height| works(Size::new(SHORT_SIDE, height)));
+    let full_frame = width.zip(height).is_some_and(|(width, height)| {
+        let size = Size::new(width, height);
+        roomy(size) && works(size)
+    });
+    // A driver that stopped answering refuses every size: its limits would be false.
+    sample(REFERENCE)?;
+    Ok(FormatCapability {
+        width,
+        height,
+        full_frame,
+        ..FormatCapability::unmeasured(output)
+    })
 }
 
 // Several surfaces per encoder and decoder, more on the processor, and room left for the game.
@@ -250,13 +257,11 @@ fn axis_limit(mut works: impl FnMut(u32) -> bool) -> Option<u32> {
             low += offset;
         }
     }
-    Some(low)
+    // A game may have taken the memory for a moment: a size refused only once is not a limit.
+    (!works(high)).then_some(low)
 }
 
-pub fn probe_formats(
-    target: &EncoderTarget,
-    mut found: impl FnMut(FormatCapability),
-) -> Result<()> {
+pub fn probe_formats(target: &EncoderTarget, mut found: impl FnMut(Finding)) -> Result<()> {
     route_ffmpeg_logs();
     let codec = CString::new(target.name.as_str())
         .ok()
@@ -287,15 +292,31 @@ pub fn probe_formats(
     inputs.sort_by_key(|&input| input != preferred);
     let mut known = Vec::new();
     for input in inputs {
-        let Ok(output) = probe.sample(input, REFERENCE) else {
-            continue;
+        let output = match probe.sample(input, REFERENCE) {
+            Ok(output) => output,
+            Err(error) => {
+                let asked = layout(input).map(|asked| asked.to_string());
+                let asked = asked.unwrap_or_default();
+                found(Finding::Refused(format!("{asked}: {error}")));
+                continue;
+            }
         };
-        if !known.contains(&output) {
-            known.push(output);
-            // Told before its limits: a driver can bring the process down while they are searched.
-            found(FormatCapability::unmeasured(output));
-            found(probe.limits(input, output));
+        if known.contains(&output) {
+            continue;
         }
+        known.push(output);
+        // Told before its limits: a driver can bring the process down while they are searched.
+        found(Finding::Format(FormatCapability::unmeasured(output)));
+        let roomy = |size| {
+            let free = crate::paths::physical_memory().map(|(_, free)| free);
+            free.is_some_and(|free| enough_memory(size, output, probe.device.is_some(), free))
+        };
+        found(
+            match limits(output, |size| probe.sample(input, size), roomy) {
+                Ok(measured) => Finding::Format(measured),
+                Err(error) => Finding::Refused(format!("limits of {output}: {error}")),
+            },
+        );
     }
     Ok(())
 }
@@ -312,6 +333,66 @@ mod tests {
         assert_eq!(axis_limit(|n| n <= 6144 && n % 16 == 0), Some(6144));
         assert_eq!(axis_limit(|_| true), None);
         assert_eq!(axis_limit(|_| false), None);
+    }
+
+    #[test]
+    fn a_size_refused_for_a_moment_is_not_told_as_a_limit() {
+        for passing in [4096, 6144, 8192] {
+            let mut asked = 0;
+            let limit = axis_limit(|n| {
+                asked += u32::from(n == passing);
+                n <= 8192 && (n != passing || asked > 1)
+            });
+            assert!(
+                limit.is_none() || limit == Some(8192),
+                "{passing}: {limit:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_encoder_that_stops_answering_has_no_limits() {
+        let output = Layout {
+            chroma: "4:2:0",
+            depth: 8,
+        };
+        let left = std::cell::Cell::new(usize::MAX);
+        let sample = |size: Size| {
+            left.set(left.get().saturating_sub(1));
+            if left.get() > 0 && size.width.max(size.height) <= 4096 {
+                Ok(output)
+            } else {
+                Err(EngineError::Encoder("device removed".into()))
+            }
+        };
+        let measured = limits(output, sample, |_| true).expect("limits");
+        assert_eq!((measured.width, measured.height), (Some(4096), Some(4096)));
+        assert!(measured.full_frame);
+        let measured = limits(output, sample, |_| false).expect("limits");
+        assert!(!measured.full_frame);
+        left.set(10);
+        assert!(limits(output, sample, |_| true).is_err());
+    }
+
+    #[test]
+    fn the_format_of_a_video_is_read_from_its_decoded_image() {
+        let probe = Probe {
+            name: "libsvtav1",
+            device: None,
+        };
+        for (input, depth) in [
+            (ffi::AV_PIX_FMT_YUV420P, 8),
+            (ffi::AV_PIX_FMT_YUV420P10LE, 10),
+        ] {
+            let read = probe.sample(input, REFERENCE).expect("sample");
+            assert_eq!(
+                read,
+                Layout {
+                    chroma: "4:2:0",
+                    depth
+                }
+            );
+        }
     }
 
     #[test]
@@ -385,7 +466,11 @@ mod tests {
         let mut missing = Vec::new();
         for target in targets {
             let mut formats = Vec::new();
-            probe_formats(&target, |row| row.keep_in(&mut formats)).expect("probe");
+            let told = probe_formats(&target, |found| match found {
+                Finding::Format(row) => row.keep_in(&mut formats),
+                Finding::Refused(reason) => eprintln!("{} {reason}", target.name),
+            });
+            told.expect("probe");
             eprintln!("{} {formats:?}", target.name);
             if formats.is_empty() {
                 missing.push(target.name);

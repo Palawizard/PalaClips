@@ -170,8 +170,9 @@ n'a pas d'encodeur disponible. En mode logiciel, la carte par défaut assure la 
 Le tableau indique le sous-échantillonnage et la profondeur de couleur des images de test
 encodées puis décodées pour chaque codec du périphérique choisi. Un astérisque indique
 que les limites de largeur et de hauteur ont été vérifiées séparément uniquement.
-Un tiret indique une limite inconnue. *Retester* relance la mesure. Le test sollicite
-brièvement le GPU ou le processeur. Une seule image ne garantit pas une cadence soutenue.
+"Inconnu" ou un tiret indique une limite qui n'a pas été trouvée. *Lancer le test* refait la
+mesure. Le test sollicite le GPU ou le processeur quelques secondes : pendant le replay ou un
+enregistrement, il attend ce bouton. Une seule image ne garantit pas une cadence soutenue.
 Le replay et l'enregistrement restent en 4:2:0 sur 8 bits avec leurs propres limites de taille.
 
 Choisis ici le codec du replay et, si *Comme le replay* est désactivé, celui de
