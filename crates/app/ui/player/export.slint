@@ -2,48 +2,10 @@ import { Theme, Icon, Rule, Prose, TrackPalette } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Button, ButtonKind, OwnId } from "../controls.slint";
 import { TextField, NameField, Segments } from "../fields.slint";
+import { Check } from "../check.slint";
 import { Progress } from "../progress.slint";
 import { MenuOwner, MenuIcon } from "../menu.slint";
 import { Player, CutSide } from "model.slint";
-
-component Check inherits Pressable {
-    in property <bool> on;
-    in property <color> tone: Theme.ink;
-    height: 32px;
-    horizontal-stretch: 0;
-    outline: root.on ? Theme.line-strong : Theme.line;
-    fill: root.on ? Theme.surface-2 : root.hovered ? Theme.surface-hover : transparent;
-    accessible-role: checkbox;
-    accessible-checkable: true;
-    accessible-checked: root.on;
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 8px;
-        cross-axis-alignment: center;
-        Rectangle {
-            width: 16px;
-            height: 16px;
-            border-radius: 3px;
-            border-width: 1px;
-            border-color: root.on ? root.tone : Theme.ink-3;
-            background: root.on ? root.tone : transparent;
-            if root.on: Icon {
-                size: 12px;
-                source: @image-url("../icons/check.svg");
-                colorize: Theme.ground;
-            }
-        }
-        Text {
-            text: root.label;
-            color: root.on || root.hovered ? Theme.ink : Theme.ink-2;
-            font-size: 13px;
-            font-weight: 500;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-    }
-}
 
 component Dropdown inherits Pressable {
     in property <image> icon;
@@ -166,24 +128,14 @@ component Options inherits VerticalLayout {
     HorizontalLayout {
         cross-axis-alignment: center;
         spacing: 8px;
-        Check {
-            label: Texts.t("export.replaceOriginal");
-            on: Player.replaces;
-            clicked => { Player.toggle-replaces(); }
-        }
-        if Player.replaces: Prose {
-            horizontal-stretch: 1;
-            text: Texts.t("export.replaceHelp");
-            font-size: 13px;
-        }
-        if !Player.replaces: Text {
+        Text {
             text: Texts.t("export.name");
             color: Theme.ink-2;
             font-size: 13px;
             vertical-alignment: center;
             accessible-role: none;
         }
-        if !Player.replaces: TextField {
+        TextField {
             width: 360px;
             label: Texts.t("export.name");
             text <=> Player.extract-name;
@@ -196,7 +148,7 @@ component Options inherits VerticalLayout {
                 return reject;
             }
         }
-        if !Player.replaces: Text {
+        Text {
             horizontal-stretch: 1;
             text: Texts.t("export.extension");
             color: Theme.ink-3;
@@ -249,6 +201,10 @@ component Actions inherits HorizontalLayout {
     property <bool> exporting: Player.exporting;
     property <bool> cancel-keeps-focus;
     in property <length> bar: 160px;
+    property <int> answers: Player.replace-answers;
+    changed answers => {
+        if Player.exporting { start.take-focus(); }
+    }
     changed exporting => {
         if !self.exporting && self.cancel-keeps-focus {
             self.cancel-keeps-focus = false;
@@ -278,9 +234,19 @@ component Actions inherits HorizontalLayout {
     if !Player.exporting: CompressButton {
         shared => { start.take-focus(); }
     }
+    if !Player.exporting: Button {
+        property <int> answers: Player.replace-answers;
+        changed answers => { self.take-focus(); }
+        text: Texts.t("export.replace");
+        label: Texts.t("export.replaceOriginal");
+        clicked => {
+            Player.replace();
+            if Player.exporting { start.take-focus(); }
+        }
+    }
     start := Button {
         kind: ButtonKind.primary;
-        text: Player.replaces ? Texts.t("export.replace") : Texts.t("export.start");
+        text: Texts.t("export.start");
         enabled: Player.ready && !Player.exporting;
         clicked => { Player.export(); }
     }
@@ -297,12 +263,13 @@ component EdgeField inherits NameField {
 }
 
 component Range inherits HorizontalLayout {
+    in property <bool> narrow;
     alignment: start;
     spacing: 8px;
     cross-axis-alignment: center;
     accessible-role: groupbox;
     accessible-label: Player.extract-label;
-    Text {
+    if !root.narrow: Text {
         text: Texts.t("export.title");
         color: Theme.ink;
         font-size: 15px;
@@ -349,6 +316,7 @@ export component Export inherits Rectangle {
             Rectangle {
                 height: 36px;
                 range := Range {
+                    narrow: root.width < 900px;
                     x: 0px;
                     width: self.preferred-width;
                     height: 36px;

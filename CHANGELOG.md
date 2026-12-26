@@ -5,6 +5,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+### Modifié
+- Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande
+  d'abord confirmation, en rappelant que l'ancien fichier va à la Corbeille. "Ne plus demander" coupe la
+  question, et Réglages → Général la fait revenir (#173).
+
 ## [2.1.0] - 2026-12-25
 
 ### Ajouté

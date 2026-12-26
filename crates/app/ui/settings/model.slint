@@ -186,6 +186,7 @@ export global GeneralSettings {
     in property <[MenuRow]> openings;
     in property <int> opening;
     in property <bool> play-on-click;
+    in property <bool> ask-before-replacing;
     in property <bool> auto-arm;
     in property <[MenuRow]> delays;
     in property <int> delay;
@@ -205,6 +206,7 @@ export global GeneralSettings {
     callback set-toast(bool);
     callback choose-opening(int);
     callback set-play-on-click(bool);
+    callback set-ask-before-replacing(bool);
     callback set-auto-arm(bool);
     callback choose-delay(int);
     callback choose-closing(int);

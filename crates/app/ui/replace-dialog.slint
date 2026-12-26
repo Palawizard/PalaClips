@@ -1,0 +1,44 @@
+import { Texts } from "texts.slint";
+import { Button, ButtonKind } from "controls.slint";
+import { Check } from "check.slint";
+import { Dialog } from "dialog.slint";
+import { Player } from "player/model.slint";
+
+export component ReplaceDialog inherits Dialog {
+    title: Texts.t("export.replaceAsk");
+    body: Texts.t("export.replaceHelp");
+    spread: LayoutAlignment.space-between;
+
+    init => { keep.take-focus(); }
+    given-up => { Player.keep-original(); }
+    moved(onwards) => {
+        if never.focused {
+            if onwards { keep.take-focus(); } else { replace.take-focus(); }
+        } else if keep.focused {
+            if onwards { replace.take-focus(); } else { never.take-focus(); }
+        } else {
+            if onwards { never.take-focus(); } else { keep.take-focus(); }
+        }
+    }
+
+    never := Check {
+        in-dialog: true;
+        label: Texts.t("export.neverAsk");
+        clicked => { self.on = !self.on; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        keep := Button {
+            in-dialog: true;
+            kind: ButtonKind.quiet;
+            text: Texts.t("settings.cancel");
+            clicked => { Player.keep-original(); }
+        }
+        replace := Button {
+            in-dialog: true;
+            kind: ButtonKind.primary;
+            text: Texts.t("export.replace");
+            clicked => { Player.replace-original(!never.on); }
+        }
+    }
+}

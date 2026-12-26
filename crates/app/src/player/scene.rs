@@ -192,7 +192,6 @@ impl Scene<'_> {
         shown.set_summary(texts.summary.into());
         shown.set_follows_mix(extract.follows_mix());
         shown.set_extract_warning(texts.warning.into());
-        shown.set_replaces(extract.replaces);
         shown.set_ready(extract.is_ready());
         self.show_work(shown);
         shown.set_copied(export.copied);

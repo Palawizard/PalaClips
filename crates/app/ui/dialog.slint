@@ -5,6 +5,7 @@ export component Dialog inherits Rectangle {
     in property <string> title;
     in property <string> body;
     in property <string> warning;
+    in property <LayoutAlignment> spread: LayoutAlignment.end;
     callback given-up();
     callback moved(bool);
     background: Theme.backdrop;
@@ -50,7 +51,8 @@ export component Dialog inherits Rectangle {
                 }
                 Rule { }
                 HorizontalLayout {
-                    alignment: end;
+                    alignment: root.spread;
+                    cross-axis-alignment: center;
                     padding: 12px;
                     padding-left: 20px;
                     padding-right: 20px;

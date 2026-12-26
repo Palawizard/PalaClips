@@ -144,6 +144,12 @@ export component GeneralSection inherits Scroller {
         checked: GeneralSettings.play-on-click;
         toggled(plays) => { GeneralSettings.set-play-on-click(plays); }
     }
+    SwitchRow {
+        label: Texts.t("settings.general.askReplace");
+        help: Texts.t("settings.general.askReplaceHelp");
+        checked: GeneralSettings.ask-before-replacing;
+        toggled(asks) => { GeneralSettings.set-ask-before-replacing(asks); }
+    }
     SettingRow {
         label: Texts.t("settings.general.theme");
         Segments {

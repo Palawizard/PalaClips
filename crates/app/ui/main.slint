@@ -6,6 +6,7 @@ import { Levels } from "meter.slint";
 import { Rail } from "rail.slint";
 import { LeaveDialog } from "leave-dialog.slint";
 import { QuitDialog } from "quit-dialog.slint";
+import { ReplaceDialog } from "replace-dialog.slint";
 import { Menus, MenuLayer } from "menu.slint";
 import { StatusPage } from "status/page.slint";
 import { Gallery } from "gallery/model.slint";
@@ -35,6 +36,7 @@ export { Status, Shell, Levels, Gallery, Player, Capture, Audio, Calibration, Se
 export component MainWindow inherits Window {
     property <bool> leaving: Shell.leave.open || Shell.quit-asked.open;
     property <bool> picking: ClipPicker.open;
+    property <bool> replacing: Player.replace-asked;
     title: Texts.t("app.name");
     icon: Shell.window-icon;
     preferred-width: 1180px;
@@ -45,20 +47,30 @@ export component MainWindow inherits Window {
     default-font-family: Theme.text-font;
     default-font-size: 14px;
 
+    function settle() {
+        Modal.dialog = root.leaving || root.picking || root.replacing;
+    }
+
     changed leaving => {
         if root.leaving {
             Menus.close(-1);
         } else {
-            Modal.dialog = root.picking;
+            root.settle();
             if !Player.open { Shell.rail-asked = true; }
         }
     }
     changed picking => {
         if !root.picking {
             Menus.close(-1);
-            Modal.dialog = root.leaving;
+            root.settle();
             // Once the page under the box can have the focus again.
             Compress.pick-requests += 1;
+        }
+    }
+    changed replacing => {
+        if !root.replacing {
+            root.settle();
+            if !root.leaving { Player.replace-answers += 1; }
         }
     }
 
@@ -90,6 +102,7 @@ export component MainWindow inherits Window {
     }
 
     if root.picking: ClipPickerDialog { }
+    if root.replacing: ReplaceDialog { }
     if Menus.open: MenuLayer { }
     if Shell.leave.open: LeaveDialog { }
     if Shell.quit-asked.open: QuitDialog { }

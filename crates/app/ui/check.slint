@@ -1,0 +1,41 @@
+import { Theme, Icon } from "theme.slint";
+import { Pressable } from "controls.slint";
+
+export component Check inherits Pressable {
+    in-out property <bool> on;
+    in property <color> tone: Theme.ink;
+    height: 32px;
+    horizontal-stretch: 0;
+    outline: root.on ? Theme.line-strong : Theme.line;
+    fill: root.on ? Theme.surface-2 : root.hovered ? Theme.surface-hover : transparent;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            border-radius: 3px;
+            border-width: 1px;
+            border-color: root.on ? root.tone : Theme.ink-3;
+            background: root.on ? root.tone : transparent;
+            if root.on: Icon {
+                size: 12px;
+                source: @image-url("icons/check.svg");
+                colorize: Theme.ground;
+            }
+        }
+        Text {
+            text: root.label;
+            color: root.on || root.hovered ? Theme.ink : Theme.ink-2;
+            font-size: 13px;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}

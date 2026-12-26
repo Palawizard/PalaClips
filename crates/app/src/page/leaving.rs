@@ -103,6 +103,7 @@ impl Page {
     // One question at a time: changes that are being applied keep theirs.
     pub fn ask_to_quit(&self, question: QuitText) {
         self.choose(LeaveChoice::Stay);
+        self.player.forget_the_question();
         if self.leaving.guard.borrow().asking().is_none() {
             Shell::get(&self.ui).set_quit_asked(question.into());
         }
@@ -119,6 +120,7 @@ impl Page {
 
     fn asked_to_leave(&self, action: LeaveAction) -> Option<LeaveAction> {
         end_typing(&self.ui);
+        self.player.forget_the_question();
         let allowed = self.leaving.guard.borrow_mut().leave(action);
         if allowed.is_none() {
             Shell::get(&self.ui).set_quit_asked(QuitRequest::default());

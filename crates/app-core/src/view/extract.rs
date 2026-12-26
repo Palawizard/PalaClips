@@ -41,8 +41,6 @@ pub struct Extract {
     pub name: String,
     pub precise: bool,
     pub mixed: bool,
-    // Never remembered: each clip opens without it.
-    pub replaces: bool,
     // Until someone picks tracks here, they follow the mix of the player.
     picked: Option<Vec<usize>>,
 }
@@ -84,7 +82,7 @@ impl Extract {
     }
 
     pub fn is_ready(&self) -> bool {
-        self.replaces || !self.name.trim().is_empty()
+        !self.name.trim().is_empty()
     }
 
     pub fn warning(&self, kinds: &[TrackKind], mix: &ClipMix) -> Option<&'static str> {
@@ -146,7 +144,7 @@ impl Extract {
         ExportInput {
             path: path.to_owned(),
             name: self.name.trim().to_owned(),
-            replaces: self.replaces,
+            replaces: false,
             start_secs: cut.start,
             end_secs: cut.end,
             precise: self.precise,
@@ -234,8 +232,6 @@ mod tests {
         assert!(extract.is_ready());
         extract.name = "  ".into();
         assert!(!extract.is_ready());
-        extract.replaces = true;
-        assert!(extract.is_ready(), "the clip gives its own name");
     }
 
     #[test]

@@ -43,7 +43,6 @@ impl Origin {
         opened.duration = self.duration;
         opened.cut = self.cut;
         opened.extract = self.extract;
-        opened.extract.replaces = false;
         opened.origin = self.before;
         opened.seek(self.position);
         opened.zoom = self.zoom;
