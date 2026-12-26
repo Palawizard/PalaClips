@@ -18,6 +18,10 @@ pub(crate) fn about_clips(clips: &[String], error: &Localized) -> Localized {
     let Some((first, others)) = clips.split_first() else {
         return error.clone();
     };
+    // It says already which one of them failed.
+    if error.code == CLIP_FAILED {
+        return error.clone();
+    }
     let code = if others.is_empty() {
         CLIP_FAILED
     } else {

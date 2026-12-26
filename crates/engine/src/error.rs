@@ -117,6 +117,12 @@ pub enum EngineError {
     #[error("the video file could not be read: {0}")]
     Read(String),
 
+    #[error("{clip}: {error}")]
+    OfClip {
+        clip: String,
+        error: Box<EngineError>,
+    },
+
     #[error("damaged video file: {0}")]
     ClipDamaged(&'static str),
 
@@ -285,6 +291,7 @@ impl EngineError {
             Self::Mux(detail) => Localized::new("mux_failed").with("detail", detail),
             Self::Audio(detail) => Localized::new("audio_failed").with("detail", detail),
             Self::Read(detail) => Localized::new("read_failed").with("detail", detail),
+            Self::OfClip { clip, error } => of_clip(clip, error),
             Self::ClipDamaged(_) => Localized::new("clip_damaged"),
             Self::PlaybackScreenLost(detail) => {
                 Localized::new("playback_screen_lost").with("detail", detail)
@@ -335,6 +342,11 @@ impl EngineError {
             Self::ClipTooShort => Localized::new("clip_too_short").with("seconds", min_clip_secs()),
         }
     }
+}
+
+fn of_clip(clip: &str, error: &EngineError) -> Localized {
+    let failed = Localized::new("clip_failed").with("clip", clip);
+    failed.with("reason", error.localized())
 }
 
 impl NameProblem {

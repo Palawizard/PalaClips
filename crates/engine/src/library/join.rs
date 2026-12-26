@@ -61,13 +61,12 @@ impl<'a> Clip<'a> {
     fn differs_from(&self, first: &Self) -> Result<Option<JoinDifference>> {
         let [own, wanted] = [self.streams.video()?, first.streams.video()?];
         let [image, model] = [own, wanted].map(|video| &video.parameters);
-        let fps = |clip: &Self| clip.streams.fps().map(f64::round);
         let sounds = || self.streams.sounds.iter().zip(&first.streams.sounds);
         let difference = if image.codec_id != model.codec_id {
             JoinDifference::Codec
         } else if (image.width, image.height) != (model.width, model.height) {
             JoinDifference::Size
-        } else if fps(self) != fps(first) {
+        } else if !own.has_the_fps_of(wanted) {
             JoinDifference::Fps
         } else if image.format != model.format || header(image) != header(model) {
             JoinDifference::Encoder
@@ -84,6 +83,15 @@ impl<'a> Clip<'a> {
     fn outputs(&self) -> Result<Vec<&Stream>> {
         let video = self.streams.video()?;
         Ok(std::iter::once(video).chain(&self.streams.sounds).collect())
+    }
+}
+
+// Several clips are read at once: the failure has to say which one it comes from.
+fn about(clip: &Path, error: EngineError) -> EngineError {
+    let name = clip.file_name().unwrap_or_default();
+    EngineError::OfClip {
+        clip: name.to_string_lossy().into_owned(),
+        error: Box::new(error),
     }
 }
 
@@ -118,7 +126,9 @@ struct Parts<'a> {
 
 impl<'a> Parts<'a> {
     fn open(sources: &'a [PathBuf]) -> Result<Self> {
-        let clips = sources.iter().map(|path| Clip::open(path));
+        let clips = sources
+            .iter()
+            .map(|path| Clip::open(path).map_err(|error| about(path, error)));
         let clips = clips.collect::<Result<Vec<_>>>()?;
         let first = clips.first().ok_or(EngineError::ExportEmpty)?;
         for clip in &clips[1..] {
@@ -138,8 +148,11 @@ impl<'a> Parts<'a> {
     }
 
     fn size_bytes(&self) -> Result<u64> {
-        let sizes = self.clips.iter().map(|clip| clip.path.metadata());
-        let sizes = sizes.map(|metadata| Ok(metadata?.len()));
+        let sizes = self.clips.iter().map(|clip| {
+            let metadata = clip.path.metadata();
+            let metadata = metadata.map_err(|error| about(clip.path, error.into()))?;
+            Ok(metadata.len())
+        });
         sizes.sum()
     }
 
@@ -205,14 +218,15 @@ impl EndToEnd {
         offset: f64,
         goes_on: &mut dyn FnMut(f64) -> bool,
     ) -> Result<()> {
-        let input = open_input(clip.path)?;
+        let of_the_clip = |error| about(clip.path, error);
+        let input = open_input(clip.path).map_err(of_the_clip)?;
         let video = clip.streams.video()?;
         let expected = input.streams().get(video.index);
         let expected = expected.map_or(0.0, |stream| seconds(stream.duration, stream.time_base));
         let sources = clip.outputs()?;
         let mut packets = Packets::new(input, video.index, video.time_base);
         let mut last_image: f64 = 0.0;
-        while let Some(packet) = packets.read()? {
+        while let Some(packet) = packets.read().map_err(of_the_clip)? {
             let index = packet.stream_index as usize;
             let Some(output) = sources.iter().position(|source| source.index == index) else {
                 continue;
@@ -227,7 +241,8 @@ impl EndToEnd {
             self.packet(packet, output, sources[output].time_base, offset)?;
         }
         if noticed(expected - last_image).is_some() {
-            return Err(EngineError::ClipDamaged("its images end before its length"));
+            let damaged = EngineError::ClipDamaged("its images end before its length");
+            return Err(of_the_clip(damaged));
         }
         Ok(())
     }

@@ -41,7 +41,11 @@ impl JoinFinished {
 
 impl AppCore {
     fn known_clips(&self, paths: &[String]) -> Result<Vec<PathBuf>, Localized> {
-        paths.iter().map(|path| self.known_clip(path)).collect()
+        let known = paths.iter().map(|path| {
+            let known = self.known_clip(path);
+            known.map_err(|error| about_clips(std::slice::from_ref(path), &error))
+        });
+        known.collect()
     }
 
     pub fn can_join(&self, paths: &[String]) -> Result<(), Localized> {
@@ -152,6 +156,48 @@ mod tests {
     }
 
     #[test]
+    fn a_join_stopped_on_its_way_leaves_no_file_and_no_failure() {
+        let app = TestApp::new("join-stopped");
+        let [first, second] = ["premier", "second"].map(|name| app.video_clip_with_sound(name));
+        app.core.open_library().expect("library");
+        app.shell.cancel_joins_on_their_way(&app.core);
+        let clips = named(&[&first, &second]);
+        app.core.start_join(7, clips).expect("started");
+        let finished = finished(&app);
+        assert_eq!(
+            finished.error.as_ref().map(|error| error.code),
+            Some(CANCELLED)
+        );
+        assert!(finished.path.is_none() && finished.trouble().is_none());
+        let folder = first.parent().expect("folder");
+        let files = std::fs::read_dir(folder).expect("folder");
+        let names = files.map(|file| file.expect("file").file_name().into_string().expect("name"));
+        let left: Vec<String> = names.filter(|name| name.contains("assemblage")).collect();
+        assert_eq!(left, Vec::<String>::new());
+        assert!(app.core.exports.lock().expect("exports").is_empty());
+    }
+
+    #[test]
+    fn the_clip_that_stops_a_join_is_the_one_that_is_named() {
+        let app = TestApp::new("join-damaged");
+        let [first, second] = ["premier", "second"].map(|name| app.video_clip_with_sound(name));
+        app.core.open_library().expect("library");
+        std::fs::write(&second, b"not a video any more").expect("damaged");
+        app.core
+            .start_join(7, named(&[&first, &second]))
+            .expect("started");
+        let told = finished(&app).trouble().expect("told");
+        assert_eq!(told.code, "clip_failed");
+        assert_eq!(
+            told.params["clip"],
+            second
+                .file_name()
+                .and_then(|name| name.to_str())
+                .expect("name")
+        );
+    }
+
+    #[test]
     fn only_clips_of_the_library_can_be_joined() {
         let app = TestApp::new("join-stranger");
         let clip = app.video_clip("clip");
@@ -164,7 +210,12 @@ mod tests {
             app.core.start_join(7, clips).expect_err("stranger"),
             app.core.start_join(8, Vec::new()).expect_err("nothing"),
         ];
-        assert_eq!(refused.map(|error| error.code), ["clip_unknown"; 3]);
+        for error in &refused[..2] {
+            assert_eq!(error.code, "clip_failed");
+            assert_eq!(error.params["clip"], "stranger.mp4");
+            assert_eq!(error.params["reason"]["code"], "clip_unknown");
+        }
+        assert_eq!(refused[2].code, "clip_unknown");
         assert!(app.core.exports.lock().expect("exports").is_empty());
     }
 

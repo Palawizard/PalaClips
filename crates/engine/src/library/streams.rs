@@ -15,24 +15,35 @@ pub(crate) struct Stream {
     pub(crate) parameters: AVCodecParameters,
     pub(crate) time_base: AVRational,
     pub(crate) rate: Option<AVRational>,
+    // The one the images are dated for: skipped images lower the average.
+    pub(crate) nominal_rate: Option<AVRational>,
     pub(crate) title: Option<String>,
 }
 
 impl Stream {
     pub(crate) fn of(index: usize, stream: &AVStreamRef) -> Self {
-        let rates = [stream.avg_frame_rate, stream.r_frame_rate];
+        let known = |rate: &AVRational| rate.num > 0 && rate.den > 0;
+        let nominal_rate = Some(stream.r_frame_rate).filter(known);
         Self {
             index,
             parameters: stream.codecpar().clone(),
             time_base: stream.time_base,
-            rate: rates.into_iter().find(|rate| rate.num > 0 && rate.den > 0),
+            rate: Some(stream.avg_frame_rate).filter(known).or(nominal_rate),
+            nominal_rate,
             title: title_of(stream),
         }
     }
 
     fn fps(&self) -> Option<f64> {
-        self.rate
-            .map(|rate| f64::from(rate.num) / f64::from(rate.den))
+        self.rate.map(per_second)
+    }
+
+    // One of the two is enough: the nominal rate of a file whose images are dated freely means nothing.
+    pub(crate) fn has_the_fps_of(&self, other: &Self) -> bool {
+        let whole = |rate: Option<AVRational>| rate.map(|rate| per_second(rate).round());
+        let nominal = whole(self.nominal_rate);
+        (nominal.is_some() && nominal == whole(other.nominal_rate))
+            || whole(self.rate) == whole(other.rate)
     }
 
     pub(crate) fn copied(&self) -> MuxStream {
@@ -43,6 +54,10 @@ impl Stream {
             title: self.title.clone(),
         }
     }
+}
+
+fn per_second(rate: AVRational) -> f64 {
+    f64::from(rate.num) / f64::from(rate.den)
 }
 
 #[derive(Debug, Clone)]

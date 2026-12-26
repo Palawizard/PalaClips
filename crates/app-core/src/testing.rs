@@ -2,7 +2,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use palaclips_engine::calibrate::Calibration;
@@ -170,6 +170,7 @@ struct Seen {
     watching: Option<Sender<ForegroundWindow>>,
     refuses_notices: bool,
     refuses_to_watch: bool,
+    cancels_joins: Option<Weak<AppCore>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -259,6 +260,10 @@ impl FakeShell {
         self.with(|seen| seen.copy_refused = refused);
     }
 
+    pub fn cancel_joins_on_their_way(&self, core: &Arc<AppCore>) {
+        self.with(|seen| seen.cancels_joins = Some(Arc::downgrade(core)));
+    }
+
     pub fn copied(&self) -> Vec<Vec<PathBuf>> {
         self.with(|seen| seen.copied.clone())
     }
@@ -312,7 +317,15 @@ impl Drop for FakeWatch {
 
 impl Shell for FakeShell {
     fn emit(&self, event: &AppEvent) {
-        self.with(|seen| seen.events.push(event.clone()));
+        let cancels = self.with(|seen| {
+            seen.events.push(event.clone());
+            seen.cancels_joins.clone()
+        });
+        if let (AppEvent::JoinProgress(moved), Some(core)) = (event, cancels)
+            && let Some(core) = core.upgrade()
+        {
+            core.cancel_export(moved.id);
+        }
     }
 
     fn toast(&self, notice: &Notice) -> bool {

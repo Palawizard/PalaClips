@@ -176,6 +176,40 @@ fn a_joint_adds_no_hole_to_the_sound() {
 }
 
 #[test]
+fn a_sound_that_ends_before_or_after_the_images_keeps_the_next_clip_in_time() {
+    type SoundSecs = fn(usize, i32) -> (f64, f64);
+    let ends: [(&str, SoundSecs); 2] = [
+        ("before", |track, secs| {
+            (0.0, f64::from(secs) - 0.3 * track as f64)
+        }),
+        ("after", |track, secs| {
+            (0.0, f64::from(secs) + 0.3 * track as f64)
+        }),
+    ];
+    for (name, sound_secs) in ends {
+        let dir = scratch("join", &format!("sound-ends-{name}"));
+        let silent = Source {
+            level: |_, _| 0.0,
+            sound_secs,
+            ..Source::lasting(2)
+        };
+        let request = request(&dir, written(&dir, &[silent, Source::lasting(2)]));
+        join(&request).expect(name);
+        let before = probe_clip(&request.sources[0]).expect("clip").duration_secs;
+        let alone = heard_after(&request.sources[1], 0.0);
+        for (joined, alone) in heard_after(&request.output, 0.0).iter().zip(alone) {
+            let late = joined - before - alone;
+            assert!(late.abs() < 0.03, "{name}: {late} s");
+        }
+        for track in [1, 2] {
+            let dates = dates(&request.output, track);
+            assert!(dates.windows(2).all(|pair| pair[1] > pair[0]), "{name}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+#[test]
 fn recordings_and_reordered_images_are_joined_too() {
     let recorded = || Source {
         container: Container::Recorded,
@@ -202,20 +236,32 @@ fn recordings_and_reordered_images_are_joined_too() {
 
 #[test]
 fn clips_that_differ_are_refused_with_the_reason_and_no_file() {
+    use JoinDifference::{Fps, Size, Sound, Tracks};
+    let usual = || Source::lasting(1);
     let opus = Source {
         codec: AudioCodec::Opus,
-        ..Source::lasting(1)
+        ..usual()
     };
     let more_tracks = Source {
         tracks: 3,
-        ..Source::lasting(1)
+        ..usual()
     };
+    let titled = |titles| Source { titles, ..usual() };
+    let larger = Source {
+        width: 640,
+        ..usual()
+    };
+    let faster = Source { fps: 60, ..usual() };
     for (name, other, expected) in [
-        ("sound", opus, JoinDifference::Sound),
-        ("tracks", more_tracks, JoinDifference::Tracks),
+        ("sound", opus, Sound),
+        ("tracks", more_tracks, Tracks),
+        ("names", titled(["Mix", "Spotify", "Jeu"]), Tracks),
+        ("order", titled(["Discord", "Mix", "Jeu"]), Tracks),
+        ("size", larger, Size),
+        ("fps", faster, Fps),
     ] {
         let dir = scratch("join", &format!("refused-{name}"));
-        let request = request(&dir, written(&dir, &[Source::lasting(1), other]));
+        let request = request(&dir, written(&dir, &[usual(), other]));
         let refused = join(&request).expect_err(name);
         let EngineError::JoinRefused {
             difference,
@@ -228,6 +274,50 @@ fn clips_that_differ_are_refused_with_the_reason_and_no_file() {
         assert_eq!(difference, expected);
         assert_eq!((clip.as_str(), first.as_str()), ("clip 1", "clip 0"));
         assert!(check_join(&request.sources).is_err());
+        assert_eq!(std::fs::read_dir(&dir).expect("dir").count(), 2);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+#[test]
+fn a_clip_that_skipped_images_still_has_the_fps_of_the_others() {
+    let dir = scratch("join", "skipped");
+    let skipping = Source {
+        image_pts: |pts| pts + pts / 10,
+        image_dts: |dts| dts + dts / 10,
+        ..Source::lasting(3)
+    };
+    let request = request(&dir, written(&dir, &[Source::lasting(3), skipping]));
+    let average = |clip: &Path| Clip::open(clip).expect("clip").streams.fps();
+    let average = average(&request.sources[1]).expect("fps");
+    assert!(average < 29.0, "{average}: nothing was skipped");
+    join(&request).expect("joined");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+fn of_clip(refused: Result<()>) -> (String, EngineError) {
+    match refused {
+        Err(EngineError::OfClip { clip, error }) => (clip, *error),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_cut_clip_is_named_and_leaves_no_file() {
+    for cut in [0, 1] {
+        let dir = scratch("join", &format!("cut-{cut}"));
+        let source = || Source {
+            container: Container::Faststart,
+            ..Source::lasting(4)
+        };
+        let request = request(&dir, written(&dir, &[source(), source()]));
+        let bytes = std::fs::read(&request.sources[cut]).expect("read");
+        let kept = &bytes[..bytes.len() * 55 / 100];
+        std::fs::write(&request.sources[cut], kept).expect("cut");
+        check_join(&request.sources).expect("its header is whole");
+        let (clip, error) = of_clip(join(&request));
+        assert_eq!(clip, format!("clip {cut}.mp4"));
+        assert!(matches!(error, EngineError::ClipDamaged(_)), "{error}");
         assert_eq!(std::fs::read_dir(&dir).expect("dir").count(), 2);
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -259,8 +349,19 @@ fn each_difference_between_images_has_its_own_reason() {
         Some(JoinDifference::Size)
     );
     assert_eq!(
-        differs(|video| video.rate = Some(rsmpeg::avutil::ra(60, 1))),
+        differs(|video| {
+            let faster = Some(rsmpeg::avutil::ra(60, 1));
+            (video.rate, video.nominal_rate) = (faster, faster);
+        }),
         Some(JoinDifference::Fps)
+    );
+    assert_eq!(
+        differs(|video| {
+            let broadcast = Some(rsmpeg::avutil::ra(30_000, 1001));
+            (video.rate, video.nominal_rate) = (broadcast, broadcast);
+        }),
+        None,
+        "29.97 goes with 30"
     );
     assert_eq!(
         differs(|video| {
@@ -285,7 +386,9 @@ fn a_joining_that_is_cancelled_or_fails_leaves_no_file() {
     assert!(matches!(stopped, Err(EngineError::ExportCancelled)));
     assert_eq!(std::fs::read_dir(&dir).expect("dir").count(), 2);
     request.sources.push(dir.join("gone.mp4"));
-    assert!(matches!(join(&request), Err(EngineError::FileMissing)));
+    let (clip, error) = of_clip(join(&request));
+    assert_eq!(clip, "gone.mp4");
+    assert!(matches!(error, EngineError::FileMissing));
     assert_eq!(std::fs::read_dir(&dir).expect("dir").count(), 2);
     std::fs::remove_dir_all(&dir).ok();
 }

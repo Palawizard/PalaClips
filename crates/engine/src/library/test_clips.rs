@@ -15,14 +15,15 @@ use crate::packets::shift_back;
 const FPS: i32 = 30;
 
 fn video_packets(source: &Source) -> (MuxStream, Vec<AVPacket>) {
+    let (width, fps) = (source.width, source.fps);
     let codec = AVCodec::find_encoder(ffi::AV_CODEC_ID_MPEG4).expect("mpeg4");
     let mut context = AVCodecContext::new(&codec);
-    context.set_width(320);
+    context.set_width(width);
     context.set_height(180);
     context.set_pix_fmt(ffi::AV_PIX_FMT_YUV420P);
-    context.set_time_base(ra(1, FPS));
-    context.set_framerate(ra(FPS, 1));
-    context.set_gop_size(FPS);
+    context.set_time_base(ra(1, fps));
+    context.set_framerate(ra(fps, 1));
+    context.set_gop_size(fps);
     context.set_max_b_frames(source.reordered);
     // A broadcast file has no header of its own: its images carry theirs.
     if source.clock_starts_at_secs == 0.0 {
@@ -36,9 +37,9 @@ fn video_packets(source: &Source) -> (MuxStream, Vec<AVPacket>) {
         )))
         .expect("open");
     let mut packets = Vec::new();
-    for index in 0..source.image_seconds.unwrap_or(source.seconds) * FPS {
-        let luma = (index % FPS) as u8 * 8;
-        let mut frame = plain_image([luma, 128, 128], 320, 180);
+    for index in 0..source.image_seconds.unwrap_or(source.seconds) * fps {
+        let luma = ((index % fps) * 8 % 256) as u8;
+        let mut frame = plain_image([luma, 128, 128], width, 180);
         frame.set_pts(i64::from(index));
         context.send_frame(Some(&frame)).expect("send");
         while let Ok(packet) = context.receive_packet() {
@@ -52,7 +53,7 @@ fn video_packets(source: &Source) -> (MuxStream, Vec<AVPacket>) {
     let stream = MuxStream {
         codec_parameters: context.extract_codecpar(),
         time_base: context.time_base,
-        frame_rate: Some(FPS as u32),
+        frame_rate: Some(fps as u32),
         title: None,
     };
     (stream, packets)
@@ -71,9 +72,13 @@ pub(crate) struct Source {
     pub(crate) level: fn(usize, f64) -> f32,
     pub(crate) sound_secs: fn(usize, i32) -> (f64, f64),
     pub(crate) image_pts: fn(i64) -> i64,
+    pub(crate) image_dts: fn(i64) -> i64,
     pub(crate) container: Container,
     pub(crate) codec: AudioCodec,
     pub(crate) tracks: usize,
+    pub(crate) titles: [&'static str; 3],
+    pub(crate) width: i32,
+    pub(crate) fps: i32,
     pub(crate) reordered: i32,
     pub(crate) clock_starts_at_secs: f64,
 }
@@ -86,9 +91,13 @@ impl Source {
             level: |_, _| 0.2,
             sound_secs: |_, seconds| (0.0, seconds.into()),
             image_pts: |pts| pts,
+            image_dts: |dts| dts,
             container: Container::Usual,
             codec: AudioCodec::Aac,
             tracks: 2,
+            titles: ["Mix", "Discord", "Jeu"],
+            width: 320,
+            fps: FPS,
             reordered: 0,
             clock_starts_at_secs: 0.0,
         }
@@ -120,12 +129,13 @@ impl Source {
         let mut packets: Vec<(f64, usize, AVPacket)> = video_packets
             .into_iter()
             .map(|mut packet| {
-                let at = packet.dts as f64 / f64::from(FPS);
+                let at = packet.dts as f64 / f64::from(self.fps);
                 packet.set_pts((self.image_pts)(packet.pts));
+                packet.set_dts((self.image_dts)(packet.dts));
                 (at, 0, packet)
             })
             .collect();
-        let titles = ["Mix", "Discord", "Jeu"].into_iter().take(self.tracks);
+        let titles = self.titles.into_iter().take(self.tracks);
         for (track, title) in titles.enumerate() {
             let (from, to) = (self.sound_secs)(track, self.seconds);
             let [from, to] = [from, to].map(|secs| (secs * f64::from(SAMPLE_RATE)) as i64);
