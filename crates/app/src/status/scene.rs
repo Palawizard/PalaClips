@@ -10,8 +10,9 @@ use palaclips_app_core::view::performance::{
     Measures, capture_cells, encoder_name, engine_cell, lacks_encoder,
 };
 use palaclips_app_core::view::status::{
-    HintWord, QualitySummary, ReplayPhase, TrackTone, clip_description, clip_name, countdown,
-    fell_back, save_key, short_path, source_mode, source_name, track_state_key, track_tone,
+    HintWord, QualitySummary, ReplayMark, ReplayPhase, TrackTone, clip_description, clip_name,
+    countdown, fell_back, save_key, short_path, source_mode, source_name, track_state_key,
+    track_tone,
 };
 use palaclips_app_core::view::tracks::{running_order, track_color};
 use palaclips_engine::EngineConfig;
@@ -22,7 +23,7 @@ use crate::pictures::Pictures;
 use crate::tiles::{color_index, icon_of, track_colors};
 use crate::ui::{
     AlertRow, ClipCard, DiskCell, Gravity, PerformanceCells, Quality, RecordingCell, ReplayCell,
-    SourceCell, TrackRow, Witness,
+    SourceCell, TrackRow,
 };
 
 pub struct Scene<'a> {
@@ -38,17 +39,12 @@ impl Scene<'_> {
         let total = f64::from(self.config.replay.duration_secs);
         let ends_at = self.status.clip_ends_at_ms;
         ReplayCell {
-            witness: match self.phase {
-                ReplayPhase::Armed => Witness::Armed,
-                ReplayPhase::Error => Witness::Failed,
-                _ => Witness::Idle,
-            },
+            mark: self.phase.mark().into(),
             phase: self.text(self.phase.name_key()),
             armed,
             busy: self.phase.busy(),
             buffered: clock(self.status.buffered_secs.min(total)).into(),
             total: clock(total).into(),
-            memory: bytes(self.language, self.status.buffer_bytes, 0).into(),
             quality: quality.map(Quality::from).unwrap_or_default(),
             countdown: ends_at
                 .map(|ends_at| countdown(ends_at, now_ms))
@@ -217,6 +213,17 @@ impl From<TrackTone> for crate::ui::TrackTone {
             TrackTone::Active => Self::Active,
             TrackTone::Faint => Self::Faint,
             TrackTone::Warning => Self::Warning,
+impl From<ReplayMark> for crate::ui::ReplayMark {
+    fn from(mark: ReplayMark) -> Self {
+        match mark {
+            ReplayMark::Disarmed => Self::Disarmed,
+            ReplayMark::Armed => Self::Armed,
+            ReplayMark::Recording => Self::Recording,
+            ReplayMark::Failed => Self::Failed,
+        }
+    }
+}
+
         }
     }
 }

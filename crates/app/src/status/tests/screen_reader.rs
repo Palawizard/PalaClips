@@ -56,8 +56,8 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
 
     let window = WindowInner::from_pub(page.ui.window());
     let items = with_role(window, AccessibleRole::ListItem);
-    let said = "two tracks, one alert, one clip, the buffer, the countdown and the recording";
-    assert_eq!(items.len(), 7, "{said}");
+    let said = "two tracks, one alert, one clip, the buffer and the countdown";
+    assert_eq!(items.len(), 6, "{said}");
     for control in items
         .iter()
         .chain(&with_role(window, AccessibleRole::Button))
@@ -475,7 +475,7 @@ fn a_running_value_under_the_screen_reader_waits_until_it_is_left() {
     let status = Status::get(&page.ui);
     let runs = |buffered: &str| {
         let mut replay = status.get_replay();
-        replay.buffered = buffered.into();
+        (replay.armed, replay.buffered) = (true, buffered.into());
         status.set_replay(replay);
         screen.pass(1);
     };

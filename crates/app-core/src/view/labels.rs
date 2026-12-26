@@ -36,7 +36,7 @@ mod tests {
     #[test]
     fn the_title_of_a_recording_says_whether_it_runs() {
         let title = |running| text(Language::Fr, recording_title_key(running));
-        assert_eq!(title(true), "Enregistrement en cours");
+        assert_eq!(title(true), "Enregistre");
         assert_eq!(title(false), "Enregistrement arrêté");
     }
 

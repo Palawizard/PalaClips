@@ -56,6 +56,10 @@ fn cut_below(
     } else {
         (left, right)
     };
+    // What is not visible is under a clip without a size.
+    if clips && item.geometry().size.is_empty() {
+        return;
+    }
     for child in children(item) {
         if let Some((text, wraps)) = written(&child) {
             let (first, last) = sides(&child);

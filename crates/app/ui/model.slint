@@ -1,6 +1,6 @@
 export enum Place { status, gallery, capture, audio, compress, settings }
 export enum Gravity { info, warning, error }
-export enum Witness { armed, idle, failed }
+export enum ReplayMark { disarmed, armed, recording, failed }
 export enum TrackTone { active, faint, warning }
 export enum TrackIcon { mix, microphone, game, application }
 
@@ -24,13 +24,12 @@ export struct Quality {
 }
 
 export struct ReplayCell {
-    witness: Witness,
+    mark: ReplayMark,
     phase: string,
     armed: bool,
     busy: bool,
     buffered: string,
     total: string,
-    memory: string,
     quality: Quality,
     countdown: string,
     save: string,
@@ -100,10 +99,8 @@ export struct PerformanceCells {
     late-last-minute: string,
 }
 
-export enum RailMark { disarmed, armed, recording, failed }
-
 export struct RailState {
-    mark: RailMark,
+    mark: ReplayMark,
     word: string,
     said: string,
 }
@@ -157,6 +154,7 @@ export global Status {
     callback save();
     callback toggle-replay();
     callback finish-clip();
+    in-out property <bool> dismiss-all-held;
     callback toggle-recording();
     callback open-replay-quality();
     callback open-recording-quality();
@@ -168,6 +166,7 @@ export global Status {
     callback toggle-performance();
 }
 
+    callback dismiss-all();
 export global Shell {
     in property <bool> play-on-click;
     in property <string> clip-hint;

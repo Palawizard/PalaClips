@@ -1,10 +1,18 @@
-export component Dot inherits Rectangle {
-    in property <color> tone;
-    in property <bool> filled;
-    width: 12px;
-    height: 12px;
-    border-radius: 6px;
+import { Theme } from "theme.slint";
+import { ReplayMark } from "model.slint";
+
+export component StateDot inherits Rectangle {
+    in property <ReplayMark> mark;
+    in property <length> size: 12px;
+    property <bool> off: root.mark == ReplayMark.disarmed;
+    property <color> tone: root.off ? Theme.ink-3
+        : root.mark == ReplayMark.recording ? Theme.rec
+        : root.mark == ReplayMark.failed ? Theme.warn
+        : Theme.ink;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
     border-width: 2px;
     border-color: root.tone;
-    background: root.filled ? root.tone : transparent;
+    background: root.off ? transparent : root.tone;
 }

@@ -43,12 +43,19 @@ impl ReplayPhase {
         }
     }
 
+    pub fn mark(self) -> ReplayMark {
+        match self {
+            Self::Armed => ReplayMark::Armed,
+            Self::Idle | Self::Arming | Self::Disarming => ReplayMark::Disarmed,
+            Self::Error => ReplayMark::Failed,
+        }
+    }
+
     pub fn busy(self) -> bool {
         matches!(self, Self::Arming | Self::Disarming)
     }
 }
 
-// What the rail shows on every page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReplayMark {
     Disarmed,

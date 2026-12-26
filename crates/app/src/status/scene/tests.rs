@@ -5,7 +5,7 @@ use palaclips_engine::events::{CapturePerformance, EngineEvent, Localized, Track
 use slint::{Model, ModelRc};
 
 use super::*;
-use crate::ui::TrackTone;
+use crate::ui::{ReplayMark as Mark, TrackTone};
 
 fn scene<'a>(
     language: Language,
@@ -41,23 +41,23 @@ fn app_track(label: &str, enabled: bool) -> AppTrack {
 #[test]
 fn the_replay_cell_follows_the_phase() {
     let (status, config) = (AppStatus::default(), EngineConfig::default());
-    for (phase, witness, armed, busy, toggle) in [
-        (ReplayPhase::Armed, Witness::Armed, true, false, "Désarmer"),
-        (ReplayPhase::Idle, Witness::Idle, false, false, "Armer"),
-        (ReplayPhase::Arming, Witness::Idle, false, true, "Armer"),
+    for (phase, mark, armed, busy, toggle) in [
+        (ReplayPhase::Armed, Mark::Armed, true, false, "Désarmer"),
+        (ReplayPhase::Idle, Mark::Disarmed, false, false, "Armer"),
+        (ReplayPhase::Arming, Mark::Disarmed, false, true, "Armer"),
         (
             ReplayPhase::Disarming,
-            Witness::Idle,
+            Mark::Disarmed,
             false,
             true,
             "Désarmer",
         ),
-        (ReplayPhase::Error, Witness::Failed, false, false, "Armer"),
+        (ReplayPhase::Error, Mark::Failed, false, false, "Armer"),
     ] {
         let cell = scene(Language::Fr, phase, &status, &config).replay(None, 0);
         assert_eq!(
-            (cell.witness, cell.armed, cell.busy, cell.toggle.as_str()),
-            (witness, armed, busy, toggle),
+            (cell.mark, cell.armed, cell.busy, cell.toggle.as_str()),
+            (mark, armed, busy, toggle),
             "{phase:?}"
         );
     }

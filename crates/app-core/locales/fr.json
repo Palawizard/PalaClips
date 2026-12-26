@@ -166,6 +166,9 @@
   "alerts": {
     "label": "Alertes",
     "dismiss": "Masquer cette alerte",
+    "dismissAll": "Tout masquer",
+    "showDetail": "Afficher le détail",
+    "hideDetail": "Masquer le détail",
     "open": "Ouvrir {page}"
   },
   "status": {
@@ -178,7 +181,7 @@
     },
     "replay": "Replay",
     "inMemory": "en mémoire",
-    "inRam": "en RAM",
+    "onceArmed": "en mémoire une fois armé",
     "save": "Sauvegarder",
     "arm": "Armer",
     "disarm": "Désarmer",
@@ -190,7 +193,7 @@
     "fellBack": "Fenêtre introuvable : l'écran est capturé.",
     "disk": "Disque",
     "free": "libres",
-    "recordingRunning": "Enregistrement en cours",
+    "recordingRunning": "Enregistre",
     "stop": "Arrêter",
     "changeSource": "Changer",
     "clipInProgress": "Clip en cours",

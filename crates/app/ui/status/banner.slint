@@ -1,8 +1,8 @@
 import { Theme, Icon, Score, Prose, Hint, Rule, Separator } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { Button, ButtonKind, Pressable } from "../controls.slint";
-import { Status, Witness, Quality } from "../model.slint";
-import { Dot } from "../dot.slint";
+import { Button, ButtonKind, Pressable, TitleButton } from "../controls.slint";
+import { Status, ReplayMark, Quality } from "../model.slint";
+import { StateDot } from "../dot.slint";
 import { Reading } from "../reading.slint";
 
 component Cell inherits Rectangle {
@@ -72,114 +72,127 @@ component QualityLink inherits Pressable {
     }
 }
 
-component Replay inherits Cell {
-    accessible-label: Texts.t("status.replay");
-    HorizontalLayout {
-        spacing: 10px;
-        cross-axis-alignment: center;
-        Dot {
-            tone: Status.replay.witness == Witness.armed ? Theme.rec
-                : Status.replay.witness == Witness.failed ? Theme.warn
-                : Theme.ink-3;
-        }
-        CellTitle {
-            text: Status.replay.phase;
-            accessible-live-region: AccessibleLiveness.polite;
-        }
+component ReplayButtons inherits FlexboxLayout {
+    in property <bool> at-end;
+    in property <length> below;
+    alignment: root.at-end ? end : start;
+    spacing: 8px;
+    Button {
+        kind: ButtonKind.primary;
+        icon: @image-url("../icons/save.svg");
+        text: Status.replay.save;
+        keys: Status.save-keys;
+        enabled: Status.replay.armed;
+        below: root.below;
+        clicked => { Status.save(); }
     }
-    Reading {
-        spacing: 8px;
-        said: Status.replay.buffered + " / " + Status.replay.total + " " + Texts.t("status.inMemory") + ", "
-            + Status.replay.memory + " " + Texts.t("status.inRam");
-        Score {
-            text: Status.replay.buffered;
-            font-size: 40px;
-            line-height-factor: 0.85;
-            color: Status.replay.armed ? Theme.ink : Theme.ink-3;
-        }
-        Score {
-            text: "/ " + Status.replay.total;
-            font-size: 20px;
-            font-weight: 500;
-            color: Theme.ink-3;
-        }
-        VerticalLayout {
-            padding-bottom: 1px;
-            Text { text: Texts.t("status.inMemory"); color: Theme.ink-2; }
-        }
-        Rectangle { width: 8px; }
-        Score {
-            text: Status.replay.memory;
-            font-size: 17px;
-            font-weight: 500;
-        }
-        VerticalLayout {
-            padding-bottom: 1px;
-            Text { text: Texts.t("status.inRam"); color: Theme.ink-2; }
-        }
-    }
-    if Status.replay.quality.label != "": Start {
-        QualityLink {
-            quality: Status.replay.quality;
-            clicked => { Status.open-replay-quality(); }
-        }
-    }
-    if Status.replay.countdown != "": Start {
-        spacing: 10px;
-        cross-axis-alignment: center;
-        Rectangle {
-            width: 10px;
-            height: 10px;
-            border-radius: 5px;
-            background: Theme.rec;
-        }
-        Text {
-            text: Texts.t("status.clipInProgress");
-            font-weight: 600;
-            color: Theme.ink;
-            accessible-live-region: AccessibleLiveness.polite;
-        }
-        Reading {
-            said: Status.replay.countdown;
-            Score { text: Status.replay.countdown; font-size: 20px; }
-        }
-    }
-    Rectangle { vertical-stretch: 1; }
-    FlexboxLayout {
-        alignment: start;
-        spacing: 8px;
-        Button {
-            kind: ButtonKind.primary;
-            icon: @image-url("../icons/save.svg");
-            text: Status.replay.save;
-            keys: Status.save-keys;
-            enabled: Status.replay.armed;
-            clicked => { Status.save(); }
-        }
-        if Status.replay.countdown != "": Button {
-            text: Texts.t("status.finishClip");
-            clicked => { Status.finish-clip(); }
-        }
-        Button {
-            text: Status.replay.toggle;
-            enabled: !Status.replay.busy && Status.replay.toggle-refused == "";
-            blocked-cursor: Status.replay.busy ? MouseCursor.wait : MouseCursor.not-allowed;
-            accessible-description: Status.replay.toggle-refused;
-            clicked => { Status.toggle-replay(); }
-            if Status.replay.toggle-refused != "": Tooltip { Hint { text: Status.replay.toggle-refused; } }
-        }
+    Button {
+        text: Status.replay.toggle;
+        below: root.below;
+        enabled: !Status.replay.busy && Status.replay.toggle-refused == "";
+        blocked-cursor: Status.replay.busy ? MouseCursor.wait : MouseCursor.not-allowed;
+        accessible-description: Status.replay.toggle-refused;
+        clicked => { Status.toggle-replay(); }
+        if Status.replay.toggle-refused != "": Tooltip { Hint { text: Status.replay.toggle-refused; } }
     }
 }
 
+component ReplayQuality inherits QualityLink {
+    quality: Status.replay.quality;
+    clicked => { Status.open-replay-quality(); }
+}
+
+component Replay inherits Cell {
+    in property <bool> beside;
+    accessible-label: Texts.t("status.replay");
+    HorizontalLayout {
+        spacing: 20px;
+        VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 10px;
+                cross-axis-alignment: center;
+                StateDot { mark: Status.replay.mark; }
+                CellTitle {
+                    text: Status.replay.phase;
+                    accessible-live-region: AccessibleLiveness.polite;
+                }
+            }
+            Reading {
+                spacing: 8px;
+                said: Status.replay.armed
+                    ? Status.replay.buffered + " / " + Status.replay.total + " " + Texts.t("status.inMemory")
+                    : Status.replay.total + " " + Texts.t("status.onceArmed");
+                if Status.replay.armed: Score {
+                    text: Status.replay.buffered;
+                    font-size: 40px;
+                    line-height-factor: 0.85;
+                }
+                if Status.replay.armed: Score {
+                    text: "/ " + Status.replay.total;
+                    font-size: 20px;
+                    font-weight: 500;
+                    color: Theme.ink-3;
+                }
+                if !Status.replay.armed: Score {
+                    text: Status.replay.total;
+                    font-size: 40px;
+                    line-height-factor: 0.85;
+                    color: Theme.ink-3;
+                }
+                VerticalLayout {
+                    padding-bottom: 1px;
+                    Text {
+                        text: Status.replay.armed ? Texts.t("status.inMemory") : Texts.t("status.onceArmed");
+                        color: Theme.ink-2;
+                    }
+                }
+            }
+            if !root.beside && Status.replay.quality.label != "": Start { ReplayQuality { } }
+            if Status.replay.countdown != "": Start {
+                spacing: 10px;
+                cross-axis-alignment: center;
+                Text {
+                    text: Texts.t("status.clipInProgress");
+                    font-weight: 600;
+                    color: Theme.ink;
+                    accessible-live-region: AccessibleLiveness.polite;
+                }
+                Reading {
+                    said: Status.replay.countdown;
+                    Score { text: Status.replay.countdown; font-size: 20px; }
+                }
+                TitleButton {
+                    text: Texts.t("status.finishClip");
+                    clicked => { Status.finish-clip(); }
+                }
+            }
+        }
+        if root.beside: VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: start;
+            spacing: 8px;
+            ReplayButtons {
+                at-end: true;
+                below: root.above-button;
+            }
+            if Status.replay.quality.label != "": HorizontalLayout {
+                alignment: end;
+                ReplayQuality { }
+            }
+        }
+    }
+    if !root.beside: Rectangle { vertical-stretch: 1; }
+    if !root.beside: ReplayButtons { }
+}
+
 component Recording inherits Cell {
+    property <length> figures-height: 34px;
     accessible-label: Texts.t("status.recording");
     HorizontalLayout {
         spacing: 10px;
         cross-axis-alignment: center;
-        Dot {
-            tone: Status.recording.running ? Theme.rec : Theme.ink-3;
-            filled: Status.recording.running;
-        }
+        StateDot { mark: Status.recording.running ? ReplayMark.recording : ReplayMark.disarmed; }
         CellTitle {
             text: Status.recording.title;
             color: Status.recording.running ? Theme.ink : Theme.ink-2;
@@ -187,15 +200,12 @@ component Recording inherits Cell {
             accessible-live-region: AccessibleLiveness.polite;
         }
     }
-    Reading {
+    if Status.recording.running: Reading {
+        height: root.figures-height;
         spacing: 8px;
-        said: Status.recording.elapsed + (Status.recording.running ? ", " + Status.recording.size : "");
-        Score {
-            text: Status.recording.elapsed;
-            font-size: 28px;
-            color: Status.recording.running ? Theme.ink : Theme.ink-3;
-        }
-        if Status.recording.running: VerticalLayout {
+        said: Status.recording.elapsed + ", " + Status.recording.size;
+        Score { text: Status.recording.elapsed; font-size: 28px; }
+        VerticalLayout {
             padding-bottom: 3px;
             Score {
                 text: Status.recording.size;
@@ -210,6 +220,8 @@ component Recording inherits Cell {
         max-width: self.preferred-width;
         clicked => { Status.open-recording-quality(); }
     }
+    // The cell keeps its height when a recording starts.
+    if !Status.recording.running: Rectangle { height: root.figures-height; }
     Rectangle { vertical-stretch: 1; }
     Start {
         Button {
@@ -302,7 +314,7 @@ export component Banner inherits Rectangle {
             Separator { }
             Disk { width: root.share; }
         }
-        if root.narrow: Replay { }
+        if root.narrow: Replay { beside: true; }
         if root.narrow: Rule { }
         if root.narrow: HorizontalLayout {
             Recording { width: root.third; }

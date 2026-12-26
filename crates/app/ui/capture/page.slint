@@ -2,6 +2,8 @@ import { Theme, Icon, Title, Prose, Motion } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Button, Scroller, OwnId } from "../controls.slint";
 import { PageHead, Switch, SettingRow, LoadError, ConfigFooter } from "../settings.slint";
+import { ReplayMark } from "../model.slint";
+import { StateDot } from "../dot.slint";
 import { Capture, CaptureCard } from "model.slint";
 
 component Badge inherits Rectangle {
@@ -9,14 +11,10 @@ component Badge inherits Rectangle {
     height: 22px;
     border-radius: 4px;
     background: Theme.ground.with-alpha(0.85);
-    Rectangle {
+    StateDot {
         x: 6px;
-        width: 8px;
-        height: 8px;
-        border-radius: 4px;
-        border-width: 2px;
-        border-color: Theme.rec;
-        background: Capture.recording ? Theme.rec : transparent;
+        size: 8px;
+        mark: Capture.recording ? ReplayMark.recording : ReplayMark.armed;
     }
     words := Text {
         x: 20px;

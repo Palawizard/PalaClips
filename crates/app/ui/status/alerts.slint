@@ -1,4 +1,4 @@
-import { Theme, Icon, Rule, Motion } from "../theme.slint";
+import { Theme, Icon, Rule, Separator, Motion } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { TitleButton, IconButton, ReadingStop } from "../controls.slint";
 import { Status, AlertRow, Gravity } from "../model.slint";
@@ -8,6 +8,9 @@ component AlertLine inherits Rectangle {
     property <bool> asked: Status.focus-asked == root.alert.key;
     property <int> holders;
     property <length> offset: Motion.allowed ? -4px : 0px;
+    property <bool> wanted-open;
+    property <bool> cut: whole.preferred-width > room.width;
+    property <bool> open: root.wanted-open && root.cut;
 
     function hold(holds: bool) {
         root.holders += holds ? 1 : -1;
@@ -19,7 +22,7 @@ component AlertLine inherits Rectangle {
     }
 
     background: Theme.surface-2;
-    height: line.preferred-height;
+    height: max(40px, words.preferred-height + 21px);
     accessible-role: list-item;
     accessible-label: root.alert.text;
     accessible-live-region: AccessibleLiveness.assertive;
@@ -38,15 +41,23 @@ component AlertLine inherits Rectangle {
         changed keeps-focus => { root.hold(self.keeps-focus); }
     }
 
-    line := HorizontalLayout {
+    // Never drawn: it only measures the text on one line.
+    whole := Text {
+        visible: false;
+        width: self.preferred-width;
+        text: root.alert.text;
+        accessible-role: none;
+    }
+
+    HorizontalLayout {
         y: root.offset;
-        padding: 12px;
+        height: root.height;
         padding-left: 20px;
         padding-right: 20px;
         spacing: 12px;
         cross-axis-alignment: start;
         VerticalLayout {
-            padding-top: 1px;
+            padding-top: 11px;
             Icon {
                 size: 18px;
                 source: root.alert.gravity == Gravity.info ? @image-url("../icons/info.svg")
@@ -55,38 +66,80 @@ component AlertLine inherits Rectangle {
                 colorize: root.alert.gravity == Gravity.info ? Theme.ink-2 : Theme.warn;
             }
         }
-        HorizontalLayout {
+        room := Rectangle {
             horizontal-stretch: 1;
-            Text {
-                horizontal-stretch: 1;
-                max-width: 640px;
+            min-width: 0px;
+            preferred-width: 0px;
+            height: root.height;
+            words := Text {
+                y: 10px;
+                width: parent.width;
                 text: root.alert.text;
                 color: Theme.ink;
-                wrap: word-wrap;
-                line-height-factor: Theme.prose-height;
+                wrap: root.open ? word-wrap : no-wrap;
+                overflow: root.open ? clip : elide;
                 accessible-role: none;
             }
-            Rectangle { horizontal-stretch: 0; }
         }
-        if root.alert.fix != "": TitleButton {
-            text: root.alert.fix;
-            clicked => { Status.open-fix(root.alert.code); }
-            changed keeps-focus => { root.hold(self.keeps-focus); }
-        }
-        close := IconButton {
-            icon: @image-url("../icons/x.svg");
-            label: Texts.t("alerts.dismiss");
-            clicked => { Status.dismiss(root.alert.key); }
-            changed keeps-focus => { root.hold(self.keeps-focus); }
+        VerticalLayout {
+            padding-top: 8px;
+            HorizontalLayout {
+                spacing: 12px;
+                // Its place is kept: the text it opens is measured beside it.
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    if root.cut: IconButton {
+                        icon: root.open ? @image-url("../icons/chevron-up.svg") : @image-url("../icons/chevron-down.svg");
+                        label: root.open ? Texts.t("alerts.hideDetail") : Texts.t("alerts.showDetail");
+                        accessible-expandable: true;
+                        accessible-expanded: root.open;
+                        accessible-action-expand => { self.clicked(); }
+                        clicked => { root.wanted-open = !root.wanted-open; }
+                        changed keeps-focus => { root.hold(self.keeps-focus); }
+                    }
+                }
+                if root.alert.fix != "": TitleButton {
+                    text: root.alert.fix;
+                    clicked => { Status.open-fix(root.alert.code); }
+                    changed keeps-focus => { root.hold(self.keeps-focus); }
+                }
+                close := IconButton {
+                    icon: @image-url("../icons/x.svg");
+                    label: Texts.t("alerts.dismiss");
+                    clicked => { Status.dismiss(root.alert.key); }
+                    changed keeps-focus => { root.hold(self.keeps-focus); }
+                }
+            }
         }
     }
     Rule { y: parent.height - 1px; }
 }
 
-export component Alerts inherits Rectangle {
-    accessible-role: list;
-    accessible-label: Texts.t("alerts.label");
-    VerticalLayout {
-        for alert in Status.alerts: AlertLine { alert: alert; }
+export component Alerts inherits HorizontalLayout {
+    Rectangle {
+        horizontal-stretch: 1;
+        accessible-role: list;
+        accessible-label: Texts.t("alerts.label");
+        VerticalLayout {
+            for alert in Status.alerts: AlertLine { alert: alert; }
+        }
+    }
+    if Status.alerts.length > 1: Rectangle {
+        horizontal-stretch: 0;
+        background: Theme.surface-2;
+        Separator { x: 0px; }
+        VerticalLayout {
+            alignment: start;
+            padding: 12px;
+            padding-top: 8px;
+            TitleButton {
+                text: Texts.t("alerts.dismissAll");
+                below: root.height - 40px;
+                clicked => { Status.dismiss-all(); }
+                changed keeps-focus => { Status.dismiss-all-held = self.keeps-focus; }
+            }
+        }
+        Rule { y: parent.height - 1px; }
     }
 }

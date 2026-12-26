@@ -279,6 +279,7 @@ export component IconButton inherits Pressable {
 // The title line keeps its height next to a taller button.
 export component TitleButton inherits Rectangle {
     in property <string> text;
+    in property <length> below;
     out property <bool> keeps-focus: button.keeps-focus;
     callback clicked();
     public function take-focus() {
@@ -291,6 +292,7 @@ export component TitleButton inherits Rectangle {
         y: (parent.height - self.height) / 2;
         compact: true;
         heading: 20px;
+        below: root.below;
         text: root.text;
         clicked => { root.clicked(); }
     }

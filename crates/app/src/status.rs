@@ -104,7 +104,9 @@ impl StatusPage {
             return;
         }
         self.timers.countdown.stop();
-        Status::get(&self.ui).set_held_line(SharedString::new());
+        let shown = Status::get(&self.ui);
+        shown.set_held_line(SharedString::new());
+        shown.set_dismiss_all_held(false);
         self.state.borrow_mut().fresh = None;
         self.apply_performance_panel();
     }
@@ -240,6 +242,7 @@ impl StatusPage {
         );
         self.meters.resize(status.tracks.len());
         self.models.tracks.replace(scene.tracks());
+        self.leave_dismiss_all();
         if state.clips.is_known() {
             let clips = state.clips.items();
             let cards = scene.clips(clips, &self.pictures, state.fresh.as_deref(), &calendar);
@@ -286,6 +289,20 @@ impl StatusPage {
 
     pub fn focus_clip(&self, path: &str) {
         let clips = self.models.clips.model();
+    // Its button leaves with the last alert but one.
+    fn leave_dismiss_all(&self) {
+        let shown = Status::get(&self.ui);
+        let alerts = self.models.alerts.model();
+        if alerts.row_count() > 1 || !shown.get_dismiss_all_held() {
+            return;
+        }
+        shown.set_dismiss_all_held(false);
+        match alerts.row_data(0) {
+            Some(alert) => shown.set_focus_asked(alert.key),
+            None => shown.set_tracks_asked(true),
+        }
+    }
+
         if clips.iter().any(|clip| clip.path == path) {
             Status::get(&self.ui).set_focus_asked(path.into());
         }
@@ -328,6 +345,16 @@ impl StatusPage {
 
     pub fn notify(self: &Rc<Self>, notice: Option<Localized>) {
         let shown = notice.is_some();
+    fn dismiss_all(self: &Rc<Self>) {
+        if let Ok(status) = self.core.status() {
+            let mut state = self.state.borrow_mut();
+            for alert in &status.alerts {
+                state.dismissed.dismiss(alert);
+            }
+        }
+        self.refresh();
+    }
+
         self.state.borrow_mut().notice = notice;
         self.refresh();
         if shown {
@@ -403,6 +430,8 @@ impl StatusPage {
     }
 }
 
+        let page = Rc::downgrade(self);
+        status.on_dismiss_all(move || with(&page, Self::dismiss_all));
 fn read_clips(core: &AppCore) -> Result<Vec<ClipSummary>, Localized> {
     core.recent_clips(RECENT_CLIPS)
         .inspect_err(|error| tracing::warn!(code = error.code, "latest clips can not be read"))

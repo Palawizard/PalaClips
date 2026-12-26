@@ -166,6 +166,9 @@
   "alerts": {
     "label": "Alerts",
     "dismiss": "Dismiss this alert",
+    "dismissAll": "Dismiss all",
+    "showDetail": "Show details",
+    "hideDetail": "Hide details",
     "open": "Open {page}"
   },
   "status": {
@@ -178,7 +181,7 @@
     },
     "replay": "Replay",
     "inMemory": "in memory",
-    "inRam": "in RAM",
+    "onceArmed": "in memory once armed",
     "save": "Save",
     "arm": "Arm",
     "disarm": "Disarm",
@@ -190,7 +193,7 @@
     "fellBack": "Window not found: capturing the screen instead.",
     "disk": "Disk",
     "free": "free",
-    "recordingRunning": "Recording in progress",
+    "recordingRunning": "Recording",
     "stop": "Stop",
     "changeSource": "Change",
     "clipInProgress": "Clip in progress",

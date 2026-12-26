@@ -10,13 +10,15 @@ use palaclips_app_core::{AppEvent, i18n};
 use palaclips_engine::events::{EngineState, SaveOrigin, Severity, TrackKind, TrackState};
 use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
 use slint::Model;
+use slint::private_unstable_api::re_exports::{AccessibilityAction, AccessibleRole};
 
 use super::*;
 use crate::pictures::Pictures;
-use crate::testing::{Opened, Screen, draw_without_a_screen};
+use crate::testing::{Opened, Screen, draw_without_a_screen, label};
 use crate::tiles::FIRST_APPLICATION_COLOR;
 use crate::ui::{Motion, Place, TrackPalette};
 
+mod alerts;
 mod screen_reader;
 
 fn page_on_screen(app: &TestApp) -> (Rc<StatusPage>, Screen) {
@@ -62,6 +64,26 @@ fn clip(path: &str, thumbnail: Option<&std::path::Path>) -> ClipSummary {
 }
 
 fn every_event() -> Vec<EngineEvent> {
+fn speak_english(app: &TestApp) {
+    let english = i18n::LanguageSetting::En;
+    app.core
+        .update(|settings| settings.language = english)
+        .expect("language");
+}
+
+fn estimate(height: u32) -> ReplayEstimate {
+    ReplayEstimate {
+        source_width: 2560,
+        source_height: 1440,
+        width: 1280,
+        height,
+        video_kbps: 1_000,
+        audio_tracks: 1,
+        bytes: 1,
+        file_bytes_per_minute: 1,
+    }
+}
+
     vec![
         capture_started(&TRACKS),
         EngineEvent::StateChanged {
@@ -222,16 +244,6 @@ fn every_button_asks_the_engine_for_its_own_action() {
 fn each_estimate_is_shown_on_its_own_cell() {
     let app = TestApp::new("page-estimates");
     let (page, _screen) = page_on_screen(&app);
-    let estimate = |height| ReplayEstimate {
-        source_width: 2560,
-        source_height: 1440,
-        width: 1280,
-        height,
-        video_kbps: 1_000,
-        audio_tracks: 1,
-        bytes: 1,
-        file_bytes_per_minute: 1,
-    };
     let shown = Status::get(&page.ui);
     page.estimated((Some(estimate(720)), Some(estimate(1080))));
     assert!(shown.get_replay().quality.format.starts_with("720p"));
@@ -514,5 +526,24 @@ fn every_language_fits_in_the_smallest_window() {
         app.receive(event.clone());
         opened.receive(event);
     }
-    opened.assert_every_language_fits(&app);
+    for language in [
+        i18n::LanguageSetting::Fr,
+        i18n::LanguageSetting::En,
+        i18n::LanguageSetting::Es,
+    ] {
+        let chosen = app.core.update(|settings| settings.language = language);
+        chosen.expect("language");
+        opened.page.refresh();
+        opened.settle();
+        let more = i18n::text(app.core.language(), "alerts.showDetail");
+        while let Some(button) = opened
+            .items(AccessibleRole::Button)
+            .into_iter()
+            .find(|button| label(button) == more)
+        {
+            button.accessible_action(&AccessibilityAction::Expand);
+            opened.settle();
+        }
+        opened.assert_texts_are_whole(language);
+    }
 }

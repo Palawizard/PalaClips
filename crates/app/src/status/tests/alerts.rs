@@ -1,0 +1,105 @@
+use slint::platform::Key;
+use slint::private_unstable_api::re_exports::AccessibleRole;
+
+use super::*;
+use crate::testing::{is_whole, label};
+
+const BUTTON: AccessibleRole = AccessibleRole::Button;
+const LINE: AccessibleRole = AccessibleRole::ListItem;
+const LONG: &str = "capture_source_rate_limited";
+
+fn raised(app: &TestApp, codes: &[&'static str]) -> Opened {
+    let opened = Opened::at(app, Place::Status);
+    let started = capture_started(&TRACKS);
+    for event in std::iter::once(started).chain(codes.iter().map(|code| alert(code))) {
+        app.receive(event.clone());
+        opened.receive(event);
+    }
+    opened.settle();
+    opened
+}
+
+fn labels(opened: &Opened, role: AccessibleRole) -> Vec<String> {
+    opened.items(role).iter().map(label).collect()
+}
+
+fn alerts_height(opened: &Opened) -> f32 {
+    let line = opened.item(LINE, "Windows composes");
+    line.geometry().size.height
+}
+
+#[test]
+fn three_alerts_leave_the_tracks_in_view_in_the_smallest_window() {
+    let app = TestApp::new("alerts-small-window");
+    speak_english(&app);
+    let opened = raised(&app, &["disk_almost_full", LONG, "capture_gpu_saturated"]);
+    let quality = Some(estimate(720));
+    opened.page.status().estimated((quality, quality));
+    app.receive(crate::testing::state_changed(EngineState::Recording));
+    opened.resize(900, 600);
+    opened.settle();
+    assert_eq!(
+        opened
+            .items(LINE)
+            .iter()
+            .filter(|line| label(line).starts_with("Windows"))
+            .count(),
+        1
+    );
+    for track in ["01 Mix", "02 Micro"] {
+        assert!(
+            is_whole(opened.window(), &opened.item(LINE, track)),
+            "{track}"
+        );
+    }
+}
+
+#[test]
+fn an_alert_cut_by_the_window_opens_on_demand() {
+    let app = TestApp::new("alerts-detail");
+    speak_english(&app);
+    let opened = raised(&app, &[LONG]);
+    opened.resize(900, 600);
+    opened.settle();
+    let closed = alerts_height(&opened);
+    opened.click_on(BUTTON, "Show details");
+    opened.settle();
+    assert!(alerts_height(&opened) > closed, "the whole text");
+    opened.click_on(BUTTON, "Hide details");
+    opened.settle();
+    assert_eq!(alerts_height(&opened), closed);
+
+    opened.resize(1900, 1000);
+    opened.settle();
+    let shown = labels(&opened, BUTTON);
+    assert!(!shown.contains(&"Show details".into()), "nothing is cut");
+}
+
+#[test]
+fn dismissing_every_alert_leads_to_the_tracks() {
+    let app = TestApp::new("alerts-dismiss-all");
+    speak_english(&app);
+    let opened = raised(&app, &["disk_almost_full", LONG]);
+    let button = opened.item(BUTTON, "Dismiss all");
+    assert!(crate::testing::ask_focus(opened.window(), &button));
+    opened.press(Key::Return);
+    opened.settle();
+    assert_eq!(Status::get(opened.page.ui()).get_alerts().row_count(), 0);
+    opened.assert_focus(BUTTON, "Set up tracks");
+}
+
+#[test]
+fn an_alert_left_alone_takes_the_focus_of_the_button_that_dismissed_them_all() {
+    let app = TestApp::new("alerts-one-left");
+    speak_english(&app);
+    let opened = raised(&app, &["disk_almost_full", LONG]);
+    let button = opened.item(BUTTON, "Dismiss all");
+    assert!(crate::testing::ask_focus(opened.window(), &button));
+    opened.settle();
+    let cleared = EngineEvent::AlertCleared { code: LONG };
+    app.receive(cleared.clone());
+    opened.receive(cleared);
+    opened.settle();
+    assert!(!labels(&opened, BUTTON).contains(&"Dismiss all".into()));
+    opened.assert_focus(BUTTON, "Dismiss this alert");
+}
