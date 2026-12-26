@@ -36,7 +36,8 @@ pub use compress_audio::AudioSelection;
 pub use drag::drag_files;
 pub use export::{ExportRequest, MIN_EXPORT_SECS, export_clip, free_path, partial_path};
 pub use index::{
-    Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, QuotaPlan, SyncReport, log_unseen,
+    Clip, ClipKind, ClipQuery, ClipSort, Library, NotReplaced, QuotaOutcome, QuotaPlan, SyncReport,
+    log_unseen,
 };
 pub use join::{JoinRequest, check_join, join_clips};
 pub use losses::Losses;
