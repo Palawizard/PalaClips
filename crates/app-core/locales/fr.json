@@ -754,7 +754,7 @@
     "quota_turned_off": "Quota de {quota_gb} Go désactivé : il aurait supprimé des clips que PalaClips n'avait pas encore comptés.",
     "recordings_unreadable": "Liste des enregistrements en cours illisible ({reason}) : un enregistrement interrompu ne peut pas être récupéré.",
     "clip_inaccessible": "Windows refuse l'accès à ce clip ({detail}). Il reste dans la galerie.",
-    "clip_busy": "« {name} » est en cours de copie ou utilisé par une autre appli. Attends la fin de la copie ou ferme l'appli, puis règle le quota.",
+    "clip_busy": "« {name} » est en cours de copie ou utilisé par une autre appli. Attends la fin de la copie ou ferme l'appli, puis réessaie.",
     "clips_unreadable": "Impossible de lire {path}, qui peut contenir des clips non comptés. Corrige ses droits d'accès ou sors-le du dossier des clips, puis règle le quota.",
     "compress_not_a_video": "« {name} » n'est pas une vidéo que PalaClips sait compresser.",
     "compress_file_refused": "« {name} » : {reason}",

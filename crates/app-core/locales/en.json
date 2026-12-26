@@ -754,7 +754,7 @@
     "quota_turned_off": "{quota_gb} GB quota turned off: it would have deleted clips that PalaClips had not counted yet.",
     "recordings_unreadable": "The list of recordings in progress can't be read ({reason}): an interrupted recording can't be recovered.",
     "clip_inaccessible": "Windows denies access to this clip ({detail}). It stays in the gallery.",
-    "clip_busy": "\"{name}\" is still being copied or in use by another app. Let the copy finish or close the app, then set the quota.",
+    "clip_busy": "\"{name}\" is still being copied or in use by another app. Let the copy finish or close the app, then try again.",
     "clips_unreadable": "Can't read {path}, which may hold clips that were not counted. Fix its access rights or move it out of the clips folder, then set the quota.",
     "compress_not_a_video": "“{name}” is not a video PalaClips can compress.",
     "compress_file_refused": "“{name}”: {reason}",

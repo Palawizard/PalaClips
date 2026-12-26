@@ -754,7 +754,7 @@
     "quota_turned_off": "已停用 {quota_gb} GB 的存储上限，否则会删除 PalaClips 尚未统计的片段。",
     "recordings_unreadable": "无法读取正在录制的文件列表（{reason}），因此无法恢复中断的录屏。",
     "clip_inaccessible": "Windows 拒绝了对此片段的访问请求（{detail}）。片段会保留在片段库中。",
-    "clip_busy": "正在复制“{name}”，或其他应用正在使用此文件。请等复制完成或关闭相关应用后，再设置存储上限。",
+    "clip_busy": "正在复制“{name}”，或其他应用正在使用此文件。请等复制完成或关闭相关应用后重试。",
     "clips_unreadable": "无法读取“{path}”，其中可能有尚未统计的片段。请修复访问权限，或将其移出片段文件夹后再设置存储上限。",
     "compress_not_a_video": "PalaClips 不支持压缩“{name}”。",
     "compress_file_refused": "无法将“{name}”加入压缩队列。{reason}。",
