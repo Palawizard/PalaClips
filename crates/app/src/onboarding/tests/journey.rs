@@ -427,6 +427,7 @@ fn the_whole_summary_holds_in_the_smallest_window_with_a_shortcut_that_does_not_
         (LanguageSetting::Fr, "Modifier : Sauvegarder le replay"),
         (LanguageSetting::En, "Edit: Save replay"),
         (LanguageSetting::Es, "Cambiar: Guardar la repetición"),
+        (LanguageSetting::ZhCn, "修改设置：保存回放的快捷键"),
     ] {
         let saved = app.core.update(|settings| settings.language = language);
         saved.expect("language");
@@ -467,6 +468,7 @@ fn every_screen_is_read_and_reached_in_every_language_and_in_a_small_window() {
         LanguageSetting::Fr,
         LanguageSetting::En,
         LanguageSetting::Es,
+        LanguageSetting::ZhCn,
     ] {
         let saved = app.core.update(|settings| settings.language = language);
         saved.expect("language");

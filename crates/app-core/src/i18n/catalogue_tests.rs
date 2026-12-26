@@ -4,7 +4,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use self::sources::{Literal, files, literals};
-use super::{EN, ES, FR, Language};
+use super::Language;
 
 mod sources;
 
@@ -28,12 +28,7 @@ const NOT_SHOWN: [&str; 3] = ["commands:", "font-family:", "-font:"];
 
 fn texts(language: Language) -> BTreeMap<String, String> {
     let mut found = BTreeMap::new();
-    let catalogue = match language {
-        Language::Fr => &FR,
-        Language::En => &EN,
-        Language::Es => &ES,
-    };
-    flatten(catalogue, String::new(), &mut found);
+    flatten(language.catalogue(), String::new(), &mut found);
     found
 }
 

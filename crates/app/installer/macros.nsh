@@ -3,6 +3,22 @@
 ; SPDX-License-Identifier: Apache-2.0
 ; SPDX-License-Identifier: MIT
 
+!define /ifndef PRIMARY_LANGUAGE_MASK 0x3FF
+!define /ifndef LANG_CHINESE_PRIMARY 0x04
+
+; NSIS shows its Simplified Chinese to every Chinese Windows, and the app speaks English to a Traditional one.
+!macro ShowEnglishToTraditionalChinese
+  System::Call 'kernel32::GetUserDefaultUILanguage() i .r0'
+  IntOp $0 $0 & 0xFFFF
+  IntOp $1 $0 & ${PRIMARY_LANGUAGE_MASK}
+  ${If} $1 = ${LANG_CHINESE_PRIMARY}
+  ${AndIf} $0 <> 0x0004
+  ${AndIf} $0 <> 0x0804
+  ${AndIf} $0 <> 0x1004
+    StrCpy $LANGUAGE ${LANG_ENGLISH}
+  ${EndIf}
+!macroend
+
 !macro SetContext
   SetShellVarContext current
   SetRegView 64

@@ -355,26 +355,26 @@ mod tests {
         let mut said = |event: EngineEvent| {
             status.apply(&event);
             let mark = ReplayMark::of(&status);
-            let words = [Language::Fr, Language::En, Language::Es];
-            (mark, words.map(|language| text(language, mark.short_key())))
+            let words = Language::ALL.map(|language| text(language, mark.short_key()));
+            (mark, words)
         };
-        let words = |fr: &str, en: &str, es: &str| [fr, en, es].map(str::to_owned);
-        let disarmed = words("Désarmé", "Disarmed", "Desactivada");
+        let words = |fr: &str, en: &str, es: &str, zh: &str| [fr, en, es, zh].map(str::to_owned);
+        let disarmed = words("Désarmé", "Disarmed", "Desactivada", "回放已关闭");
         assert_eq!(
             said(state(EngineState::Idle)),
             (ReplayMark::Disarmed, disarmed)
         );
-        let broken = words("En erreur", "Error", "Error");
+        let broken = words("En erreur", "Error", "Error", "回放出错");
         assert_eq!(
             said(failed("replay_arm_failed")),
             (ReplayMark::Failed, broken)
         );
-        let armed = words("Armé", "Armed", "Activada");
+        let armed = words("Armé", "Armed", "Activada", "回放已开启");
         assert_eq!(
             said(state(EngineState::ReplayArmed)),
             (ReplayMark::Armed, armed)
         );
-        let recording = words("Enregistre", "Recording", "Grabando");
+        let recording = words("Enregistre", "Recording", "Grabando", "正在录屏");
         assert_eq!(
             said(state(EngineState::Recording)),
             (ReplayMark::Recording, recording.clone())

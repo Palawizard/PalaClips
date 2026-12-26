@@ -685,6 +685,11 @@ mod tests {
         assert_eq!(spanish.microphone, "Micro");
         assert_eq!(spanish.game, "Juego");
         assert_eq!(spanish.desktop, "Escritorio");
+        let chinese = default_names(Language::ZhCn);
+        assert_eq!(chinese.mix, "完整混音");
+        assert_eq!(chinese.microphone, "麦克风");
+        assert_eq!(chinese.game, "游戏");
+        assert_eq!(chinese.desktop, "桌面");
     }
 
     #[test]

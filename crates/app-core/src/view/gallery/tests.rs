@@ -92,16 +92,28 @@ fn expected() -> (Value, u64) {
 }
 
 #[test]
-fn days_are_named_in_every_language() {
+fn days_match_the_calendar_fixtures() {
     let (expected, now) = expected();
-    let names = ["fr", "en", "es"];
-    for (language, name) in Language::ALL.into_iter().zip(names) {
+    for (language, name) in [
+        (Language::Fr, "fr"),
+        (Language::En, "en"),
+        (Language::Es, "es"),
+    ] {
         let calendar = calendar(language, now);
         for case in expected[name]["days"].as_array().expect("days") {
             let shown = calendar.day_label(case[0].as_u64().expect("date"));
             assert_eq!(Value::from(shown), case[1], "{case}");
         }
     }
+}
+
+#[test]
+fn chinese_calendar_puts_the_year_first_when_needed() {
+    let calendar = calendar(Language::ZhCn, 1_797_685_509_000);
+    assert_eq!(calendar.day_label(1_797_634_800_000), "今天");
+    assert_eq!(calendar.day_label(1_797_634_799_000), "昨天");
+    assert_eq!(calendar.day_label(1_785_578_400_000), "8月1日");
+    assert_eq!(calendar.day_label(1_709_220_000_000), "2024年2月29日");
 }
 
 #[test]

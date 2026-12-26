@@ -81,29 +81,28 @@ pub const NOTICE: Duration = Duration::from_secs(6);
 
 pub fn message(language: Language, message: &Localized) -> String {
     let shown = render(language, message);
+    if language == Language::ZhCn {
+        return with_stop(shown, '。');
+    }
     // The name of a file keeps its own first letter.
     if text(language, &format!("messages.{}", message.code)).starts_with('{') {
-        return format!("{shown}{}", stop(&shown));
+        return with_stop(shown, '.');
     }
     sentence(&shown)
-}
-
-fn stop(message: &str) -> &'static str {
-    if message.ends_with(['.', '!', '?', '…']) {
-        ""
-    } else {
-        "."
-    }
 }
 
 // Some messages are written to follow a colon in another one.
 pub fn sentence(message: &str) -> String {
     let mut letters = message.chars();
-    let Some(first) = letters.next() else {
-        return String::new();
-    };
-    let stop = stop(message);
-    format!("{}{}{stop}", first.to_uppercase(), letters.as_str())
+    let first = letters.next().map(char::to_uppercase);
+    with_stop(first.into_iter().flatten().chain(letters).collect(), '.')
+}
+
+fn with_stop(mut message: String, stop: char) -> String {
+    if !message.is_empty() && !message.ends_with(['.', '!', '?', '…', '。', '！', '？']) {
+        message.push(stop);
+    }
+    message
 }
 
 pub fn focus_after_removal(removed: usize, left: usize) -> Option<usize> {
@@ -125,6 +124,19 @@ mod tests {
 
     fn codes(visible: &[&ActiveAlert]) -> Vec<&'static str> {
         visible.iter().map(|alert| alert.text.code).collect()
+    }
+
+    #[test]
+    fn chinese_alerts_end_in_one_full_stop_and_preserve_file_names() {
+        let language = Language::ZhCn;
+        let full = Localized::new("disk_full");
+        assert_eq!(message(language, &full), "存放片段的磁盘已满。");
+        let missing = Localized::new("file_missing");
+        let failed = about_clips(&["demo。{clip}.mp4".into()], &missing);
+        assert_eq!(
+            message(language, &failed),
+            "无法处理“demo。{clip}.mp4”。文件已被删除或移动。"
+        );
     }
 
     #[test]

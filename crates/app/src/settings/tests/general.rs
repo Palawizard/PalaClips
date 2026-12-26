@@ -160,6 +160,14 @@ fn a_language_is_chosen_without_a_restart() {
     opened.work_done();
     assert_eq!(app.core.language_setting(), LanguageSetting::Fr);
     assert_eq!(chosen(&opened, "Langue"), "Français");
+    opened.click_on(AccessibleRole::RadioButton, "简体中文");
+    opened.work_done();
+    assert_eq!(app.core.language_setting(), LanguageSetting::ZhCn);
+    assert_eq!(chosen(&opened, "语言"), "简体中文");
+    assert_eq!(chosen(&opened, "主题"), "跟随系统");
+    opened.assert_focus(AccessibleRole::RadioButton, "简体中文");
+    opened.item(AccessibleRole::ListItem, "快捷键");
+    opened.item(AccessibleRole::Switch, "开机时启动");
 }
 
 #[test]

@@ -20,6 +20,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   bas permet de tout sélectionner, copier, mettre en favoris, compresser, assembler ou jeter la sélection.
 - Galerie : une carte, ou toute la sélection, se glisse vers Discord, un dossier ou une autre application,
   qui en reçoit une copie.
+- Interface et installeur en chinois simplifié, d'office sur un Windows dans cette langue ou au choix dans
+  Réglages → Général. Traduction de @Well2333 (#190).
 
 ### Modifié
 - Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande
@@ -56,6 +58,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Débrancher l'écran capturé n'est plus annoncé comme la fermeture d'une fenêtre.
 - Installer une mise à jour attend la fin d'un clip, d'un export ou d'une compression, comme elle attendait
   déjà la fin d'un enregistrement.
+- Sur un Windows qui n'est pas en chinois, des caractères chinois simplifiés d'un nom de clip, d'application ou de
+  fenêtre restaient blancs (#190).
 
 ## [2.1.0] - 2026-12-25
 
