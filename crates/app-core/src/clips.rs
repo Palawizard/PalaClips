@@ -37,7 +37,7 @@ pub struct Trashed {
 
 impl Trashed {
     // What asking to delete for good would not settle, each with its own clips.
-    pub fn troubles(&self, asked: &[String]) -> Vec<Localized> {
+    pub fn troubles_beside_the_question(&self, asked: &[String]) -> Vec<Localized> {
         let settled = [&self.gone, &self.without_bin, &self.maybe_lost];
         let settled = |clip: &&String| settled.iter().any(|clips| clips.contains(clip));
         let left = asked.iter().filter(|clip| !settled(clip));
@@ -346,7 +346,7 @@ mod tests {
         app.shell.clear();
         let asked = vec![text(&clip)];
         let trashed = app.core.trash_clips(asked.clone());
-        let [trouble] = &trashed.troubles(&asked)[..] else {
+        let [trouble] = &trashed.troubles_beside_the_question(&asked)[..] else {
             panic!("{trashed:?}");
         };
         assert_eq!(trouble.params["clip"], "app-core-lost.mp4");
@@ -366,7 +366,7 @@ mod tests {
         let asked = [vec!["C:/elsewhere.mp4".to_owned()], clips.to_vec()].concat();
         let trashed = app.core.trash_clips(asked.clone());
         assert_eq!(trashed.maybe_lost, clips);
-        let [lost, refused] = &trashed.troubles(&asked)[..] else {
+        let [lost, refused] = &trashed.troubles_beside_the_question(&asked)[..] else {
             panic!("{trashed:?}");
         };
         assert_eq!(lost.params["clip"], "app-core-a.mp4");

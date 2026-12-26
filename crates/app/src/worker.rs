@@ -61,7 +61,7 @@ impl Outcome for Done {
 impl Outcome for Trashed {
     // Nobody is there to answer the question about the clips without a recycle bin.
     fn troubles(&self, asked: &[String]) -> Vec<Localized> {
-        let mut troubles = Trashed::troubles(self, asked);
+        let mut troubles = self.troubles_beside_the_question(asked);
         troubles.extend(self.kept_without_bin());
         troubles
     }

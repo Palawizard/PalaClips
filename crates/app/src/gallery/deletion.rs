@@ -12,7 +12,7 @@ use crate::worker::Outcome;
 impl GalleryPage {
     pub(super) fn trashed(&self, asked: &[String], answer: Trashed) {
         self.state.borrow_mut().thrown(asked);
-        let troubles = answer.troubles(asked);
+        let troubles = answer.troubles_beside_the_question(asked);
         if troubles.is_empty() && answer.without_bin.is_empty() {
             return;
         }
