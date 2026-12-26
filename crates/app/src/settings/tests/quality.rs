@@ -14,7 +14,7 @@ use crate::dialogs::PICKED;
 use crate::testing::ask_focus;
 use crate::ui::{Capture, QualitySettings, Status};
 
-const COMBOBOX: AccessibleRole = AccessibleRole::Combobox;
+pub(super) const COMBOBOX: AccessibleRole = AccessibleRole::Combobox;
 const RADIO: AccessibleRole = AccessibleRole::RadioButton;
 const SPINBOX: AccessibleRole = AccessibleRole::Spinbox;
 const TAB: AccessibleRole = AccessibleRole::Tab;
@@ -33,7 +33,7 @@ impl Opened {
         self.settle();
     }
 
-    fn step(&self, question: &str, key: Key) {
+    pub(super) fn step(&self, question: &str, key: Key) {
         let list = self.item(COMBOBOX, question);
         assert!(ask_focus(self.window(), &list), "{question}");
         self.press(key);
@@ -81,14 +81,15 @@ fn chosen_tab(opened: &Opened) -> String {
     chosen.next().map(|tab| label(&tab)).unwrap_or_default()
 }
 
-fn value(opened: &Opened, role: AccessibleRole, name: &str) -> String {
+pub(super) fn value(opened: &Opened, role: AccessibleRole, name: &str) -> String {
     let control = opened.item(role, name);
     let value = control.accessible_string_property(AccessibleStringProperty::Value);
     value.unwrap_or_default().into()
 }
 
-fn encoder(codec: VideoCodec, hardware: bool) -> EncoderInfo {
+pub(super) fn encoder(codec: VideoCodec, hardware: bool) -> EncoderInfo {
     EncoderInfo {
+        adapter: None,
         name: format!("{codec:?}"),
         description: String::new(),
         codec,
@@ -272,7 +273,9 @@ fn a_change_that_waits_is_marked_on_its_tab() {
 fn the_processor_takes_what_it_can_and_the_graphics_card_gives_it_back() {
     let app = TestApp::with_engine("quality-encoder");
     let opened = Opened::on_quality(&app, "Replay");
-    opened.unfold();
+    opened.click_on(AccessibleRole::Button, "Matériel");
+    opened.work_done();
+    assert_eq!(opened.part_shown(), SettingsPart::Hardware);
     // A save tries the encoders of the machine: an armed replay keeps the choices on the page.
     opened.believe_armed();
     let config = || opened.page.settings().draft().config();
@@ -283,19 +286,22 @@ fn the_processor_takes_what_it_can_and_the_graphics_card_gives_it_back() {
     quality.encoders_read(Ok(both));
     opened.settle();
     let before = config().video;
-    opened.choose_answer("Processeur");
+    opened.step("Encodeur", Key::DownArrow);
+    assert_eq!(config().video.encoder, EncoderChoice::Hardware);
+    opened.step("Encodeur", Key::DownArrow);
     assert_eq!(config().video.encoder, EncoderChoice::Cpu);
     assert_eq!(config().video.fps, 30);
-    opened.choose_answer("Carte graphique");
+    opened.step("Encodeur", Key::UpArrow);
     assert_eq!(config().video.fps, before.fps);
-    opened.choose_answer("Automatique");
+    opened.step("Encodeur", Key::UpArrow);
     quality.encoders_read(Ok(processor));
     opened.settle();
-    assert!(!is_enabled(&opened.item(RADIO, "Carte graphique")));
-    let questions = QualitySettings::get(opened.page.ui()).get_advanced();
-    let encoder = questions.iter().find(|question| question.opens_the_shared);
-    let encoder = encoder.expect("encoder");
+    let questions = QualitySettings::get(opened.page.ui()).get_questions();
+    let encoder = questions.row_data(0).expect("encoder");
+    assert!(encoder.choices.row_data(1).expect("graphics").disabled);
     assert!(encoder.warns && encoder.help.starts_with("Aucun encodeur"));
+    opened.step("Encodeur", Key::DownArrow);
+    assert_eq!(config().video.encoder, EncoderChoice::Cpu);
 }
 
 #[test]
@@ -431,8 +437,8 @@ fn every_control_of_the_quality_section_can_be_reached() {
     opened.believe_the_screen(&app.core.config());
     for (tab, folded, least) in [
         ("Replay", true, 20),
-        ("Replay", false, 40),
-        ("Enregistrement", false, 40),
+        ("Replay", false, 36),
+        ("Enregistrement", false, 36),
         ("Enregistrement", true, 20),
     ] {
         opened.click_on(TAB, tab);
@@ -441,6 +447,7 @@ fn every_control_of_the_quality_section_can_be_reached() {
             opened.resize(900, 600);
             opened.press(Key::Home);
         }
+        opened.item(AccessibleRole::Button, "Matériel");
         let controls = opened.reach_every_control();
         assert!(controls >= least, "{tab} {folded} {controls}");
         opened.assert_every_language_fits(&app);

@@ -210,6 +210,11 @@ pub struct SystemFrameEncoder {
     threads_to_lower: bool,
 }
 
+pub(super) struct SystemInput {
+    pub format: ffi::AVPixelFormat,
+    pub device: Option<AVHWDeviceContext>,
+}
+
 impl std::fmt::Debug for SystemFrameEncoder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SystemFrameEncoder")
@@ -226,6 +231,27 @@ impl SystemFrameEncoder {
         frame_rate: AVRational,
         bitrate_kbps: u32,
     ) -> Result<Self> {
+        Self::with_input(
+            encoder,
+            size,
+            time_base,
+            frame_rate,
+            bitrate_kbps,
+            SystemInput {
+                format: system_pixel_format(encoder),
+                device: None,
+            },
+        )
+    }
+
+    pub(super) fn with_input(
+        encoder: &str,
+        size: Size,
+        time_base: AVRational,
+        frame_rate: AVRational,
+        bitrate_kbps: u32,
+        input: SystemInput,
+    ) -> Result<Self> {
         route_ffmpeg_logs();
         let name = CString::new(encoder)
             .map_err(|_| EngineError::Encoder("invalid encoder name".into()))?;
@@ -236,7 +262,10 @@ impl SystemFrameEncoder {
         let mut context = AVCodecContext::new(&codec);
         context.set_width(size.width as i32);
         context.set_height(size.height as i32);
-        context.set_pix_fmt(system_pixel_format(encoder));
+        context.set_pix_fmt(input.format);
+        if let Some(device) = input.device {
+            context.set_hw_device_ctx(device);
+        }
         context.set_time_base(time_base);
         context.set_framerate(frame_rate);
         context.set_gop_size((fps * 2).max(1) as i32);

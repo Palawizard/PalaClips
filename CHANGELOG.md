@@ -6,6 +6,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ## [Non publié]
 
 ### Ajouté
+- Réglages → Matériel permet de choisir la carte qui capture et encode le replay et les
+  enregistrements, ou l'encodage logiciel. Le tableau indique la chroma, la profondeur de
+  couleur et les dimensions mesurées par encodeur à partir d'images de test. Code de @Well2333 (#196).
 - Armement automatique : une notification "Replay armé" nomme le jeu et un son court l'annonce quand le replay
   s'arme tout seul. Rien au désarmement. Les deux suivent les réglages de confirmation (#173).
 - État du replay (armé, désarmé, arrêté sur erreur) ou de l'enregistrement en bas de la barre latérale, sur toutes les pages (#173).
@@ -30,6 +33,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Réglages → Replay et qualité : deux onglets, Replay et Enregistrement, avec les réglages courants. Le reste
   est sous "Avancé", replié, qui nomme les réglages changés. Aucun réglage n'a été retiré. Plusieurs ont un nom
   plus simple : "Tampon" devient "Replay gardé", "Intervalle d'images clés" devient "Écart entre points de coupe".
+- L'encodeur et les codecs quittent Réglages → Replay et qualité pour la section Matériel, et "Processeur"
+  devient "Logiciel · CPU". Une version plus ancienne ne relit pas les réglages tant qu'une carte précise est
+  choisie : remets le mode automatique ou logiciel avant d'y revenir (#196).
 - Réglages : un repère marque ceux qui redémarrent le replay armé. Chaque section a son bouton
   "Valeurs par défaut...", "Général" est classé par sujet, et la lecture et la galerie ont leur section.
   Les réglages de l'ancienne section "Enregistrement" sont dans l'onglet Enregistrement de Replay et qualité.

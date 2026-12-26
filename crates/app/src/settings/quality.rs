@@ -32,6 +32,8 @@ use crate::wiring::on;
 use crate::worker::{Worker, noted};
 use crate::{dialogs, window};
 
+mod capabilities;
+
 const OWNER: Owner = Owner::Settings(Section::Replay);
 
 #[derive(Default)]
@@ -68,6 +70,7 @@ pub struct QualitySection {
     unfolded: Cell<bool>,
     recording: Rc<RecordingSection>,
     state: RefCell<State>,
+    probes: RefCell<capabilities::Probes>,
     asked: RefCell<Vec<Asked>>,
     models: Models,
 }
@@ -88,6 +91,7 @@ impl QualitySection {
             unfolded: Cell::default(),
             recording: RecordingSection::new(ui, core, draft),
             state: RefCell::default(),
+            probes: RefCell::default(),
             asked: RefCell::default(),
             models: Models::default(),
         });
@@ -101,6 +105,7 @@ impl QualitySection {
         shown.set_details(self.models.details.model());
         shown.set_questions(self.models.easy.model());
         shown.set_advanced(self.models.advanced.model());
+        self.offer_the_test();
         let section = Rc::downgrade(self);
         on!(shown, section, on_choose_tab, |section, index| {
             section.choose(QualityTab::ALL[index as usize]);
@@ -120,6 +125,22 @@ impl QualitySection {
         on!(shown, section, on_change_folder, |section| section
             .change_folder());
         on!(shown, section, on_answer, |section, question, choice| {
+            let shown = QualitySettings::get(&section.ui);
+            let Some(row) = shown
+                .get_questions()
+                .iter()
+                .chain(shown.get_advanced().iter())
+                .find(|item| item.place == question)
+            else {
+                return;
+            };
+            if row
+                .choices
+                .row_data(choice as usize)
+                .is_none_or(|item| item.disabled)
+            {
+                return;
+            }
             let answer = section.asked(question, |asked| asked.choices.at(choice));
             if let Some(answer) = answer {
                 section.answer(answer);
@@ -155,7 +176,6 @@ impl QualitySection {
         {
             let mut state = self.state.borrow_mut();
             state.estimates.forget();
-            state.encoders.forget_what_was_lowered();
             state.free_memory = memory.ok().map(|memory| memory.available_bytes);
         }
         self.estimate(&self.draft.config());
@@ -174,6 +194,15 @@ impl QualitySection {
 
     pub fn source_changed(&self) {
         self.state.borrow_mut().estimates.forget();
+    }
+
+    // The encoder is chosen in one section and the quality in another: both are one visit.
+    pub(super) fn forget_what_was_lowered(&self) {
+        self.state.borrow_mut().encoders.forget_what_was_lowered();
+    }
+
+    pub(super) fn stop_probe(&self) {
+        self.probes.borrow_mut().stop();
     }
 
     fn estimate(&self, config: &EngineConfig) {
@@ -218,6 +247,18 @@ impl QualitySection {
         let measured = state.estimates.replay.as_ref();
         let source = measured.map(|estimate| estimate.source_height);
         state.encoders.lower_the_defaults(defaults, saved, source);
+    }
+
+    pub fn restored_encoder(&self, saved: &EngineConfig) -> EngineConfig {
+        let state = self.state.borrow();
+        let source = source_height(state.estimates.replay.as_ref());
+        state.encoders.restored(saved, source)
+    }
+
+    pub fn restore_the_encoder(&self, saved: &EngineConfig) -> EngineConfig {
+        let mut state = self.state.borrow_mut();
+        let source = source_height(state.estimates.replay.as_ref());
+        state.encoders.restore(saved, source)
     }
 
     fn change_folder(self: &Rc<Self>) {
@@ -266,20 +307,24 @@ impl QualitySection {
         );
     }
 
+    fn facts<'a>(&self, state: &'a State, config: &'a EngineConfig) -> Facts<'a> {
+        Facts {
+            language: self.core.language(),
+            config,
+            replay: state.estimates.replay.as_ref(),
+            recording: state.estimates.of_the_recordings(),
+            encoders: &state.encoders,
+            free_memory: state.free_memory,
+        }
+    }
+
     pub fn draw(&self) {
         let config = self.draft.config();
         self.estimate(&config);
         let tab = self.tab.get();
         self.draw_the_tabs(tab, &config);
         let state = self.state.borrow();
-        let facts = Facts {
-            language: self.core.language(),
-            config: &config,
-            replay: state.estimates.replay.as_ref(),
-            recording: state.estimates.of_the_recordings(),
-            encoders: &state.encoders,
-            free_memory: state.free_memory,
-        };
+        let facts = self.facts(&state, &config);
         let shown = QualitySettings::get(&self.ui);
         let estimate = line_row(&facts.estimate(tab), facts.language);
         if !same_line(&shown.get_estimate(), &estimate) {

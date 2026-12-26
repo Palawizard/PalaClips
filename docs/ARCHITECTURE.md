@@ -234,8 +234,41 @@ charges :
 - Encodeurs `h264/hevc/av1` × `nvenc/amf/qsv`, et sur le processeur `h264_mf` (MFT logiciel de
   Windows, `hw_encoding=0`, CBR) et `libsvtav1` (`rtc=1:rc=2:lp=2`, M10 jusqu'à 720p30, M12
   au-delà), tous détectés par un encodage de test réel (`video_encoders`, `EncoderInfo.hardware`).
-  Choix `video.encoder` = `auto` (matériel si un encodeur matériel marche, sinon CPU),
-  `hardware` ou `cpu` (`pick_encoder`) ; HEVC n'existe qu'en matériel. Au démarrage du replay,
+  Réglages → Matériel regroupe le choix de l'encodeur et des codecs de replay et d'enregistrement.
+  `video.encoder` conserve les valeurs `auto` (GPU par défaut, sinon CPU), `hardware` (GPU par
+  défaut exigé) et `cpu` du format 3. Le format 4 protège le choix explicite `{ "device": … }`
+  des anciennes versions. Revenir à un choix générique rétablit le format 3 sur disque.
+- `capture_encoders` teste chaque carte DXGI en 720p60 sur son propre périphérique D3D11.
+  La clé associe fournisseur, modèle, sous-système et adresse PCI de rendu, ou LUID si cette
+  adresse est inconnue. Plusieurs écrans virtuels peuvent partager la même carte. Le LUID peut
+  changer au redémarrage. Une carte choisie absente produit `adapter_unavailable`.
+  `working_encoder` et le test du format de sortie respectent ce choix. Le fil `palaclips-wgc`
+  crée la session Windows Graphics Capture sur la carte choisie. La première texture est
+  vérifiée avant d'ouvrir l'encodeur et partagée avec le second flux. Le choix automatique,
+  la lecture, l'export et la compression conservent leur périphérique par défaut.
+- Dans Matériel, un processus `--probe-video-formats` par encodeur reçoit le choix de carte
+  et de codec sur son entrée standard. La page conserve les résultats par carte et encodeur,
+  annule la mesure en quittant la page ou en changeant de carte et permet de la relancer.
+  Le processus écrit une ligne JSON par format, d'abord sans limites, puis avec les siennes. Un
+  pilote peut le faire planter (Quick Sync en HEVC 10 bits sur un pilote 32.0.101.6790) : les
+  lignes déjà reçues restent affichées avec "Test incomplet", et la cause va dans le journal, comme
+  celle de chaque format refusé. Il tourne en priorité basse
+  et s'arrête avec l'application, même si elle plante (Job Object).
+  La mesure peut retarder la capture (jusqu'à 0,4 s relevé avec une carte Intel et une RTX 4060
+  mesurées ensemble) : replay armé ou enregistrement en cours, elle ne part que par le bouton. Une
+  capture qui commence arrête la mesure en cours.
+  Le délai maximal est de 45 secondes par encodeur. Le test détaillé est indépendant du test
+  de disponibilité du moteur et ne touche pas au tampon de replay.
+  `encode::capabilities` énumère les formats YUV proposés par FFmpeg et lit la chroma et la
+  profondeur sur l'image décodée. Les limites de chaque axe sont recherchées sur des images
+  dont l'autre côté mesure 256 pixels. La recherche s'arrête à 32768 sans déclarer cette
+  borne comme une limite du matériel. L'essai aux deux maxima réunis dépend d'un budget
+  mémoire. Sans validation de l'image complète, un astérisque signale les limites séparées.
+  Le tableau décrit les combinaisons vérifiées avec le pilote et la version FFmpeg installés.
+- Une carte imposée ne donne lieu à aucun repli vers une autre carte ou vers le processeur, sauf
+  pour le 2e encodage d'un enregistrement : si la carte le refuse, le processeur le fait et
+  l'alerte `record_encoder_cpu` le dit, comme sans carte imposée.
+  Sans carte imposée, HEVC reste réservé au matériel. Au démarrage du replay,
   `working_encoder` n'essaie que les encodeurs du codec et du type choisis, et tous seulement si
   aucun de ceux-là ne marche.
 - Débit constant : crête égale au débit réglé, tampon d'une seconde (`set_bitrate`). Le pilote AMD ne s'y tient que si
@@ -321,12 +354,14 @@ tenu pendant un appel système bloquant.
 |---|---|---|---|
 | Capture (callback WGC) | images WGC | "dernière image" (texture GPU) | un `CopyResource`, jamais de travail lourd |
 | Vidéo (`palaclips-video`) | dernière image | `AVPacket` vidéo (canal borné) | pacer CFR sur QPC + conversion GPU + encodeur : une seule session matérielle |
+| Capture sur une carte choisie (`palaclips-wgc`) | carte graphique, cible | session WGC | ouvre la session sur la carte choisie, puis fait tourner sa file de messages |
 | Audio × N (`palaclips-audio-<piste>`, un par source) | WASAPI | `AVPacket` AAC ou Opus (canal borné) | 48 kHz stéréo f32, `WaitForMultipleObjects` (arrêt, données, défaut changé), réveil après 50 ms sans paquet pour combler ; gain, décalage de synchro, `GapFiller`, encodage dans le même fil |
 | Moteur (`palaclips-engine`) | commandes (`EngineHandle`) + paquets de tous les flux + alertes des pistes | un `PacketRing` par flux, événements | un seul fil : armer, désarmer, sauvegarder, reconfigurer ; `select` sur les canaux, réveil chaque seconde pour `replay_stats` ; paquets partagés par référence FFmpeg (`av_packet_clone`), sans copie, pour le replay et (phase 6) l'enregistreur |
 | Écriture replay (`palaclips-replay-save`) | instantané du `PacketRing` | MP4 | lancée à la sauvegarde, n'arrête pas la capture ; un fil par sauvegarde, attendu à l'arrêt du moteur |
 | Enregistreur | paquets | MP4 hybride | écriture continue ; la fin d'un enregistrement ou d'un clip prolongé s'écrit dans son propre fil, attendu à l'arrêt du moteur |
 | Sources | sondes Windows | listes + crêtes | actif seulement si l'UI est ouverte ou rattachement en attente |
 | Bibliothèque | dossier des clips | index SQLite + miniatures | notifications de fichiers, pas de polling |
+| Mesure des formats (`encoder-probe`) | encodeur, carte | lignes du tableau de Matériel | un processus par encodeur, attendu par ce fil |
 | Lecteur, fichier (`player-file`) | MP4 | paquets vidéo, échantillons par piste | seul à lire le fichier ; s'arrête à 0,5 s de son et 8 images d'avance, à 10 s de son si seules des images manquent, ou à 96 Mo de paquets |
 | Lecteur, image (`player-image`) | paquets vidéo, horloge | fenêtre donnée par l'appelant | décode, convertit et affiche sur le même fil et le même périphérique D3D11 |
 | Lecteur, son (`player-sound`) | échantillons par piste | sortie WASAPI partagée, horloge | mélange les pistes et publie la position entendue |
@@ -499,7 +534,7 @@ d'une erreur système.
 | `onboarding_needed` / `first_launch_checks` / `finish_onboarding` | premier lancement guidé (APP-06) : `onboarding_needed` vaut vrai seulement si `settings.json` n'existait pas (`onboarded` absent d'un fichier existant = déjà fait) ; `first_launch_checks` renvoie `{ windows_build, windows_supported (≥ 20348), clips_dir_problem }` (le dossier des clips est créé et testé par un fichier vide aussitôt supprimé) ; `finish_onboarding` écrit `onboarded: true` ("Passer" et "Terminer"), puis arme le replay si `replay.arm_on_startup` ; avant, le moteur démarre sans l'armer ; une réinitialisation des réglages garde `onboarded` |
 | `export_diagnostic` / `open_diagnostic` | `diagnostic::entries` + `write_archive` vers le zip choisi : `system.txt` (version, Windows, processeur, mémoire, cartes graphiques et pilotes, HAGS, écrans et HDR, encodeurs, périphériques audio), `settings.json` et `logs/*.log` ; chemin du profil remplacé par `%USERPROFILE%` et nom du PC par `[pc]` partout ; nom d'utilisateur et mots du nom complet du compte (`NetUserGetInfo` niveau 10) remplacés par `[user]` dans les noms de périphériques, les réglages et les journaux (pas dans le reste de `system.txt`, où "RTX 4070 SUPER" se ferait masquer) ; titre de fenêtre capturée masqué ; `system.txt` donne aussi le fuseau horaire (les journaux sont en UTC) et, sous "Fichiers omis", chaque fichier illisible avec sa cause ; erreur `diagnostic_failed { detail }`. Même contenu par `palaclips-cli diagnostic --out` ; `open_diagnostic` ouvre dans l'Explorateur le dernier zip exporté pendant la session |
 | `open_clips_dir` | crée le dossier des clips au besoin et l'ouvre dans l'Explorateur ; s'il a disparu alors que la bibliothèque contient des clips, ne crée rien et répond `clips_folder_unreachable` |
-| `encoders` | encodeurs matériels et CPU (`{ name, description, codec, hardware, failure }`) détectés par encodage de test (ENC-01), mis en cache pour la session ; un codec sans encodeur pour le choix courant est grisé dans Réglages |
+| `encoders` | encodeurs matériels et CPU (`{ name, description, codec, hardware, adapter?, failure }`) détectés par encodage de test (ENC-01), mis en cache pour la session. Réglages → Matériel grise les codecs indisponibles sur la carte choisie. |
 | `list_clips` / `clip_games` | clips de la bibliothèque (index SQLite) : filtres `game`, `kind` (`replay` / `recording`, d'après le nom), `favorites`, `since_ms`, `search` (nom ou jeu), tri `newest` / `oldest` / `largest` / `longest` / `name`, `limit` ; seuls les clips du dossier courant (racine + un niveau). Chaque clip : `path`, `name`, `game`, `kind`, `modified_ms`, `size_bytes`, `duration_secs`, `fps` (cadence vidéo moyenne, pas d'image du lecteur), `tracks` (titres), `thumbnail`, `favorite` |
 | `clip_beside` | clip précédent ou suivant dans la liste de `list_clips` (Page préc. et Page suiv. dans le lecteur) ; un clip que les filtres cachent a ses voisins dans toute la bibliothèque ; rien avant le premier ni après le dernier |
 | `get_clip` | un clip de la bibliothèque ; fichier disparu → `file_missing` et retrait de la bibliothèque (`LibraryChanged { removed }`) si le dossier des clips est accessible, chemin inconnu → `clip_unknown`. Sert à ouvrir le lecteur depuis "Derniers clips" |
@@ -632,7 +667,7 @@ ou un replay déjà armé l'oublie. Le désarmement n'est pas annoncé.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `not_enough_space { drive, missing_mb, kept_mb }`, `encoder_reset`, `replay_restarted`, `replay_folder_unavailable { path }`, `no_hardware_encoder`, `no_video_encoder`,
-`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA ; une notification sans son les annonce aussi au lancement), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
+`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA ; une notification sans son les annonce aussi au lancement), `adapter_unavailable` (la carte choisie manque ou aucun de ses encodeurs ne marche : un autre encodeur est à choisir dans Réglages → Matériel), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
 enregistrement, une fois), `recording_recovered { name }` (enregistrement interrompu remuxé au
@@ -722,7 +757,7 @@ Raccourci global : `global-hotkey` 0.11 ; `Alt+F10` →
 
 | Quoi | Où |
 |---|---|
-| Réglages (`settings.json` : `{ schema_version, engine, feedback, hotkeys, player, theme, language, auto_arm, on_close, onboarded, … }`, format 2 : noms de pistes par défaut à `null`, versionné ; contenu illisible → `.bak` + défauts ; lecture impossible → défauts sans écraser ; version plus récente → défauts sans écraser) | `%APPDATA%\com.palawi.palaclips\` |
+| Réglages (`settings.json` : `{ schema_version, engine, feedback, hotkeys, player, theme, language, auto_arm, on_close, onboarded, … }`, format 4 si une carte graphique est imposée, sinon 3 ; noms de pistes par défaut à `null` ; contenu illisible → `.bak` + défauts ; lecture impossible → défauts sans écraser ; version plus récente → défauts sans écraser) | `%APPDATA%\com.palawi.palaclips\` |
 | Journaux (`tracing` sans couleurs, filtre `warn,palaclips=info,palaclips_engine=info,palaclips_app_core=info` ou `RUST_LOG` ; un fichier `palaclips.AAAA-MM-JJ.log` par jour, 7 gardés ; les paniques y sont écrites) | `%LOCALAPPDATA%\com.palawi.palaclips\logs\` (ou `<dossier>\local\logs\`) |
 | Index de la bibliothèque (SQLite, table `clips` : chemin, nom, jeu, type, date, taille, durée, pistes, miniature, favori, mixage ; table `missing_clips` : favori et mixage des clips introuvables, rendus à leur retour ; WAL) | `library.db` à côté de `settings.json` (`%APPDATA%\com.palawi.palaclips\`, ou `PALACLIPS_CONFIG_DIR`) ; le dossier des clips reste la source de vérité |
 | Miniatures | `%LOCALAPPDATA%\com.palawi.palaclips\cache\` (miniatures : `thumbnails\<nom du clip>.jpg`, 480 px, dernière image clé, écrites à la sauvegarde) ; avec `PALACLIPS_CONFIG_DIR`, `<dossier>\local\cache\`, pour qu'aucun fichier de test ne sorte du dossier isolé |

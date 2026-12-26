@@ -8,7 +8,11 @@ use crate::view::format::{UNKNOWN, dimensions, number, percent};
 use crate::view::status::ReplayPhase;
 
 const MIB: f64 = 1024.0 * 1024.0;
-const ENCODER_ALERTS: [&str; 2] = ["no_hardware_encoder", "no_video_encoder"];
+const ENCODER_ALERTS: [&str; 3] = [
+    "no_hardware_encoder",
+    "no_video_encoder",
+    "adapter_unavailable",
+];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Measures {
