@@ -40,15 +40,13 @@ impl Drop for Session {
     }
 }
 
-// The convenience start_free_threaded always creates the default device.
-// Use the library's lower level API so its frame pool owns the selected device.
+// The usual start of the library always takes the default card.
 pub(super) fn start<T: TryInto<GraphicsCaptureItemType> + Copy + Send + 'static>(
     settings: Settings<(Arc<Shared>, Sender<()>), T>,
     choice: EncoderChoice,
 ) -> Result<Control> {
     if !matches!(choice, EncoderChoice::Device(_)) {
-        return FrameSink::start_free_threaded(settings)
-            .map_err(|error| EngineError::Capture(error.to_string()));
+        return FrameSink::start_free_threaded(settings).map_err(cause);
     }
     let (ready, receiver) = bounded(1);
     let worker = std::thread::Builder::new()
@@ -56,7 +54,7 @@ pub(super) fn start<T: TryInto<GraphicsCaptureItemType> + Copy + Send + 'static>
         .spawn(move || {
             // SAFETY: a fresh worker enters the MTA and balances it on this thread.
             unsafe { RoInitialize(RO_INIT_MULTITHREADED) }
-                .map_err(|_| Failure::FailedToInitWinRT)?;
+                .map_err(noted(Failure::FailedToInitWinRT))?;
             let outcome = dispatched(|| {
                 let item = (*settings.item())
                     .try_into()
@@ -115,8 +113,25 @@ pub(super) fn start<T: TryInto<GraphicsCaptureItemType> + Copy + Send + 'static>
                 .ok()
                 .and_then(|r| r.err())
                 .unwrap_or(Failure::FailedToStartCaptureThread);
-            Err(EngineError::Capture(error.to_string()))
+            Err(cause(error))
         }
+    }
+}
+
+// What was refused keeps its own code, and with it the link to the setting that fixes it.
+fn cause(failure: Failure<EngineError>) -> EngineError {
+    match failure {
+        Failure::NewHandlerError(error) | Failure::FrameHandlerError(error) => error,
+        other => EngineError::Capture(other.to_string()),
+    }
+}
+
+fn noted<E: std::fmt::Display>(
+    failure: Failure<EngineError>,
+) -> impl FnOnce(E) -> Failure<EngineError> {
+    move |error| {
+        tracing::warn!(%error, %failure, "capture on the chosen graphics card");
+        failure
     }
 }
 
@@ -128,11 +143,11 @@ fn dispatched(run: impl FnOnce() -> CaptureResult) -> CaptureResult {
     };
     // SAFETY: this MTA worker has no dispatcher yet and pumps its own queue.
     let controller = unsafe { CreateDispatcherQueueController(options) }
-        .map_err(|_| Failure::FailedToCreateDispatcherQueueController)?;
+        .map_err(noted(Failure::FailedToCreateDispatcherQueueController))?;
     let result = run();
     let action = controller
         .ShutdownQueueAsync()
-        .map_err(|_| Failure::FailedToShutdownDispatcherQueue)?;
+        .map_err(noted(Failure::FailedToShutdownDispatcherQueue))?;
     // SAFETY: this thread stays in the message loop until the shutdown callback posts WM_QUIT.
     let thread = unsafe { GetCurrentThreadId() };
     action
@@ -140,7 +155,7 @@ fn dispatched(run: impl FnOnce() -> CaptureResult) -> CaptureResult {
             // SAFETY: the message contains no pointers and targets the dispatcher owner.
             unsafe { PostThreadMessageW(thread, WM_QUIT, WPARAM::default(), LPARAM::default()) }
         }))
-        .map_err(|_| Failure::FailedToSetDispatcherQueueCompletedHandler)?;
+        .map_err(noted(Failure::FailedToSetDispatcherQueueCompletedHandler))?;
     pump()?;
     result
 }
@@ -159,5 +174,18 @@ fn pump() -> CaptureResult {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_card_lost_while_the_capture_starts_keeps_its_own_error() {
+        let lost = cause(Failure::NewHandlerError(EngineError::AdapterUnavailable));
+        assert!(matches!(lost, EngineError::AdapterUnavailable));
+        let other = cause(Failure::FailedToInitWinRT);
+        assert!(matches!(other, EngineError::Capture(_)));
     }
 }

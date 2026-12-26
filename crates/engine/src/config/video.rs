@@ -48,8 +48,7 @@ pub enum EncoderChoice {
     Device(AdapterId),
 }
 
-// DXGI enumeration order and LUIDs can change after a reboot. Prefer the PCI
-// location, including for two boards of the same model.
+// The order of the cards and their LUID change after a restart; their PCI address does not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdapterId {
     pub vendor: u32,

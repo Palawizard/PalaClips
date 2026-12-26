@@ -1,7 +1,6 @@
 use super::*;
 
-// Exercise WGC against a window created by the test. Never capture a monitor
-// or another app, and never write frames or packets to disk.
+// The only window captured is the one the test opens, and nothing is written to the disk.
 #[test]
 #[ignore = "requires an interactive Windows desktop and hardware video encoding"]
 fn selected_adapter_captures_and_encodes_a_test_window() -> Result<()> {
@@ -133,6 +132,7 @@ impl VideoCapture {
                 latest: Mutex::new(None),
                 counters: Mutex::default(),
                 closed: AtomicBool::new(false),
+                broken: AtomicBool::new(false),
                 of_a_window: false,
                 stop: AtomicBool::new(false),
             }),

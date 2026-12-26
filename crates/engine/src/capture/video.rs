@@ -394,6 +394,7 @@ struct Shared {
     latest: Mutex<Option<LatestFrame>>,
     counters: Mutex<CaptureCounters>,
     closed: AtomicBool,
+    broken: AtomicBool,
     of_a_window: bool,
     stop: AtomicBool,
 }
@@ -412,6 +413,9 @@ impl Shared {
 
     // A screen that is unplugged ends its capture the same way as a game that closes.
     fn why_it_closed(&self) -> Option<EngineError> {
+        if self.broken.load(Ordering::Relaxed) {
+            return Some(EngineError::VideoCaptureStopped);
+        }
         let closed = self.closed.load(Ordering::Relaxed);
         closed.then_some(if self.of_a_window {
             EngineError::CapturedWindowClosed
@@ -426,25 +430,8 @@ struct FrameSink {
     first_frame: Sender<()>,
 }
 
-impl GraphicsCaptureApiHandler for FrameSink {
-    type Flags = (Arc<Shared>, Sender<()>);
-    type Error = EngineError;
-
-    fn new(context: Context<Self::Flags>) -> Result<Self> {
-        let multithread: ID3D11Multithread = context
-            .device
-            .cast()
-            .map_err(|error| EngineError::Capture(error.message()))?;
-        // SAFETY: plain COM call on a valid interface, before any concurrent use of the context.
-        let _was_protected = unsafe { multithread.SetMultithreadProtected(true) };
-        let (shared, first_frame) = context.flags;
-        Ok(Self {
-            shared,
-            first_frame,
-        })
-    }
-
-    fn on_frame_arrived(&mut self, frame: &mut Frame, _: InternalCaptureControl) -> Result<()> {
+impl FrameSink {
+    fn keep(&self, frame: &Frame) -> Result<()> {
         let size = Size::new(frame.width(), frame.height());
         let mut latest = self.shared.latest.lock();
         let (texture, count) = match latest.as_ref() {
@@ -469,6 +456,34 @@ impl GraphicsCaptureApiHandler for FrameSink {
             size,
             count: count + 1,
         });
+        Ok(())
+    }
+}
+
+impl GraphicsCaptureApiHandler for FrameSink {
+    type Flags = (Arc<Shared>, Sender<()>);
+    type Error = EngineError;
+
+    fn new(context: Context<Self::Flags>) -> Result<Self> {
+        let multithread: ID3D11Multithread = context
+            .device
+            .cast()
+            .map_err(|error| EngineError::Capture(error.message()))?;
+        // SAFETY: plain COM call on a valid interface, before any concurrent use of the context.
+        let _was_protected = unsafe { multithread.SetMultithreadProtected(true) };
+        let (shared, first_frame) = context.flags;
+        Ok(Self {
+            shared,
+            first_frame,
+        })
+    }
+
+    fn on_frame_arrived(&mut self, frame: &mut Frame, _: InternalCaptureControl) -> Result<()> {
+        // The library ends the capture without a word: the last image would stay for good.
+        self.keep(frame).inspect_err(|error| {
+            tracing::error!(%error, "image of the capture lost");
+            self.shared.broken.store(true, Ordering::Relaxed);
+        })?;
         let _ = self.first_frame.try_send(());
         Ok(())
     }
