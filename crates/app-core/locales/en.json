@@ -12,7 +12,8 @@
     "compress": "Compress",
     "armed": "Armed",
     "disarmed": "Disarmed",
-    "recording": "Recording"
+    "recording": "Recording",
+    "failed": "Error"
   },
   "gallery": {
     "count": {

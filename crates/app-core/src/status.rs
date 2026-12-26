@@ -7,8 +7,9 @@ use serde::Serialize;
 use crate::actions::{CLIP_FAILED, CLIP_INCOMPLETE, CLIPS_FAILED};
 use crate::i18n::{self, Language};
 
+pub(crate) const REPLAY_ARM_FAILED: &str = "replay_arm_failed";
 const REPLAY_STOPPED: &str = "replay_stopped";
-pub const REPLAY_FAILURES: [&str; 2] = ["replay_arm_failed", REPLAY_STOPPED];
+pub const REPLAY_FAILURES: [&str; 2] = [REPLAY_ARM_FAILED, REPLAY_STOPPED];
 pub const CLIP_NOT_LISTED: &str = "clip_not_listed";
 pub(crate) const HOTKEY_UNAVAILABLE: &str = "hotkey_unavailable";
 pub const HOTKEYS_TAKEN: &str = "hotkeys_taken";
@@ -81,6 +82,11 @@ pub struct AppStatus {
 }
 
 impl AppStatus {
+    pub fn replay_failed(&self) -> bool {
+        let failed = |alert: &ActiveAlert| REPLAY_FAILURES.contains(&alert.text.code);
+        self.state == EngineState::Idle && self.alerts.iter().any(failed)
+    }
+
     #[expect(clippy::too_many_lines)]
     pub fn apply(&mut self, event: &EngineEvent) {
         match event {

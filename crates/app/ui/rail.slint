@@ -72,6 +72,7 @@ component ReplayState inherits VerticalLayout {
             filled: !root.off;
             tone: root.off ? Theme.ink-3
                 : Shell.replay.mark == RailMark.recording ? Theme.rec
+                : Shell.replay.mark == RailMark.failed ? Theme.warn
                 : Theme.ink;
         }
     }

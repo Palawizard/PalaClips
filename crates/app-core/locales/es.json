@@ -12,7 +12,8 @@
     "compress": "Comprimir",
     "armed": "Activada",
     "disarmed": "Desactivada",
-    "recording": "Grabando"
+    "recording": "Grabando",
+    "failed": "Error"
   },
   "gallery": {
     "count": {

@@ -1,22 +1,24 @@
-use palaclips_app_core::view::status::state_keys;
-use palaclips_engine::events::EngineState;
+use palaclips_app_core::view::status::ReplayMark;
 use slint::Global;
 
 use super::Page;
 use crate::ui::{RailMark, RailState, Shell};
 
 impl Page {
-    pub(super) fn show_state(&self, state: EngineState) {
-        let (word, said) = state_keys(state);
-        let mark = match state {
-            EngineState::Idle => RailMark::Disarmed,
-            EngineState::ReplayArmed => RailMark::Armed,
-            EngineState::Recording => RailMark::Recording,
+    pub(super) fn show_state(&self) {
+        let Ok(status) = self.core.status() else {
+            return;
         };
+        let mark = ReplayMark::of(&status);
         Shell::get(&self.ui).set_replay(RailState {
-            mark,
-            word: word.into(),
-            said: said.into(),
+            mark: match mark {
+                ReplayMark::Disarmed => RailMark::Disarmed,
+                ReplayMark::Armed => RailMark::Armed,
+                ReplayMark::Recording => RailMark::Recording,
+                ReplayMark::Failed => RailMark::Failed,
+            },
+            word: mark.short_key().into(),
+            said: mark.name_key().into(),
         });
     }
 }
@@ -25,6 +27,7 @@ impl Page {
 mod tests {
     use palaclips_app_core::testing::TestApp;
     use palaclips_app_core::view::destination::View;
+    use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
     use slint::private_unstable_api::re_exports::AccessibleRole;
 
     use super::super::place_of;
@@ -32,15 +35,50 @@ mod tests {
     use crate::testing::{Opened, label, state_changed};
     use crate::ui::Place;
 
-    const STATES: [(EngineState, RailMark, &str); 3] = [
-        (
-            EngineState::Recording,
-            RailMark::Recording,
-            "Enregistrement en cours",
-        ),
-        (EngineState::ReplayArmed, RailMark::Armed, "Replay armé"),
-        (EngineState::Idle, RailMark::Disarmed, "Replay désarmé"),
-    ];
+    fn failed(code: &'static str) -> EngineEvent {
+        EngineEvent::Alert {
+            severity: Severity::Error,
+            text: Localized::new(code).with("reason", "x"),
+            message: String::new(),
+        }
+    }
+
+    fn marks() -> [(EngineEvent, RailMark, &'static str); 6] {
+        let error = "Replay arrêté sur erreur";
+        [
+            (
+                state_changed(EngineState::Recording),
+                RailMark::Recording,
+                "Enregistrement en cours",
+            ),
+            (
+                state_changed(EngineState::ReplayArmed),
+                RailMark::Armed,
+                "Replay armé",
+            ),
+            (
+                state_changed(EngineState::Idle),
+                RailMark::Disarmed,
+                "Replay désarmé",
+            ),
+            (failed("replay_arm_failed"), RailMark::Failed, error),
+            (
+                state_changed(EngineState::ReplayArmed),
+                RailMark::Armed,
+                "Replay armé",
+            ),
+            (
+                state_changed(EngineState::Idle),
+                RailMark::Disarmed,
+                "Replay désarmé",
+            ),
+        ]
+    }
+
+    fn happens(app: &TestApp, opened: &Opened, event: EngineEvent) {
+        app.receive(event.clone());
+        opened.receive(event);
+    }
 
     fn says(opened: &Opened, said: &str) -> usize {
         let texts = opened.items(AccessibleRole::Text).into_iter();
@@ -54,13 +92,26 @@ mod tests {
         let shell = Shell::get(opened.page.ui());
         for view in View::ALL.into_iter().filter(|view| *view != View::Status) {
             shell.invoke_open_view(place_of(view));
-            for (state, mark, said) in STATES {
-                opened.receive(state_changed(state));
-                opened.settle();
+            for (event, mark, said) in marks() {
+                happens(&app, &opened, event);
                 assert_eq!(shell.get_replay().mark, mark);
-                assert_eq!(says(&opened, said), 1, "{view:?} {state:?}");
+                assert_eq!(says(&opened, said), 1, "{view:?} {mark:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_replay_that_breaks_is_not_shown_as_disarmed() {
+        let app = TestApp::new("rail-state-broken");
+        let opened = Opened::at(&app, Place::Gallery);
+        let shell = Shell::get(opened.page.ui());
+        happens(&app, &opened, state_changed(EngineState::ReplayArmed));
+        happens(&app, &opened, failed("replay_stopped"));
+        happens(&app, &opened, state_changed(EngineState::Idle));
+        assert_eq!(shell.get_replay().mark, RailMark::Failed);
+        let code = "replay_stopped";
+        happens(&app, &opened, EngineEvent::AlertCleared { code });
+        assert_eq!(shell.get_replay().mark, RailMark::Disarmed);
     }
 
     #[test]
@@ -69,5 +120,24 @@ mod tests {
         app.receive(state_changed(EngineState::ReplayArmed));
         let opened = Opened::at(&app, Place::Gallery);
         assert_eq!(says(&opened, "Replay armé"), 1);
+    }
+
+    #[test]
+    fn a_window_opened_after_a_failure_shows_it() {
+        let app = TestApp::new("rail-state-opened-broken");
+        app.receive(failed("replay_arm_failed"));
+        let opened = Opened::at(&app, Place::Gallery);
+        assert_eq!(says(&opened, "Replay arrêté sur erreur"), 1);
+    }
+
+    #[test]
+    fn every_language_fits_in_the_rail_of_a_small_window() {
+        let app = TestApp::new("rail-state-languages");
+        let opened = Opened::at(&app, Place::Gallery);
+        opened.resize(900, 600);
+        for (event, ..) in marks() {
+            happens(&app, &opened, event);
+            opened.assert_every_language_fits(&app);
+        }
     }
 }

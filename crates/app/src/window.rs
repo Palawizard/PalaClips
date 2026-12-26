@@ -119,7 +119,7 @@ pub fn begin(page: &Page) {
 pub fn listen(page: &Rc<Page>) {
     WINDOW.set(Some(page.clone()));
     OPEN.store(true, Ordering::Relaxed);
-    page.engine_state(page.core().state());
+    page.catch_up();
 }
 
 pub fn apply_theme(ui: &MainWindow, theme: Theme) {
