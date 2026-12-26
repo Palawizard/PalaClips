@@ -10,7 +10,7 @@ use crate::AppCore;
 use crate::actions::Action;
 use crate::notice::Opens;
 use crate::settings::AutoArm;
-use crate::status::REPLAY_ARM_FAILED;
+use crate::status::{REPLAY_ARM_FAILED, REPLAY_NOT_DISARMED};
 use crate::tray::TrayAction;
 use crate::view::games::app_name;
 
@@ -79,6 +79,9 @@ impl Passed {
             EngineEvent::PostRoll { .. } => self.video = true,
             EngineEvent::Alert { text, .. } if text.code == REPLAY_ARM_FAILED => {
                 self.arming_for = None;
+            }
+            EngineEvent::Alert { text, .. } if text.code == REPLAY_NOT_DISARMED => {
+                self.disarmed_by_hand = None;
             }
             _ => {}
         }
