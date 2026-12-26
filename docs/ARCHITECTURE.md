@@ -263,7 +263,7 @@ charges :
 - Enregistrement : `movflags +hybrid_fragmented`.
 - Titre de chaque piste audio dans les métadonnées.
 - Nom : `<Jeu>_<AAAA-MM-JJ_HH-MM-SS>[_replay].mp4` dans `<dossier>/<Jeu>/`.
-- Vérification d'espace disque → `disk_almost_full` / `disk_full`.
+- Vérification d'espace disque → `disk_almost_full` / `disk_full`. Un export, une compression ou un assemblage qui remplirait le disque est refusé avant d'écrire (v2.2 pour les deux premiers).
 
 **`record`**
 - Partage capture et encodeur avec le replay.
@@ -502,7 +502,7 @@ d'une erreur système.
 | `get_clip` | un clip de la bibliothèque ; fichier disparu → `file_missing` et retrait de la bibliothèque (`LibraryChanged { removed }`) si le dossier des clips est accessible, chemin inconnu → `clip_unknown`. Sert à ouvrir le lecteur depuis "Derniers clips" |
 | `clip_mix` / `set_clip_mix` | GAL-04 : état du lecteur par clip, `{ tracks: [{ volume, mute, solo }], full_mix_chosen }` (colonne `mix` de la bibliothèque, suit le renommage ; volume borné à 0-1) ; `null` = jamais réglé. `full_mix_chosen` = la piste 1 a été coupée ou réactivée à la main, ou le solo donné par le réglage a été relâché ; sinon les réglages `mute_full_mix` et `solo_full_mix` s'appliquent par-dessus : piste 1 coupée, sauf si elle est en solo, ou seule, sauf si une autre piste a été réglée |
 | `set_clip_favorite` / `rename_clip` / `trash_clip` / `reveal_clip` | GAL-05 : favori ; renommer le fichier (mêmes règles de nom que les dossiers de jeux, miniature renommée, favori gardé) ; Corbeille (`IFileOperation` + `FOFX_RECYCLEONDELETE`), refusée avec `no_recycle_bin` là où Windows supprimerait pour de bon : le clip revient dans la galerie, qui demande avant `delete_clips_for_good` ; Explorateur sur le fichier. Un chemin absent de la bibliothèque est refusé (`clip_unknown`) |
-| `quota_preview` | STO-04 : taille totale et clips qui seraient supprimés (plus anciens, jamais un favori ni un enregistrement en cours) ; relit d'abord tout le dossier : inaccessible → `clips_folder_unreachable`, sous-dossier ou vidéo impossible à lire → `clips_unreadable { path }`, vidéo encore en cours d'écriture ou verrouillée → `clip_busy { name }`. Exceptions : le dossier par défaut pas encore créé, les sous-dossiers cachés et système de Windows et, quand le dossier des clips est un disque entier, ceux que le compte n'a pas le droit de lire (`WindowsApps`) sans clip connu. Un `.mp4` abîmé est ignoré, donc jamais compté ni supprimé. Sans ce refus, des clips jamais montrés seraient supprimés plus tard |
+| `quota_preview` | STO-04 : taille totale et clips qui seraient supprimés (plus anciens, jamais un favori ni un enregistrement en cours) ; relit d'abord tout le dossier : inaccessible → `clips_folder_unreachable`, sous-dossier ou vidéo impossible à lire → `clips_unreadable { path }`, vidéo encore en cours d'écriture ou verrouillée → `clip_busy { name }` (v2.2 : aussi pour un clip renommé alors qu'il est ouvert ailleurs). Exceptions : le dossier par défaut pas encore créé, les sous-dossiers cachés et système de Windows et, quand le dossier des clips est un disque entier, ceux que le compte n'a pas le droit de lire (`WindowsApps`) sans clip connu. Un `.mp4` abîmé est ignoré, donc jamais compté ni supprimé. Sans ce refus, des clips jamais montrés seraient supprimés plus tard |
 | `clip_peaks` | forme d'onde de chaque piste, lue dans le clip lui-même : 200 pics (0-255) par seconde, chacun à son temps dans le fichier, sans fichier intermédiaire |
 | `clip_files` | GAL-05 : chemins vérifiés des clips glissés hors de la fenêtre ; `library::drag_files` les donne à Windows comme l'Explorateur, en copie seulement, et rend la main au dépôt |
 | `copy_clip` | GAL-05 : copie le fichier dans le presse-papiers (`CF_HDROP`) pour le coller dans Discord ou l'Explorateur |
@@ -664,7 +664,7 @@ Erreurs du remplacement d'un clip par son extrait (v2.1) : `replace_in_use`, `re
 `no_recycle_bin` (lecteur sans Corbeille, fichier trop gros). Si le fichier a disparu sans que Windows confirme la
 Corbeille : `clip_maybe_lost`, et le clip sort de la bibliothèque. Une suppression définitive refusée parce que
 le fichier est ouvert ailleurs : `clip_in_use`. Ces raisons arrivent dans `clip_failed` ou `clips_failed`, qui
-nomment le clip.
+nomment le clip : un message par raison différente (v2.2).
 Raisons (`reason`) d'une capture arrêtée : `video_capture_stopped` (fil de capture ou d'encodage terminé sans autre
 cause), `video_encoder_stopped` (encodeur en erreur), `track_stopped` (fil d'une piste audio terminé),
 `captured_window_closed` (fenêtre seulement : un écran débranché donne `video_capture_stopped` ou l'écran manquant),

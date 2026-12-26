@@ -194,7 +194,7 @@ mod tests {
         app.core.open_library().expect("library");
         app.stop_watching();
         let filler = named(&[&filler]);
-        assert_eq!(app.core.set_clips_favorite(filler, true).1, None);
+        assert!(app.core.set_clips_favorite(filler, true).1.is_empty());
         app.core.quota_preview(1).expect("preview");
         let quota = serde_json::json!({ "storage": { "quota_gb": 1 } });
         app.core.set_config(quota).expect("quota");
