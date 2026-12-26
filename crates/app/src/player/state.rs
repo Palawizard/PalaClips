@@ -149,17 +149,15 @@ impl Opened {
 
     // The files keep a full mix that only the setting muted, so this reads the mix someone chose.
     pub fn export(&mut self, language: Language, replaces: bool) -> Option<ExportInput> {
-        // The clip gives its own name to what replaces it.
-        let ready = replaces || self.extract.is_ready();
-        if self.export.running || !ready {
+        if self.export.running {
             return None;
         }
-        self.export = Export::started();
         let (path, cut) = (&self.clip.path, self.cut);
-        Some(ExportInput {
-            replaces,
-            ..self.extract.request(path, cut, &self.mix, language)
-        })
+        let request = self
+            .extract
+            .request(path, cut, &self.mix, language, replaces)?;
+        self.export = Export::started();
+        Some(request)
     }
 
     // The part that is kept and the mix someone chose go with the clip.

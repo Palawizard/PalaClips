@@ -50,7 +50,7 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
         ("Notification", Box::new(|| core.feedback().toast)),
         ("Lire un clip", Box::new(|| core.player().play_on_click)),
         (
-            "Demander avant de remplacer",
+            "Demander avant de remplacer un clip",
             Box::new(|| core.player().ask_before_replacing),
         ),
     ];

@@ -1,5 +1,6 @@
 use palaclips_app_core::compress::JobState;
 use palaclips_app_core::i18n::LanguageSetting;
+use palaclips_app_core::notice::Opens;
 use palaclips_app_core::view::navigation::Move;
 use slint::platform::PointerEventButton;
 use slint::private_unstable_api::re_exports::ItemRc;
@@ -7,7 +8,7 @@ use slint::private_unstable_api::re_exports::ItemRc;
 use super::origin::Exported;
 use super::*;
 
-const REPLACE: &str = "Remplacer l'original";
+const REPLACE: &str = "Remplacer le clip";
 
 fn asked(test: &Exported) -> bool {
     test.opened.player_shown().get_replace_asked()
@@ -96,6 +97,67 @@ fn a_choice_that_is_not_kept_is_still_said_once_the_clip_is_replaced() {
     test.opened.work_done();
     assert_eq!(test.app.shell.recycled().len(), 1);
     assert_ne!(test.opened.player_shown().get_error(), "");
+}
+
+#[test]
+fn giving_up_keeps_the_question_even_once_the_box_is_ticked() {
+    let test = Exported::new("player-replace-ticked");
+    let opened = &test.opened;
+    let ticked = || {
+        let never = opened.item(AccessibleRole::Checkbox, "Ne plus demander");
+        never
+            .accessible_string_property(AccessibleStringProperty::Checked)
+            .is_some_and(|checked| checked == "true")
+    };
+    for gives_up in [Key::Escape, Key::Return] {
+        ask(&test);
+        assert!(!ticked());
+        opened.click_on(AccessibleRole::Checkbox, "Ne plus demander");
+        assert!(ticked());
+        if gives_up == Key::Return {
+            opened.click_on(AccessibleRole::Button, "Annuler");
+        } else {
+            opened.press(gives_up);
+        }
+        opened.settle();
+        assert!(!asked(&test) && !works(&test));
+        assert!(test.app.core.player().ask_before_replacing);
+    }
+}
+
+#[test]
+fn the_question_names_the_file_that_goes_to_the_bin() {
+    let test = Exported::new("player-replace-named");
+    let named = |name: &str| {
+        let texts = test.opened.items(AccessibleRole::Text).into_iter();
+        texts.filter(|item| label(item) == name).count()
+    };
+    let before = named("clip");
+    ask(&test);
+    assert_eq!(named("clip"), before + 1);
+    test.opened.press(Key::Escape);
+    test.export();
+    test.opened.work_done();
+    ask(&test);
+    assert!(named("clip_extrait") > 0);
+    test.replace();
+    let recycled = test.app.shell.recycled();
+    assert!(recycled[0].ends_with("clip_extrait_original.mp4"));
+    assert!(test.clip.exists());
+}
+
+#[test]
+fn the_question_goes_away_when_another_clip_takes_the_page() {
+    let app = TestApp::new("player-replace-other");
+    let other = app.video_clip("other");
+    let test = Exported::on(app);
+    ask(&test);
+    let other = other.to_string_lossy().into_owned();
+    test.opened.page.show_noticed(&Opens::Clip(other));
+    test.opened.work_done();
+    assert_eq!(test.playing(), "other");
+    assert!(!asked(&test));
+    assert!(test.app.shell.recycled().is_empty());
 }
 
 #[test]

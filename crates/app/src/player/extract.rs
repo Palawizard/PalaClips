@@ -35,7 +35,10 @@ impl PlayerPage {
             let name = Shown::get(&page.ui).get_extract_name();
             page.change(|opened| opened.extract.name = name.into());
         }));
-        shown.on_export(handler(self, |page| page.export(false)));
+        shown.on_export(handler(self, |page| {
+            page.forget_the_error();
+            page.export(false);
+        }));
         shown.on_replace(handler(self, |page| page.ask_to_replace()));
         shown.on_keep_original(handler(self, |page| page.forget_the_question()));
         let page = Rc::downgrade(self);
@@ -73,16 +76,22 @@ impl PlayerPage {
         opened.as_ref()?.export.path.clone()
     }
 
-    fn works(&self) -> bool {
+    pub(super) fn works(&self) -> bool {
         let opened = self.opened.borrow();
         let exports = opened.as_ref().is_some_and(|opened| opened.export.running);
         exports || self.sharing.borrow().running()
+    }
+
+    // What is said from here on belongs to this export, and follows it to its extract.
+    fn forget_the_error(&self) {
+        self.change(|opened| opened.error = None);
     }
 
     fn ask_to_replace(self: &Rc<Self>) {
         if self.works() {
             return;
         }
+        self.forget_the_error();
         if self.core.player().ask_before_replacing {
             Shown::get(&self.ui).set_replace_asked(true);
         } else {
@@ -96,6 +105,7 @@ impl PlayerPage {
 
     fn replace_original(self: &Rc<Self>, asks_again: bool) {
         self.forget_the_question();
+        self.forget_the_error();
         if !asks_again {
             self.keep(|player| player.ask_before_replacing = false);
         }
@@ -103,7 +113,7 @@ impl PlayerPage {
     }
 
     fn export(self: &Rc<Self>, replaces: bool) {
-        if self.sharing.borrow().running() {
+        if self.works() {
             return;
         }
         let language = self.core.language();

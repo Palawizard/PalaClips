@@ -6,7 +6,8 @@ import { Player } from "player/model.slint";
 
 export component ReplaceDialog inherits Dialog {
     title: Texts.t("export.replaceAsk");
-    body: Texts.t("export.replaceHelp");
+    body: Player.file-name;
+    warning: Texts.t("export.replaceHelp");
     spread: LayoutAlignment.space-between;
 
     init => { keep.take-focus(); }

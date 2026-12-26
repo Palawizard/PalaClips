@@ -38,7 +38,7 @@ impl Exported {
         Self { opened, app, clip }
     }
 
-    fn export(&self) {
+    pub fn export(&self) {
         self.write(|shown| shown.invoke_export());
     }
 
