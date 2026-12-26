@@ -102,10 +102,13 @@ dans le pied de la page affichée, même s'il vient d'une autre (`fail_from` dan
 fermée, `window.rs` et `worker.rs` l'envoient en notification ; un export ou une compression en échec en
 reçoit aussi une quand la fenêtre n'a pas le focus.
 
-Les textes viennent de `crates/app-core/locales/` (`fr.json`, `en.json`, `es.json`). Les tests de
+Les textes viennent de `crates/app-core/locales/` (`fr.json`, `en.json`, `es.json`,
+`zh-CN.json`). Les tests de
 `i18n/catalogue_tests.rs` refusent un texte écrit dans un fichier `.slint`, une clé inconnue ou inutilisée, et
 des langues qui n'ont pas les mêmes clés et paramètres. Les journaux, les erreurs techniques et le rapport de
-diagnostic sont en anglais : un autre test refuse un texte français dans le code du moteur et de l'app.
+diagnostic sont en anglais : un autre test refuse un texte français dans le code du moteur et de l'app. Barlow n'a
+pas de sinogrammes : `fonts.rs` les fait prendre dans Microsoft YaHei UI, car la police que Windows propose sans
+connaître la langue du texte n'a pas tous les caractères simplifiés.
 
 L'app reprend l'instance unique, l'entrée de démarrage et le dossier de données des versions 1.x : une
 ancienne et une nouvelle ne tournent pas ensemble. `pwsh scripts/app-isolated.ps1` la lance avec des
@@ -478,7 +481,7 @@ d'une erreur système.
 | `autostart` / `set_autostart` | démarrage avec Windows (APP-04, clé `Run` de l'utilisateur, `crates/app/src/autostart.rs`) ; lancé avec `--autostart` : zone de notification seulement, aucune fenêtre, puis "armer au démarrage" comme d'habitude |
 | `feedback` | confirmation de sauvegarde : `{ sound, toast }` (RPL-06), enregistrée dans `settings.json` |
 | `reset` | tous les réglages par défaut (APP-07) : moteur, confirmation, raccourcis, thème, démarrage avec Windows désactivé |
-| `language` / `set_language` | APP-08 : `system` / `fr` / `en` / `es` ; `system` = français ou espagnol si Windows s'affiche dans cette langue, anglais sinon ; `set_language` retraduit le menu et l'infobulle de la zone de notification |
+| `language` / `set_language` | APP-08 : `system` / `fr` / `en` / `es` / `zh-CN` ; `system` = français, espagnol ou chinois simplifié si Windows s'affiche dans cette langue, anglais sinon ; `set_language` retraduit le menu et l'infobulle de la zone de notification |
 | `suspend_hotkeys` / `resume_hotkeys` | pendant la saisie d'un raccourci : sinon `RegisterHotKey` intercepte la combinaison avant la fenêtre |
 | `calibrate` | assistant de calibrage (AUD-11) : capture temporaire de l'écran principal, flash + bip 10 s, mesure par piste ; l'état passe par `idle` à la fin, puis le replay qui était armé est réarmé (après une capture coupée, la réponse part d'abord, puis trois essais après 1, 2 et 5 s, et `replay_arm_failed` s'ils échouent) ; renvoie mesures et décalages proposés (rien n'est appliqué) |
 | `compress_plan` | plan de compression d'un clip, modifiable ; avec les pistes gardées et les volumes du lecteur (mixées en une piste sans `all_tracks`), plus de copie sans réencodage |

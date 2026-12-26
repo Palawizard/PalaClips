@@ -22,6 +22,7 @@ slint = { version = "=1.19.1", default-features = false, features = [
     "backend-winit",
     "renderer-software",
     "accessibility",
+    "unstable-fontique-012",
     "unstable-winit-030",
 ] }
 semver = "1.0.28"
