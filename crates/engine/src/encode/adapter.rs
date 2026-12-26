@@ -105,8 +105,12 @@ pub(super) fn adapters() -> Result<Vec<(AdapterInfo, IDXGIAdapter1)>> {
             Err(error) => return Err(gpu_error(error)),
         };
         // SAFETY: the adapter reference is live throughout this query.
-        let Ok(desc) = (unsafe { adapter.GetDesc1() }) else {
-            continue;
+        let desc = match unsafe { adapter.GetDesc1() } {
+            Ok(desc) => desc,
+            Err(error) => {
+                tracing::warn!(%error, index, "graphics card without a description left out");
+                continue;
+            }
         };
         if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
             continue;

@@ -1,3 +1,4 @@
+use windows::System::DispatcherQueueController;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::WinRT::{
@@ -7,13 +8,13 @@ use windows::Win32::System::WinRT::{
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetMessageW, MSG, PostThreadMessageW, TranslateMessage, WM_QUIT,
 };
-use windows_capture::capture::GraphicsCaptureApiError as Failure;
+use windows_capture::capture::{CaptureControlError, GraphicsCaptureApiError as Failure};
 use windows_capture::graphics_capture_api::GraphicsCaptureApi;
 use windows_future::AsyncActionCompletedHandler;
 
 use super::*;
 use crate::config::EncoderChoice;
-use crate::encode::capture_device;
+use crate::encode::{capture_device, device_id};
 
 type Control = CaptureControl<FrameSink, EngineError>;
 type CaptureResult = std::result::Result<(), Failure<EngineError>>;
@@ -24,9 +25,10 @@ pub(super) struct Session(pub(super) Option<Control>);
 impl Session {
     pub(super) fn stop(mut self) -> Result<()> {
         if let Some(control) = self.0.take() {
-            control
-                .stop()
-                .map_err(|e| EngineError::Capture(e.to_string()))?;
+            control.stop().map_err(|error| match error {
+                CaptureControlError::GraphicsCaptureApiError(failure) => cause(failure),
+                other => EngineError::Capture(other.to_string()),
+            })?;
         }
         Ok(())
     }
@@ -118,6 +120,22 @@ pub(super) fn start<T: TryInto<GraphicsCaptureItemType> + Copy + Send + 'static>
     }
 }
 
+pub(super) fn check_card(device: &ID3D11Device, choice: EncoderChoice) -> Result<()> {
+    let EncoderChoice::Device(wanted) = choice else {
+        return Ok(());
+    };
+    let opened = device_id(device)?;
+    if opened == wanted {
+        return Ok(());
+    }
+    tracing::warn!(
+        ?wanted,
+        ?opened,
+        "the capture is not on the chosen graphics card"
+    );
+    Err(EngineError::AdapterUnavailable)
+}
+
 // What was refused keeps its own code, and with it the link to the setting that fixes it.
 fn cause(failure: Failure<EngineError>) -> EngineError {
     match failure {
@@ -145,6 +163,11 @@ fn dispatched(run: impl FnOnce() -> CaptureResult) -> CaptureResult {
     let controller = unsafe { CreateDispatcherQueueController(options) }
         .map_err(noted(Failure::FailedToCreateDispatcherQueueController))?;
     let result = run();
+    // Why the capture ended says more than a queue that does not close after it.
+    result.and(closed(&controller))
+}
+
+fn closed(controller: &DispatcherQueueController) -> CaptureResult {
     let action = controller
         .ShutdownQueueAsync()
         .map_err(noted(Failure::FailedToShutdownDispatcherQueue))?;
@@ -156,8 +179,7 @@ fn dispatched(run: impl FnOnce() -> CaptureResult) -> CaptureResult {
             unsafe { PostThreadMessageW(thread, WM_QUIT, WPARAM::default(), LPARAM::default()) }
         }))
         .map_err(noted(Failure::FailedToSetDispatcherQueueCompletedHandler))?;
-    pump()?;
-    result
+    pump()
 }
 
 fn pump() -> CaptureResult {

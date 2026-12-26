@@ -112,7 +112,10 @@ impl VideoCapture {
                 tracing::warn!(%error, "window capture failed, using its screen instead");
                 let session =
                     start_session(ResolvedTarget::Monitor(monitor), settings, color_format)
-                        .map_err(|_| error)?;
+                        .map_err(|screen| {
+                            tracing::warn!(%screen, "its screen could not be captured either");
+                            error
+                        })?;
                 (
                     session,
                     Some(fallback_alert(&window.title().unwrap_or_default())),
@@ -130,11 +133,7 @@ impl VideoCapture {
         // SAFETY: GetDevice has no preconditions on a live texture.
         let device = unsafe { first.texture.0.GetDevice() }
             .map_err(|error| EngineError::Capture(error.message()))?;
-        if let crate::config::EncoderChoice::Device(wanted) = settings.encoder
-            && crate::encode::device_id(&device)? != wanted
-        {
-            return Err(EngineError::AdapterUnavailable);
-        }
+        session::check_card(&device, settings.encoder)?;
         let size = output_size(first.size, settings.resolution);
         check_output_size(settings.codec, size)?;
         let encoder = VideoEncoder::open(
@@ -514,7 +513,7 @@ fn start_session(
     };
     let control = session::Session(Some(control));
     if first_rx.recv_timeout(FIRST_FRAME_TIMEOUT).is_err() {
-        let _ = control.stop();
+        control.stop()?;
         return Err(EngineError::Capture(
             "no image received in 3 s (minimized or protected window?)".into(),
         ));
