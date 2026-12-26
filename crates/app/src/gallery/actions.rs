@@ -201,7 +201,7 @@ impl GalleryPage {
         );
     }
 
-    pub(super) fn name_changed(&self, path: &str, renamed: Result<Clip, Localized>) {
+    pub fn name_changed(&self, path: &str, renamed: Result<Clip, Localized>) {
         let mut state = self.state.borrow_mut();
         // Another name may be being typed since.
         let named = state.renaming.as_mut().filter(|now| now.path == path);

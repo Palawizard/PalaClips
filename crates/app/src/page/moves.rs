@@ -186,8 +186,9 @@ impl Page {
         if asked != self.asked.get() {
             return;
         }
+        // The next press goes past a clip that cannot be read, even for now.
         if let Err(error) = &found
-            && GONE.contains(&error.code)
+            && (step != Move::Visit || GONE.contains(&error.code))
         {
             self.forget(&[path]);
         }

@@ -152,19 +152,27 @@ fn a_clip_that_cannot_be_read_any_more_is_said_once_then_passed_over() {
 }
 
 #[test]
+fn a_clip_on_a_drive_that_went_away_does_not_block_the_way_back() {
+    let way = Way::new("moves-unplugged");
+    way.open_view(Place::Audio);
+    way.open_clip();
+    way.open_view(Place::Compress);
+    way.app.lose_clips_dir();
+    assert_eq!(way.goes(Move::Back), (Place::Compress, false));
+    assert_eq!(way.goes(Move::Back), (Place::Audio, false));
+}
+
+#[test]
 fn a_renamed_clip_comes_again_under_its_new_name() {
     let way = Way::new("moves-renamed");
     way.open_view(Place::Gallery);
     way.open_clip();
     assert_eq!(way.goes(Move::Back), (Place::Gallery, false));
-    let renamed = way
-        .app
-        .core
-        .rename_clip(&way.clip, "other")
-        .expect("rename");
-    way.opened.page.clip_renamed(&way.clip, &renamed.path);
+    let renamed = way.app.core.rename_clip(&way.clip, "other");
+    let path = renamed.as_ref().expect("rename").path.clone();
+    way.opened.page.gallery().name_changed(&way.clip, renamed);
     assert_eq!(way.goes(Move::Forward), (Place::Gallery, true));
-    assert_eq!(way.opened.page.player().path(), Some(renamed.path));
+    assert_eq!(way.opened.page.player().path(), Some(path));
 }
 
 #[test]
