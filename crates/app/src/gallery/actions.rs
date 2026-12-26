@@ -178,7 +178,7 @@ impl GalleryPage {
         self.change(
             paths.clone(),
             move |core| core.trash_clips(asked),
-            move |page, (_, error)| page.thrown(&paths, error),
+            move |page, answer| page.trashed(&paths, answer),
         );
     }
 

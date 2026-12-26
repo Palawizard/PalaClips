@@ -2,6 +2,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+use palaclips_engine::EngineError;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{Clip, ClipQuery, clip_peaks};
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,24 @@ pub(crate) const CLIPBOARD_FAILED: &str = "clipboard_failed";
 
 // The clips the action was done for, and the first reason why another one was left aside.
 pub type Done = (Vec<String>, Option<Localized>);
+
+const NO_RECYCLE_BIN: &str = "no_recycle_bin";
+
+#[derive(Debug, Default)]
+pub struct Trashed {
+    pub gone: Vec<String>,
+    // Windows would have deleted these for good: they are still in the folder.
+    pub without_bin: Vec<String>,
+    pub refused: Option<Localized>,
+}
+
+impl Trashed {
+    // What asking to delete for good would not settle.
+    pub fn trouble(&self) -> Option<&Localized> {
+        let refused = self.refused.as_ref();
+        refused.filter(|error| error.code != NO_RECYCLE_BIN)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TrackMix {
@@ -115,7 +134,11 @@ impl AppCore {
     }
 
     // One clip that fails does not stop the others.
-    fn for_each(&self, paths: Vec<String>, act: impl Fn(&str) -> Result<(), Localized>) -> Done {
+    fn for_each(
+        &self,
+        paths: Vec<String>,
+        mut act: impl FnMut(&str) -> Result<(), Localized>,
+    ) -> Done {
         let mut failed = None;
         let mut done = paths;
         done.retain(|path| match act(path) {
@@ -133,8 +156,30 @@ impl AppCore {
         self.for_each(paths, |path| self.set_clip_favorite(path, favorite))
     }
 
-    pub fn trash_clips(&self, paths: Vec<String>) -> Done {
-        self.for_each(paths, |path| self.trash_clip(path))
+    pub fn trash_clips(&self, paths: Vec<String>) -> Trashed {
+        let (mut without_bin, mut trouble) = (Vec::new(), None);
+        let (gone, first) = self.for_each(paths, |path| {
+            self.trash_clip(path).inspect_err(|error| {
+                if error.code == NO_RECYCLE_BIN {
+                    without_bin.push(path.to_owned());
+                } else {
+                    trouble.get_or_insert_with(|| error.clone());
+                }
+            })
+        });
+        Trashed {
+            gone,
+            without_bin,
+            refused: trouble.or(first),
+        }
+    }
+
+    pub fn delete_clips_for_good(&self, paths: Vec<String>) -> Done {
+        self.for_each(paths, |path| {
+            let path = self.known_clip(path)?;
+            std::fs::remove_file(&path).map_err(EngineError::from)?;
+            self.forget_clip(&path)
+        })
     }
 
     pub fn get_clip(&self, path: &str) -> Result<Clip, Localized> {
@@ -182,9 +227,13 @@ impl AppCore {
 
     pub fn trash_clip(&self, path: &str) -> Result<(), Localized> {
         let path = self.known_clip(path)?;
-        self.shell.recycle(&path)?;
-        self.with_library(|library| library.forget_deleted(&path))?;
-        self.emit_library(std::slice::from_ref(&path));
+        self.shell.recycle_or_refuse(&path)?;
+        self.forget_clip(&path)
+    }
+
+    fn forget_clip(&self, path: &PathBuf) -> Result<(), Localized> {
+        self.with_library(|library| library.forget_deleted(path))?;
+        self.emit_library(std::slice::from_ref(path));
         Ok(())
     }
 
@@ -243,13 +292,36 @@ mod tests {
         let clip = app.clip("kept");
         app.core.open_library().expect("library");
         app.shell.refuse_recycle();
-        assert_eq!(code(app.core.trash_clip(&text(&clip))), "disk_error");
+        assert_eq!(code(app.core.trash_clip(&text(&clip))), "no_recycle_bin");
         assert!(clip.exists());
         assert_eq!(
             app.core.get_clip(&text(&clip)).expect("clip").path,
             text(&clip)
         );
         assert!(app.shell.removed_clips().is_empty());
+    }
+
+    #[test]
+    fn a_clip_without_a_recycle_bin_is_deleted_for_good_only_when_asked() {
+        let app = TestApp::new("delete-for-good");
+        let (clip, kept) = (app.clip("deleted"), app.clip("kept"));
+        app.core.open_library().expect("library");
+        app.shell.refuse_recycle();
+        app.shell.clear();
+        let stranger = "C:/elsewhere.mp4".to_owned();
+        let trashed = app.core.trash_clips(vec![text(&clip), stranger.clone()]);
+        assert_eq!(trashed.without_bin, [text(&clip)]);
+        assert_eq!(trashed.trouble().expect("trouble").code, "clip_unknown");
+        assert!(trashed.gone.is_empty() && clip.exists());
+
+        let asked = vec![text(&clip), stranger];
+        let (gone, error) = app.core.delete_clips_for_good(asked);
+        assert_eq!(gone, [text(&clip)]);
+        assert_eq!(error.expect("error").code, "clip_unknown");
+        assert!(!clip.exists() && kept.exists());
+        assert_eq!(app.shell.removed_clips(), [text(&clip)]);
+        assert!(app.shell.recycled().is_empty());
+        assert_eq!(code(app.core.get_clip(&text(&clip))), "clip_unknown");
     }
 
     #[test]

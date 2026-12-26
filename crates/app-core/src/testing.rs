@@ -367,15 +367,6 @@ impl Shell for FakeShell {
         })
     }
 
-    fn recycle(&self, path: &Path) -> palaclips_engine::Result<()> {
-        if self.with(|seen| seen.recycle_refused) {
-            return Err(std::io::Error::other("refused by the test").into());
-        }
-        std::fs::remove_file(path)?;
-        self.with(|seen| seen.recycled.push(path.to_path_buf()));
-        Ok(())
-    }
-
     fn recycle_or_refuse(&self, path: &Path) -> palaclips_engine::Result<()> {
         let holds = self.with(|seen| {
             seen.held = seen.recycle_holds.as_deref().map(hold);
@@ -384,7 +375,8 @@ impl Shell for FakeShell {
         if holds || self.with(|seen| seen.recycle_refused) {
             return Err(EngineError::NoRecycleBin);
         }
-        self.recycle(path)?;
+        std::fs::remove_file(path)?;
+        self.with(|seen| seen.recycled.push(path.to_path_buf()));
         if self.with(|seen| seen.recycle_loses) {
             return Err(EngineError::NotRecycled("told by the test".into()));
         }

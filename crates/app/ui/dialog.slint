@@ -65,7 +65,7 @@ export component Dialog inherits DialogLayer {
             padding-bottom: 16px;
             spacing: 8px;
             Title { text: root.title; }
-            Prose { text: root.body; }
+            if root.body != "": Prose { text: root.body; }
             if root.warning != "": Prose { text: root.warning; }
         }
         Rule { }

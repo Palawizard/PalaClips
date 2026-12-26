@@ -49,6 +49,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Désarmer le replay pendant un enregistrement n'arrête plus l'enregistrement : le bouton est grisé avec la
   raison, et le raccourci affiche un message.
 - Un raccourci déjà pris par une autre application est annoncé par une notification au lancement.
+- Galerie : sur un disque sans Corbeille, un clip n'est plus supprimé définitivement sans prévenir. Une
+  question le dit d'abord, et le clip reste si la réponse est non.
 - Installer une mise à jour attend la fin d'un clip, d'un export ou d'une compression, comme elle attendait
   déjà la fin d'un enregistrement.
 

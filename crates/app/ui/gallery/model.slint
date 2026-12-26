@@ -111,6 +111,12 @@ export global Gallery {
     callback compress();
     callback join();
     callback box-closed();
+    in property <bool> deletion-asked;
+    in property <string> deletion-title;
+    in property <string> deletion-body;
+    in property <string> deletion-warning;
+    callback keep-clips();
+    callback delete-for-good();
     callback trash();
     callback clear-selection();
 }

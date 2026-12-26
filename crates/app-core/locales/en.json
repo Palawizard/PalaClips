@@ -76,6 +76,12 @@
     "unselect": "Remove from the selection",
     "selectAll": "Select all",
     "clearSelection": "Clear selection",
+    "deleteAsk": {
+      "one": "Permanently delete this clip?",
+      "other": "Permanently delete {count} clips?"
+    },
+    "deleteHelp": "Windows cannot use the Recycle Bin: the drive has none, or the file is too large. Nothing can be recovered.",
+    "delete": "Delete",
     "trashPendingMany": {
       "one": "{count} clip is going to the Recycle Bin.",
       "other": "{count} clips are going to the Recycle Bin."
@@ -779,6 +785,7 @@
     "replace_original_aside": "The original could not be put back in its place: it is kept beside it, under the name {name}.",
     "replace_not_recycled": "The original was not replaced: Windows failed to move it to the Recycle Bin. The export is kept beside it.",
     "replace_maybe_lost": "The original was replaced, but Windows reported an error: the old file may not be in the Recycle Bin.",
+    "no_recycle_bin": "Windows cannot move this file to the Recycle Bin (drive without one, or file too large). It is kept.",
     "not_recycled": "Windows failed to move this file to the Recycle Bin. Try again, or delete it from File Explorer.",
     "file_missing": "This file no longer exists: it was deleted or moved.",
     "clips_folder_unreachable": "The clips folder can't be reached: {dir}. Reconnect the drive, or choose another folder in the settings.",

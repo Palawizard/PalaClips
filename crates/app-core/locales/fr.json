@@ -76,6 +76,12 @@
     "unselect": "Retirer de la sélection",
     "selectAll": "Tout sélectionner",
     "clearSelection": "Désélectionner",
+    "deleteAsk": {
+      "one": "Supprimer définitivement ce clip ?",
+      "other": "Supprimer définitivement {count} clips ?"
+    },
+    "deleteHelp": "Windows ne peut pas passer par la Corbeille : le disque n'en a pas, ou le fichier est trop gros. Rien ne pourra être récupéré.",
+    "delete": "Supprimer",
     "trashPendingMany": {
       "one": "{count} clip part à la Corbeille.",
       "other": "{count} clips partent à la Corbeille."
@@ -779,6 +785,7 @@
     "replace_original_aside": "L'original n'a pas pu reprendre sa place : il est gardé à côté, sous le nom {name}.",
     "replace_not_recycled": "L'original n'a pas été remplacé : Windows n'a pas réussi à le mettre à la Corbeille. L'extrait est gardé à côté.",
     "replace_maybe_lost": "L'original est remplacé, mais Windows a signalé une erreur : l'ancien fichier n'est peut-être pas dans la Corbeille.",
+    "no_recycle_bin": "Windows ne peut pas mettre ce fichier à la Corbeille (disque sans Corbeille ou fichier trop gros). Il est gardé.",
     "not_recycled": "Windows n'a pas réussi à mettre ce fichier à la Corbeille. Réessaie, ou supprime-le depuis l'Explorateur.",
     "file_missing": "Ce fichier n'existe plus : il a été supprimé ou déplacé.",
     "clips_folder_unreachable": "Dossier des clips inaccessible : {dir}. Rebranche le disque, ou choisis un autre dossier dans les réglages.",

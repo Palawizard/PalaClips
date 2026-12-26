@@ -318,7 +318,7 @@ impl EngineError {
             Self::CompressCancelled => Localized::new("compress_cancelled"),
             Self::NotAVideo => Localized::new("not_a_video"),
             Self::FileMissing => Localized::new("file_missing"),
-            Self::NoRecycleBin => Localized::new("replace_no_bin"),
+            Self::NoRecycleBin => Localized::new("no_recycle_bin"),
             Self::NotRecycled(_) => Localized::new("not_recycled"),
             Self::OriginalMaybeLost => Localized::new("replace_maybe_lost"),
             Self::Clipboard(detail) => Localized::new("clipboard_failed").with("detail", detail),

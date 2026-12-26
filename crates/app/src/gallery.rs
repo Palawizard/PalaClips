@@ -9,6 +9,7 @@ use palaclips_app_core::i18n::{Language, text};
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::choices::named;
+use palaclips_app_core::view::deletion::Deletion;
 use palaclips_app_core::view::filters::{
     Filters, KINDS, PERIODS, SORTS, game_choices, kind_key, period_key, sort_key,
 };
@@ -30,6 +31,7 @@ use crate::worker::{Outcome, Unanswered, Worker, noted};
 
 mod actions;
 mod cards;
+mod deletion;
 mod joining;
 pub(crate) mod keys;
 mod scene;
@@ -71,6 +73,7 @@ pub struct GalleryPage {
     models: Models,
     timers: Timers,
     joining: Rc<JoinBox>,
+    deletion: RefCell<Deletion>,
     bar_waits: Cell<bool>,
 }
 
@@ -91,11 +94,13 @@ impl GalleryPage {
             models: Models::default(),
             timers: Timers::default(),
             joining: JoinBox::new(ui, core, worker),
+            deletion: RefCell::default(),
             bar_waits: Cell::new(false),
         });
         page.connect_models();
         page.connect_filters();
         page.connect_cards();
+        page.connect_deletion();
         page
     }
 
@@ -140,6 +145,7 @@ impl GalleryPage {
     }
 
     pub fn refresh(&self) {
+        self.draw_deletion();
         if !self.shown.get() {
             return;
         }

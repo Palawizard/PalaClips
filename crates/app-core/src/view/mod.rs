@@ -8,6 +8,7 @@ pub mod compress;
 pub mod config_draft;
 pub mod config_patch;
 pub mod cut;
+pub mod deletion;
 pub mod destination;
 pub mod drafts;
 pub mod export;

@@ -42,7 +42,7 @@ pub use join::{JoinRequest, check_join, join_clips};
 pub use losses::Losses;
 pub use media::{copy_files_to_clipboard, thumbnail_from_file};
 pub use peaks::{PEAKS_PER_SEC, clip_peaks};
-pub use recycle::{move_to_recycle_bin, recycle_or_refuse};
+pub use recycle::recycle_or_refuse;
 pub use streams::UNKNOWN_FPS;
 pub(crate) use streams::{Stream, Streams};
 #[cfg(test)]

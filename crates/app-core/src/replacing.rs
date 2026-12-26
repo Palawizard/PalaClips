@@ -130,6 +130,7 @@ fn refused(error: &EngineError, request: &ExportRequest) -> Refused {
             Localized::new("replace_extract_in_use").into()
         }
         EngineError::ClipBusy(_) => Localized::new("replace_in_use").into(),
+        EngineError::NoRecycleBin => Localized::new("replace_no_bin").into(),
         EngineError::NotRecycled(_) => Localized::new("replace_not_recycled").into(),
         EngineError::Io(_) if !request.output.exists() && request.source.exists() => {
             Localized::new("replace_extract_gone").into()

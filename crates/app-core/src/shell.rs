@@ -45,7 +45,6 @@ pub trait Shell: std::fmt::Debug + Send + Sync + 'static {
     fn unregister_hotkey(&self, shortcut: &Shortcut);
     fn autostart(&self) -> Result<bool, String>;
     fn set_autostart(&self, enabled: bool) -> Result<(), String>;
-    fn recycle(&self, path: &Path) -> palaclips_engine::Result<()>;
     // Fails, and leaves the file, where Windows would delete it for good.
     fn recycle_or_refuse(&self, path: &Path) -> palaclips_engine::Result<()>;
     fn copy_files(&self, paths: &[PathBuf]) -> palaclips_engine::Result<()>;

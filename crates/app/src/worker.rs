@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
-use palaclips_app_core::clips::Done;
+use palaclips_app_core::clips::{Done, Trashed};
 use palaclips_app_core::{AppCore, internal_error};
 use palaclips_engine::events::Localized;
 
@@ -49,9 +49,30 @@ impl Outcome for Done {
     }
 
     fn left_aside(&self, asked: &[String]) -> Vec<String> {
-        let left = asked.iter().filter(|clip| !self.0.contains(clip));
-        left.cloned().collect()
+        not_in(&self.0, asked)
     }
+}
+
+impl Outcome for Trashed {
+    fn failure(&self) -> Option<&Localized> {
+        self.refused.as_ref()
+    }
+
+    fn failed(error: Localized) -> Self {
+        Self {
+            refused: Some(error),
+            ..Self::default()
+        }
+    }
+
+    fn left_aside(&self, asked: &[String]) -> Vec<String> {
+        not_in(&self.gone, asked)
+    }
+}
+
+fn not_in(done: &[String], asked: &[String]) -> Vec<String> {
+    let left = asked.iter().filter(|clip| !done.contains(clip));
+    left.cloned().collect()
 }
 
 pub trait Unanswered {
