@@ -23,6 +23,7 @@ use crate::page::Page;
 use crate::ui::{Footer, Place, Shell};
 
 mod fit;
+pub use fit::LANGUAGES;
 mod states;
 
 pub use states::{LostStates, has_its_own_id};

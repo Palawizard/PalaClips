@@ -6,7 +6,7 @@ use slint::private_unstable_api::re_exports::{
 
 use super::{Opened, ROUNDING, children};
 
-const LANGUAGES: [LanguageSetting; 4] = [
+pub const LANGUAGES: [LanguageSetting; 4] = [
     LanguageSetting::ZhCn,
     LanguageSetting::Es,
     LanguageSetting::En,

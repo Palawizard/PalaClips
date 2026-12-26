@@ -40,8 +40,9 @@ fn three_alerts_leave_the_tracks_in_view_in_the_smallest_window() {
     opened.receive(recording);
     opened.resize(900, 600);
     opened.settle();
-    assert!(Status::get(opened.page.ui()).get_recording().running);
-    assert_eq!(Status::get(opened.page.ui()).get_alerts().row_count(), 3);
+    let shown = Status::get(opened.page.ui());
+    assert!(shown.get_recording().running);
+    assert_eq!(shown.get_alerts().row_count(), 3);
     assert_eq!(
         opened
             .items(LINE)
@@ -50,11 +51,15 @@ fn three_alerts_leave_the_tracks_in_view_in_the_smallest_window() {
             .count(),
         1
     );
-    for track in ["01 Mix", "02 Micro"] {
-        assert!(
-            is_whole(opened.window(), &opened.item(LINE, track)),
-            "{track}"
-        );
+    for language in LANGUAGES {
+        let chosen = app.core.update(|settings| settings.language = language);
+        chosen.expect("language");
+        opened.page.refresh();
+        opened.settle();
+        for track in ["01 ", "02 "] {
+            let line = opened.item(LINE, track);
+            assert!(is_whole(opened.window(), &line), "{track}{language:?}");
+        }
     }
 }
 

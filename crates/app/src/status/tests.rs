@@ -19,7 +19,8 @@ use slint::private_unstable_api::re_exports::{
 use super::*;
 use crate::pictures::Pictures;
 use crate::testing::{
-    Opened, Screen, ask_focus, draw_without_a_screen, inside, is_enabled, label, state_changed,
+    LANGUAGES, Opened, Screen, ask_focus, draw_without_a_screen, inside, is_enabled, label,
+    state_changed,
 };
 use crate::tiles::FIRST_APPLICATION_COLOR;
 use crate::ui::{Motion, Place, TrackPalette};
@@ -592,11 +593,7 @@ fn every_language_fits_in_the_smallest_window() {
         app.receive(event.clone());
         opened.receive(event);
     }
-    for language in [
-        i18n::LanguageSetting::Fr,
-        i18n::LanguageSetting::En,
-        i18n::LanguageSetting::Es,
-    ] {
+    for language in LANGUAGES {
         let chosen = app.core.update(|settings| settings.language = language);
         chosen.expect("language");
         opened.page.refresh();
