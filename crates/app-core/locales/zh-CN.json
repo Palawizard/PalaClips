@@ -740,7 +740,7 @@
     "recording_running": "正在录屏",
     "action_toggle_recording": "开始或停止录屏",
     "disk_full": "存放片段的磁盘已满",
-    "not_enough_space": "磁盘 {drive} 的可用空间不足，还差 {missing_mb} MB",
+    "not_enough_space": "磁盘 {drive} 的可用空间不足，还差 {missing_mb} MB（需保留 {kept_mb} MB）",
     "disk_almost_full": "存放片段的磁盘仅剩 {free_mb} MB 可用空间。可用空间不足 300 MB 时，录屏会自动停止。",
     "recording_recovered": "已恢复中断的录屏“{name}”。",
     "recording_not_recovered": "无法恢复中断的录屏“{name}”（{reason}）。PalaClips 每次启动时都会重试。",

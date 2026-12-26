@@ -5,6 +5,7 @@ use thiserror::Error;
 use crate::clock::Hns;
 use crate::config::{NameProblem, VideoCodec};
 use crate::events::Localized;
+use crate::library::STOP_FREE_BYTES;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MissingTarget {
@@ -357,6 +358,7 @@ fn not_enough_space(drive: &str, missing_mb: u64) -> Localized {
     Localized::new("not_enough_space")
         .with("drive", drive)
         .with("missing_mb", missing_mb)
+        .with("kept_mb", STOP_FREE_BYTES / 1_000_000)
 }
 
 impl NameProblem {

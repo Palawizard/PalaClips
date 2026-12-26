@@ -455,6 +455,30 @@ fn a_copy_takes_no_more_room_than_its_source() -> Result<()> {
 }
 
 #[test]
+fn a_copy_that_finds_the_disk_full_meanwhile_is_not_encoded_instead() -> Result<()> {
+    let (mut request, dir) = over_the_first_try("copy-late-room", |size| size * 2, true)?;
+    request.plan.copy_bytes = Some(std::fs::metadata(&request.source)?.len());
+    let source = probe_source(&request.source)?;
+    let (start, end) = source.part(request.start_secs, request.end_secs);
+    let job = Job {
+        request: &request,
+        encoders: &svt(),
+        cancel: &AtomicBool::new(false),
+        source,
+        start,
+        end,
+        partial: partial_path(&request.output),
+    };
+    FREE_BYTES.set(Some(STOP_FREE_BYTES));
+    let refused = job.write(&mut |_| {});
+    FREE_BYTES.set(None);
+    let missing = matches!(refused, Err(EngineError::NotEnoughSpace { .. }));
+    assert!(missing, "{refused:?}");
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
 fn a_file_without_video_is_refused_clearly() {
     let dir = std::env::temp_dir().join(format!("palaclips-compress-text-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");

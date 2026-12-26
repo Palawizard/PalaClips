@@ -740,7 +740,7 @@
     "recording_running": "a recording is running",
     "action_toggle_recording": "Start or stop recording",
     "disk_full": "the clips drive is full",
-    "not_enough_space": "{missing_mb} MB more are needed on drive {drive}",
+    "not_enough_space": "{missing_mb} MB more are needed on drive {drive}, which has to keep {kept_mb} MB free",
     "disk_almost_full": "Clips drive almost full: {free_mb} MB free. Recording stops below 300 MB.",
     "recording_recovered": "Interrupted recording recovered: {name}.",
     "recording_not_recovered": "Interrupted recording can't be recovered: {name} ({reason}). PalaClips tries again each time it starts.",

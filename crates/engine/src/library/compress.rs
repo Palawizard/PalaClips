@@ -375,7 +375,9 @@ impl Job<'_> {
                     Err(EngineError::ExportCancelled) => {
                         return Err(EngineError::CompressCancelled);
                     }
-                    Err(error @ EngineError::DiskFull) => return Err(error),
+                    Err(error @ (EngineError::DiskFull | EngineError::NotEnoughSpace { .. })) => {
+                        return Err(error);
+                    }
                     Err(error) => {
                         tracing::warn!(%error, "a copy without encoding failed, encoding again");
                     }

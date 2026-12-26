@@ -1,7 +1,9 @@
 use super::*;
 use crate::config::AudioCodec;
 use crate::decode::{decoder, frames};
-use crate::library::{Container, Source, image_count, probe_clip, scratch};
+use crate::library::{
+    Container, FREE_BYTES, STOP_FREE_BYTES, Source, image_count, probe_clip, scratch,
+};
 
 const IMAGE_SECS: f64 = 1.0 / 30.0;
 
@@ -463,5 +465,31 @@ fn a_joining_that_is_cancelled_or_fails_leaves_no_file() {
     assert_eq!(clip, "gone.mp4");
     assert!(matches!(error, EngineError::FileMissing));
     assert_eq!(std::fs::read_dir(&dir).expect("dir").count(), 2);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_joining_that_would_fill_the_disk_is_refused_before_it_is_written() {
+    let dir = scratch("join", "no-room");
+    let request = request(
+        &dir,
+        written(&dir, &[Source::lasting(1), Source::lasting(1)]),
+    );
+    let size = |clip: &PathBuf| std::fs::metadata(clip).expect("clip").len();
+    let room = STOP_FREE_BYTES + request.sources.iter().map(size).sum::<u64>();
+    let run = |free: u64| {
+        FREE_BYTES.set(Some(free));
+        let joined = join(&request);
+        FREE_BYTES.set(None);
+        joined
+    };
+    let refused = run(room - 1);
+    let missing = matches!(
+        refused,
+        Err(EngineError::NotEnoughSpace { missing_mb: 1, .. })
+    );
+    assert!(missing, "{refused:?}");
+    assert_eq!(std::fs::read_dir(&dir).expect("dir").count(), 2);
+    run(room).expect("just enough");
     std::fs::remove_dir_all(&dir).ok();
 }

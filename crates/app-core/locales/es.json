@@ -417,7 +417,7 @@
       "ramAlert": "Esta repetición ocuparía el {percent} % de la RAM libre ({free}).",
       "toDisk": "Guardar la repetición en disco",
       "duration": "Duración de la repetición",
-      "buffer": "La repetición se guarda",
+      "buffer": "Repetición guardada",
       "bufferHelp": "En disco para repeticiones largas, sin gastar RAM.",
       "bufferFolder": "Carpeta temporal de la repetición",
       "bufferBrowse": "Examinar…",
@@ -481,7 +481,7 @@
       "unapplied": "cambios sin aplicar",
       "sameAsReplay": "Igual que la repetición",
       "forRecording": "{setting} (grabación)",
-      "bufferSize": "Repetición en curso:"
+      "bufferSize": "Repetición guardada:"
     },
     "capture": {
       "primary": "principal",
@@ -740,7 +740,7 @@
     "recording_running": "hay una grabación en curso",
     "action_toggle_recording": "Iniciar o detener la grabación",
     "disk_full": "el disco de los clips está lleno",
-    "not_enough_space": "faltan {missing_mb} MB en el disco {drive}",
+    "not_enough_space": "faltan {missing_mb} MB en el disco {drive}, que debe conservar {kept_mb} MB libres",
     "disk_almost_full": "El disco de los clips está casi lleno: quedan {free_mb} MB libres. La grabación se detiene por debajo de 300 MB.",
     "recording_recovered": "Grabación interrumpida recuperada: {name}.",
     "recording_not_recovered": "No se puede recuperar una grabación interrumpida: {name} ({reason}). PalaClips lo reintenta en cada inicio.",
