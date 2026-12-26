@@ -38,8 +38,7 @@ fn files_to_give(paths: &[PathBuf]) -> windows::core::Result<IDataObject> {
     unsafe { SHCreateShellItemArrayFromIDLists(&listed)?.BindToHandler(None, &BHID_DataObject) }
 }
 
-// Comes back once the files are dropped or the drag is given up. Only a copy is offered, so that no
-// other app takes a clip out of its folder.
+// A move would take the clip out of its folder: https://learn.microsoft.com/windows/win32/com/dropeffect-constants
 pub fn drag_files(paths: &[PathBuf]) -> Result<()> {
     let refused = |error: windows::core::Error| EngineError::Drag(error.message());
     let files = files_to_give(paths).map_err(refused)?;

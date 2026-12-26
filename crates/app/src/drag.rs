@@ -5,6 +5,7 @@ mod hand {
     use std::cell::{Cell, RefCell};
     use std::path::PathBuf;
 
+    use palaclips_engine::EngineError;
     use palaclips_engine::library::drag_files;
     use slint::ComponentHandle;
     use slint::platform::WindowEvent;
@@ -27,14 +28,15 @@ mod hand {
         UNDER_WAY.get()
     }
 
-    // Windows keeps the thread until the drop. Started from an event of the window, the drag would hold back
-    // every other one; a timer of Windows runs between two events, and the app goes on meanwhile.
+    // Holds the thread until the drop, so not from an event: https://learn.microsoft.com/windows/win32/api/shlobj_core/nf-shlobj_core-shdodragdrop
     pub fn start(files: Vec<PathBuf>) {
         FILES.set(files);
         // SAFETY: a timer of this thread without a window, stopped by its first call.
         if unsafe { SetTimer(None, 0, 0, Some(carry)) } == 0 {
             let error = windows::core::Error::from_thread();
             tracing::warn!(%error, "the drag of a clip could not start");
+            let refused = EngineError::Drag(error.message()).localized();
+            with_page(|page| page.gallery().tell(refused));
         }
     }
 
