@@ -93,7 +93,7 @@ pub(crate) fn device_id(device: &ID3D11Device) -> Result<AdapterId> {
     Ok(id(&desc.map_err(gpu_error)?))
 }
 
-pub(super) fn adapters() -> Result<Vec<(AdapterInfo, IDXGIAdapter1)>> {
+pub(crate) fn adapters() -> Result<Vec<(AdapterInfo, IDXGIAdapter1)>> {
     // SAFETY: the requested factory interface is provided by DXGI.
     let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.map_err(gpu_error)?;
     let mut cards = Vec::new();

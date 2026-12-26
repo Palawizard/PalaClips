@@ -22,7 +22,7 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
 pub use adapter::AdapterInfo;
-pub(crate) use adapter::{capture_device, device_id};
+pub(crate) use adapter::{adapters, capture_device, device_id};
 pub use audio::SoundEncoder;
 pub use capabilities::{EncoderTarget, Finding, FormatCapability, probe_formats};
 pub use convert::{GpuConverter, Size, fit_rect, output_size};
@@ -92,7 +92,7 @@ pub fn video_encoders() -> Result<Vec<EncoderInfo>> {
 // Those of every card: the files and an automatic choice only use the ones of the default card.
 pub fn capture_encoders() -> Result<Vec<EncoderInfo>> {
     let device = create_device()?;
-    let cards = device_id(&device).and_then(|default| Ok((default, adapter::adapters()?)));
+    let cards = device_id(&device).and_then(|default| Ok((default, adapters()?)));
     let mut encoders: Vec<_> = probed(&device, |_, _| true).collect();
     release_memory(&device);
     let (default, cards) = match cards {

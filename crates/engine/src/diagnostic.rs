@@ -3,9 +3,7 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::Path;
 
-use windows::Win32::Graphics::Dxgi::{
-    CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIDevice, IDXGIFactory1,
-};
+use windows::Win32::Graphics::Dxgi::{IDXGIAdapter1, IDXGIDevice};
 use windows::Win32::NetworkManagement::NetManagement::{
     NetApiBufferFree, NetUserGetInfo, USER_INFO_10,
 };
@@ -16,6 +14,7 @@ use windows::Win32::System::Time::{DYNAMIC_TIME_ZONE_INFORMATION, GetDynamicTime
 use windows::core::{Interface, PCWSTR, w};
 
 use crate::capture::{TargetInfo, display_color, list_targets};
+use crate::encode::{AdapterInfo, adapters};
 use crate::error::{EngineError, Result};
 use crate::sources::audio_devices;
 
@@ -240,8 +239,8 @@ fn system_report(anonymizer: &Anonymizer) -> String {
             gigabytes(available)
         );
     }
-    for adapter in adapters() {
-        let _ = writeln!(report, "Graphics card: {adapter}");
+    for card in graphics_cards() {
+        let _ = writeln!(report, "Graphics card: {card}");
     }
     let hags = registry_dword(
         w!(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers"),
@@ -382,46 +381,28 @@ fn windows_version() -> String {
     )
 }
 
-fn adapters() -> Vec<String> {
-    // SAFETY: CreateDXGIFactory1 has no preconditions.
-    let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else {
-        return Vec::new();
-    };
-    let mut adapters = Vec::new();
-    let mut index = 0;
-    // SAFETY: EnumAdapters1 fails once `index` passes the last adapter.
-    while let Ok(adapter) = unsafe { factory.EnumAdapters1(index) } {
-        index += 1;
-        // SAFETY: the adapter comes from the factory above.
-        let Ok(desc) = (unsafe { adapter.GetDesc1() }) else {
-            continue;
-        };
-        if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
-            continue;
-        }
-        let name = String::from_utf16_lossy(&desc.Description);
-        // SAFETY: the interface id points to a static GUID.
-        let driver = unsafe { adapter.CheckInterfaceSupport(&IDXGIDevice::IID) }
-            .map(|version| {
-                format!(
-                    "{}.{}.{}.{}",
-                    (version >> 48) & 0xffff,
-                    (version >> 32) & 0xffff,
-                    (version >> 16) & 0xffff,
-                    version & 0xffff
-                )
-            })
-            .unwrap_or_else(|_| "?".to_owned());
-        let line = format!(
-            "{}, {:.1} Go, pilote {driver}",
-            name.trim_end_matches('\0'),
-            gigabytes(desc.DedicatedVideoMemory as u64)
+fn graphics_cards() -> Vec<String> {
+    let cards = adapters().unwrap_or_else(|error| {
+        tracing::warn!(%error, "graphics cards not listed");
+        Vec::new()
+    });
+    let line = |(card, adapter): &(AdapterInfo, IDXGIAdapter1)| {
+        // SAFETY: the adapter is a live reference owned by the list.
+        let memory = unsafe { adapter.GetDesc1() }.map_or_else(
+            |_| "?".to_owned(),
+            |desc| format!("{:.1}", gigabytes(desc.DedicatedVideoMemory as u64)),
         );
-        if !adapters.contains(&line) {
-            adapters.push(line);
-        }
-    }
-    adapters
+        // SAFETY: the interface id points to a static GUID.
+        let driver = unsafe { adapter.CheckInterfaceSupport(&IDXGIDevice::IID) }.map_or_else(
+            |_| "?".to_owned(),
+            |version| {
+                let part = |shift: u32| (version >> shift) & 0xffff;
+                format!("{}.{}.{}.{}", part(48), part(32), part(16), part(0))
+            },
+        );
+        format!("{}, {memory} GB, driver {driver}", card.name)
+    };
+    cards.iter().map(line).collect()
 }
 
 fn registry_string(key: PCWSTR, value: PCWSTR) -> Option<String> {
