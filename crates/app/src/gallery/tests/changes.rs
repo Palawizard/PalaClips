@@ -123,6 +123,23 @@ fn the_star_is_kept_in_the_library_for_every_chosen_clip() {
 }
 
 #[test]
+fn a_clip_that_cannot_be_starred_is_named_and_the_others_are() {
+    let app = TestApp::new("gallery-star-refused");
+    let mut shown = on_disk(&app, &["a", "b"]);
+    shown.push(listed_clip("unknown", NEWEST_MS));
+    let opened = Opened::with(&app, shown);
+    opened.focus_first();
+    opened.hold(&[Key::Control], "a");
+    assert_eq!(opened.selected().len(), 3);
+    opened.press("f");
+    opened.work_done();
+    let error = opened.shown().get_error();
+    assert!(error.contains("unknown.mp4"), "{error}");
+    let stars: Vec<_> = opened.cards().iter().map(|card| card.favorite).collect();
+    assert_eq!(stars.iter().filter(|star| **star).count(), 2);
+}
+
+#[test]
 fn a_new_name_is_given_to_the_file() {
     let app = TestApp::new("gallery-rename-file");
     let opened = Opened::with(&app, on_disk(&app, &["a", "b"]));

@@ -95,7 +95,9 @@ fn a_dropped_video_is_read_planned_then_compressed() {
     );
     assert!(draft.label.contains("copie sans réencodage"));
     let folder = video.parent().expect("folder").to_string_lossy();
-    assert!(opened.queue().get_destination().contains(&*folder));
+    let texts = opened.items(AccessibleRole::Text);
+    let told = texts.iter().any(|text| label(text).contains(&*folder));
+    assert!(told, "the folder is shown before anything is written");
     app.shell.clear();
     opened.click_on(AccessibleRole::Button, "Compresser (1)");
     opened.work_done();
@@ -118,6 +120,7 @@ fn a_dropped_video_is_read_planned_then_compressed() {
     assert!(opened.queue().get_copied());
     let copied = app.shell.copied().concat();
     assert!(copied.len() == 1 && copied[0].is_file() && copied[0] != video);
+    assert_eq!(copied[0].parent(), video.parent());
     opened.screen.pass(20_000);
     assert!(!opened.queue().get_copied(), "said for a moment only");
 }
