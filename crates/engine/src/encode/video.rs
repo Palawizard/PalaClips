@@ -96,14 +96,12 @@ impl VideoEncoder {
             ((settings.keyframe_interval_secs * settings.fps as f32).round() as i32).max(1),
         );
         context.set_max_b_frames(0);
-        context.set_bit_rate(bit_rate);
+        set_bitrate(&mut context, bit_rate);
         context.set_flags(context.flags | ffi::AV_CODEC_FLAG_GLOBAL_HEADER as i32);
         // SAFETY: plain field writes on an allocated, not yet opened codec context.
         unsafe {
             let raw = &mut *context.as_mut_ptr();
             raw.sw_pix_fmt = ffi::AV_PIX_FMT_NV12;
-            raw.rc_max_rate = bit_rate;
-            raw.rc_buffer_size = bit_rate.min(i32::MAX as i64) as i32;
             raw.color_range = ffi::AVCOL_RANGE_MPEG;
             raw.colorspace = ffi::AVCOL_SPC_BT709;
             raw.color_primaries = ffi::AVCOL_PRI_BT709;
@@ -240,14 +238,8 @@ impl SystemFrameEncoder {
         context.set_framerate(frame_rate);
         context.set_gop_size((fps * 2).max(1) as i32);
         context.set_max_b_frames(0);
-        context.set_bit_rate(bit_rate);
+        set_bitrate(&mut context, bit_rate);
         context.set_flags(context.flags | ffi::AV_CODEC_FLAG_GLOBAL_HEADER as i32);
-        // SAFETY: plain field writes on an allocated, not yet opened codec context.
-        unsafe {
-            let raw = &mut *context.as_mut_ptr();
-            raw.rc_max_rate = bit_rate;
-            raw.rc_buffer_size = bit_rate.min(i32::MAX as i64) as i32;
-        }
         set_private_options(&mut context, encoder, size, fps.max(1))?;
         context
             .open(None)
@@ -356,6 +348,16 @@ pub fn svt_preset(size: Size, fps: u32) -> &'static CStr {
     }
 }
 
+fn set_bitrate(context: &mut AVCodecContext, bit_rate: i64) {
+    context.set_bit_rate(bit_rate);
+    // SAFETY: plain field writes on an allocated, not yet opened codec context.
+    unsafe {
+        let raw = &mut *context.as_mut_ptr();
+        raw.rc_max_rate = bit_rate;
+        raw.rc_buffer_size = bit_rate.min(i32::MAX as i64) as i32;
+    }
+}
+
 fn set_private_options(
     context: &mut AVCodecContext,
     encoder: &str,
@@ -372,7 +374,13 @@ fn set_private_options(
             (c"delay", delay),
         ]
     } else if encoder.ends_with("_amf") {
-        &[(c"rc", c"cbr"), (c"quality", c"balanced")]
+        // By default the driver does not hold to the peak and to the buffer:
+        // https://github.com/GPUOpen-LibrariesAndSDKs/AMF/blob/master/amf/doc/AMF_Video_Encode_HEVC_API.md
+        &[
+            (c"rc", c"cbr"),
+            (c"quality", c"balanced"),
+            (c"enforce_hrd", c"1"),
+        ]
     } else if encoder == MF_H264 {
         &[(c"hw_encoding", c"0"), (c"rate_control", c"cbr")]
     } else if encoder == "libsvtav1" {
@@ -435,6 +443,54 @@ mod tests {
                 .expect("encode");
         }
         assert!(packets >= 35, "{packets} paquets pour 40 images");
+    }
+
+    fn private_options_of(encoder: &str) -> String {
+        let name = CString::new(encoder).expect("name");
+        let codec = AVCodec::find_encoder_by_name(&name).expect("built in");
+        let mut context = AVCodecContext::new(&codec);
+        set_private_options(&mut context, encoder, Size::new(1920, 1080), 60).expect("options");
+        let mut written = std::ptr::null_mut();
+        // SAFETY: priv_data belongs to the live context, and FFmpeg allocates the string it hands over.
+        unsafe {
+            let options = (*context.as_mut_ptr()).priv_data;
+            let skip = ffi::AV_OPT_SERIALIZE_SKIP_DEFAULTS as i32;
+            let status =
+                ffi::av_opt_serialize(options, 0, skip, &mut written, b'=' as _, b',' as _);
+            assert!(status >= 0, "{encoder}: {status}");
+            let text = CStr::from_ptr(written).to_string_lossy().into_owned();
+            ffi::av_freep((&raw mut written).cast());
+            text
+        }
+    }
+
+    #[test]
+    fn an_amd_card_is_held_to_the_bitrate_and_the_other_encoders_are_not_touched() {
+        for (encoder, options) in [
+            ("h264_amf", "quality=0,preset=0,rc=1,enforce_hrd=true"),
+            ("hevc_amf", "quality=5,preset=5,rc=3,enforce_hrd=true"),
+            ("av1_amf", "quality=70,preset=70,rc=3,enforce_hrd=true"),
+            ("h264_nvenc", "rc=2,surfaces=2,delay=1,dpb_size=2"),
+            ("hevc_nvenc", "rc=2,surfaces=2,delay=1,dpb_size=2"),
+            ("av1_nvenc", "rc=2,surfaces=2,delay=1,dpb_size=2"),
+            ("h264_qsv", ""),
+            ("hevc_qsv", ""),
+            ("av1_qsv", ""),
+            ("h264_mf", "rate_control=0"),
+            ("libsvtav1", r"preset=12,svtav1-params=rtc\=1:rc\=2:lp\=2"),
+        ] {
+            assert_eq!(private_options_of(encoder), options, "{encoder}");
+        }
+    }
+
+    #[test]
+    fn the_peak_is_the_bitrate_and_the_buffer_holds_one_second_of_it() {
+        let codec = AVCodec::find_encoder_by_name(c"hevc_amf").expect("built in");
+        let mut context = AVCodecContext::new(&codec);
+        set_bitrate(&mut context, 50_000_000);
+        assert_eq!(context.bit_rate, 50_000_000);
+        assert_eq!(context.rc_max_rate, 50_000_000);
+        assert_eq!(context.rc_buffer_size, 50_000_000);
     }
 
     fn gray_frame(encoder: &mut VideoEncoder, noise: bool) -> AVFrame {
