@@ -1,4 +1,4 @@
-import { Theme, Prose, Rule } from "theme.slint";
+import { Theme, Prose, Rule, Icon, Hint } from "theme.slint";
 import { Texts } from "texts.slint";
 import { Pressable, Button, BottomBar } from "controls.slint";
 
@@ -107,11 +107,37 @@ export component Switch inherits Pressable {
     }
 }
 
+// The replay in memory is lost when one of these settings changes.
+component RestartMark inherits Icon {
+    size: 14px;
+    source: @image-url("icons/rotate-ccw.svg");
+    colorize: Theme.ink-3;
+    Tooltip { Hint { text: Texts.t("settings.restarts"); } }
+}
+
+export component RestartLegend inherits HorizontalLayout {
+    spacing: 6px;
+    alignment: start;
+    cross-axis-alignment: center;
+    Icon {
+        size: 14px;
+        source: @image-url("icons/rotate-ccw.svg");
+        colorize: Theme.ink-3;
+    }
+    Text {
+        text: Texts.t("settings.restarts");
+        color: Theme.ink-2;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+}
+
 export component SettingRow inherits VerticalLayout {
     in property <string> label;
     in property <length> indent;
     in property <string> help;
     in property <bool> warns;
+    in property <bool> restarts;
     // A measure under the help.
     in property <string> detail;
     in property <string> error;
@@ -125,13 +151,20 @@ export component SettingRow inherits VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
-            Text {
-                text: root.label;
-                font-size: 15px;
-                font-weight: 600;
-                color: Theme.ink;
-                wrap: word-wrap;
-                accessible-role: none;
+            HorizontalLayout {
+                spacing: 8px;
+                cross-axis-alignment: center;
+                Text {
+                    horizontal-stretch: root.restarts ? 0 : 1;
+                    text: root.label;
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: Theme.ink;
+                    wrap: word-wrap;
+                    accessible-role: none;
+                }
+                if root.restarts: RestartMark { }
+                if root.restarts: Rectangle { }
             }
             if root.help != "": HorizontalLayout {
                 Prose {

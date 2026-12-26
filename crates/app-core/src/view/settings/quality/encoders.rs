@@ -3,12 +3,12 @@ use palaclips_engine::config::{EncoderChoice, OutputResolution, RecordVideo, Vid
 use palaclips_engine::encode::{EncoderInfo, pick_encoder};
 use palaclips_engine::events::Localized;
 
-use super::Scope;
 use super::questions::Help;
 use crate::i18n::{Language, phrase, text};
 use crate::view::alerts::message;
 use crate::view::choices::Offer;
 use crate::view::last_list::LastList;
+use crate::view::quality_tabs::QualityTab;
 
 const CPU_FPS: u32 = 30;
 const CPU_HEIGHT: u32 = 1080;
@@ -232,13 +232,13 @@ impl Encoders {
             Some(Chip::Processor) => {
                 if before != Some(Chip::Processor) {
                     self.before_the_processor = Some((
-                        Heavy::of(Scope::Replay.video(config)),
+                        Heavy::of(QualityTab::Replay.video(config)),
                         config.record.video.map(Heavy::of),
                     ));
                 }
-                for scope in scopes(config) {
-                    let video = self.for_the_processor(scope.video(config), source);
-                    scope.change(config, video);
+                for tab in tabs(config) {
+                    let video = self.for_the_processor(tab.video(config), source);
+                    tab.change_video(config, video);
                 }
             }
             Some(Chip::Graphics) => {
@@ -248,9 +248,9 @@ impl Encoders {
                     return;
                 };
                 let kept = [Some(replay), recording];
-                for (scope, kept) in scopes(config).into_iter().zip(kept) {
+                for (tab, kept) in tabs(config).into_iter().zip(kept) {
                     if let Some(kept) = kept {
-                        scope.change(config, kept.back_in(scope.video(config)));
+                        tab.change_video(config, kept.back_in(tab.video(config)));
                     }
                 }
             }
@@ -276,9 +276,9 @@ impl Encoders {
     }
 }
 
-fn scopes(config: &EngineConfig) -> Vec<Scope> {
-    let recording = config.record.video.map(|_| Scope::Recording);
-    [Scope::Replay].into_iter().chain(recording).collect()
+fn tabs(config: &EngineConfig) -> Vec<QualityTab> {
+    let recording = config.record.video.map(|_| QualityTab::Recording);
+    [QualityTab::Replay].into_iter().chain(recording).collect()
 }
 
 fn codec_name(language: Language, codec: VideoCodec) -> String {
@@ -375,7 +375,7 @@ mod tests {
         config.record.video = Some(own);
         let before = config.clone();
         encoders.choose(&mut config, EncoderChoice::Cpu, SOURCE);
-        let video = Scope::Replay.video(&config);
+        let video = QualityTab::Replay.video(&config);
         assert_eq!((video.fps, video.codec), (30, VideoCodec::H264));
         assert_eq!(video.resolution, OutputResolution::Height { height: 1080 });
         let lowered = RecordVideo { fps: 30, ..own };

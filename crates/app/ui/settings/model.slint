@@ -1,6 +1,6 @@
 import { MenuRow } from "../menu.slint";
 
-export enum SettingsPart { replay, recording, games, hotkeys, storage, general }
+export enum SettingsPart { replay, games, hotkeys, storage, general }
 
 export struct SectionRow {
     part: SettingsPart,
@@ -45,7 +45,7 @@ export struct QualityTabRow {
     waits: bool,
 }
 
-export enum EstimateStyle { prose, detail, figure, title, headline }
+export enum EstimateStyle { prose, detail, figure, headline }
 
 export struct EstimatePart {
     text: string,
@@ -69,22 +69,31 @@ export struct QualityQuestion {
     has-amount: bool,
     amount: Amount,
     folder: string,
+    restarts: bool,
+    // Counted with those of every group.
+    place: int,
+    opens-the-shared: bool,
 }
 
 export global QualitySettings {
     in property <[QualityTabRow]> tabs;
     in property <int> tab;
-    in property <[EstimateLine]> lines;
+    in property <EstimateLine> estimate;
+    in property <[EstimateLine]> details;
     in property <string> ram-alert;
-    in property <bool> asks-to-follow;
+    in property <bool> of-recordings;
     in property <bool> follows;
     in property <[QualityQuestion]> questions;
+    in property <[QualityQuestion]> advanced;
+    in property <bool> unfolded;
+    in property <string> changed-when-folded;
     // A link led here: the first line takes the focus.
     in-out property <bool> arrived;
 
     callback choose-tab(int);
     callback step-tab(TabStep);
     callback to-disk();
+    callback toggle-advanced();
     callback change-folder();
     callback follow(bool);
     callback answer(int, int);

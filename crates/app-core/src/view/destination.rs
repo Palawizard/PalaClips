@@ -37,7 +37,6 @@ impl View {
 pub enum Section {
     #[default]
     Replay,
-    Recording,
     Games,
     Hotkeys,
     Storage,
@@ -45,9 +44,8 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 5] = [
         Self::Replay,
-        Self::Recording,
         Self::Games,
         Self::Hotkeys,
         Self::Storage,
@@ -57,7 +55,6 @@ impl Section {
     pub fn name_key(self) -> &'static str {
         match self {
             Self::Replay => "settings.sections.replay",
-            Self::Recording => "settings.sections.recording",
             Self::Games => "settings.sections.games",
             Self::Hotkeys => "settings.sections.hotkeys",
             Self::Storage => "settings.sections.storage",

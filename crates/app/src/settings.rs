@@ -12,7 +12,6 @@ use self::games::GamesSection;
 use self::general::GeneralSection;
 use self::hotkeys::HotkeysSection;
 use self::quality::QualitySection;
-use self::recording::RecordingSection;
 use self::storage::StorageSection;
 use crate::app_icons::AppIcons;
 use crate::draft::{Owner, PageDraft};
@@ -38,7 +37,6 @@ pub struct SettingsPage {
     // One for all the sections: the window asks what to do with it before another one opens.
     draft: Rc<PageDraft>,
     quality: Rc<QualitySection>,
-    recording: Rc<RecordingSection>,
     games: Rc<GamesSection>,
     hotkeys: Rc<HotkeysSection>,
     storage: Rc<StorageSection>,
@@ -59,7 +57,6 @@ impl SettingsPage {
             shown: Cell::default(),
             section: Cell::new(section),
             quality: QualitySection::new(ui, core, worker, &draft),
-            recording: RecordingSection::new(ui, core, &draft),
             games: GamesSection::new(ui, core, worker, icons, &draft),
             hotkeys: HotkeysSection::new(ui, core),
             storage: StorageSection::new(ui, core, worker, &draft),
@@ -111,7 +108,6 @@ impl SettingsPage {
             Section::Hotkeys => self.hotkeys.open(),
             Section::Storage => self.storage.open(),
             Section::General => self.general.open(),
-            Section::Recording => {}
         }
         self.refresh();
     }
@@ -143,7 +139,6 @@ impl SettingsPage {
         self.draft.draw_footer(&self.ui);
         match self.section.get() {
             Section::Replay => self.quality.draw(),
-            Section::Recording => self.recording.draw(),
             Section::Games => self.games.draw(),
             Section::Hotkeys => self.hotkeys.draw(),
             Section::Storage => self.storage.draw(),
@@ -178,7 +173,6 @@ impl SettingsPage {
 fn part_of(section: Section) -> SettingsPart {
     match section {
         Section::Replay => SettingsPart::Replay,
-        Section::Recording => SettingsPart::Recording,
         Section::Games => SettingsPart::Games,
         Section::Hotkeys => SettingsPart::Hotkeys,
         Section::Storage => SettingsPart::Storage,
@@ -189,7 +183,6 @@ fn part_of(section: Section) -> SettingsPart {
 pub fn section_of(part: SettingsPart) -> Section {
     match part {
         SettingsPart::Replay => Section::Replay,
-        SettingsPart::Recording => Section::Recording,
         SettingsPart::Games => Section::Games,
         SettingsPart::Hotkeys => Section::Hotkeys,
         SettingsPart::Storage => Section::Storage,

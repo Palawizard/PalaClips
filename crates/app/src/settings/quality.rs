@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::checks::check_buffer_folder;
+use palaclips_app_core::i18n::Language;
 use palaclips_app_core::system::memory_status;
 use palaclips_app_core::view::destination::Section;
 use palaclips_app_core::view::quality_tabs::{QualityTab, TabKey, changed_tabs};
 use palaclips_app_core::view::settings::quality::encoders::Encoders;
-use palaclips_app_core::view::settings::quality::questions::{Answer, Look, Question};
+use palaclips_app_core::view::settings::quality::questions::{Answer, Look, Question, Questions};
 use palaclips_app_core::view::settings::quality::sizes::{Line, Style};
-use palaclips_app_core::view::settings::quality::{Facts, Scope, follow_the_replay, source_height};
+use palaclips_app_core::view::settings::quality::{Facts, follow_the_replay, source_height};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::config::ReplayStorage;
 use palaclips_engine::encode::EncoderInfo;
@@ -22,6 +23,7 @@ use crate::draft::{Owner, PageDraft};
 use crate::estimates::{Estimates, Measured, measure};
 use crate::menus::Choices;
 use crate::rows::Rows;
+use crate::settings::recording::RecordingSection;
 use crate::ui::{
     Amount, EstimateLine, EstimatePart, EstimateStyle, MainWindow, QualityQuestion,
     QualitySettings, QualityTabRow, TabStep,
@@ -52,8 +54,9 @@ struct Asked {
 #[derive(Default)]
 struct Models {
     tabs: Rows<QualityTabRow>,
-    lines: Rows<EstimateLine>,
-    questions: Rows<QualityQuestion>,
+    details: Rows<EstimateLine>,
+    easy: Rows<QualityQuestion>,
+    advanced: Rows<QualityQuestion>,
 }
 
 pub struct QualitySection {
@@ -62,6 +65,8 @@ pub struct QualitySection {
     worker: Rc<Worker>,
     draft: Rc<PageDraft>,
     tab: Cell<QualityTab>,
+    unfolded: Cell<bool>,
+    recording: Rc<RecordingSection>,
     state: RefCell<State>,
     asked: RefCell<Vec<Asked>>,
     models: Models,
@@ -80,6 +85,8 @@ impl QualitySection {
             worker: worker.clone(),
             draft: draft.clone(),
             tab: Cell::default(),
+            unfolded: Cell::default(),
+            recording: RecordingSection::new(ui, core, draft),
             state: RefCell::default(),
             asked: RefCell::default(),
             models: Models::default(),
@@ -91,8 +98,9 @@ impl QualitySection {
     fn connect(self: &Rc<Self>) {
         let shown = QualitySettings::get(&self.ui);
         shown.set_tabs(self.models.tabs.model());
-        shown.set_lines(self.models.lines.model());
-        shown.set_questions(self.models.questions.model());
+        shown.set_details(self.models.details.model());
+        shown.set_questions(self.models.easy.model());
+        shown.set_advanced(self.models.advanced.model());
         let section = Rc::downgrade(self);
         on!(shown, section, on_choose_tab, |section, index| {
             section.choose(QualityTab::ALL[index as usize]);
@@ -105,6 +113,10 @@ impl QualitySection {
             .edit(|config| follow_the_replay(config, follows)));
         on!(shown, section, on_to_disk, |section| section
             .answer(Answer::Storage(ReplayStorage::Disk)));
+        on!(shown, section, on_toggle_advanced, |section| {
+            section.unfolded.set(!section.unfolded.get());
+            section.draw();
+        });
         on!(shown, section, on_change_folder, |section| section
             .change_folder());
         on!(shown, section, on_answer, |section, question, choice| {
@@ -193,8 +205,7 @@ impl QualitySection {
         {
             let mut state = self.state.borrow_mut();
             let source = source_height(state.estimates.replay.as_ref());
-            let scope = Scope::of(self.tab.get());
-            answer.apply(&mut config, &mut state.encoders, scope, source);
+            answer.apply(&mut config, &mut state.encoders, self.tab.get(), source);
         }
         self.draft.change(&config);
     }
@@ -259,14 +270,24 @@ impl QualitySection {
             encoders: &state.encoders,
             free_memory: state.free_memory,
         };
-        let lines = facts.lines(tab).iter().map(line_row).collect();
-        self.models.lines.update(lines, |_| (), same_line);
         let shown = QualitySettings::get(&self.ui);
+        let estimate = line_row(&facts.estimate(tab), facts.language);
+        if !same_line(&shown.get_estimate(), &estimate) {
+            shown.set_estimate(estimate);
+        }
+        let details = facts.details(tab);
+        let details = details.iter().map(|line| line_row(line, facts.language));
+        let details = details.collect();
+        self.models.details.update(details, |_| (), same_line);
         let alert = facts.ram_alert().filter(|_| tab == QualityTab::Replay);
         shown.set_ram_alert(alert.unwrap_or_default().into());
-        shown.set_asks_to_follow(tab == QualityTab::Recording);
+        shown.set_of_recordings(tab == QualityTab::Recording);
         shown.set_follows(config.record.video.is_none());
+        shown.set_unfolded(self.unfolded.get());
+        let changed = facts.changed_when_folded(tab);
+        shown.set_changed_when_folded(changed.unwrap_or_default().into());
         self.draw_the_questions(facts.questions(tab));
+        self.recording.draw();
     }
 
     fn draw_the_tabs(&self, chosen: QualityTab, config: &EngineConfig) {
@@ -284,21 +305,45 @@ impl QualitySection {
         QualitySettings::get(&self.ui).set_tab(chosen as i32);
     }
 
-    fn draw_the_questions(&self, questions: Vec<Question>) {
+    fn draw_the_questions(&self, questions: Questions) {
+        let Questions {
+            easy,
+            mut advanced,
+            mut shared,
+        } = questions;
+        if !self.unfolded.get() {
+            advanced.clear();
+            shared.clear();
+        }
+        let first_advanced = easy.len();
+        let first_shared = first_advanced + advanced.len();
+        let questions: Vec<Question> = easy.into_iter().chain(advanced).chain(shared).collect();
         let mut asked = self.asked.borrow_mut();
         let names = questions.iter().map(|question| &question.name);
         if !asked.iter().map(|asked| &asked.name).eq(names) {
-            let fresh = |question: &Question| Asked {
-                name: question.name.clone(),
-                ..Asked::default()
+            let mut before = std::mem::take(&mut *asked);
+            let kept = |question: &Question| {
+                let known = before.iter().position(|asked| asked.name == question.name);
+                known
+                    .map(|place| before.swap_remove(place))
+                    .unwrap_or(Asked {
+                        name: question.name.clone(),
+                        ..Asked::default()
+                    })
             };
-            *asked = questions.iter().map(fresh).collect();
+            *asked = questions.iter().map(kept).collect();
         }
-        let rows = questions.into_iter().zip(asked.iter_mut());
-        let rows = rows.map(|(question, asked)| asked.row(question)).collect();
-        self.models
-            .questions
-            .update(rows, |row| row.name.clone(), QualityQuestion::eq);
+        let rows = questions.into_iter().zip(asked.iter_mut()).enumerate();
+        let rows = rows.map(|(place, (question, asked))| QualityQuestion {
+            place: place as i32,
+            opens_the_shared: place == first_shared,
+            ..asked.row(question)
+        });
+        let mut easy: Vec<QualityQuestion> = rows.collect();
+        let advanced = easy.split_off(first_advanced);
+        for (rows, wanted) in [(&self.models.easy, easy), (&self.models.advanced, advanced)] {
+            rows.update(wanted, |row| row.name.clone(), QualityQuestion::eq);
+        }
     }
 }
 
@@ -324,6 +369,8 @@ impl Asked {
             has_amount: amount.is_some(),
             amount: amount.unwrap_or_default(),
             folder: question.folder.unwrap_or_default().into(),
+            restarts: question.restarts,
+            ..QualityQuestion::default()
         }
     }
 }
@@ -342,19 +389,18 @@ fn style_of(style: Style) -> EstimateStyle {
         Style::Prose => EstimateStyle::Prose,
         Style::Detail => EstimateStyle::Detail,
         Style::Figure => EstimateStyle::Figure,
-        Style::Title => EstimateStyle::Title,
         Style::Headline => EstimateStyle::Headline,
     }
 }
 
-fn line_row(line: &Line) -> EstimateLine {
+fn line_row(line: &Line, language: Language) -> EstimateLine {
     let part = |part: &palaclips_app_core::view::settings::quality::sizes::Part| EstimatePart {
         text: part.text.as_str().into(),
         style: style_of(part.style),
     };
     let parts: Vec<EstimatePart> = line.0.iter().map(part).collect();
     EstimateLine {
-        said: line.said().into(),
+        said: line.said(language).into(),
         tallest: style_of(line.tallest()),
         parts: ModelRc::from(parts.as_slice()),
     }

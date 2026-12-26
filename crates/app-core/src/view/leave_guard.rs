@@ -1,5 +1,6 @@
 use super::config_draft::restart_key;
 use crate::i18n::{Language, phrase, text};
+use crate::view::format::enumerated;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PendingChange {
@@ -177,17 +178,12 @@ impl LeaveText {
 }
 
 fn listed(language: Language, names: &[String]) -> String {
-    let separator = if language == Language::ZhCn {
-        "、"
-    } else {
-        ", "
-    };
     match names.split_last() {
         Some((last, first)) if !first.is_empty() => phrase(
             language,
             "leave.list",
             &[
-                ("first", first.join(separator).into()),
+                ("first", enumerated(language, first).into()),
                 ("last", last.as_str().into()),
             ],
         ),

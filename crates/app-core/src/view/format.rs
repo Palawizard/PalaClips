@@ -42,6 +42,24 @@ pub fn clock(total_seconds: f64) -> String {
     }
 }
 
+// Several things one after the other, as the language separates them.
+pub fn joined(language: Language, things: &[String]) -> String {
+    let separator = match language {
+        Language::ZhCn => "\u{ff0c}",
+        _ => ", ",
+    };
+    things.join(separator)
+}
+
+// Names of a list, which Chinese does not separate as it does two parts of a sentence.
+pub fn enumerated(language: Language, names: &[String]) -> String {
+    let separator = match language {
+        Language::ZhCn => "\u{3001}",
+        _ => ", ",
+    };
+    names.join(separator)
+}
+
 // What was typed in a number field: nothing readable keeps the value shown before.
 pub fn typed_number(typed: &str, range: &RangeInclusive<i32>) -> Option<i32> {
     let number: f64 = typed.trim().replace(',', ".").parse().ok()?;

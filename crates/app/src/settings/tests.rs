@@ -54,8 +54,7 @@ fn every_section_opens_from_the_list_under_its_name() {
     let app = TestApp::new("settings-sections");
     let opened = Opened::at(&app, Place::Settings);
     let names = [
-        "Replay & qualité",
-        "Enregistrement",
+        "Replay et qualité",
         "Jeux",
         "Raccourcis",
         "Stockage",
@@ -109,13 +108,13 @@ fn a_change_that_waits_is_settled_before_another_section_opens() {
     let before = saved();
 
     opened.change_the_rate(30);
-    opened.choose_section(Section::Recording);
+    opened.choose_section(Section::Games);
     assert!(shell.get_leave().open);
-    assert!(shell.get_leave().pages.contains("Replay & qualité"));
+    assert!(shell.get_leave().pages.contains("Replay et qualité"));
     assert_eq!(opened.part_shown(), SettingsPart::Replay);
     shell.invoke_discard();
     opened.work_done();
-    assert_eq!(opened.part_shown(), SettingsPart::Recording);
+    assert_eq!(opened.part_shown(), SettingsPart::Games);
     assert_eq!(saved(), before);
 
     opened.choose_section(Section::Replay);
@@ -137,7 +136,7 @@ fn what_a_section_said_does_not_follow_to_the_next_one() {
     opened.receive(state_changed(EngineState::Idle));
     opened.work_done();
     assert_eq!(opened.footer().get_notice(), "Réglages appliqués");
-    opened.choose_section(Section::Recording);
+    opened.choose_section(Section::Games);
     assert_eq!(opened.footer().get_notice(), "");
 }
 
@@ -151,7 +150,7 @@ fn the_focus_goes_back_to_the_section_once_the_change_is_settled() {
         opened.click_on(AccessibleRole::Button, button);
         opened.work_done();
         assert_eq!(opened.footer().get_warning(), "");
-        opened.assert_focus(AccessibleRole::ListItem, "Replay & qualité");
+        opened.assert_focus(AccessibleRole::ListItem, "Replay et qualité");
     }
 }
 
@@ -165,7 +164,7 @@ fn a_section_that_was_left_tells_its_refusal_where_the_user_is() {
     opened.work_done();
     assert_ne!(opened.footer().get_error(), "");
     assert_ne!(app.core.config().replay.duration_secs, 1);
-    opened.choose_section(Section::Recording);
+    opened.choose_section(Section::Games);
     assert_eq!(opened.footer().get_error(), "");
 }
 

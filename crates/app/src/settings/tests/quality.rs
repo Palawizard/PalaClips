@@ -20,11 +20,17 @@ const SPINBOX: AccessibleRole = AccessibleRole::Spinbox;
 const TAB: AccessibleRole = AccessibleRole::Tab;
 
 impl Opened {
-    fn on_quality(app: &TestApp, tab: &str) -> Self {
+    pub(super) fn on_quality(app: &TestApp, tab: &str) -> Self {
         let opened = Self::on_settings(app, Section::Replay);
         opened.click_on(TAB, tab);
         opened.work_done();
         opened
+    }
+
+    fn unfold(&self) {
+        self.show_the_whole_section();
+        self.click_on(AccessibleRole::Button, "Avancé");
+        self.settle();
     }
 
     fn step(&self, question: &str, key: Key) {
@@ -46,8 +52,13 @@ impl Opened {
         self.work_done();
     }
 
-    fn estimate(&self) -> Vec<String> {
-        let lines = QualitySettings::get(self.page.ui()).get_lines();
+    fn estimate(&self) -> String {
+        let shown = QualitySettings::get(self.page.ui());
+        shown.get_estimate().said.into()
+    }
+
+    fn details(&self) -> Vec<String> {
+        let lines = QualitySettings::get(self.page.ui()).get_details();
         lines.iter().map(|line| line.said.into()).collect()
     }
 
@@ -92,11 +103,10 @@ fn the_keys_go_from_one_tab_to_the_next_and_the_focus_follows() {
     let opened = Opened::on_quality(&app, "Replay");
     for (key, expected) in [
         (Key::RightArrow, "Enregistrement"),
-        (Key::RightArrow, "Commun"),
         (Key::RightArrow, "Replay"),
-        (Key::LeftArrow, "Commun"),
+        (Key::LeftArrow, "Enregistrement"),
         (Key::Home, "Replay"),
-        (Key::End, "Commun"),
+        (Key::End, "Enregistrement"),
     ] {
         opened.press(key);
         assert_eq!(chosen_tab(&opened), expected);
@@ -104,19 +114,18 @@ fn the_keys_go_from_one_tab_to_the_next_and_the_focus_follows() {
     }
     opened.choose_section(Section::Storage);
     opened.choose_section(Section::Replay);
-    assert_eq!(chosen_tab(&opened), "Commun");
+    assert_eq!(chosen_tab(&opened), "Enregistrement");
 }
 
 #[test]
 fn a_link_leads_to_its_tab_and_the_focus_to_the_estimate() {
     let app = TestApp::new("quality-link");
     let opened = Opened::at(&app, Place::Status);
-    let first = || opened.estimate().swap_remove(0);
     let led_to = |tab: &str| {
         opened.work_done();
         assert_eq!(opened.part_shown(), SettingsPart::Replay);
         assert_eq!(chosen_tab(&opened), tab);
-        opened.assert_focus(AccessibleRole::ListItem, &first());
+        opened.assert_focus(AccessibleRole::ListItem, &opened.estimate());
         assert!(!QualitySettings::get(opened.page.ui()).get_arrived());
     };
     Status::get(opened.page.ui()).invoke_open_recording_quality();
@@ -133,7 +142,7 @@ fn a_link_leads_to_its_tab_and_the_focus_to_the_estimate() {
     opened.settle();
     shell.invoke_open_view(Place::Settings);
     opened.work_done();
-    let line = opened.item(AccessibleRole::ListItem, &first());
+    let line = opened.item(AccessibleRole::ListItem, &opened.estimate());
     assert!(!crate::testing::has_focus(opened.window(), &line));
 }
 
@@ -145,22 +154,27 @@ fn what_is_chosen_for_the_replay_is_saved_at_once() {
     let before = config();
     opened.step("Durée du replay", Key::DownArrow);
     assert!(config().replay.duration_secs > before.replay.duration_secs);
-    opened.type_in("Après l'appui", "45");
-    assert_eq!(config().replay.after_secs, 45);
-    assert_eq!(value(&opened, COMBOBOX, "Après l'appui"), "45 s");
-    opened.choose_answer("Disque");
-    assert_eq!(config().replay.storage, ReplayStorage::Disk);
-    opened.choose_answer("Léger");
+    opened.choose_answer("Légère");
     assert_eq!(config().video.quality, VideoQuality::Light);
     opened.press(Key::RightArrow);
     opened.work_done();
-    opened.assert_focus(RADIO, "Libre");
+    opened.assert_focus(RADIO, "Personnalisée");
     opened.type_in("Débit en mégabits", "25");
     let video = config().video;
     assert_eq!(
         (video.quality, video.bitrate_kbps),
         (VideoQuality::Custom, 25_000)
     );
+    opened.unfold();
+    opened.click_on(COMBOBOX, "Après l'appui");
+    opened.click_on(AccessibleRole::ListItem, "Personnalisé");
+    opened.work_done();
+    assert_eq!(config().replay.after_secs, 20);
+    opened.type_in("Après l'appui, en secondes", "45");
+    assert_eq!(config().replay.after_secs, 45);
+    assert_eq!(value(&opened, COMBOBOX, "Après l'appui"), "Personnalisé");
+    opened.choose_answer("Sur le disque");
+    assert_eq!(config().replay.storage, ReplayStorage::Disk);
     assert_eq!(opened.footer().get_error(), "");
 }
 
@@ -176,8 +190,11 @@ fn a_typed_rate_of_the_list_gives_the_focus_back_to_the_list() {
     change.expect("changed");
     let opened = Opened::on_quality(&app, "Replay");
     let fps = || app.core.config().video.fps;
-    let free = "Images par seconde, valeur libre";
-    assert_eq!(value(&opened, COMBOBOX, "Images par seconde"), "Libre");
+    let free = "Images par seconde, valeur personnalisée";
+    assert_eq!(
+        value(&opened, COMBOBOX, "Images par seconde"),
+        "Personnalisé"
+    );
     assert_eq!(value(&opened, SPINBOX, free), "75");
     opened.type_in(free, "90");
     assert_eq!(fps(), 90);
@@ -218,21 +235,22 @@ fn a_change_that_waits_is_marked_on_its_tab() {
     let opened = Opened::on_quality(&app, "Replay");
     opened.believe_armed();
     let names = || -> Vec<String> { opened.items(TAB).iter().map(label).collect() };
-    opened.choose_answer("Léger");
+    opened.choose_answer("Légère");
     let waits = "Replay, changements non appliqués";
-    assert_eq!(names(), [waits, "Enregistrement", "Commun"]);
+    assert_eq!(names(), [waits, "Enregistrement"]);
     assert_ne!(opened.footer().get_warning(), "");
-    opened.click_on(TAB, "Commun");
-    assert_eq!(names(), [waits, "Enregistrement", "Commun"]);
+    opened.click_on(TAB, "Enregistrement");
+    assert_eq!(names(), [waits, "Enregistrement"]);
     opened.click_on(AccessibleRole::Button, "Ne pas appliquer");
     opened.work_done();
-    assert_eq!(names(), ["Replay", "Enregistrement", "Commun"]);
+    assert_eq!(names(), ["Replay", "Enregistrement"]);
 }
 
 #[test]
 fn the_processor_takes_what_it_can_and_the_graphics_card_gives_it_back() {
     let app = TestApp::with_engine("quality-encoder");
-    let opened = Opened::on_quality(&app, "Commun");
+    let opened = Opened::on_quality(&app, "Replay");
+    opened.unfold();
     // A save tries the encoders of the machine: an armed replay keeps the choices on the page.
     opened.believe_armed();
     let config = || opened.page.settings().draft().config();
@@ -252,8 +270,9 @@ fn the_processor_takes_what_it_can_and_the_graphics_card_gives_it_back() {
     quality.encoders_read(Ok(processor));
     opened.settle();
     assert!(!is_enabled(&opened.item(RADIO, "Carte graphique")));
-    let questions = QualitySettings::get(opened.page.ui()).get_questions();
-    let encoder = questions.row_data(0).expect("encoder");
+    let questions = QualitySettings::get(opened.page.ui()).get_advanced();
+    let encoder = questions.iter().find(|question| question.opens_the_shared);
+    let encoder = encoder.expect("encoder");
     assert!(encoder.warns && encoder.help.starts_with("Aucun encodeur"));
 }
 
@@ -269,17 +288,17 @@ fn a_buffer_too_large_for_the_memory_goes_to_the_disk() {
     let opened = Opened::on_quality(&app, "Replay");
     opened.believe_the_screen(&app.core.config());
     let alert = || QualitySettings::get(opened.page.ui()).get_ram_alert();
-    assert!(alert().starts_with("Ce tampon prendrait"));
-    opened.click_on(TAB, "Commun");
+    assert!(alert().starts_with("Ce replay prendrait"));
+    opened.click_on(TAB, "Enregistrement");
     assert_eq!(alert(), "");
     opened.click_on(TAB, "Replay");
-    let button = opened.item(AccessibleRole::Button, "Passer le tampon");
+    let button = opened.item(AccessibleRole::Button, "Garder le replay");
     assert!(ask_focus(opened.window(), &button));
     opened.press(Key::Return);
     opened.work_done();
     assert_eq!(app.core.config().replay.storage, ReplayStorage::Disk);
     assert_eq!(alert(), "");
-    opened.assert_focus(AccessibleRole::ListItem, &opened.estimate()[0]);
+    opened.assert_focus(AccessibleRole::ListItem, &opened.estimate());
 }
 
 impl Opened {
@@ -291,7 +310,7 @@ impl Opened {
 
     // Empty for a buffer in memory.
     fn buffer_folder(&self) -> String {
-        let questions = QualitySettings::get(self.page.ui()).get_questions();
+        let questions = QualitySettings::get(self.page.ui()).get_advanced();
         let folders = questions.iter().map(|question| question.folder.to_string());
         folders.filter(|folder| !folder.is_empty()).collect()
     }
@@ -302,8 +321,9 @@ fn a_buffer_on_disk_goes_to_the_folder_chosen() {
     let app = TestApp::with_engine("quality-buffer-folder");
     let opened = Opened::on_quality(&app, "Replay");
     let chosen = || app.core.config().replay.disk_dir;
+    opened.unfold();
     assert_eq!(opened.buffer_folder(), "");
-    opened.choose_answer("Disque");
+    opened.choose_answer("Sur le disque");
     let default_folder = palaclips_engine::paths::replay_spool_dir().expect("folder");
     assert_eq!(opened.buffer_folder(), *default_folder.to_string_lossy());
     opened.browse_for_the_buffer(None);
@@ -328,14 +348,15 @@ fn a_buffer_on_disk_goes_to_the_folder_chosen() {
     let error = opened.footer().get_error();
     assert!(error.starts_with("PalaClips ne peut pas"), "{error}");
     assert_eq!(chosen(), Some(other));
-    opened.choose_answer("RAM");
+    opened.choose_answer("En RAM");
     assert_eq!(opened.buffer_folder(), "");
 }
 
 #[test]
 fn the_codec_of_the_sound_is_chosen_for_every_file() {
     let app = TestApp::with_engine("quality-sound-codec");
-    let opened = Opened::on_quality(&app, "Commun");
+    let opened = Opened::on_quality(&app, "Enregistrement");
+    opened.unfold();
     for codec in [AudioCodec::Opus, AudioCodec::Aac] {
         opened.choose_answer(codec.label());
         assert_eq!(app.core.config().audio.codec, codec);
@@ -351,6 +372,7 @@ fn another_buffer_folder_waits_while_the_replay_runs() {
     change.expect("changed");
     let opened = Opened::on_quality(&app, "Replay");
     opened.believe_armed();
+    opened.unfold();
     opened.browse_for_the_buffer(Some(&app.dir));
     assert_ne!(opened.footer().get_warning(), "");
     assert_eq!(app.core.config().replay.disk_dir, None);
@@ -365,10 +387,10 @@ fn another_source_has_its_size_estimated_again() {
     let quality = opened.page.settings().quality();
     quality.estimated((Some(small), None));
     opened.settle();
-    assert!(opened.estimate()[1].starts_with("642×362"));
+    assert!(opened.details()[0].starts_with("642×362"));
     opened.receive(capture_started(&[]));
     opened.work_done();
-    assert!(!opened.estimate()[1].starts_with("642×362"));
+    assert!(!opened.details()[0].starts_with("642×362"));
 }
 
 #[test]
@@ -384,11 +406,62 @@ fn every_control_of_the_quality_section_can_be_reached() {
     change.expect("changed");
     let opened = Opened::on_settings(&app, Section::Replay);
     opened.resize(900, 600);
-    for (tab, least) in [("Replay", 30), ("Enregistrement", 25), ("Commun", 24)] {
+    opened.believe_the_screen(&app.core.config());
+    for (tab, folded, least) in [
+        ("Replay", true, 20),
+        ("Replay", false, 40),
+        ("Enregistrement", false, 40),
+        ("Enregistrement", true, 20),
+    ] {
         opened.click_on(TAB, tab);
-        opened.believe_the_screen(&app.core.config());
+        if QualitySettings::get(opened.page.ui()).get_unfolded() == folded {
+            opened.unfold();
+            opened.resize(900, 600);
+            opened.press(Key::Home);
+        }
         let controls = opened.reach_every_control();
-        assert!(controls >= least, "{tab} {controls}");
+        assert!(controls >= least, "{tab} {folded} {controls}");
         opened.assert_every_language_fits(&app);
     }
+}
+
+#[test]
+fn the_folded_settings_stay_open_from_one_tab_to_the_other() {
+    let app = TestApp::with_engine("quality-advanced");
+    let opened = Opened::on_quality(&app, "Replay");
+    let fold = || opened.item(AccessibleRole::Button, "Avancé");
+    let expanded = || is(&fold(), AccessibleStringProperty::Expanded);
+    let told = || {
+        let told = fold().accessible_string_property(AccessibleStringProperty::Description);
+        String::from(told.unwrap_or_default())
+    };
+    let advanced = || QualitySettings::get(opened.page.ui()).get_advanced();
+    assert!(!expanded());
+    assert_eq!(advanced().row_count(), 0);
+    assert_eq!(told(), "");
+    opened.unfold();
+    assert!(expanded());
+    opened.choose_answer("Opus");
+    opened.click_on(TAB, "Enregistrement");
+    assert!(expanded());
+    let shared = advanced().iter().position(|row| row.opens_the_shared);
+    assert_eq!(shared, Some(0));
+    opened.unfold();
+    assert_eq!(advanced().row_count(), 0);
+    assert_eq!(told(), "Modifiés : Codec audio");
+    opened.assert_focus(AccessibleRole::Button, "Avancé");
+}
+
+#[test]
+fn a_setting_tells_a_screen_reader_that_it_restarts_the_replay() {
+    let app = TestApp::with_engine("quality-restarts");
+    let opened = Opened::on_quality(&app, "Replay");
+    let told = |role, name: &str| {
+        let control = opened.item(role, name);
+        let told = control.accessible_string_property(AccessibleStringProperty::Description);
+        String::from(told.unwrap_or_default())
+    };
+    let restarts = "Redémarre le replay armé";
+    assert_eq!(told(COMBOBOX, "Images par seconde"), restarts);
+    assert_eq!(told(COMBOBOX, "Durée du replay"), "");
 }

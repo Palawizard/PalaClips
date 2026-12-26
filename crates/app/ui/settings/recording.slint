@@ -1,10 +1,9 @@
 import { Texts } from "../texts.slint";
-import { Scroller } from "../controls.slint";
 import { SettingRow, Switch } from "../settings.slint";
 import { NumberField, Segments } from "../fields.slint";
 import { RecordingSettings } from "model.slint";
 
-export component RecordingSection inherits Scroller {
+export component RecordingRows inherits VerticalLayout {
     SettingRow {
         label: Texts.t("settings.recording.includeReplay");
         help: RecordingSettings.replay-help;
@@ -34,5 +33,4 @@ export component RecordingSection inherits Scroller {
             }
         }
     }
-    Rectangle { vertical-stretch: 1; }
 }
