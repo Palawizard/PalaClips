@@ -98,6 +98,7 @@ pub fn menu_row(row: CardMenuRow) -> MenuRow {
             CardAction::Rename => MenuIcon::Pencil,
             CardAction::Copy => MenuIcon::Copy,
             CardAction::Compress => MenuIcon::Shrink,
+            CardAction::Join => MenuIcon::Join,
             CardAction::Reveal => MenuIcon::Folder,
             CardAction::Select => MenuIcon::Select,
             CardAction::Trash => MenuIcon::Trash,

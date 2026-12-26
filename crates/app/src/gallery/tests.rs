@@ -13,6 +13,7 @@ use crate::ui::{Compress, Menus, Place, Shell};
 
 // Noon in London on 14 November 2023: an hour of clips is on the same day.
 mod changes;
+mod joining;
 mod outcomes;
 mod recycle;
 
@@ -288,7 +289,7 @@ fn a_menu_acts_on_the_whole_selection_or_on_the_card_below_it() {
     opened.hold(&[Key::Shift], Key::RightArrow);
     let right = PointerEventButton::Right;
     opened.click(opened.middle("clip 0,"), right);
-    assert_eq!(opened.menu().len(), 5);
+    assert_eq!(opened.menu().len(), 6);
     opened.press(Key::Escape);
     opened.assert_card_focus("clip 0,");
     assert_eq!(opened.shown().get_selected(), 2);

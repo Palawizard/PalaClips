@@ -10,6 +10,7 @@ use palaclips_engine::foreground::{ForegroundWatch, ForegroundWindow};
 use crate::compress::CompressJob;
 use crate::export::{ExportFinished, ExportProgress};
 use crate::hotkeys::Shortcut;
+use crate::joining::{JoinFinished, JoinProgress};
 use crate::library::LibraryChange;
 use crate::notice::Notice;
 use crate::tray::TrayView;
@@ -25,6 +26,8 @@ pub enum AppEvent {
     // The path of a clip that has to be closed: its extract is about to take its place.
     ExportReplaces(String),
     ExportFinished(ExportFinished),
+    JoinProgress(JoinProgress),
+    JoinFinished(JoinFinished),
 }
 
 // Stops when it is dropped.

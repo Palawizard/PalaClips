@@ -113,6 +113,7 @@ pub fn new_name(typed: &str, clip: &Clip) -> Option<String> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Notice {
     Copied(usize),
+    Joined(String),
     Gone(Box<Clip>),
 }
 
@@ -131,6 +132,7 @@ impl Notice {
         match self {
             Self::Copied(1) => text(language, "gallery.copied"),
             Self::Copied(count) => counted(language, "gallery.copiedMany", *count),
+            Self::Joined(name) => phrase(language, "join.ready", &[("name", name.as_str().into())]),
             Self::Gone(clip) => {
                 let name = clip_title(language, clip);
                 phrase(language, "gallery.clipGone", &[("name", name.into())])

@@ -107,6 +107,14 @@ impl GalleryPage {
         self.give_focus(Some(focus));
     }
 
+    // Only once the page under the box can have the focus again.
+    fn box_closed(&self) {
+        if self.shown.get() {
+            let focus = self.state.borrow_mut().focus_here();
+            self.give_focus(Some(focus));
+        }
+    }
+
     fn act_on_selected(self: &Rc<Self>, action: CardAction) {
         let selected = self.state.borrow().selected();
         self.act(action, &selected);
@@ -146,6 +154,7 @@ impl GalleryPage {
         shown.on_compress(handler(self, |page| {
             page.act_on_selected(CardAction::Compress);
         }));
+        shown.on_box_closed(handler(self, |page| page.box_closed()));
         shown.on_clear_selection(handler(self, |page| page.clear_selection()));
     }
 }

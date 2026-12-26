@@ -68,6 +68,7 @@
     "trashPending": "Moviendo «{name}» a la papelera…",
     "undo": "Deshacer",
     "compress": "Comprimir",
+    "join": "Unir",
     "selected": {
       "one": "{count} clip seleccionado",
       "other": "{count} clips seleccionados"
@@ -87,6 +88,18 @@
       "one": "{day}, {count} clip",
       "other": "{day}, {count} clips"
     }
+  },
+  "join": {
+    "title": "Unir {count} clips",
+    "help": "Los clips se ponen uno tras otro en este orden, sin pérdida de calidad. Los originales se conservan.",
+    "start": "Unir",
+    "up": "Subir {name}",
+    "down": "Bajar {name}",
+    "total": "Duración total: {duration}",
+    "progress": "Uniendo los clips",
+    "cancel": "Cancelar",
+    "ready": "«{name}» está listo.",
+    "suffix": "unido"
   },
   "units": {
     "kb": "{value} KB",
@@ -565,6 +578,7 @@
     "clipSaved": "Clip guardado",
     "recordingSaved": "Grabación guardada",
     "exportDone": "Exportación terminada",
+    "joinDone": "Clips unidos",
     "compressDone": "Compresión terminada",
     "filesDone": {
       "one": "{count} vídeo",
@@ -1017,8 +1031,8 @@
     "clipToo": "También se detiene el clip en curso.",
     "clipStay": "Dejar que termine el clip",
     "filesTitle": "Hay vídeos sin terminar",
-    "filesBody": "Al salir se detiene la exportación o la compresión. Los clips originales se conservan.",
-    "filesToo": "También se detiene la exportación o la compresión.",
+    "filesBody": "Al salir se detiene la exportación, la unión o la compresión. Los clips originales se conservan.",
+    "filesToo": "También se detiene la exportación, la unión o la compresión.",
     "filesStay": "Dejar que terminen",
     "confirm": "Detener y salir"
   },

@@ -12,11 +12,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Boutons latéraux de la souris : Précédent sort du plein écran, ferme le clip, puis revient à la page d'avant ;
   Suivant refait le chemin et rouvre le clip. Des changements non appliqués posent la même question qu'un clic
   dans la barre latérale (#173).
+- Galerie : "Assembler" met plusieurs clips sélectionnés bout à bout dans un nouveau fichier, sans
+  réencodage et avec toutes leurs pistes. L'ordre se change avant de lancer et les originaux restent. Des
+  clips trop différents (codec, taille, images par seconde, pistes...) sont refusés avec la raison. Adapté
+  du code de JosueMeserom (#160).
 
 ### Modifié
 - Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande
   d'abord confirmation, avec le nom du fichier qui va à la Corbeille. "Ne plus demander" coupe la
   question, et Réglages → Général la fait revenir (#173).
+
+### Corrigé
+- Installer une mise à jour attend la fin d'un clip, d'un export ou d'une compression, comme elle attendait
+  déjà la fin d'un enregistrement.
 
 ## [2.1.0] - 2026-12-25
 

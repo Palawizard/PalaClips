@@ -68,6 +68,7 @@
     "trashPending": "« {name} » part à la Corbeille.",
     "undo": "Annuler",
     "compress": "Compresser",
+    "join": "Assembler",
     "selected": {
       "one": "{count} clip sélectionné",
       "other": "{count} clips sélectionnés"
@@ -87,6 +88,18 @@
       "one": "{day}, {count} clip",
       "other": "{day}, {count} clips"
     }
+  },
+  "join": {
+    "title": "Assembler {count} clips",
+    "help": "Les clips sont mis bout à bout dans cet ordre, sans perte de qualité. Les originaux sont gardés.",
+    "start": "Assembler",
+    "up": "Monter {name}",
+    "down": "Descendre {name}",
+    "total": "Durée totale : {duration}",
+    "progress": "Assemblage en cours",
+    "cancel": "Annuler",
+    "ready": "« {name} » est prêt.",
+    "suffix": "assemblage"
   },
   "units": {
     "kb": "{value} Ko",
@@ -565,6 +578,7 @@
     "clipSaved": "Clip sauvegardé",
     "recordingSaved": "Enregistrement sauvegardé",
     "exportDone": "Export terminé",
+    "joinDone": "Assemblage terminé",
     "compressDone": "Compression terminée",
     "filesDone": {
       "one": "{count} vidéo",
@@ -1017,8 +1031,8 @@
     "clipToo": "Le clip en cours s'arrête aussi.",
     "clipStay": "Laisser finir le clip",
     "filesTitle": "Des vidéos ne sont pas terminées",
-    "filesBody": "Quitter arrête l'export ou la compression en cours. Les clips d'origine sont gardés.",
-    "filesToo": "L'export ou la compression en cours s'arrête aussi.",
+    "filesBody": "Quitter arrête l'export, l'assemblage ou la compression en cours. Les clips d'origine sont gardés.",
+    "filesToo": "L'export, l'assemblage ou la compression en cours s'arrête aussi.",
     "filesStay": "Laisser finir",
     "confirm": "Arrêter et quitter"
   },

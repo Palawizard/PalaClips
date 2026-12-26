@@ -11,6 +11,8 @@ import { Menus, MenuLayer } from "menu.slint";
 import { StatusPage } from "status/page.slint";
 import { Gallery } from "gallery/model.slint";
 import { GalleryPage } from "gallery/page.slint";
+import { Join, JoinRow } from "join/model.slint";
+import { JoinDialog } from "join/dialog.slint";
 import { Player } from "player/model.slint";
 import { Cover } from "cover.slint";
 import { Capture } from "capture/model.slint";
@@ -31,14 +33,15 @@ import { Onboarding, OnboardingStep, CheckLine, AnswerRow, SummaryLine } from "o
 import { OnboardingPage } from "onboarding/page.slint";
 import { Palette } from "std-widgets.slint";
 
-export { Status, Shell, Levels, Gallery, Player, Capture, Audio, Calibration, Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, Updates, UpdateRow, ListedApp, OtherApp, HotkeyRow, GameFolder, Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard, Onboarding, OnboardingStep, CheckLine, AnswerRow, SummaryLine, Cover, Footer, Menus, Numbers, Typing, Texts, Motion, TrackPalette, Palette, Modal }
+export { Status, Shell, Levels, Gallery, Join, JoinRow, Player, Capture, Audio, Calibration, Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, Updates, UpdateRow, ListedApp, OtherApp, HotkeyRow, GameFolder, Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard, Onboarding, OnboardingStep, CheckLine, AnswerRow, SummaryLine, Cover, Footer, Menus, Numbers, Typing, Texts, Motion, TrackPalette, Palette, Modal }
 
-enum Question { none, leave, quit, replace, pick }
+enum Question { none, leave, quit, replace, join, pick }
 
 export component MainWindow inherits Window {
     property <Question> asking: Shell.leave.open ? Question.leave
         : Shell.quit-asked.open ? Question.quit
         : Player.replace-asked ? Question.replace
+        : Join.open ? Question.join
         : ClipPicker.open ? Question.pick
         : Question.none;
     property <Question> answered: Question.none;
@@ -60,6 +63,7 @@ export component MainWindow inherits Window {
             // Once the page under the box can have the focus again.
             if root.answered == Question.replace { Player.replace-answers += 1; }
             else if root.answered == Question.pick { Compress.pick-requests += 1; }
+            else if root.answered == Question.join { Gallery.box-closed(); }
             else if !Player.open { Shell.rail-asked = true; }
         }
         root.answered = root.asking;
@@ -93,6 +97,7 @@ export component MainWindow inherits Window {
     }
 
     if root.asking == Question.pick: ClipPickerDialog { }
+    if root.asking == Question.join: JoinDialog { }
     if root.asking == Question.replace: ReplaceDialog { }
     if Menus.open: MenuLayer { }
     if root.asking == Question.leave: LeaveDialog { }

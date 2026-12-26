@@ -36,6 +36,7 @@ impl GalleryPage {
             CardAction::Open => Gallery::get(&self.ui).invoke_open(first.into()),
             CardAction::Compress => compress(paths),
             CardAction::Favorite => self.set_favorites(paths, !all_favorites(targets)),
+            CardAction::Join => self.joining.open(targets.to_vec()),
             CardAction::Copy => self.copy(paths),
             CardAction::Reveal => self.change(
                 vec![first.clone()],

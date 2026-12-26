@@ -49,7 +49,7 @@ impl AppEvent {
     // Told even when no window is left to show it.
     pub fn ends_a_work(&self) -> bool {
         match self {
-            Self::ExportFinished(_) => true,
+            Self::ExportFinished(_) | Self::JoinFinished(_) => true,
             Self::CompressChanged(job) => job.is_finished(),
             _ => false,
         }
@@ -58,6 +58,7 @@ impl AppEvent {
     fn trouble(&self) -> Vec<Localized> {
         match self {
             Self::ExportFinished(finished) => finished.clone().trouble(),
+            Self::JoinFinished(finished) => finished.trouble().into_iter().collect(),
             Self::CompressChanged(job) => job.trouble(),
             _ => Vec::new(),
         }
@@ -148,6 +149,11 @@ impl AppCore {
             AppEvent::ExportFinished(finished) if !sight.shows_the_page() => {
                 self.export_done(finished);
             }
+            AppEvent::JoinFinished(finished) if !sight.shows_the_page() => {
+                if let Some(path) = &finished.path {
+                    self.confirm_file("toast.joinDone", path);
+                }
+            }
             AppEvent::CompressChanged(job) if job.is_finished() => {
                 self.compression_done(job, sight.shows_the_page());
             }
@@ -160,13 +166,13 @@ impl AppCore {
             && finished.error.is_none()
             && finished.warnings.is_empty()
         {
-            self.confirm(
-                "toast.exportDone",
-                file_name(path),
-                Opens::Clip(path.clone()),
-                vec![path.into()],
-            );
+            self.confirm_file("toast.exportDone", path);
         }
+    }
+
+    fn confirm_file(&self, title: &str, path: &str) {
+        let opens = Opens::Clip(path.to_owned());
+        self.confirm(title, file_name(path), opens, vec![path.into()]);
     }
 
     // One notification for the whole queue, once nothing is left to compress.

@@ -9,6 +9,7 @@ pub enum CardAction {
     Rename,
     Copy,
     Compress,
+    Join,
     Reveal,
     Select,
     Trash,
@@ -43,6 +44,13 @@ impl CardAction {
         matches!(self, Self::Open | Self::Rename | Self::Reveal)
     }
 
+    fn is_offered_for(self, clips: usize) -> bool {
+        match self {
+            Self::Join => clips > 1,
+            _ => clips == 1 || !self.is_for_one_clip(),
+        }
+    }
+
     // From the keyboard, what is for one clip is for the card that has the focus.
     pub fn targets(self, clips: &[Clip], index: usize, chosen: Vec<Clip>) -> Vec<Clip> {
         if self.is_for_one_clip() {
@@ -66,12 +74,13 @@ pub fn card_menu(language: Language, targets: &[Clip], selected: bool) -> Vec<Ca
         (CardAction::Rename, "gallery.rename", "keys.rename"),
         (CardAction::Copy, "gallery.copy", "keys.copy"),
         (CardAction::Compress, "gallery.compress", ""),
+        (CardAction::Join, "gallery.join", ""),
         (CardAction::Reveal, "gallery.reveal", ""),
         (CardAction::Select, select, "keys.select"),
         (CardAction::Trash, "gallery.trash", "keys.delete"),
     ];
     rows.into_iter()
-        .filter(|(action, ..)| targets.len() == 1 || !action.is_for_one_clip())
+        .filter(|(action, ..)| action.is_offered_for(targets.len()))
         .map(|(action, key, keys)| CardMenuRow {
             action,
             text: text(language, key),
@@ -193,6 +202,7 @@ mod tests {
                 CardAction::Favorite,
                 CardAction::Copy,
                 CardAction::Compress,
+                CardAction::Join,
                 CardAction::Select,
                 CardAction::Trash,
             ]

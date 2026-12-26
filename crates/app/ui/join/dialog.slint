@@ -1,0 +1,197 @@
+import { Theme, Prose, Rule, Title } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Button, ButtonKind, IconButton, Scroller } from "../controls.slint";
+import { DialogLayer } from "../dialog.slint";
+import { Progress } from "../progress.slint";
+import { Join, JoinRow } from "model.slint";
+
+component Row inherits Rectangle {
+    in property <JoinRow> shown;
+    in property <int> index;
+    property <int> requests: Join.focus-requests;
+    property <bool> last: root.index == Join.rows.length - 1;
+
+    // The focus follows the clip, to move it again.
+    function shift(by-up: bool, had-focus: bool) {
+        let to = Join.shift(root.index, by-up);
+        if had-focus && to >= 0 { Join.ask-focus(to, by-up); }
+    }
+
+    changed requests => {
+        if Join.asked-row == root.index {
+            // At the end of the list, only the other way is left.
+            if root.last || (Join.asked-up && root.index > 0) { up.take-focus(); } else { down.take-focus(); }
+        }
+    }
+
+    height: 52px;
+    accessible-role: list-item;
+    accessible-label: root.shown.title + ", " + root.shown.detail;
+    accessible-item-index: root.index;
+
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 14px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Text {
+            width: 24px;
+            text: root.index + 1;
+            color: Theme.ink-3;
+            font-family: Theme.score-font;
+            font-size: 17px;
+            font-weight: 500;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.shown.title;
+                color: Theme.ink;
+                font-weight: 600;
+                overflow: elide;
+                accessible-role: none;
+            }
+            Text {
+                text: root.shown.detail;
+                color: Theme.ink-2;
+                font-family: Theme.score-font;
+                font-size: 13px;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+        HorizontalLayout {
+            up := IconButton {
+                in-dialog: true;
+                side: 32px;
+                enabled: !Join.running && root.index > 0;
+                icon: @image-url("../icons/chevron-up.svg");
+                label: root.shown.up;
+                clicked => { root.shift(true, self.focused); }
+            }
+            down := IconButton {
+                in-dialog: true;
+                side: 32px;
+                enabled: !Join.running && !root.last;
+                icon: @image-url("../icons/chevron-down.svg");
+                label: root.shown.down;
+                changed focused => {
+                    if root.index == 0 { Join.on-the-first = self.focused; }
+                }
+                clicked => { root.shift(false, self.focused); }
+            }
+        }
+    }
+    if root.index > 0: Rule {
+        x: 20px;
+        y: 0px;
+        width: parent.width - 40px;
+    }
+}
+
+export component JoinDialog inherits DialogLayer {
+    property <length> list-height: Join.rows.length * 52px;
+    title: Join.title;
+    description: Texts.t("join.help");
+    box-width: min(520px, root.width - 48px);
+    box-height: min(content.preferred-height, root.height - 48px);
+
+    init => {
+        Join.on-the-first = false;
+        if Join.running { cancel.take-focus(); } else { start.take-focus(); }
+    }
+    // Only what is in the box can have the focus.
+    key-first(event) => {
+        if event.text == Key.Escape { Join.cancel(); return accept; }
+        if event.text == Key.Backtab && (Join.on-the-first || (cancel.focused && Join.running)) {
+            if start.enabled { start.take-focus(); } else { cancel.take-focus(); }
+            return accept;
+        }
+        if event.text == Key.Tab && (start.focused || (cancel.focused && !start.enabled)) {
+            if Join.running { cancel.take-focus(); } else { Join.ask-focus(0, false); }
+            return accept;
+        }
+        return reject;
+    }
+
+    content := VerticalLayout {
+        VerticalLayout {
+            vertical-stretch: 0;
+            padding: 20px;
+            padding-bottom: 16px;
+            spacing: 8px;
+            Title { text: Join.title; }
+            Prose { text: Texts.t("join.help"); }
+        }
+        Rule { }
+        Rectangle {
+            preferred-height: root.list-height;
+            min-height: min(root.list-height, 104px);
+            vertical-stretch: 1;
+            Scroller {
+                in-dialog: true;
+                Rectangle {
+                    height: root.list-height;
+                    accessible-role: list;
+                    accessible-label: Join.title;
+                    accessible-item-count: Join.rows.length;
+                    for row[index] in Join.rows: Row {
+                        y: index * 52px;
+                        width: 100%;
+                        shown: row;
+                        index: index;
+                    }
+                }
+            }
+        }
+        Rule { }
+        if Join.trouble != "": VerticalLayout {
+            padding: 12px;
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-bottom: 0px;
+            Prose {
+                text: Join.trouble;
+                color: Theme.warn;
+                accessible-live-region: AccessibleLiveness.assertive;
+            }
+        }
+        HorizontalLayout {
+            vertical-stretch: 0;
+            padding: 12px;
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 8px;
+            cross-axis-alignment: center;
+            if !Join.running: Text {
+                horizontal-stretch: 1;
+                text: Join.total;
+                color: Theme.ink-2;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if Join.running: Progress {
+                done: Join.done;
+                percent: Join.percent;
+                label: Texts.t("join.progress");
+            }
+            if Join.running: Rectangle { horizontal-stretch: 1; }
+            cancel := Button {
+                in-dialog: true;
+                kind: ButtonKind.quiet;
+                text: Texts.t("join.cancel");
+                clicked => { Join.cancel(); }
+            }
+            start := Button {
+                in-dialog: true;
+                kind: ButtonKind.primary;
+                text: Texts.t("join.start");
+                enabled: Join.ready;
+                clicked => { Join.start(); }
+            }
+        }
+    }
+}

@@ -18,6 +18,7 @@ pub mod format;
 pub mod gallery;
 pub mod games;
 pub mod grid;
+pub mod joining;
 pub mod labels;
 pub mod last_list;
 pub mod leave_guard;

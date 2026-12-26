@@ -68,6 +68,7 @@
     "trashPending": "Moving “{name}” to the Recycle Bin…",
     "undo": "Undo",
     "compress": "Compress",
+    "join": "Join",
     "selected": {
       "one": "{count} clip selected",
       "other": "{count} clips selected"
@@ -87,6 +88,18 @@
       "one": "{day}, {count} clip",
       "other": "{day}, {count} clips"
     }
+  },
+  "join": {
+    "title": "Join {count} clips",
+    "help": "The clips are put end to end in this order, with no loss of quality. The originals are kept.",
+    "start": "Join",
+    "up": "Move {name} up",
+    "down": "Move {name} down",
+    "total": "Total length: {duration}",
+    "progress": "Joining the clips",
+    "cancel": "Cancel",
+    "ready": "“{name}” is ready.",
+    "suffix": "joined"
   },
   "units": {
     "kb": "{value} KB",
@@ -565,6 +578,7 @@
     "clipSaved": "Clip saved",
     "recordingSaved": "Recording saved",
     "exportDone": "Export finished",
+    "joinDone": "Clips joined",
     "compressDone": "Compression finished",
     "filesDone": {
       "one": "{count} video",
@@ -1017,8 +1031,8 @@
     "clipToo": "The clip in progress stops too.",
     "clipStay": "Let the clip finish",
     "filesTitle": "Some videos are not finished",
-    "filesBody": "Quitting stops the export or compression. The original clips are kept.",
-    "filesToo": "The export or compression stops too.",
+    "filesBody": "Quitting stops the export, the join or the compression. The original clips are kept.",
+    "filesToo": "The export, the join or the compression stops too.",
     "filesStay": "Let them finish",
     "confirm": "Stop and quit"
   },

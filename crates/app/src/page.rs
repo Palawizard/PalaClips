@@ -288,6 +288,11 @@ impl Page {
                 self.fail_all(self.player.export_finished(finished));
                 self.refresh_quit_question();
             }
+            AppEvent::JoinProgress(moved) => self.gallery.joining().moved(&moved),
+            AppEvent::JoinFinished(finished) => {
+                self.fail_all(self.gallery.join_ended(&finished).into_iter().collect());
+                self.refresh_quit_question();
+            }
             AppEvent::CompressChanged(job) => {
                 let followed = self.player.compression_moved(&job);
                 let troubles = self.compress.job_changed(&job);

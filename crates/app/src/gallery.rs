@@ -29,9 +29,11 @@ use crate::worker::{Outcome, Unanswered, Worker, noted};
 
 mod actions;
 mod cards;
+mod joining;
 mod keys;
 mod scene;
 
+use joining::JoinBox;
 use scene::Scene;
 
 const SEARCH_PAUSE: Duration = Duration::from_millis(150);
@@ -65,6 +67,7 @@ pub struct GalleryPage {
     pictures: Rc<Pictures>,
     models: Models,
     timers: Timers,
+    joining: Rc<JoinBox>,
 }
 
 impl GalleryPage {
@@ -83,6 +86,7 @@ impl GalleryPage {
             pictures: pictures.clone(),
             models: Models::default(),
             timers: Timers::default(),
+            joining: JoinBox::new(ui, core, worker),
         });
         page.connect_models();
         page.connect_filters();
@@ -112,6 +116,7 @@ impl GalleryPage {
     pub fn hide(&self) {
         if self.shown.replace(false) {
             self.timers.notice.stop();
+            self.joining.close();
             self.throw_waiting();
             self.state.borrow_mut().hidden();
             self.pictures.leave(Holder::Gallery);
@@ -140,6 +145,11 @@ impl GalleryPage {
         models.shortcuts.replace(scene::shortcut_rows(language));
         self.state.borrow_mut().arrange(&calendar);
         self.draw();
+        self.joining.draw();
+    }
+
+    pub fn joining(&self) -> &Rc<JoinBox> {
+        &self.joining
     }
 
     fn calendar(&self) -> Calendar {
