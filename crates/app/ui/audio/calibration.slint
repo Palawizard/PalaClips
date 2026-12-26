@@ -23,6 +23,7 @@ export global Calibration {
     in property <string> error;
     in property <string> warning;
     in property <bool> with-microphone;
+    in property <bool> with-virtual-chain;
     in property <[CalibrationRow]> rows;
     in property <string> restart;
 
@@ -56,6 +57,7 @@ component Columns inherits HorizontalLayout {
 }
 
 component Confirmation inherits Step {
+    in property <length> next-heading;
     init => {
         if Calibration.moves-focus { start.take-focus(); }
     }
@@ -67,7 +69,7 @@ component Confirmation inherits Step {
         text: Texts.t("settings.calibration.micHint");
         font-size: 13px;
     }
-    Prose {
+    if Calibration.with-virtual-chain: Prose {
         text: Texts.t("settings.calibration.voicemeeter");
         font-size: 13px;
     }
@@ -76,17 +78,20 @@ component Confirmation inherits Step {
             kind: primary;
             enabled: Calibration.can-start;
             text: Texts.t("settings.calibration.start");
+            below: root.next-heading;
             accessible-description: Calibration.warning;
             clicked => { Calibration.start(); }
         }
         Button {
             text: Texts.t("settings.cancel");
+            below: root.next-heading;
             clicked => { Calibration.give-up(); }
         }
     }
 }
 
 component Progress inherits Rectangle {
+    in property <length> next-heading;
     background: Theme.surface-2;
     height: 53px;
     accessible-role: list-item;
@@ -94,7 +99,10 @@ component Progress inherits Rectangle {
     init => {
         if Calibration.moves-focus { stop.focus(); }
     }
-    stop := ReadingStop { line-height: root.height; }
+    stop := ReadingStop {
+        line-height: root.height;
+        below: root.next-heading;
+    }
     Text {
         x: 20px;
         text: Texts.t("settings.calibration.running");
@@ -116,6 +124,7 @@ component Result inherits Rectangle {
     ReadingStop {
         line-height: root.height;
         heading: 40px;
+        below: 72px;
     }
     Rule { y: 0px; }
     columns := Columns {
@@ -150,6 +159,7 @@ component Result inherits Rectangle {
 }
 
 component Results inherits Step {
+    in property <length> next-heading;
     init => {
         if Calibration.moves-focus { stop.focus(); }
     }
@@ -191,30 +201,39 @@ component Results inherits Step {
             kind: primary;
             enabled: Calibration.can-apply;
             text: Texts.t("settings.apply");
+            heading: 72px;
+            below: root.next-heading;
             clicked => { Calibration.apply(); }
         }
         Button {
             text: Texts.t("settings.calibration.ignore");
+            heading: 72px;
+            below: root.next-heading;
             clicked => { Calibration.ignore(); }
         }
     }
 }
 
 export component CalibrationPanel inherits VerticalLayout {
+    // The title and the search field that come after it.
+    in property <length> next-heading;
+    out property <length> head-height: head.preferred-height;
     property <CalibrationPhase> phase: Calibration.phase;
     changed phase => {
         if root.phase == CalibrationPhase.idle && Calibration.moves-focus { trigger.take-focus(); }
     }
-    SettingRow {
+    head := SettingRow {
         label: Texts.t("settings.calibration.title");
         trigger := Button {
+            heading: 96px;
+            below: root.phase == CalibrationPhase.idle ? root.next-heading : 40px;
             text: Calibration.button;
             enabled: Calibration.can-ask;
             clicked => { Calibration.ask(); }
         }
     }
     if Calibration.error != "": LoadError { text: Calibration.error; }
-    if root.phase == CalibrationPhase.confirm: Confirmation { }
-    if root.phase == CalibrationPhase.running: Progress { }
-    if root.phase == CalibrationPhase.done: Results { }
+    if root.phase == CalibrationPhase.confirm: Confirmation { next-heading: root.next-heading; }
+    if root.phase == CalibrationPhase.running: Progress { next-heading: root.next-heading; }
+    if root.phase == CalibrationPhase.done: Results { next-heading: root.next-heading; }
 }

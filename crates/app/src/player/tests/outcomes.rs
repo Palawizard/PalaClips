@@ -24,7 +24,9 @@ fn an_export_leaves_out_the_full_mix_only_when_someone_muted_it() {
         let rows: Vec<bool> = rows.iter().map(|track| track.exported).collect();
         let mut asked = None;
         opened.player().change(|opened| {
-            asked = opened.export(Language::Fr).map(|request| request.tracks);
+            asked = opened
+                .export(Language::Fr, false)
+                .map(|request| request.tracks);
             opened.export = Export::default();
         });
         (rows, asked)

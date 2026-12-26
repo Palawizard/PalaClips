@@ -92,16 +92,28 @@ fn expected() -> (Value, u64) {
 }
 
 #[test]
-fn days_are_named_in_every_language() {
+fn days_match_the_calendar_fixtures() {
     let (expected, now) = expected();
-    let names = ["fr", "en", "es"];
-    for (language, name) in Language::ALL.into_iter().zip(names) {
+    for (language, name) in [
+        (Language::Fr, "fr"),
+        (Language::En, "en"),
+        (Language::Es, "es"),
+    ] {
         let calendar = calendar(language, now);
         for case in expected[name]["days"].as_array().expect("days") {
             let shown = calendar.day_label(case[0].as_u64().expect("date"));
             assert_eq!(Value::from(shown), case[1], "{case}");
         }
     }
+}
+
+#[test]
+fn chinese_calendar_puts_the_year_first_when_needed() {
+    let calendar = calendar(Language::ZhCn, 1_797_685_509_000);
+    assert_eq!(calendar.day_label(1_797_634_800_000), "今天");
+    assert_eq!(calendar.day_label(1_797_634_799_000), "昨天");
+    assert_eq!(calendar.day_label(1_785_578_400_000), "8月1日");
+    assert_eq!(calendar.day_label(1_709_220_000_000), "2024年2月29日");
 }
 
 #[test]
@@ -131,7 +143,7 @@ fn a_short_day_does_not_shift_yesterday_nor_the_week() {
 
 #[test]
 fn a_clip_with_an_automatic_name_is_titled_by_its_game() {
-    let title = |game: &str, name: &str| clip_title(Language::Fr, &clip(game, name, 0));
+    let title = |game: &str, name: &str| clip_title(&clip(game, name, 0)).to_owned();
     assert_eq!(
         title("Fortnite", "Fortnite_2026-12-19_14-05-09"),
         "Fortnite"
@@ -141,19 +153,17 @@ fn a_clip_with_an_automatic_name_is_titled_by_its_game() {
         "Fortnite"
     );
     assert_eq!(title("A_B", "A_B_2026-12-19_14-05-09_replay_12"), "A_B");
-    assert_eq!(
-        title("", "_2026-12-19_14-05-09"),
-        text(Language::Fr, "clips.fallbackName")
-    );
+    assert_eq!(title("", "_2026-12-19_14-05-09"), "_2026-12-19_14-05-09");
+    assert_eq!(title("", "Victoire"), "Victoire");
 }
 
 #[test]
 fn the_game_is_not_said_twice_next_to_an_automatic_title() {
     let automatic = clip("Fortnite", "Fortnite_2026-12-19_14-05-09", 0);
     let named = clip("Fortnite", "Victoire", 0);
-    assert_eq!(game_beside_the_title(Language::Fr, &automatic), "");
-    assert_eq!(game_beside_the_title(Language::Fr, &named), "Fortnite");
-    let read = read_together(&["Fortnite", "hier 14:05", "12 Mo", ""]);
+    assert_eq!(game_beside_the_title(&automatic), "");
+    assert_eq!(game_beside_the_title(&named), "Fortnite");
+    let read = read_together(Language::Fr, &["Fortnite", "hier 14:05", "12 Mo", ""]);
     assert_eq!(read, "Fortnite, hier 14:05, 12 Mo");
 }
 
@@ -167,6 +177,12 @@ fn a_card_is_described_by_everything_it_shows() {
     for part in ["Victoire", "Fortnite", "Aujourd'hui", "0:30", "Mix, Jeu"] {
         assert!(description.contains(part), "{part}: {description}");
     }
+    shown.game.clear();
+    let description = card_description(&calendar, &shown);
+    assert!(
+        description.starts_with("Victoire, Aujourd'hui"),
+        "{description}"
+    );
 }
 
 #[test]
@@ -196,7 +212,7 @@ fn a_renamed_clip_keeps_its_name() {
         "Fortnite_2026-12-19_14-05-09_final",
         "Fortnite_2026-12-19_14-05-0é",
     ] {
-        assert_eq!(clip_title(Language::Fr, &clip("Fortnite", name, 0)), name);
+        assert_eq!(clip_title(&clip("Fortnite", name, 0)), name);
     }
 }
 

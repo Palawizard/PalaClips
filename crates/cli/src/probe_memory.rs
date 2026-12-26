@@ -19,7 +19,7 @@ const SETTLE: Duration = Duration::from_secs(5);
 #[derive(Debug, clap::Args)]
 pub struct ProbeMemoryArgs {
     #[command(flatten)]
-    pub video: crate::VideoArgs,
+    pub video: crate::capture::VideoArgs,
     #[arg(long = "app", help = "Nom d'exe d'une appli (répétable)")]
     pub apps: Vec<String>,
 }

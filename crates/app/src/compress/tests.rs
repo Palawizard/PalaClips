@@ -4,7 +4,7 @@ use palaclips_app_core::AppEvent;
 use palaclips_app_core::compress::JobState;
 use palaclips_app_core::export::ExportFinished;
 use palaclips_app_core::i18n::LanguageSetting;
-use palaclips_app_core::testing::TestApp;
+use palaclips_app_core::testing::{TestApp, delete_once_free};
 use palaclips_app_core::view::drafts::DraftRequest;
 use slint::Model;
 use slint::platform::{Key, PointerEventButton};
@@ -94,10 +94,15 @@ fn a_dropped_video_is_read_planned_then_compressed() {
         "a screen reader hears the whole row"
     );
     assert!(draft.label.contains("copie sans réencodage"));
+    let folder = video.parent().expect("folder").to_string_lossy();
+    let texts = opened.items(AccessibleRole::Text);
+    let told = texts.iter().any(|text| label(text).contains(&*folder));
+    assert!(told, "the folder is shown before anything is written");
     app.shell.clear();
     opened.click_on(AccessibleRole::Button, "Compresser (1)");
     opened.work_done();
     assert!(opened.drafts().is_empty() && opened.jobs().len() == 1);
+    assert_eq!(opened.queue().get_destination(), "");
     opened.assert_focus(AccessibleRole::Text, "File d'attente");
     app.shell.wait_for(|event| {
         matches!(event, AppEvent::CompressChanged(job) if matches!(job.state, JobState::Done { .. }))
@@ -115,6 +120,7 @@ fn a_dropped_video_is_read_planned_then_compressed() {
     assert!(opened.queue().get_copied());
     let copied = app.shell.copied().concat();
     assert!(copied.len() == 1 && copied[0].is_file() && copied[0] != video);
+    assert_eq!(copied[0].parent(), video.parent());
     opened.screen.pass(20_000);
     assert!(!opened.queue().get_copied(), "said for a moment only");
 }
@@ -267,7 +273,7 @@ fn a_compression_that_fails_while_another_page_is_shown_is_told_there() {
     opened.page.receive(AppEvent::CompressChanged(job));
     let told = Gallery::get(opened.page.ui()).get_error();
     assert!(
-        told.contains("Ace.mp4") && told.contains("disque"),
+        told.contains("ace.mp4") && told.contains("disque"),
         "{told}"
     );
 }
@@ -298,12 +304,15 @@ fn a_video_gone_before_the_start_is_said_and_nothing_is_lost() {
     let (app, opened) = page("compress-gone");
     let video = app.video_clip("ace");
     opened.drop_file(&video);
-    std::fs::remove_file(&video).expect("remove");
+    delete_once_free(&video);
     opened.click_on(AccessibleRole::Button, "Compresser (1)");
     opened.work_done();
     assert!(opened.queue().get_error().contains("ace.mp4"));
     assert_eq!((opened.drafts().len(), opened.jobs().len()), (1, 0));
     assert!(opened.start_button(), "it can be tried again");
+    let folder = app.clips_dir().display().to_string();
+    let texts = opened.items(AccessibleRole::Text);
+    assert!(texts.iter().any(|text| label(text).contains(&folder)));
 }
 
 #[test]

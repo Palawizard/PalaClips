@@ -7,7 +7,8 @@ use palaclips_app_core::compress::CompressJob;
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::compress::{
-    FREE_MB, VIDEO_KBPS, codec_choices, codec_help, finished_text, preset_choices, start_label,
+    FREE_MB, VIDEO_KBPS, codec_choices, codec_help, destination, finished_text, preset_choices,
+    start_label,
 };
 use palaclips_app_core::view::drafts::{CompressOptions, Drafts, Preset};
 use palaclips_engine::events::Localized;
@@ -183,6 +184,8 @@ impl CompressPage {
         shown.set_copied(state.copied);
         let ready = state.drafts.ready().count();
         shown.set_start_label(start_label(language, ready).into());
+        let sources = state.drafts.ready().map(|draft| draft.path.as_str());
+        shown.set_destination(destination(language, sources).into());
         shown.set_ready(ready > 0 && !state.starting);
         drop(state);
         self.draw_queue();

@@ -17,6 +17,7 @@ export struct CaptureCard {
 }
 
 export global Capture {
+    in property <string> restarts;
     in property <bool> ready;
     in property <string> list-error;
     in property <[CaptureCard]> monitors;

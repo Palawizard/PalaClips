@@ -4,6 +4,7 @@ use palaclips_engine::events::{EngineEvent, Localized, Severity};
 use super::*;
 use crate::testing::{TestApp, wait_until};
 
+mod announced;
 mod sequences;
 
 const GAME: &str = "Game.exe";
@@ -74,7 +75,7 @@ impl Play {
 
     fn disarm_by_hand(&self) {
         let mut passed = self.app.core.passed.lock().expect("passed");
-        passed.ordered(Action::Disarm);
+        passed.ordered(Action::Disarm, None);
         drop(passed);
         self.state(EngineState::Idle);
     }
@@ -486,7 +487,10 @@ fn a_replay_armed_again_by_hand_is_followed_again() {
     play.disarm_by_hand();
     play.at(5, None);
     let core = &play.app.core;
-    core.passed.lock().expect("passed").ordered(Action::Arm);
+    core.passed
+        .lock()
+        .expect("passed")
+        .ordered(Action::Arm, None);
     play.state(EngineState::ReplayArmed);
     play.at(10, None);
     play.breaks();
@@ -538,13 +542,20 @@ fn a_game_back_in_full_screen_beside_another_leaves_a_disarmed_replay_off() {
 }
 
 #[test]
-fn disarming_a_recording_alone_leaves_the_replay_off_until_the_next_game() {
-    let mut play = Play::new("auto-arm-disarmed-recording");
+fn an_order_to_disarm_refused_by_the_engine_does_not_keep_the_replay_off() {
+    let mut play = Play::new("auto-arm-disarm-refused");
     play.state(EngineState::Recording);
     assert_eq!(play.launch(0, GAME), None);
-    play.disarm_by_hand();
+    let passed = || play.app.core.passed.lock().expect("passed");
+    passed().ordered(Action::Disarm, None);
+    play.app.receive(EngineEvent::Alert {
+        severity: Severity::Warning,
+        text: Localized::new(REPLAY_NOT_DISARMED),
+        message: String::new(),
+    });
     assert_eq!(play.at(5, None), None);
-    assert_eq!(play.launch(10, NEXT), Some(Action::Arm));
+    play.state(EngineState::Idle);
+    assert_eq!(play.at(10, None), Some(Action::Arm));
 }
 
 #[test]

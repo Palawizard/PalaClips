@@ -1,12 +1,11 @@
-use std::path::Path;
-
-use palaclips_engine::Result;
 use palaclips_engine::events::{EngineState, Localized, Severity};
+use palaclips_engine::{EngineError, Result};
 use serde::Serialize;
 
 use crate::hotkeys::HotkeyAction;
 use crate::notice::Opens;
 use crate::status::alert;
+use crate::view::drafts::file_name;
 use crate::{AppCore, i18n};
 
 const ACTION_FAILED: &str = "action_failed";
@@ -15,10 +14,14 @@ pub(crate) const CLIPS_FAILED: &str = "clips_failed";
 pub(crate) const CLIP_INCOMPLETE: &str = "clip_incomplete";
 
 // The alert outlives the page that knew which clip it was about.
-pub(crate) fn about_clips(clips: &[String], error: &Localized) -> Localized {
+pub fn about_clips(clips: &[String], error: &Localized) -> Localized {
     let Some((first, others)) = clips.split_first() else {
         return error.clone();
     };
+    // It says already which one of them failed.
+    if error.code == CLIP_FAILED {
+        return error.clone();
+    }
     let code = if others.is_empty() {
         CLIP_FAILED
     } else {
@@ -39,14 +42,6 @@ pub(crate) fn incomplete_clip(source: &str, reason: &Localized) -> Localized {
         .with("reason", reason)
 }
 
-pub(crate) fn file_name(path: &str) -> String {
-    let name = Path::new(path).file_name();
-    name.map_or_else(
-        || path.to_owned(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Arm,
@@ -56,6 +51,14 @@ pub enum Action {
     FinishClip,
     StartRecording,
     StopRecording,
+}
+
+impl Action {
+    // Disarming would end the recording with it.
+    pub fn refused(self, state: EngineState) -> Option<EngineError> {
+        (self == Self::Disarm && state == EngineState::Recording)
+            .then_some(EngineError::DisarmWhileRecording)
+    }
 }
 
 pub fn replay_toggle(state: EngineState) -> Action {
@@ -84,10 +87,17 @@ pub fn of_hotkey(hotkey: HotkeyAction, state: EngineState) -> Action {
 
 impl AppCore {
     pub fn run(&self, action: Action) -> Result<()> {
+        self.run_for(action, None)
+    }
+
+    pub(crate) fn run_for(&self, action: Action, game: Option<String>) -> Result<()> {
         let engine = self.engine()?;
+        if let Some(refused) = action.refused(self.state()) {
+            return Err(refused);
+        }
         // Before the engine answers: its events do not say who disarmed the replay.
         if let Ok(mut passed) = self.passed.lock() {
-            passed.ordered(action);
+            passed.ordered(action, game);
         }
         match action {
             Action::Arm => engine.arm(),
@@ -104,7 +114,11 @@ impl AppCore {
 
     // A shortcut and the tray have no page to answer on: their failures are announced.
     pub(crate) fn run_from_outside(&self, action: Action, name: impl Serialize) {
-        let Err(error) = self.run(action) else {
+        self.answer_outside(self.run(action), name);
+    }
+
+    pub(crate) fn answer_outside(&self, done: Result<()>, name: impl Serialize) {
+        let Err(error) = done else {
             return;
         };
         tracing::warn!(%error, "an action asked outside the window failed");
@@ -133,8 +147,8 @@ impl AppCore {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::EngineError;
     use palaclips_engine::chime::Sound;
+    use palaclips_engine::events::EngineEvent;
 
     use super::*;
     use crate::hotkeys;
@@ -182,6 +196,34 @@ mod tests {
             (HotkeyAction::ToggleReplay, ReplayArmed, Action::Disarm),
         ] {
             assert_eq!(of_hotkey(hotkey, state), expected, "{hotkey:?} {state:?}");
+        }
+    }
+
+    #[test]
+    fn a_recording_keeps_the_replay_from_being_disarmed() {
+        let app = TestApp::with_engine("disarm-recording");
+        app.core.resume_hotkeys();
+        app.receive(EngineEvent::StateChanged {
+            state: EngineState::Recording,
+        });
+        assert!(matches!(
+            app.core.run(Action::Disarm),
+            Err(EngineError::DisarmWhileRecording)
+        ));
+        app.core
+            .run_hotkey(&hotkeys::parse("Ctrl+Alt+F10").expect("keys"));
+        let [(title, body)] = &app.shell.toasts()[..] else {
+            panic!("{:?}", app.shell.toasts());
+        };
+        assert_eq!(title, "Action impossible");
+        assert!(body.contains("arrête-le avant de désarmer"), "{body}");
+        assert_eq!(app.core.state(), EngineState::Recording);
+        for (action, state) in [
+            (Action::Disarm, EngineState::ReplayArmed),
+            (Action::EndReplay, EngineState::Recording),
+            (Action::StopRecording, EngineState::Recording),
+        ] {
+            assert!(action.refused(state).is_none(), "{action:?}");
         }
     }
 

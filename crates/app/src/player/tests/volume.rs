@@ -29,7 +29,7 @@ fn the_overall_volume_is_heard_and_kept_from_one_clip_to_the_next() {
     page.change(|opened| {
         let (gains, _) = page.first_sound(opened);
         assert_eq!(gains, [0.0, 0.5, 0.5, 0.5]);
-        let export = opened.export(i18n::Language::Fr).expect("export");
+        let export = opened.export(i18n::Language::Fr, false).expect("export");
         assert!(
             export.gains.iter().all(|gain| *gain == 1.0),
             "left as it is"

@@ -11,7 +11,7 @@ use std::time::Duration;
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::capture::PreviewCapture;
 use palaclips_engine::config::StorageSettings;
-use palaclips_engine::encode::{EncoderInfo, video_encoders};
+use palaclips_engine::encode::{EncoderInfo, capture_encoders};
 use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptors};
 use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
 use palaclips_engine::library::{Library, LibraryWatch};
@@ -80,7 +80,10 @@ impl AppPaths {
         }
     }
 
-    fn clips_root(&self, storage: &StorageSettings) -> palaclips_engine::Result<PathBuf> {
+    pub(crate) fn clips_root(
+        &self,
+        storage: &StorageSettings,
+    ) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => storage.clips_root(),
             #[cfg(any(test, feature = "testing"))]
@@ -230,7 +233,7 @@ impl AppCore {
 
     pub(crate) fn start_engine(self: &Arc<Self>) -> palaclips_engine::Result<()> {
         let config = self.config();
-        let arm = config.replay.arm_on_startup;
+        let arm = self.arms_by_itself();
         let engine = Engine::start_with_journal(config.clone(), self.paths.recordings())?;
         let handle = engine.handle();
         if let Ok(mut status) = self.status.lock() {
@@ -246,8 +249,16 @@ impl AppCore {
         }
         if arm {
             handle.arm()?;
+        } else {
+            let first = self.onboarding_needed();
+            tracing::info!(first, "replay left disarmed at the start");
         }
         Ok(())
+    }
+
+    // Nothing listens to the microphone before the first launch has asked for it.
+    pub(crate) fn arms_by_itself(&self) -> bool {
+        self.config().replay.arm_on_startup && !self.onboarding_needed()
     }
 
     fn hear(
@@ -300,11 +311,12 @@ impl AppCore {
         {
             *captured = Some((**config).clone());
         }
-        if let Ok(mut passed) = self.passed.lock() {
-            passed.note(&event);
-        }
+        let armed_for = self.passed.lock().map(|mut passed| passed.note(&event));
         self.react(&event);
         self.publish(event);
+        if let Ok(Some(game)) = armed_for {
+            self.say_armed(&game);
+        }
     }
 
     pub(crate) fn publish(&self, event: EngineEvent) {
@@ -406,7 +418,7 @@ impl AppCore {
         if let Some(encoders) = self.encoders.lock().ok().and_then(|cache| cache.clone()) {
             return Ok(encoders);
         }
-        let encoders = video_encoders()?;
+        let encoders = capture_encoders()?;
         if let Ok(mut cache) = self.encoders.lock() {
             *cache = Some(encoders.clone());
         }

@@ -154,8 +154,21 @@ impl StorageSection {
         }
     }
 
-    // Saved by the worker too: the window may be closed before a slow disk answers.
     fn move_to(&self, folder: PathBuf) {
+        self.change_place(move |core| core.move_clips_dir(&folder));
+    }
+
+    pub fn restore(&self) {
+        self.draft.forget_the_messages();
+        self.state.borrow_mut().refused_names = Refusals::default();
+        self.change_place(AppCore::restore_storage);
+    }
+
+    // Saved by the worker too: the window may be closed before a slow disk answers.
+    fn change_place(
+        &self,
+        change: impl FnOnce(&Arc<AppCore>) -> Result<(), Localized> + Send + 'static,
+    ) {
         let mut state = self.state.borrow_mut();
         state.chosen += 1;
         let (number, asked) = (state.chosen, state.asked);
@@ -163,7 +176,7 @@ impl StorageSection {
         let core = self.core.clone();
         self.worker.act(
             Vec::new(),
-            move |_| noted(core.move_clips_dir(&folder), OWNER.id()),
+            move |_| noted(change(&core), OWNER.id()),
             move |page, answer| {
                 let section = page.settings().storage();
                 match answer {

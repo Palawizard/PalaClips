@@ -27,7 +27,7 @@ impl Preset {
         match self {
             Self::Discord => Some(20),
             Self::NitroBasic => Some(50),
-            Self::Nitro => Some(500),
+            Self::Nitro => Some(1_000),
             Self::Other => None,
         }
     }

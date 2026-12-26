@@ -111,14 +111,29 @@ fn put_in_clipboard(wide: &[u16]) -> windows::core::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) fn files_listed(list: windows::Win32::UI::Shell::HDROP) -> Vec<std::ffi::OsString> {
     use std::os::windows::ffi::OsStringExt;
 
+    use windows::Win32::UI::Shell::DragQueryFileW;
+
+    // SAFETY: the caller holds the list for the whole call.
+    let count = unsafe { DragQueryFileW(list, u32::MAX, None) };
+    let name = |index| {
+        let mut name = [0; 260];
+        // SAFETY: as above, and Windows writes no more than the buffer holds.
+        let length = unsafe { DragQueryFileW(list, index, Some(&mut name)) } as usize;
+        std::ffi::OsString::from_wide(&name[..length])
+    };
+    (0..count).map(name).collect()
+}
+
+#[cfg(test)]
+mod tests {
     use windows::Win32::System::DataExchange::{CountClipboardFormats, GetClipboardData};
     use windows::Win32::System::StationsAndDesktops::{
         CreateWindowStationW, SetProcessWindowStation,
     };
-    use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+    use windows::Win32::UI::Shell::HDROP;
 
     use super::*;
 
@@ -155,17 +170,8 @@ mod tests {
         copy_files_to_clipboard(&paths).expect("copied");
         let _clipboard = Clipboard::open().expect("open");
         // SAFETY: the clipboard is open and owns the list for the whole block.
-        let found: Vec<_> = unsafe {
-            let list = HDROP(GetClipboardData(u32::from(CF_HDROP.0)).expect("files").0);
-            let count = DragQueryFileW(list, u32::MAX, None);
-            let name = |index| {
-                let mut name = [0; 260];
-                let length = DragQueryFileW(list, index, Some(&mut name)) as usize;
-                std::ffi::OsString::from_wide(&name[..length])
-            };
-            (0..count).map(name).collect()
-        };
-        assert_eq!(found, paths);
+        let list = unsafe { GetClipboardData(u32::from(CF_HDROP.0)) }.expect("files");
+        assert_eq!(files_listed(HDROP(list.0)), paths);
     }
 
     #[test]

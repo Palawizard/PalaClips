@@ -45,7 +45,8 @@ Anti-Cheat.
 
 - Instant replay: the last 5 seconds to 60 minutes stay in memory, or on disk in the folder
   you choose. A hotkey (`Alt+F10` by default) saves them without leaving the game; a sound and
-  a notification confirm the save. It can arm on its own when a game starts.
+  a notification confirm the save. It can arm on its own when a game starts, and tells you
+  when it does.
 - After the press: the clip can also keep going for up to 10 min after the hotkey (for
   example 1 min before + 10 s after); pressing again extends it.
 - **Screen recording** (`Ctrl+Alt+F9`) in a fragmented MP4 that stays readable even if the PC
@@ -60,14 +61,18 @@ Anti-Cheat.
   name and the right Game track.
 - **Hardware encoding** on the graphics card (NVIDIA NVENC, AMD AMF, Intel Quick Sync) in
   H.264, HEVC or AV1, at a constant frame rate up to 240 fps, with HDR screens supported.
-  Without a hardware encoder, **encoding on the processor** in H.264 or AV1.
+  With two graphics cards, choose the one that captures and encodes. Without a hardware
+  encoder, **encoding on the processor** in H.264 or AV1.
 - **Screen or window capture** through Windows Graphics Capture; a window is found again by
   its program name after a restart.
 - **Clip gallery** with a multitrack player: listen track by track (mute, solo, volume,
   remembered per clip; Full mix muted on opening so nothing plays twice), full screen, smooth
   scrubbing even on long HEVC clips, trim with the mouse or by typing the times, export next to
   the original or in its place, or copy the file to paste it into Discord.
-- Compress to a target size: 20 MB for Discord, 50 or 500 MB for Nitro, or any size;
+- **Join clips** end to end in one new file, without re-encoding and with every audio track, when
+  they share the same video and audio settings.
+- **Drag clips** from the gallery to Discord, a folder or another app, one or several at a time.
+- Compress to a target size: 20 MB for Discord, 50 MB for Nitro Basic, 1 GB for Nitro, or any size;
   resolution and frame rate follow the size, and the final size is checked. From the gallery (one
   or several clips), the player, or by dragging files from File Explorer. In the player, *Compress and
   copy* puts the result straight in the clipboard.
@@ -75,7 +80,7 @@ Anti-Cheat.
   process remains.
 - Private: no account, no telemetry, no injection into games.
 - **Automatic updates**, verified with a signature before they install.
-- Interface in English, French and Spanish.
+- Interface in English, French, Spanish and Simplified Chinese.
 
 ## Screenshots
 
@@ -89,7 +94,7 @@ Anti-Cheat.
 
 | Replay & quality |
 |---|
-| ![Replay & quality in three tabs (replay, recording, shared), each with its size estimate](docs/screenshots/en/replay-quality.png) |
+| ![Replay & quality: a Replay and a Recording tab, a size estimate, and an Advanced section](docs/screenshots/en/replay-quality.png) |
 
 ## Requirements
 
@@ -149,8 +154,30 @@ tested with Fortnite (Easy Anti-Cheat).
 
 **The game loses fps when the graphics card is maxed out.** By default the game comes first:
 if the GPU is saturated, the video may stutter, and an alert says so. In Settings → Replay &
-quality, "When the GPU is maxed out" → *Capture first* makes the video smooth, but the game
+quality → Advanced, "When the GPU is maxed out" → *Capture first* makes the video smooth, but the game
 loses about 7% fps. Capping the game's fps also leaves headroom.
+
+**Use the integrated GPU while gaming.** In Settings → Hardware, select the encoder beside
+the integrated GPU's model. Replay and recording use that card for capture, conversion and
+hardware encoding. Windows may still copy frames between GPUs. Automatic keeps the Windows
+default GPU and uses the CPU if it has no working hardware encoder. Software uses the default
+GPU for capture and the CPU for encoding.
+
+The table shows the chroma sampling and bit depth read back from encoded test frames on
+the selected device. Each size is the largest width and height found for that combination.
+An asterisk means the two dimensions were verified separately only. "Unknown" or a dash
+means the limit was not found. *Run the test* measures again. Testing uses the GPU or CPU for
+a few seconds, so while the replay or a recording is running it waits for that button.
+A single frame cannot predict sustained recording performance.
+Replay and recording still use 8-bit 4:2:0 and keep their own size limits.
+
+Choose a codec here for the replay and, if *Same as replay* is off, for recording.
+Switching cards replaces unsupported codecs with the first available format. Saving tests
+the chosen size and frame rate. Apply pending changes to restart an armed replay, which
+clears its buffer.
+Restart the app after adding or replacing a graphics card in the PC. A missing pinned card requires a new selection.
+Before going back to a build without Hardware settings, select Automatic or Software and
+apply the change so that the older build can read the settings.
 
 **Recording in another quality than the replay.** During such a recording a second encode
 runs on the graphics card. Measured on an RTX 4070 Super in Fortnite: no measurable loss when
@@ -168,8 +195,8 @@ limited by the processor loses fps. Measured on an i5-13600KF in Fortnite capped
 no loss in average fps, but the slowest 1% of frames drop by 3 to 5% (none with the graphics
 card). The encoder also takes memory: about 170 MB at
 1080p (90 MB at 720p) in H.264, 150 MB in AV1; Settings → Replay & quality adds it to the
-estimate. Settings → Replay & quality → *Encoder* also lets you
-force the graphics card or the processor. If an alert says the processor can't keep up, lower
+estimate. Settings → Hardware → *Encoder* lets you select the graphics card or the CPU.
+If an alert says the processor can't keep up, lower
 the resolution or the frame rate (720p30 is the lightest). 
 
 **Windows "N" or "KN" edition (Europe, Korea).** These editions ship without Media Foundation,

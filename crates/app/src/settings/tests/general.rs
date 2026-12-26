@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use palaclips_app_core::hotkeys::Hotkeys;
 use palaclips_app_core::i18n::{LanguageSetting, text};
-use palaclips_app_core::settings::{OnClose, Opening, Theme};
+use palaclips_app_core::settings::{OnClose, Theme};
 use palaclips_engine::events::Localized;
 use slint::language::ColorScheme;
 use slint::platform::Key;
@@ -11,7 +11,7 @@ use super::*;
 use crate::dialogs::{PICKED, REFUSED};
 use crate::ui::{GeneralSettings, Palette};
 
-fn checked(opened: &Opened, name: &str) -> bool {
+pub(super) fn checked(opened: &Opened, name: &str) -> bool {
     let switch = opened.item(AccessibleRole::Switch, name);
     is(&switch, AccessibleStringProperty::Checked)
 }
@@ -21,7 +21,7 @@ fn said(app: &TestApp, key: &str) -> String {
     text(app.core.language(), &format!("settings.general.{key}"))
 }
 
-fn chosen(opened: &Opened, group: &str) -> String {
+pub(super) fn chosen(opened: &Opened, group: &str) -> String {
     let group = opened.item(AccessibleRole::RadioGroup, group);
     let choices = crate::testing::read_below(&group).into_iter();
     let mut chosen = choices.filter(|choice| is(choice, AccessibleStringProperty::Checked));
@@ -37,7 +37,7 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
     let opened = Opened::on_settings(&app, Section::General);
     let core = &app.core;
     type Read<'a> = Box<dyn Fn() -> bool + 'a>;
-    let switches: [(&str, Read); 5] = [
+    let switches: [(&str, Read); 4] = [
         (
             "Démarrer avec Windows",
             Box::new(|| core.autostart().expect("autostart")),
@@ -48,7 +48,6 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
         ),
         ("Son de confirmation", Box::new(|| core.feedback().sound)),
         ("Notification", Box::new(|| core.feedback().toast)),
-        ("Lire un clip", Box::new(|| core.player().play_on_click)),
     ];
     for (name, saved) in switches {
         for _ in 0..2 {
@@ -62,21 +61,6 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
         }
     }
     assert_eq!(opened.footer().get_error(), "");
-}
-
-#[test]
-fn one_click_plays_a_clip_as_soon_as_it_is_chosen() {
-    let app = TestApp::new("general-one-click");
-    let opened = Opened::on_settings(&app, Section::General);
-    let shell = Shell::get(opened.page.ui());
-    let shown = || (shell.get_play_on_click(), shell.get_clip_hint());
-    let (plays, two_clicks) = shown();
-    assert!(!plays);
-    opened.click_on(AccessibleRole::Switch, "Lire un clip");
-    opened.work_done();
-    let (plays, one_click) = shown();
-    assert!(plays);
-    assert_ne!(one_click, two_clicks);
 }
 
 #[test]
@@ -136,7 +120,7 @@ fn the_start_with_windows_has_no_switch_while_windows_does_not_answer() {
     let opened = Opened::on_settings(&app, Section::General);
     let switches = opened.items(AccessibleRole::Switch);
     assert!(switches.iter().all(|item| !label(item).contains("Windows")));
-    assert_eq!(switches.len(), 5);
+    assert_eq!(switches.len(), 4);
     assert_ne!(opened.footer().get_error(), "");
 }
 
@@ -156,24 +140,14 @@ fn a_language_is_chosen_without_a_restart() {
     opened.work_done();
     assert_eq!(app.core.language_setting(), LanguageSetting::Fr);
     assert_eq!(chosen(&opened, "Langue"), "Français");
-}
-
-#[test]
-fn what_a_clip_opens_with_is_saved_as_soon_as_it_is_chosen() {
-    let app = TestApp::new("general-opening");
-    let opened = Opened::on_settings(&app, Section::General);
-    let group = "Son à l'ouverture d'un clip";
-    assert_eq!(chosen(&opened, group), "Pistes séparées");
-    for (name, opening) in [
-        ("Mix complet seul", Opening::FullMix),
-        ("Tout", Opening::Everything),
-        ("Pistes séparées", Opening::Separate),
-    ] {
-        opened.click_on(AccessibleRole::RadioButton, name);
-        opened.work_done();
-        assert_eq!(app.core.player().opening(), opening);
-        assert_eq!(chosen(&opened, group), name);
-    }
+    opened.click_on(AccessibleRole::RadioButton, "简体中文");
+    opened.work_done();
+    assert_eq!(app.core.language_setting(), LanguageSetting::ZhCn);
+    assert_eq!(chosen(&opened, "语言"), "简体中文");
+    assert_eq!(chosen(&opened, "主题"), "跟随系统");
+    opened.assert_focus(AccessibleRole::RadioButton, "简体中文");
+    opened.item(AccessibleRole::ListItem, "快捷键");
+    opened.item(AccessibleRole::Switch, "开机时启动");
 }
 
 #[test]
@@ -202,6 +176,7 @@ fn a_theme_is_shown_as_soon_as_it_is_chosen() {
 fn a_diagnostic_is_written_where_the_user_asks() {
     let app = TestApp::new("general-diagnostic");
     let opened = Opened::on_settings(&app, Section::General);
+    opened.resize(1180, 1000);
     let help = || GeneralSettings::get(opened.page.ui()).get_diagnostic_help();
     let buttons = |start: &str| {
         let buttons = opened.items(AccessibleRole::Button).into_iter();
@@ -238,6 +213,7 @@ fn a_diagnostic_is_written_where_the_user_asks() {
 fn a_diagnostic_that_cannot_be_written_says_why() {
     let app = TestApp::new("general-diagnostic-refused");
     let opened = Opened::on_settings(&app, Section::General);
+    opened.resize(1180, 1000);
     let export = |opened: &Opened| {
         opened.click_on(AccessibleRole::Button, "Exporter");
         opened.work_done();

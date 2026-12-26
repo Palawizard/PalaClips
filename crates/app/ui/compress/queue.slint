@@ -285,7 +285,7 @@ component Job inherits QueueRow {
         }
     }
     if root.stage == JobStage.done && !root.job.is-a-copy: Button {
-        text: Texts.t("compress.show");
+        text: Texts.t("gallery.reveal");
         icon: @image-url("../icons/folder-open.svg");
         heading: root.above;
         below: 40px;

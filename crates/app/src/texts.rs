@@ -32,5 +32,6 @@ fn index(language: Language) -> i32 {
         Language::Fr => 0,
         Language::En => 1,
         Language::Es => 2,
+        Language::ZhCn => 3,
     }
 }

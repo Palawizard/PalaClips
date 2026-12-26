@@ -36,6 +36,7 @@ fn computer(supported: bool) -> FirstLaunchChecks {
 
 fn encoder(hardware: bool, works: bool) -> EncoderInfo {
     EncoderInfo {
+        adapter: None,
         name: if hardware { "h264_nvenc" } else { "h264_mf" }.into(),
         description: String::new(),
         codec: VideoCodec::H264,

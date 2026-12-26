@@ -165,10 +165,18 @@ impl PlayerPage {
             Command::Copy => shown.invoke_copy(),
             Command::Trash => shown.invoke_trash(),
             Command::Beside(step) => shown.invoke_open_beside(step),
-            Command::Back if shown.get_fullscreen() => self.set_fullscreen(false),
-            Command::Back => shown.invoke_back(),
+            Command::Back => self.step_back(),
         }
         true
+    }
+
+    pub fn step_back(&self) {
+        let shown = Shown::get(&self.ui);
+        if shown.get_fullscreen() {
+            self.set_fullscreen(false);
+        } else {
+            shown.invoke_back();
+        }
     }
 
     fn nudge(self: &Rc<Self>, edge: CutEdge, event: &KeyEvent) -> bool {

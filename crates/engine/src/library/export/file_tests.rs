@@ -1,6 +1,6 @@
 use super::*;
 use crate::decode::interleaved;
-use crate::library::{Source, probe_clip, write_source};
+use crate::library::{FREE_BYTES, STOP_FREE_BYTES, Source, probe_clip, write_source};
 
 fn scratch(name: &str) -> PathBuf {
     crate::library::scratch("export", name)
@@ -252,5 +252,29 @@ fn a_cancelled_or_too_short_export_leaves_no_file() {
     assert!(matches!(run(&short), Err(EngineError::ExportTooShort)));
     assert!(!dir.join("cut.mp4").exists());
     assert!(!partial_path(&dir.join("cut.mp4")).exists());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_cut_that_would_fill_the_disk_is_refused_before_it_is_written() {
+    let dir = scratch("no-room");
+    let source = dir.join("source.mp4");
+    write_source(&source, 5);
+    let whole = std::fs::metadata(&source).expect("source").len();
+    let request = request(&dir, vec![0], false);
+    FREE_BYTES.set(Some(STOP_FREE_BYTES + whole / 5));
+    let mut progress = Vec::new();
+    let refused = export_clip(
+        &request,
+        &[],
+        &mut |value| progress.push(value),
+        &AtomicBool::new(false),
+    );
+    let missing = matches!(refused, Err(EngineError::NotEnoughSpace { .. }));
+    assert!(missing, "{refused:?}");
+    assert!(progress.is_empty() && !partial_path(&request.output).exists());
+    FREE_BYTES.set(Some(STOP_FREE_BYTES + whole / 2));
+    run(&request).expect("less than half of the source");
+    FREE_BYTES.set(None);
     std::fs::remove_dir_all(&dir).ok();
 }

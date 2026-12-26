@@ -2,6 +2,7 @@ use palaclips_app_core::hotkeys::HotkeyAction;
 use palaclips_app_core::i18n::{Language, text};
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::audio::{microphone_choice, microphone_offers};
+use palaclips_app_core::view::format::two_sentences;
 use palaclips_app_core::view::onboarding::checks::{CheckRow, CheckState};
 use palaclips_app_core::view::onboarding::choices::{Answer, Choice, Facts, asks_more, first_stop};
 use palaclips_app_core::view::onboarding::summary::{SummaryRow, rows};
@@ -60,7 +61,10 @@ impl OnboardingPage {
     }
 
     fn draw_checks(&self, clips_dir: &str) {
-        let lines = self.with_checks(clips_dir, |checks| checks.rows().map(CheckLine::from));
+        let language = self.core.language();
+        let lines = self.with_checks(clips_dir, |checks| {
+            checks.rows().map(|row| check_line(row, language))
+        });
         self.models.checks.replace(lines.into());
         if self.with_checks("", |checks| checks.blocked()) {
             self.settings.general().draw();
@@ -143,7 +147,10 @@ impl OnboardingPage {
         };
         let shortcut = Saved::read(&self.core).shortcut(language, HotkeyAction::SaveReplay);
         let lines = rows(&facts, &self.capture.targets(), &shortcut);
-        let lines: Vec<SummaryLine> = lines.into_iter().map(SummaryLine::from).collect();
+        let lines: Vec<SummaryLine> = lines
+            .into_iter()
+            .map(|row| summary_line(row, language))
+            .collect();
         let same = |shown: &SummaryLine, wanted: &SummaryLine| {
             (&shown.said, &shown.edit_label, shown.trouble)
                 == (&wanted.said, &wanted.edit_label, wanted.trouble)
@@ -155,7 +162,7 @@ impl OnboardingPage {
 fn described(choice: &Choice, given: bool, language: Language) -> String {
     let described = choice.description(language);
     if given {
-        format!("{}. {described}", text(language, "onboarding.given"))
+        two_sentences(language, &text(language, "onboarding.given"), &described)
     } else {
         described
     }
@@ -187,27 +194,23 @@ fn same_answer(shown: &AnswerRow, wanted: &AnswerRow) -> bool {
         } == *shown
 }
 
-impl From<CheckRow> for CheckLine {
-    fn from(row: CheckRow) -> Self {
-        Self {
-            said: row.said().into(),
-            label: row.label.into(),
-            detail: row.detail.into(),
-            trouble: row.state == CheckState::Trouble,
-        }
+fn check_line(row: CheckRow, language: Language) -> CheckLine {
+    CheckLine {
+        said: row.said(language).into(),
+        label: row.label.into(),
+        detail: row.detail.into(),
+        trouble: row.state == CheckState::Trouble,
     }
 }
 
-impl From<SummaryRow> for SummaryLine {
-    fn from(row: SummaryRow) -> Self {
-        let keys: Vec<SharedString> = row.keys.iter().map(Into::into).collect();
-        Self {
-            said: row.said().into(),
-            label: row.label.into(),
-            value: row.value.into(),
-            keys: keys.as_slice().into(),
-            trouble: row.trouble,
-            edit_label: row.edit_label.into(),
-        }
+fn summary_line(row: SummaryRow, language: Language) -> SummaryLine {
+    let keys: Vec<SharedString> = row.keys.iter().map(Into::into).collect();
+    SummaryLine {
+        said: row.said(language).into(),
+        label: row.label.into(),
+        value: row.value.into(),
+        keys: keys.as_slice().into(),
+        trouble: row.trouble,
+        edit_label: row.edit_label.into(),
     }
 }

@@ -3,9 +3,11 @@ use std::path::{Path, PathBuf};
 use palaclips_engine::chime::Sound;
 use palaclips_engine::events::Localized;
 
-use crate::actions::{CLIP_INCOMPLETE, file_name};
+use crate::actions::CLIP_INCOMPLETE;
 use crate::compress::{CompressJob, JobState};
 use crate::export::ExportFinished;
+use crate::joining::JoinFinished;
+use crate::view::drafts::file_name;
 use crate::view::format::bytes;
 use crate::{AppCore, AppEvent, i18n};
 
@@ -49,7 +51,7 @@ impl AppEvent {
     // Told even when no window is left to show it.
     pub fn ends_a_work(&self) -> bool {
         match self {
-            Self::ExportFinished(_) => true,
+            Self::ExportFinished(_) | Self::JoinFinished(_) => true,
             Self::CompressChanged(job) => job.is_finished(),
             _ => false,
         }
@@ -58,6 +60,7 @@ impl AppEvent {
     fn trouble(&self) -> Vec<Localized> {
         match self {
             Self::ExportFinished(finished) => finished.clone().trouble(),
+            Self::JoinFinished(finished) => finished.trouble().into_iter().collect(),
             Self::CompressChanged(job) => job.trouble(),
             _ => Vec::new(),
         }
@@ -114,6 +117,15 @@ impl AppCore {
 
     fn tell_failure_on(&self, title: &str, body: String, opens: Opens) {
         self.shell.play(Sound::Failed);
+        self.show(title, body, opens);
+    }
+
+    // For what has to be known but is no failure of what was just asked.
+    pub(crate) fn tell_quietly(&self, title: &str, body: String) {
+        self.show(title, body, Opens::Status);
+    }
+
+    fn show(&self, title: &str, body: String, opens: Opens) {
         let title = i18n::text(self.language(), title);
         self.shell.toast(&Notice {
             opens,
@@ -148,6 +160,9 @@ impl AppCore {
             AppEvent::ExportFinished(finished) if !sight.shows_the_page() => {
                 self.export_done(finished);
             }
+            AppEvent::JoinFinished(finished) if !sight.shows_the_page() => {
+                self.join_done(finished);
+            }
             AppEvent::CompressChanged(job) if job.is_finished() => {
                 self.compression_done(job, sight.shows_the_page());
             }
@@ -160,13 +175,13 @@ impl AppCore {
             && finished.error.is_none()
             && finished.warnings.is_empty()
         {
-            self.confirm(
-                "toast.exportDone",
-                file_name(path),
-                Opens::Clip(path.clone()),
-                vec![path.into()],
-            );
+            self.confirm_file("toast.exportDone", path);
         }
+    }
+
+    fn confirm_file(&self, title: &str, path: &str) {
+        let opens = Opens::Clip(path.to_owned());
+        self.confirm(title, file_name(path).to_owned(), opens, vec![path.into()]);
     }
 
     // One notification for the whole queue, once nothing is left to compress.
@@ -188,7 +203,7 @@ impl AppCore {
         {
             unseen.push((path.clone(), *bytes));
         }
-        if self.compress_jobs().iter().any(|job| !job.is_finished()) {
+        if self.is_compressing() {
             return;
         }
         let done = std::mem::take(&mut *unseen);
@@ -209,6 +224,19 @@ impl AppCore {
         };
         if job.is_in_the_clipboard() && warnings.is_empty() && sight.shows_the_page() {
             self.say_compressed(&[(path.clone(), *bytes)]);
+        }
+    }
+
+    // The window is there, on another page or behind the player: nothing on it says that the clip is ready.
+    pub fn join_ready(&self, finished: &JoinFinished, sight: Sight) {
+        if sight.shows_the_page() {
+            self.join_done(finished);
+        }
+    }
+
+    fn join_done(&self, finished: &JoinFinished) {
+        if let Some(path) = &finished.path {
+            self.confirm_file("toast.joinDone", path);
         }
     }
 
@@ -349,6 +377,58 @@ mod tests {
         );
     }
 
+    fn joined(path: Option<&Path>, error: Option<&'static str>) -> JoinFinished {
+        JoinFinished {
+            id: 1,
+            sources: vec![r"C:\Clips\a.mp4".into(), r"C:\Clips\b.mp4".into()],
+            path: path.map(|path| path.to_string_lossy().into_owned()),
+            error: error.map(Localized::new),
+        }
+    }
+
+    #[test]
+    fn a_join_is_told_once_wherever_nobody_can_see_that_it_ended() {
+        for (sight, elsewhere, told) in [
+            (Sight::Closed, false, 1),
+            (Sight::Minimized, true, 1),
+            (Sight::Behind, true, 1),
+            (Sight::Front, true, 1),
+            (Sight::Front, false, 0),
+        ] {
+            let app = TestApp::new("join-told");
+            let path = app.clip("joined");
+            let finished = joined(Some(&path), None);
+            app.core
+                .work_moved(&AppEvent::JoinFinished(finished.clone()), sight);
+            if elsewhere {
+                app.core.join_ready(&finished, sight);
+            }
+            let notices = app.shell.notices();
+            assert_eq!(notices.len(), told, "{sight:?}");
+            for notice in notices {
+                assert_eq!(notice.body, "app-core-joined.mp4");
+                assert_eq!(notice.opens, Opens::Clip(path.to_string_lossy().into()));
+            }
+        }
+    }
+
+    #[test]
+    fn a_join_that_fails_is_told_without_a_window_and_a_cancelled_one_never() {
+        for (sight, error, told) in [
+            (Sight::Closed, "disk_full", 1),
+            (Sight::Behind, "disk_full", 1),
+            (Sight::Front, "disk_full", 0),
+            (Sight::Closed, "export_cancelled", 0),
+        ] {
+            let app = TestApp::new("join-failed-told");
+            let finished = joined(None, Some(error));
+            let ended = AppEvent::JoinFinished(finished.clone());
+            app.core.work_moved(&ended, sight);
+            app.core.join_ready(&finished, sight);
+            assert_eq!(app.shell.toasts().len(), told, "{sight:?} {error}");
+        }
+    }
+
     #[test]
     fn a_queue_that_ends_out_of_sight_is_told_once_with_every_file() {
         let app = TestApp::new("queue-out-of-sight");
@@ -412,7 +492,7 @@ mod tests {
             told(&app, app.held_job("a.mp4", done(path)), Sight::Closed);
             let notice = app.shell.notices().pop().expect("told");
             assert_eq!(notice.opens, opens);
-            assert!(notice.body.starts_with(&file_name(path)), "{}", notice.body);
+            assert!(notice.body.starts_with(file_name(path)), "{}", notice.body);
             assert!(notice.body.contains("Mo"), "{}", notice.body);
         }
     }

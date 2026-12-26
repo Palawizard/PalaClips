@@ -7,6 +7,7 @@ use super::{Question, questions};
 use crate::i18n::{Language, phrase, text};
 use crate::view::audio::nothing_to_record;
 use crate::view::capture::{CardKind, CardState, board};
+use crate::view::format::read_together;
 use crate::view::games::app_name;
 use crate::view::settings::hotkeys::Shortcut;
 use crate::view::settings::quality::duration;
@@ -24,12 +25,12 @@ pub struct SummaryRow {
 }
 
 impl SummaryRow {
-    pub fn said(&self) -> String {
+    pub fn said(&self, language: Language) -> String {
         let value = match self.keys.as_slice() {
             [] => self.value.clone(),
             keys => keys.join("+"),
         };
-        format!("{}, {value}", self.label)
+        read_together(language, &[&self.label, &value])
     }
 }
 
@@ -333,7 +334,7 @@ mod tests {
         let last = rows.last().expect("shortcut");
         assert!(last.trouble && last.keys.is_empty());
         assert!(last.value.starts_with("Alt+F10 est déjà pris"), "{last:?}");
-        assert!(last.said().contains(&last.value));
+        assert!(last.said(Language::Fr).contains(&last.value));
     }
 
     #[test]

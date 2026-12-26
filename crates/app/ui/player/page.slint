@@ -15,6 +15,13 @@ component Stage inherits Rectangle {
     in property <bool> resting;
     callback retried();
     callback woken();
+    // The second press of the double click that opened the clip is not for the video.
+    property <bool> settled;
+    Timer {
+        interval: 500ms;
+        running: !root.settled;
+        triggered => { root.settled = true; }
+    }
     background: Player.fullscreen ? black : Theme.meter-ground;
     clip: true;
 
@@ -43,8 +50,12 @@ component Stage inherits Rectangle {
         property <length> last-x;
         property <length> last-y;
         mouse-cursor: root.resting ? MouseCursor.none : MouseCursor.pointer;
-        clicked => { Player.toggle(); }
-        double-clicked => { Player.toggle-fullscreen(); }
+        clicked => {
+            if root.settled { Player.toggle(); }
+        }
+        double-clicked => {
+            if root.settled { Player.toggle-fullscreen(); }
+        }
         pointer-event(event) => {
             if self.mouse-x != self.last-x || self.mouse-y != self.last-y {
                 self.last-x = self.mouse-x;

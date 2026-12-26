@@ -31,7 +31,7 @@ export component StatusPage inherits Rectangle {
             }
             Separator { }
             Scroller {
-                width: clamp((root.width - 1px) * 0.34, 260px, 320px);
+                width: root.width < 1400px ? clamp((root.width - 1px) * 0.34, 260px, 320px) : clamp((root.width - 1px) * 0.34, 492px, 620px);
                 min-height: 240px;
                 preferred-height: 240px;
                 RecentClips { }

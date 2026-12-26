@@ -16,6 +16,7 @@ mod replace;
 mod scan;
 
 pub use quota::{QuotaOutcome, QuotaPlan, log_unseen};
+pub use replace::{NotReplaced, delete_for_good};
 pub(super) use scan::is_clip;
 use scan::{Scan, Scanned, hold, is_used_by_another, modified_ms};
 
@@ -631,7 +632,7 @@ impl Library {
         if renamed.exists() {
             return Err(EngineError::ClipNameTaken(name.to_owned()));
         }
-        std::fs::rename(path, &renamed)?;
+        std::fs::rename(path, &renamed).map_err(|error| replace::refused(path, error))?;
         let old = paths::thumbnail_in(&self.thumbnails, path);
         let new = paths::thumbnail_in(&self.thumbnails, &renamed);
         let thumbnail = std::fs::rename(&old, &new).ok().map(|()| key(&new));

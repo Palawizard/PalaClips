@@ -5,9 +5,9 @@ use super::*;
 use crate::ui::RecordingSettings;
 
 #[test]
-fn the_recording_section_saves_what_is_chosen_at_once() {
-    let app = TestApp::with_engine("recording-section");
-    let opened = Opened::on_settings(&app, Section::Recording);
+fn the_recording_tab_saves_what_is_chosen_at_once() {
+    let app = TestApp::with_engine("recording-tab");
+    let opened = Opened::on_quality(&app, "Enregistrement");
     let record = || app.core.config().record;
     opened.click_on(AccessibleRole::Switch, "Commencer par le replay");
     opened.work_done();
@@ -36,7 +36,7 @@ fn the_recording_section_saves_what_is_chosen_at_once() {
 #[test]
 fn escape_gives_the_amount_back_and_keeps_the_one_that_was_saved() {
     let app = TestApp::with_engine("recording-escape");
-    let opened = Opened::on_settings(&app, Section::Recording);
+    let opened = Opened::on_quality(&app, "Enregistrement");
     opened.click_on(AccessibleRole::RadioButton, "Par durée");
     opened.work_done();
     opened.click_on(AccessibleRole::Spinbox, "Durée de chaque fichier");
@@ -70,7 +70,7 @@ fn the_replay_saved_apart_is_told_when_the_quality_differs() {
             .expect("update");
     };
     let fps = app.core.config().video.fps;
-    let opened = Opened::on_settings(&app, Section::Recording);
+    let opened = Opened::on_quality(&app, "Enregistrement");
     for (include, fps, told) in [(true, fps, false), (true, 24, true), (false, 24, false)] {
         set(include, fps);
         opened.page.settings().refresh();
@@ -82,7 +82,7 @@ fn the_replay_saved_apart_is_told_when_the_quality_differs() {
 #[test]
 fn arrows_choose_the_split_and_every_control_can_be_read() {
     let app = TestApp::with_engine("recording-keys");
-    let opened = Opened::on_settings(&app, Section::Recording);
+    let opened = Opened::on_quality(&app, "Enregistrement");
     opened.click_on(AccessibleRole::RadioButton, "Jamais");
     opened.press(Key::LeftArrow);
     opened.work_done();

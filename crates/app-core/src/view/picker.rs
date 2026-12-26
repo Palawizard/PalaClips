@@ -5,7 +5,7 @@ use crate::clips::Listing;
 use crate::i18n::{Language, phrase};
 use crate::view::filters::Filters;
 use crate::view::format::bytes;
-use crate::view::gallery::{Calendar, auto_named, game_name};
+use crate::view::gallery::{Calendar, game_beside_the_title};
 use crate::view::grid::{CardLayout, CardSize, Grid, PlacedCard, Viewport};
 use crate::view::selection::{Pick, Selection};
 use crate::view::steps::Step;
@@ -213,10 +213,11 @@ impl Picker {
 // An automatic name already says the game.
 pub fn card_detail(calendar: &Calendar, clip: &Clip) -> String {
     let language = calendar.language;
-    let about = if auto_named(clip) {
+    let game = game_beside_the_title(clip);
+    let about = if game.is_empty() {
         calendar.day_and_time(clip.modified_ms)
     } else {
-        game_name(language, &clip.game)
+        game.to_owned()
     };
     format!("{about} · {}", bytes(language, clip.size_bytes, 0))
 }

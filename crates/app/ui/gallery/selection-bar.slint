@@ -1,0 +1,76 @@
+import { Theme, Rule, Hint } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Button, IconButton } from "../controls.slint";
+import { Gallery } from "model.slint";
+
+component Tool inherits IconButton {
+    in property <string> keys;
+    side: 32px;
+    tone: self.hovered ? Theme.ink : Theme.ink-2;
+    Tooltip { Hint { text: root.keys == "" ? root.label : root.label + " (" + root.keys + ")"; } }
+}
+
+export component SelectionBar inherits Rectangle {
+    background: Theme.surface-2;
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Text {
+            text: Gallery.selected-text;
+            color: Theme.ink;
+            font-family: Theme.score-font;
+            font-size: 17px;
+            font-weight: 500;
+            overflow: elide;
+            vertical-alignment: center;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+        Button {
+            kind: quiet;
+            compact: true;
+            text: Texts.t("gallery.selectAll");
+            clicked => { Gallery.select-all(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Tool {
+            icon: @image-url("../icons/copy.svg");
+            label: Texts.t("gallery.copy");
+            keys: Texts.t("keys.copy");
+            clicked => { Gallery.copy(); }
+        }
+        Tool {
+            icon: Gallery.selected-favorites ? @image-url("../icons/star-current.svg") : @image-url("../icons/star.svg");
+            label: Gallery.selected-favorite-label;
+            keys: Texts.t("keys.favorite");
+            clicked => { Gallery.favorite(); }
+        }
+        Tool {
+            icon: @image-url("../icons/trash-2.svg");
+            label: Texts.t("gallery.trash");
+            keys: Texts.t("keys.delete");
+            clicked => { Gallery.trash(); }
+        }
+        Button {
+            compact: true;
+            text: Texts.t("gallery.compress");
+            icon: @image-url("../icons/shrink.svg");
+            clicked => { Gallery.compress(); }
+        }
+        if Gallery.selected > 1: Button {
+            compact: true;
+            text: Texts.t("gallery.join");
+            icon: @image-url("../icons/fold-horizontal.svg");
+            clicked => { Gallery.join(); }
+        }
+        Tool {
+            icon: @image-url("../icons/x.svg");
+            label: Texts.t("gallery.clearSelection");
+            keys: Texts.t("keys.escape");
+            clicked => { Gallery.clear-selection(); }
+        }
+    }
+    Rule { y: 0px; }
+}

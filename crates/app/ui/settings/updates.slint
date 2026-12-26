@@ -31,6 +31,7 @@ component Notes inherits VerticalLayout {
 }
 
 export component UpdatesRow inherits VerticalLayout {
+    in property <length> heading: 40px;
     out property <length> notes-height: Updates.row.notes == "" ? 0px : min(240px, root.height - row.height);
 
     row := SettingRow {
@@ -45,6 +46,7 @@ export component UpdatesRow inherits VerticalLayout {
                 label: Updates.row.button;
             }
             RowButton {
+                heading: root.heading;
                 kind: Updates.row.installs ? ButtonKind.primary : ButtonKind.secondary;
                 text: Updates.row.button;
                 enabled: !Updates.row.busy;

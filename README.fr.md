@@ -46,7 +46,7 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 - **Replay instantané** : les 5 dernières secondes à 60 dernières minutes restent en mémoire, ou
   sur le disque dans le dossier de ton choix. Un raccourci (`Alt+F10` par défaut) les
   sauvegarde sans quitter le jeu ; un son et une notification confirment. Il peut s'armer tout
-  seul quand un jeu se lance.
+  seul quand un jeu se lance, et te le dit.
 - **Après l'appui** : le clip peut aussi continuer jusqu'à 10 min après le raccourci (par
   exemple 1 min avant + 10 s après) ; un nouvel appui le prolonge.
 - **Enregistrement d'écran** (`Ctrl+Alt+F9`) en MP4 fragmenté, lisible même si le PC plante en
@@ -60,15 +60,20 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 - **Détection du jeu corrigeable** : classe une appli comme jeu ou ignore-la, et les clips ont le
   bon nom et la bonne piste Jeu.
 - **Encodage matériel** par la carte graphique (NVIDIA NVENC, AMD AMF, Intel Quick Sync) en
-  H.264, HEVC ou AV1, à fps constant jusqu'à 240 i/s, écrans HDR pris en charge. Sans
-  encodeur matériel, **encodage par le processeur** en H.264 ou AV1.
+  H.264, HEVC ou AV1, à fps constant jusqu'à 240 i/s, écrans HDR pris en charge. Avec deux
+  cartes graphiques, choisis celle qui capture et encode. Sans encodeur matériel,
+  **encodage par le processeur** en H.264 ou AV1.
 - **Capture d'un écran ou d'une fenêtre** par Windows Graphics Capture ; une fenêtre est
   retrouvée par le nom de son programme après un redémarrage.
 - **Galerie de clips** avec un lecteur multipiste : écoute piste par piste (muet, solo,
   volume, retenus par clip ; Mix complet coupé à l'ouverture pour ne rien entendre en double),
   plein écran, déplacement fluide même sur un long clip HEVC, découpe à la souris ou en tapant
   les temps, export à côté de l'original ou à sa place, copie du fichier pour le coller dans Discord.
-- **Compression à une taille cible** : 20 Mo pour Discord, 50 ou 500 Mo pour Nitro, ou une taille
+- **Assemblage** de plusieurs clips bout à bout dans un nouveau fichier, sans réencodage et avec
+  toutes les pistes audio, quand ils ont les mêmes réglages vidéo et audio.
+- **Glisser-déposer** d'un ou de plusieurs clips de la galerie vers Discord, un dossier ou une autre
+  application.
+- **Compression à une taille cible** : 20 Mo pour Discord, 50 Mo pour Nitro Basic, 1 Go pour Nitro, ou une taille
   libre ; résolution et images par seconde choisies selon la taille, taille finale vérifiée.
   Depuis la galerie (un ou plusieurs clips), le lecteur ou par glisser-déposer depuis
   l'Explorateur. Dans le lecteur, *Compresser et copier* met le résultat directement dans le presse-papiers.
@@ -77,7 +82,7 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 - **Respect de la vie privée** : aucun compte, aucune télémétrie, aucune injection dans les
   jeux.
 - **Mises à jour automatiques**, vérifiées par une signature avant l'installation.
-- Interface en français, en anglais et en espagnol.
+- Interface en français, en anglais, en espagnol et en chinois simplifié.
 
 ## Captures d'écran
 
@@ -89,9 +94,9 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 |---|---|
 | ![La page Compression : taille cible, codec, file d'attente avec le plan de chaque clip](docs/screenshots/fr/compress.png) | ![Premier lancement, question de la durée du replay](docs/screenshots/fr/first-launch.png) |
 
-| Replay & qualité |
+| Replay et qualité |
 |---|
-| ![Replay & qualité en trois onglets (replay, enregistrement, commun), chacun avec son estimation de taille](docs/screenshots/fr/replay-quality.png) |
+| ![Replay et qualité : un onglet Replay, un onglet Enregistrement, une estimation de taille et une section Avancé](docs/screenshots/fr/replay-quality.png) |
 
 ## Configuration requise
 
@@ -157,9 +162,32 @@ WASAPI pour le son). Il a été testé avec Fortnite (Easy Anti-Cheat).
 
 **Le jeu perd des fps quand la carte graphique est à fond.** Par défaut, le jeu a la priorité :
 si le GPU est saturé, c'est la vidéo qui peut saccader, et une alerte le signale. Dans
-Réglages → Replay & qualité, "Quand le GPU est à fond" → *Priorité à la capture* rend la
-vidéo fluide, mais le jeu perd environ 7 % de fps. Limiter les fps du jeu laisse aussi de la
+Réglages → Replay et qualité → Avancé, "Quand le GPU est à fond" → *Priorité à la capture*
+rend la vidéo fluide, mais le jeu perd environ 7 % de fps. Limiter les fps du jeu laisse aussi de la
 marge.
+
+**Utiliser le GPU intégré pendant le jeu.** Dans Réglages → Matériel, choisis l'encodeur
+associé au modèle de ton GPU intégré. La capture, la conversion et l'encodage du replay et de
+l'enregistrement passent par cette carte. Windows peut encore copier des images entre GPU.
+Le mode automatique conserve la carte par défaut de Windows et utilise le processeur si elle
+n'a pas d'encodeur disponible. En mode logiciel, la carte par défaut assure la capture.
+
+Le tableau indique le sous-échantillonnage et la profondeur de couleur des images de test
+encodées puis décodées pour chaque codec du périphérique choisi. Un astérisque indique
+que les limites de largeur et de hauteur ont été vérifiées séparément uniquement.
+"Inconnu" ou un tiret indique une limite qui n'a pas été trouvée. *Lancer le test* refait la
+mesure. Le test sollicite le GPU ou le processeur quelques secondes : pendant le replay ou un
+enregistrement, il attend ce bouton. Une seule image ne garantit pas une cadence soutenue.
+Le replay et l'enregistrement restent en 4:2:0 sur 8 bits avec leurs propres limites de taille.
+
+Choisis ici le codec du replay et, si *Comme le replay* est désactivé, celui de
+l'enregistrement. Un changement de carte remplace les codecs incompatibles par le
+premier format disponible.
+La résolution et la cadence choisies sont testées à la sauvegarde. Appliquer la modification
+redémarre un replay armé et vide le tampon. Relance l'appli après avoir ajouté ou remplacé une
+carte graphique dans le PC.
+Si la carte choisie manque, sélectionne un autre encodeur. Avant de revenir à une ancienne
+version, applique le mode automatique ou logiciel pour qu'elle puisse relire les réglages.
 
 **Enregistrer dans une autre qualité que le replay.** Pendant un tel enregistrement, un 2e
 encodage tourne sur la carte graphique. Mesuré sur une RTX 4070 Super dans Fortnite : aucune
@@ -178,8 +206,8 @@ lancement le signale et passe en 1080p à 30 i/s. Compte environ un cœur du pro
 1080p30 ; un jeu déjà limité par le processeur perd des fps. Mesuré sur un i5-13600KF dans
 Fortnite plafonné à 225 i/s : aucune perte de fps moyenne, mais les 1 % d'images les plus lentes
 baissent de 3 à 5 % (rien avec la carte graphique). L'encodeur prend aussi de la mémoire :
-environ 170 Mo en 1080p (90 Mo en 720p) en H.264, 150 Mo en AV1 ; Réglages → Replay & qualité
-l'ajoute à l'estimation. Réglages → Replay & qualité →
+environ 170 Mo en 1080p (90 Mo en 720p) en H.264, 150 Mo en AV1 ; Réglages → Replay et qualité
+l'ajoute à l'estimation. Réglages → Matériel →
 *Encodeur* permet aussi de forcer la carte graphique ou le processeur. Si une alerte dit que le
 processeur n'arrive pas à suivre, baisse la résolution ou les images par seconde (720p30 est le
 plus léger). 
@@ -204,7 +232,7 @@ sons de PalaClips compris.
 
 **Mémoire ou disque pour le replay ?** En mémoire, rien n'est écrit sur le disque tant que tu
 ne sauvegardes pas, mais le replay occupe de la RAM (environ 320 Mo pour une minute en 1440p ;
-l'estimation s'affiche dans Réglages → Replay & qualité). Sur le disque, la RAM reste libre
+l'estimation s'affiche dans Réglages → Replay et qualité). Sur le disque, la RAM reste libre
 mais le replay s'écrit en continu ; c'est le bon choix pour les longues durées.
 
 **Comment ouvrir les pistes dans DaVinci Resolve ?** Importe le clip : chaque piste audio

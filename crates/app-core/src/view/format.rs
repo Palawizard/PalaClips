@@ -32,6 +32,15 @@ pub fn unbroken(measure: &str) -> String {
     measure.replace(' ', "\u{a0}").replace('/', "/\u{2060}")
 }
 
+pub fn signed(value: i32) -> String {
+    let sign = match value {
+        1.. => "+",
+        0 => "",
+        _ => "\u{2212}",
+    };
+    format!("{sign}{}", value.unsigned_abs())
+}
+
 pub fn clock(total_seconds: f64) -> String {
     let seconds = total_seconds.max(0.0) as u64;
     let (hours, minutes, rest) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);
@@ -40,6 +49,39 @@ pub fn clock(total_seconds: f64) -> String {
     } else {
         format!("{minutes:02}:{rest:02}")
     }
+}
+
+// Several things one after the other, as the language separates them.
+pub fn joined(language: Language, things: &[String]) -> String {
+    let separator = match language {
+        Language::ZhCn => "\u{ff0c}",
+        _ => ", ",
+    };
+    things.join(separator)
+}
+
+// What a screen reader says in one go, without the parts that have nothing to say.
+pub fn read_together(language: Language, parts: &[&str]) -> String {
+    let parts = parts.iter().filter(|part| !part.is_empty());
+    let parts: Vec<String> = parts.map(|part| (*part).to_owned()).collect();
+    joined(language, &parts)
+}
+
+pub fn two_sentences(language: Language, first: &str, second: &str) -> String {
+    let stop = match language {
+        Language::ZhCn => "\u{3002}",
+        _ => ". ",
+    };
+    format!("{first}{stop}{second}")
+}
+
+// Names of a list, which Chinese does not separate as it does two parts of a sentence.
+pub fn enumerated(language: Language, names: &[String]) -> String {
+    let separator = match language {
+        Language::ZhCn => "\u{3001}",
+        _ => ", ",
+    };
+    names.join(separator)
 }
 
 // What was typed in a number field: nothing readable keeps the value shown before.
@@ -86,7 +128,7 @@ pub fn number(language: Language, value: f64, max_decimals: usize) -> String {
     }
     let (group, point) = match language {
         Language::Fr => ('\u{202f}', ','),
-        Language::En => (',', '.'),
+        Language::En | Language::ZhCn => (',', '.'),
         Language::Es => ('.', ','),
     };
     let (whole, decimals) = rounded_digits(value.abs(), max_decimals);
@@ -194,13 +236,16 @@ pub fn day_and_month(language: Language, zone: &Zone, ms: u64) -> String {
         Language::Fr => format!("{} {}", local.day, MONTHS_FR[month]),
         Language::En => format!("{} {}", MONTHS_EN[month], local.day),
         Language::Es => format!("{} {}", local.day, MONTHS_ES[month]),
+        Language::ZhCn => format!("{}月{}日", local.month, local.day),
     }
 }
 
 pub fn time_of_day(language: Language, zone: &Zone, ms: u64) -> String {
     let local = zone.local(ms);
     match language {
-        Language::Fr | Language::Es => format!("{:02}:{:02}", local.hour, local.minute),
+        Language::Fr | Language::Es | Language::ZhCn => {
+            format!("{:02}:{:02}", local.hour, local.minute)
+        }
         Language::En => {
             let half = if local.hour < 12 { "AM" } else { "PM" };
             let hour = (local.hour + 11) % 12 + 1;
@@ -314,6 +359,21 @@ mod tests {
         assert_eq!(percent(Language::En, 42.0, 0), "42%");
         assert_eq!(percent(Language::Fr, 12.34, 1), "12,3 %");
         assert_eq!(percent(Language::Es, 12.34, 1), "12,3 %");
+        assert_eq!(percent(Language::ZhCn, 12.34, 1), "12.3%");
+    }
+
+    #[test]
+    fn simplified_chinese_uses_numeric_dates_and_a_24_hour_clock() {
+        let language = Language::ZhCn;
+        let zone = Zone::named("Romance Standard Time");
+        let now = 1_797_685_509_000;
+        assert_eq!(number(language, 1234.5, 1), "1,234.5");
+        assert_eq!(time_of_day(language, &zone, now), "14:05");
+        assert_eq!(day_and_month(language, &zone, now), "12月19日");
+        assert_eq!(
+            relative_time(language, &zone, now - 60_000, now),
+            "1 分钟前"
+        );
     }
 
     #[test]

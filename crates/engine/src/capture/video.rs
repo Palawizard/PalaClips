@@ -36,6 +36,7 @@ use crate::events::{EngineEvent, SourceMode, tell};
 use crate::perf::CaptureCounters;
 
 mod output;
+mod session;
 #[cfg(test)]
 mod testing;
 
@@ -76,7 +77,7 @@ pub struct VideoCapture {
     hdr_white: Option<f32>,
     source_screen: Option<String>,
     encoder_thread: Option<JoinHandle<Result<VideoCaptureStats>>>,
-    session: Option<CaptureControl<FrameSink, EngineError>>,
+    session: Option<session::Session>,
 }
 
 impl VideoCapture {
@@ -111,7 +112,10 @@ impl VideoCapture {
                 tracing::warn!(%error, "window capture failed, using its screen instead");
                 let session =
                     start_session(ResolvedTarget::Monitor(monitor), settings, color_format)
-                        .map_err(|_| error)?;
+                        .map_err(|screen| {
+                            tracing::warn!(%screen, "its screen could not be captured either");
+                            error
+                        })?;
                 (
                     session,
                     Some(fallback_alert(&window.title().unwrap_or_default())),
@@ -129,6 +133,7 @@ impl VideoCapture {
         // SAFETY: GetDevice has no preconditions on a live texture.
         let device = unsafe { first.texture.0.GetDevice() }
             .map_err(|error| EngineError::Capture(error.message()))?;
+        session::check_card(&device, settings.encoder)?;
         let size = output_size(first.size, settings.resolution);
         check_output_size(settings.codec, size)?;
         let encoder = VideoEncoder::open(
@@ -315,9 +320,7 @@ impl VideoCapture {
             None => Ok(VideoCaptureStats::default()),
         };
         if let Some(session) = self.session.take() {
-            session
-                .stop()
-                .map_err(|error| EngineError::Capture(error.to_string()))?;
+            session.stop()?;
         }
         stats
     }
@@ -388,12 +391,34 @@ struct Shared {
     latest: Mutex<Option<LatestFrame>>,
     counters: Mutex<CaptureCounters>,
     closed: AtomicBool,
+    broken: AtomicBool,
+    of_a_window: bool,
     stop: AtomicBool,
 }
 
 impl Shared {
+    fn of(target: &ResolvedTarget) -> Self {
+        Self {
+            of_a_window: matches!(target, ResolvedTarget::Window(_)),
+            ..Self::default()
+        }
+    }
+
     fn latest(&self) -> Option<LatestFrame> {
         self.latest.lock().clone()
+    }
+
+    // A screen that is unplugged ends its capture the same way as a game that closes.
+    fn why_it_closed(&self) -> Option<EngineError> {
+        if self.broken.load(Ordering::Relaxed) {
+            return Some(EngineError::VideoCaptureStopped);
+        }
+        let closed = self.closed.load(Ordering::Relaxed);
+        closed.then_some(if self.of_a_window {
+            EngineError::CapturedWindowClosed
+        } else {
+            EngineError::VideoCaptureStopped
+        })
     }
 }
 
@@ -402,25 +427,8 @@ struct FrameSink {
     first_frame: Sender<()>,
 }
 
-impl GraphicsCaptureApiHandler for FrameSink {
-    type Flags = (Arc<Shared>, Sender<()>);
-    type Error = EngineError;
-
-    fn new(context: Context<Self::Flags>) -> Result<Self> {
-        let multithread: ID3D11Multithread = context
-            .device
-            .cast()
-            .map_err(|error| EngineError::Capture(error.message()))?;
-        // SAFETY: plain COM call on a valid interface, before any concurrent use of the context.
-        let _was_protected = unsafe { multithread.SetMultithreadProtected(true) };
-        let (shared, first_frame) = context.flags;
-        Ok(Self {
-            shared,
-            first_frame,
-        })
-    }
-
-    fn on_frame_arrived(&mut self, frame: &mut Frame, _: InternalCaptureControl) -> Result<()> {
+impl FrameSink {
+    fn keep(&self, frame: &Frame) -> Result<()> {
         let size = Size::new(frame.width(), frame.height());
         let mut latest = self.shared.latest.lock();
         let (texture, count) = match latest.as_ref() {
@@ -445,6 +453,34 @@ impl GraphicsCaptureApiHandler for FrameSink {
             size,
             count: count + 1,
         });
+        Ok(())
+    }
+}
+
+impl GraphicsCaptureApiHandler for FrameSink {
+    type Flags = (Arc<Shared>, Sender<()>);
+    type Error = EngineError;
+
+    fn new(context: Context<Self::Flags>) -> Result<Self> {
+        let multithread: ID3D11Multithread = context
+            .device
+            .cast()
+            .map_err(|error| EngineError::Capture(error.message()))?;
+        // SAFETY: plain COM call on a valid interface, before any concurrent use of the context.
+        let _was_protected = unsafe { multithread.SetMultithreadProtected(true) };
+        let (shared, first_frame) = context.flags;
+        Ok(Self {
+            shared,
+            first_frame,
+        })
+    }
+
+    fn on_frame_arrived(&mut self, frame: &mut Frame, _: InternalCaptureControl) -> Result<()> {
+        // The library ends the capture without a word: the last image would stay for good.
+        self.keep(frame).inspect_err(|error| {
+            tracing::error!(%error, "image of the capture lost");
+            self.shared.broken.store(true, Ordering::Relaxed);
+        })?;
         let _ = self.first_frame.try_send(());
         Ok(())
     }
@@ -459,21 +495,23 @@ fn start_session(
     target: ResolvedTarget,
     settings: &VideoSettings,
     color_format: ColorFormat,
-) -> Result<(Arc<Shared>, CaptureControl<FrameSink, EngineError>)> {
-    let shared = Arc::new(Shared::default());
+) -> Result<(Arc<Shared>, session::Session)> {
+    let shared = Arc::new(Shared::of(&target));
     let (first_tx, first_rx) = bounded(1);
     let flags = (shared.clone(), first_tx);
     let control = match target {
-        ResolvedTarget::Monitor(monitor) => {
-            FrameSink::start_free_threaded(session_settings(monitor, settings, color_format, flags))
-        }
-        ResolvedTarget::Window(window) => {
-            FrameSink::start_free_threaded(session_settings(window, settings, color_format, flags))
-        }
-    }
-    .map_err(|error| EngineError::Capture(error.to_string()))?;
+        ResolvedTarget::Monitor(monitor) => session::start(
+            session_settings(monitor, settings, color_format, flags),
+            settings.encoder,
+        )?,
+        ResolvedTarget::Window(window) => session::start(
+            session_settings(window, settings, color_format, flags),
+            settings.encoder,
+        )?,
+    };
+    let control = session::Session(Some(control));
     if first_rx.recv_timeout(FIRST_FRAME_TIMEOUT).is_err() {
-        let _ = control.stop();
+        control.stop()?;
         return Err(EngineError::Capture(
             "no image received in 3 s (minimized or protected window?)".into(),
         ));
@@ -593,9 +631,9 @@ fn run_encoder(
         .then(|| source_mode(&shared, source_screen.as_deref()))
         .flatten();
     while !role.stopped(&shared) {
-        if shared.closed.load(Ordering::Relaxed) {
+        if let Some(closed) = shared.why_it_closed() {
             encoder.finish(&mut send)?;
-            return Err(EngineError::CapturedWindowClosed);
+            return Err(closed);
         }
         let wait = clock.next_deadline() - Hns::now();
         if wait > Hns::ZERO {

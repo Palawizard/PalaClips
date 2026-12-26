@@ -5,6 +5,7 @@ export component Notice inherits Rectangle {
     in property <string> text;
     in property <color> tone: Theme.ink;
     in property <string> action;
+    in property <bool> at-bottom;
     out property <bool> action-keeps-focus;
     callback acted();
     background: Theme.surface-2;
@@ -26,5 +27,5 @@ export component Notice inherits Rectangle {
             clicked => { root.acted(); }
         }
     }
-    Rule { y: parent.height - 1px; }
+    Rule { y: root.at-bottom ? 0px : parent.height - 1px; }
 }

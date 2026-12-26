@@ -1,7 +1,9 @@
-import { Theme, Icon, Title, Prose, Motion } from "../theme.slint";
+import { Theme, Icon, Title, Prose, Rule, Motion } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Button, Scroller, OwnId } from "../controls.slint";
 import { PageHead, Switch, SettingRow, LoadError, ConfigFooter } from "../settings.slint";
+import { ReplayMark } from "../model.slint";
+import { StateDot } from "../dot.slint";
 import { Capture, CaptureCard } from "model.slint";
 
 component Badge inherits Rectangle {
@@ -9,14 +11,10 @@ component Badge inherits Rectangle {
     height: 22px;
     border-radius: 4px;
     background: Theme.ground.with-alpha(0.85);
-    Rectangle {
+    StateDot {
         x: 6px;
-        width: 8px;
-        height: 8px;
-        border-radius: 4px;
-        border-width: 2px;
-        border-color: Theme.rec;
-        background: Capture.recording ? Theme.rec : transparent;
+        size: 8px;
+        mark: Capture.recording ? ReplayMark.recording : ReplayMark.armed;
     }
     words := Text {
         x: 20px;
@@ -204,10 +202,11 @@ export component CapturePage inherits Rectangle {
     VerticalLayout {
         PageHead {
             title: Texts.t("nav.capture");
+            restarts: Texts.t(Capture.restarts);
             VerticalLayout {
                 alignment: center;
                 Button {
-                    text: Texts.t("status.quality");
+                    text: Texts.t("settings.sections.replay");
                     icon: @image-url("../icons/sliders-horizontal.svg");
                     clicked => { Capture.open-quality(); }
                 }
@@ -215,6 +214,21 @@ export component CapturePage inherits Rectangle {
         }
         Scroller {
             vertical-stretch: 1;
+            if Capture.list-error != "": LoadError { text: Capture.list-error; }
+            if Capture.ready: Cards {
+                title: Texts.t("settings.capture.screens");
+                empty: Texts.t("settings.capture.noScreens");
+                cards: Capture.monitors;
+                columns: root.columns;
+            }
+            if Capture.ready: Cards {
+                title: Texts.t("settings.capture.windows");
+                empty: Texts.t("settings.capture.noWindows");
+                cards: Capture.windows;
+                columns: root.columns;
+            }
+            Rectangle { height: 20px; }
+            Rule { }
             SettingRow {
                 label: Texts.t("settings.capture.cursor");
                 Switch {
@@ -232,20 +246,6 @@ export component CapturePage inherits Rectangle {
                     toggled(checked) => { Capture.set-border(checked); }
                 }
             }
-            if Capture.list-error != "": LoadError { text: Capture.list-error; }
-            if Capture.ready: Cards {
-                title: Texts.t("settings.capture.screens");
-                empty: Texts.t("settings.capture.noScreens");
-                cards: Capture.monitors;
-                columns: root.columns;
-            }
-            if Capture.ready: Cards {
-                title: Texts.t("settings.capture.windows");
-                empty: Texts.t("settings.capture.noWindows");
-                cards: Capture.windows;
-                columns: root.columns;
-            }
-            Rectangle { height: 20px; }
             Rectangle { vertical-stretch: 1; }
         }
         ConfigFooter { }

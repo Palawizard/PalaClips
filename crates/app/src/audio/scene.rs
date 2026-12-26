@@ -6,7 +6,8 @@ use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::audio::candidates::{Candidate, running_processes};
 use palaclips_app_core::view::audio::state::AudioState;
 use palaclips_app_core::view::audio::texts::{
-    candidate_action, candidate_label, control_labels, name_taken, track_detail, track_label,
+    candidate_action, candidate_label, control_labels, has_gain, name_taken, track_detail,
+    track_label, tuning,
 };
 use palaclips_app_core::view::audio::{
     Row, meter_index, numbers, rows, running_tracks, waits_for_apply,
@@ -52,22 +53,30 @@ impl Scene<'_> {
                 let detail = self.detail(row, &running, &launched);
                 let waits = waits_for_apply(row, &applied, self.armed);
                 let controls = control_labels(self.language, row);
+                let unfolded = self.state.is_unfolded(&row.key);
+                let tuned = tuning(self.language, row, unfolded);
+                let said = tuned.iter().map(String::as_str);
+                let details: Vec<&str> = std::iter::once(&*detail).chain(said).collect();
                 AudioTrack {
                     key: row.key.as_str().into(),
                     name: row.label.as_str().into(),
-                    label: track_label(self.language, &number, &row.label, &detail, waits).into(),
+                    label: track_label(self.language, &number, &row.label, &details, waits).into(),
                     number: number.into(),
                     icon: icon_of(row.kind),
                     picture: self.picture(row),
                     color: color_index(color),
                     recorded: row.enabled,
                     offset: row.offset,
+                    has_gain: has_gain(row),
                     meter: meter_index(&running, &row.key).map_or(-1, |index| index as i32),
                     waits,
                     detail: detail.into(),
+                    tuned: tuned.join(" · ").into(),
+                    unfolded,
                     name_error: refused.unwrap_or_default().into(),
                     name_label: controls.name.into(),
                     offset_label: controls.offset.into(),
+                    tune_label: controls.tune.into(),
                     action_label: controls.action.into(),
                 }
             })
@@ -94,7 +103,7 @@ impl Scene<'_> {
         AudioCandidate {
             exe: candidate.exe.as_str().into(),
             name: candidate.name.as_str().into(),
-            label: candidate_label(candidate).into(),
+            label: candidate_label(self.language, candidate).into(),
             picture: self.icons.get(&candidate.exe),
             has_level: candidate.peak.is_some(),
             action_label: candidate_action(self.language, candidate, self.state.choosing_game)

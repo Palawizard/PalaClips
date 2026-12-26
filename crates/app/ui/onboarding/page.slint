@@ -35,7 +35,8 @@ component Head inherits VerticalLayout {
             font-size: 14px;
             accessible-live-region: AccessibleLiveness.polite;
         }
-        Button {
+        // The trial has its own way out.
+        if Onboarding.step != OnboardingStep.trial: Button {
             kind: ButtonKind.quiet;
             text: Texts.t("onboarding.skip");
             clicked => { Onboarding.skip(); }

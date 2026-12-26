@@ -7,7 +7,7 @@ use palaclips_engine::sources::AudioDevice;
 use super::Question;
 use crate::i18n::{Language, phrase, text};
 use crate::view::audio::{is_unplugged, microphone_choice};
-use crate::view::format::{UNKNOWN, bytes};
+use crate::view::format::{UNKNOWN, bytes, two_sentences};
 use crate::view::last_list::LastList;
 use crate::view::settings::quality::duration;
 use crate::view::steps::Step;
@@ -69,7 +69,7 @@ impl Choice {
             return self.detail.clone();
         }
         let badge = text(language, "onboarding.recommended");
-        format!("{badge}. {}", self.detail)
+        two_sentences(language, &badge, &self.detail)
     }
 }
 

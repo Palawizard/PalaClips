@@ -76,13 +76,10 @@ impl TrayAction {
         i18n::text(language, key)
     }
 
-    // Disarming would end the recording with it, and nothing is in memory until the capture runs.
+    // Nothing is in memory until the capture runs.
     fn possible(self, engine: EngineState) -> bool {
-        match self {
-            Self::Save => engine != EngineState::Idle,
-            Self::Disarm => engine != EngineState::Recording,
-            _ => true,
-        }
+        let refused = self.order(engine).and_then(|action| action.refused(engine));
+        refused.is_none() && (self != Self::Save || engine != EngineState::Idle)
     }
 
     fn hotkey(self) -> Option<HotkeyAction> {
@@ -196,7 +193,7 @@ impl AppCore {
         let unavailable = self.unavailable_hotkeys().into_iter();
         TrayState {
             engine: status.state,
-            clip_in_progress: status.clip_ends_at_ms.is_some(),
+            clip_in_progress: status.has_a_clip_running(),
             replay_secs: self.config().replay.duration_secs,
             hotkeys: unavailable.fold(self.hotkeys_in_use(), |hotkeys, action| {
                 hotkeys.with(action, None)

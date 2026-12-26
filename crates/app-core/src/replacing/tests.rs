@@ -241,7 +241,7 @@ fn an_extract_that_goes_away_meanwhile_replaces_nothing() {
 
 #[test]
 fn a_cancelled_extract_that_something_reads_for_a_moment_does_not_stay() {
-    let (app, clip, _) = with_a_clip("replace-cancelled-read");
+    let (app, clip, before) = with_a_clip("replace-cancelled-read");
     let playing = hold(&clip);
     let id = app.core.start_export(replaces(&clip)).expect("export");
     app.shell.wait_for(asked_to_let_go);
@@ -250,8 +250,13 @@ fn a_cancelled_extract_that_something_reads_for_a_moment_does_not_stay() {
     app.core.cancel_export(id);
     std::thread::sleep(NEXT_TRY * 3);
     assert!(extract.exists());
-    drop((reading, playing));
-    assert!(ended(&app).was_cancelled() && !extract.exists());
+    // The original stays busy, so only the cancellation can end the replacement.
+    drop(reading);
+    let finished = ended(&app);
+    drop(playing);
+    assert!(finished.was_cancelled(), "{:?}", finished.error);
+    assert!(!extract.exists());
+    assert_eq!(std::fs::read(&clip).expect("original"), before);
 }
 
 #[test]
@@ -343,6 +348,11 @@ fn an_original_that_may_not_be_in_the_recycle_bin_is_said() {
     let finished = export(&app, &clip);
     assert_eq!(code(&finished), "replace_maybe_lost");
     assert!(finished.replaced && finished.path == Some(text(&clip)));
+    let warning = finished.error.as_ref().expect("recycle warning");
+    assert_eq!(
+        crate::view::alerts::message(crate::i18n::Language::ZhCn, warning),
+        "原文件已被替换，但 Windows 报告了错误。旧文件可能未移到回收站。"
+    );
     assert_ne!(std::fs::read(&clip).expect("extract"), before);
 }
 

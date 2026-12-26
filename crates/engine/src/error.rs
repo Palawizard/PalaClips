@@ -5,6 +5,7 @@ use thiserror::Error;
 use crate::clock::Hns;
 use crate::config::{NameProblem, VideoCodec};
 use crate::events::Localized;
+use crate::library::STOP_FREE_BYTES;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MissingTarget {
@@ -23,6 +24,30 @@ impl std::fmt::Display for MissingTarget {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JoinDifference {
+    Codec,
+    Size,
+    Fps,
+    Encoder,
+    Tracks,
+    Sound,
+}
+
+impl JoinDifference {
+    fn localized(self, clip: &str, first: &str) -> Localized {
+        let code = match self {
+            Self::Codec => "join_codec_differs",
+            Self::Size => "join_size_differs",
+            Self::Fps => "join_fps_differs",
+            Self::Encoder => "join_encoder_differs",
+            Self::Tracks => "join_tracks_differ",
+            Self::Sound => "join_sound_differs",
+        };
+        Localized::new(code).with("clip", clip).with("first", first)
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum EngineError {
     #[error("invalid setting: {0}")]
@@ -38,9 +63,14 @@ pub enum EngineError {
     Library(String),
 
     #[error(
-        "no encoder of the graphics card worked: update the driver of your graphics card, or choose 'Processor' in Settings > Replay & quality"
+        "no encoder of the graphics card worked: update the driver or choose another encoder in Settings > Hardware"
     )]
     NoHardwareEncoder,
+
+    #[error(
+        "the selected graphics card is unavailable: choose another encoder in Settings > Hardware"
+    )]
+    AdapterUnavailable,
 
     #[error(
         "no video encoder worked, neither on the graphics card nor on the processor: update Windows and the driver of your graphics card, then restart PalaClips"
@@ -93,6 +123,12 @@ pub enum EngineError {
     #[error("the video file could not be read: {0}")]
     Read(String),
 
+    #[error("{clip}: {error}")]
+    OfClip {
+        clip: String,
+        error: Box<EngineError>,
+    },
+
     #[error("damaged video file: {0}")]
     ClipDamaged(&'static str),
 
@@ -107,6 +143,8 @@ pub enum EngineError {
 
     #[error("the capture source is no longer available: the captured window was closed")]
     CapturedWindowClosed,
+    #[error("a recording is running: stop it before disarming the replay")]
+    DisarmWhileRecording,
 
     #[error("the capture source is no longer available: the video capture stopped")]
     VideoCaptureStopped,
@@ -138,11 +176,21 @@ pub enum EngineError {
     #[error("the disk of the clips is full")]
     DiskFull,
 
+    #[error("not enough room on {drive}: {missing_mb} MB more are needed")]
+    NotEnoughSpace { drive: String, missing_mb: u64 },
+
     #[error("the cut must last at least half a second")]
     ExportTooShort,
 
     #[error("no image to export in this part of the clip")]
     ExportEmpty,
+
+    #[error("clips can not be joined: '{clip}' differs from '{first}' ({difference:?})")]
+    JoinRefused {
+        difference: JoinDifference,
+        clip: String,
+        first: String,
+    },
 
     #[error("export cancelled")]
     ExportCancelled,
@@ -171,6 +219,9 @@ pub enum EngineError {
     #[error("nothing was copied, the clipboard does not answer: {0}")]
     Clipboard(String),
 
+    #[error("the files could not be dragged: {0}")]
+    Drag(String),
+
     #[error("target too small for this duration: at least {min_mb} MB are needed")]
     TargetTooSmall { min_mb: u64 },
 
@@ -197,6 +248,13 @@ fn min_clip_secs() -> i64 {
     crate::replay::MIN_CLIP.0 / crate::clock::HNS_PER_SECOND
 }
 
+fn refused_output(code: &'static str, codec: VideoCodec, width: u32, height: u32) -> Localized {
+    Localized::new(code)
+        .with("codec", codec.label())
+        .with("width", width)
+        .with("height", height)
+}
+
 impl EngineError {
     pub fn is_transient(&self) -> bool {
         matches!(
@@ -207,6 +265,7 @@ impl EngineError {
                 | Self::TrackStopped(_)
                 | Self::VideoCaptureStopped
                 | Self::VideoEncoderStopped
+                | Self::CapturedWindowClosed
                 | Self::PcWasAsleep(_)
         )
     }
@@ -219,9 +278,8 @@ impl EngineError {
             Self::Library(detail) => Localized::new("library_failed").with("detail", detail),
             Self::NoHardwareEncoder => Localized::new("no_hardware_encoder"),
             Self::NoVideoEncoder => Localized::new("no_video_encoder"),
-            Self::CodecUnavailable(codec) => {
-                Localized::new("codec_unavailable").with("codec", codec.label())
-            }
+            Self::AdapterUnavailable => Localized::new("adapter_unavailable"),
+            Self::CodecUnavailable(codec) => codec_unavailable(*codec),
             Self::UnsupportedWindowsBuild => Localized::new("unsupported_windows_build"),
             Self::TargetNotFound(target) => target.localized(),
             Self::Capture(detail) => Localized::new("capture_failed").with("detail", detail),
@@ -230,25 +288,18 @@ impl EngineError {
                 limit,
                 width,
                 height,
-            } => Localized::new("output_too_large")
-                .with("codec", codec.label())
-                .with("limit", limit)
-                .with("width", width)
-                .with("height", height),
+            } => refused_output("output_too_large", *codec, *width, *height).with("limit", limit),
             Self::OutputUnsupported {
                 codec,
                 width,
                 height,
                 fps,
-            } => Localized::new("output_unsupported")
-                .with("codec", codec.label())
-                .with("width", width)
-                .with("height", height)
-                .with("fps", fps),
+            } => refused_output("output_unsupported", *codec, *width, *height).with("fps", fps),
             Self::Encoder(detail) => Localized::new("encoder_failed").with("detail", detail),
             Self::Mux(detail) => Localized::new("mux_failed").with("detail", detail),
             Self::Audio(detail) => Localized::new("audio_failed").with("detail", detail),
             Self::Read(detail) => Localized::new("read_failed").with("detail", detail),
+            Self::OfClip { clip, error } => of_clip(clip, error),
             Self::ClipDamaged(_) => Localized::new("clip_damaged"),
             Self::PlaybackScreenLost(detail) => {
                 Localized::new("playback_screen_lost").with("detail", detail)
@@ -256,6 +307,7 @@ impl EngineError {
             Self::PlaybackStopped(_) => Localized::new("playback_stopped"),
             Self::TrackStopped(track) => Localized::new("track_stopped").with("track", track),
             Self::CapturedWindowClosed => Localized::new("captured_window_closed"),
+            Self::DisarmWhileRecording => Localized::new("disarm_while_recording"),
             Self::VideoCaptureStopped => Localized::new("video_capture_stopped"),
             Self::VideoEncoderStopped => Localized::new("video_encoder_stopped"),
             Self::PcWasAsleep(_) => Localized::new("pc_was_asleep"),
@@ -270,16 +322,23 @@ impl EngineError {
                 Localized::new("clips_unreadable").with("path", path.display().to_string())
             }
             Self::DiskFull => Localized::new("disk_full"),
+            Self::NotEnoughSpace { drive, missing_mb } => not_enough_space(drive, *missing_mb),
             Self::ExportTooShort => Localized::new("export_too_short"),
             Self::ExportEmpty => Localized::new("export_empty"),
+            Self::JoinRefused {
+                difference,
+                clip,
+                first,
+            } => difference.localized(clip, first),
             Self::ExportCancelled => Localized::new("export_cancelled"),
             Self::CompressCancelled => Localized::new("compress_cancelled"),
             Self::NotAVideo => Localized::new("not_a_video"),
             Self::FileMissing => Localized::new("file_missing"),
-            Self::NoRecycleBin => Localized::new("replace_no_bin"),
+            Self::NoRecycleBin => Localized::new("no_recycle_bin"),
             Self::NotRecycled(_) => Localized::new("not_recycled"),
             Self::OriginalMaybeLost => Localized::new("replace_maybe_lost"),
             Self::Clipboard(detail) => Localized::new("clipboard_failed").with("detail", detail),
+            Self::Drag(detail) => Localized::new("drag_failed").with("detail", detail),
             Self::OriginalAside(new) => Localized::new("replace_original_aside").with("name", new),
             Self::TargetTooSmall { min_mb } => {
                 Localized::new("target_too_small").with("min_mb", *min_mb)
@@ -292,6 +351,22 @@ impl EngineError {
             Self::ClipTooShort => Localized::new("clip_too_short").with("seconds", min_clip_secs()),
         }
     }
+}
+
+fn codec_unavailable(codec: VideoCodec) -> Localized {
+    Localized::new("codec_unavailable").with("codec", codec.label())
+}
+
+fn of_clip(clip: &str, error: &EngineError) -> Localized {
+    let failed = Localized::new("clip_failed").with("clip", clip);
+    failed.with("reason", error.localized())
+}
+
+fn not_enough_space(drive: &str, missing_mb: u64) -> Localized {
+    Localized::new("not_enough_space")
+        .with("drive", drive)
+        .with("missing_mb", missing_mb)
+        .with("kept_mb", STOP_FREE_BYTES / 1_000_000)
 }
 
 impl NameProblem {
@@ -336,7 +411,7 @@ mod tests {
         assert!(EngineError::VideoEncoderStopped.is_transient());
         assert!(EngineError::TrackStopped("Micro".into()).is_transient());
         assert!(EngineError::PcWasAsleep(Hns::ZERO).is_transient());
-        assert!(!EngineError::CapturedWindowClosed.is_transient());
+        assert!(EngineError::CapturedWindowClosed.is_transient());
         assert!(!EngineError::DiskFull.is_transient());
         assert!(!EngineError::NoHardwareEncoder.is_transient());
         assert!(!EngineError::NoVideoEncoder.is_transient());

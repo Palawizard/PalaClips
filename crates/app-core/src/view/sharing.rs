@@ -232,8 +232,15 @@ mod tests {
         let line = sharing.line(Language::Fr);
         assert_eq!(line.result, "Compressé : ace_20MB.mp4 (9,3 Mo)");
         assert!(line.trouble.contains("busy") && !line.shows_file);
+        let chinese = sharing.line(Language::ZhCn);
+        assert_eq!(chinese.result, "已压缩“ace_20MB.mp4”（9.3 MB）");
+        assert_eq!(chinese.trouble, "剪贴板无响应，未能复制文件（busy）。");
         assert!(sharing.finished().is_some(), "it can be copied again");
         sharing.copied();
+        assert_eq!(
+            sharing.line(Language::ZhCn).result,
+            "已压缩并复制“ace_20MB.mp4”（9.3 MB）"
+        );
         let line = sharing.line(Language::Fr);
         assert_eq!(line.result, "Compressé et copié : ace_20MB.mp4 (9,3 Mo)");
         assert_eq!(line.trouble, "");

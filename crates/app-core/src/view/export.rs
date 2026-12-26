@@ -197,6 +197,6 @@ mod tests {
         let line = made(false);
         assert_eq!(line.result, "Exporté : a.mp4");
         assert!(line.shows_file && line.trouble.starts_with("L'extrait est plus court"));
-        assert_eq!(made(true).result, "Original remplacé : a.mp4");
+        assert_eq!(made(true).result, "Clip remplacé : a.mp4");
     }
 }

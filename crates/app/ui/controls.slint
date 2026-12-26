@@ -61,6 +61,7 @@ export component Pressable inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> in-dialog;
     in property <bool> double-click;
+    in property <bool> draggable;
     in property <length> radius: 6px;
     in property <string> label;
     in property <MouseCursor> blocked-cursor: MouseCursor.not-allowed;
@@ -82,6 +83,8 @@ export component Pressable inherits Rectangle {
     out property <bool> ringed: root.focused && root.ring;
     out property <length> pointer-x: touch.mouse-x - root.spread;
     out property <length> pointer-y: touch.mouse-y;
+    // Until the next press: the release that ends a drag is no click.
+    out property <bool> carried;
     out property <float> press: root.pressed && Motion.allowed ? 1 : 0;
     out property <length> press-x: root.press * max(1px, plate.parent-width * 0.015);
     out property <length> press-y: root.press * max(1px, root.height * 0.015);
@@ -90,6 +93,7 @@ export component Pressable inherits Rectangle {
     property <bool> by-mouse;
     callback clicked();
     callback pointed(PointerEvent);
+    callback dragged();
     callback key(KeyEvent) -> EventResult;
 
     public function take-focus() {
@@ -162,13 +166,23 @@ export component Pressable inherits Rectangle {
         width: root.width + 2 * root.spread;
         enabled: root.usable;
         clicked => {
-            if !root.double-click { root.clicked(); }
+            if !root.double-click && !root.carried { root.clicked(); }
         }
         double-clicked => {
-            if root.double-click { root.clicked(); }
+            if root.double-click && !root.carried { root.clicked(); }
+        }
+        moved => {
+            if root.draggable && self.pressed && !root.carried
+                && (abs(self.mouse-x - self.pressed-x) > 8px || abs(self.mouse-y - self.pressed-y) > 8px) {
+                root.carried = true;
+                root.dragged();
+            }
         }
         pointer-event(event) => {
-            if event.kind == PointerEventKind.down { Typing.end(); }
+            if event.kind == PointerEventKind.down {
+                root.carried = false;
+                Typing.end();
+            }
             root.pointed(event);
         }
     }
@@ -265,6 +279,7 @@ export component IconButton inherits Pressable {
 // The title line keeps its height next to a taller button.
 export component TitleButton inherits Rectangle {
     in property <string> text;
+    in property <length> below;
     out property <bool> keeps-focus: button.keeps-focus;
     callback clicked();
     public function take-focus() {
@@ -277,6 +292,7 @@ export component TitleButton inherits Rectangle {
         y: (parent.height - self.height) / 2;
         compact: true;
         heading: 20px;
+        below: root.below;
         text: root.text;
         clicked => { root.clicked(); }
     }

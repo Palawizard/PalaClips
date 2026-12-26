@@ -4,7 +4,7 @@ use crate::clips::ClipMix;
 use crate::export::ExportInput;
 use crate::i18n::{Language, phrase, text};
 use crate::view::cut::Cut;
-use crate::view::format::precise_time;
+use crate::view::format::{precise_time, read_together};
 use crate::view::mix::audible_tracks;
 
 pub fn mode_key(precise: bool) -> &'static str {
@@ -24,7 +24,8 @@ pub fn sound_key(mixed: bool) -> &'static str {
 }
 
 pub fn range_label(language: Language, range: &str, length: &str) -> String {
-    format!("{} {range}, {length}", text(language, "export.title"))
+    let range = format!("{} {range}", text(language, "export.title"));
+    read_together(language, &[&range, length])
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,8 +42,6 @@ pub struct Extract {
     pub name: String,
     pub precise: bool,
     pub mixed: bool,
-    // Never remembered: each clip opens without it.
-    pub replaces: bool,
     // Until someone picks tracks here, they follow the mix of the player.
     picked: Option<Vec<usize>>,
 }
@@ -84,7 +83,7 @@ impl Extract {
     }
 
     pub fn is_ready(&self) -> bool {
-        self.replaces || !self.name.trim().is_empty()
+        !self.name.trim().is_empty()
     }
 
     pub fn warning(&self, kinds: &[TrackKind], mix: &ClipMix) -> Option<&'static str> {
@@ -140,13 +139,24 @@ impl Extract {
         }
     }
 
-    pub fn request(&self, path: &str, cut: Cut, mix: &ClipMix, language: Language) -> ExportInput {
+    // The clip gives its own name to what replaces it.
+    pub fn request(
+        &self,
+        path: &str,
+        cut: Cut,
+        mix: &ClipMix,
+        language: Language,
+        replaces: bool,
+    ) -> Option<ExportInput> {
+        if !replaces && !self.is_ready() {
+            return None;
+        }
         let tracks = self.tracks(mix);
         let volume = |index: &usize| mix.tracks.get(*index).map_or(1.0, |track| track.volume);
-        ExportInput {
+        Some(ExportInput {
             path: path.to_owned(),
             name: self.name.trim().to_owned(),
-            replaces: self.replaces,
+            replaces,
             start_secs: cut.start,
             end_secs: cut.end,
             precise: self.precise,
@@ -154,7 +164,7 @@ impl Extract {
             tracks,
             mix: self.mixed,
             mix_title: text(language, "tracks.mix"),
-        }
+        })
     }
 }
 
@@ -220,7 +230,8 @@ mod tests {
 
     #[test]
     fn the_request_carries_the_cut_and_the_volume_of_each_kept_track() {
-        let request = extract().request("a.mp4", CUT, &quiet_app(), Language::Fr);
+        let request = extract().request("a.mp4", CUT, &quiet_app(), Language::Fr, false);
+        let request = request.expect("request");
         assert_eq!(request.name, "Fortnite_extrait");
         assert_eq!((request.start_secs, request.end_secs), (2.0, 5.0));
         assert_eq!(request.tracks, [0, 2]);
@@ -234,8 +245,10 @@ mod tests {
         assert!(extract.is_ready());
         extract.name = "  ".into();
         assert!(!extract.is_ready());
-        extract.replaces = true;
-        assert!(extract.is_ready(), "the clip gives its own name");
+        let request =
+            |replaces| extract.request("a.mp4", CUT, &quiet_app(), Language::Fr, replaces);
+        assert!(request(false).is_none());
+        assert!(request(true).is_some_and(|request| request.replaces));
     }
 
     #[test]

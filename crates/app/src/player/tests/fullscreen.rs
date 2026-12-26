@@ -126,6 +126,14 @@ fn a_double_click_on_the_video_goes_to_full_screen_and_back() {
     let app = TestApp::new("player-double-click");
     let opened = OnScreen::at(&app, Place::Gallery);
     let player = opened.play(clip());
+    let click = || opened.click(opened.on_the_video(), PointerEventButton::Left);
+    click();
+    click();
+    assert!(
+        !opened.is_fullscreen(),
+        "the end of the double click that opened it"
+    );
+    opened.screen.pass(1000);
     for fullscreen in [true, false] {
         let place = opened.on_the_video();
         opened.click(place, PointerEventButton::Left);

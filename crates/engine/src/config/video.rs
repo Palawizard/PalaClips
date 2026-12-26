@@ -45,6 +45,23 @@ pub enum EncoderChoice {
     Auto,
     Hardware,
     Cpu,
+    Device(AdapterId),
+}
+
+// The order of the cards and their LUID change after a restart; their PCI address does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdapterId {
+    pub vendor: u32,
+    pub device: u32,
+    pub subsystem: u32,
+    pub location: AdapterLocation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum AdapterLocation {
+    Pci([u32; 3]),
+    Luid([u32; 2]),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

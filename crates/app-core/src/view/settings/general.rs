@@ -3,18 +3,19 @@ use serde_json::json;
 
 use crate::AppCore;
 use crate::i18n::{Language, LanguageSetting, phrase, text};
-use crate::settings::{AutoArm, OnClose, Opening, Theme};
+use crate::settings::{AutoArm, OnClose, Opening, Settings, Theme};
 use crate::view::choices::{Offer, with_current};
 use crate::view::settings::quality::duration;
 
 pub const THEMES: [Theme; 3] = [Theme::System, Theme::Dark, Theme::Light];
 const DELAYS: [u32; 4] = [0, 30, 60, 300];
 pub const CLOSINGS: [OnClose; 2] = [OnClose::Stay, OnClose::Quit];
-pub const LANGUAGES: [LanguageSetting; 4] = [
+pub const LANGUAGES: [LanguageSetting; 5] = [
     LanguageSetting::System,
     LanguageSetting::Fr,
     LanguageSetting::En,
     LanguageSetting::Es,
+    LanguageSetting::ZhCn,
 ];
 
 pub const OPENINGS: [Opening; 3] = [Opening::Separate, Opening::FullMix, Opening::Everything];
@@ -36,9 +37,9 @@ pub fn closing_key(on_close: OnClose) -> &'static str {
 
 pub fn opening_key(opening: Opening) -> &'static str {
     match opening {
-        Opening::Separate => "settings.general.openings.separate",
-        Opening::FullMix => "settings.general.openings.fullMix",
-        Opening::Everything => "settings.general.openings.everything",
+        Opening::Separate => "settings.playback.openings.separate",
+        Opening::FullMix => "settings.playback.openings.fullMix",
+        Opening::Everything => "settings.playback.openings.everything",
     }
 }
 
@@ -59,6 +60,7 @@ pub fn language_key(language: LanguageSetting) -> &'static str {
         LanguageSetting::Fr => "settings.general.languages.fr",
         LanguageSetting::En => "settings.general.languages.en",
         LanguageSetting::Es => "settings.general.languages.es",
+        LanguageSetting::ZhCn => "settings.general.languages.zhCN",
     }
 }
 
@@ -69,6 +71,7 @@ pub enum Choice {
     Toast(bool),
     Opening(Opening),
     PlayOnClick(bool),
+    AskBeforeReplacing(bool),
     AutoArm(bool),
     AutoArmDelay(u32),
     OnClose(OnClose),
@@ -86,6 +89,9 @@ impl Choice {
             Self::PlayOnClick(plays) => {
                 core.update(|settings| settings.player.play_on_click = plays)
             }
+            Self::AskBeforeReplacing(asks) => {
+                core.update(|settings| settings.player.ask_before_replacing = asks)
+            }
             Self::AutoArm(on) => core.update(|settings| settings.auto_arm.enabled = on),
             Self::AutoArmDelay(secs) => core.update(|settings| settings.auto_arm.delay_secs = secs),
             Self::OnClose(on_close) => core.update(|settings| settings.on_close = on_close),
@@ -93,6 +99,11 @@ impl Choice {
             Self::Language(language) => core.set_language(language).map(|_| ()),
         }
     }
+}
+
+// Each one that is refused is told: the first where it was asked, the others on the status page.
+pub fn save_all(choices: &[Choice], core: &AppCore) -> Result<(), Localized> {
+    core.all_done(choices.iter().map(|choice| choice.save(core)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +114,7 @@ pub struct Preferences {
     pub toast: bool,
     pub opening: Opening,
     pub play_on_click: bool,
+    pub ask_before_replacing: bool,
     pub auto_arm: AutoArm,
     pub on_close: OnClose,
     pub theme: Theme,
@@ -111,18 +123,26 @@ pub struct Preferences {
 
 impl Preferences {
     pub fn saved(core: &AppCore, autostart: Option<bool>) -> Self {
-        let feedback = core.feedback();
-        let player = core.player();
+        core.read(|settings| Some(Self::of(settings, autostart)))
+            .unwrap_or_else(Self::usual)
+    }
+
+    pub fn usual() -> Self {
+        Self::of(&Settings::default(), Some(false))
+    }
+
+    fn of(settings: &Settings, autostart: Option<bool>) -> Self {
         Self {
             autostart,
-            sound: feedback.sound,
-            toast: feedback.toast,
-            opening: player.opening(),
-            play_on_click: player.play_on_click,
-            auto_arm: core.auto_arm(),
-            on_close: core.on_close(),
-            theme: core.theme(),
-            language: core.language_setting(),
+            sound: settings.feedback.sound,
+            toast: settings.feedback.toast,
+            opening: settings.player.opening(),
+            play_on_click: settings.player.play_on_click,
+            ask_before_replacing: settings.player.ask_before_replacing,
+            auto_arm: settings.auto_arm,
+            on_close: settings.on_close,
+            theme: settings.theme,
+            language: settings.language,
         }
     }
 
@@ -133,6 +153,7 @@ impl Preferences {
             Choice::Toast(on) => self.toast = on,
             Choice::Opening(opening) => self.opening = opening,
             Choice::PlayOnClick(plays) => self.play_on_click = plays,
+            Choice::AskBeforeReplacing(asks) => self.ask_before_replacing = asks,
             Choice::AutoArm(on) => self.auto_arm.enabled = on,
             Choice::AutoArmDelay(secs) => self.auto_arm.delay_secs = secs,
             Choice::OnClose(on_close) => self.on_close = on_close,
@@ -169,12 +190,14 @@ mod tests {
             Choice::Opening(Opening::FullMix),
             Choice::Opening(Opening::Everything),
             Choice::PlayOnClick(!before.play_on_click),
+            Choice::AskBeforeReplacing(false),
             Choice::AutoArm(true),
             Choice::AutoArmDelay(300),
             Choice::OnClose(OnClose::Quit),
             Choice::Theme(Theme::Light),
             Choice::Language(LanguageSetting::En),
             Choice::Language(LanguageSetting::Es),
+            Choice::Language(LanguageSetting::ZhCn),
         ];
         let mut wanted = before;
         for choice in choices {
@@ -195,7 +218,7 @@ mod tests {
             (themes, languages)
         };
         let expected = |themes: [&str; 3], system: &str| {
-            let languages = [system, "Français", "English", "Español"];
+            let languages = [system, "Français", "English", "Español", "简体中文"];
             (themes.map(str::to_owned), languages.map(str::to_owned))
         };
         let french = expected(["Système", "Sombre", "Clair"], "Système");
@@ -204,6 +227,8 @@ mod tests {
         assert_eq!(names(Language::En), english);
         let spanish = expected(["Sistema", "Oscuro", "Claro"], "Sistema");
         assert_eq!(names(Language::Es), spanish);
+        let chinese = expected(["跟随系统", "深色", "浅色"], "跟随系统");
+        assert_eq!(names(Language::ZhCn), chinese);
     }
 
     #[test]

@@ -6,12 +6,13 @@ use std::time::Duration;
 
 use palaclips_app_core::notice::Sight;
 use palaclips_app_core::settings::{OnClose, Theme};
+use palaclips_app_core::view::navigation::Move;
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::Localized;
 use slint::language::ColorScheme;
 use slint::winit_030::winit::dpi::PhysicalPosition;
-use slint::winit_030::winit::event::WindowEvent;
+use slint::winit_030::winit::event::{ElementState, MouseButton, WindowEvent};
 use slint::winit_030::winit::window::{self, WindowAttributes};
 use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{CloseRequestResponse, ComponentHandle, Global, PlatformError};
@@ -20,7 +21,7 @@ use crate::keyboard::Keyboard;
 use crate::page::Page;
 use crate::ui::{MainWindow, Motion, Palette, Shell};
 use crate::worker::Worker;
-use crate::{app, desktop, icons, motion};
+use crate::{app, desktop, drag, icons, motion};
 
 const TEST_WINDOW_ENV: &str = "PALACLIPS_TEST_WINDOW";
 const LAST_WORK: Duration = Duration::from_secs(2);
@@ -118,7 +119,7 @@ pub fn begin(page: &Page) {
 pub fn listen(page: &Rc<Page>) {
     WINDOW.set(Some(page.clone()));
     OPEN.store(true, Ordering::Relaxed);
-    page.engine_state(page.core().state());
+    page.catch_up();
 }
 
 pub fn apply_theme(ui: &MainWindow, theme: Theme) {
@@ -274,6 +275,23 @@ fn set_rate(core: &AppCore, rate: LevelRate) {
     core.apply_performance(rate != LevelRate::Off);
 }
 
+// Only comes while the pointer is over the window, unlike a shortcut.
+fn side_button(event: &WindowEvent) -> Option<Move> {
+    let WindowEvent::MouseInput {
+        state: ElementState::Pressed,
+        button,
+        ..
+    } = event
+    else {
+        return None;
+    };
+    match button {
+        MouseButton::Back => Some(Move::Back),
+        MouseButton::Forward => Some(Move::Forward),
+        _ => None,
+    }
+}
+
 fn rate_after(event: &WindowEvent, minimized: impl Fn() -> bool) -> Option<LevelRate> {
     match event {
         WindowEvent::Focused(true) => Some(LevelRate::Focused),
@@ -305,6 +323,10 @@ fn watch(page: &Rc<Page>) {
             app::on_main_thread(|| with_page(|page| page.player().rescale()));
         }
         follow_files(event);
+        if let Some(step) = side_button(event) {
+            app::on_main_thread(move || with_page(|page| page.retrace(step)));
+            return EventResult::PreventDefault;
+        }
         let press = keyboard.read(event);
         if let (Some(press), Some(page)) = (press, watched.upgrade())
             && page.settings().hotkeys().takes(&press)
@@ -326,6 +348,10 @@ fn watch(page: &Rc<Page>) {
 
 // Windows says each file on its own, when it comes over the window then when it is dropped.
 fn follow_files(event: &WindowEvent) {
+    // One of our own clips that passes over its own window.
+    if drag::under_way() {
+        return;
+    }
     match event {
         WindowEvent::HoveredFile(_) => {
             app::on_main_thread(|| with_page(|page| page.compress().files_over(true)));
@@ -349,9 +375,51 @@ pub fn follow_rate(page: &Page, rate: LevelRate) {
 
 #[cfg(test)]
 mod tests {
+    use palaclips_app_core::testing::TestApp;
+    use slint::Model;
     use slint::winit_030::winit::dpi::PhysicalSize;
+    use slint::winit_030::winit::event::DeviceId;
 
     use super::*;
+    use crate::testing::Opened;
+    use crate::ui::{Compress, Place};
+
+    #[test]
+    fn a_clip_dragged_over_its_own_window_is_not_dropped_on_it() {
+        let app = TestApp::with_engine("window-own-drag");
+        let video = app.video_clip("ace");
+        let opened = Opened::at(&app, Place::Compress);
+        listen(&opened.page);
+        let shown = Compress::get(opened.page.ui());
+        for (its_own, taken) in [(true, 0), (false, 1)] {
+            drag::UNDER_WAY.set(its_own);
+            follow_files(&WindowEvent::HoveredFile(video.clone()));
+            opened.work_done();
+            assert_eq!(shown.get_dropping(), !its_own);
+            follow_files(&WindowEvent::DroppedFile(video.clone()));
+            opened.work_done();
+            assert_eq!(shown.get_drafts().row_count(), taken);
+        }
+    }
+
+    #[test]
+    fn the_side_buttons_of_the_mouse_move_when_they_are_pressed() {
+        let event = |state, button| WindowEvent::MouseInput {
+            device_id: DeviceId::dummy(),
+            state,
+            button,
+        };
+        let (down, up) = (ElementState::Pressed, ElementState::Released);
+        for (event, expected) in [
+            (event(down, MouseButton::Back), Some(Move::Back)),
+            (event(down, MouseButton::Forward), Some(Move::Forward)),
+            (event(up, MouseButton::Back), None),
+            (event(down, MouseButton::Left), None),
+            (event(down, MouseButton::Middle), None),
+        ] {
+            assert_eq!(side_button(&event), expected, "{event:?}");
+        }
+    }
 
     #[test]
     fn the_levels_slow_down_without_the_focus_and_stop_once_minimized() {

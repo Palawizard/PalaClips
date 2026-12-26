@@ -1,6 +1,8 @@
+use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
+use palaclips_engine::config::{CaptureTarget, EncoderChoice};
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::{EngineEvent, Severity};
 
@@ -22,6 +24,7 @@ fn what_a_clip_opens_with_keeps_the_other_choices_of_the_player() {
         tracks_height: Some(310),
         tracks_folded: true,
         volume: 35,
+        ask_before_replacing: false,
     };
     app.core
         .update(|settings| settings.player = chosen)
@@ -122,6 +125,27 @@ fn a_video_setting_no_encoder_can_hold_is_refused() {
         assert_ne!(refused.code, "engine_stopped");
         assert_eq!(app.core.config(), before);
     }
+}
+
+#[test]
+fn a_change_with_the_chosen_card_missing_is_refused_until_another_is_chosen() {
+    let app = TestApp::with_engine("missing-card");
+    app.use_software_encoders();
+    let location = serde_json::json!({ "kind": "pci", "value": [255, 31, 7] });
+    let gone =
+        serde_json::json!({ "vendor": 1, "device": 1, "subsystem": 0, "location": location });
+    let chosen = serde_json::from_value(serde_json::json!({ "device": gone })).expect("card");
+    let saved = app
+        .core
+        .update(|settings| settings.engine.video.encoder = chosen);
+    saved.expect("settings");
+    let before = app.core.config();
+    let change = |patch| app.core.set_config(serde_json::json!({ "video": patch }));
+    let refused = change(serde_json::json!({ "fps": 30 })).expect_err("refused");
+    assert_eq!(refused.code, "adapter_unavailable");
+    assert_eq!(app.core.config(), before);
+    let software = serde_json::json!({ "encoder": "cpu", "fps": 30, "codec": "h264" });
+    change(software).expect("the processor");
 }
 
 #[test]
@@ -256,6 +280,17 @@ fn alerts(app: &TestApp) -> Vec<&'static str> {
     told(&app.core)
 }
 
+// The watch of the folder may be the one that applies the quota, and tells it a moment later.
+fn told_of_the_deletion(app: &TestApp) {
+    wait_until(|| alerts(app) == ["quota_deleted"]);
+}
+
+fn alone() -> std::fs::OpenOptions {
+    let mut options = std::fs::OpenOptions::new();
+    options.share_mode(0);
+    options
+}
+
 #[test]
 fn a_folder_already_over_the_quota_loses_nothing_and_turns_the_quota_off() {
     let app = TestApp::with_engine("quota-folder-over");
@@ -317,16 +352,16 @@ fn another_setting_does_not_take_back_what_was_agreed_to() {
     let other = serde_json::json!({ "replay": { "duration_secs": 45 } });
     app.core.set_config(other).expect("setting");
     set_quota(&app, 1);
-    assert_eq!(alerts(&app), ["quota_deleted"]);
+    told_of_the_deletion(&app);
     assert!(!videos.exists());
 }
 
 #[test]
 fn a_quota_waits_for_a_clip_out_of_reach_and_then_shows_it() {
     let app = TestApp::with_engine("quota-locked");
+    app.stop_watching();
     let videos = app.large_clip("locked", 2_000_000_000);
-    let mut alone = std::fs::OpenOptions::new();
-    let lock = alone.read(true).share_mode(0).open(&videos).expect("lock");
+    let lock = alone().read(true).open(&videos).expect("lock");
     app.open_library();
     let refused = app.core.quota_preview(1).expect_err("locked");
     let name = videos.file_name().expect("name").to_string_lossy();
@@ -336,7 +371,7 @@ fn a_quota_waits_for_a_clip_out_of_reach_and_then_shows_it() {
     let preview = app.core.quota_preview(1).expect("preview");
     assert_eq!(preview.deleted.len(), 1);
     set_quota(&app, 1);
-    assert_eq!(alerts(&app), ["quota_deleted"]);
+    told_of_the_deletion(&app);
     assert!(!videos.exists());
 }
 
@@ -346,9 +381,10 @@ fn a_clip_copied_during_the_question_refuses_the_quota_and_says_why() {
     let videos = app.large_clip("shown", 2_000_000_000);
     app.open_library();
     app.core.quota_preview(1).expect("preview");
-    let copied = app.clip("copied");
-    let mut alone = std::fs::OpenOptions::new();
-    let lock = alone.read(true).share_mode(0).open(&copied).expect("lock");
+    let copied = videos.with_file_name("copied.mp4");
+    let lock = alone().write(true).create_new(true).open(&copied);
+    let mut lock = lock.expect("lock");
+    lock.write_all(b"the start of a clip").expect("copy");
     let quota = serde_json::json!({ "storage": { "quota_gb": 1 } });
     let refused = app.core.set_config(quota).expect_err("being copied");
     assert_eq!(refused.code, "clip_busy");
@@ -423,7 +459,7 @@ fn a_quota_agreed_to_in_a_folder_deletes_nothing_in_another() {
     assert_eq!(quota_of(&app), None);
     app.core.quota_preview(1).expect("preview");
     set_quota(&app, 1);
-    assert_eq!(alerts(&app), ["quota_deleted"]);
+    told_of_the_deletion(&app);
     assert!(!videos.exists());
 }
 
@@ -602,6 +638,119 @@ fn finishing_the_first_launch_is_remembered() {
             .settings
             .onboarded
     );
+}
+
+// The screen is not there: what the engine refuses to arm is what it was asked.
+fn without_its_screen(name: &str, arms: bool) -> TestApp {
+    let app = TestApp::new(name);
+    let saved = app.core.update(|settings| {
+        settings.engine.replay.arm_on_startup = arms;
+        settings.engine.capture = CaptureTarget::Monitor {
+            device_name: "absent".into(),
+            monitor_path: None,
+        };
+    });
+    saved.expect("settings");
+    app
+}
+
+fn refused_to_arm(event: &AppEvent) -> bool {
+    matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
+        if text.code == "replay_arm_failed")
+}
+
+#[test]
+fn nothing_is_armed_before_the_first_launch_is_over() {
+    let app = without_its_screen("first-launch-disarmed", true);
+    assert!(app.core.config().replay.arm_on_startup);
+    assert!(!app.core.arms_by_itself());
+    app.core.start_engine().expect("engine");
+    assert!(app.core.run(Action::Save).is_ok());
+    app.shell.wait_for(|event| {
+        matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
+            if text.code == "clip_save_failed")
+    });
+    assert!(!app.shell.events().iter().any(refused_to_arm));
+
+    app.core.finish_onboarding().expect("finish");
+    app.shell.wait_for(refused_to_arm);
+    assert!(app.core.arms_by_itself());
+}
+
+#[test]
+fn the_replay_arms_at_each_start_unless_it_was_turned_off() {
+    for arms in [true, false] {
+        let app = without_its_screen(&format!("start-armed-{arms}"), arms);
+        let known = app.core.update(|settings| settings.onboarded = true);
+        known.expect("settings");
+        app.core.start_engine().expect("engine");
+        app.core.run(Action::Save).expect("asked");
+        app.shell.wait_for(|event| {
+            matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
+                if text.code == "clip_save_failed")
+        });
+        let asked = app.shell.events().iter().any(refused_to_arm);
+        assert_eq!(asked, arms);
+    }
+}
+
+#[test]
+fn a_first_launch_whose_end_is_not_saved_arms_the_replay_all_the_same() {
+    let app = without_its_screen("first-launch-unsaved", true);
+    app.core.start_engine().expect("engine");
+    app.core.leave_the_first_launch_unsaved();
+    app.shell.wait_for(refused_to_arm);
+    assert!(app.core.onboarding_needed());
+}
+
+#[test]
+fn a_replay_that_cannot_be_armed_after_the_first_launch_is_told() {
+    let app = without_its_screen("first-launch-stopped", true);
+    app.core.start_engine().expect("engine");
+    app.core.shutdown();
+    app.shell.clear();
+    app.core.finish_onboarding().expect("finish");
+    let stopped = EngineError::Stopped.localized();
+    let told = |event: &AppEvent| {
+        matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
+            if *text == stopped)
+    };
+    assert!(app.shell.events().iter().any(told));
+}
+
+#[test]
+fn a_reset_leaves_the_processor_a_video_it_can_follow() {
+    let app = TestApp::with_engine("reset-processor");
+    app.use_software_encoders();
+    app.core.reset().expect("reset");
+    let video = app.core.config().video;
+    assert_eq!(video.fps, 30);
+    assert_eq!(video.encoder, EncoderChoice::Auto);
+}
+
+#[test]
+fn a_reset_keeps_the_clips_folder_when_the_default_one_takes_no_file() {
+    let app = TestApp::with_engine("reset-folder-refused");
+    std::fs::write(app.dir.join("default-clips"), b"").expect("file");
+    let kept = app.core.config().storage.clips_dir;
+    assert!(kept.is_some());
+    let changed = app.core.update(|settings| settings.theme = Theme::Light);
+    changed.expect("changed");
+    let refused = app.core.reset().expect_err("refused");
+    assert_eq!(refused.code, "clips_dir_not_writable");
+    assert_eq!(app.core.config().storage.clips_dir, kept);
+    assert_eq!(app.core.theme(), Theme::System);
+}
+
+#[test]
+fn a_first_launch_without_automatic_arming_ends_disarmed() {
+    let app = TestApp::new("first-launch-by-hand");
+    let by_hand = app
+        .core
+        .update(|settings| settings.engine.replay.arm_on_startup = false);
+    by_hand.expect("settings");
+    app.core.finish_onboarding().expect("finish");
+    assert!(!app.core.arms_by_itself());
 }
 
 #[test]

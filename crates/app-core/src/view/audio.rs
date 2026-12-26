@@ -23,6 +23,8 @@ pub struct Row {
     pub label: String,
     pub enabled: bool,
     pub offset: i32,
+    // In whole decibels, as its field has it: only the microphone has a gain.
+    pub gain: i32,
     pub exe: Option<String>,
 }
 
@@ -37,6 +39,7 @@ pub fn rows(audio: &AudioSettings) -> Vec<Row> {
         label: label.to_owned(),
         enabled,
         offset,
+        gain: 0,
         exe: None,
     };
     let apps = audio.app_tracks.iter().map(|track| Row {
@@ -45,6 +48,7 @@ pub fn rows(audio: &AudioSettings) -> Vec<Row> {
         label: track.label.clone(),
         enabled: track.enabled,
         offset: track.sync_offset_ms,
+        gain: 0,
         exe: Some(track.exe_name.clone()),
     });
     let mut rows = vec![
@@ -55,13 +59,16 @@ pub fn rows(audio: &AudioSettings) -> Vec<Row> {
             audio.record_full_mix,
             audio.full_mix_sync_offset_ms,
         ),
-        fixed(
-            "microphone",
-            TrackKind::Microphone,
-            audio.microphone_title(),
-            audio.record_microphone,
-            audio.microphone_sync_offset_ms,
-        ),
+        Row {
+            gain: audio.microphone_gain_db.round() as i32,
+            ..fixed(
+                "microphone",
+                TrackKind::Microphone,
+                audio.microphone_title(),
+                audio.record_microphone,
+                audio.microphone_sync_offset_ms,
+            )
+        },
     ];
     rows.extend(apps);
     rows.push(fixed(

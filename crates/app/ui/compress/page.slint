@@ -117,6 +117,10 @@ component StartBar inherits Rectangle {
                     font-size: 13px;
                     accessible-live-region: AccessibleLiveness.polite;
                 }
+                if Compress.destination != "": Prose {
+                    text: Compress.destination;
+                    font-size: 13px;
+                }
             }
         }
         Button {

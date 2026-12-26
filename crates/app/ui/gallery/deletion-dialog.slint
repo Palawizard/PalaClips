@@ -1,0 +1,29 @@
+import { Texts } from "../texts.slint";
+import { Button, ButtonKind } from "../controls.slint";
+import { Dialog } from "../dialog.slint";
+import { Gallery } from "model.slint";
+
+export component DeletionDialog inherits Dialog {
+    title: Gallery.deletion-title;
+    body: Gallery.deletion-body;
+    warning: Gallery.deletion-warning;
+
+    init => { keep.take-focus(); }
+    given-up => { Gallery.keep-clips(); }
+    moved(_) => {
+        if keep.focused { delete.take-focus(); } else { keep.take-focus(); }
+    }
+
+    keep := Button {
+        in-dialog: true;
+        kind: ButtonKind.quiet;
+        text: Texts.t("settings.cancel");
+        clicked => { Gallery.keep-clips(); }
+    }
+    delete := Button {
+        in-dialog: true;
+        kind: ButtonKind.primary;
+        text: Texts.t("gallery.delete");
+        clicked => { Gallery.delete-for-good(); }
+    }
+}

@@ -25,7 +25,7 @@ pub fn command(event: &KeyEvent) -> Option<Command> {
         let how = match Pick::held(held.shift, held.control) {
             Pick::Range => Move::Extend,
             Pick::Toggle => Move::KeepSelection,
-            Pick::Alone => Move::Alone,
+            Pick::Only | Pick::None => Move::Alone,
         };
         return Some(Command::Go(step, how));
     }

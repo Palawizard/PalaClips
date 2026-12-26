@@ -88,7 +88,7 @@ impl Core {
             }
             match command {
                 Command::Arm => self.arm(),
-                Command::Disarm => self.disarm(),
+                Command::Disarm => self.disarm_unless_recording(),
                 Command::EndReplay => self.end_replay(),
                 Command::SaveReplay => self.save_replay(),
                 Command::StartRecording => self.start_recording(),
@@ -210,6 +210,19 @@ impl Core {
         } else {
             self.disarm();
         }
+    }
+
+    // The app refuses it too, but from a state that may be a moment late.
+    fn disarm_unless_recording(&mut self) {
+        if self.recording.is_none() {
+            return self.disarm();
+        }
+        let refused = EngineError::DisarmWhileRecording;
+        self.alert(
+            Severity::Warning,
+            Localized::new("replay_not_disarmed").with("reason", refused.localized()),
+            format!("The replay stays armed: {refused}."),
+        );
     }
 
     pub(super) fn disarm(&mut self) {

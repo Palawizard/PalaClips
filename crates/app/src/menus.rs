@@ -2,11 +2,13 @@ use std::borrow::Borrow;
 use std::cell::RefCell;
 
 use palaclips_app_core::view::choices::Offer;
-use palaclips_app_core::view::menu::{MenuEntry, next_row, row_starting_with};
+use palaclips_app_core::view::menu::{
+    CardAction, CardMenuRow, MenuEntry, next_row, row_starting_with,
+};
 use slint::{Global, Model, ModelRc};
 
 use crate::rows::Rows;
-use crate::ui::{MainWindow, MenuRow, Menus};
+use crate::ui::{MainWindow, MenuIcon, MenuRow, Menus};
 
 pub fn connect(ui: &MainWindow) {
     let menus = Menus::get(ui);
@@ -35,6 +37,25 @@ pub fn rows_of<T>(offers: &[Offer<T>]) -> Vec<MenuRow> {
         ..MenuRow::default()
     });
     rows.collect()
+}
+
+pub fn card_row(row: CardMenuRow) -> MenuRow {
+    MenuRow {
+        text: row.text.into(),
+        keys: row.keys.into(),
+        icon: match row.action {
+            CardAction::Open => MenuIcon::Open,
+            CardAction::Favorite => MenuIcon::Star,
+            CardAction::Rename => MenuIcon::Pencil,
+            CardAction::Copy => MenuIcon::Copy,
+            CardAction::Compress => MenuIcon::Shrink,
+            CardAction::Join => MenuIcon::Join,
+            CardAction::Reveal => MenuIcon::Folder,
+            CardAction::Select => MenuIcon::Select,
+            CardAction::Trash => MenuIcon::Trash,
+        },
+        disabled: false,
+    }
 }
 
 // A list of answers: what is picked is what was shown at that place.

@@ -7,7 +7,7 @@ use serde_json::json;
 use super::Row;
 use super::candidates::Candidate;
 use crate::i18n::{Language, phrase, text};
-use crate::view::format::bytes;
+use crate::view::format::{bytes, read_together, signed};
 use crate::view::games::known_name;
 
 const CALM_APP_TRACKS: usize = 12;
@@ -57,7 +57,12 @@ pub fn mix_texts(language: Language, audio: &AudioSettings) -> MixTexts {
 pub struct ControlLabels {
     pub name: String,
     pub offset: String,
+    pub tune: String,
     pub action: String,
+}
+
+pub fn has_gain(row: &Row) -> bool {
+    row.kind == TrackKind::Microphone
 }
 
 pub fn control_labels(language: Language, row: &Row) -> ControlLabels {
@@ -66,12 +71,32 @@ pub fn control_labels(language: Language, row: &Row) -> ControlLabels {
     } else {
         "record"
     };
+    let tune = if has_gain(row) {
+        "tuneSound"
+    } else {
+        "tuneOffset"
+    };
     let said = |key| named(language, key, &row.label);
     ControlLabels {
         name: said("trackName"),
         offset: said("offsetOf"),
+        tune: said(tune),
         action: said(action),
     }
+}
+
+// What was changed behind the button of the track: once it is open, its fields say it.
+pub fn tuning(language: Language, row: &Row, unfolded: bool) -> Vec<String> {
+    if unfolded {
+        return Vec::new();
+    }
+    let set = |value: i32, unit: &str, key: &str| {
+        let value = phrase(language, unit, &[("value", json!(signed(value)))]);
+        phrase(language, key, &[("value", json!(value))])
+    };
+    let offset = (row.offset != 0).then(|| set(row.offset, "units.ms", "settings.audio.offsetSet"));
+    let gain = (row.gain != 0).then(|| set(row.gain, "units.db", "settings.audio.gainSet"));
+    offset.into_iter().chain(gain).collect()
 }
 
 pub fn many_tracks_text(language: Language, audio: &AudioSettings) -> Option<String> {
@@ -150,24 +175,22 @@ fn app_detail(language: Language, exe: &str, launched: bool) -> String {
     )
 }
 
-pub fn candidate_label(candidate: &Candidate) -> String {
-    format!("{}, {}", candidate.name, candidate.exe)
+pub fn candidate_label(language: Language, candidate: &Candidate) -> String {
+    read_together(language, &[&candidate.name, &candidate.exe])
 }
 
 pub fn track_label(
     language: Language,
     number: &str,
     name: &str,
-    detail: &str,
+    details: &[&str],
     waits: bool,
 ) -> String {
-    let mut label = format!("{number} {name}").trim_start().to_owned();
+    let title = format!("{number} {name}");
     let pending = text(language, "settings.audio.pendingApply");
     let waiting = if waits { pending.as_str() } else { "" };
-    for part in [detail, waiting] {
-        if !part.is_empty() {
-            label = format!("{label}, {part}");
-        }
-    }
-    label
+    read_together(
+        language,
+        &[&[title.trim_start()], details, &[waiting]].concat(),
+    )
 }

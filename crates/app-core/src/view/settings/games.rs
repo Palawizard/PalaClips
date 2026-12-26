@@ -5,6 +5,7 @@ use serde_json::json;
 
 use crate::i18n::{Language, phrase, text};
 use crate::view::apps::{OpenApps, matches};
+use crate::view::format::read_together;
 use crate::view::games::{GameRole, KnownApp, known_apps, role_of, same_exe};
 
 pub const ROLES: [GameRole; 2] = [GameRole::Always, GameRole::Ignored];
@@ -83,7 +84,7 @@ pub fn labels(language: Language, app: &KnownApp) -> AppLabels {
         phrase(language, &key, &[("name", json!(app.name))])
     };
     AppLabels {
-        app: format!("{}, {}", app.name, app.exe),
+        app: read_together(language, &[&app.name, &app.exe]),
         role: said("roleOf"),
         remove: said("remove"),
         mark: said("markGameNamed"),

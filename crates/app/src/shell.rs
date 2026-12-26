@@ -5,7 +5,7 @@ use palaclips_app_core::notice::Notice;
 use palaclips_app_core::tray::TrayView;
 use palaclips_app_core::{AppEvent, Shell};
 use palaclips_engine::chime::{self, Sound};
-use palaclips_engine::library::{copy_files_to_clipboard, move_to_recycle_bin, recycle_or_refuse};
+use palaclips_engine::library::{copy_files_to_clipboard, recycle_or_refuse};
 use tauri_winrt_notification::Toast;
 use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
 use windows::core::HSTRING;
@@ -75,10 +75,6 @@ impl Shell for NativeShell {
 
     fn set_autostart(&self, enabled: bool) -> Result<(), String> {
         autostart::set(enabled).map_err(|error| error.message())
-    }
-
-    fn recycle(&self, path: &Path) -> palaclips_engine::Result<()> {
-        move_to_recycle_bin(path)
     }
 
     fn recycle_or_refuse(&self, path: &Path) -> palaclips_engine::Result<()> {

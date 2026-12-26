@@ -59,9 +59,13 @@ fn a_clip_that_fails_does_not_stop_the_ones_after_it() {
     app.open_library();
     let [first, last] = known.clone();
     let paths = vec![first, "C:\\Clips\\unknown.mp4".into(), last];
-    let (done, error) = app.core.set_clips_favorite(paths, true);
+    let (done, refused) = app.core.set_clips_favorite(paths.clone(), true);
     assert_eq!(done, known);
-    assert_eq!(error.map(|error| error.code), Some("clip_unknown"));
+    let [trouble] = &refused.troubles(&paths)[..] else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(trouble.params["clip"], "unknown.mp4");
+    assert_eq!(trouble.params["reason"]["code"], "clip_unknown");
 }
 
 #[test]

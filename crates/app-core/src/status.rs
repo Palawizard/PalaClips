@@ -7,8 +7,10 @@ use serde::Serialize;
 use crate::actions::{CLIP_FAILED, CLIP_INCOMPLETE, CLIPS_FAILED};
 use crate::i18n::{self, Language};
 
+pub(crate) const REPLAY_ARM_FAILED: &str = "replay_arm_failed";
+pub(crate) const REPLAY_NOT_DISARMED: &str = "replay_not_disarmed";
 const REPLAY_STOPPED: &str = "replay_stopped";
-pub const REPLAY_FAILURES: [&str; 2] = ["replay_arm_failed", REPLAY_STOPPED];
+pub const REPLAY_FAILURES: [&str; 2] = [REPLAY_ARM_FAILED, REPLAY_STOPPED];
 pub const CLIP_NOT_LISTED: &str = "clip_not_listed";
 pub(crate) const HOTKEY_UNAVAILABLE: &str = "hotkey_unavailable";
 pub const HOTKEYS_TAKEN: &str = "hotkeys_taken";
@@ -81,6 +83,16 @@ pub struct AppStatus {
 }
 
 impl AppStatus {
+    // A clip that was asked for is still taking what comes after the press.
+    pub fn has_a_clip_running(&self) -> bool {
+        self.clip_ends_at_ms.is_some()
+    }
+
+    pub fn replay_failed(&self) -> bool {
+        let failed = |alert: &ActiveAlert| REPLAY_FAILURES.contains(&alert.text.code);
+        self.state == EngineState::Idle && self.alerts.iter().any(failed)
+    }
+
     #[expect(clippy::too_many_lines)]
     pub fn apply(&mut self, event: &EngineEvent) {
         match event {
@@ -89,6 +101,8 @@ impl AppStatus {
                 if *state != EngineState::Recording {
                     self.recording_secs = 0.0;
                     self.recording_bytes = 0;
+                    self.alerts
+                        .retain(|alert| alert.text.code != REPLAY_NOT_DISARMED);
                 }
                 if *state != EngineState::Idle {
                     self.alerts
@@ -445,6 +459,18 @@ mod tests {
         });
         assert_eq!(status.recording_secs, 0.0);
         assert_eq!(status.recording_bytes, 0);
+    }
+
+    #[test]
+    fn a_refusal_to_disarm_is_forgotten_with_the_recording_that_caused_it() {
+        let mut status = AppStatus::default();
+        let went_to = |state| EngineEvent::StateChanged { state };
+        status.apply(&went_to(EngineState::Recording));
+        let refused = Localized::new(REPLAY_NOT_DISARMED);
+        status.apply(&alert(Severity::Warning, refused));
+        assert_eq!(status.alerts.len(), 1);
+        status.apply(&went_to(EngineState::ReplayArmed));
+        assert!(status.alerts.is_empty(), "{:?}", status.alerts);
     }
 
     #[test]

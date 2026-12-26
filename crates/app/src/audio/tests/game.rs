@@ -130,5 +130,6 @@ fn the_list_comes_into_view_with_the_choice_and_every_control_is_reached() {
         }
     }
     assert!(has_focus(opened.window(), &calibrate));
+    opened.press(Key::Home);
     opened.reach_every_control();
 }

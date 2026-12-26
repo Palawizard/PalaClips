@@ -9,6 +9,7 @@ pub enum CardAction {
     Rename,
     Copy,
     Compress,
+    Join,
     Reveal,
     Select,
     Trash,
@@ -43,6 +44,13 @@ impl CardAction {
         matches!(self, Self::Open | Self::Rename | Self::Reveal)
     }
 
+    fn is_offered_for(self, clips: usize) -> bool {
+        match self {
+            Self::Join => clips > 1,
+            _ => clips == 1 || !self.is_for_one_clip(),
+        }
+    }
+
     // From the keyboard, what is for one clip is for the card that has the focus.
     pub fn targets(self, clips: &[Clip], index: usize, chosen: Vec<Clip>) -> Vec<Clip> {
         if self.is_for_one_clip() {
@@ -66,22 +74,42 @@ pub fn card_menu(language: Language, targets: &[Clip], selected: bool) -> Vec<Ca
         (CardAction::Rename, "gallery.rename", "keys.rename"),
         (CardAction::Copy, "gallery.copy", "keys.copy"),
         (CardAction::Compress, "gallery.compress", ""),
+        (CardAction::Join, "gallery.join", ""),
         (CardAction::Reveal, "gallery.reveal", ""),
         (CardAction::Select, select, "keys.select"),
         (CardAction::Trash, "gallery.trash", "keys.delete"),
     ];
     rows.into_iter()
-        .filter(|(action, ..)| targets.len() == 1 || !action.is_for_one_clip())
-        .map(|(action, key, keys)| CardMenuRow {
-            action,
-            text: text(language, key),
-            keys: if keys.is_empty() {
-                String::new()
-            } else {
-                text(language, keys)
-            },
-        })
+        .filter(|(action, ..)| action.is_offered_for(targets.len()))
+        .map(|row| menu_row(language, row))
         .collect()
+}
+
+const RECENT_MENU: [(CardAction, &str, &str); 4] = [
+    (CardAction::Open, "gallery.openItem", "keys.enter"),
+    (CardAction::Copy, "gallery.copy", "keys.copy"),
+    (CardAction::Compress, "gallery.compress", ""),
+    (CardAction::Reveal, "gallery.reveal", ""),
+];
+
+pub fn recent_menu(language: Language) -> Vec<CardMenuRow> {
+    let rows = RECENT_MENU.into_iter();
+    rows.map(|row| menu_row(language, row)).collect()
+}
+
+fn menu_row(
+    language: Language,
+    (action, key, keys): (CardAction, &'static str, &'static str),
+) -> CardMenuRow {
+    CardMenuRow {
+        action,
+        text: text(language, key),
+        keys: if keys.is_empty() {
+            String::new()
+        } else {
+            text(language, keys)
+        },
+    }
 }
 
 fn shortcuts(language: Language, rows: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -193,6 +221,7 @@ mod tests {
                 CardAction::Favorite,
                 CardAction::Copy,
                 CardAction::Compress,
+                CardAction::Join,
                 CardAction::Select,
                 CardAction::Trash,
             ]

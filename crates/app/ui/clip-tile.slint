@@ -15,6 +15,21 @@ export component TrackPills inherits Rectangle {
     }
 }
 
+export component PickMark inherits Rectangle {
+    in property <bool> picked;
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    border-width: 2px;
+    border-color: root.picked ? Theme.ink : Theme.ink.with-alpha(0.7);
+    background: root.picked ? Theme.ink : Theme.ground.with-alpha(0.6);
+    if root.picked: Icon {
+        size: 14px;
+        source: @image-url("icons/check.svg");
+        colorize: Theme.ground;
+    }
+}
+
 export component ClipTile inherits Pressable {
     in property <image> thumbnail;
     in property <bool> waiting;

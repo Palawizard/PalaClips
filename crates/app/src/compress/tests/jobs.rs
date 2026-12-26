@@ -53,7 +53,7 @@ fn a_job_shows_where_it_is_and_what_can_be_done_with_it() {
     assert!(row.size.contains("9") && !row.message.is_empty());
     assert_eq!(
         opened.buttons(),
-        ["Copier", "Ouvrir le dossier", "Retirer ace.mp4"]
+        ["Copier", "Ouvrir l'emplacement", "Retirer ace.mp4"]
     );
     assert!(opened.queue().get_clearable());
     let failed = JobState::Failed {

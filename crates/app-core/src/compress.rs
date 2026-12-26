@@ -213,6 +213,10 @@ impl AppCore {
         Ok(preview(plan, input.codec, duration_secs))
     }
 
+    pub(crate) fn is_compressing(&self) -> bool {
+        self.compress_jobs().iter().any(|job| !job.is_finished())
+    }
+
     pub fn compress_jobs(&self) -> Vec<CompressJob> {
         self.compress
             .lock()

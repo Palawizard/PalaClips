@@ -5,17 +5,15 @@ use std::time::{Duration, Instant};
 
 use palaclips_engine::EngineError;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::ExportRequest;
+use palaclips_engine::library::{ExportRequest, NotReplaced, free_path};
 
 use crate::AppCore;
-use crate::export::{CANCELLED, unique_path};
+use crate::export::CANCELLED;
 use crate::shell::AppEvent;
 
 // The time a player takes to close, and whatever else reads a new file for a moment.
 const PATIENCE: Duration = Duration::from_secs(5);
 const NEXT_TRY: Duration = Duration::from_millis(50);
-
-const MAYBE_LOST: &str = "replace_maybe_lost";
 
 pub(crate) struct Replacement {
     pub(crate) path: Option<PathBuf>,
@@ -28,11 +26,16 @@ struct Refused {
     error: Localized,
     // Where the original is when it could not come back under its own name.
     aside: Option<PathBuf>,
+    in_place: bool,
 }
 
 impl From<Localized> for Refused {
     fn from(error: Localized) -> Self {
-        Self { error, aside: None }
+        Self {
+            error,
+            aside: None,
+            in_place: false,
+        }
     }
 }
 
@@ -45,7 +48,12 @@ impl AppCore {
     ) -> Replacement {
         let (clip, extract) = (&request.source, &request.output);
         let mut changed = vec![clip.clone()];
-        let Err(Refused { error, aside }) = self.keep_trying(request, cancel) else {
+        let Err(Refused {
+            error,
+            aside,
+            in_place: replaced,
+        }) = self.keep_trying(request, cancel)
+        else {
             return Replacement {
                 path: Some(clip.clone()),
                 replaced: true,
@@ -57,8 +65,6 @@ impl AppCore {
         if cancelled {
             drop_extract(extract);
         }
-        let moved = aside.is_some() || error.code == MAYBE_LOST;
-        let replaced = moved && !extract.exists() && clip.exists();
         if replaced {
             self.forget_tries_on(clip);
         }
@@ -86,14 +92,20 @@ impl AppCore {
                 tracing::warn!(%error, %clip, %extract, "original not replaced, the library failed");
             });
             match tried? {
-                Err(EngineError::ClipBusy(_)) if Instant::now() < limit => {
-                    std::thread::sleep(NEXT_TRY);
-                }
+                Err(NotReplaced {
+                    error: EngineError::ClipBusy(_),
+                    ..
+                }) if Instant::now() < limit => std::thread::sleep(NEXT_TRY),
                 Ok(()) => {
                     self.forget_tries_on(clip);
                     return Ok(());
                 }
-                Err(error) => return Err(refused(&error, request)),
+                Err(failed) => {
+                    return Err(Refused {
+                        in_place: failed.in_place,
+                        ..refused(&failed.error, request)
+                    });
+                }
             }
         }
     }
@@ -102,16 +114,16 @@ impl AppCore {
         &self,
         clip: &Path,
         request: &ExportRequest,
-    ) -> Result<palaclips_engine::Result<()>, Localized> {
+    ) -> Result<Result<(), NotReplaced>, Localized> {
         // A cut that waits for its turn was chosen on the original.
         let jobs = self.compress_jobs();
         let mut waiting = jobs.iter().filter(|job| !job.is_finished());
         if waiting.any(|job| Path::new(&job.source) == clip) {
-            return Ok(Err(EngineError::ClipBusy(String::new())));
+            return Ok(Err(EngineError::ClipBusy(String::new()).into()));
         }
         let stem = clip.file_stem().unwrap_or_default().to_string_lossy();
         let aside = clip.with_file_name(format!("{stem}_original.mp4"));
-        let aside = unique_path(&aside, |_| false);
+        let aside = free_path(&aside, |_| false);
         self.with_library(|library| {
             let known = library.clip(clip)?.ok_or(EngineError::FileMissing)?;
             let keeps_mix = !request.mix && request.tracks.len() == known.tracks.len();
@@ -130,6 +142,7 @@ fn refused(error: &EngineError, request: &ExportRequest) -> Refused {
             Localized::new("replace_extract_in_use").into()
         }
         EngineError::ClipBusy(_) => Localized::new("replace_in_use").into(),
+        EngineError::NoRecycleBin => Localized::new("replace_no_bin").into(),
         EngineError::NotRecycled(_) => Localized::new("replace_not_recycled").into(),
         EngineError::Io(_) if !request.output.exists() && request.source.exists() => {
             Localized::new("replace_extract_gone").into()
@@ -139,7 +152,7 @@ fn refused(error: &EngineError, request: &ExportRequest) -> Refused {
             .into(),
         EngineError::OriginalAside(name) => Refused {
             aside: Some(request.source.with_file_name(name)),
-            error: error.localized(),
+            ..error.localized().into()
         },
         EngineError::FileMissing if request.source.exists() => {
             Localized::new("replace_extract_gone").into()

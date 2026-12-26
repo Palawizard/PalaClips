@@ -1,5 +1,6 @@
 use super::config_draft::restart_key;
 use crate::i18n::{Language, phrase, text};
+use crate::view::format::enumerated;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PendingChange {
@@ -182,7 +183,7 @@ fn listed(language: Language, names: &[String]) -> String {
             language,
             "leave.list",
             &[
-                ("first", first.join(", ").into()),
+                ("first", enumerated(language, first).into()),
                 ("last", last.as_str().into()),
             ],
         ),
@@ -218,6 +219,12 @@ mod tests {
             pages: vec!["capture"],
             then,
         }
+    }
+
+    #[test]
+    fn chinese_page_names_use_a_list_comma_before_the_final_pair() {
+        let names = ["捕获".into(), "音频".into(), "常规".into()];
+        assert_eq!(listed(Language::ZhCn, &names), "捕获、音频和常规");
     }
 
     #[test]

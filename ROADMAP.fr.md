@@ -10,12 +10,16 @@ bienvenues).
 ## 1. Compatibilité testée sur plus de systèmes
 
 Jusqu'ici, PalaClips a été testé sur un PC (Windows 11, NVIDIA RTX 4070 Super, écran 1440p
-240 Hz et deux autres écrans) et dans une machine virtuelle Windows 11 sans carte graphique.
-Ensuite :
+240 Hz et deux autres écrans), sur un PC portable (Intel UHD Graphics et RTX 4060) et dans une
+machine virtuelle Windows 11 sans carte graphique. Ensuite :
 
-- Cartes graphiques AMD (AMF) et Intel (Quick Sync) sur du vrai matériel : le code les prend en
-  charge, mais elles n'ont jamais été essayées hors de la détection automatique.
-- PC portables à deux puces graphiques (intégrée et dédiée).
+- Cartes graphiques AMD (AMF) : un utilisateur enregistre avec la sienne
+  ([#160](https://github.com/Palawizard/PalaClips/issues/160)), et la correction du débit de la 2.2.0 reste
+  à mesurer sur une de ces cartes.
+- Puces graphiques Intel (Quick Sync) : H.264 et HEVC marchent sur ce portable. Restent un jeu
+  enregistré de cette façon et les cartes Intel Arc.
+- PC portables à deux puces graphiques (intégrée et dédiée) : la 2.2.0 laisse choisir celle qui
+  capture et encode. Ce que l'intégrée fait gagner dans un vrai jeu reste à mesurer.
 - Autres versions de Windows 11 et Windows Server 2022 ; mise à l'échelle de 100 à 200 %.
 - Plus d'anti-triches : testé avec Easy Anti-Cheat (Fortnite) ; BattlEye et Vanguard à essayer.
 - Plus de configurations audio : casques Bluetooth, interfaces audio USB, périphériques virtuels.
@@ -42,12 +46,16 @@ pourrait marcher :
 ## 4. Autres pistes, à décider
 
 - Signer l'installeur (Authenticode) pour que Windows SmartScreen n'avertisse plus.
-- D'autres langues que le français, l'anglais et l'espagnol.
+- D'autres langues que le français, l'anglais, l'espagnol et le chinois simplifié.
 - Vérifications sur la durée : mémoire après des centaines de sauvegardes, sessions de
   plusieurs heures.
 
 ## Fait
 
+- **Version 2.2.0** : les clips s'assemblent sans réencodage, se glissent vers une autre application et se
+  traitent à plusieurs ; l'état du replay se voit sur toutes les pages ; Replay et qualité ne montre que les
+  réglages courants, les autres sont sous *Avancé* ; la carte graphique qui capture et encode se choisit ;
+  interface et installeur en chinois simplifié.
 - **Version 2.1.0** : les échecs ont un son à part et une notification ; le replay peut s'armer quand
   un jeu se lance ; le lecteur gagne le plein écran, les temps de découpe au clavier, un zoom,
   *Remplacer l'original* et *Compresser et copier* ; le dossier du tampon sur disque et le codec
@@ -66,5 +74,4 @@ pourrait marcher :
   page Compression, la galerie, le lecteur ou par glisser-déposer depuis l'Explorateur.
 - **Encodage par le processeur (1.1.0)** : sans encodeur matériel qui marche, PalaClips encode
   sur le processeur, en H.264 par l'encodeur intégré à Windows ou en AV1 par SVT-AV1, avec un
-  avertissement sur la charge en jeu. Le choix se fait dans Réglages → Replay & qualité →
-  Encodeur.
+  avertissement sur la charge en jeu. Le choix se fait dans Réglages → Matériel → Encodeur.

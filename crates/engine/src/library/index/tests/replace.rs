@@ -34,6 +34,11 @@ impl Replaced {
         let (clip, extract, aside) = (&self.clip, &self.extract, &self.aside);
         self.library
             .replace(clip, extract, aside, keeps_mix, recycle)
+            .map_err(|refused| {
+                let extract_moved = !extract.exists() && clip.exists();
+                assert_eq!(refused.in_place, extract_moved, "{:?}", refused.error);
+                refused.error
+            })
     }
 
     fn files(&self) -> Vec<Option<(u64, std::time::SystemTime)>> {
@@ -317,4 +322,19 @@ fn a_file_the_app_said_it_kept_is_still_kept_under_a_new_name() {
     let plan = test.library.plan_quota(0).expect("plan");
     let deleted: Vec<_> = plan.deleted.iter().map(|clip| clip.path.clone()).collect();
     assert_eq!(deleted, [key(&test.extract)]);
+}
+
+#[test]
+fn a_clip_open_elsewhere_is_not_renamed_and_the_reason_names_it() {
+    let dir = scratch("rename-held");
+    let clip = dir.join("clips").join("held.mp4");
+    write_clip(&clip, 1, 1);
+    let mut library = library(&dir);
+    library.sync().expect("sync");
+    let holding = hold(&clip);
+    let refused = library.rename(&clip, "other");
+    drop(holding);
+    assert!(matches!(refused, Err(EngineError::ClipBusy(name)) if name == "held.mp4"));
+    assert!(clip.exists());
+    library.rename(&clip, "other").expect("renamed");
 }

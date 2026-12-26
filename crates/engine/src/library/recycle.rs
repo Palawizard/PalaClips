@@ -1,4 +1,3 @@
-use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,30 +7,13 @@ use windows::Win32::System::Com::{
     CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
 };
 use windows::Win32::UI::Shell::{
-    FO_DELETE, FOF_ALLOWUNDO, FOF_NO_UI, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT,
-    FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE, FileOperation, IFileOperation,
+    FOF_NO_UI, FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE, FileOperation, IFileOperation,
     IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
-    SHCreateItemFromParsingName, SHFILEOPSTRUCTW, SHFileOperationW, TSF_DELETE_RECYCLE_IF_POSSIBLE,
+    SHCreateItemFromParsingName, TSF_DELETE_RECYCLE_IF_POSSIBLE,
 };
 use windows::core::{HRESULT, HSTRING, PCWSTR, Ref, Result as Answer, implement};
 
 use crate::error::{EngineError, Result};
-
-pub fn move_to_recycle_bin(path: &Path) -> Result<()> {
-    let mut from: Vec<u16> = path.as_os_str().encode_wide().chain([0, 0]).collect();
-    let mut operation = SHFILEOPSTRUCTW {
-        wFunc: FO_DELETE,
-        pFrom: PCWSTR(from.as_mut_ptr()),
-        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16,
-        ..Default::default()
-    };
-    // SAFETY: `from` is a double-null-terminated wide path that outlives the call.
-    let status = unsafe { SHFileOperationW(&mut operation) };
-    if status != 0 || operation.fAnyOperationsAborted.as_bool() {
-        return Err(not_recycled(format!("code {status}")));
-    }
-    Ok(())
-}
 
 // Where a file cannot be recycled, Windows deletes it for good without a word: this refuses instead.
 pub fn recycle_or_refuse(path: &Path) -> Result<()> {

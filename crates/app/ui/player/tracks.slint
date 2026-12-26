@@ -4,6 +4,8 @@ import { Modal, Pressable, TitleButton, Scroller } from "../controls.slint";
 import { Slider } from "../slider.slint";
 import { Player, PlayerTrack } from "model.slint";
 import { Columns } from "columns.slint";
+import { TrackPlate } from "track-plate.slint";
+import { ScrubArea } from "scrub-area.slint";
 
 component Line inherits HorizontalLayout {
     padding: 10px;
@@ -50,21 +52,7 @@ component Wave inherits Rectangle {
         width: 2px;
         background: Theme.ink;
     }
-    TouchArea {
-        mouse-cursor: pointer;
-        pointer-event(event) => {
-            if event.button != PointerEventButton.left { return; }
-            if event.kind == PointerEventKind.down {
-                Player.scrub-start(self.mouse-x, self.width);
-            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                Player.scrub-end();
-            }
-        }
-        moved => { Player.scrub-move(self.mouse-x, self.width); }
-        scroll-event(event) => {
-            return Player.wheel(self.mouse-x, self.width, event, true) ? accept : reject;
-        }
-    }
+    ScrubArea { over-the-tracks: true; }
 }
 
 component Letter inherits Pressable {
@@ -102,22 +90,7 @@ component Lane inherits Rectangle {
         padding-right: Columns.edge;
         spacing: Columns.gap;
         cross-axis-alignment: center;
-        Rectangle {
-            width: Columns.plate;
-            height: 32px;
-            border-radius: 4px;
-            border-width: root.track.audible ? 0px : 1px;
-            border-color: Theme.line-strong;
-            background: root.track.audible ? root.tone : Theme.surface-2;
-            Text {
-                text: root.track.number;
-                color: root.track.audible ? Theme.ground : Theme.ink-2;
-                font-family: Theme.score-font;
-                font-size: 18px;
-                font-weight: 600;
-                accessible-role: none;
-            }
-        }
+        TrackPlate { track: root.track; }
         VerticalLayout {
             width: Columns.name-width(root.width);
             alignment: center;

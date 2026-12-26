@@ -148,13 +148,16 @@ impl Opened {
     }
 
     // The files keep a full mix that only the setting muted, so this reads the mix someone chose.
-    pub fn export(&mut self, language: Language) -> Option<ExportInput> {
-        if self.export.running || !self.extract.is_ready() {
+    pub fn export(&mut self, language: Language, replaces: bool) -> Option<ExportInput> {
+        if self.export.running {
             return None;
         }
-        self.export = Export::started();
         let (path, cut) = (&self.clip.path, self.cut);
-        Some(self.extract.request(path, cut, &self.mix, language))
+        let request = self
+            .extract
+            .request(path, cut, &self.mix, language, replaces)?;
+        self.export = Export::started();
+        Some(request)
     }
 
     // The part that is kept and the mix someone chose go with the clip.
@@ -243,13 +246,6 @@ impl Opened {
         self.before = self.media.position();
     }
 
-    // The playhead stays in sight, except after someone looked away from it.
-    fn follow(&mut self, before: f64, now: f64) {
-        if self.zoom.shows(before) {
-            self.zoom = self.zoom.showing(now);
-        }
-    }
-
     pub fn move_edge(&mut self, edge: CutEdge, seconds: f64) {
         let seconds = if seconds < self.duration {
             image_at(seconds, self.clip.fps)
@@ -301,7 +297,7 @@ impl Opened {
         let position = self.position();
         let before = std::mem::replace(&mut self.before, position);
         if self.media.playing() {
-            self.follow(before, position);
+            self.zoom = self.zoom.following(before, position);
             self.jump(at_cut_end.after(self.cut, before, position));
         }
     }
@@ -325,6 +321,6 @@ impl Opened {
                 self.media.play();
             }
         }
-        self.follow(from, self.before);
+        self.zoom = self.zoom.following(from, self.before);
     }
 }
