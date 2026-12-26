@@ -458,6 +458,11 @@ impl TestApp {
         app
     }
 
+    pub fn use_software_encoders(&self) {
+        let mut encoders = self.core.encoders_cache();
+        encoders.as_mut().expect("encoders").retain(|e| !e.hardware);
+    }
+
     pub fn start_engine(&self) {
         self.core
             .update(|settings| settings.engine.replay.arm_on_startup = false)
