@@ -61,13 +61,17 @@ pub struct ControlLabels {
     pub action: String,
 }
 
+pub fn has_gain(row: &Row) -> bool {
+    row.kind == TrackKind::Microphone
+}
+
 pub fn control_labels(language: Language, row: &Row) -> ControlLabels {
     let action = if row.kind == TrackKind::Application {
         "remove"
     } else {
         "record"
     };
-    let tune = if row.kind == TrackKind::Microphone {
+    let tune = if has_gain(row) {
         "tuneSound"
     } else {
         "tuneOffset"

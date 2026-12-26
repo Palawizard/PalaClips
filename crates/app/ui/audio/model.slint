@@ -11,6 +11,7 @@ export struct AudioTrack {
     color: int,
     recorded: bool,
     offset: int,
+    has-gain: bool,
     // The place of its level among the recorded tracks, -1 without one.
     meter: int,
     waits: bool,

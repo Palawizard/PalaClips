@@ -98,7 +98,7 @@ component Tuning inherits HorizontalLayout {
             picked(offset) => { Audio.set-offset(root.track.key, offset); }
         }
     }
-    if root.track.icon == TrackIcon.microphone: HorizontalLayout {
+    if root.track.has-gain: HorizontalLayout {
         spacing: 6px;
         horizontal-stretch: 0;
         Small { text: Texts.t("settings.audio.gain"); }

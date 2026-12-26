@@ -6,8 +6,8 @@ use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::audio::candidates::{Candidate, running_processes};
 use palaclips_app_core::view::audio::state::AudioState;
 use palaclips_app_core::view::audio::texts::{
-    candidate_action, candidate_label, control_labels, name_taken, track_detail, track_label,
-    tuning,
+    candidate_action, candidate_label, control_labels, has_gain, name_taken, track_detail,
+    track_label, tuning,
 };
 use palaclips_app_core::view::audio::{
     Row, meter_index, numbers, rows, running_tracks, waits_for_apply,
@@ -67,6 +67,7 @@ impl Scene<'_> {
                     color: color_index(color),
                     recorded: row.enabled,
                     offset: row.offset,
+                    has_gain: has_gain(row),
                     meter: meter_index(&running, &row.key).map_or(-1, |index| index as i32),
                     waits,
                     detail: detail.into(),
