@@ -11,7 +11,9 @@ use palaclips_app_core::view::audio::{
     NameChoice, Row, desktop_choice, device_id, microphone_choice, name_choice, recorded,
     records_own_sounds, renamed, rows, with_desktop_choice, with_offset, without_app,
 };
+use palaclips_app_core::view::destination::{Destination, View};
 use palaclips_app_core::view::levels::share_of_a_meter;
+use palaclips_app_core::view::settings::restarts::title_key;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::config::AudioSettings;
@@ -99,6 +101,8 @@ impl AudioPage {
             models: Models::default(),
             timer: Timer::default(),
         });
+        let title = title_key(&Destination::page(View::Audio));
+        Audio::get(ui).set_restarts(title.into());
         page.connect();
         page.connect_calibration();
         page

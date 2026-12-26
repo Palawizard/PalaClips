@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::i18n::text;
-use palaclips_app_core::view::destination::Section;
+use palaclips_app_core::view::destination::{Destination, Section};
 use palaclips_app_core::view::settings::defaults;
+use palaclips_app_core::view::settings::restarts::title_key;
 use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::EngineEvent;
 use slint::{ComponentHandle, Global};
@@ -103,6 +104,7 @@ impl SettingsPage {
         let shown = Settings::get(&self.ui);
         shown.set_part(part_of(section));
         shown.set_part_name(section.name_key().into());
+        shown.set_part_restarts(title_key(&Destination::settings(section)).into());
         shown.set_asks_to_restore(false);
     }
 

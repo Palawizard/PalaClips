@@ -79,7 +79,7 @@ component SectionHead inherits VerticalLayout {
 
     PageHead {
         title: Texts.t(Settings.part-name);
-        restarts: Settings.part == SettingsPart.games ? Texts.t("settings.allRestart") : "";
+        restarts: Texts.t(Settings.part-restarts);
         if Settings.can-be-restored && !Settings.asks-to-restore: VerticalLayout {
             alignment: center;
             Button {

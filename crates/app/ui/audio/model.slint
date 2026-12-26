@@ -35,6 +35,7 @@ export struct AudioCandidate {
 }
 
 export global Audio {
+    in property <string> restarts;
     in property <[AudioTrack]> tracks;
     in property <string> many-tracks;
     in property <string> devices-error;

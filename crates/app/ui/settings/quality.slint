@@ -283,10 +283,10 @@ component QuestionRows inherits VerticalLayout {
     if root.asked.folder != "": SettingRow {
         label: Texts.t("settings.replay.bufferFolder");
         help: root.asked.folder;
-        restarts: true;
+        restarts: root.asked.restarts;
         RowButton {
             text: Texts.t("settings.replay.bufferBrowse");
-            accessible-description: Texts.t("settings.restarts");
+            accessible-description: root.asked.restarts ? Texts.t("settings.restarts") : "";
             clicked => { QualitySettings.change-folder(); }
         }
     }

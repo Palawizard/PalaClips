@@ -92,6 +92,32 @@ fn no_control_of_a_section_is_taken_for_a_choice_of_another() {
 }
 
 #[test]
+fn a_page_says_in_its_title_that_all_of_it_restarts_the_replay() {
+    let app = TestApp::new("settings-restarts");
+    let opened = Opened::at(&app, Place::Capture);
+    let shell = Shell::get(opened.page.ui());
+    let says = |told: &str| {
+        let texts = opened.items(AccessibleRole::Text);
+        texts.iter().any(|text| label(text) == told)
+    };
+    let (all, most) = (
+        "Tout changement redémarre le replay armé",
+        "Tout changement, sauf un nom, redémarre le replay armé",
+    );
+    assert!(says(all));
+    shell.invoke_open_view(Place::Audio);
+    opened.settle();
+    assert!(says(most) && !says(all));
+    shell.invoke_open_view(Place::Settings);
+    for section in Section::ALL {
+        opened.choose_section(section);
+        opened.work_done();
+        assert_eq!(says(all), section == Section::Games, "{section:?}");
+        assert!(!says(most), "{section:?}");
+    }
+}
+
+#[test]
 fn the_settings_open_again_on_the_last_section() {
     let app = TestApp::new("settings-last");
     let opened = Opened::on_settings(&app, Section::Storage);
