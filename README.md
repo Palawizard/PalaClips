@@ -149,7 +149,7 @@ tested with Fortnite (Easy Anti-Cheat).
 
 **The game loses fps when the graphics card is maxed out.** By default the game comes first:
 if the GPU is saturated, the video may stutter, and an alert says so. In Settings → Replay &
-quality, "When the GPU is maxed out" → *Capture first* makes the video smooth, but the game
+quality → Advanced, "When the GPU is maxed out" → *Capture first* makes the video smooth, but the game
 loses about 7% fps. Capping the game's fps also leaves headroom.
 
 **Recording in another quality than the replay.** During such a recording a second encode

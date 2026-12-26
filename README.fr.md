@@ -157,8 +157,8 @@ WASAPI pour le son). Il a été testé avec Fortnite (Easy Anti-Cheat).
 
 **Le jeu perd des fps quand la carte graphique est à fond.** Par défaut, le jeu a la priorité :
 si le GPU est saturé, c'est la vidéo qui peut saccader, et une alerte le signale. Dans
-Réglages → Replay et qualité, "Quand le GPU est à fond" → *Priorité à la capture* rend la
-vidéo fluide, mais le jeu perd environ 7 % de fps. Limiter les fps du jeu laisse aussi de la
+Réglages → Replay et qualité → Avancé, "Quand le GPU est à fond" → *Priorité à la capture*
+rend la vidéo fluide, mais le jeu perd environ 7 % de fps. Limiter les fps du jeu laisse aussi de la
 marge.
 
 **Enregistrer dans une autre qualité que le replay.** Pendant un tel enregistrement, un 2e
