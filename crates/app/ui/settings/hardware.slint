@@ -1,0 +1,83 @@
+import { Theme, Rule, Prose } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Scroller } from "../controls.slint";
+import { Note, RowButton, RestartLegend } from "../settings.slint";
+import { QualitySettings } from "model.slint";
+import { QuestionRow } from "quality.slint";
+
+component CapabilityLine inherits HorizontalLayout {
+    in property <bool> header;
+    in property <string> codec;
+    in property <string> encoder;
+    in property <string> chroma;
+    in property <string> depth;
+    in property <string> limit;
+    spacing: 12px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    for value in [root.codec, root.encoder, root.chroma, root.depth, root.limit]: Text {
+        text: value;
+        horizontal-stretch: 1;
+        min-width: 0px;
+        preferred-width: 0px;
+        color: root.header ? Theme.ink-2 : Theme.ink;
+        font-weight: root.header ? 600 : 400;
+        font-size: root.header ? 13px : 14px;
+        wrap: word-wrap;
+    }
+}
+
+export component HardwareSection inherits Scroller {
+    Note { text: Texts.t("settings.hardware.help"); }
+    RestartLegend { }
+    for question in QualitySettings.questions: QuestionRow {
+        asked: question;
+        wide: true;
+    }
+    VerticalLayout {
+        padding: 20px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 16px;
+            Text {
+                text: Texts.t("settings.hardware.device");
+                color: Theme.ink-2;
+                font-weight: 600;
+            }
+            Prose {
+                horizontal-stretch: 1;
+                text: QualitySettings.device;
+                color: Theme.ink;
+                accessible-live-region: AccessibleLiveness.polite;
+            }
+            if QualitySettings.capabilities.length > 0: RowButton {
+                text: Texts.t("settings.hardware.retry");
+                clicked => { QualitySettings.probe-again(); }
+            }
+        }
+        if QualitySettings.capabilities.length > 0: VerticalLayout {
+            CapabilityLine {
+                header: true;
+                codec: Texts.t("settings.hardware.formats");
+                encoder: Texts.t("settings.replay.encoder");
+                chroma: Texts.t("settings.hardware.chroma");
+                depth: Texts.t("settings.hardware.depth");
+                limit: Texts.t("settings.hardware.limit");
+            }
+            Rule { }
+            for row in QualitySettings.capabilities: CapabilityLine {
+                codec: row.codec;
+                encoder: row.encoder;
+                chroma: row.chroma;
+                depth: row.depth;
+                limit: row.limit;
+            }
+            Prose {
+                text: Texts.t("settings.hardware.probe");
+                font-size: 13px;
+                color: Theme.ink-2;
+            }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}

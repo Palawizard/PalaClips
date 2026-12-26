@@ -45,6 +45,24 @@ pub enum EncoderChoice {
     Auto,
     Hardware,
     Cpu,
+    Device(AdapterId),
+}
+
+// DXGI enumeration order and LUIDs can change after a reboot. Prefer the PCI
+// location, including for two boards of the same model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdapterId {
+    pub vendor: u32,
+    pub device: u32,
+    pub subsystem: u32,
+    pub location: AdapterLocation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum AdapterLocation {
+    Pci([u32; 3]),
+    Luid([u32; 2]),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

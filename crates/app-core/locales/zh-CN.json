@@ -269,11 +269,30 @@
     "nav": "设置分类",
     "sections": {
       "replay": "回放与画质",
+      "hardware": "硬件",
       "games": "游戏",
       "hotkeys": "快捷键",
       "storage": "存储",
       "playback": "播放与片段库",
       "general": "常规"
+    },
+    "hardware": {
+      "link": "编码器与视频格式",
+      "help": "选择显卡后，回放和录屏都用它采集画面并编码。选择软件编码时，默认显卡负责采集，CPU 负责编码。",
+      "replayCodec": "回放编码格式",
+      "recordCodec": "录屏编码格式",
+      "device": "处理设备",
+      "formats": "支持的编码格式",
+      "chroma": "色度采样",
+      "depth": "位深",
+      "bits": "{depth} 位",
+      "limit": "宽 × 高上限",
+      "probing": "检测中…",
+      "unknown": "未确认",
+      "retry": "重新检测",
+      "probe": "色度采样和位深来自试编码输出。标 * 的宽、高仅分别测得上限，其余完整尺寸已通过整帧检测。回放和录屏目前使用 4:2:0、8 位。",
+      "checking": "正在检测编码器…",
+      "missing": "设备不可用"
     },
     "apply": "应用",
     "cancel": "取消",
@@ -431,7 +450,7 @@
       "encoders": {
         "auto": "自动",
         "hardware": "显卡",
-        "cpu": "CPU"
+        "cpu": "软件编码 · CPU"
       },
       "encoderGpu": "使用显卡编码。",
       "encoderMemory": "编码器约占用 {size} 内存",
@@ -646,7 +665,8 @@
     "interface_failed": "无法打开界面（{detail}）。请重启 PalaClips。如果问题仍然存在，请重启 Windows。",
     "diagnostic_failed": "无法导出诊断信息（{detail}）",
     "invalid_config": "设置无效（{detail}）",
-    "no_hardware_encoder": "没有可用的显卡编码器。请更新显卡驱动，或在“设置 → 回放与画质 → 高级”中将编码器设为“CPU”",
+    "adapter_unavailable": "所选显卡不可用，请在“设置 → 硬件”中重新选择编码器",
+    "no_hardware_encoder": "没有可用的显卡编码器。请更新显卡驱动，或在“设置 → 硬件”中选择软件编码",
     "no_video_encoder": "显卡和 CPU 都没有可用的视频编码器。请更新 Windows 和显卡驱动，然后重启 PalaClips",
     "codec_unavailable": "在这台电脑上，所选编码器不支持 {codec}。请选择其他编码格式",
     "unsupported_windows_build": "要单独捕获各应用的音频，需要 Windows 11（内部版本 20348 或更高）。请更新 Windows",

@@ -1,6 +1,6 @@
 import { MenuRow } from "../menu.slint";
 
-export enum SettingsPart { replay, games, hotkeys, storage, playback, general }
+export enum SettingsPart { replay, hardware, games, hotkeys, storage, playback, general }
 
 export struct SectionRow {
     part: SettingsPart,
@@ -80,7 +80,18 @@ export struct QualityQuestion {
     opens-the-shared: bool,
 }
 
+export struct EncoderCapability {
+    codec: string,
+    encoder: string,
+    chroma: string,
+    depth: string,
+    limit: string,
+}
+
 export global QualitySettings {
+    in property <string> device;
+    in property <[EncoderCapability]> capabilities;
+    callback probe-again();
     in property <[QualityTabRow]> tabs;
     in property <int> tab;
     in property <EstimateLine> estimate;

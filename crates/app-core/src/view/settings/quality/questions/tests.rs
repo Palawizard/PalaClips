@@ -72,8 +72,7 @@ fn labels(questions: &[Question]) -> Vec<&str> {
     labels.collect()
 }
 
-const SHARED: [&str; 5] = [
-    "Encodeur",
+const SHARED: [&str; 4] = [
     "Écart entre points de coupe",
     "Quand le GPU est à fond",
     "Codec audio",
@@ -87,7 +86,7 @@ fn each_tab_shows_what_everyone_sets_and_folds_the_rest() {
     let replay = asked(&follows, screen(1440), QualityTab::Replay);
     assert_eq!(labels(&replay.easy)[0], "Durée du replay");
     assert_eq!(labels(&replay.easy)[1..], of_the_video);
-    let expected = ["Après l'appui", "Replay gardé", "Codec"];
+    let expected = ["Après l'appui", "Replay gardé"];
     assert_eq!(labels(&replay.advanced), expected);
     assert_eq!(labels(&replay.shared), SHARED);
     let recording = asked(&follows, screen(1440), QualityTab::Recording);
@@ -96,7 +95,19 @@ fn each_tab_shows_what_everyone_sets_and_folds_the_rest() {
     let own = with_a_recording_of_its_own();
     let recording = asked(&own, screen(1440), QualityTab::Recording);
     assert_eq!(labels(&recording.easy), of_the_video);
-    assert_eq!(labels(&recording.advanced), ["Codec"]);
+    assert!(recording.advanced.is_empty());
+    for (config, expected) in [
+        (&follows, &["Encodeur", "Codec"][..]),
+        (
+            &own,
+            &["Encodeur", "Codec du replay", "Codec de l’enregistrement"][..],
+        ),
+    ] {
+        let hardware = known(config, screen(1440), |facts| facts.hardware_questions());
+        assert_eq!(labels(&hardware.easy), expected);
+        assert!(hardware.easy[0].restarts);
+        assert!(hardware.easy[1].restarts);
+    }
 }
 
 #[test]
@@ -115,11 +126,10 @@ fn only_the_settings_that_restart_the_replay_are_marked() {
             "Images par seconde",
             "Résolution de sortie",
             "Replay gardé",
-            "Codec",
         ];
         let replay = marked(&config, QualityTab::Replay);
-        assert_eq!(replay[..5], of_the_replay);
-        assert_eq!(replay[5..], SHARED);
+        assert_eq!(replay[..4], of_the_replay);
+        assert_eq!(replay[4..], SHARED);
         assert_eq!(marked(&config, QualityTab::Recording), SHARED);
     }
 }
@@ -149,8 +159,7 @@ fn each_folded_setting_is_named_in_the_tabs_that_have_it() {
     type Change = fn(&mut EngineConfig);
     let both = &QualityTab::ALL[..];
     let replay = &[QualityTab::Replay][..];
-    let recording = &[QualityTab::Recording][..];
-    let changes: [(Change, &str, &[QualityTab]); 9] = [
+    let changes: [(Change, &str, &[QualityTab]); 6] = [
         (
             |config| config.replay.after_secs = 30,
             "Après l'appui",
@@ -160,21 +169,6 @@ fn each_folded_setting_is_named_in_the_tabs_that_have_it() {
             |config| config.replay.storage = ReplayStorage::Disk,
             "Replay gardé",
             replay,
-        ),
-        (
-            |config| config.video.codec = VideoCodec::Av1,
-            "Codec",
-            replay,
-        ),
-        (
-            |config| config.record.video.as_mut().expect("video").codec = VideoCodec::Av1,
-            "Codec",
-            recording,
-        ),
-        (
-            |config| config.video.encoder = EncoderChoice::Cpu,
-            "Encodeur",
-            both,
         ),
         (
             |config| config.video.keyframe_interval_secs = 4.0,

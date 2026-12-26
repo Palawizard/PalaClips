@@ -32,6 +32,8 @@ use crate::wiring::on;
 use crate::worker::{Worker, noted};
 use crate::{dialogs, window};
 
+mod capabilities;
+
 const OWNER: Owner = Owner::Settings(Section::Replay);
 
 #[derive(Default)]
@@ -68,6 +70,7 @@ pub struct QualitySection {
     unfolded: Cell<bool>,
     recording: Rc<RecordingSection>,
     state: RefCell<State>,
+    probes: RefCell<capabilities::Probes>,
     asked: RefCell<Vec<Asked>>,
     models: Models,
 }
@@ -88,6 +91,7 @@ impl QualitySection {
             unfolded: Cell::default(),
             recording: RecordingSection::new(ui, core, draft),
             state: RefCell::default(),
+            probes: RefCell::default(),
             asked: RefCell::default(),
             models: Models::default(),
         });
@@ -102,6 +106,17 @@ impl QualitySection {
         shown.set_questions(self.models.easy.model());
         shown.set_advanced(self.models.advanced.model());
         let section = Rc::downgrade(self);
+        on!(shown, section, on_probe_again, |section| {
+            let choice = section.draft.config().video.encoder;
+            {
+                let state = section.state.borrow();
+                section
+                    .probes
+                    .borrow_mut()
+                    .retry(&state.encoders.capabilities(choice));
+            }
+            section.draw(true);
+        });
         on!(shown, section, on_choose_tab, |section, index| {
             section.choose(QualityTab::ALL[index as usize]);
         });
@@ -115,11 +130,27 @@ impl QualitySection {
             .answer(Answer::Storage(ReplayStorage::Disk)));
         on!(shown, section, on_toggle_advanced, |section| {
             section.unfolded.set(!section.unfolded.get());
-            section.draw();
+            section.draw(false);
         });
         on!(shown, section, on_change_folder, |section| section
             .change_folder());
         on!(shown, section, on_answer, |section, question, choice| {
+            let shown = QualitySettings::get(&section.ui);
+            let Some(row) = shown
+                .get_questions()
+                .iter()
+                .chain(shown.get_advanced().iter())
+                .find(|item| item.place == question)
+            else {
+                return;
+            };
+            if row
+                .choices
+                .row_data(choice as usize)
+                .is_none_or(|item| item.disabled)
+            {
+                return;
+            }
             let answer = section.asked(question, |asked| asked.choices.at(choice));
             if let Some(answer) = answer {
                 section.answer(answer);
@@ -176,6 +207,20 @@ impl QualitySection {
         self.state.borrow_mut().estimates.forget();
     }
 
+    pub(super) fn stop_probe(&self) {
+        self.probes.borrow_mut().stop();
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_formats(
+        &self,
+        encoder: &EncoderInfo,
+        rows: Vec<palaclips_engine::encode::FormatCapability>,
+    ) {
+        let target = palaclips_engine::encode::EncoderTarget::for_encoder(encoder).expect("target");
+        self.probes.borrow_mut().remember(target, rows);
+    }
+
     fn estimate(&self, config: &EngineConfig) {
         if self.state.borrow_mut().estimates.ask(config) {
             let config = config.clone();
@@ -195,7 +240,7 @@ impl QualitySection {
 
     fn choose(&self, tab: QualityTab) {
         self.tab.set(tab);
-        self.draw();
+        self.draw(false);
     }
 
     fn asked<T>(&self, question: i32, read: impl FnOnce(&Asked) -> Option<T>) -> Option<T> {
@@ -266,11 +311,13 @@ impl QualitySection {
         );
     }
 
-    pub fn draw(&self) {
+    pub fn draw(&self, hardware: bool) {
         let config = self.draft.config();
         self.estimate(&config);
         let tab = self.tab.get();
-        self.draw_the_tabs(tab, &config);
+        if !hardware {
+            self.draw_the_tabs(tab, &config);
+        }
         let state = self.state.borrow();
         let facts = Facts {
             language: self.core.language(),
@@ -280,6 +327,16 @@ impl QualitySection {
             encoders: &state.encoders,
             free_memory: state.free_memory,
         };
+        if hardware {
+            let shown = QualitySettings::get(&self.ui);
+            let choice = config.video.encoder;
+            shown.set_device(state.encoders.processor_name(facts.language, choice).into());
+            let encoders = state.encoders.capabilities(choice);
+            let rows = self.probes.borrow_mut().table(facts.language, &encoders);
+            shown.set_capabilities(rows.as_slice().into());
+            self.draw_the_questions(facts.hardware_questions());
+            return;
+        }
         let shown = QualitySettings::get(&self.ui);
         let estimate = line_row(&facts.estimate(tab), facts.language);
         if !same_line(&shown.get_estimate(), &estimate) {

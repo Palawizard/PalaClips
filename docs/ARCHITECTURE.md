@@ -234,10 +234,29 @@ charges :
 - Encodeurs `h264/hevc/av1` × `nvenc/amf/qsv`, et sur le processeur `h264_mf` (MFT logiciel de
   Windows, `hw_encoding=0`, CBR) et `libsvtav1` (`rtc=1:rc=2:lp=2`, M10 jusqu'à 720p30, M12
   au-delà), tous détectés par un encodage de test réel (`video_encoders`, `EncoderInfo.hardware`).
-  Choix `video.encoder` = `auto` (matériel si un encodeur matériel marche, sinon CPU),
-  `hardware` ou `cpu` (`pick_encoder`) ; HEVC n'existe qu'en matériel. Au démarrage du replay,
-  `working_encoder` n'essaie que les encodeurs du codec et du type choisis, et tous seulement si
-  aucun de ceux-là ne marche.
+  Réglages → Matériel regroupe le choix de l'encodeur et des codecs de replay et d'enregistrement.
+  `video.encoder` conserve les valeurs `auto` (GPU par défaut, sinon CPU), `hardware` (GPU par
+  défaut exigé) et `cpu` du format 3. Le format 4 protège le choix explicite `{ "device": … }`
+  des anciennes versions. Revenir à un choix générique rétablit le format 3 sur disque.
+- `capture_encoders` teste chaque carte DXGI en 720p60 sur son propre périphérique D3D11.
+  La clé associe fournisseur, modèle, sous-système et adresse PCI de rendu, ou LUID si cette
+  adresse est inconnue. Plusieurs écrans virtuels peuvent partager la même carte. Le LUID peut
+  changer au redémarrage. Une carte choisie absente produit `adapter_unavailable`.
+  `working_encoder` et le test du format de sortie respectent ce choix. Le fil `palaclips-wgc`
+  crée la session Windows Graphics Capture sur la carte choisie. La première texture est
+  vérifiée avant d'ouvrir l'encodeur et partagée avec le second flux. Le choix automatique,
+  la lecture, l'export et la compression conservent leur périphérique par défaut.
+- Dans Matériel, un processus `--probe-video-formats` par encodeur reçoit le choix de carte
+  et de codec sur son entrée standard. La page conserve les résultats par carte et encodeur,
+  annule la mesure en quittant la page ou en changeant de carte et permet de la relancer.
+  Le délai maximal est de 45 secondes par encodeur. Le test détaillé est indépendant du test
+  de disponibilité du moteur et ne touche pas au tampon de replay.
+  `encode::capabilities` énumère les formats YUV proposés par FFmpeg et lit la chroma et la
+  profondeur sur l'image décodée. Les limites de chaque axe sont recherchées sur des images
+  dont l'autre côté mesure 256 pixels. La recherche s'arrête à 32768 sans déclarer cette
+  borne comme une limite du matériel. L'essai aux deux maxima réunis dépend d'un budget
+  mémoire. Sans validation de l'image complète, un astérisque signale les limites séparées.
+  Le tableau décrit les combinaisons vérifiées avec le pilote et la version FFmpeg installés.
 - Encodeur CPU : BGRA → NV12 par le Video Processor dans une texture NV12, une seule relecture
   par texture de staging, puis swscale vers le format de l'encodeur (NV12, ou yuv420p pour
   SVT-AV1). Sans Video Processor (création ou `VideoProcessorBlt` en échec, VM, WARP) :
@@ -496,7 +515,7 @@ d'une erreur système.
 | `onboarding_needed` / `first_launch_checks` / `finish_onboarding` | premier lancement guidé (APP-06) : `onboarding_needed` vaut vrai seulement si `settings.json` n'existait pas (`onboarded` absent d'un fichier existant = déjà fait) ; `first_launch_checks` renvoie `{ windows_build, windows_supported (≥ 20348), clips_dir_problem }` (le dossier des clips est créé et testé par un fichier vide aussitôt supprimé) ; `finish_onboarding` écrit `onboarded: true` ("Passer" et "Terminer"), puis arme le replay si `replay.arm_on_startup` ; avant, le moteur démarre sans l'armer ; une réinitialisation des réglages garde `onboarded` |
 | `export_diagnostic` / `open_diagnostic` | `diagnostic::entries` + `write_archive` vers le zip choisi : `system.txt` (version, Windows, processeur, mémoire, cartes graphiques et pilotes, HAGS, écrans et HDR, encodeurs, périphériques audio), `settings.json` et `logs/*.log` ; chemin du profil remplacé par `%USERPROFILE%` et nom du PC par `[pc]` partout ; nom d'utilisateur et mots du nom complet du compte (`NetUserGetInfo` niveau 10) remplacés par `[user]` dans les noms de périphériques, les réglages et les journaux (pas dans le reste de `system.txt`, où "RTX 4070 SUPER" se ferait masquer) ; titre de fenêtre capturée masqué ; `system.txt` donne aussi le fuseau horaire (les journaux sont en UTC) et, sous "Fichiers omis", chaque fichier illisible avec sa cause ; erreur `diagnostic_failed { detail }`. Même contenu par `palaclips-cli diagnostic --out` ; `open_diagnostic` ouvre dans l'Explorateur le dernier zip exporté pendant la session |
 | `open_clips_dir` | crée le dossier des clips au besoin et l'ouvre dans l'Explorateur ; s'il a disparu alors que la bibliothèque contient des clips, ne crée rien et répond `clips_folder_unreachable` |
-| `encoders` | encodeurs matériels et CPU (`{ name, description, codec, hardware, failure }`) détectés par encodage de test (ENC-01), mis en cache pour la session ; un codec sans encodeur pour le choix courant est grisé dans Réglages |
+| `encoders` | encodeurs matériels et CPU (`{ name, description, codec, hardware, adapter?, failure }`) détectés par encodage de test (ENC-01), mis en cache pour la session. Réglages → Matériel grise les codecs indisponibles sur la carte choisie. |
 | `list_clips` / `clip_games` | clips de la bibliothèque (index SQLite) : filtres `game`, `kind` (`replay` / `recording`, d'après le nom), `favorites`, `since_ms`, `search` (nom ou jeu), tri `newest` / `oldest` / `largest` / `longest` / `name`, `limit` ; seuls les clips du dossier courant (racine + un niveau). Chaque clip : `path`, `name`, `game`, `kind`, `modified_ms`, `size_bytes`, `duration_secs`, `fps` (cadence vidéo moyenne, pas d'image du lecteur), `tracks` (titres), `thumbnail`, `favorite` |
 | `clip_beside` | clip précédent ou suivant dans la liste de `list_clips` (Page préc. et Page suiv. dans le lecteur) ; un clip que les filtres cachent a ses voisins dans toute la bibliothèque ; rien avant le premier ni après le dernier |
 | `get_clip` | un clip de la bibliothèque ; fichier disparu → `file_missing` et retrait de la bibliothèque (`LibraryChanged { removed }`) si le dossier des clips est accessible, chemin inconnu → `clip_unknown`. Sert à ouvrir le lecteur depuis "Derniers clips" |

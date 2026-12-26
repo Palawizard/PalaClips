@@ -1,4 +1,6 @@
+mod adapter;
 mod audio;
+mod capabilities;
 mod convert;
 mod d3d11;
 mod hdr;
@@ -19,7 +21,10 @@ use rsmpeg::ffi;
 use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
+pub use adapter::AdapterInfo;
+pub(crate) use adapter::{capture_device, device_id};
 pub use audio::SoundEncoder;
+pub use capabilities::{EncoderTarget, FormatCapability, probe_formats};
 pub use convert::{GpuConverter, Size, fit_rect, output_size};
 use d3d11::release_memory;
 pub use d3d11::{create_device, frame_texture, render_texture, staging_texture};
@@ -47,6 +52,8 @@ const PROBE_FRAMES: i64 = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct EncoderInfo {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub adapter: Option<AdapterInfo>,
     pub name: String,
     pub description: String,
     pub codec: VideoCodec,
@@ -55,6 +62,13 @@ pub struct EncoderInfo {
 }
 
 impl EncoderInfo {
+    pub fn on_device(&self, choice: EncoderChoice) -> bool {
+        match choice {
+            EncoderChoice::Device(id) => self.adapter.as_ref().is_some_and(|card| card.id == id),
+            _ => self.adapter.as_ref().is_none_or(|card| card.is_default),
+        }
+    }
+
     pub fn is_available(&self) -> bool {
         self.failure.is_none()
     }
@@ -75,9 +89,39 @@ pub fn video_encoders() -> Result<Vec<EncoderInfo>> {
     Ok(encoders)
 }
 
+// Probe each card on its own D3D11 device. File operations and automatic
+// capture still consume only the default device's results.
+pub fn capture_encoders() -> Result<Vec<EncoderInfo>> {
+    let device = create_device()?;
+    let default = device_id(&device)?;
+    let mut encoders: Vec<_> = probed(&device, |_, _| true).collect();
+    release_memory(&device);
+    for (mut card, adapter) in adapter::adapters()? {
+        if card.id == default {
+            card.is_default = true;
+            for encoder in encoders
+                .iter_mut()
+                .filter(|e| e.hardware && e.adapter.is_none())
+            {
+                encoder.adapter = Some(card.clone());
+            }
+            continue;
+        }
+        let Ok(device) = d3d11::device_with(Some(&adapter), Default::default()) else {
+            continue;
+        };
+        encoders.extend(probed(&device, |_, hardware| hardware).map(|mut encoder| {
+            encoder.adapter = Some(card.clone());
+            encoder
+        }));
+        release_memory(&device);
+    }
+    Ok(encoders)
+}
+
 // Opening them all costs a start half a second: the others only matter when no wanted one works.
 pub(crate) fn working_encoder(codec: VideoCodec, choice: EncoderChoice) -> Result<EncoderInfo> {
-    let device = create_device()?;
+    let device = capture_device(choice)?;
     let on_card = choice != EncoderChoice::Cpu;
     let working = probed(&device, |kind, hardware| {
         kind == codec && hardware == on_card
@@ -86,6 +130,9 @@ pub(crate) fn working_encoder(codec: VideoCodec, choice: EncoderChoice) -> Resul
     release_memory(&device);
     match working {
         Some(encoder) => Ok(encoder),
+        None if matches!(choice, EncoderChoice::Device(_)) => {
+            Err(EngineError::CodecUnavailable(codec))
+        }
         None => {
             let encoder = pick_encoder(&video_encoders()?, codec, choice).cloned()?;
             tell_another_codec(codec, &encoder);
@@ -113,6 +160,7 @@ fn probed(
             let (outcome, logs) =
                 log::with_captured_errors(|| probe_encoder(device, &name, PROBE_SIZE, PROBE_FPS));
             EncoderInfo {
+                adapter: None,
                 description: codec.long_name().to_string_lossy().into_owned(),
                 codec: kind,
                 hardware,
@@ -139,16 +187,19 @@ pub fn pick_encoder(
     choice: EncoderChoice,
 ) -> Result<&EncoderInfo> {
     let available = |hardware: bool| {
-        encoders
-            .iter()
-            .filter(move |encoder| encoder.hardware == hardware && encoder.is_available())
+        encoders.iter().filter(move |encoder| {
+            encoder.hardware == hardware && encoder.is_available() && encoder.on_device(choice)
+        })
     };
     let hardware = match choice {
-        EncoderChoice::Hardware => true,
+        EncoderChoice::Hardware | EncoderChoice::Device(_) => true,
         EncoderChoice::Cpu => false,
         EncoderChoice::Auto => available(true).next().is_some(),
     };
     if available(hardware).next().is_none() {
+        if matches!(choice, EncoderChoice::Device(_)) {
+            return Err(EngineError::AdapterUnavailable);
+        }
         return Err(if hardware {
             EngineError::NoHardwareEncoder
         } else {
@@ -227,7 +278,7 @@ pub fn probe_output(
     fps: u32,
 ) -> Result<()> {
     let encoder = pick_encoder(encoders, codec, choice)?;
-    let device = create_device()?;
+    let device = capture_device(choice)?;
     let (outcome, logs) =
         log::with_captured_errors(|| probe_encoder(&device, &encoder.name, size, fps));
     release_memory(&device);
@@ -336,11 +387,85 @@ mod tests {
 
     fn encoder(name: &str, codec: VideoCodec, hardware: bool, works: bool) -> EncoderInfo {
         EncoderInfo {
+            adapter: None,
             name: name.into(),
             description: String::new(),
             codec,
             hardware,
             failure: (!works).then(|| "échec".into()),
+        }
+    }
+
+    #[test]
+    fn capture_devices_reopen_on_the_card_that_passed_the_probe() {
+        let encoders = capture_encoders().expect("enumerate capture encoders");
+        for encoder in encoders.iter().filter(|e| e.is_available()) {
+            let Some(card) = &encoder.adapter else {
+                assert!(!encoder.hardware);
+                println!("software {}", encoder.name);
+                continue;
+            };
+            let choice = EncoderChoice::Device(card.id);
+            let device = capture_device(choice).expect("reopen adapter");
+            assert_eq!(adapter::device_id(&device).expect("id"), card.id);
+            release_memory(&device);
+            let picked = pick_encoder(&encoders, encoder.codec, choice).expect("pick");
+            let started = working_encoder(encoder.codec, choice).expect("start");
+            assert_eq!(picked.name, started.name);
+            println!(
+                "{} default {}, {}",
+                card.name, card.is_default, started.name
+            );
+        }
+    }
+
+    #[test]
+    fn pinned_cards_never_borrow_a_codec_or_fall_back_to_another_card() {
+        use crate::config::{AdapterId, AdapterLocation};
+        let card = |bus| AdapterInfo {
+            id: AdapterId {
+                vendor: 0x8086,
+                device: 1,
+                subsystem: 0,
+                location: AdapterLocation::Pci([bus, 0, 0]),
+            },
+            name: "Same model".into(),
+            is_default: bus == 1,
+        };
+        let on = |bus, codec| EncoderInfo {
+            adapter: Some(card(bus)),
+            ..encoder("qsv", codec, true, true)
+        };
+        let entries = [
+            on(2, VideoCodec::Hevc),
+            on(1, VideoCodec::H264),
+            encoder("h264_mf", VideoCodec::H264, false, true),
+        ];
+        let chosen = EncoderChoice::Device(card(2).id);
+        assert_eq!(
+            pick_encoder(&entries, VideoCodec::Hevc, chosen)
+                .expect("chosen")
+                .adapter,
+            Some(card(2))
+        );
+        assert_eq!(
+            picked(&entries, VideoCodec::H264, chosen),
+            "codec_unavailable"
+        );
+        assert_eq!(
+            picked(&entries, VideoCodec::Hevc, EncoderChoice::Auto),
+            "codec_unavailable"
+        );
+        assert_eq!(
+            picked(&entries[1..], VideoCodec::H264, chosen),
+            "adapter_unavailable"
+        );
+        let restored: EncoderChoice =
+            serde_json::from_value(serde_json::to_value(chosen).expect("save")).expect("load");
+        assert_eq!(restored, chosen);
+        for old in ["auto", "hardware", "cpu"] {
+            let loaded: EncoderChoice = serde_json::from_value(old.into()).expect("legacy");
+            assert_eq!(serde_json::to_value(loaded).expect("save legacy"), old);
         }
     }
 

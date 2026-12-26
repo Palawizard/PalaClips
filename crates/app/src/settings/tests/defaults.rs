@@ -24,6 +24,7 @@ impl Opened {
 fn all_changed(app: &TestApp) {
     let changed = app.core.update(|settings| {
         settings.engine.replay.duration_secs = 120;
+        settings.engine.video.codec = palaclips_engine::config::VideoCodec::Hevc;
         settings.engine.games.always = vec!["game.exe".into()];
         settings.engine.storage.quota_gb = Some(500);
         settings.player.open_with(Opening::Everything);

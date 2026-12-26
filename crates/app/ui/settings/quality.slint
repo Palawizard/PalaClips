@@ -5,6 +5,7 @@ import { SettingRow, Switch, RowButton, RestartLegend, GroupHead, Heads } from "
 import { NumberField, Segments, Select } from "../fields.slint";
 import { Reading } from "../reading.slint";
 import { RecordingRows } from "recording.slint";
+import { Settings, SettingsPart } from "model.slint";
 import { QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, EstimateStyle, TabStep } from "model.slint";
 
 component Tab inherits Pressable {
@@ -216,7 +217,8 @@ component Estimate inherits Rectangle {
     Rule { y: parent.height - 1px; }
 }
 
-component QuestionRow inherits SettingRow {
+export component QuestionRow inherits SettingRow {
+    in property <bool> wide;
     in property <QualityQuestion> asked;
     // What stands between this row and the one before it.
     in property <length> apart;
@@ -251,6 +253,8 @@ component QuestionRow inherits SettingRow {
             picked(choice) => { QualitySettings.answer(root.asked.place, choice); }
         }
         if !root.asked.side-by-side: Select {
+            max-width: root.wide ? 420px : 208px;
+            preferred-width: root.wide ? min(420px, root.width * 0.62) : self.min-width;
             property <int> focus-requests: root.focus-requests;
             changed focus-requests => { self.take-focus(); }
             name: root.asked.name;
@@ -365,6 +369,13 @@ export component QualitySection inherits Scroller {
         accessible-label: QualitySettings.tabs[QualitySettings.tab].text;
         VerticalLayout {
             estimate := Estimate { }
+            SettingRow {
+                label: Texts.t("settings.hardware.link");
+                RowButton {
+                    text: Texts.t("settings.sections.hardware");
+                    clicked => { Settings.open-section(SettingsPart.hardware); }
+                }
+            }
             if QualitySettings.of-recordings: SettingRow {
                 label: Texts.t("settings.replay.sameAsReplay");
                 Switch {

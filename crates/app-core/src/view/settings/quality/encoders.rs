@@ -24,7 +24,7 @@ const CHOICES: [EncoderChoice; 3] = [
 fn choice_key(choice: EncoderChoice) -> &'static str {
     match choice {
         EncoderChoice::Auto => "settings.replay.encoders.auto",
-        EncoderChoice::Hardware => "settings.replay.encoders.hardware",
+        EncoderChoice::Hardware | EncoderChoice::Device(_) => "settings.replay.encoders.hardware",
         EncoderChoice::Cpu => "settings.replay.encoders.cpu",
     }
 }
@@ -116,13 +116,17 @@ impl Encoders {
         let hardware = chip == Chip::Graphics;
         let listed = self.list.items().iter();
         listed
-            .filter(move |encoder| encoder.hardware == hardware && encoder.is_available())
+            .filter(move |encoder| {
+                encoder.hardware == hardware
+                    && encoder.is_available()
+                    && encoder.on_device(EncoderChoice::Auto)
+            })
             .map(|encoder| encoder.codec)
     }
 
     fn chip(&self, choice: EncoderChoice) -> Option<Chip> {
         match choice {
-            EncoderChoice::Hardware => Some(Chip::Graphics),
+            EncoderChoice::Hardware | EncoderChoice::Device(_) => Some(Chip::Graphics),
             EncoderChoice::Cpu => Some(Chip::Processor),
             EncoderChoice::Auto if !self.list.is_known() => None,
             EncoderChoice::Auto if self.works(Chip::Graphics) => Some(Chip::Graphics),
@@ -130,17 +134,107 @@ impl Encoders {
         }
     }
 
-    pub fn choices(&self, language: Language) -> Vec<Offer<EncoderChoice>> {
+    pub fn choices(&self, language: Language, current: EncoderChoice) -> Vec<Offer<EncoderChoice>> {
         let missing = |choice| match choice {
             EncoderChoice::Auto => false,
             EncoderChoice::Hardware => !self.works(Chip::Graphics),
             EncoderChoice::Cpu => !self.works(Chip::Processor),
+            EncoderChoice::Device(_) => self.available(choice).next().is_none(),
         };
-        let choices = CHOICES.into_iter().map(|choice| Offer {
-            disabled: self.list.is_known() && missing(choice),
-            ..Offer::new(choice, text(language, choice_key(choice)))
-        });
-        choices.collect()
+        let mut choices: Vec<_> = CHOICES
+            .into_iter()
+            .map(|choice| Offer {
+                disabled: self.list.is_known() && missing(choice),
+                ..Offer::new(choice, text(language, choice_key(choice)))
+            })
+            .collect();
+        let mut cards = Vec::new();
+        for encoder in self
+            .list
+            .items()
+            .iter()
+            .filter(|e| e.hardware && e.is_available())
+        {
+            let Some(card) = &encoder.adapter else {
+                continue;
+            };
+            let choice = EncoderChoice::Device(card.id);
+            if cards.iter().any(|offer: &Offer<_>| offer.value == choice) {
+                continue;
+            }
+            let backend = match encoder.name.rsplit('_').next() {
+                Some("nvenc") => "NVENC",
+                Some("amf") => "AMF",
+                Some("qsv") => "Quick Sync",
+                _ => &encoder.description,
+            };
+            let label = format!("{backend} · {}", card.name);
+            cards.push(Offer::new(choice, label));
+        }
+        // Keep a legacy hardware-only preference visible until the user replaces it.
+        if !cards.is_empty() && current != EncoderChoice::Hardware {
+            choices.remove(1);
+        }
+        if matches!(current, EncoderChoice::Device(_)) && missing(current) {
+            let key = if self.list.is_known() {
+                "settings.hardware.missing"
+            } else {
+                "settings.hardware.checking"
+            };
+            cards.push(Offer {
+                disabled: true,
+                ..Offer::new(current, text(language, key))
+            });
+        }
+        for i in 0..cards.len() {
+            if cards
+                .iter()
+                .enumerate()
+                .any(|(j, other)| j != i && cards[i].text == other.text)
+            {
+                let name = cards[i].text.clone();
+                for (n, card) in cards
+                    .iter_mut()
+                    .filter(|card| card.text == name)
+                    .enumerate()
+                {
+                    card.text = format!("{name} #{}", n + 1);
+                }
+            }
+        }
+        choices.splice(1..1, cards);
+        choices
+    }
+
+    pub fn available(&self, choice: EncoderChoice) -> impl Iterator<Item = &EncoderInfo> {
+        let chip = self.chip(choice);
+        self.list.items().iter().filter(move |encoder| {
+            encoder.is_available()
+                && encoder.on_device(choice)
+                && encoder.hardware == (chip == Some(Chip::Graphics))
+        })
+    }
+
+    pub fn capabilities(&self, choice: EncoderChoice) -> Vec<&EncoderInfo> {
+        CODECS
+            .into_iter()
+            .flat_map(|codec| self.available(choice).filter(move |e| e.codec == codec))
+            .collect()
+    }
+
+    pub fn processor_name(&self, language: Language, choice: EncoderChoice) -> String {
+        if !self.list.is_known() {
+            return text(language, "settings.hardware.checking");
+        }
+        if self.chip(choice) == Some(Chip::Processor) {
+            return "CPU".into();
+        }
+        self.available(choice)
+            .find_map(|e| e.adapter.as_ref())
+            .map_or_else(
+                || text(language, "settings.hardware.missing"),
+                |card| card.name.clone(),
+            )
     }
 
     pub fn codecs(&self, language: Language, choice: EncoderChoice) -> Vec<Offer<VideoCodec>> {
@@ -153,10 +247,10 @@ impl Encoders {
     }
 
     fn missing_codecs(&self, choice: EncoderChoice) -> Vec<VideoCodec> {
-        let Some(chip) = self.chip(choice).filter(|_| self.list.is_known()) else {
+        if !self.list.is_known() {
             return Vec::new();
-        };
-        let working: Vec<VideoCodec> = self.working(chip).collect();
+        }
+        let working: Vec<VideoCodec> = self.available(choice).map(|e| e.codec).collect();
         let missing = CODECS.into_iter();
         missing.filter(|codec| !working.contains(codec)).collect()
     }
@@ -214,6 +308,11 @@ impl Encoders {
             });
         }
         let (key, warns) = match (self.chip(choice)?, choice) {
+            (Chip::Graphics, EncoderChoice::Device(_))
+                if self.available(choice).next().is_none() =>
+            {
+                ("messages.adapter_unavailable", true)
+            }
             (Chip::Graphics, EncoderChoice::Auto) => ("settings.replay.encoderGpu", false),
             (Chip::Graphics, _) => return None,
             (Chip::Processor, _) if self.works(Chip::Graphics) => {
@@ -242,14 +341,22 @@ impl Encoders {
             }
             Some(Chip::Graphics) => {
                 let kept = self.before_the_processor.take();
-                let Some((replay, recording)) = kept.filter(|_| before == Some(Chip::Processor))
-                else {
-                    return;
-                };
-                let kept = [Some(replay), recording];
-                for (tab, kept) in tabs(config).into_iter().zip(kept) {
-                    if let Some(kept) = kept {
-                        tab.change_video(config, kept.back_in(tab.video(config)));
+                if let Some((replay, recording)) = kept.filter(|_| before == Some(Chip::Processor))
+                {
+                    for (scope, kept) in tabs(config).into_iter().zip([Some(replay), recording]) {
+                        if let Some(kept) = kept {
+                            scope.change_video(config, kept.back_in(scope.video(config)));
+                        }
+                    }
+                }
+                let codecs = self.capabilities(choice);
+                if let Some(first) = codecs.first() {
+                    for scope in tabs(config) {
+                        let mut video = scope.video(config);
+                        if !codecs.iter().any(|e| e.codec == video.codec) {
+                            video.codec = first.codec;
+                            scope.change_video(config, video);
+                        }
                     }
                 }
             }
@@ -334,6 +441,7 @@ mod tests {
 
     fn encoder(codec: VideoCodec, hardware: bool, works: bool) -> EncoderInfo {
         EncoderInfo {
+            adapter: None,
             name: format!("{codec:?}-{hardware}"),
             description: String::new(),
             codec,
@@ -382,7 +490,10 @@ mod tests {
             if refused {
                 encoders.answered(Err(Localized::new("internal_error")));
             }
-            assert_eq!(disabled(&encoders.choices(Language::Fr)), [false; 3]);
+            assert_eq!(
+                disabled(&encoders.choices(Language::Fr, EncoderChoice::Auto)),
+                [false; 3]
+            );
             let codecs = encoders.codecs(Language::Fr, EncoderChoice::Auto);
             assert_eq!(disabled(&codecs), [false; 3]);
             let mut chosen = fast.clone();
@@ -483,9 +594,26 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_saved_adapter_stays_visible_and_cannot_offer_another_cards_codecs() {
+        use palaclips_engine::config::{AdapterId, AdapterLocation};
+        let saved = EncoderChoice::Device(AdapterId {
+            vendor: 0x1002,
+            device: 5,
+            subsystem: 0,
+            location: AdapterLocation::Pci([2, 0, 0]),
+        });
+        let encoders = known(&CODECS);
+        let choices = encoders.choices(Language::ZhCn, saved);
+        assert!(choices.iter().any(|row| row.value == saved && row.disabled));
+        assert!(encoders.capabilities(saved).is_empty());
+        assert_eq!(disabled(&encoders.codecs(Language::ZhCn, saved)), [true; 3]);
+        assert!(encoders.help(Language::ZhCn, saved).expect("missing").warns);
+    }
+
+    #[test]
     fn a_computer_without_a_working_card_says_it_and_only_offers_its_processor() {
         let encoders = known(&[]);
-        let choices = encoders.choices(Language::Fr);
+        let choices = encoders.choices(Language::Fr, EncoderChoice::Auto);
         assert_eq!(disabled(&choices), [false, true, false]);
         let codecs = encoders.codecs(Language::Fr, EncoderChoice::Auto);
         assert_eq!(disabled(&codecs), [false, true, false]);

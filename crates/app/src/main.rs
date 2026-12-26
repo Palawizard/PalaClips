@@ -11,6 +11,7 @@ mod desktop;
 mod dialogs;
 mod draft;
 mod drag;
+mod encoder_probe;
 mod estimates;
 mod fonts;
 mod gallery;
@@ -58,6 +59,13 @@ use crate::instance::{Claim, Handlers, Instance};
 const FIRST_INSTANCE_PATIENCE: Duration = Duration::from_secs(10);
 
 fn main() -> ExitCode {
+    if std::env::args_os().nth(1).as_deref() == Some(encoder_probe::ARG.as_ref()) {
+        return if encoder_probe::child().is_ok() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     let handlers = Handlers {
         opened_again: || app::on_main_thread(app::open_window),
         session_ended: app::end_session,

@@ -269,11 +269,30 @@
     "nav": "Settings sections",
     "sections": {
       "replay": "Replay & quality",
+      "hardware": "Hardware",
       "games": "Games",
       "hotkeys": "Hotkeys",
       "storage": "Storage",
       "playback": "Playback & gallery",
       "general": "General"
+    },
+    "hardware": {
+      "link": "Encoder and video codecs",
+      "help": "The selected graphics card captures and encodes both replay and recordings. With software encoding, the default card captures and the CPU encodes.",
+      "replayCodec": "Replay codec",
+      "recordCodec": "Recording codec",
+      "device": "Processing device",
+      "formats": "Supported codecs",
+      "chroma": "Chroma",
+      "depth": "Bit depth",
+      "bits": "{depth}-bit",
+      "limit": "Max width × height",
+      "probing": "Testing…",
+      "unknown": "Unknown",
+      "retry": "Test again",
+      "probe": "Chroma and bit depth are read from the encoded video. An asterisk (*) marks separately measured width and height limits. Other dimensions were verified with a full frame. Replay and recording use 8-bit 4:2:0.",
+      "checking": "Checking encoders…",
+      "missing": "Device unavailable"
     },
     "apply": "Apply",
     "cancel": "Cancel",
@@ -431,7 +450,7 @@
       "encoders": {
         "auto": "Automatic",
         "hardware": "Graphics card",
-        "cpu": "Processor"
+        "cpu": "Software · CPU"
       },
       "encoderGpu": "Encoding on the graphics card.",
       "encoderMemory": "encoder ≈ {size} in RAM",
@@ -646,7 +665,8 @@
     "interface_failed": "the interface could not open ({detail}). Start PalaClips again and, if the message comes back, restart Windows.",
     "diagnostic_failed": "couldn't export diagnostics: {detail}",
     "invalid_config": "invalid setting: {detail}",
-    "no_hardware_encoder": "no graphics card encoder worked: update your graphics driver, or pick “Processor” in Settings → Replay & quality → Advanced",
+    "adapter_unavailable": "the selected graphics card is unavailable. Choose another encoder in Settings → Hardware",
+    "no_hardware_encoder": "no graphics card encoder worked. Update your graphics driver or select software encoding in Settings → Hardware",
     "no_video_encoder": "no video encoder worked, neither on the graphics card nor on the processor: update Windows and your graphics driver, then restart PalaClips",
     "codec_unavailable": "PalaClips can't encode {codec} on this PC with the chosen encoder: pick another codec",
     "unsupported_windows_build": "per-app audio capture needs Windows 11 (build 20348 or later): update Windows",

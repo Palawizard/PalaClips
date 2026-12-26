@@ -1,8 +1,8 @@
 use palaclips_app_core::testing::capture_started;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::config::{
-    AudioCodec, EncoderChoice, OutputResolution, RecordVideo, ReplayStorage, VideoCodec,
-    VideoQuality,
+    AdapterId, AdapterLocation, AudioCodec, EncoderChoice, OutputResolution, RecordVideo,
+    ReplayStorage, VideoCodec, VideoQuality,
 };
 use palaclips_engine::encode::{EncoderInfo, Size};
 use palaclips_engine::engine::estimate_replay_of;
@@ -89,6 +89,7 @@ fn value(opened: &Opened, role: AccessibleRole, name: &str) -> String {
 
 fn encoder(codec: VideoCodec, hardware: bool) -> EncoderInfo {
     EncoderInfo {
+        adapter: None,
         name: format!("{codec:?}"),
         description: String::new(),
         codec,
@@ -272,7 +273,9 @@ fn a_change_that_waits_is_marked_on_its_tab() {
 fn the_processor_takes_what_it_can_and_the_graphics_card_gives_it_back() {
     let app = TestApp::with_engine("quality-encoder");
     let opened = Opened::on_quality(&app, "Replay");
-    opened.unfold();
+    opened.click_on(AccessibleRole::Button, "Matériel");
+    opened.work_done();
+    assert_eq!(opened.part_shown(), SettingsPart::Hardware);
     // A save tries the encoders of the machine: an armed replay keeps the choices on the page.
     opened.believe_armed();
     let config = || opened.page.settings().draft().config();
@@ -283,19 +286,243 @@ fn the_processor_takes_what_it_can_and_the_graphics_card_gives_it_back() {
     quality.encoders_read(Ok(both));
     opened.settle();
     let before = config().video;
-    opened.choose_answer("Processeur");
+    opened.step("Encodeur", Key::DownArrow);
+    assert_eq!(config().video.encoder, EncoderChoice::Hardware);
+    opened.step("Encodeur", Key::DownArrow);
     assert_eq!(config().video.encoder, EncoderChoice::Cpu);
     assert_eq!(config().video.fps, 30);
-    opened.choose_answer("Carte graphique");
+    opened.step("Encodeur", Key::UpArrow);
     assert_eq!(config().video.fps, before.fps);
-    opened.choose_answer("Automatique");
+    opened.step("Encodeur", Key::UpArrow);
     quality.encoders_read(Ok(processor));
     opened.settle();
-    assert!(!is_enabled(&opened.item(RADIO, "Carte graphique")));
-    let questions = QualitySettings::get(opened.page.ui()).get_advanced();
-    let encoder = questions.iter().find(|question| question.opens_the_shared);
-    let encoder = encoder.expect("encoder");
+    let questions = QualitySettings::get(opened.page.ui()).get_questions();
+    let encoder = questions.row_data(0).expect("encoder");
+    assert!(encoder.choices.row_data(1).expect("graphics").disabled);
     assert!(encoder.warns && encoder.help.starts_with("Aucun encodeur"));
+    opened.step("Encodeur", Key::DownArrow);
+    assert_eq!(config().video.encoder, EncoderChoice::Cpu);
+}
+
+// Checking the model alone misses an empty Text inside a repeated table cell.
+fn assert_format_table(opened: &Opened, rows: &[[&str; 5]]) {
+    use crate::testing::{WIDTH, inside, is_whole};
+
+    let pixels = opened.screen.after(1000);
+    let headings = [
+        "支持的编码格式",
+        "编码器",
+        "色度采样",
+        "位深",
+        "宽 × 高上限",
+    ];
+    let mut cells = opened
+        .items(AccessibleRole::Text)
+        .into_iter()
+        .skip_while(|item| label(item) != headings[0]);
+    for expected in std::iter::once(&headings).chain(rows).flatten() {
+        let cell = cells.next().expect("missing format table cell");
+        assert_eq!(label(&cell), *expected);
+        assert!(is_whole(opened.window(), &cell), "{expected} clipped");
+        let (left, top) = inside(&cell, 0.0, 0.0);
+        let (right, bottom) = inside(&cell, 1.0, 1.0);
+        let mut region = (top.ceil() as usize..bottom as usize).flat_map(|y| {
+            let start = y * WIDTH as usize;
+            &pixels[start + left.ceil() as usize..start + right as usize]
+        });
+        let background = region.next().expect("empty cell bounds");
+        assert!(region.any(|pixel| pixel != background), "{expected} blank");
+    }
+    let note = cells.next().expect("test conditions after the last row");
+    assert!(label(&note).contains("整帧"));
+}
+
+fn install_test_encoders(opened: &Opened) -> (AdapterId, AdapterId) {
+    use palaclips_engine::encode::AdapterInfo;
+
+    let card = |device, name: &str| AdapterInfo {
+        id: AdapterId {
+            vendor: 0x8086,
+            device,
+            subsystem: 0,
+            location: AdapterLocation::Pci([device, 0, 0]),
+        },
+        name: name.into(),
+        is_default: device == 1,
+    };
+    let discrete = card(1, "Discrete");
+    let integrated = card(2, "Integrated");
+    let entry = |card: &AdapterInfo, codec, name: &str| EncoderInfo {
+        adapter: Some(card.clone()),
+        name: name.into(),
+        ..encoder(codec, true)
+    };
+    let adapters = vec![
+        entry(&discrete, VideoCodec::H264, "h264_nvenc"),
+        entry(&integrated, VideoCodec::H264, "h264_qsv"),
+        entry(&integrated, VideoCodec::Hevc, "hevc_qsv"),
+        EncoderInfo {
+            name: "h264_mf".into(),
+            ..encoder(VideoCodec::H264, false)
+        },
+        EncoderInfo {
+            name: "libsvtav1".into(),
+            ..encoder(VideoCodec::Av1, false)
+        },
+    ];
+    let format = |chroma: &str, depth, width, height, full_frame| {
+        palaclips_engine::encode::FormatCapability {
+            chroma: chroma.into(),
+            depth,
+            width: Some(width),
+            height: Some(height),
+            full_frame,
+        }
+    };
+    let quality = opened.page.settings().quality();
+    quality.set_formats(&adapters[0], vec![format("4:2:0", 8, 4096, 4096, true)]);
+    quality.set_formats(&adapters[1], vec![format("4:2:0", 8, 4096, 2160, true)]);
+    quality.set_formats(
+        &adapters[2],
+        vec![
+            format("4:2:0", 10, 8192, 4352, true),
+            format("4:4:4", 10, 8192, 5460, true),
+        ],
+    );
+    quality.set_formats(&adapters[3], vec![format("4:2:0", 8, 8192, 8192, true)]);
+    quality.set_formats(&adapters[4], vec![format("4:2:0", 10, 16384, 8704, false)]);
+    quality.encoders_read(Ok(adapters));
+    opened.settle();
+    (discrete.id, integrated.id)
+}
+
+#[test]
+fn hardware_uses_the_cards_own_codecs_and_keeps_separate_recording_settings() {
+    let app = TestApp::with_engine("hardware-choices");
+    app.core
+        .update(|settings| {
+            let engine = &mut settings.engine;
+            engine.record.video = Some(RecordVideo::from_video(&engine.video));
+        })
+        .expect("independent recording");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    opened.believe_armed();
+    let (discrete, integrated) = install_test_encoders(&opened);
+    let shown = QualitySettings::get(opened.page.ui());
+    let config = || opened.page.settings().draft().config();
+    let device = || shown.get_questions().row_data(0).expect("device");
+    assert_eq!(device().choices.row_count(), 4);
+    opened.pick("Encodeur", "NVENC · Discrete");
+    opened.work_done();
+    assert_eq!(config().video.encoder, EncoderChoice::Device(discrete));
+    assert_eq!(shown.get_capabilities().row_count(), 1);
+    opened.item(AccessibleRole::Text, "h264_nvenc");
+    opened.step("Encodeur", Key::DownArrow);
+    assert_eq!(
+        value(&opened, COMBOBOX, "Encodeur"),
+        "Quick Sync · Integrated"
+    );
+    assert_eq!(config().video.encoder, EncoderChoice::Device(integrated));
+    assert_eq!(shown.get_device(), "Integrated");
+    assert_eq!(shown.get_capabilities().row_count(), 3);
+    shown.invoke_answer(2, 1);
+    opened.settle();
+    assert_eq!(config().record_video().codec, VideoCodec::Hevc);
+    assert_eq!(config().video.codec, VideoCodec::H264);
+    shown.invoke_answer(1, 2);
+    assert_eq!(config().video.codec, VideoCodec::H264, "AV1 disabled");
+    opened.resize(900, 600);
+    assert!(
+        opened.reach_every_control() >= 7,
+        "encoder and two codec groups"
+    );
+    opened.assert_every_language_fits(&app);
+    shown.invoke_answer(0, 1);
+    assert_eq!(config().record_video().codec, VideoCodec::H264);
+    assert_eq!(config().video.encoder, EncoderChoice::Device(discrete));
+    opened.settle();
+    opened.item(AccessibleRole::Text, "h264_nvenc");
+}
+
+#[test]
+fn hardware_draws_only_the_selected_encoders_supported_formats() {
+    let app = TestApp::with_engine("hardware-table");
+    app.core
+        .set_language(palaclips_app_core::i18n::LanguageSetting::ZhCn)
+        .expect("Chinese");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    opened.believe_armed();
+    install_test_encoders(&opened);
+    let gpu = [
+        ["H.264", "h264_qsv", "4:2:0", "8 位", "4096 × 2160"],
+        ["HEVC", "hevc_qsv", "4:2:0", "10 位", "8192 × 4352"],
+        ["HEVC", "hevc_qsv", "4:4:4", "10 位", "8192 × 5460"],
+    ];
+    let cpu = [
+        ["H.264", "h264_mf", "4:2:0", "8 位", "8192 × 8192"],
+        ["AV1", "libsvtav1", "4:2:0", "10 位", "16384 × 8704*"],
+    ];
+    for (choice, rows) in [
+        ("Quick Sync · Integrated", &gpu[..]),
+        ("软件编码", &cpu[..]),
+        ("Quick Sync · Integrated", &gpu[..]),
+    ] {
+        opened.pick("编码器", choice);
+        opened.work_done();
+        assert_format_table(&opened, rows);
+    }
+    opened.click_on(AccessibleRole::Button, "重新检测");
+    opened.settle();
+    let shown = QualitySettings::get(opened.page.ui());
+    assert!(
+        shown
+            .get_capabilities()
+            .iter()
+            .all(|row| row.limit == "检测中…" && row.chroma.is_empty() && row.depth.is_empty())
+    );
+}
+
+#[test]
+#[ignore = "requires a Windows display and a working hardware encoder"]
+fn hardware_picker_saves_and_reloads_the_probed_card_and_software() {
+    let app = TestApp::with_engine("hardware-save");
+    let available = app.core.encoders().expect("probes");
+    let card = available
+        .iter()
+        .filter(|e| e.is_available())
+        .find_map(|e| e.adapter.as_ref())
+        .expect("hardware encoder");
+    app.core
+        .update(|settings| {
+            settings.engine.video.resolution = OutputResolution::Height { height: 720 };
+            settings.engine.video.fps = 30;
+        })
+        .expect("720p30");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    let shown = QualitySettings::get(opened.page.ui());
+    let picker = || shown.get_questions().row_data(0).expect("encoder");
+    let row = picker()
+        .choices
+        .iter()
+        .find(|row| row.text.contains(&card.name))
+        .expect("probed card");
+    let saved = || {
+        palaclips_app_core::settings::load(&app.dir.join("settings.json"))
+            .settings
+            .engine
+            .video
+            .encoder
+    };
+    opened.pick("Encodeur", &row.text);
+    opened.work_done();
+    assert_eq!(opened.footer().get_error(), "");
+    assert_eq!(saved(), EncoderChoice::Device(card.id));
+    assert_eq!(shown.get_device(), card.name.as_str());
+    opened.pick("Encodeur", "Logiciel");
+    opened.work_done();
+    assert_eq!(opened.footer().get_error(), "");
+    assert_eq!(saved(), EncoderChoice::Cpu);
+    assert_eq!(shown.get_device(), "CPU");
 }
 
 #[test]
@@ -431,8 +658,10 @@ fn every_control_of_the_quality_section_can_be_reached() {
     opened.believe_the_screen(&app.core.config());
     for (tab, folded, least) in [
         ("Replay", true, 20),
-        ("Replay", false, 40),
-        ("Enregistrement", false, 40),
+        // The six encoder and codec radio buttons moved to Hardware.
+        // A link and a section entry now lead to that page.
+        ("Replay", false, 36),
+        ("Enregistrement", false, 36),
         ("Enregistrement", true, 20),
     ] {
         opened.click_on(TAB, tab);
@@ -441,6 +670,7 @@ fn every_control_of_the_quality_section_can_be_reached() {
             opened.resize(900, 600);
             opened.press(Key::Home);
         }
+        opened.item(AccessibleRole::Button, "Matériel");
         let controls = opened.reach_every_control();
         assert!(controls >= least, "{tab} {folded} {controls}");
         opened.assert_every_language_fits(&app);

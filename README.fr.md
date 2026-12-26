@@ -161,6 +161,27 @@ Réglages → Replay et qualité → Avancé, "Quand le GPU est à fond" → *Pr
 rend la vidéo fluide, mais le jeu perd environ 7 % de fps. Limiter les fps du jeu laisse aussi de la
 marge.
 
+**Utiliser le GPU intégré pendant le jeu.** Dans Réglages → Matériel, choisis l'encodeur
+associé au modèle de ton GPU intégré. La capture, la conversion et l'encodage du replay et de
+l'enregistrement passent par cette carte. Windows peut encore copier des images entre GPU.
+Le mode automatique conserve la carte par défaut de Windows et utilise le processeur si elle
+n'a pas d'encodeur disponible. En mode logiciel, la carte par défaut assure la capture.
+
+Le tableau indique le sous-échantillonnage et la profondeur de couleur des images de test
+encodées puis décodées pour chaque codec du périphérique choisi. Un astérisque indique
+que les limites de largeur et de hauteur ont été vérifiées séparément uniquement.
+Un tiret indique une limite inconnue. *Retester* relance la mesure. Le test sollicite
+brièvement le GPU ou le processeur. Une seule image ne garantit pas une cadence soutenue.
+Le replay et l'enregistrement restent en 4:2:0 sur 8 bits avec leurs propres limites de taille.
+
+Choisis ici le codec du replay et, si *Comme le replay* est désactivé, celui de
+l'enregistrement. Un changement de carte remplace les codecs incompatibles par le
+premier format disponible.
+La résolution et la cadence choisies sont testées à la sauvegarde. Appliquer la modification
+redémarre un replay armé et vide le tampon. Relance l'appli après un changement de carte.
+Si la carte choisie manque, sélectionne un autre encodeur. Avant de revenir à une ancienne
+version, applique le mode automatique ou logiciel pour qu'elle puisse relire les réglages.
+
 **Enregistrer dans une autre qualité que le replay.** Pendant un tel enregistrement, un 2e
 encodage tourne sur la carte graphique. Mesuré sur une RTX 4070 Super dans Fortnite : aucune
 perte mesurable quand le 2e flux est plus léger (par exemple replay en 1440p60 et
@@ -179,7 +200,7 @@ lancement le signale et passe en 1080p à 30 i/s. Compte environ un cœur du pro
 Fortnite plafonné à 225 i/s : aucune perte de fps moyenne, mais les 1 % d'images les plus lentes
 baissent de 3 à 5 % (rien avec la carte graphique). L'encodeur prend aussi de la mémoire :
 environ 170 Mo en 1080p (90 Mo en 720p) en H.264, 150 Mo en AV1 ; Réglages → Replay et qualité
-l'ajoute à l'estimation. Réglages → Replay et qualité → Avancé →
+l'ajoute à l'estimation. Réglages → Matériel →
 *Encodeur* permet aussi de forcer la carte graphique ou le processeur. Si une alerte dit que le
 processeur n'arrive pas à suivre, baisse la résolution ou les images par seconde (720p30 est le
 plus léger). 

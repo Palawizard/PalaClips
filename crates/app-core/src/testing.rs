@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::chime::Sound;
 use palaclips_engine::config::AudioCodec;
-use palaclips_engine::encode::{EncoderInfo, SoundEncoder, video_encoders};
+use palaclips_engine::encode::{EncoderInfo, SoundEncoder, capture_encoders};
 use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind};
 use palaclips_engine::foreground::ForegroundWindow;
 use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan};
@@ -27,7 +27,7 @@ use crate::{AppCore, AppEvent, Shell};
 const PATIENCE: Duration = Duration::from_secs(20);
 
 // Every encoder is really opened to know if it works: once is enough for all the tests.
-static ENCODERS: LazyLock<Option<Vec<EncoderInfo>>> = LazyLock::new(|| video_encoders().ok());
+static ENCODERS: LazyLock<Option<Vec<EncoderInfo>>> = LazyLock::new(|| capture_encoders().ok());
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir()

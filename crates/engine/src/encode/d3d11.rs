@@ -3,7 +3,7 @@ use std::ffi::c_void;
 use rsmpeg::avutil::{AVFrame, AVHWDeviceContext, AVHWFramesContext};
 use rsmpeg::ffi;
 use windows::Win32::Foundation::HMODULE;
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN};
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_READ,
     D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_FLAG,
@@ -13,7 +13,7 @@ use windows::Win32::Graphics::Direct3D11::{
     ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC};
-use windows::Win32::Graphics::Dxgi::IDXGIDevice3;
+use windows::Win32::Graphics::Dxgi::{IDXGIAdapter, IDXGIDevice3};
 use windows::core::Interface;
 
 use super::convert::Size;
@@ -41,21 +41,31 @@ struct AVD3D11VAFramesContext {
 }
 
 pub fn create_device() -> Result<ID3D11Device> {
-    device_with(D3D11_CREATE_DEVICE_FLAG(0))
+    device_with(None, D3D11_CREATE_DEVICE_FLAG(0))
 }
 
 // The driver threads this turns off take memory and bring nothing to playback.
 pub fn create_playback_device() -> Result<ID3D11Device> {
-    device_with(D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS)
+    device_with(
+        None,
+        D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS,
+    )
 }
 
-fn device_with(extra: D3D11_CREATE_DEVICE_FLAG) -> Result<ID3D11Device> {
+pub(super) fn device_with(
+    adapter: Option<&IDXGIAdapter>,
+    extra: D3D11_CREATE_DEVICE_FLAG,
+) -> Result<ID3D11Device> {
     let mut device = None;
     // SAFETY: all out-pointers are valid for the duration of the call.
     unsafe {
         D3D11CreateDevice(
-            None,
-            D3D_DRIVER_TYPE_HARDWARE,
+            adapter,
+            if adapter.is_some() {
+                D3D_DRIVER_TYPE_UNKNOWN
+            } else {
+                D3D_DRIVER_TYPE_HARDWARE
+            },
             HMODULE::default(),
             D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT | extra,
             None,

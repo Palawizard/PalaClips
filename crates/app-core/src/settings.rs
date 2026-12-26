@@ -1,14 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use palaclips_engine::EngineConfig;
-use palaclips_engine::config::{AudioSettings, DefaultNames};
+use palaclips_engine::config::{AudioSettings, DefaultNames, EncoderChoice};
 use palaclips_engine::events::Localized;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::i18n::{self, Language, LanguageSetting};
 
-pub const SETTINGS_VERSION: u32 = 3;
+pub const SETTINGS_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -326,7 +326,15 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let temporary: PathBuf = path.with_extension("json.tmp");
-    let text = serde_json::to_string_pretty(settings).map_err(std::io::Error::other)?;
+    // Version 3 only understands string encoder choices. Keep those files usable
+    // there, but let older builds protect a pinned device as a newer format.
+    let mut stored = settings.clone();
+    if stored.schema_version == 4
+        && !matches!(stored.engine.video.encoder, EncoderChoice::Device(_))
+    {
+        stored.schema_version = 3;
+    }
+    let text = serde_json::to_string_pretty(&stored).map_err(std::io::Error::other)?;
     std::fs::write(&temporary, text)?;
     std::fs::rename(&temporary, path)
 }
@@ -346,6 +354,35 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).expect("scratch dir");
         dir.join("settings.json")
+    }
+
+    #[test]
+    fn only_pinning_a_device_requires_the_new_settings_format() {
+        use palaclips_engine::config::{AdapterId, AdapterLocation};
+        let path = scratch("encoder-version");
+        let mut settings = Settings::default();
+        let adapter = AdapterId {
+            vendor: 0x8086,
+            device: 1,
+            subsystem: 0,
+            location: AdapterLocation::Pci([0, 2, 0]),
+        };
+        for (choice, version) in [
+            (EncoderChoice::Hardware, 3),
+            (EncoderChoice::Device(adapter), 4),
+            (EncoderChoice::Cpu, 3),
+            (EncoderChoice::Auto, 3),
+        ] {
+            settings.engine.video.encoder = choice;
+            save(&path, &settings).expect("save");
+            let stored: Value =
+                serde_json::from_slice(&std::fs::read(&path).expect("file")).expect("json");
+            assert_eq!(stored["schema_version"], version);
+            let read = load(&path);
+            assert!(read.writable && read.problem.is_none());
+            assert_eq!(read.settings.engine.video.encoder, choice);
+            assert_eq!(read.settings.engine.record_video().encoder, choice);
+        }
     }
 
     #[test]

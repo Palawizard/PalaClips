@@ -15,6 +15,8 @@ pub fn restored(section: Section, config: &EngineConfig) -> EngineConfig {
                 ..usual.replay
             };
             restored.video = VideoSettings {
+                encoder: config.video.encoder,
+                codec: config.video.codec,
                 capture_cursor: config.video.capture_cursor,
                 draw_border: config.video.draw_border,
                 ..usual.video
@@ -25,6 +27,13 @@ pub fn restored(section: Section, config: &EngineConfig) -> EngineConfig {
                 ..restored.audio
             };
             restored.record = usual.record;
+        }
+        Section::Hardware => {
+            restored.video.encoder = usual.video.encoder;
+            restored.video.codec = usual.video.codec;
+            if let Some(video) = restored.record.video.as_mut() {
+                video.codec = usual.video.codec;
+            }
         }
         Section::Games => restored.games = usual.games,
         Section::Storage => restored.storage = usual.storage,
@@ -53,7 +62,11 @@ pub fn choices(section: Section, shown: &Preferences) -> Vec<Choice> {
             Choice::PlayOnClick(usual.play_on_click),
             Choice::AskBeforeReplacing(usual.ask_before_replacing),
         ],
-        Section::Replay | Section::Games | Section::Hotkeys | Section::Storage => Vec::new(),
+        Section::Replay
+        | Section::Hardware
+        | Section::Games
+        | Section::Hotkeys
+        | Section::Storage => Vec::new(),
     };
     let unknown =
         |choice: &Choice| shown.autostart.is_none() && matches!(choice, Choice::Autostart(_));
@@ -78,9 +91,11 @@ pub fn question_key(section: Section) -> &'static str {
     match section {
         Section::Games => "settings.defaults.games",
         Section::Storage => "settings.defaults.storage",
-        Section::Replay | Section::Hotkeys | Section::Playback | Section::General => {
-            "settings.defaults.question"
-        }
+        Section::Replay
+        | Section::Hardware
+        | Section::Hotkeys
+        | Section::Playback
+        | Section::General => "settings.defaults.question",
     }
 }
 

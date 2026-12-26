@@ -326,7 +326,8 @@ export component Select inherits Pressable {
     callback picked(int);
 
     function step(by: int) {
-        if root.current + by >= 0 && root.current + by < root.choices.length { root.picked(root.current + by); }
+        let next = Menus.next(root.choices, root.current, by);
+        if next >= 0 && (next - root.current) * by > 0 { root.picked(next); }
     }
 
     label: root.name;
