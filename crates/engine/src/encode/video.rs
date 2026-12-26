@@ -494,11 +494,15 @@ mod tests {
 
     #[test]
     fn an_amd_card_is_not_held_to_a_peak_that_h264_does_not_take() {
-        let held =
-            |encoder, bit_rate| private_options_of(encoder, bit_rate).contains("enforce_hrd=true");
-        assert!(held("h264_amf", 100_000_000));
-        assert!(!held("h264_amf", 100_001_000));
-        assert!(held("hevc_amf", 200_000_000) && held("av1_amf", 200_000_000));
+        let differs = |encoder, bit_rate| {
+            private_options_of(encoder, bit_rate) != private_options_of(encoder, 50_000_000)
+        };
+        assert!(!differs("h264_amf", 100_000_000));
+        assert_eq!(
+            private_options_of("h264_amf", 100_001_000),
+            "quality=0,preset=0,rc=1"
+        );
+        assert!(!differs("hevc_amf", 200_000_000) && !differs("av1_amf", 200_000_000));
     }
 
     #[test]
