@@ -144,6 +144,27 @@ fn a_list_that_cannot_be_read_says_why_and_keeps_the_last_cards() {
 }
 
 #[test]
+fn the_options_come_after_the_screens_and_the_windows() {
+    let app = TestApp::with_engine("capture-order");
+    let opened = Opened::on_capture(&app, desktop(2));
+    opened.resize(1180, 1200);
+    let top = |item: slint::private_unstable_api::re_exports::ItemRc| {
+        item.map_to_window(item.geometry().origin).y
+    };
+    let cards =
+        ["Écran un", "Écran deux"].map(|name| top(opened.item(AccessibleRole::Button, name)));
+    let options = ["Afficher le curseur", "Bordure jaune de Windows"]
+        .map(|name| top(opened.item(AccessibleRole::Switch, name)));
+    assert!(
+        cards.iter().all(|card| *card < options[0]),
+        "{cards:?} {options:?}"
+    );
+    assert!(options[0] < options[1]);
+    opened.press(Key::Home);
+    assert!(opened.reach_every_control() > 0);
+}
+
+#[test]
 fn nothing_is_said_to_be_missing_before_the_first_list() {
     let app = TestApp::new("capture-first-list");
     let opened = Opened::at(&app, Place::Capture);

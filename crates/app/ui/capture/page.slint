@@ -1,4 +1,4 @@
-import { Theme, Icon, Title, Prose, Motion } from "../theme.slint";
+import { Theme, Icon, Title, Prose, Rule, Motion } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Button, Scroller, OwnId } from "../controls.slint";
 import { PageHead, Switch, SettingRow, LoadError, ConfigFooter } from "../settings.slint";
@@ -214,6 +214,21 @@ export component CapturePage inherits Rectangle {
         }
         Scroller {
             vertical-stretch: 1;
+            if Capture.list-error != "": LoadError { text: Capture.list-error; }
+            if Capture.ready: Cards {
+                title: Texts.t("settings.capture.screens");
+                empty: Texts.t("settings.capture.noScreens");
+                cards: Capture.monitors;
+                columns: root.columns;
+            }
+            if Capture.ready: Cards {
+                title: Texts.t("settings.capture.windows");
+                empty: Texts.t("settings.capture.noWindows");
+                cards: Capture.windows;
+                columns: root.columns;
+            }
+            Rectangle { height: 20px; }
+            Rule { }
             SettingRow {
                 label: Texts.t("settings.capture.cursor");
                 Switch {
@@ -231,20 +246,6 @@ export component CapturePage inherits Rectangle {
                     toggled(checked) => { Capture.set-border(checked); }
                 }
             }
-            if Capture.list-error != "": LoadError { text: Capture.list-error; }
-            if Capture.ready: Cards {
-                title: Texts.t("settings.capture.screens");
-                empty: Texts.t("settings.capture.noScreens");
-                cards: Capture.monitors;
-                columns: root.columns;
-            }
-            if Capture.ready: Cards {
-                title: Texts.t("settings.capture.windows");
-                empty: Texts.t("settings.capture.noWindows");
-                cards: Capture.windows;
-                columns: root.columns;
-            }
-            Rectangle { height: 20px; }
             Rectangle { vertical-stretch: 1; }
         }
         ConfigFooter { }
