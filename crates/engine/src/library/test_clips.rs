@@ -1,3 +1,4 @@
+use std::ffi::CStr;
 use std::path::{Path, PathBuf};
 
 use rsmpeg::avcodec::{AVCodec, AVCodecContext, AVPacket};
@@ -15,11 +16,11 @@ use crate::packets::shift_back;
 const FPS: i32 = 30;
 
 fn video_packets(source: &Source) -> (MuxStream, Vec<AVPacket>) {
-    let (width, fps) = (source.width, source.fps);
-    let codec = AVCodec::find_encoder(ffi::AV_CODEC_ID_MPEG4).expect("mpeg4");
+    let (width, height, fps) = (source.width, source.height, source.fps);
+    let codec = AVCodec::find_encoder_by_name(source.image_codec).expect("encoder");
     let mut context = AVCodecContext::new(&codec);
     context.set_width(width);
-    context.set_height(180);
+    context.set_height(height);
     context.set_pix_fmt(ffi::AV_PIX_FMT_YUV420P);
     context.set_time_base(ra(1, fps));
     context.set_framerate(ra(fps, 1));
@@ -39,7 +40,7 @@ fn video_packets(source: &Source) -> (MuxStream, Vec<AVPacket>) {
     let mut packets = Vec::new();
     for index in 0..source.image_seconds.unwrap_or(source.seconds) * fps {
         let luma = ((index % fps) * 8 % 256) as u8;
-        let mut frame = plain_image([luma, 128, 128], width, 180);
+        let mut frame = plain_image([luma, 128, 128], width, height);
         frame.set_pts(i64::from(index));
         context.send_frame(Some(&frame)).expect("send");
         while let Ok(packet) = context.receive_packet() {
@@ -76,9 +77,11 @@ pub(crate) struct Source {
     pub(crate) image_dts: fn(i64) -> i64,
     pub(crate) container: Container,
     pub(crate) codec: AudioCodec,
+    pub(crate) image_codec: &'static CStr,
     pub(crate) tracks: usize,
     pub(crate) titles: [&'static str; 3],
     pub(crate) width: i32,
+    pub(crate) height: i32,
     pub(crate) fps: i32,
     pub(crate) reordered: i32,
     pub(crate) clock_starts_at_secs: f64,
@@ -95,9 +98,11 @@ impl Source {
             image_dts: |dts| dts,
             container: Container::Usual,
             codec: AudioCodec::Aac,
+            image_codec: c"mpeg4",
             tracks: 2,
             titles: ["Mix", "Discord", "Jeu"],
             width: 320,
+            height: 180,
             fps: FPS,
             reordered: 0,
             clock_starts_at_secs: 0.0,

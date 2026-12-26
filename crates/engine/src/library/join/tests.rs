@@ -300,7 +300,72 @@ fn a_clip_that_skipped_images_still_has_the_fps_of_the_others() {
     let average = average(&request.sources[1]).expect("fps");
     assert!(average < 29.0, "{average}: nothing was skipped");
     join(&request).expect("joined");
+    let both = request.sources.iter();
+    let images: usize = both.map(|clip| image_count(clip).expect("images")).sum();
+    assert_eq!(image_count(&request.output).expect("images"), images);
+    let both = request.sources.iter();
+    let lasting = |clip: &Path| probe_clip(clip).expect("clip").duration_secs;
+    let expected: f64 = both.map(|clip| lasting(clip)).sum();
+    let joined = lasting(&request.output);
+    assert!(
+        (joined - expected).abs() <= IMAGE_SECS,
+        "{joined} for {expected}"
+    );
     std::fs::remove_dir_all(&dir).ok();
+}
+
+fn decoded_images(path: &Path) -> Vec<f64> {
+    let mut input = open_input(path).expect("input");
+    let (parameters, base) = {
+        let stream = &input.streams()[0];
+        (stream.codecpar().clone(), stream.time_base)
+    };
+    let mut images = decoder(&parameters, base).expect("decoder");
+    let mut seen = Vec::new();
+    loop {
+        let packet = input.read_packet().expect("packet");
+        if packet
+            .as_ref()
+            .is_some_and(|packet| packet.stream_index != 0)
+        {
+            continue;
+        }
+        let decoded = frames(&mut images, packet.as_ref()).expect("decoded");
+        seen.extend(
+            decoded
+                .iter()
+                .map(|frame| seconds(frame.best_effort_timestamp, base)),
+        );
+        if packet.is_none() {
+            return seen;
+        }
+    }
+}
+
+#[test]
+fn every_image_is_decoded_in_order_past_the_joint_for_each_codec_of_a_clip() {
+    crate::encode::route_ffmpeg_logs();
+    for image_codec in [c"libopenh264", c"libkvazaar", c"libsvtav1"] {
+        let dir = scratch(
+            "join",
+            &format!("decoded-{}", image_codec.to_string_lossy()),
+        );
+        let of = |seconds| Source {
+            image_codec,
+            // The HEVC encoder takes nothing but multiples of 8.
+            height: 184,
+            ..Source::lasting(seconds)
+        };
+        let request = request(&dir, written(&dir, &[of(1), of(2)]));
+        join(&request).expect("joined");
+        let seen = decoded_images(&request.output);
+        assert_eq!(seen.len(), 90, "{image_codec:?}");
+        let steps = seen.windows(2).map(|pair| pair[1] - pair[0]);
+        for step in steps {
+            assert!((step - IMAGE_SECS).abs() < 0.002, "{image_codec:?}: {step}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }
 
 fn of_clip(refused: Result<()>) -> (String, EngineError) {
