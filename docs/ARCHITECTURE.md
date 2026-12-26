@@ -255,7 +255,8 @@ charges :
   celle de chaque format refusé. Il tourne en priorité basse
   et s'arrête avec l'application, même si elle plante (Job Object).
   La mesure peut retarder la capture (jusqu'à 0,4 s relevé avec une carte Intel et une RTX 4060
-  mesurées ensemble) : replay armé ou enregistrement en cours, elle ne part que par le bouton.
+  mesurées ensemble) : replay armé ou enregistrement en cours, elle ne part que par le bouton. Une
+  capture qui commence arrête la mesure en cours.
   Le délai maximal est de 45 secondes par encodeur. Le test détaillé est indépendant du test
   de disponibilité du moteur et ne touche pas au tampon de replay.
   `encode::capabilities` énumère les formats YUV proposés par FFmpeg et lit la chroma et la
