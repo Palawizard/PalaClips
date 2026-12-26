@@ -5,10 +5,10 @@ use std::time::{Duration, Instant};
 
 use palaclips_engine::EngineError;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::ExportRequest;
+use palaclips_engine::library::{ExportRequest, free_path};
 
 use crate::AppCore;
-use crate::export::{CANCELLED, unique_path};
+use crate::export::CANCELLED;
 use crate::shell::AppEvent;
 
 // The time a player takes to close, and whatever else reads a new file for a moment.
@@ -111,7 +111,7 @@ impl AppCore {
         }
         let stem = clip.file_stem().unwrap_or_default().to_string_lossy();
         let aside = clip.with_file_name(format!("{stem}_original.mp4"));
-        let aside = unique_path(&aside, |_| false);
+        let aside = free_path(&aside, |_| false);
         self.with_library(|library| {
             let known = library.clip(clip)?.ok_or(EngineError::FileMissing)?;
             let keeps_mix = !request.mix && request.tracks.len() == known.tracks.len();

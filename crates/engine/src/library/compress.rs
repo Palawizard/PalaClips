@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::WHOLE_SLACK_SECS;
 use super::compress_audio::{AudioSelection, audio_layout};
-use super::export::{ExportRequest, MIN_EXPORT_SECS, copy_whole, partial_path, publish};
+use super::export::{ExportRequest, MIN_EXPORT_SECS, copy_whole, free_path, partial_path, publish};
 use super::losses::Losses;
 use super::streams::{Streams, UNKNOWN_FPS};
 use crate::config::VideoCodec;
@@ -285,19 +285,9 @@ fn retried_kbps(plan: &CompressPlan, written: u64, target: u64, duration_secs: f
 }
 
 pub fn compressed_name(source: &Path, target_bytes: u64) -> PathBuf {
-    let stem = source
-        .file_stem()
-        .map(|stem| stem.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let dir = source.parent().unwrap_or(Path::new(""));
-    let label = format!("{}MB", target_bytes / 1_000_000);
-    let mut path = dir.join(format!("{stem}_{label}.mp4"));
-    let mut index = 2;
-    while path.exists() || partial_path(&path).exists() {
-        path = dir.join(format!("{stem}_{label}_{index}.mp4"));
-        index += 1;
-    }
-    path
+    let stem = source.file_stem().unwrap_or_default().to_string_lossy();
+    let name = format!("{stem}_{}MB.mp4", target_bytes / 1_000_000);
+    free_path(&source.with_file_name(name), |_| false)
 }
 
 fn is_hdr(transfer: ffi::AVColorTransferCharacteristic) -> bool {

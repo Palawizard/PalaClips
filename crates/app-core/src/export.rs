@@ -1,11 +1,11 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use palaclips_engine::config::check_file_name;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::Localized;
-use palaclips_engine::library::{ExportRequest, Losses, export_clip, partial_path};
+use palaclips_engine::library::{ExportRequest, Losses, export_clip, free_path};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{about_clips, incomplete_clip};
@@ -109,7 +109,7 @@ impl AppCore {
         let cancel = Arc::new(AtomicBool::new(false));
         let output = {
             let mut exports = self.exports.lock().map_err(|_| internal_error())?;
-            let output = unique_path(&wanted, |path| {
+            let output = free_path(&wanted, |path| {
                 exports.values().any(|running| running.output == path)
             });
             let (cancel, reserved) = (cancel.clone(), output.clone());
@@ -257,23 +257,13 @@ impl AppCore {
     }
 }
 
-pub(crate) fn unique_path(wanted: &Path, reserved: impl Fn(&Path) -> bool) -> PathBuf {
-    let stem = wanted
-        .file_stem()
-        .map(|stem| stem.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let mut path = wanted.to_path_buf();
-    let mut index = 2;
-    while path.exists() || partial_path(&path).exists() || reserved(&path) {
-        path = wanted.with_file_name(format!("{stem}_{index}.mp4"));
-        index += 1;
-    }
-    path
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
+
+    use palaclips_engine::library::partial_path;
+
     use crate::testing::{Scratch, TestApp, write_clip};
 
     fn input(path: &Path, name: &str) -> ExportInput {
@@ -433,12 +423,12 @@ mod tests {
         let dir = Scratch::new("export-name");
         let wanted = dir.join("a.mp4");
         let free = |_: &Path| false;
-        assert_eq!(unique_path(&wanted, free), wanted);
+        assert_eq!(free_path(&wanted, free), wanted);
         std::fs::write(&wanted, b"").expect("first");
         std::fs::write(dir.join("a_2.part.mp4"), b"").expect("second, being written");
-        assert_eq!(unique_path(&wanted, free), dir.join("a_3.mp4"));
+        assert_eq!(free_path(&wanted, free), dir.join("a_3.mp4"));
         let third_taken = |path: &Path| path == dir.join("a_3.mp4");
-        assert_eq!(unique_path(&wanted, third_taken), dir.join("a_4.mp4"));
+        assert_eq!(free_path(&wanted, third_taken), dir.join("a_4.mp4"));
     }
 
     #[test]
