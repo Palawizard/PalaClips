@@ -103,6 +103,20 @@ impl State {
             .or(self.notice.as_ref().map(Message::Notice))
     }
 
+    // An error behind the notice about the recycle bin: nobody has read it.
+    pub fn unread_error(&mut self) -> Option<Localized> {
+        self.trash_notice.as_ref()?;
+        self.error.take()
+    }
+
+    // What is on screen has been read, and the next action takes its place.
+    pub fn forget_messages(&mut self) {
+        self.notice = None;
+        if self.trash_notice.is_none() {
+            self.error = None;
+        }
+    }
+
     pub fn ask(&mut self) -> u64 {
         self.request += 1;
         self.stale = false;

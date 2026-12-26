@@ -127,6 +127,7 @@ impl GalleryPage {
             self.timers.notice.stop();
             self.bar_waits.set(false);
             self.joining.close();
+            self.keep_unread_error();
             self.throw_waiting();
             self.state.borrow_mut().hidden();
             self.pictures.leave(Holder::Gallery);
@@ -138,6 +139,7 @@ impl GalleryPage {
 
     // The app may stop right after the window, before the worker had time to do it.
     pub fn close(&self) {
+        self.keep_unread_error();
         let waiting = self.state.borrow_mut().trash.flush();
         let answer = self.core.trash_clips(waiting.clone());
         crate::worker::tell_lost(&self.core, &waiting, &answer);
@@ -237,8 +239,16 @@ impl GalleryPage {
     }
 
     pub fn tell(&self, error: Localized) {
+        self.keep_unread_error();
         self.state.borrow_mut().error = Some(error);
         self.draw();
+    }
+
+    fn keep_unread_error(&self) {
+        let unread = self.state.borrow_mut().unread_error();
+        if let Some(error) = unread {
+            self.core.keep_failure(error);
+        }
     }
 
     fn give_focus(&self, focus: Option<FocusTo>) {

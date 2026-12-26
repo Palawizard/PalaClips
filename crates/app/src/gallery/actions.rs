@@ -28,10 +28,7 @@ impl GalleryPage {
         let Some(first) = targets.first().map(|clip| clip.path.clone()) else {
             return;
         };
-        {
-            let mut state = self.state.borrow_mut();
-            (state.notice, state.error) = (None, None);
-        }
+        self.state.borrow_mut().forget_messages();
         let paths: Vec<String> = targets.iter().map(|clip| clip.path.clone()).collect();
         match action {
             CardAction::Open => Gallery::get(&self.ui).invoke_open(first.into()),

@@ -217,3 +217,25 @@ fn a_page_that_is_left_forgets_its_selection_and_its_messages() {
         "the clips are shown at once next time"
     );
 }
+
+#[test]
+fn an_error_behind_the_notice_about_the_recycle_bin_is_kept_until_it_is_read() {
+    let mut state = showing(&["a", "b"]);
+    let thrown = clips(&["a"]);
+    let _ = state.hide(&thrown, &calendar(), Instant::now());
+    state.error = Some(Localized::new("disk_full"));
+    assert!(matches!(state.message(), Some(Message::Trash(_))));
+    state.forget_messages();
+    assert!(state.error.is_some(), "nobody has read it");
+
+    state.trash_notice = None;
+    assert!(matches!(state.message(), Some(Message::Error(_))));
+    assert!(state.unread_error().is_none(), "it is on screen");
+    state.forget_messages();
+    assert!(state.message().is_none());
+
+    let _ = state.hide(&clips(&["b"]), &calendar(), Instant::now());
+    state.error = Some(Localized::new("disk_full"));
+    assert_eq!(state.unread_error().expect("unread").code, "disk_full");
+    assert!(state.error.is_none());
+}

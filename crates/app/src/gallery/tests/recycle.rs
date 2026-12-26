@@ -179,6 +179,62 @@ fn a_clip_without_a_recycle_bin_stays_when_the_window_closes() {
 }
 
 #[test]
+fn a_clip_without_a_recycle_bin_is_asked_about_on_the_page_that_follows() {
+    let app = TestApp::new("gallery-no-bin-left");
+    let opened = Opened::with(&app, on_disk(&app, &["a", "b"]));
+    let shown = opened.paths();
+    app.shell.refuse_recycle();
+    opened.focus_first();
+    opened.press(Key::Delete);
+    Shell::get(opened.page.ui()).invoke_open_view(Place::Status);
+    opened.work_done();
+    assert!(opened.shown().get_deletion_asked());
+    assert!(shown.iter().all(|clip| clip.exists()));
+}
+
+#[test]
+fn a_clip_that_windows_took_away_leaves_the_page_and_is_named() {
+    let app = TestApp::new("gallery-recycle-lost");
+    let opened = Opened::with(&app, on_disk(&app, &["a", "b"]));
+    let shown = opened.paths();
+    app.shell.lose_when_recycled();
+    opened.focus_first();
+    opened.press(Key::Delete);
+    opened.screen.pass(UNDO_MS + 1000);
+    opened.work_done();
+    opened.work_done();
+    assert_eq!(opened.paths(), shown[1..]);
+    assert_eq!(left(&app), shown[1..]);
+    let name = shown[0]
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("name");
+    let error = opened.shown().get_error();
+    assert!(error.contains(name), "{error}");
+}
+
+#[test]
+fn an_error_hidden_by_the_undo_is_kept_when_the_page_is_left() {
+    let app = TestApp::new("gallery-error-unread");
+    let opened = Opened::with(&app, on_disk(&app, &["a", "b", "c"]));
+    let kept = || {
+        let alerts = app.core.status().expect("status").alerts.into_iter();
+        alerts.map(|alert| alert.text.code).collect::<Vec<_>>()
+    };
+    opened.focus_first();
+    opened.press(Key::Delete);
+    opened.gallery().tell(Localized::new("disk_full"));
+    opened.settle();
+    assert_eq!(opened.shown().get_error(), "", "the undo hides it");
+    opened.press("f");
+    opened.work_done();
+    assert_eq!(kept(), Vec::<&str>::new());
+    Shell::get(opened.page.ui()).invoke_open_view(Place::Status);
+    opened.work_done();
+    assert_eq!(kept(), ["disk_full"]);
+}
+
+#[test]
 fn the_next_card_takes_the_focus_of_a_single_trashed_clip() {
     let app = TestApp::new("gallery-recycle-focus");
     let opened = Opened::with(&app, clips(0..4));
