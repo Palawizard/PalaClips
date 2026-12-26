@@ -25,8 +25,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande
   d'abord confirmation, avec le nom du fichier qui va à la Corbeille. "Ne plus demander" coupe la
   question, et Réglages → Général la fait revenir (#173).
-- Page État : une alerte tient sur une ligne, avec un bouton vers le réglage qui la corrige. Un chevron ouvre
-  le texte entier, et "Tout masquer" retire toutes les alertes. Avec trois alertes, les pistes restent
+- Page État : une alerte tient sur une ligne, avec un bouton vers le réglage quand il y en a un pour la
+  corriger. Un chevron ouvre le texte entier, et "Tout masquer" retire toutes les alertes. Avec trois alertes, les pistes restent
   visibles dans la plus petite fenêtre.
 - Messages d'alerte plus courts.
 - Replay armé : la pastille est pleine, de la couleur du texte. Le rouge ne sert plus qu'à un enregistrement
