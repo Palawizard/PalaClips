@@ -37,7 +37,7 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
     let opened = Opened::on_settings(&app, Section::General);
     let core = &app.core;
     type Read<'a> = Box<dyn Fn() -> bool + 'a>;
-    let switches: [(&str, Read); 5] = [
+    let switches: [(&str, Read); 6] = [
         (
             "Démarrer avec Windows",
             Box::new(|| core.autostart().expect("autostart")),
@@ -49,6 +49,10 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
         ("Son de confirmation", Box::new(|| core.feedback().sound)),
         ("Notification", Box::new(|| core.feedback().toast)),
         ("Lire un clip", Box::new(|| core.player().play_on_click)),
+        (
+            "Demander avant de remplacer",
+            Box::new(|| core.player().ask_before_replacing),
+        ),
     ];
     for (name, saved) in switches {
         for _ in 0..2 {

@@ -1,5 +1,6 @@
 use palaclips_app_core::compress::JobState;
 use palaclips_app_core::i18n::LanguageSetting;
+use palaclips_app_core::view::navigation::Move;
 use slint::platform::PointerEventButton;
 use slint::private_unstable_api::re_exports::ItemRc;
 
@@ -87,6 +88,17 @@ fn a_question_that_is_not_to_be_asked_again_comes_back_with_the_setting() {
 }
 
 #[test]
+fn a_choice_that_is_not_kept_is_still_said_once_the_clip_is_replaced() {
+    let test = Exported::new("player-replace-not-kept");
+    let blocked = test.app.dir.join("settings.json.tmp");
+    std::fs::create_dir(&blocked).expect("block the writing");
+    test.write(|shown| shown.invoke_replace_original(false));
+    test.opened.work_done();
+    assert_eq!(test.app.shell.recycled().len(), 1);
+    assert_ne!(test.opened.player_shown().get_error(), "");
+}
+
+#[test]
 fn a_clip_is_replaced_even_without_a_name_for_the_extract() {
     let test = Exported::new("player-replace-nameless");
     let shown = test.opened.player_shown();
@@ -107,12 +119,33 @@ fn the_question_goes_away_with_its_clip_or_for_the_one_about_quitting() {
     page.ask_to_quit(question);
     assert!(!asked(&test));
     test.opened.settle();
+    page.retrace(Move::Back);
+    test.opened.settle();
+    assert!(page.player().is_open(), "the question comes first");
     Shell::get(page.ui()).invoke_stay_open();
     test.opened.settle();
     ask(&test);
     assert!(asked(&test));
     page.player().discard();
     assert!(!asked(&test));
+}
+
+#[test]
+fn the_side_buttons_of_the_mouse_wait_for_the_answer() {
+    let test = Exported::new("player-replace-mouse");
+    let opened = &test.opened;
+    ask(&test);
+    for step in [Move::Back, Move::Forward] {
+        opened.page.retrace(step);
+        opened.settle();
+        assert!(asked(&test) && opened.player_shown().get_open());
+    }
+    opened.press(Key::Escape);
+    opened.settle();
+    opened.page.retrace(Move::Back);
+    opened.settle();
+    assert!(!opened.player_shown().get_open());
+    assert!(test.app.shell.recycled().is_empty());
 }
 
 #[test]
