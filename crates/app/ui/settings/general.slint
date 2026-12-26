@@ -1,7 +1,7 @@
 import { AboutSlint } from "std-widgets.slint";
 import { Texts } from "../texts.slint";
 import { Scroller, ButtonKind } from "../controls.slint";
-import { SettingRow, SwitchRow, GroupHead, RowButton, AnswerButton } from "../settings.slint";
+import { SettingRow, SwitchRow, GroupHead, Heads, RowButton, AnswerButton } from "../settings.slint";
 import { Segments } from "../fields.slint";
 import { GeneralSettings } from "model.slint";
 import { UpdatesRow } from "updates.slint";
@@ -67,7 +67,7 @@ component ResetRow inherits SettingRow {
 
 export component GeneralSection inherits Scroller {
     // A control reaches the one before it over the title of a group.
-    property <length> over-a-title: 96px;
+    property <length> over-a-title: 40px + Heads.group;
     GroupHead { text: Texts.t("settings.general.starting"); }
     SwitchRow {
         label: Texts.t("settings.general.autostart");

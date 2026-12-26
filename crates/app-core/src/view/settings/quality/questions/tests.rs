@@ -211,6 +211,28 @@ fn each_folded_setting_is_named_in_the_tabs_that_have_it() {
 }
 
 #[test]
+fn the_folder_of_a_replay_back_in_memory_is_not_told_as_changed() {
+    let mut config = with_a_recording_of_its_own();
+    config.replay.disk_dir = Some("D:\\Replay".into());
+    let told = known(&config, screen(1440), |facts| {
+        facts.changed_when_folded(QualityTab::Replay)
+    });
+    assert_eq!(told, None);
+}
+
+#[test]
+fn the_mark_is_explained_before_the_first_setting_that_has_it() {
+    let config = with_a_recording_of_its_own();
+    let on_top = |tab| {
+        known(&config, screen(1440), |facts| {
+            facts.questions(tab).the_first_ones_restart()
+        })
+    };
+    assert!(on_top(QualityTab::Replay));
+    assert!(!on_top(QualityTab::Recording));
+}
+
+#[test]
 fn every_answer_that_is_offered_is_accepted_and_becomes_the_chosen_one() {
     let config = with_a_recording_of_its_own();
     for source in [200, 360, 720, 1080, 1440, 2160].map(screen) {

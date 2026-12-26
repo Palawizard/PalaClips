@@ -13,7 +13,7 @@ use palaclips_app_core::view::onboarding::checks::Checks;
 use palaclips_app_core::view::onboarding::choices::{Answer, Choice, neighbour};
 use palaclips_app_core::view::onboarding::{Journey, Question, Step};
 use palaclips_app_core::view::settings::hotkeys::ACTIONS;
-use palaclips_app_core::view::settings::quality::encoders::{Encoders, Reading};
+use palaclips_app_core::view::settings::quality::encoders::Encoders;
 use palaclips_app_core::view::settings::quality::source_height;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::encode::EncoderInfo;
@@ -307,16 +307,13 @@ impl OnboardingPage {
     fn lower_for_the_processor(&self) {
         let mut config = self.draft.config();
         {
-            let mut state = self.state.borrow_mut();
-            let reading = state.encoders.reading(self.core.language());
-            if !matches!(reading, Reading::Processor(_)) {
-                return;
-            }
+            let state = self.state.borrow();
             let height = source_height(state.estimates.replay.as_ref());
-            let encoder = config.video.encoder;
-            state.encoders.choose(&mut config, encoder, height);
+            state.encoders.lower_for_the_processor(&mut config, height);
         }
-        self.draft.commit(&config, |_| {});
+        if config != self.draft.config() {
+            self.draft.commit(&config, |_| {});
+        }
     }
 
     fn step(&self, card: usize, event: &KeyEvent) -> bool {
@@ -416,9 +413,7 @@ impl OnboardingPage {
                 self.draft.fail(None, error);
                 return;
             }
-            if self.core.onboarding_needed() {
-                self.core.arm_after_the_first_launch();
-            }
+            self.core.leave_the_first_launch_unsaved();
         }
         self.next.stop();
         self.settings.hotkeys().give_up();

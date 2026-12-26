@@ -180,7 +180,7 @@ impl SettingsPage {
     fn restored(&self, section: Section, config: &EngineConfig) -> EngineConfig {
         let mut restored = defaults::restored(section, config);
         if section == Section::Replay {
-            self.quality.lower_for_the_processor(&mut restored);
+            self.quality.lower_the_defaults(&mut restored, config);
         }
         restored
     }

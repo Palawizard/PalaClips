@@ -12,7 +12,7 @@ use crate::library::QUOTA_TURNED_OFF;
 use crate::settings::{self, Feedback, Player, Settings, Theme};
 use crate::shell::AppEvent;
 use crate::status::alert;
-use crate::view::settings::quality::encoders::{Encoders, Reading};
+use crate::view::settings::quality::encoders::Encoders;
 use crate::view::settings::quality::source_height;
 
 impl AppCore {
@@ -199,10 +199,8 @@ impl AppCore {
     fn lower_for_the_processor(&self, config: &mut EngineConfig) {
         let mut encoders = Encoders::default();
         encoders.answered(self.encoders());
-        if matches!(encoders.reading(self.language()), Reading::Processor(_)) {
-            let estimate = estimate_replay(config).ok();
-            encoders.lower_for_the_processor(config, source_height(estimate.as_ref()));
-        }
+        let estimate = estimate_replay(config).ok();
+        encoders.lower_for_the_processor(config, source_height(estimate.as_ref()));
     }
 
     pub(crate) fn all_done(

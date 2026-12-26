@@ -139,10 +139,14 @@ export component PageHead inherits VerticalLayout {
     Rule { }
 }
 
+export global Heads {
+    out property <length> group: 56px;
+}
+
 // Names what the rows under it have in common.
 export component GroupHead inherits Rectangle {
     in property <string> text;
-    height: 56px;
+    height: Heads.group;
     HorizontalLayout {
         padding-left: 20px;
         padding-right: 20px;

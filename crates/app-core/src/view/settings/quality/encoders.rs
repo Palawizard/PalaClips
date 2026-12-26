@@ -3,6 +3,7 @@ use palaclips_engine::config::{EncoderChoice, OutputResolution, RecordVideo, Vid
 use palaclips_engine::encode::{EncoderInfo, pick_encoder};
 use palaclips_engine::events::Localized;
 
+use super::MOST_HEIGHT;
 use super::questions::Help;
 use crate::i18n::{Language, phrase, text};
 use crate::view::alerts::message;
@@ -258,12 +259,38 @@ impl Encoders {
 
     // A game cannot spare what a full quality takes from the processor.
     pub fn lower_for_the_processor(&self, config: &mut EngineConfig, source: u32) {
-        if self.chip(config.video.encoder) != Some(Chip::Processor) {
+        let nothing_works = self.list.is_known() && !self.works(Chip::Processor);
+        if nothing_works || self.chip(config.video.encoder) != Some(Chip::Processor) {
             return;
         }
         for tab in tabs(config) {
             let video = self.for_the_processor(tab.video(config), source);
             tab.change_video(config, video);
+        }
+    }
+
+    // While the source is not measured, whether its height is too much is not known: the choice stays.
+    pub fn lower_the_defaults(
+        &self,
+        defaults: &mut EngineConfig,
+        saved: &EngineConfig,
+        source: Option<u32>,
+    ) {
+        let full = defaults.clone();
+        self.lower_for_the_processor(defaults, source.unwrap_or(MOST_HEIGHT));
+        if source.is_some() || *defaults == full {
+            return;
+        }
+        for tab in tabs(defaults) {
+            let resolution = tab.video(saved).resolution;
+            let video = tab.video(defaults);
+            tab.change_video(
+                defaults,
+                RecordVideo {
+                    resolution,
+                    ..video
+                },
+            );
         }
     }
 
@@ -412,6 +439,28 @@ mod tests {
         let height = OutputResolution::Height { height: 1080 };
         assert_eq!(light.video.resolution, height);
         assert_eq!(lowered(&known(&[]), light.clone()), light);
+        let mut none_works = Encoders::default();
+        none_works.answered(Ok(vec![encoder(VideoCodec::H264, false, false)]));
+        assert_eq!(lowered(&none_works, heavy()), heavy());
+    }
+
+    #[test]
+    fn defaults_keep_the_size_that_was_chosen_while_the_source_is_not_measured() {
+        let native = config(30, OutputResolution::Native, VideoCodec::H264);
+        let small = OutputResolution::Height { height: 1080 };
+        let restored = |source| {
+            let mut defaults = config(60, OutputResolution::Native, VideoCodec::H264);
+            known(&[]).lower_the_defaults(&mut defaults, &native, source);
+            (defaults.video.fps, defaults.video.resolution)
+        };
+        assert_eq!(restored(None), (30, OutputResolution::Native));
+        assert_eq!(restored(Some(1080)), (30, OutputResolution::Native));
+        assert_eq!(restored(Some(SOURCE)), (30, small));
+        let graphics = known(&[VideoCodec::H264]);
+        let mut defaults = config(60, OutputResolution::Native, VideoCodec::H264);
+        let chosen = config(30, small, VideoCodec::H264);
+        graphics.lower_the_defaults(&mut defaults, &chosen, None);
+        assert_eq!(defaults.video.resolution, OutputResolution::Native);
     }
 
     #[test]

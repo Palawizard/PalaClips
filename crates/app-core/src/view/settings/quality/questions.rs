@@ -148,6 +148,13 @@ pub struct Questions {
     pub shared: Vec<Question>,
 }
 
+impl Questions {
+    // The mark is explained once, before the first setting that has it.
+    pub fn the_first_ones_restart(&self) -> bool {
+        self.easy.iter().any(|question| question.restarts)
+    }
+}
+
 impl Question {
     fn new(label: String, look: Look, offers: Vec<Offer<Answer>>, chosen: Answer) -> Self {
         Self {
@@ -223,7 +230,11 @@ impl Facts<'_> {
         let folded = Setting::advanced(tab, self.config).iter();
         let changed: Vec<String> = folded
             .chain(&Setting::SHARED)
-            .filter(|setting| setting.differs(tab, self.config, &default))
+            .filter(|setting| match setting {
+                // The folder of a replay kept in memory is not shown.
+                Setting::Buffer => self.config.replay.storage != default.replay.storage,
+                _ => setting.differs(tab, self.config, &default),
+            })
             .map(|setting| self.question(*setting, tab).label)
             .collect();
         let params = [("settings", enumerated(self.language, &changed).into())];

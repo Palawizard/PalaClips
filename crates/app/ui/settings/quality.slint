@@ -1,7 +1,7 @@
 import { Theme, Motion, Prose, Rule, Icon } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Scroller, OwnId } from "../controls.slint";
-import { SettingRow, Switch, RowButton, RestartLegend, GroupHead } from "../settings.slint";
+import { SettingRow, Switch, RowButton, RestartLegend, GroupHead, Heads } from "../settings.slint";
 import { NumberField, Segments, Select } from "../fields.slint";
 import { Reading } from "../reading.slint";
 import { RecordingRows } from "recording.slint";
@@ -191,7 +191,7 @@ component Estimate inherits Rectangle {
                 }
             }
         }
-        if !QualitySettings.of-recordings: RestartLegend { }
+        if QualitySettings.legend-on-top: RestartLegend { }
         if QualitySettings.ram-alert != "": HorizontalLayout {
             spacing: 12px;
             cross-axis-alignment: center;
@@ -384,11 +384,11 @@ export component QualitySection inherits Scroller {
             for question in QualitySettings.advanced: VerticalLayout {
                 if question.opens-the-shared: GroupHead {
                     text: Texts.t("settings.replay.shared");
-                    if QualitySettings.of-recordings: RestartLegend { }
+                    if !QualitySettings.legend-on-top: RestartLegend { }
                 }
                 QuestionRows {
                     asked: question;
-                    apart: question.opens-the-shared ? 56px : 0px;
+                    apart: question.opens-the-shared ? Heads.group : 0px;
                 }
             }
         }

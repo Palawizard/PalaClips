@@ -210,10 +210,11 @@ impl QualitySection {
         self.draft.change(&config);
     }
 
-    pub fn lower_for_the_processor(&self, config: &mut EngineConfig) {
+    pub fn lower_the_defaults(&self, defaults: &mut EngineConfig, saved: &EngineConfig) {
         let state = self.state.borrow();
-        let source = source_height(state.estimates.replay.as_ref());
-        state.encoders.lower_for_the_processor(config, source);
+        let measured = state.estimates.replay.as_ref();
+        let source = measured.map(|estimate| estimate.source_height);
+        state.encoders.lower_the_defaults(defaults, saved, source);
     }
 
     fn change_folder(self: &Rc<Self>) {
@@ -292,7 +293,9 @@ impl QualitySection {
         shown.set_unfolded(self.unfolded.get());
         let changed = facts.changed_when_folded(tab);
         shown.set_changed_when_folded(changed.unwrap_or_default().into());
-        self.draw_the_questions(facts.questions(tab));
+        let questions = facts.questions(tab);
+        shown.set_legend_on_top(questions.the_first_ones_restart());
+        self.draw_the_questions(questions);
         self.recording.draw();
     }
 

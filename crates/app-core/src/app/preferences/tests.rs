@@ -677,7 +677,7 @@ fn the_replay_arms_at_each_start_unless_it_was_turned_off() {
 fn a_first_launch_whose_end_is_not_saved_arms_the_replay_all_the_same() {
     let app = without_its_screen("first-launch-unsaved", true);
     app.core.start_engine().expect("engine");
-    app.core.arm_after_the_first_launch();
+    app.core.leave_the_first_launch_unsaved();
     app.shell.wait_for(refused_to_arm);
     assert!(app.core.onboarding_needed());
 }

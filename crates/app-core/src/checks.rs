@@ -103,8 +103,14 @@ impl AppCore {
         Ok(())
     }
 
-    // Also when the end of the first launch could not be saved: the page closes all the same.
-    pub fn arm_after_the_first_launch(&self) {
+    // Its end could not be saved, and the page closes all the same.
+    pub fn leave_the_first_launch_unsaved(&self) {
+        if self.onboarding_needed() {
+            self.arm_after_the_first_launch();
+        }
+    }
+
+    fn arm_after_the_first_launch(&self) {
         // The engine that never started has its own alert.
         let waits = self.engine().is_ok() && self.state() == EngineState::Idle;
         if waits
