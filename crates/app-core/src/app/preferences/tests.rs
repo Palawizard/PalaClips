@@ -2,7 +2,7 @@ use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-use palaclips_engine::config::CaptureTarget;
+use palaclips_engine::config::{CaptureTarget, EncoderChoice};
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::{EngineEvent, Severity};
 
@@ -680,6 +680,31 @@ fn a_first_launch_whose_end_is_not_saved_arms_the_replay_all_the_same() {
     app.core.arm_after_the_first_launch();
     app.shell.wait_for(refused_to_arm);
     assert!(app.core.onboarding_needed());
+}
+
+#[test]
+fn a_replay_that_cannot_be_armed_after_the_first_launch_is_told() {
+    let app = without_its_screen("first-launch-stopped", true);
+    app.core.start_engine().expect("engine");
+    app.core.shutdown();
+    app.shell.clear();
+    app.core.finish_onboarding().expect("finish");
+    let stopped = EngineError::Stopped.localized();
+    let told = |event: &AppEvent| {
+        matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
+            if *text == stopped)
+    };
+    assert!(app.shell.events().iter().any(told));
+}
+
+#[test]
+fn a_reset_leaves_the_processor_a_video_it_can_follow() {
+    let app = TestApp::with_engine("reset-processor");
+    app.use_software_encoders();
+    app.core.reset().expect("reset");
+    let video = app.core.config().video;
+    assert_eq!(video.fps, 30);
+    assert_eq!(video.encoder, EncoderChoice::Auto);
 }
 
 #[test]

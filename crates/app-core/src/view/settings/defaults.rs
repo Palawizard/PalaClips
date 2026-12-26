@@ -65,11 +65,11 @@ pub fn choices(section: Section, shown: &Preferences) -> Vec<Choice> {
 
 pub fn can_be_restored(
     section: Section,
-    config: &EngineConfig,
+    config_changes: bool,
     shown: &Preferences,
     hotkeys: &Hotkeys,
 ) -> bool {
-    restored(section, config) != *config
+    config_changes
         || !choices(section, shown).is_empty()
         || (section == Section::Hotkeys && *hotkeys != Hotkeys::default())
 }
@@ -209,18 +209,14 @@ mod tests {
                 save_replay: Some("F9".into()),
                 ..Hotkeys::default()
             };
+            let offered = |section, hotkeys: &Hotkeys| {
+                let changes = restored(section, &config) != config;
+                can_be_restored(section, changes, &shown, hotkeys)
+            };
             for other in Section::ALL.into_iter().filter(|other| *other != section) {
-                assert!(
-                    can_be_restored(other, &config, &shown, &hotkeys),
-                    "{section:?} {other:?}"
-                );
+                assert!(offered(other, &hotkeys), "{section:?} {other:?}");
             }
-            assert!(!can_be_restored(
-                section,
-                &config,
-                &shown,
-                &Hotkeys::default()
-            ));
+            assert!(!offered(section, &Hotkeys::default()));
         }
     }
 
@@ -234,7 +230,8 @@ mod tests {
         };
         for shown in [usual, without_an_answer] {
             for section in Section::ALL {
-                let offered = can_be_restored(section, &config, &shown, &Hotkeys::default());
+                let changes = restored(section, &config) != config;
+                let offered = can_be_restored(section, changes, &shown, &Hotkeys::default());
                 assert!(!offered, "{section:?}");
             }
         }

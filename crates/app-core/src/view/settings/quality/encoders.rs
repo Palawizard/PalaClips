@@ -7,6 +7,7 @@ use super::questions::Help;
 use crate::i18n::{Language, phrase, text};
 use crate::view::alerts::message;
 use crate::view::choices::Offer;
+use crate::view::format::enumerated;
 use crate::view::last_list::LastList;
 use crate::view::quality_tabs::QualityTab;
 
@@ -199,7 +200,7 @@ impl Encoders {
             "settings.replay.codecUnavailable"
         };
         let names = missing.into_iter().map(|codec| codec_name(language, codec));
-        let names = names.collect::<Vec<_>>().join(", ");
+        let names = enumerated(language, &names.collect::<Vec<_>>());
         Some(phrase(language, key, &[("codecs", names.into())]))
     }
 
@@ -236,10 +237,7 @@ impl Encoders {
                         config.record.video.map(Heavy::of),
                     ));
                 }
-                for tab in tabs(config) {
-                    let video = self.for_the_processor(tab.video(config), source);
-                    tab.change_video(config, video);
-                }
+                self.lower_for_the_processor(config, source);
             }
             Some(Chip::Graphics) => {
                 let kept = self.before_the_processor.take();
@@ -255,6 +253,17 @@ impl Encoders {
                 }
             }
             None => {}
+        }
+    }
+
+    // A game cannot spare what a full quality takes from the processor.
+    pub fn lower_for_the_processor(&self, config: &mut EngineConfig, source: u32) {
+        if self.chip(config.video.encoder) != Some(Chip::Processor) {
+            return;
+        }
+        for tab in tabs(config) {
+            let video = self.for_the_processor(tab.video(config), source);
+            tab.change_video(config, video);
         }
     }
 
@@ -387,6 +396,22 @@ mod tests {
         assert_eq!(config.video.resolution, OutputResolution::Native);
         assert_eq!(config.video.codec, VideoCodec::Hevc);
         assert_ne!(config.video.quality, before.video.quality);
+    }
+
+    #[test]
+    fn only_the_processor_has_its_video_lowered() {
+        let heavy = || config(60, OutputResolution::Native, VideoCodec::H264);
+        let lowered = |encoders: &Encoders, mut config: EngineConfig| {
+            encoders.lower_for_the_processor(&mut config, SOURCE);
+            config
+        };
+        assert_eq!(lowered(&Encoders::default(), heavy()), heavy());
+        assert_eq!(lowered(&known(&[VideoCodec::H264]), heavy()), heavy());
+        let light = lowered(&known(&[]), heavy());
+        assert_eq!(light.video.fps, 30);
+        let height = OutputResolution::Height { height: 1080 };
+        assert_eq!(light.video.resolution, height);
+        assert_eq!(lowered(&known(&[]), light.clone()), light);
     }
 
     #[test]

@@ -210,6 +210,12 @@ impl QualitySection {
         self.draft.change(&config);
     }
 
+    pub fn lower_for_the_processor(&self, config: &mut EngineConfig) {
+        let state = self.state.borrow();
+        let source = source_height(state.estimates.replay.as_ref());
+        state.encoders.lower_for_the_processor(config, source);
+    }
+
     fn change_folder(self: &Rc<Self>) {
         if std::mem::replace(&mut self.state.borrow_mut().picking, true) {
             return;

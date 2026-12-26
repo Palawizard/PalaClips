@@ -252,7 +252,7 @@ fn a_replay_that_stops_during_the_trial_is_armed_again() {
 }
 
 // The screen is not there: nothing of the machine is captured.
-fn without_its_screen(name: &str) -> TestApp {
+pub(super) fn without_its_screen(name: &str) -> TestApp {
     let app = TestApp::new(name);
     let absent = CaptureTarget::Monitor {
         device_name: "absent".into(),

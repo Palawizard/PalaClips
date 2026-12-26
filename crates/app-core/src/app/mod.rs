@@ -249,6 +249,9 @@ impl AppCore {
         }
         if arm {
             handle.arm()?;
+        } else {
+            let first = self.onboarding_needed();
+            tracing::info!(first, "replay left disarmed at the start");
         }
         Ok(())
     }

@@ -63,7 +63,7 @@ impl Opened {
     }
 
     // The machine of the test has a screen of its own.
-    fn believe_the_screen(&self, config: &EngineConfig) {
+    pub(super) fn believe_the_screen(&self, config: &EngineConfig) {
         let screen = Size::new(2560, 1440);
         let replay = estimate_replay_of(config, screen);
         let recording = config
@@ -464,4 +464,37 @@ fn a_setting_tells_a_screen_reader_that_it_restarts_the_replay() {
     let restarts = "Redémarre le replay armé";
     assert_eq!(told(COMBOBOX, "Images par seconde"), restarts);
     assert_eq!(told(COMBOBOX, "Durée du replay"), "");
+}
+
+#[test]
+fn every_setting_that_restarts_the_replay_is_marked_on_the_screen() {
+    let app = TestApp::with_engine("quality-every-mark");
+    let on_disk = app
+        .core
+        .update(|settings| settings.engine.replay.storage = ReplayStorage::Disk);
+    on_disk.expect("changed");
+    let opened = Opened::on_quality(&app, "Replay");
+    opened.resize(1180, 3000);
+    opened.unfold();
+    let shown = QualitySettings::get(opened.page.ui());
+    let (easy, advanced) = (shown.get_questions(), shown.get_advanced());
+    let expected: Vec<(String, bool)> = easy
+        .iter()
+        .chain(advanced.iter())
+        .map(|question| (question.name.into(), question.restarts))
+        .collect();
+    assert!(expected.iter().any(|(_, restarts)| !restarts));
+    let controls: Vec<_> = [COMBOBOX, AccessibleRole::RadioGroup]
+        .into_iter()
+        .flat_map(|role| opened.items(role))
+        .collect();
+    for (name, restarts) in expected {
+        let control = controls.iter().find(|control| label(control) == name);
+        let control = control.unwrap_or_else(|| panic!("{name}"));
+        let told = control.accessible_string_property(AccessibleStringProperty::Description);
+        let marked = told
+            .unwrap_or_default()
+            .contains("Redémarre le replay armé");
+        assert_eq!(marked, restarts, "{name}");
+    }
 }

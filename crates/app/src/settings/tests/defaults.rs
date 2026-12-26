@@ -1,8 +1,10 @@
 use palaclips_app_core::hotkeys::Hotkeys;
 use palaclips_app_core::settings::{Opening, Theme};
+use palaclips_engine::config::OutputResolution;
 use slint::platform::Key;
 
 use super::*;
+use crate::ui::PlaybackSettings;
 
 const OPEN: &str = "Valeurs par défaut…";
 
@@ -117,6 +119,47 @@ fn a_shortcut_that_is_taken_keeps_the_others_and_says_why() {
     assert_eq!(saved.as_deref(), Some("Ctrl+Shift+S"));
     assert!(opened.footer().get_error().contains("Alt+F10"));
     assert!(opened.offers(OPEN));
+    app.shell.give_back_shortcuts();
+    opened.restore_the_section();
+    assert_eq!(app.core.hotkeys(), Hotkeys::default());
+    assert_eq!(opened.footer().get_error(), "");
+}
+
+#[test]
+fn a_question_with_nothing_left_to_restore_closes() {
+    let app = TestApp::with_engine("defaults-by-hand");
+    let opened = Opened::on_settings(&app, Section::Playback);
+    let ask = |opened: &Opened, asks| {
+        let shown = PlaybackSettings::get(opened.page.ui());
+        shown.invoke_set_ask_before_replacing(asks);
+        opened.work_done();
+    };
+    ask(&opened, false);
+    opened.click_on(AccessibleRole::Button, OPEN);
+    ask(&opened, true);
+    assert!(!opened.offers("Rétablir") && !opened.offers(OPEN));
+    ask(&opened, false);
+    assert!(opened.offers(OPEN) && !opened.offers("Rétablir"));
+}
+
+#[test]
+fn the_defaults_of_a_processor_are_those_it_can_follow() {
+    let app = TestApp::with_engine("defaults-processor");
+    app.use_software_encoders();
+    let change = app.core.update(|settings| {
+        settings.engine.video.fps = 30;
+        settings.engine.video.resolution = OutputResolution::Height { height: 1080 };
+        settings.engine.replay.duration_secs = 120;
+    });
+    change.expect("changed");
+    let opened = Opened::on_settings(&app, Section::Replay);
+    opened.work_done();
+    opened.believe_the_screen(&app.core.config());
+    opened.restore_the_section();
+    let config = app.core.config();
+    assert_eq!((config.replay.duration_secs, config.video.fps), (60, 30));
+    opened.believe_the_screen(&config);
+    assert!(!opened.offers(OPEN));
 }
 
 #[test]

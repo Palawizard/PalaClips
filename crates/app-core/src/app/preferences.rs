@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use palaclips_engine::engine::try_video_output;
+use palaclips_engine::engine::{estimate_replay, try_video_output};
 use palaclips_engine::events::Localized;
 use palaclips_engine::{EngineConfig, EngineError};
 
@@ -12,6 +12,8 @@ use crate::library::QUOTA_TURNED_OFF;
 use crate::settings::{self, Feedback, Player, Settings, Theme};
 use crate::shell::AppEvent;
 use crate::status::alert;
+use crate::view::settings::quality::encoders::{Encoders, Reading};
+use crate::view::settings::quality::source_height;
 
 impl AppCore {
     pub(crate) fn read<T: Default>(&self, pick: impl FnOnce(&Settings) -> T) -> T {
@@ -172,6 +174,7 @@ impl AppCore {
         if folder.is_err() {
             defaults.engine.storage.clips_dir = self.config().storage.clips_dir;
         }
+        self.lower_for_the_processor(&mut defaults.engine);
         // A shortcut another app holds must not keep all the rest as it was.
         let steps = [
             folder,
@@ -191,6 +194,15 @@ impl AppCore {
             self.set_autostart(false),
         ];
         self.all_done(steps)
+    }
+
+    fn lower_for_the_processor(&self, config: &mut EngineConfig) {
+        let mut encoders = Encoders::default();
+        encoders.answered(self.encoders());
+        if matches!(encoders.reading(self.language()), Reading::Processor(_)) {
+            let estimate = estimate_replay(config).ok();
+            encoders.lower_for_the_processor(config, source_height(estimate.as_ref()));
+        }
     }
 
     pub(crate) fn all_done(

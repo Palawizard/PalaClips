@@ -7,6 +7,7 @@ use palaclips_app_core::i18n::text;
 use palaclips_app_core::view::destination::{Destination, Section};
 use palaclips_app_core::view::settings::defaults;
 use palaclips_app_core::view::settings::restarts::title_key;
+use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::EngineEvent;
 use slint::{ComponentHandle, Global};
@@ -160,16 +161,28 @@ impl SettingsPage {
 
     fn offer_the_defaults(&self) {
         let section = self.section.get();
+        let config = self.draft.config();
         let can_be_restored = defaults::can_be_restored(
             section,
-            &self.draft.config(),
+            self.restored(section, &config) != config,
             &self.general.shown(),
             &self.core.hotkeys(),
         );
         let question = text(self.core.language(), defaults::question_key(section));
         let shown = Settings::get(&self.ui);
         shown.set_can_be_restored(can_be_restored);
+        if !can_be_restored {
+            shown.set_asks_to_restore(false);
+        }
         shown.set_restore_question(question.into());
+    }
+
+    fn restored(&self, section: Section, config: &EngineConfig) -> EngineConfig {
+        let mut restored = defaults::restored(section, config);
+        if section == Section::Replay {
+            self.quality.lower_for_the_processor(&mut restored);
+        }
+        restored
     }
 
     fn restore(&self) {
@@ -181,7 +194,7 @@ impl SettingsPage {
             Section::Storage => self.storage.restore(),
             Section::Replay | Section::Games | Section::Playback | Section::General => {
                 let config = self.draft.config();
-                let restored = defaults::restored(section, &config);
+                let restored = self.restored(section, &config);
                 if restored != config {
                     self.draft.change(&restored);
                 }

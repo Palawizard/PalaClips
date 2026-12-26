@@ -34,6 +34,11 @@ pub struct HotkeysSection {
     rows: Rows<HotkeyRow>,
 }
 
+// What was refused before is still at the foot of the page.
+fn went_well() {
+    window::with_page(|page| page.settings().draft().over(OWNER));
+}
+
 impl HotkeysSection {
     pub fn new(ui: &MainWindow, core: &Arc<AppCore>) -> Rc<Self> {
         let section = Rc::new(Self {
@@ -107,6 +112,9 @@ impl HotkeysSection {
 
     fn save(&self, action: HotkeyAction, keys: Option<String>) {
         let saved = noted(self.core.set_hotkey(action, keys), OWNER.id());
+        if saved.is_ok() {
+            went_well();
+        }
         let mut state = self.state.borrow_mut();
         state.listening = None;
         state
@@ -119,7 +127,10 @@ impl HotkeysSection {
     pub fn restore(&self) {
         let restored = self.core.set_hotkeys(&Hotkeys::default());
         match noted(restored, OWNER.id()) {
-            Ok(()) => self.state.borrow_mut().refused.clear(),
+            Ok(()) => {
+                self.state.borrow_mut().refused.clear();
+                went_well();
+            }
             Err(error) => window::with_page(|page| page.fail_from(OWNER, error)),
         }
     }

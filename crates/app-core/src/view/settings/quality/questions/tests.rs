@@ -145,6 +145,72 @@ fn the_folded_settings_name_those_that_were_changed() {
 }
 
 #[test]
+fn each_folded_setting_is_named_in_the_tabs_that_have_it() {
+    type Change = fn(&mut EngineConfig);
+    let both = &QualityTab::ALL[..];
+    let replay = &[QualityTab::Replay][..];
+    let recording = &[QualityTab::Recording][..];
+    let changes: [(Change, &str, &[QualityTab]); 9] = [
+        (
+            |config| config.replay.after_secs = 30,
+            "Après l'appui",
+            replay,
+        ),
+        (
+            |config| config.replay.storage = ReplayStorage::Disk,
+            "Replay gardé",
+            replay,
+        ),
+        (
+            |config| config.video.codec = VideoCodec::Av1,
+            "Codec",
+            replay,
+        ),
+        (
+            |config| config.record.video.as_mut().expect("video").codec = VideoCodec::Av1,
+            "Codec",
+            recording,
+        ),
+        (
+            |config| config.video.encoder = EncoderChoice::Cpu,
+            "Encodeur",
+            both,
+        ),
+        (
+            |config| config.video.keyframe_interval_secs = 4.0,
+            "Écart entre points de coupe",
+            both,
+        ),
+        (
+            |config| config.video.gpu_priority = GpuPriority::Capture,
+            "Quand le GPU est à fond",
+            both,
+        ),
+        (
+            |config| config.audio.codec = AudioCodec::Opus,
+            "Codec audio",
+            both,
+        ),
+        (
+            |config| config.audio.bitrate_kbps = 320,
+            "Débit audio",
+            both,
+        ),
+    ];
+    for (change, name, tabs) in changes {
+        let mut config = with_a_recording_of_its_own();
+        change(&mut config);
+        for tab in QualityTab::ALL {
+            let told = known(&config, screen(1440), |facts| {
+                facts.changed_when_folded(tab)
+            });
+            let expected = tabs.contains(&tab).then(|| format!("Modifiés : {name}"));
+            assert_eq!(told, expected, "{name} {tab:?}");
+        }
+    }
+}
+
+#[test]
 fn every_answer_that_is_offered_is_accepted_and_becomes_the_chosen_one() {
     let config = with_a_recording_of_its_own();
     for source in [200, 360, 720, 1080, 1440, 2160].map(screen) {

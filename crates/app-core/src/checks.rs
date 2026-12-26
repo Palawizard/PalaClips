@@ -105,12 +105,14 @@ impl AppCore {
 
     // Also when the end of the first launch could not be saved: the page closes all the same.
     pub fn arm_after_the_first_launch(&self) {
-        if self.config().replay.arm_on_startup
-            && self.state() == EngineState::Idle
+        // The engine that never started has its own alert.
+        let waits = self.engine().is_ok() && self.state() == EngineState::Idle;
+        if waits
+            && self.config().replay.arm_on_startup
             && let Err(error) = self.run(Action::Arm)
         {
-            // The engine that is not there has its own alert.
             tracing::warn!(%error, "replay not armed after the first launch");
+            self.keep_failure(error.localized());
         }
     }
 
