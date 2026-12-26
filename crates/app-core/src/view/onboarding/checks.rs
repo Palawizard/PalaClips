@@ -3,6 +3,7 @@ use palaclips_engine::events::Localized;
 use crate::checks::FirstLaunchChecks;
 use crate::i18n::{Language, phrase, text};
 use crate::view::alerts::message;
+use crate::view::format::read_together;
 use crate::view::settings::quality::encoders::{Encoders, Reading};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,8 +21,8 @@ pub struct CheckRow {
 }
 
 impl CheckRow {
-    pub fn said(&self) -> String {
-        format!("{}, {}", self.label, self.detail)
+    pub fn said(&self, language: Language) -> String {
+        read_together(language, &[&self.label, &self.detail])
     }
 }
 

@@ -54,9 +54,9 @@ impl Scene<'_> {
                 let waits = waits_for_apply(row, &applied, self.armed);
                 let controls = control_labels(self.language, row);
                 let unfolded = self.state.is_unfolded(&row.key);
-                let tuned = tuning(self.language, row);
-                let tuned = if unfolded { Vec::new() } else { tuned }.join(" · ");
-                let details = [&*detail, &*tuned];
+                let tuned = tuning(self.language, row, unfolded);
+                let said = tuned.iter().map(String::as_str);
+                let details: Vec<&str> = std::iter::once(&*detail).chain(said).collect();
                 AudioTrack {
                     key: row.key.as_str().into(),
                     name: row.label.as_str().into(),
@@ -70,7 +70,7 @@ impl Scene<'_> {
                     meter: meter_index(&running, &row.key).map_or(-1, |index| index as i32),
                     waits,
                     detail: detail.into(),
-                    tuned: tuned.into(),
+                    tuned: tuned.join(" · ").into(),
                     unfolded,
                     name_error: refused.unwrap_or_default().into(),
                     name_label: controls.name.into(),

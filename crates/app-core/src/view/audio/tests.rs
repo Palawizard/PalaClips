@@ -506,7 +506,8 @@ fn the_offset_and_the_gain_are_said_only_once_changed() {
     let mut audio = audio(&["Discord.exe"]);
     let said = |audio: &AudioSettings| -> Vec<Vec<String>> {
         let rows = rows(audio);
-        rows.iter().map(|row| tuning(Language::Fr, row)).collect()
+        let told = |row| tuning(Language::Fr, row, false);
+        rows.iter().map(told).collect()
     };
     assert!(said(&audio).iter().all(Vec::is_empty));
     audio.full_mix_sync_offset_ms = 5;
@@ -522,4 +523,6 @@ fn the_offset_and_the_gain_are_said_only_once_changed() {
             vec![],
         ]
     );
+    let open = rows(&audio).remove(1);
+    assert!(tuning(Language::Fr, &open, true).is_empty());
 }

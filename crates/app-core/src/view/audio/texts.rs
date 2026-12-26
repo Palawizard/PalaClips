@@ -81,8 +81,11 @@ pub fn control_labels(language: Language, row: &Row) -> ControlLabels {
     }
 }
 
-// What was changed behind the button of the track, and nothing when it is as it came.
-pub fn tuning(language: Language, row: &Row) -> Vec<String> {
+// What was changed behind the button of the track: once it is open, its fields say it.
+pub fn tuning(language: Language, row: &Row, unfolded: bool) -> Vec<String> {
+    if unfolded {
+        return Vec::new();
+    }
     let set = |value: i32, unit: &str, key: &str| {
         let value = phrase(language, unit, &[("value", json!(signed(value)))]);
         phrase(language, key, &[("value", json!(value))])

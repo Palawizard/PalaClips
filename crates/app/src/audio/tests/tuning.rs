@@ -50,7 +50,7 @@ fn a_changed_offset_or_gain_is_read_without_opening_the_track() {
     let microphone = "Décalage : \u{2212}420 ms · Gain : +3 dB";
     assert_eq!(opened.tuned(), ["", microphone, "Décalage : +12 ms", ""]);
     let line = opened.track("microphone").label;
-    assert!(line.contains(microphone), "{line}");
+    assert!(line.contains("\u{2212}420 ms, Gain : +3 dB"), "{line}");
     opened.unfold_the_microphone();
     assert_eq!(opened.tuned()[1], "", "its fields say it");
 }
