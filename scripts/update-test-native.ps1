@@ -178,7 +178,17 @@ function Invoke-Element([int]$ProcessId, [string]$Text) {
     if ($action -is [System.Windows.Automation.InvokePattern]) { $action.Invoke() } else { $action.Select() }
 }
 
+# Slint leaves what is scrolled out of the window out of the accessibility tree.
+function Expand-Window([int]$ProcessId) {
+    $handle = Wait-Until { $shown = (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue).MainWindowHandle; if ($shown -and $shown -ne [IntPtr]::Zero) { $shown } } "fenêtre de l'app"
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+    $bounds = $window.Current.BoundingRectangle
+    $screen = [System.Windows.Automation.AutomationElement]::RootElement.Current.BoundingRectangle
+    $window.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern).Resize($bounds.Width, $screen.Height - 160)
+}
+
 function Open-UpdateRow([int]$ProcessId) {
+    Expand-Window $ProcessId
     Invoke-Element $ProcessId "Réglages"
     Invoke-Element $ProcessId $texts.sections.general
 }
