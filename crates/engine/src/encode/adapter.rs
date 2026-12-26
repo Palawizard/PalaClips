@@ -23,14 +23,20 @@ pub struct AdapterInfo {
 }
 
 fn location(luid: LUID) -> AdapterLocation {
-    let fallback = AdapterLocation::Luid([luid.HighPart as u32, luid.LowPart]);
+    let fallback = || {
+        tracing::debug!(
+            ?luid,
+            "no PCI address for this graphics card: known by its LUID"
+        );
+        AdapterLocation::Luid([luid.HighPart as u32, luid.LowPart])
+    };
     let mut open = D3DKMT_OPENADAPTERFROMLUID {
         AdapterLuid: luid,
         hAdapter: 0,
     };
     // SAFETY: open is a live in/out descriptor. Only a successful open supplies a handle.
     if unsafe { D3DKMTOpenAdapterFromLuid(&mut open) }.is_err() {
-        return fallback;
+        return fallback();
     }
     let mut address = D3DKMT_ADAPTERADDRESS::default();
     let mut query = D3DKMT_QUERYADAPTERINFO {
@@ -62,7 +68,7 @@ fn location(luid: LUID) -> AdapterLocation {
             address.FunctionNumber,
         ])
     } else {
-        fallback
+        fallback()
     }
 }
 
@@ -136,9 +142,11 @@ pub(crate) fn capture_device(choice: EncoderChoice) -> Result<ID3D11Device> {
     let EncoderChoice::Device(wanted) = choice else {
         return create_device();
     };
-    let (_, adapter) = adapters()?
-        .into_iter()
-        .find(|(info, _)| info.id == wanted)
-        .ok_or(EngineError::AdapterUnavailable)?;
-    device_with(Some(&adapter), Default::default())
+    let cards = adapters()?;
+    let Some((_, adapter)) = cards.iter().find(|(info, _)| info.id == wanted) else {
+        let present: Vec<_> = cards.iter().map(|(info, _)| info).collect();
+        tracing::warn!(?wanted, ?present, "the chosen graphics card is missing");
+        return Err(EngineError::AdapterUnavailable);
+    };
+    device_with(Some(adapter), Default::default())
 }

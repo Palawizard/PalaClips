@@ -1,5 +1,3 @@
-//! Detailed queries run outside the recording process. A codec's advertised
-//! input formats are candidates only. Read chroma and depth from decoded output.
 use std::ffi::CString;
 
 use rsmpeg::avcodec::{AVCodec, AVCodecContext};
@@ -49,6 +47,25 @@ pub struct FormatCapability {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub full_frame: bool,
+}
+
+impl FormatCapability {
+    fn unmeasured(output: Layout) -> Self {
+        Self {
+            chroma: output.chroma.into(),
+            depth: output.depth,
+            width: None,
+            height: None,
+            full_frame: false,
+        }
+    }
+
+    // A format is told once when it works, then again with its limits.
+    pub fn keep_in(self, rows: &mut Vec<Self>) {
+        rows.retain(|row| (&row.chroma, row.depth) != (&self.chroma, self.depth));
+        rows.push(self);
+        rows.sort_by(|a, b| (&a.chroma, a.depth).cmp(&(&b.chroma, b.depth)));
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,31 +180,40 @@ impl Probe<'_> {
         let height = axis_limit(|height| works(Size::new(SHORT_SIDE, height)));
         let full_frame = width.zip(height).is_some_and(|(w, h)| {
             let size = Size::new(w, h);
-            enough_memory(size, output, self.device.is_some()) && works(size)
+            let free = crate::paths::physical_memory().map(|(_, free)| free);
+            free.is_some_and(|free| enough_memory(size, output, self.device.is_some(), free))
+                && works(size)
         });
+        // A driver that stopped answering refuses every size: its limits would be false.
+        if !works(REFERENCE) {
+            tracing::warn!(
+                encoder = self.name,
+                "limits dropped: the encoder stopped working"
+            );
+            return FormatCapability::unmeasured(output);
+        }
         FormatCapability {
-            chroma: output.chroma.into(),
-            depth: output.depth,
             width,
             height,
             full_frame,
+            ..FormatCapability::unmeasured(output)
         }
     }
 }
 
-// Leave headroom for the game. Account for multiple encoder/decoder surfaces
-// and larger software reference pools. This budget never defines a reported limit.
-fn enough_memory(size: Size, output: Layout, hardware: bool) -> bool {
+// Several surfaces per encoder and decoder, more on the processor, and room left for the game.
+fn enough_memory(size: Size, output: Layout, hardware: bool, free: u64) -> bool {
     let pixels = u64::from(size.width) * u64::from(size.height);
     let bytes_per_pixel =
         if output.depth > 8 { 2 } else { 1 } * if output.chroma == "4:2:0" { 2 } else { 3 };
     let estimate = pixels * bytes_per_pixel * if hardware { 16 } else { 64 };
-    crate::paths::physical_memory()
-        .is_some_and(|(_, free)| estimate <= (free / 4).min(3 * 1024 * 1024 * 1024))
+    estimate <= (free / 4).min(MOST_MEMORY)
 }
 
-// A thin frame bounds memory use even on a driver accepting very large dimensions.
-// Never report our resource guard as the encoder's maximum.
+const MOST_MEMORY: u64 = 3 * 1024 * 1024 * 1024;
+// Both sides are multiples of 64: AV1 pads the others, and the decoded size would differ.
+const REFERENCE: Size = Size::new(640, 384);
+// A thin image keeps the memory low, and the guard is never told as a limit of the encoder.
 const SHORT_SIDE: u32 = 256;
 const GUARD: u32 = 32768;
 
@@ -207,8 +233,7 @@ fn axis_limit(mut works: impl FnMut(u32) -> bool) -> Option<u32> {
         }
         low = SHORT_SIDE;
     }
-    // Search block-aligned sizes first. A refusal at an unaligned size
-    // doesn't rule out a larger multiple of the codec's block size.
+    // Multiples of the block first: an unaligned size can be refused below the real limit.
     if low + 16 < high && !works(low + 16) {
         high = low + 16;
     }
@@ -228,7 +253,10 @@ fn axis_limit(mut works: impl FnMut(u32) -> bool) -> Option<u32> {
     Some(low)
 }
 
-pub fn probe_formats(target: &EncoderTarget) -> Result<Vec<FormatCapability>> {
+pub fn probe_formats(
+    target: &EncoderTarget,
+    mut found: impl FnMut(FormatCapability),
+) -> Result<()> {
     route_ffmpeg_logs();
     let codec = CString::new(target.name.as_str())
         .ok()
@@ -257,21 +285,19 @@ pub fn probe_formats(target: &EncoderTarget) -> Result<Vec<FormatCapability>> {
         inputs.push(preferred);
     }
     inputs.sort_by_key(|&input| input != preferred);
-    let mut rows = Vec::<FormatCapability>::new();
+    let mut known = Vec::new();
     for input in inputs {
-        // Align both axes to 64 so that padded AV1 output cannot hide a valid format.
-        let Ok(output) = probe.sample(input, Size::new(640, 384)) else {
+        let Ok(output) = probe.sample(input, REFERENCE) else {
             continue;
         };
-        if !rows
-            .iter()
-            .any(|row| row.chroma == output.chroma && row.depth == output.depth)
-        {
-            rows.push(probe.limits(input, output));
+        if !known.contains(&output) {
+            known.push(output);
+            // Told before its limits: a driver can bring the process down while they are searched.
+            found(FormatCapability::unmeasured(output));
+            found(probe.limits(input, output));
         }
     }
-    rows.sort_by(|a, b| (&a.chroma, a.depth).cmp(&(&b.chroma, b.depth)));
-    Ok(rows)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -280,12 +306,71 @@ mod tests {
 
     #[test]
     fn resolution_queries_search_each_axis_and_keep_unknown_limits_unknown() {
-        for max in [1920, 2160, 4096, 5460, 7680, 8192] {
+        for max in (SHORT_SIDE..GUARD).step_by(2) {
             assert_eq!(axis_limit(|n| n <= max), Some(max));
         }
         assert_eq!(axis_limit(|n| n <= 6144 && n % 16 == 0), Some(6144));
         assert_eq!(axis_limit(|_| true), None);
         assert_eq!(axis_limit(|_| false), None);
+    }
+
+    #[test]
+    fn a_format_told_again_with_its_limits_replaces_its_first_line() {
+        let row = |chroma: &str, depth, width| FormatCapability {
+            chroma: chroma.into(),
+            depth,
+            width,
+            height: width,
+            full_frame: width.is_some(),
+        };
+        let mut rows = Vec::new();
+        for told in [
+            row("4:4:4", 8, None),
+            row("4:2:0", 10, None),
+            row("4:2:0", 8, None),
+            row("4:2:0", 8, Some(4096)),
+        ] {
+            told.keep_in(&mut rows);
+        }
+        let expected = [
+            row("4:2:0", 8, Some(4096)),
+            row("4:2:0", 10, None),
+            row("4:4:4", 8, None),
+        ];
+        assert_eq!(rows, expected);
+    }
+
+    #[test]
+    fn a_whole_image_is_only_tried_with_memory_to_spare() {
+        let output = |chroma, depth| Layout { chroma, depth };
+        let normal = output("4:2:0", 8);
+        let size = Size::new(4096, 4096);
+        let needed = 4096 * 4096 * 2 * 16;
+        assert!(enough_memory(size, normal, true, needed * 4));
+        assert!(!enough_memory(size, normal, true, needed * 4 - 4));
+        assert!(!enough_memory(size, normal, false, needed * 4));
+        assert!(!enough_memory(size, output("4:4:4", 10), true, needed * 4));
+        let huge = Size::new(8192, 8192);
+        assert!(!enough_memory(huge, output("4:2:0", 10), true, u64::MAX));
+    }
+
+    #[test]
+    fn the_chroma_and_the_depth_are_read_from_the_pixel_format() {
+        for (format, chroma, depth) in [
+            (ffi::AV_PIX_FMT_NV12, "4:2:0", 8),
+            (ffi::AV_PIX_FMT_P010LE, "4:2:0", 10),
+            (ffi::AV_PIX_FMT_YUV422P, "4:2:2", 8),
+            (ffi::AV_PIX_FMT_YUV444P10LE, "4:4:4", 10),
+        ] {
+            assert_eq!(layout(format), Some(Layout { chroma, depth }));
+        }
+        for other in [
+            ffi::AV_PIX_FMT_BGRA,
+            ffi::AV_PIX_FMT_GRAY8,
+            ffi::AV_PIX_FMT_D3D11,
+        ] {
+            assert_eq!(layout(other), None);
+        }
     }
 
     #[test]
@@ -299,7 +384,8 @@ mod tests {
         assert!(!targets.is_empty());
         let mut missing = Vec::new();
         for target in targets {
-            let formats = probe_formats(&target).expect("probe");
+            let mut formats = Vec::new();
+            probe_formats(&target, |row| row.keep_in(&mut formats)).expect("probe");
             eprintln!("{} {formats:?}", target.name);
             if formats.is_empty() {
                 missing.push(target.name);

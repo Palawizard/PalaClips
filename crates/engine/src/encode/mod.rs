@@ -89,14 +89,20 @@ pub fn video_encoders() -> Result<Vec<EncoderInfo>> {
     Ok(encoders)
 }
 
-// Probe each card on its own D3D11 device. File operations and automatic
-// capture still consume only the default device's results.
+// Those of every card: the files and an automatic choice only use the ones of the default card.
 pub fn capture_encoders() -> Result<Vec<EncoderInfo>> {
     let device = create_device()?;
-    let default = device_id(&device)?;
+    let cards = device_id(&device).and_then(|default| Ok((default, adapter::adapters()?)));
     let mut encoders: Vec<_> = probed(&device, |_, _| true).collect();
     release_memory(&device);
-    for (mut card, adapter) in adapter::adapters()? {
+    let (default, cards) = match cards {
+        Ok(cards) => cards,
+        Err(error) => {
+            tracing::warn!(%error, "graphics cards not listed: only the default one is offered");
+            return Ok(encoders);
+        }
+    };
+    for (mut card, adapter) in cards {
         if card.id == default {
             card.is_default = true;
             for encoder in encoders
@@ -107,8 +113,12 @@ pub fn capture_encoders() -> Result<Vec<EncoderInfo>> {
             }
             continue;
         }
-        let Ok(device) = d3d11::device_with(Some(&adapter), Default::default()) else {
-            continue;
+        let device = match d3d11::device_with(Some(&adapter), Default::default()) {
+            Ok(device) => device,
+            Err(error) => {
+                tracing::warn!(%error, card = %card.name, "graphics card left out");
+                continue;
+            }
         };
         encoders.extend(probed(&device, |_, hardware| hardware).map(|mut encoder| {
             encoder.adapter = Some(card.clone());
@@ -131,7 +141,7 @@ pub(crate) fn working_encoder(codec: VideoCodec, choice: EncoderChoice) -> Resul
     match working {
         Some(encoder) => Ok(encoder),
         None if matches!(choice, EncoderChoice::Device(_)) => {
-            Err(EngineError::CodecUnavailable(codec))
+            Err(why_the_card_cannot(codec, choice)?)
         }
         None => {
             let encoder = pick_encoder(&video_encoders()?, codec, choice).cloned()?;
@@ -139,6 +149,21 @@ pub(crate) fn working_encoder(codec: VideoCodec, choice: EncoderChoice) -> Resul
             Ok(encoder)
         }
     }
+}
+
+fn why_the_card_cannot(codec: VideoCodec, choice: EncoderChoice) -> Result<EngineError> {
+    let device = capture_device(choice)?;
+    let encoders: Vec<_> = probed(&device, |_, hardware| hardware).collect();
+    release_memory(&device);
+    for encoder in &encoders {
+        let failure = encoder.failure.as_deref().unwrap_or("none");
+        tracing::warn!(encoder = %encoder.name, failure, "encoder of the chosen graphics card");
+    }
+    Ok(if encoders.iter().any(EncoderInfo::is_available) {
+        EngineError::CodecUnavailable(codec)
+    } else {
+        EngineError::AdapterUnavailable
+    })
 }
 
 fn probed(
@@ -397,8 +422,23 @@ mod tests {
     }
 
     #[test]
+    fn a_card_that_is_gone_is_said_instead_of_encoding_elsewhere() {
+        use crate::config::{AdapterId, AdapterLocation};
+        let gone = EncoderChoice::Device(AdapterId {
+            vendor: 0xFFFF,
+            device: 0xFFFF,
+            subsystem: 0,
+            location: AdapterLocation::Pci([255, 31, 7]),
+        });
+        let refused = working_encoder(VideoCodec::H264, gone).expect_err("no such card");
+        assert!(matches!(refused, EngineError::AdapterUnavailable));
+    }
+
+    #[test]
+    #[ignore = "requires a working hardware encoder"]
     fn capture_devices_reopen_on_the_card_that_passed_the_probe() {
         let encoders = capture_encoders().expect("enumerate capture encoders");
+        assert!(encoders.iter().any(|e| e.hardware && e.is_available()));
         for encoder in encoders.iter().filter(|e| e.is_available()) {
             let Some(card) = &encoder.adapter else {
                 assert!(!encoder.hardware);

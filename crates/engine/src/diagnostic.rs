@@ -278,14 +278,16 @@ fn system_report(anonymizer: &Anonymizer) -> String {
         }
     }
     let _ = writeln!(report, "Encoders:");
-    match crate::encode::video_encoders() {
+    match crate::encode::capture_encoders() {
         Ok(encoders) => {
             for encoder in encoders {
+                let card = encoder.adapter.as_ref();
                 let _ = writeln!(
                     report,
-                    "  {} ({}) {}",
+                    "  {} ({}{}) {}",
                     encoder.name,
                     encoder.codec.label(),
+                    card.map_or_else(String::new, |card| format!(", {}", card.name)),
                     encoder.failure.as_deref().unwrap_or("OK")
                 );
             }
