@@ -5,7 +5,7 @@ use rsmpeg::avcodec::{AVCodecParameters, AVPacket};
 use rsmpeg::avutil::AVRational;
 use rsmpeg::ffi;
 
-use super::ensure_free_space;
+use super::ensure_room_for;
 use super::export::{partial_path, publish};
 use super::streams::{Stream, Streams};
 use crate::decode::{open_input, seconds, timestamp};
@@ -32,7 +32,7 @@ pub fn join_clips(
     let parts = Parts::open(&request.sources)?;
     let partial = partial_path(&request.output);
     if let Some(dir) = partial.parent() {
-        ensure_free_space(dir, parts.size_bytes()?)?;
+        ensure_room_for(dir, parts.size_bytes()?)?;
     }
     match parts.write(&partial, progress, cancel) {
         Ok(()) => publish(&partial, &request.output),

@@ -263,7 +263,7 @@ charges :
 - Enregistrement : `movflags +hybrid_fragmented`.
 - Titre de chaque piste audio dans les métadonnées.
 - Nom : `<Jeu>_<AAAA-MM-JJ_HH-MM-SS>[_replay].mp4` dans `<dossier>/<Jeu>/`.
-- Vérification d'espace disque → `disk_almost_full` / `disk_full`. Un export, une compression ou un assemblage qui remplirait le disque est refusé avant d'écrire (v2.2 pour les deux premiers).
+- Vérification d'espace disque → `disk_almost_full` / `disk_full`. Un export, une compression ou un assemblage qui remplirait le disque est refusé avant d'écrire (v2.2 pour les deux premiers) → `not_enough_space { drive, missing_mb }` : le disque visé n'est pas toujours celui des clips.
 
 **`record`**
 - Partage capture et encodeur avec le replay.
@@ -628,7 +628,7 @@ du jeu et `Sound::ReplayArmed`. `Passed` garde le jeu entre l'ordre et la répon
 ou un replay déjà armé l'oublie. Le désarmement n'est pas annoncé.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
-`audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `replay_folder_unavailable { path }`, `no_hardware_encoder`, `no_video_encoder`,
+`audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `not_enough_space { drive, missing_mb }`, `encoder_reset`, `replay_restarted`, `replay_folder_unavailable { path }`, `no_hardware_encoder`, `no_video_encoder`,
 `hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA ; une notification sans son les annonce aussi au lancement), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un

@@ -740,6 +740,7 @@
     "recording_running": "un enregistrement est en cours",
     "action_toggle_recording": "Démarrer ou arrêter l'enregistrement",
     "disk_full": "le disque des clips est plein",
+    "not_enough_space": "il manque {missing_mb} Mo sur le disque {drive}",
     "disk_almost_full": "Disque des clips presque plein : {free_mb} Mo libres. L'enregistrement s'arrête sous 300 Mo.",
     "recording_recovered": "Enregistrement interrompu récupéré : {name}.",
     "recording_not_recovered": "Enregistrement interrompu impossible à récupérer : {name} ({reason}). PalaClips réessaie à chaque démarrage.",

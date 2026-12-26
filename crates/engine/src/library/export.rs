@@ -8,7 +8,7 @@ use rsmpeg::swscale::SwsContext;
 use serde::Deserialize;
 
 use super::SAME_IMAGE_SECS;
-use super::ensure_free_space;
+use super::ensure_room_for;
 use super::losses::Losses;
 use super::sounds::{MixedTrack, Part, Sounds};
 use super::streams::{Stream, Streams, UNKNOWN_FPS};
@@ -161,7 +161,7 @@ impl<'a> Export<'a> {
         let streams = Streams::of(&input);
         let video = streams.video()?;
         if let Some(dir) = partial.parent() {
-            ensure_free_space(dir, request.size_bytes(streams.duration_secs)?)?;
+            ensure_room_for(dir, request.size_bytes(streams.duration_secs)?)?;
         }
         let precise = if request.precise {
             Some(PreciseVideo::open(&request.source, &streams, encoders)?)

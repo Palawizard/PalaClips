@@ -416,11 +416,40 @@ fn a_compression_that_would_fill_the_disk_is_refused_before_it_is_written() -> R
         start_secs: 0.0,
         end_secs: None,
     };
-    FREE_BYTES.set(Some(STOP_FREE_BYTES + 1_000));
-    let result = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false));
-    FREE_BYTES.set(None);
-    assert!(matches!(result, Err(EngineError::DiskFull)), "{result:?}");
+    let run = |free: u64| {
+        FREE_BYTES.set(Some(free));
+        let result = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false));
+        FREE_BYTES.set(None);
+        result
+    };
+    let room = STOP_FREE_BYTES + request.plan.estimated_bytes(info.duration_secs);
+    let refused = run(room - 1);
+    let missing = matches!(
+        refused,
+        Err(EngineError::NotEnoughSpace { missing_mb: 1, .. })
+    );
+    assert!(missing, "{refused:?}");
     assert!(!crate::library::partial_path(&request.output).exists());
+    run(room)?;
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
+fn a_copy_takes_no_more_room_than_its_source() -> Result<()> {
+    let (mut request, dir) = over_the_first_try("copy-room", |size| size * 2, true)?;
+    let size = std::fs::metadata(&request.source)?.len();
+    request.plan.copy_bytes = Some(size);
+    let run = |free: u64| {
+        FREE_BYTES.set(Some(free));
+        let result = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false));
+        FREE_BYTES.set(None);
+        result
+    };
+    let refused = run(STOP_FREE_BYTES + size - 1);
+    let missing = matches!(refused, Err(EngineError::NotEnoughSpace { .. }));
+    assert!(missing, "{refused:?}");
+    assert_eq!(run(STOP_FREE_BYTES + size)?.attempts, 0, "copied");
     std::fs::remove_dir_all(&dir).ok();
     Ok(())
 }

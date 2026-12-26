@@ -170,6 +170,9 @@ pub enum EngineError {
     #[error("the disk of the clips is full")]
     DiskFull,
 
+    #[error("not enough room on {drive}: {missing_mb} MB more are needed")]
+    NotEnoughSpace { drive: String, missing_mb: u64 },
+
     #[error("the cut must last at least half a second")]
     ExportTooShort,
 
@@ -314,6 +317,7 @@ impl EngineError {
                 Localized::new("clips_unreadable").with("path", path.display().to_string())
             }
             Self::DiskFull => Localized::new("disk_full"),
+            Self::NotEnoughSpace { drive, missing_mb } => not_enough_space(drive, *missing_mb),
             Self::ExportTooShort => Localized::new("export_too_short"),
             Self::ExportEmpty => Localized::new("export_empty"),
             Self::JoinRefused {
@@ -347,6 +351,12 @@ impl EngineError {
 fn of_clip(clip: &str, error: &EngineError) -> Localized {
     let failed = Localized::new("clip_failed").with("clip", clip);
     failed.with("reason", error.localized())
+}
+
+fn not_enough_space(drive: &str, missing_mb: u64) -> Localized {
+    Localized::new("not_enough_space")
+        .with("drive", drive)
+        .with("missing_mb", missing_mb)
 }
 
 impl NameProblem {

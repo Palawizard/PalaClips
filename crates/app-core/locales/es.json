@@ -740,6 +740,7 @@
     "recording_running": "hay una grabación en curso",
     "action_toggle_recording": "Iniciar o detener la grabación",
     "disk_full": "el disco de los clips está lleno",
+    "not_enough_space": "faltan {missing_mb} MB en el disco {drive}",
     "disk_almost_full": "El disco de los clips está casi lleno: quedan {free_mb} MB libres. La grabación se detiene por debajo de 300 MB.",
     "recording_recovered": "Grabación interrumpida recuperada: {name}.",
     "recording_not_recovered": "No se puede recuperar una grabación interrumpida: {name} ({reason}). PalaClips lo reintenta en cada inicio.",

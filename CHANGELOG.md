@@ -26,7 +26,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ### Modifié
 - Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande
   d'abord confirmation, avec le nom du fichier qui va à la Corbeille. "Ne plus demander" coupe la
-  question, et Réglages → Général la fait revenir (#173).
+  question, et Réglages → Lecture et galerie la fait revenir (#173).
 - Réglages → Replay et qualité : deux onglets, Replay et Enregistrement, avec les réglages courants. Le reste
   est sous "Avancé", replié, qui nomme les réglages changés. Aucun réglage n'a été retiré.
 - Réglages : un repère marque ceux qui redémarrent le replay armé. Chaque section a son bouton
@@ -65,9 +65,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   question le dit d'abord, et le clip reste si la réponse est non.
 - Un clip que Windows retire du dossier sans confirmer sa mise à la Corbeille sort de la galerie, et un
   message donne son nom.
-- Quand plusieurs clips ne peuvent pas être supprimés ou mis en favoris pour des raisons différentes, chaque
-  raison est donnée.
-- Un export ou une compression qui remplirait le disque est refusé avant d'écrire le fichier.
+- Quand plusieurs clips ne peuvent pas être supprimés ou mis en favoris pour des raisons différentes, la
+  première est donnée sur place et les autres dans les alertes de la page État.
+- Un export ou une compression qui remplirait le disque est refusé avant d'écrire le fichier, et le message dit
+  combien d'espace il manque et sur quel disque.
 - Renommer un clip ouvert dans une autre application dit lequel et pourquoi.
 - Un raccourci enregistré qui n'est plus valable est annoncé par une notification au lancement.
 - Glisser un clip : un échec est affiché même si la fenêtre s'est fermée entre-temps.

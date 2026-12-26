@@ -270,7 +270,8 @@ fn a_cut_that_would_fill_the_disk_is_refused_before_it_is_written() {
         &mut |value| progress.push(value),
         &AtomicBool::new(false),
     );
-    assert!(matches!(refused, Err(EngineError::DiskFull)), "{refused:?}");
+    let missing = matches!(refused, Err(EngineError::NotEnoughSpace { .. }));
+    assert!(missing, "{refused:?}");
     assert!(progress.is_empty() && !partial_path(&request.output).exists());
     FREE_BYTES.set(Some(STOP_FREE_BYTES + whole / 2));
     run(&request).expect("less than half of the source");
