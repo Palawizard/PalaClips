@@ -110,6 +110,10 @@ impl Probes {
             .iter()
             .map(|e| EncoderTarget::for_encoder(e))
             .collect();
+        // Asked for before the capture, a measure would delay it all the same.
+        if !capturing {
+            self.asked.clear();
+        }
         let unwanted = |target: &EncoderTarget| {
             self.waits(target, capturing) || !keys.iter().flatten().any(|key| key == target)
         };
@@ -273,6 +277,17 @@ mod tests {
         assert!(!running.load(Ordering::Relaxed));
         assert!(probes.answered(&running, Measured::default()));
         assert!(!probes.table(Language::Fr, &[&first], true).1);
+    }
+
+    #[test]
+    fn a_measure_asked_for_before_a_capture_stops_when_it_starts() {
+        let first = encoder("first");
+        let mut probes = Probes::default();
+        probes.retry(&[&first]);
+        limits(&mut probes, &[&first], false);
+        let running = probes.begin(&target("first").expect("first"));
+        assert_eq!(limits(&mut probes, &[&first], true), ["Non testé"]);
+        assert!(running.load(Ordering::Relaxed));
     }
 
     #[test]
