@@ -5,6 +5,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+### Ajouté
+- Armement automatique : une notification "Replay armé" nomme le jeu et un son court l'annonce quand le replay
+  s'arme tout seul. Rien au désarmement. Les deux suivent les réglages de confirmation (#173).
+- État du replay (armé, désarmé, arrêté sur erreur) ou de l'enregistrement en bas de la barre latérale, sur toutes les pages (#173).
+- Boutons latéraux de la souris : Précédent sort du plein écran, ferme le clip, puis revient à la page d'avant ;
+  Suivant refait le chemin et rouvre le clip. Des changements non appliqués posent la même question qu'un clic
+  dans la barre latérale (#173).
+
+### Modifié
+- Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande
+  d'abord confirmation, avec le nom du fichier qui va à la Corbeille. "Ne plus demander" coupe la
+  question, et Réglages → Général la fait revenir (#173).
+
 ## [2.1.0] - 2026-12-25
 
 ### Ajouté

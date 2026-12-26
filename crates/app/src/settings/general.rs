@@ -95,6 +95,14 @@ impl GeneralSection {
         on!(shown, section, on_set_play_on_click, |section, plays| {
             section.choose(Choice::PlayOnClick(plays));
         });
+        on!(
+            shown,
+            section,
+            on_set_ask_before_replacing,
+            |section, asks| {
+                section.choose(Choice::AskBeforeReplacing(asks));
+            }
+        );
         on!(shown, section, on_set_arm_on_startup, |section, arms| {
             section
                 .draft
@@ -286,6 +294,7 @@ impl GeneralSection {
         self.openings.offer(named(language, &OPENINGS, opening_key));
         shown.set_opening(self.openings.place(&preferences.opening));
         shown.set_play_on_click(preferences.play_on_click);
+        shown.set_ask_before_replacing(preferences.ask_before_replacing);
         let auto_arm = preferences.auto_arm;
         shown.set_auto_arm(auto_arm.enabled);
         self.delays.offer(delays(language, auto_arm.delay_secs));

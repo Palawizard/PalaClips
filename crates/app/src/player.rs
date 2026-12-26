@@ -168,6 +168,7 @@ impl PlayerPage {
 
     fn put_away(&self) -> Option<Clip> {
         self.timers.mix.stop();
+        self.forget_the_question();
         let mut opened = self.opened.take()?;
         self.reading.take();
         self.area.take();

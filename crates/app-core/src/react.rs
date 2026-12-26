@@ -8,7 +8,7 @@ use palaclips_engine::events::{EngineEvent, EngineState, Localized, SaveOrigin, 
 use crate::AppCore;
 use crate::i18n;
 use crate::notice::Opens;
-use crate::status::{CLIP_NOT_LISTED, alert};
+use crate::status::{CLIP_NOT_LISTED, REPLAY_ARM_FAILED, alert};
 use crate::view::format::clock;
 
 // Nobody looks at the app when these come: after an accepted action, or as it starts with Windows.
@@ -18,7 +18,7 @@ fn failure_title(code: &str) -> Option<&'static str> {
         "recording_not_recovered" | "recordings_not_recovered" | "recordings_unreadable" => {
             Some("toast.recordingNotRecovered")
         }
-        "replay_arm_failed" | "calibration_running" => Some("toast.actionFailed"),
+        REPLAY_ARM_FAILED | "calibration_running" => Some("toast.actionFailed"),
         _ => None,
     }
 }
@@ -184,7 +184,7 @@ impl AppCore {
         }
     }
 
-    fn chime(&self, sound: Sound) {
+    pub(crate) fn chime(&self, sound: Sound) {
         if self.feedback().sound {
             self.shell.play(sound);
         }

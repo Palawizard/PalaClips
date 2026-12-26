@@ -1,5 +1,8 @@
 use std::path::{Path, PathBuf};
 
+use palaclips_app_core::library::LibraryChange;
+use palaclips_app_core::view::navigation::Move;
+
 use super::super::state::Wave;
 use super::*;
 
@@ -35,9 +38,17 @@ impl Exported {
         Self { opened, app, clip }
     }
 
-    fn export(&self) {
+    pub fn export(&self) {
+        self.write(|shown| shown.invoke_export());
+    }
+
+    pub fn replace(&self) {
+        self.write(|shown| shown.invoke_replace_original(true));
+    }
+
+    pub fn write(&self, asks: impl FnOnce(Shown<'_>)) {
         self.app.shell.clear();
-        self.opened.player_shown().invoke_export();
+        asks(self.opened.player_shown());
         self.opened.work_done();
         let ended = |event: &AppEvent| matches!(event, AppEvent::ExportFinished(_));
         self.app.shell.wait_for(ended);
@@ -121,6 +132,56 @@ fn a_clip_that_is_gone_leaves_the_one_on_the_page_and_says_so() {
     assert!(shown.get_from_original());
 }
 
+// From the status page, through the gallery, to the extract of the clip.
+fn extract_from_the_gallery(name: &str) -> Exported {
+    let test = Exported::new(name);
+    test.export();
+    test.opened.work_done();
+    assert_eq!(test.playing(), "clip_extrait");
+    test
+}
+
+fn removed(test: &Exported, path: &str) {
+    let change = LibraryChange {
+        removed: vec![path.to_owned()],
+    };
+    let page = &test.opened.page;
+    page.receive(AppEvent::LibraryChanged(change));
+    test.opened.work_done();
+}
+
+fn goes(test: &Exported, step: Move) -> (Place, bool) {
+    test.opened.page.retrace(step);
+    test.opened.work_done();
+    let shell = Shell::get(test.opened.page.ui());
+    (shell.get_view(), test.opened.player_shown().get_open())
+}
+
+#[test]
+fn an_extract_that_is_closed_is_the_one_that_comes_again() {
+    let test = extract_from_the_gallery("player-extract-again");
+    assert_eq!(goes(&test, Move::Back), (Place::Gallery, false));
+    assert_eq!(goes(&test, Move::Forward), (Place::Gallery, true));
+    assert_eq!(test.playing(), "clip_extrait");
+}
+
+#[test]
+fn an_extract_whose_original_is_gone_still_gives_way_to_the_gallery() {
+    let test = extract_from_the_gallery("player-extract-orphan");
+    removed(&test, &test.clip.to_string_lossy());
+    assert_eq!(goes(&test, Move::Back), (Place::Gallery, false));
+    assert_eq!(goes(&test, Move::Back), (Place::Status, false));
+}
+
+#[test]
+fn an_extract_put_in_the_bin_leaves_no_step_behind() {
+    let test = extract_from_the_gallery("player-extract-binned");
+    test.opened.player_shown().invoke_trash();
+    test.opened.work_done();
+    assert!(!test.opened.player_shown().get_open());
+    assert_eq!(goes(&test, Move::Back), (Place::Status, false));
+}
+
 #[test]
 fn an_extract_loaded_in_full_screen_stays_in_full_screen() {
     let test = Exported::new("player-extract-fullscreen");
@@ -157,14 +218,11 @@ fn an_extract_that_replaces_its_clip_is_shown_under_the_same_name() {
         opened.move_edge(CutEdge::End, 0.5);
         opened.mix_unsaved = true;
     });
-    assert!(!shown.get_replaces(), "never chosen for anyone");
-    shown.invoke_toggle_replaces();
-    test.export();
+    test.replace();
     opened.work_done();
     assert_eq!(test.playing(), "clip");
     assert!(shown.get_exported().contains("remplacé"));
     assert!(!shown.get_from_original(), "there is no original any more");
-    assert!(!shown.get_replaces());
     let clip = page.opened.borrow();
     let clip = clip.as_ref().expect("clip");
     assert!(clip.duration < 0.8 && !clip.released);
@@ -211,9 +269,8 @@ fn a_player_that_reads_the_clip_does_not_stop_its_replacement() {
         opened.move_edge(CutEdge::End, 0.5);
         opened.media.start(Box::new(playing));
     });
-    shown.invoke_toggle_replaces();
     test.app.shell.clear();
-    shown.invoke_export();
+    shown.invoke_replace_original(true);
     test.opened.work_done();
     let asks = |event: &AppEvent| matches!(event, AppEvent::ExportReplaces(_));
     let ends = |event: &AppEvent| matches!(event, AppEvent::ExportFinished(_));
@@ -281,8 +338,7 @@ fn a_refused_replacement_stays_said_once_the_copy_works() {
     let test = Exported::new("player-replace-copied");
     let shown = test.opened.player_shown();
     test.app.shell.refuse_recycle();
-    shown.invoke_toggle_replaces();
-    test.export();
+    test.replace();
     test.opened.work_done();
     let refused = shown.get_export_error();
     test.app.shell.refuse_copies(true);
@@ -302,33 +358,13 @@ fn a_replacement_that_fails_opens_the_extract_and_says_why() {
     let test = Exported::new("player-replace-refused");
     let shown = test.opened.player_shown();
     test.app.shell.refuse_recycle();
-    shown.invoke_toggle_replaces();
-    test.export();
+    test.replace();
     test.opened.work_done();
     assert_eq!(test.playing(), "clip_extrait");
     assert!(shown.get_export_error().contains("Corbeille"));
     shown.invoke_back_to_original();
     test.opened.work_done();
     assert_eq!(test.playing(), "clip");
-    assert!(!shown.get_replaces());
-}
-
-#[test]
-fn the_choice_to_replace_fits_and_keeps_the_focus() {
-    let test = Exported::new("player-replace-fits");
-    let opened = &test.opened;
-    opened.player_shown().set_options_open(true);
-    opened.settle();
-    let choice = opened.item(AccessibleRole::Checkbox, "Remplacer l'original");
-    assert!(ask_focus(opened.window(), &choice));
-    opened.press(" ");
-    opened.settle();
-    assert!(opened.player_shown().get_replaces());
-    let choice = opened.item(AccessibleRole::Checkbox, "Remplacer l'original");
-    assert!(has_focus(opened.window(), &choice));
-    opened.item(AccessibleRole::Button, "Remplacer");
-    opened.resize(900, 600);
-    opened.assert_every_language_fits(&test.app);
 }
 
 #[test]

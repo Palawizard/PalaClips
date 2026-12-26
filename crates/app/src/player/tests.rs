@@ -30,6 +30,7 @@ mod endings;
 mod fullscreen;
 mod origin;
 mod outcomes;
+mod replace;
 mod scale;
 mod sharing;
 mod volume;

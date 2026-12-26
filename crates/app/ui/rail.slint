@@ -1,7 +1,8 @@
 import { Theme, Icon, Separator } from "theme.slint";
 import { Texts } from "texts.slint";
 import { Pressable } from "controls.slint";
-import { Shell, Place } from "model.slint";
+import { Dot } from "dot.slint";
+import { Shell, Place, RailMark } from "model.slint";
 
 export component Mark inherits Rectangle {
     width: 32px;
@@ -60,6 +61,31 @@ component RailItem inherits Pressable {
     }
 }
 
+component ReplayState inherits VerticalLayout {
+    property <bool> off: Shell.replay.mark == RailMark.disarmed;
+    spacing: 6px;
+    accessible-role: text;
+    accessible-label: Texts.t(Shell.replay.said);
+    HorizontalLayout {
+        alignment: center;
+        Dot {
+            filled: !root.off;
+            tone: root.off ? Theme.ink-3
+                : Shell.replay.mark == RailMark.recording ? Theme.rec
+                : Shell.replay.mark == RailMark.failed ? Theme.warn
+                : Theme.ink;
+        }
+    }
+    Text {
+        text: Texts.t(Shell.replay.word);
+        color: root.off ? Theme.ink-3 : Theme.ink;
+        font-size: 12px;
+        font-weight: 500;
+        horizontal-alignment: center;
+        accessible-role: none;
+    }
+}
+
 export component Rail inherits Rectangle {
     pure function icon-of(place: Place) -> image {
         if place == Place.status { return @image-url("icons/gauge.svg"); }
@@ -107,6 +133,12 @@ export component Rail inherits Rectangle {
                 }
             }
         }
+    }
+    ReplayState {
+        width: 76px;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 16px;
+        height: self.preferred-height;
     }
     Separator { x: parent.width - 1px; }
 }

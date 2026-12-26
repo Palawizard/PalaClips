@@ -6,20 +6,18 @@ use palaclips_app_core::view::sharing::Sharing;
 use palaclips_engine::events::Localized;
 
 use super::PlayerPage;
-use super::state::{CopyOf, Opened, keep_error};
+use super::state::{CopyOf, keep_error};
 use crate::window;
 use crate::worker::noted;
 
 impl PlayerPage {
     pub fn share(&self, options: &CompressOptions, copies: bool) {
-        let exporting = |opened: &Opened| opened.export.running;
-        let busy = self.opened.borrow().as_ref().is_none_or(exporting);
-        let Some(draft) = self.to_compress().filter(|_| !busy) else {
-            return;
-        };
-        if self.sharing.borrow().running() {
+        if self.works() {
             return;
         }
+        let Some(draft) = self.to_compress() else {
+            return;
+        };
         let sharing = Sharing::started(copies);
         let asked = sharing.asked();
         self.sharing.replace(sharing);

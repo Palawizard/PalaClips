@@ -130,7 +130,9 @@ fn a_second_deletion_sends_the_first_one_and_keeps_it_hidden_until_it_is_done() 
     state.throwing(&sent);
     answered(&mut state, listing(&["a", "b", "c"]));
     assert_eq!(names(&state), ["c"]);
+    assert!(state.throws_away(&path("a")) && state.throws_away(&path("b")));
     state.thrown(&sent);
+    assert!(!state.throws_away(&path("a")));
     answered(&mut state, listing(&["a", "b", "c"]));
     assert_eq!(names(&state), ["a", "c"], "Windows kept it");
 }

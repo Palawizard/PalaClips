@@ -22,6 +22,7 @@ fn what_a_clip_opens_with_keeps_the_other_choices_of_the_player() {
         tracks_height: Some(310),
         tracks_folded: true,
         volume: 35,
+        ask_before_replacing: false,
     };
     app.core
         .update(|settings| settings.player = chosen)

@@ -69,6 +69,7 @@ pub enum Choice {
     Toast(bool),
     Opening(Opening),
     PlayOnClick(bool),
+    AskBeforeReplacing(bool),
     AutoArm(bool),
     AutoArmDelay(u32),
     OnClose(OnClose),
@@ -85,6 +86,9 @@ impl Choice {
             Self::Opening(opening) => core.update(|settings| settings.player.open_with(opening)),
             Self::PlayOnClick(plays) => {
                 core.update(|settings| settings.player.play_on_click = plays)
+            }
+            Self::AskBeforeReplacing(asks) => {
+                core.update(|settings| settings.player.ask_before_replacing = asks)
             }
             Self::AutoArm(on) => core.update(|settings| settings.auto_arm.enabled = on),
             Self::AutoArmDelay(secs) => core.update(|settings| settings.auto_arm.delay_secs = secs),
@@ -103,6 +107,7 @@ pub struct Preferences {
     pub toast: bool,
     pub opening: Opening,
     pub play_on_click: bool,
+    pub ask_before_replacing: bool,
     pub auto_arm: AutoArm,
     pub on_close: OnClose,
     pub theme: Theme,
@@ -119,6 +124,7 @@ impl Preferences {
             toast: feedback.toast,
             opening: player.opening(),
             play_on_click: player.play_on_click,
+            ask_before_replacing: player.ask_before_replacing,
             auto_arm: core.auto_arm(),
             on_close: core.on_close(),
             theme: core.theme(),
@@ -133,6 +139,7 @@ impl Preferences {
             Choice::Toast(on) => self.toast = on,
             Choice::Opening(opening) => self.opening = opening,
             Choice::PlayOnClick(plays) => self.play_on_click = plays,
+            Choice::AskBeforeReplacing(asks) => self.ask_before_replacing = asks,
             Choice::AutoArm(on) => self.auto_arm.enabled = on,
             Choice::AutoArmDelay(secs) => self.auto_arm.delay_secs = secs,
             Choice::OnClose(on_close) => self.on_close = on_close,
@@ -169,6 +176,7 @@ mod tests {
             Choice::Opening(Opening::FullMix),
             Choice::Opening(Opening::Everything),
             Choice::PlayOnClick(!before.play_on_click),
+            Choice::AskBeforeReplacing(false),
             Choice::AutoArm(true),
             Choice::AutoArmDelay(300),
             Choice::OnClose(OnClose::Quit),

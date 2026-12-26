@@ -77,7 +77,8 @@ export global Player {
     in property <bool> follows-mix: true;
     in property <string> extract-warning;
     in-out property <string> extract-name;
-    in property <bool> replaces;
+    in-out property <bool> replace-asked;
+    in-out property <int> replace-answers;
     in property <bool> ready;
     in property <string> compress-target;
     in property <bool> exporting;
@@ -140,9 +141,11 @@ export global Player {
     callback pick-sound(int);
     callback toggle-exported(int);
     callback follow-mix();
-    callback toggle-replaces();
     callback name-edited();
     callback export();
+    callback replace();
+    callback keep-original();
+    callback replace-original(bool);
     callback cancel-export();
     callback back-to-original();
     callback show-exported();

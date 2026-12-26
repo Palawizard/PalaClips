@@ -8,7 +8,7 @@ use slint::Global;
 use super::PlayerPage;
 use super::state::{CopyOf, Opened};
 use crate::ui::Player as Shown;
-use crate::wiring::{handler, indexed, on};
+use crate::wiring::{handler, indexed, on, with};
 use crate::{app, window};
 
 impl PlayerPage {
@@ -31,14 +31,20 @@ impl PlayerPage {
         shown.on_follow_mix(handler(self, |page| {
             page.change(|opened| opened.extract.follow_mix());
         }));
-        shown.on_toggle_replaces(handler(self, |page| {
-            page.change(|opened| opened.extract.replaces = !opened.extract.replaces);
-        }));
         shown.on_name_edited(handler(self, |page| {
             let name = Shown::get(&page.ui).get_extract_name();
             page.change(|opened| opened.extract.name = name.into());
         }));
-        shown.on_export(handler(self, |page| page.export()));
+        shown.on_export(handler(self, |page| {
+            page.forget_the_error();
+            page.export(false);
+        }));
+        shown.on_replace(handler(self, |page| page.ask_to_replace()));
+        shown.on_keep_original(handler(self, |page| page.forget_the_question()));
+        let page = Rc::downgrade(self);
+        shown.on_replace_original(move |asks_again| {
+            with(&page, |page| page.replace_original(asks_again));
+        });
         shown.on_cancel_export(handler(self, |page| page.cancel_export()));
         shown.on_back_to_original(handler(self, |page| page.back_to_original()));
         shown.on_show_exported(handler(self, |page| {
@@ -70,15 +76,51 @@ impl PlayerPage {
         opened.as_ref()?.export.path.clone()
     }
 
-    fn export(self: &Rc<Self>) {
-        if self.sharing.borrow().running() {
+    pub(super) fn works(&self) -> bool {
+        let opened = self.opened.borrow();
+        let exports = opened.as_ref().is_some_and(|opened| opened.export.running);
+        exports || self.sharing.borrow().running()
+    }
+
+    // What is said from here on belongs to this export, and follows it to its extract.
+    fn forget_the_error(&self) {
+        self.change(|opened| opened.error = None);
+    }
+
+    fn ask_to_replace(self: &Rc<Self>) {
+        if self.works() {
+            return;
+        }
+        self.forget_the_error();
+        if self.core.player().ask_before_replacing {
+            Shown::get(&self.ui).set_replace_asked(true);
+        } else {
+            self.export(true);
+        }
+    }
+
+    pub fn forget_the_question(&self) {
+        Shown::get(&self.ui).set_replace_asked(false);
+    }
+
+    fn replace_original(self: &Rc<Self>, asks_again: bool) {
+        self.forget_the_question();
+        self.forget_the_error();
+        if !asks_again {
+            self.keep(|player| player.ask_before_replacing = false);
+        }
+        self.export(true);
+    }
+
+    fn export(self: &Rc<Self>, replaces: bool) {
+        if self.works() {
             return;
         }
         let language = self.core.language();
         let request = {
             let mut opened = self.opened.borrow_mut();
             opened.as_mut().and_then(|opened| {
-                let request = opened.export(language)?;
+                let request = opened.export(language, replaces)?;
                 Some((request, opened.export.cancelled.clone()))
             })
         };

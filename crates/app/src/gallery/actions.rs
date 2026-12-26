@@ -201,7 +201,7 @@ impl GalleryPage {
         );
     }
 
-    pub(super) fn name_changed(&self, path: &str, renamed: Result<Clip, Localized>) {
+    pub fn name_changed(&self, path: &str, renamed: Result<Clip, Localized>) {
         let mut state = self.state.borrow_mut();
         // Another name may be being typed since.
         let named = state.renaming.as_mut().filter(|now| now.path == path);
@@ -209,6 +209,7 @@ impl GalleryPage {
             (Ok(new), named) => {
                 let typed = named.is_some();
                 self.pictures.renamed(path, &new.path);
+                window::with_page(|page| page.clip_renamed(path, &new.path));
                 state.renamed(path, new);
                 drop(state);
                 if typed {

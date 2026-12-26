@@ -37,7 +37,7 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
     let opened = Opened::on_settings(&app, Section::General);
     let core = &app.core;
     type Read<'a> = Box<dyn Fn() -> bool + 'a>;
-    let switches: [(&str, Read); 5] = [
+    let switches: [(&str, Read); 6] = [
         (
             "Démarrer avec Windows",
             Box::new(|| core.autostart().expect("autostart")),
@@ -49,6 +49,10 @@ fn every_switch_of_the_general_section_is_saved_at_once() {
         ("Son de confirmation", Box::new(|| core.feedback().sound)),
         ("Notification", Box::new(|| core.feedback().toast)),
         ("Lire un clip", Box::new(|| core.player().play_on_click)),
+        (
+            "Demander avant de remplacer un clip",
+            Box::new(|| core.player().ask_before_replacing),
+        ),
     ];
     for (name, saved) in switches {
         for _ in 0..2 {
@@ -136,7 +140,7 @@ fn the_start_with_windows_has_no_switch_while_windows_does_not_answer() {
     let opened = Opened::on_settings(&app, Section::General);
     let switches = opened.items(AccessibleRole::Switch);
     assert!(switches.iter().all(|item| !label(item).contains("Windows")));
-    assert_eq!(switches.len(), 5);
+    assert_eq!(switches.len(), 6);
     assert_ne!(opened.footer().get_error(), "");
 }
 
@@ -202,6 +206,7 @@ fn a_theme_is_shown_as_soon_as_it_is_chosen() {
 fn a_diagnostic_is_written_where_the_user_asks() {
     let app = TestApp::new("general-diagnostic");
     let opened = Opened::on_settings(&app, Section::General);
+    opened.resize(1180, 1000);
     let help = || GeneralSettings::get(opened.page.ui()).get_diagnostic_help();
     let buttons = |start: &str| {
         let buttons = opened.items(AccessibleRole::Button).into_iter();
@@ -238,6 +243,7 @@ fn a_diagnostic_is_written_where_the_user_asks() {
 fn a_diagnostic_that_cannot_be_written_says_why() {
     let app = TestApp::new("general-diagnostic-refused");
     let opened = Opened::on_settings(&app, Section::General);
+    opened.resize(1180, 1000);
     let export = |opened: &Opened| {
         opened.click_on(AccessibleRole::Button, "Exporter");
         opened.work_done();

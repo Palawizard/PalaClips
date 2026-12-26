@@ -9,7 +9,11 @@
     "capture": "Captura",
     "audio": "Audio",
     "settings": "Ajustes",
-    "compress": "Comprimir"
+    "compress": "Comprimir",
+    "armed": "Activada",
+    "disarmed": "Desactivada",
+    "recording": "Grabando",
+    "failed": "Error"
   },
   "gallery": {
     "count": {
@@ -271,7 +275,7 @@
         "quit": "Salir"
       },
       "sound": "Sonido de confirmación",
-      "soundHelp": "Suena con cada clip guardado, también en el juego. Un fallo tiene su propio sonido y siempre suena.",
+      "soundHelp": "Suena con cada clip guardado y cuando la repetición se activa sola, también en el juego. Un fallo tiene su propio sonido y siempre suena.",
       "opening": "Sonido al abrir un clip",
       "openings": {
         "separate": "Pistas separadas",
@@ -281,6 +285,8 @@
       "openingHelp": "En el reproductor, si el clip tiene pistas separadas. Las exportaciones y la compresión conservan la pista 1.",
       "playOnClick": "Reproducir un clip con un clic",
       "playOnClickHelp": "En la galería y en los últimos clips. Si no, un doble clic abre el clip en pausa.",
+      "askReplace": "Preguntar antes de reemplazar un clip",
+      "askReplaceHelp": "En el reproductor, con el botón «Reemplazar».",
       "toast": "Notificación de confirmación",
       "toastHelp": "Windows la retrasa mientras haya un juego a pantalla completa. Un fallo siempre se avisa.",
       "theme": "Tema",
@@ -576,7 +582,8 @@
     "replayStopped": "Repetición detenida",
     "captureInterrupted": "Captura interrumpida",
     "clipInProgress": "Clip en curso",
-    "clipInProgressBody": "+{seconds} s"
+    "clipInProgressBody": "+{seconds} s",
+    "replayArmed": "Repetición activada"
   },
   "dialog": {
     "clipsDir": "Carpeta de los clips",
@@ -809,9 +816,11 @@
     "suffix": "recorte",
     "start": "Exportar",
     "replace": "Reemplazar",
-    "replaceOriginal": "Reemplazar el original",
+    "replaceOriginal": "Reemplazar el clip",
     "replaceHelp": "El recorte toma su nombre, su fecha y su marca de favorito. El archivo antiguo va a la Papelera.",
-    "replaced": "Original reemplazado: {name}",
+    "replaceAsk": "¿Reemplazar este clip?",
+    "neverAsk": "No volver a preguntar",
+    "replaced": "Clip reemplazado: {name}",
     "progress": "Exportando",
     "done": "Exportado: {name}",
     "cancelled": "Exportación cancelada.",

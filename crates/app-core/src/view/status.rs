@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::actions::Action;
 use crate::i18n::{Language, phrase, render, text};
-use crate::status::{AppStatus, REPLAY_FAILURES};
+use crate::status::{AppStatus, REPLAY_ARM_FAILED};
 use crate::view::format::{bytes, clock, dimensions};
 use crate::view::gallery::{Calendar, game_name, track_names};
 use crate::view::games::app_name;
@@ -47,6 +47,45 @@ impl ReplayPhase {
     }
 }
 
+// What the rail shows on every page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReplayMark {
+    Disarmed,
+    Armed,
+    Recording,
+    Failed,
+}
+
+impl ReplayMark {
+    pub fn of(status: &AppStatus) -> Self {
+        match status.state {
+            EngineState::Idle if status.replay_failed() => Self::Failed,
+            EngineState::Idle => Self::Disarmed,
+            EngineState::ReplayArmed => Self::Armed,
+            EngineState::Recording => Self::Recording,
+        }
+    }
+
+    // The word the rail has room for.
+    pub fn short_key(self) -> &'static str {
+        match self {
+            Self::Disarmed => "nav.disarmed",
+            Self::Armed => "nav.armed",
+            Self::Recording => "nav.recording",
+            Self::Failed => "nav.failed",
+        }
+    }
+
+    pub fn name_key(self) -> &'static str {
+        match self {
+            Self::Disarmed => ReplayPhase::Idle.name_key(),
+            Self::Armed => ReplayPhase::Armed.name_key(),
+            Self::Recording => "tray.recording",
+            Self::Failed => ReplayPhase::Error.name_key(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PendingActions {
     replay: Option<ReplayPhase>,
@@ -71,7 +110,7 @@ impl PendingActions {
         match event {
             EngineEvent::StateChanged { .. } => *self = Self::default(),
             EngineEvent::Alert { text, .. } => match text.code {
-                "replay_arm_failed" => *self = Self::default(),
+                REPLAY_ARM_FAILED => *self = Self::default(),
                 "recording_failed" => self.recording = false,
                 _ => {}
             },
@@ -86,11 +125,7 @@ impl PendingActions {
         if status.state != EngineState::Idle {
             return ReplayPhase::Armed;
         }
-        let failed = status
-            .alerts
-            .iter()
-            .any(|alert| REPLAY_FAILURES.contains(&alert.text.code));
-        if failed {
+        if status.replay_failed() {
             ReplayPhase::Error
         } else {
             ReplayPhase::Idle
@@ -305,6 +340,42 @@ mod tests {
     use palaclips_engine::events::{Localized, Severity};
 
     use super::*;
+
+    #[test]
+    fn the_rail_says_one_word_for_each_state_and_recording_comes_first() {
+        let mut status = AppStatus::default();
+        let mut said = |event: EngineEvent| {
+            status.apply(&event);
+            let mark = ReplayMark::of(&status);
+            let words = [Language::Fr, Language::En, Language::Es];
+            (mark, words.map(|language| text(language, mark.short_key())))
+        };
+        let words = |fr: &str, en: &str, es: &str| [fr, en, es].map(str::to_owned);
+        let disarmed = words("Désarmé", "Disarmed", "Desactivada");
+        assert_eq!(
+            said(state(EngineState::Idle)),
+            (ReplayMark::Disarmed, disarmed)
+        );
+        let broken = words("En erreur", "Error", "Error");
+        assert_eq!(
+            said(failed("replay_arm_failed")),
+            (ReplayMark::Failed, broken)
+        );
+        let armed = words("Armé", "Armed", "Activada");
+        assert_eq!(
+            said(state(EngineState::ReplayArmed)),
+            (ReplayMark::Armed, armed)
+        );
+        let recording = words("Enregistre", "Recording", "Grabando");
+        assert_eq!(
+            said(state(EngineState::Recording)),
+            (ReplayMark::Recording, recording.clone())
+        );
+        assert_eq!(
+            said(failed("replay_stopped")),
+            (ReplayMark::Recording, recording)
+        );
+    }
     use crate::status::alert;
     use crate::testing::{SCREEN, capture_started};
     use crate::view::time::Zone;

@@ -141,6 +141,7 @@ pub struct Player {
     pub tracks_height: Option<u32>,
     pub tracks_folded: bool,
     pub volume: u8,
+    pub ask_before_replacing: bool,
 }
 
 impl Default for Player {
@@ -153,6 +154,7 @@ impl Default for Player {
             tracks_height: None,
             tracks_folded: false,
             volume: 100,
+            ask_before_replacing: true,
         }
     }
 }
@@ -730,6 +732,7 @@ mod tests {
             tracks_height: None,
             tracks_folded: false,
             volume: 100,
+            ask_before_replacing: true,
         };
         assert_eq!(loaded.settings.player, expected);
         assert_eq!(expected.opening(), Opening::Everything);

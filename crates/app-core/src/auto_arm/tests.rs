@@ -4,6 +4,7 @@ use palaclips_engine::events::{EngineEvent, Localized, Severity};
 use super::*;
 use crate::testing::{TestApp, wait_until};
 
+mod announced;
 mod sequences;
 
 const GAME: &str = "Game.exe";
@@ -74,7 +75,7 @@ impl Play {
 
     fn disarm_by_hand(&self) {
         let mut passed = self.app.core.passed.lock().expect("passed");
-        passed.ordered(Action::Disarm);
+        passed.ordered(Action::Disarm, None);
         drop(passed);
         self.state(EngineState::Idle);
     }
@@ -486,7 +487,10 @@ fn a_replay_armed_again_by_hand_is_followed_again() {
     play.disarm_by_hand();
     play.at(5, None);
     let core = &play.app.core;
-    core.passed.lock().expect("passed").ordered(Action::Arm);
+    core.passed
+        .lock()
+        .expect("passed")
+        .ordered(Action::Arm, None);
     play.state(EngineState::ReplayArmed);
     play.at(10, None);
     play.breaks();

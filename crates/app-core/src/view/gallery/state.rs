@@ -124,7 +124,7 @@ impl State {
         };
         self.list_error = None;
         let mut clips = listing.clips;
-        clips.retain(|clip| !self.trash.hides(&clip.path) && !self.leaving.contains(&clip.path));
+        clips.retain(|clip| !self.throws_away(&clip.path));
         self.selection.keep_listed(&clips);
         self.games = listing.games;
         self.clips = Some(clips);
@@ -249,6 +249,10 @@ impl State {
         if let Some(path) = self.trash.undo().into_iter().next() {
             self.after_load = AfterLoad::FocusOn(path);
         }
+    }
+
+    pub fn throws_away(&self, path: &str) -> bool {
+        self.trash.hides(path) || self.leaving.contains(path)
     }
 
     // Until the file is really gone, a list read before must not show it again.
