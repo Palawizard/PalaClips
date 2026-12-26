@@ -45,7 +45,8 @@ Anti-Cheat.
 
 - Instant replay: the last 5 seconds to 60 minutes stay in memory, or on disk in the folder
   you choose. A hotkey (`Alt+F10` by default) saves them without leaving the game; a sound and
-  a notification confirm the save. It can arm on its own when a game starts.
+  a notification confirm the save. It can arm on its own when a game starts, and tells you
+  when it does.
 - After the press: the clip can also keep going for up to 10 min after the hotkey (for
   example 1 min before + 10 s after); pressing again extends it.
 - **Screen recording** (`Ctrl+Alt+F9`) in a fragmented MP4 that stays readable even if the PC
@@ -60,13 +61,17 @@ Anti-Cheat.
   name and the right Game track.
 - **Hardware encoding** on the graphics card (NVIDIA NVENC, AMD AMF, Intel Quick Sync) in
   H.264, HEVC or AV1, at a constant frame rate up to 240 fps, with HDR screens supported.
-  Without a hardware encoder, **encoding on the processor** in H.264 or AV1.
+  With two graphics cards, choose the one that captures and encodes. Without a hardware
+  encoder, **encoding on the processor** in H.264 or AV1.
 - **Screen or window capture** through Windows Graphics Capture; a window is found again by
   its program name after a restart.
 - **Clip gallery** with a multitrack player: listen track by track (mute, solo, volume,
   remembered per clip; Full mix muted on opening so nothing plays twice), full screen, smooth
   scrubbing even on long HEVC clips, trim with the mouse or by typing the times, export next to
   the original or in its place, or copy the file to paste it into Discord.
+- **Join clips** end to end in one new file, without re-encoding and with every audio track, when
+  they share the same video and audio settings.
+- **Drag clips** from the gallery to Discord, a folder or another app, one or several at a time.
 - Compress to a target size: 20 MB for Discord, 50 MB for Nitro Basic, 1 GB for Nitro, or any size;
   resolution and frame rate follow the size, and the final size is checked. From the gallery (one
   or several clips), the player, or by dragging files from File Explorer. In the player, *Compress and

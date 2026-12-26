@@ -5,6 +5,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [2.2.0] - 2026-12-26
+
 ### Ajouté
 - Réglages → Matériel permet de choisir la carte qui capture et encode le replay et les
   enregistrements, ou l'encodage logiciel. Le tableau indique la chroma, la profondeur de

@@ -9,11 +9,15 @@ may change with feedback ([issues](https://github.com/Palawizard/PalaClips/issue
 ## 1. Compatibility tested on more systems
 
 So far PalaClips has been tested on one PC (Windows 11, NVIDIA RTX 4070 Super, 1440p 240 Hz
-plus two other screens) and in a Windows 11 virtual machine without a graphics card. Next:
+plus two other screens), on a laptop (Intel UHD Graphics and RTX 4060) and in a Windows 11
+virtual machine without a graphics card. Next:
 
-- AMD (AMF) and Intel (Quick Sync) graphics cards on real hardware: the code supports them,
-  but they have never been tried outside of automatic detection.
-- Laptops with two graphics chips (integrated + dedicated).
+- AMD (AMF) graphics cards: one user records with one ([#160](https://github.com/Palawizard/PalaClips/issues/160)),
+  and the bitrate fix of 2.2.0 still has to be measured on such a card.
+- Intel (Quick Sync) graphics chips: H.264 and HEVC work on the laptop above. Next: a game
+  recorded that way, and Intel Arc cards.
+- Laptops with two graphics chips (integrated + dedicated): 2.2.0 lets you choose the one that
+  captures and encodes. What the integrated one saves in a real game is still to be measured.
 - Other Windows 11 versions and Windows Server 2022; display scaling from 100 to 200 %.
 - More anti-cheats: tested with Easy Anti-Cheat (Fortnite); BattlEye and Vanguard to try.
 - More audio setups: Bluetooth headsets, USB audio interfaces, virtual devices.
@@ -43,6 +47,10 @@ PalaClips needs Windows 11 today. Windows 10 version 2004 (build 19041) and late
 
 ## Done
 
+- **Version 2.2.0**: clips can be joined without re-encoding, dragged to another app and handled several
+  at a time; the state of the replay shows on every page; Replay & quality only shows the everyday settings,
+  the others are under *Advanced*; the graphics card that captures and encodes can be chosen;
+  interface and installer in Simplified Chinese.
 - **Version 2.1.0**: failures have a sound of their own and a notification; the replay can arm when a game
   starts; the player gets full screen, typed trim times, a zoom, *Replace the original* and
   *Compress and copy*; the folder of the buffer on disk and the audio codec (AAC or Opus) can be
@@ -60,5 +68,4 @@ PalaClips needs Windows 11 today. Windows 10 version 2004 (build 19041) and late
   dragging files from File Explorer.
 - **Encoding on the processor (1.1.0)**: when no hardware encoder works, PalaClips encodes on
   the processor, in H.264 with the encoder built into Windows or in AV1 with SVT-AV1, with a
-  warning about the load in game. Choose it in Settings → Replay & quality →
-  Advanced → Encoder.
+  warning about the load in game. Choose it in Settings → Hardware → Encoder.
