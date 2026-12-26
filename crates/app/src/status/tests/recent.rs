@@ -46,6 +46,18 @@ fn the_menu_of_a_recent_clip_copies_its_file() {
 }
 
 #[test]
+fn a_right_click_on_a_recent_clip_opens_it_in_the_player() {
+    let app = TestApp::new("recent-open");
+    speak_english(&app);
+    let opened = with_a_clip(&app);
+    let card = opened.item(CARD, "app-core-a");
+    opened.click(inside(&card, 0.5, 0.5), PointerEventButton::Right);
+    opened.click_on(CARD, "Open");
+    opened.work_done();
+    assert!(opened.page.player().is_open());
+}
+
+#[test]
 fn the_menu_of_a_recent_clip_compresses_it_and_the_link_shows_them_all() {
     let app = TestApp::new("recent-compress");
     speak_english(&app);

@@ -88,6 +88,7 @@ mod hand {
 #[cfg(test)]
 thread_local! {
     pub static DRAGGED: std::cell::RefCell<Vec<Vec<std::path::PathBuf>>> = const { std::cell::RefCell::new(Vec::new()) };
+    pub static UNDER_WAY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 // A test drops nothing on the desktop it runs on.
@@ -96,7 +97,7 @@ mod hand {
     use std::path::PathBuf;
 
     pub fn under_way() -> bool {
-        false
+        super::UNDER_WAY.get()
     }
 
     pub fn start(files: Vec<PathBuf>) {

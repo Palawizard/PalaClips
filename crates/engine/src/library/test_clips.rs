@@ -59,6 +59,7 @@ fn video_packets(source: &Source) -> (MuxStream, Vec<AVPacket>) {
     (stream, packets)
 }
 
+#[derive(Debug, Clone, Copy)]
 pub(crate) enum Container {
     Usual,
     Faststart,

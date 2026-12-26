@@ -88,8 +88,12 @@ impl Drop for VideoOutput {
 
 #[cfg(test)]
 mod tests {
+    use windows_capture::monitor::Monitor;
+    use windows_capture::window::Window;
+
     use super::super::Shared;
     use super::*;
+    use crate::capture::targets::ResolvedTarget;
 
     #[test]
     fn an_encoder_that_fails_is_not_mistaken_for_a_lost_source() {
@@ -117,17 +121,17 @@ mod tests {
 
     #[test]
     fn only_a_window_that_goes_away_is_a_closed_window() {
-        let closed = |of_a_window| {
-            let shared = Shared {
-                closed: AtomicBool::new(true),
-                of_a_window,
-                ..Shared::default()
-            };
+        let closed = |target| {
+            let shared = Shared::of(&target);
+            shared.closed.store(true, Ordering::Relaxed);
             let reason = shared.why_it_closed().expect("closed");
             why_it_ended(&mut Some(std::thread::spawn(|| Err(reason))))
         };
-        assert_eq!(closed(true).localized().code, "captured_window_closed");
-        assert_eq!(closed(false).localized().code, "video_capture_stopped");
+        let nothing = std::ptr::null_mut();
+        let window = ResolvedTarget::Window(Window::from_raw_hwnd(nothing));
+        let screen = ResolvedTarget::Monitor(Monitor::from_raw_hmonitor(nothing));
+        assert_eq!(closed(window).localized().code, "captured_window_closed");
+        assert_eq!(closed(screen).localized().code, "video_capture_stopped");
         assert!(Shared::default().why_it_closed().is_none());
     }
 }

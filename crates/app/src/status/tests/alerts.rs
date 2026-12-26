@@ -35,9 +35,12 @@ fn three_alerts_leave_the_tracks_in_view_in_the_smallest_window() {
     let opened = raised(&app, &["disk_almost_full", LONG, "capture_gpu_saturated"]);
     let quality = Some(estimate(720));
     opened.page.status().estimated((quality, quality));
-    app.receive(crate::testing::state_changed(EngineState::Recording));
+    let recording = crate::testing::state_changed(EngineState::Recording);
+    app.receive(recording.clone());
+    opened.receive(recording);
     opened.resize(900, 600);
     opened.settle();
+    assert!(Status::get(opened.page.ui()).get_recording().running);
     assert_eq!(Status::get(opened.page.ui()).get_alerts().row_count(), 3);
     assert_eq!(
         opened

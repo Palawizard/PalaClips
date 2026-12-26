@@ -65,6 +65,13 @@ impl Joined {
         }
     }
 
+    fn videos(&self) -> Vec<String> {
+        let folder = self.clips[0].parent().expect("folder");
+        let files = std::fs::read_dir(folder).expect("folder");
+        let names = files.map(|file| file.expect("file").file_name().into_string().expect("name"));
+        names.filter(|name| name.contains("_assemblage")).collect()
+    }
+
     fn receive(&self, finished: JoinFinished) {
         self.opened.page.receive(AppEvent::JoinFinished(finished));
         self.opened.work_done();
@@ -186,12 +193,54 @@ fn giving_up_before_the_video_has_started_writes_nothing() {
     assert!(!test.shown().get_open());
     let running = || test.app.core.quit_question().is_some();
     palaclips_app_core::testing::wait_until(|| !running());
-    let folder = test.clips[0].parent().expect("folder");
-    let files = std::fs::read_dir(folder).expect("folder");
-    let names = files.map(|file| file.expect("file").file_name().into_string().expect("name"));
-    let joined: Vec<String> = names.filter(|name| name.contains("_assemblage")).collect();
-    assert_eq!(joined, Vec::<String>::new());
+    assert_eq!(test.videos(), Vec::<String>::new());
     assert_eq!(test.opened.shown().get_error(), "");
+}
+
+#[test]
+fn giving_up_a_video_half_written_stops_it_and_leaves_no_file() {
+    let test = Joined::alike("gallery-join-stopped");
+    let held = test.app.shell.hold_a_join();
+    test.started();
+    let moved = |event: &AppEvent| matches!(event, AppEvent::JoinProgress(_));
+    test.app.shell.wait_for(moved);
+    test.opened.press(Key::Escape);
+    held.send(()).expect("held");
+    let finished = test.finished();
+    assert_eq!(finished.error.expect("given up").code, "export_cancelled");
+    assert_eq!(test.videos(), Vec::<String>::new());
+}
+
+#[test]
+fn the_bar_joins_the_selected_clips_in_the_order_of_the_box() {
+    let app = TestApp::new("gallery-join-bar");
+    let clips = ["premier", "second"].map(|name| app.video_clip(name));
+    app.open_library();
+    let opened = Opened::at(&app, Place::Gallery);
+    opened.work_done();
+    opened.focus_first();
+    opened.hold(&[Key::Control], "a");
+    opened.click_on(AccessibleRole::Button, "Assembler");
+    opened.work_done();
+    let test = Joined { opened, app, clips };
+    assert!(test.shown().get_open());
+    let titles = || {
+        let rows = test.shown().get_rows();
+        rows.iter()
+            .map(|row| row.title.to_string())
+            .collect::<Vec<_>>()
+    };
+    let before = titles();
+    test.opened.press(Key::Tab);
+    test.opened.press(Key::Return);
+    let asked = titles();
+    assert_eq!(asked, [before[1].clone(), before[0].clone()]);
+    test.shown().invoke_start();
+    test.opened.work_done();
+    let sources = test.finished().sources;
+    for (source, title) in sources.iter().zip(&asked) {
+        assert!(source.contains(title), "{sources:?} for {asked:?}");
+    }
 }
 
 #[test]

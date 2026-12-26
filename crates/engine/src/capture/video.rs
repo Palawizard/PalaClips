@@ -393,6 +393,13 @@ struct Shared {
 }
 
 impl Shared {
+    fn of(target: &ResolvedTarget) -> Self {
+        Self {
+            of_a_window: matches!(target, ResolvedTarget::Window(_)),
+            ..Self::default()
+        }
+    }
+
     fn latest(&self) -> Option<LatestFrame> {
         self.latest.lock().clone()
     }
@@ -471,10 +478,7 @@ fn start_session(
     settings: &VideoSettings,
     color_format: ColorFormat,
 ) -> Result<(Arc<Shared>, CaptureControl<FrameSink, EngineError>)> {
-    let shared = Arc::new(Shared {
-        of_a_window: matches!(target, ResolvedTarget::Window(_)),
-        ..Shared::default()
-    });
+    let shared = Arc::new(Shared::of(&target));
     let (first_tx, first_rx) = bounded(1);
     let flags = (shared.clone(), first_tx);
     let control = match target {

@@ -104,10 +104,18 @@ fn clips_joined_last_as_long_as_all_of_them_and_keep_every_track() {
 
 #[test]
 fn images_and_sounds_of_the_last_clips_stay_together() {
-    for codec in [AudioCodec::Aac, AudioCodec::Opus] {
-        let dir = scratch("join", &format!("sync-{codec:?}"));
+    for (codec, container, reordered) in [
+        (AudioCodec::Aac, Container::Usual, 0),
+        (AudioCodec::Opus, Container::Usual, 0),
+        (AudioCodec::Aac, Container::Usual, 2),
+        (AudioCodec::Aac, Container::Recorded, 0),
+    ] {
+        let name = format!("sync-{codec:?}-{container:?}-{reordered}");
+        let dir = scratch("join", &name);
         let of = |level| Source {
             codec,
+            container,
+            reordered,
             level,
             ..Source::lasting(2)
         };

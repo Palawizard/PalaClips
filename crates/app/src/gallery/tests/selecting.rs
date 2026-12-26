@@ -222,6 +222,21 @@ fn one_message_shows_at_a_time_and_a_hidden_notice_keeps_its_time() {
     opened.screen.pass(6100);
     opened.settle();
     assert_eq!(said(), [false, false, true]);
+    opened.screen.pass(6100);
+    opened.settle();
+    assert_eq!(said(), [false, false, false], "its time is over");
+
+    opened.focus_first();
+    opened.press(Key::Delete);
+    opened.gallery().notify(Notice::Copied(1));
+    shown.invoke_undo();
+    opened.settle();
+    assert_eq!(said(), [false, false, true]);
+    opened.screen.pass(6100);
+    opened.settle();
+    assert_eq!(said(), [false, false, false], "after an undo too");
+
+    opened.gallery().notify(Notice::Copied(1));
     opened.gallery().tell(Localized::new("clip_unknown"));
     opened.settle();
     assert_eq!(said(), [false, true, false]);
@@ -269,4 +284,5 @@ fn a_clip_that_has_left_the_disk_is_not_dragged() {
     opened.drag(place, (place.0 + 30.0, place.1));
     opened.work_done();
     assert_eq!(DRAGGED.take(), Vec::<Vec<PathBuf>>::new());
+    assert_ne!(opened.shown().get_error(), "");
 }

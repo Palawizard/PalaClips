@@ -348,7 +348,10 @@ fn every_track_has_a_color_of_its_own_in_both_themes() {
 fn only_a_recording_is_red_in_both_themes() {
     let app = TestApp::new("only-recording-red");
     let opened = Opened::at(&app, Place::Status);
-    for view in [Place::Status, Place::Gallery] {
+    let started = capture_started(&TRACKS);
+    app.receive(started.clone());
+    opened.receive(started);
+    for view in [Place::Status, Place::Gallery, Place::Capture] {
         crate::ui::Shell::get(opened.page.ui()).invoke_open_view(view);
         for (scheme, red) in [
             (ColorScheme::Dark, [0xff, 0x4d, 0x5e]),
