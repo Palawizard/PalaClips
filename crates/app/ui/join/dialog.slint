@@ -67,7 +67,7 @@ component Row inherits Rectangle {
             up := IconButton {
                 in-dialog: true;
                 side: 32px;
-                enabled: !Join.running && root.index > 0;
+                enabled: root.shown.can-rise;
                 icon: @image-url("../icons/chevron-up.svg");
                 label: root.shown.up;
                 clicked => { root.shift(true, self.focused); }
@@ -75,7 +75,7 @@ component Row inherits Rectangle {
             down := IconButton {
                 in-dialog: true;
                 side: 32px;
-                enabled: !Join.running && !root.last;
+                enabled: root.shown.can-sink;
                 icon: @image-url("../icons/chevron-down.svg");
                 label: root.shown.down;
                 changed focused => {

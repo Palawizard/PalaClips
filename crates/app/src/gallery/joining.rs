@@ -199,6 +199,8 @@ impl From<JoinLine> for JoinRow {
             detail: line.detail.into(),
             up: line.up.into(),
             down: line.down.into(),
+            can_rise: line.can_rise,
+            can_sink: line.can_sink,
         }
     }
 }

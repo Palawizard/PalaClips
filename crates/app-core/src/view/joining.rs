@@ -24,6 +24,8 @@ pub struct JoinLine {
     pub detail: String,
     pub up: String,
     pub down: String,
+    pub can_rise: bool,
+    pub can_sink: bool,
 }
 
 impl Joining {
@@ -51,12 +53,14 @@ impl Joining {
         self.refused.is_none() && !self.is_running()
     }
 
+    fn place(&self, index: usize, up: bool) -> Option<usize> {
+        let to = if up { index.checked_sub(1)? } else { index + 1 };
+        (!self.is_running() && index.max(to) < self.clips.len()).then_some(to)
+    }
+
     // Gives the new place of the clip.
     pub fn shift(&mut self, index: usize, up: bool) -> Option<usize> {
-        let to = if up { index.checked_sub(1)? } else { index + 1 };
-        if self.is_running() || index.max(to) >= self.clips.len() {
-            return None;
-        }
+        let to = self.place(index, up)?;
         self.clips.swap(index, to);
         self.failed = None;
         Some(to)
@@ -75,11 +79,6 @@ impl Joining {
         if moved.id == self.id && self.is_running() {
             self.progress = Some(moved.progress);
         }
-    }
-
-    pub fn failed(&mut self, error: Localized) {
-        self.progress = None;
-        self.failed = Some(error);
     }
 
     // True when the new clip is there: the box has nothing left to say.
@@ -119,7 +118,7 @@ impl Joining {
 
     pub fn lines(&self, calendar: &Calendar) -> Vec<JoinLine> {
         let language = calendar.language;
-        let lines = self.clips.iter().map(|clip| {
+        let lines = self.clips.iter().enumerate().map(|(index, clip)| {
             let title = clip_title(clip);
             let named = |key| phrase(language, key, &[("name", title.into())]);
             JoinLine {
@@ -130,6 +129,8 @@ impl Joining {
                 ),
                 up: named("join.up"),
                 down: named("join.down"),
+                can_rise: self.place(index, true).is_some(),
+                can_sink: self.place(index, false).is_some(),
                 title: title.to_owned(),
             }
         });
@@ -176,6 +177,23 @@ mod tests {
             assert_eq!(joining.shift(index, up), None, "{index}");
         }
         assert_eq!(names(&joining), ["c", "a", "b"]);
+    }
+
+    #[test]
+    fn a_clip_can_only_be_moved_inside_the_list_and_before_the_start() {
+        let mut joining = joining();
+        let moves = |joining: &Joining| {
+            let lines = joining.lines(&Calendar::now(FR)).into_iter();
+            lines
+                .map(|line| (line.can_rise, line.can_sink))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            moves(&joining),
+            [(false, true), (true, true), (true, false)]
+        );
+        joining.start();
+        assert_eq!(moves(&joining), [(false, false); 3]);
     }
 
     #[test]
