@@ -3,6 +3,7 @@ use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use palaclips_engine::encode::{EncoderTarget, Finding, FormatCapability, probe_formats};
@@ -102,18 +103,26 @@ fn run(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
+    let answer = Arc::new(Mutex::new(Answer::default()));
+    let (lines, told) = (child.stdout.take().expect("piped answer"), answer.clone());
+    let reader = std::thread::spawn(move || read(lines, &told));
     let end = supervise(&mut child, request, cancelled, patience);
     if !matches!(end, Ok(End::Finished))
         && let Err(error) = child.kill()
     {
         tracing::warn!(%error, "the measure of the formats was not stopped");
     }
-    // A driver can hold the process: reading its answer would then wait for ever.
-    if !gone(&mut child, STOPPING)? {
-        return Ok((Answer::default(), End::Stuck));
+    // A driver can hold the process: waiting for the end of its answer would never end.
+    let gone = gone(&mut child, STOPPING)?;
+    if gone {
+        let _ = reader.join();
     }
-    let mut answer = read(child.stdout.take().expect("piped answer"));
-    let end = answer.failure.take().map_or(end?, End::Failed);
+    let mut answer = std::mem::take(&mut *held(&answer));
+    let end = match answer.failure.take() {
+        _ if !gone => End::Stuck,
+        Some(reason) => End::Failed(reason),
+        None => end?,
+    };
     Ok((answer, end))
 }
 
@@ -184,9 +193,13 @@ struct Answer {
     failure: Option<String>,
 }
 
-fn read(lines: impl Read) -> Answer {
-    let mut answer = Answer::default();
+fn held(answer: &Mutex<Answer>) -> MutexGuard<'_, Answer> {
+    answer.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn read(lines: impl Read, answer: &Mutex<Answer>) {
     for line in io::BufReader::new(lines).split(b'\n') {
+        let mut answer = held(answer);
         match line.map(|line| serde_json::from_slice::<Line>(&line)) {
             Ok(Ok(Ok(Finding::Format(row)))) => row.keep_in(&mut answer.rows),
             Ok(Ok(Ok(Finding::Refused(reason)))) => answer.refused.push(reason),
@@ -200,7 +213,6 @@ fn read(lines: impl Read) -> Answer {
             }
         }
     }
-    answer
 }
 
 #[cfg(test)]
@@ -225,6 +237,12 @@ mod tests {
         let lines = lines.iter().map(serde_json::to_string);
         let lines = lines.map(|line| line.expect("line") + "\n");
         lines.collect::<String>().into_bytes()
+    }
+
+    fn all_of(lines: &[u8]) -> Answer {
+        let answer = Mutex::default();
+        read(lines, &answer);
+        answer.into_inner().expect("answer")
     }
 
     fn shell(script: &str) -> Command {
@@ -269,11 +287,11 @@ mod tests {
     fn an_answer_cut_short_or_refused_says_why() {
         let mut cut = lines(&[told(8, None)]);
         cut.extend(b"{\"Ok\":{\"chroma\"");
-        let answer = read(cut.as_slice());
+        let answer = all_of(&cut);
         assert_eq!(answer.rows, [row(8, None)]);
         assert!(answer.failure.is_some());
         let refused = lines(&[Err("no such card".into())]);
-        let failure = read(refused.as_slice()).failure;
+        let failure = all_of(&refused).failure;
         assert_eq!(failure.as_deref(), Some("no such card"));
     }
 
