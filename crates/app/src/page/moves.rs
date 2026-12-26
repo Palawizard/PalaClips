@@ -81,7 +81,7 @@ impl Page {
             (navigation.view(), navigation.section())
         };
         self.settings.choose(section);
-        self.settings.quality().aim(destination.quality);
+        self.settings.quality().aim(destination);
         self.show_only(Some(view));
         self.show_view(view);
     }

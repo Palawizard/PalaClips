@@ -118,6 +118,28 @@ fn the_keys_go_from_one_tab_to_the_next_and_the_focus_follows() {
 }
 
 #[test]
+fn an_alert_leads_to_the_folded_setting_that_fixes_it() {
+    let app = TestApp::new("quality-alert");
+    let opened = Opened::at(&app, Place::Status);
+    let priority = || {
+        opened.show_the_whole_section();
+        let choices = opened.items(RADIO);
+        choices
+            .iter()
+            .any(|choice| label(choice) == "Priorité à la capture")
+    };
+    Status::get(opened.page.ui()).invoke_open_fix("cpu_encoder_overloaded".into());
+    opened.work_done();
+    assert_eq!(opened.part_shown(), SettingsPart::Replay);
+    assert!(!priority());
+    Shell::get(opened.page.ui()).invoke_open_view(Place::Status);
+    Status::get(opened.page.ui()).invoke_open_fix("capture_gpu_saturated".into());
+    opened.work_done();
+    assert_eq!(opened.part_shown(), SettingsPart::Replay);
+    assert!(priority());
+}
+
+#[test]
 fn a_link_leads_to_its_tab_and_the_focus_to_the_estimate() {
     let app = TestApp::new("quality-link");
     let opened = Opened::at(&app, Place::Status);

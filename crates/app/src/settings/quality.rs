@@ -7,7 +7,7 @@ use palaclips_app_core::AppCore;
 use palaclips_app_core::checks::check_buffer_folder;
 use palaclips_app_core::i18n::Language;
 use palaclips_app_core::system::memory_status;
-use palaclips_app_core::view::destination::Section;
+use palaclips_app_core::view::destination::{Destination, Section};
 use palaclips_app_core::view::quality_tabs::{QualityTab, TabKey, changed_tabs};
 use palaclips_app_core::view::settings::quality::encoders::Encoders;
 use palaclips_app_core::view::settings::quality::questions::{Answer, Look, Question, Questions};
@@ -139,11 +139,14 @@ impl QualitySection {
     }
 
     // A link to a part of the page shows where it leads.
-    pub fn aim(&self, wanted: Option<QualityTab>) {
-        if let Some(tab) = wanted {
+    pub fn aim(&self, wanted: &Destination) {
+        if let Some(tab) = wanted.quality {
             self.tab.set(tab);
         }
-        QualitySettings::get(&self.ui).set_arrived(wanted.is_some());
+        if wanted.advanced {
+            self.unfolded.set(true);
+        }
+        QualitySettings::get(&self.ui).set_arrived(wanted.quality.is_some());
     }
 
     // The screen, the graphics card and the memory may have changed in the meantime.

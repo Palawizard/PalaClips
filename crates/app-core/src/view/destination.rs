@@ -71,6 +71,7 @@ pub struct Destination {
     pub view: View,
     pub section: Option<Section>,
     pub quality: Option<QualityTab>,
+    pub advanced: bool,
     pub clip: Option<String>,
 }
 
@@ -93,6 +94,13 @@ impl Destination {
         Self {
             quality: Some(tab),
             ..Self::settings(Section::Replay)
+        }
+    }
+
+    pub fn unfolded(self) -> Self {
+        Self {
+            advanced: true,
+            ..self
         }
     }
 
