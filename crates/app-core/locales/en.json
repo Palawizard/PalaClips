@@ -61,7 +61,6 @@
     "copy": "Copy file",
     "reveal": "Show in folder",
     "trash": "Move to Recycle Bin",
-    "copied": "File copied: paste it in Discord or File Explorer.",
     "openItem": "Open",
     "clipGone": "“{name}” no longer exists: it was deleted or moved.",
     "trashPending": "Moving “{name}” to the Recycle Bin…",

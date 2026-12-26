@@ -61,7 +61,6 @@
     "copy": "复制文件",
     "reveal": "在文件夹中显示",
     "trash": "移到回收站",
-    "copied": "已复制文件，可粘贴到 Discord 或文件资源管理器中。",
     "openItem": "打开",
     "clipGone": "“{name}”已被删除或移动。",
     "trashPending": "即将把“{name}”移到回收站。",

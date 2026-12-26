@@ -61,7 +61,6 @@
     "copy": "Copiar archivo",
     "reveal": "Mostrar en la carpeta",
     "trash": "Mover a la papelera",
-    "copied": "Archivo copiado: pégalo en Discord o en el Explorador.",
     "openItem": "Abrir",
     "clipGone": "«{name}» ya no existe: se ha borrado o movido.",
     "trashPending": "Moviendo «{name}» a la papelera…",

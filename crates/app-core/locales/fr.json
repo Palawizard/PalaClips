@@ -61,7 +61,6 @@
     "copy": "Copier le fichier",
     "reveal": "Ouvrir l'emplacement",
     "trash": "Mettre à la Corbeille",
-    "copied": "Fichier copié : colle-le dans Discord ou dans l'Explorateur.",
     "openItem": "Ouvrir",
     "clipGone": "« {name} » n'existe plus : il a été supprimé ou déplacé.",
     "trashPending": "« {name} » part à la Corbeille.",

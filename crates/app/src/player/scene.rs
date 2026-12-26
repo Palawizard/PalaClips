@@ -78,7 +78,7 @@ impl Scene<'_> {
             SharedString::default()
         });
         shown.set_notice(if opened.copied {
-            self.text("gallery.copied")
+            self.text("messages.clip_copied")
         } else {
             SharedString::default()
         });

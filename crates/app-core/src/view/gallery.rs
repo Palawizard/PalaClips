@@ -138,7 +138,7 @@ pub fn counted(language: Language, key: &str, count: usize) -> String {
 impl Notice {
     pub fn text(&self, language: Language) -> String {
         match self {
-            Self::Copied(1) => text(language, "gallery.copied"),
+            Self::Copied(1) => text(language, "messages.clip_copied"),
             Self::Copied(count) => counted(language, "gallery.copiedMany", *count),
             Self::Joined(name) => phrase(language, "join.ready", &[("name", name.as_str().into())]),
             Self::Gone(clip) => {
