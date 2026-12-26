@@ -1,8 +1,9 @@
-import { Theme, Icon, Motion, Prose, Rule, Title } from "../theme.slint";
+import { Theme, Icon, Prose, Rule, Title } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { Button, ButtonKind, Modal, Scroller } from "../controls.slint";
+import { Button, ButtonKind, Scroller } from "../controls.slint";
 import { Select, TextField } from "../fields.slint";
 import { FavoritesFilter } from "../favorites.slint";
+import { DialogLayer } from "../dialog.slint";
 import { ClipTile } from "../clip-tile.slint";
 import { ClipPicker, PickerCard } from "model.slint";
 
@@ -98,158 +99,136 @@ component Card inherits ClipTile {
     }
 }
 
-export component ClipPickerDialog inherits Rectangle {
+export component ClipPickerDialog inherits DialogLayer {
     property <int> search-requests: ClipPicker.search-requests;
     property <bool> on-the-last: add.focused || (cancel.focused && !add.enabled);
-    background: Theme.backdrop;
-    opacity: 0;
-    animate opacity { duration: Motion.allowed ? 150ms : 0ms; easing: Theme.ease-out; }
+    title: Texts.t("picker.title");
+    ground: Theme.surface;
+    box-width: min(1040px, root.width - 48px);
+    box-height: min(720px, root.height * 0.8);
 
-    init => {
-        self.opacity = 1;
-        Modal.dialog = true;
-        search.take-focus();
-    }
-
+    init => { search.take-focus(); }
     changed search-requests => { search.take-focus(); }
-
-    TouchArea { }
-
-    FocusScope {
-        focus-on-click: false;
-        focus-on-tab-navigation: false;
-        // Only what is in the box can have the focus.
-        capture-key-pressed(event) => {
-            if event.text == Key.Backtab && search.has-focus {
-                if add.enabled { add.take-focus(); } else { cancel.take-focus(); }
-                return accept;
-            }
-            if event.text == Key.Tab && root.on-the-last {
-                search.take-focus();
-                return accept;
-            }
-            return reject;
-        }
-        key-pressed(event) => {
-            if event.text != Key.Escape { return reject; }
-            ClipPicker.close();
+    // Only what is in the box can have the focus.
+    key-first(event) => {
+        if event.text == Key.Backtab && search.has-focus {
+            if add.enabled { add.take-focus(); } else { cancel.take-focus(); }
             return accept;
         }
+        if event.text == Key.Tab && root.on-the-last {
+            search.take-focus();
+            return accept;
+        }
+        return reject;
+    }
+    key-left(event) => {
+        if event.text != Key.Escape { return reject; }
+        ClipPicker.close();
+        return accept;
+    }
 
+    VerticalLayout {
+        padding: 1px;
+        VerticalLayout {
+            padding: 20px;
+            padding-bottom: 12px;
+            spacing: 12px;
+            Title { text: Texts.t("picker.title"); }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                search := TextField {
+                    width: 224px;
+                    in-dialog: true;
+                    text <=> ClipPicker.search;
+                    label: Texts.t("gallery.searchLabel");
+                    placeholder: Texts.t("gallery.search");
+                    icon: @image-url("../icons/search.svg");
+                    clearable: true;
+                    edited => { ClipPicker.searched(); }
+                }
+                Select {
+                    min-width: 160px;
+                    in-dialog: true;
+                    name: Texts.t("gallery.game");
+                    choices: ClipPicker.games;
+                    current: ClipPicker.game;
+                    picked(index) => { ClipPicker.pick-game(index); }
+                }
+                FavoritesFilter {
+                    in-dialog: true;
+                    on: ClipPicker.favorites;
+                    clicked => { ClipPicker.toggle-favorites(); }
+                }
+            }
+        }
+        Rule { }
         Rectangle {
-            width: min(1040px, root.width - 48px);
-            height: min(720px, root.height * 0.8);
-            background: Theme.surface;
-            border-width: 1px;
-            border-color: Theme.line-strong;
-            border-radius: 6px;
-            accessible-role: groupbox;
-            accessible-label: Texts.t("picker.title");
+            property <length> top: -ClipPicker.content-y;
+            vertical-stretch: 1;
+            min-height: 0px;
+            preferred-height: 0px;
+            function look() { ClipPicker.look(self.width, self.top, self.height); }
+            init => { self.look(); }
+            changed top => { self.look(); }
+            changed width => { self.look(); }
+            changed height => { self.look(); }
 
-            VerticalLayout {
-                padding: 1px;
-                VerticalLayout {
-                    padding: 20px;
-                    padding-bottom: 12px;
-                    spacing: 12px;
-                    Title { text: Texts.t("picker.title"); }
-                    HorizontalLayout {
-                        alignment: start;
-                        spacing: 8px;
-                        search := TextField {
-                            width: 224px;
-                            in-dialog: true;
-                            text <=> ClipPicker.search;
-                            label: Texts.t("gallery.searchLabel");
-                            placeholder: Texts.t("gallery.search");
-                            icon: @image-url("../icons/search.svg");
-                            clearable: true;
-                            edited => { ClipPicker.searched(); }
-                        }
-                        Select {
-                            min-width: 160px;
-                            in-dialog: true;
-                            name: Texts.t("gallery.game");
-                            choices: ClipPicker.games;
-                            current: ClipPicker.game;
-                            picked(index) => { ClipPicker.pick-game(index); }
-                        }
-                        FavoritesFilter {
-                            in-dialog: true;
-                            on: ClipPicker.favorites;
-                            clicked => { ClipPicker.toggle-favorites(); }
-                        }
-                    }
-                }
-                Rule { }
+            if ClipPicker.error == "" && !ClipPicker.nothing: Scroller {
+                in-dialog: true;
+                content-y <=> ClipPicker.content-y;
                 Rectangle {
-                    property <length> top: -ClipPicker.content-y;
-                    vertical-stretch: 1;
-                    min-height: 0px;
-                    preferred-height: 0px;
-                    function look() { ClipPicker.look(self.width, self.top, self.height); }
-                    init => { self.look(); }
-                    changed top => { self.look(); }
-                    changed width => { self.look(); }
-                    changed height => { self.look(); }
-
-                    if ClipPicker.error == "" && !ClipPicker.nothing: Scroller {
-                        in-dialog: true;
-                        content-y <=> ClipPicker.content-y;
-                        Rectangle {
-                            height: ClipPicker.grid-height;
-                            accessible-role: list;
-                            accessible-label: Texts.t("picker.title");
-                            accessible-item-count: ClipPicker.total;
-                            for card in ClipPicker.cards: Card { card: card; }
-                        }
-                    }
-                    if ClipPicker.error != "" || ClipPicker.nothing: Prose {
-                        x: 20px;
-                        y: 16px;
-                        width: min(parent.width - 40px, 520px);
-                        height: self.preferred-height;
-                        text: ClipPicker.error != "" ? ClipPicker.error : Texts.t("gallery.noMatch");
-                        color: ClipPicker.error != "" ? Theme.warn : Theme.ink-2;
-                        accessible-live-region: AccessibleLiveness.polite;
-                    }
+                    height: ClipPicker.grid-height;
+                    accessible-role: list;
+                    accessible-label: Texts.t("picker.title");
+                    accessible-item-count: ClipPicker.total;
+                    for card in ClipPicker.cards: Card { card: card; }
                 }
-                Rectangle {
-                    background: Theme.surface-2;
-                    border-bottom-left-radius: 5px;
-                    border-bottom-right-radius: 5px;
-                    Rule { y: 0px; }
-                    HorizontalLayout {
-                        padding: 20px;
-                        padding-top: 12px;
-                        padding-bottom: 12px;
-                        spacing: 8px;
-                        cross-axis-alignment: center;
-                        Text {
-                            horizontal-stretch: 1;
-                            text: ClipPicker.summary;
-                            color: Theme.ink;
-                            font-family: Theme.score-font;
-                            font-size: 15px;
-                            font-weight: 500;
-                            overflow: elide;
-                            vertical-alignment: center;
-                            accessible-live-region: AccessibleLiveness.polite;
-                        }
-                        cancel := Button {
-                            in-dialog: true;
-                            kind: ButtonKind.quiet;
-                            text: Texts.t("picker.cancel");
-                            clicked => { ClipPicker.close(); }
-                        }
-                        add := Button {
-                            in-dialog: true;
-                            kind: ButtonKind.primary;
-                            text: ClipPicker.add-label;
-                            enabled: ClipPicker.ready;
-                            clicked => { ClipPicker.add(); }
-                        }
-                    }
+            }
+            if ClipPicker.error != "" || ClipPicker.nothing: Prose {
+                x: 20px;
+                y: 16px;
+                width: min(parent.width - 40px, 520px);
+                height: self.preferred-height;
+                text: ClipPicker.error != "" ? ClipPicker.error : Texts.t("gallery.noMatch");
+                color: ClipPicker.error != "" ? Theme.warn : Theme.ink-2;
+                accessible-live-region: AccessibleLiveness.polite;
+            }
+        }
+        Rectangle {
+            background: Theme.surface-2;
+            border-bottom-left-radius: 5px;
+            border-bottom-right-radius: 5px;
+            Rule { y: 0px; }
+            HorizontalLayout {
+                padding: 20px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 8px;
+                cross-axis-alignment: center;
+                Text {
+                    horizontal-stretch: 1;
+                    text: ClipPicker.summary;
+                    color: Theme.ink;
+                    font-family: Theme.score-font;
+                    font-size: 15px;
+                    font-weight: 500;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    accessible-live-region: AccessibleLiveness.polite;
+                }
+                cancel := Button {
+                    in-dialog: true;
+                    kind: ButtonKind.quiet;
+                    text: Texts.t("picker.cancel");
+                    clicked => { ClipPicker.close(); }
+                }
+                add := Button {
+                    in-dialog: true;
+                    kind: ButtonKind.primary;
+                    text: ClipPicker.add-label;
+                    enabled: ClipPicker.ready;
+                    clicked => { ClipPicker.add(); }
                 }
             }
         }

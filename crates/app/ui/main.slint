@@ -33,10 +33,15 @@ import { Palette } from "std-widgets.slint";
 
 export { Status, Shell, Levels, Gallery, Player, Capture, Audio, Calibration, Settings, QualitySettings, QualityTabRow, QualityQuestion, EstimateLine, EstimatePart, RecordingSettings, GamesSettings, HotkeysSettings, StorageSettings, GeneralSettings, Updates, UpdateRow, ListedApp, OtherApp, HotkeyRow, GameFolder, Compress, DraftRow, JobRow, JobStage, QualityTone, ClipPicker, PickerCard, Onboarding, OnboardingStep, CheckLine, AnswerRow, SummaryLine, Cover, Footer, Menus, Numbers, Typing, Texts, Motion, TrackPalette, Palette, Modal }
 
+enum Question { none, leave, quit, replace, pick }
+
 export component MainWindow inherits Window {
-    property <bool> leaving: Shell.leave.open || Shell.quit-asked.open;
-    property <bool> picking: ClipPicker.open;
-    property <bool> replacing: Player.replace-asked;
+    property <Question> asking: Shell.leave.open ? Question.leave
+        : Shell.quit-asked.open ? Question.quit
+        : Player.replace-asked ? Question.replace
+        : ClipPicker.open ? Question.pick
+        : Question.none;
+    property <Question> answered: Question.none;
     title: Texts.t("app.name");
     icon: Shell.window-icon;
     preferred-width: 1180px;
@@ -47,31 +52,17 @@ export component MainWindow inherits Window {
     default-font-family: Theme.text-font;
     default-font-size: 14px;
 
-    function settle() {
-        Modal.dialog = root.leaving || root.picking || root.replacing;
-    }
-
-    changed leaving => {
-        if root.leaving {
-            Menus.close(-1);
-        } else {
-            root.settle();
-            if !Player.open { Shell.rail-asked = true; }
-        }
-    }
-    changed picking => {
-        if !root.picking {
-            Menus.close(-1);
-            root.settle();
+    // A question that comes over another one leaves it to be answered next.
+    changed asking => {
+        Menus.close(-1);
+        if root.asking == Question.none {
+            Modal.dialog = false;
             // Once the page under the box can have the focus again.
-            Compress.pick-requests += 1;
+            if root.answered == Question.replace { Player.replace-answers += 1; }
+            else if root.answered == Question.pick { Compress.pick-requests += 1; }
+            else if !Player.open { Shell.rail-asked = true; }
         }
-    }
-    changed replacing => {
-        if !root.replacing {
-            root.settle();
-            if !root.leaving { Player.replace-answers += 1; }
-        }
+        root.answered = root.asking;
     }
 
     if !Onboarding.open: HorizontalLayout {
@@ -101,9 +92,9 @@ export component MainWindow inherits Window {
         height: 100%;
     }
 
-    if root.picking: ClipPickerDialog { }
-    if root.replacing: ReplaceDialog { }
+    if root.asking == Question.pick: ClipPickerDialog { }
+    if root.asking == Question.replace: ReplaceDialog { }
     if Menus.open: MenuLayer { }
-    if Shell.leave.open: LeaveDialog { }
-    if Shell.quit-asked.open: QuitDialog { }
+    if root.asking == Question.leave: LeaveDialog { }
+    if root.asking == Question.quit: QuitDialog { }
 }
