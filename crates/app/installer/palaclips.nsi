@@ -261,6 +261,8 @@ FunctionEnd
 !include "${TEXTS}\SimpChinese.nsh"
 
 Function .onInit
+  !insertmacro ShowEnglishToTraditionalChinese
+
   ${GetOptions} $CMDLINE "/P" $PassiveMode
   ${IfNot} ${Errors}
     StrCpy $PassiveMode 1
