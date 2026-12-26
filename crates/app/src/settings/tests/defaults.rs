@@ -41,6 +41,7 @@ fn all_changed(app: &TestApp) {
 #[test]
 fn a_section_goes_back_to_its_defaults_once_confirmed_and_the_others_stay() {
     let app = TestApp::with_engine("defaults-each");
+    app.use_software_encoders();
     all_changed(&app);
     let opened = Opened::on_settings(&app, Section::Replay);
     for (place, section) in Section::ALL.into_iter().enumerate() {

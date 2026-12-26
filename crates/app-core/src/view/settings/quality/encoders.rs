@@ -364,14 +364,19 @@ impl Encoders {
         }
     }
 
+    fn uses_processor(&self, config: &EngineConfig) -> bool {
+        self.chip(config.video.encoder) == Some(Chip::Processor)
+            && (!self.list.is_known() || self.works(Chip::Processor))
+    }
+
     // A game cannot spare what a full quality takes from the processor.
     pub fn lower_for_the_processor(&self, config: &mut EngineConfig, source: u32) {
-        let nothing_works = self.list.is_known() && !self.works(Chip::Processor);
-        if nothing_works || self.chip(config.video.encoder) != Some(Chip::Processor) {
+        if !self.uses_processor(config) {
             return;
         }
         for tab in tabs(config) {
-            let video = self.for_the_processor(tab.video(config), source);
+            let mut video = Self::processor_quality(tab.video(config), source);
+            video.codec = self.processor_codec(video.codec);
             tab.change_video(config, video);
         }
     }
@@ -383,25 +388,21 @@ impl Encoders {
         saved: &EngineConfig,
         source: Option<u32>,
     ) {
-        let full = defaults.clone();
-        self.lower_for_the_processor(defaults, source.unwrap_or(MOST_HEIGHT));
-        if source.is_some() || *defaults == full {
+        if !self.uses_processor(defaults) {
             return;
         }
+        // Restoring Replay & quality must not change the codecs owned by Hardware.
         for tab in tabs(defaults) {
-            let resolution = tab.video(saved).resolution;
-            let video = tab.video(defaults);
-            tab.change_video(
-                defaults,
-                RecordVideo {
-                    resolution,
-                    ..video
-                },
-            );
+            let mut video =
+                Self::processor_quality(tab.video(defaults), source.unwrap_or(MOST_HEIGHT));
+            if source.is_none() {
+                video.resolution = tab.video(saved).resolution;
+            }
+            tab.change_video(defaults, video);
         }
     }
 
-    fn for_the_processor(&self, video: RecordVideo, source: u32) -> RecordVideo {
+    fn processor_quality(video: RecordVideo, source: u32) -> RecordVideo {
         let height = match video.resolution {
             OutputResolution::Native => source,
             OutputResolution::Height { height } => height,
@@ -413,7 +414,6 @@ impl Encoders {
             } else {
                 video.resolution
             },
-            codec: self.processor_codec(video.codec),
             ..video
         }
     }
@@ -553,6 +553,21 @@ mod tests {
         let mut none_works = Encoders::default();
         none_works.answered(Ok(vec![encoder(VideoCodec::H264, false, false)]));
         assert_eq!(lowered(&none_works, heavy()), heavy());
+    }
+
+    #[test]
+    fn restoring_quality_on_a_software_only_pc_preserves_the_hardware_page_codec() {
+        let saved = config(60, OutputResolution::Native, VideoCodec::Hevc);
+        for source in [None, Some(SOURCE)] {
+            let mut defaults = crate::view::settings::defaults::restored(
+                crate::view::destination::Section::Replay,
+                &saved,
+            );
+            known(&[]).lower_the_defaults(&mut defaults, &saved, source);
+            assert_eq!(defaults.video.fps, CPU_FPS);
+            assert_eq!(defaults.video.codec, VideoCodec::Hevc);
+            assert_eq!(defaults.video.encoder, saved.video.encoder);
+        }
     }
 
     #[test]
