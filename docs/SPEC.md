@@ -41,7 +41,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | ID | Exigence |
 |---|---|
 | ENC-01 | Encodage matériel H.264, HEVC et AV1 selon ce que le GPU supporte (NVENC, AMF, QSV), détecté par un **encodage de test réel**. |
-| ENC-02 | Débit réglable (1-200 Mb/s), préréglages "Haute / Équilibrée / Légère" + réglage libre ("Personnalisée"). Débit de chaque préréglage affiché à la résolution et aux images par seconde choisies (v2.0). |
+| ENC-02 | Débit réglable (1-200 Mb/s), préréglages "Haute / Équilibrée / Légère" + réglage libre ("Personnalisée"). Débit de chaque préréglage affiché à la résolution et aux images par seconde choisies (v2.0). Le débit réglé est aussi la crête demandée à l'encodeur, avec un tampon d'une seconde ; v2.2 : une carte AMD est tenue de respecter les deux, sauf en H.264 au-dessus de 100 Mb/s, la limite que donne AMD pour ce codec. |
 | ENC-03 | Intervalle d'images clés réglable (défaut 1 s) pour un replay précis. |
 | ENC-04 | Aucune copie CPU des images dans le chemin nominal (texture D3D11 → encodeur). |
 | ENC-05 | Sans encodeur matériel : le premier lancement et l'app disent que le processeur encodera, avec un avertissement sur la charge en jeu ; message clair au démarrage seulement si aucun encodeur, ni matériel ni processeur, ne fonctionne (v1.1). |
