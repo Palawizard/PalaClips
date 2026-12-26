@@ -36,7 +36,7 @@ mod hand {
             let error = windows::core::Error::from_thread();
             tracing::warn!(%error, "the drag of a clip could not start");
             let refused = EngineError::Drag(error.message()).localized();
-            with_page(|page| page.gallery().tell(refused));
+            with_page(|page| page.fail(refused));
         }
     }
 
@@ -54,7 +54,7 @@ mod hand {
         UNDER_WAY.set(false);
         if let Err(error) = dragged {
             tracing::warn!(%error, "the drag of a clip failed");
-            with_page(|page| page.gallery().tell(error.localized()));
+            with_page(|page| page.fail(error.localized()));
         }
     }
 
