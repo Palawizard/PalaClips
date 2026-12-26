@@ -4,7 +4,7 @@ use palaclips_engine::events::Localized;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::view::format::number as decimal;
+use crate::view::format::{enumerated, number as decimal};
 
 #[cfg(test)]
 mod catalogue_tests;
@@ -195,7 +195,7 @@ pub fn shown_keys(language: Language, keys: &str) -> String {
         name => name.to_owned(),
     };
     let one = |keys: &str| keys.split('+').map(shown).collect::<Vec<_>>().join("+");
-    keys.split(", ").map(one).collect::<Vec<_>>().join(", ")
+    enumerated(language, &keys.split(", ").map(one).collect::<Vec<_>>())
 }
 
 fn shown(language: Language, value: &Value) -> String {
@@ -237,7 +237,7 @@ mod tests {
         assert!(keys(Language::Fr).starts_with("Ctrl+Maj+S, Win+F9 "));
         assert!(keys(Language::En).starts_with("Ctrl+Shift+S, Win+F9 "));
         assert!(keys(Language::Es).starts_with("Ctrl+Mayús+S, Win+F9 "));
-        assert!(keys(Language::ZhCn).starts_with("Ctrl+Shift+S, Win+F9 "));
+        assert!(keys(Language::ZhCn).starts_with("Ctrl+Shift+S\u{3001}Win+F9 "));
     }
 
     #[test]
