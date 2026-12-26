@@ -10,11 +10,17 @@ use palaclips_app_core::{AppEvent, i18n};
 use palaclips_engine::events::{EngineState, SaveOrigin, Severity, TrackKind, TrackState};
 use palaclips_engine::library::{ClipSummary, thumbnail_from_file};
 use slint::Model;
-use slint::private_unstable_api::re_exports::{AccessibilityAction, AccessibleRole};
+use slint::language::ColorScheme;
+use slint::platform::{Key, PointerEventButton};
+use slint::private_unstable_api::re_exports::{
+    AccessibilityAction, AccessibleRole, AccessibleStringProperty, ItemRc,
+};
 
 use super::*;
 use crate::pictures::Pictures;
-use crate::testing::{Opened, Screen, draw_without_a_screen, label};
+use crate::testing::{
+    Opened, Screen, ask_focus, draw_without_a_screen, inside, is_enabled, label, state_changed,
+};
 use crate::tiles::FIRST_APPLICATION_COLOR;
 use crate::ui::{Motion, Place, TrackPalette};
 
@@ -336,6 +342,62 @@ fn every_track_has_a_color_of_its_own_in_both_themes() {
         let different: HashSet<u32> = colors.iter().map(|color| color.as_argb_encoded()).collect();
         assert_eq!((colors.row_count(), different.len()), (known, known));
     }
+}
+
+#[test]
+fn only_a_recording_is_red_in_both_themes() {
+    let app = TestApp::new("only-recording-red");
+    let opened = Opened::at(&app, Place::Status);
+    for view in [Place::Status, Place::Gallery] {
+        crate::ui::Shell::get(opened.page.ui()).invoke_open_view(view);
+        for (scheme, red) in [
+            (ColorScheme::Dark, [0xff, 0x4d, 0x5e]),
+            (ColorScheme::Light, [0xd9, 0x26, 0x39]),
+        ] {
+            crate::ui::Palette::get(opened.page.ui()).set_color_scheme(scheme);
+            for (state, shown) in [
+                (EngineState::Idle, false),
+                (EngineState::ReplayArmed, false),
+                (EngineState::Recording, true),
+            ] {
+                app.receive(state_changed(state));
+                opened.receive(state_changed(state));
+                let pixels = opened.screen.after(1000);
+                let is_red = pixels
+                    .iter()
+                    .any(|pixel| [pixel.r, pixel.g, pixel.b] == red);
+                assert_eq!(is_red, shown, "{view:?} {scheme:?} {state:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_replay_is_disarmed_from_its_button_but_not_during_a_recording() {
+    let app = TestApp::with_engine("page-disarm-button");
+    let opened = Opened::at(&app, Place::Status);
+    let button = |state| {
+        app.receive(state_changed(state));
+        opened.receive(state_changed(state));
+        opened.settle();
+        opened.item(AccessibleRole::Button, "Désarmer")
+    };
+    let said = |item: &ItemRc| {
+        let said = item.accessible_string_property(AccessibleStringProperty::Description);
+        said.unwrap_or_default().to_string()
+    };
+    let armed = button(EngineState::ReplayArmed);
+    assert!(is_enabled(&armed));
+    assert_eq!(said(&armed), "");
+
+    let recording = button(EngineState::Recording);
+    assert!(!is_enabled(&recording));
+    assert!(said(&recording).contains("arrête-le avant de désarmer"));
+    opened.click(inside(&recording, 0.5, 0.5), PointerEventButton::Left);
+    ask_focus(opened.window(), &recording);
+    opened.press(Key::Return);
+    assert_eq!(app.core.state(), EngineState::Recording);
+    assert_eq!(Status::get(opened.page.ui()).get_action_error(), "");
 }
 
 #[test]
