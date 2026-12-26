@@ -12,6 +12,7 @@ use palaclips_engine::library::Clip;
 use slint::Global;
 
 use super::GalleryPage;
+use crate::drag;
 use crate::ui::Gallery;
 use crate::window;
 use crate::wiring::after;
@@ -86,6 +87,20 @@ impl GalleryPage {
             move |core| noted(core.copy_clips(&paths), &paths.join(", ")),
             move |page, copied| match copied {
                 Ok(()) => page.notify(Notice::Copied(count)),
+                Err(error) => page.fail(error),
+            },
+        );
+    }
+
+    // The files are looked for away from the window, and the button may be released meanwhile.
+    pub(super) fn drag(&self, index: usize) {
+        let targets = self.targets(index);
+        let paths: Vec<String> = targets.into_iter().map(|clip| clip.path).collect();
+        self.change(
+            paths.clone(),
+            move |core| noted(core.clip_files(&paths), &paths.join(", ")),
+            |page, files| match files {
+                Ok(files) => drag::start(files),
                 Err(error) => page.fail(error),
             },
         );

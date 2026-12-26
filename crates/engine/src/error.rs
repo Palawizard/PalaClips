@@ -202,6 +202,9 @@ pub enum EngineError {
     #[error("nothing was copied, the clipboard does not answer: {0}")]
     Clipboard(String),
 
+    #[error("the files could not be dragged: {0}")]
+    Drag(String),
+
     #[error("target too small for this duration: at least {min_mb} MB are needed")]
     TargetTooSmall { min_mb: u64 },
 
@@ -315,6 +318,7 @@ impl EngineError {
             Self::NotRecycled(_) => Localized::new("not_recycled"),
             Self::OriginalMaybeLost => Localized::new("replace_maybe_lost"),
             Self::Clipboard(detail) => Localized::new("clipboard_failed").with("detail", detail),
+            Self::Drag(detail) => Localized::new("drag_failed").with("detail", detail),
             Self::OriginalAside(new) => Localized::new("replace_original_aside").with("name", new),
             Self::TargetTooSmall { min_mb } => {
                 Localized::new("target_too_small").with("min_mb", *min_mb)

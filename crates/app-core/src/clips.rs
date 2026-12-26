@@ -208,8 +208,11 @@ impl AppCore {
     }
 
     pub fn copy_clips(&self, paths: &[String]) -> Result<(), Localized> {
-        let paths: Result<Vec<_>, _> = paths.iter().map(|path| self.known_clip(path)).collect();
-        Ok(self.shell.copy_files(&paths?)?)
+        Ok(self.shell.copy_files(&self.clip_files(paths)?)?)
+    }
+
+    pub fn clip_files(&self, paths: &[String]) -> Result<Vec<PathBuf>, Localized> {
+        paths.iter().map(|path| self.known_clip(path)).collect()
     }
 
     // The files may have left since they were shown: the clipboard would keep dead paths.

@@ -11,6 +11,7 @@ use crate::paths;
 
 mod compress;
 mod compress_audio;
+mod drag;
 mod export;
 mod index;
 mod join;
@@ -32,6 +33,7 @@ pub use compress::{
     Quality, SourceInfo, compress, compressed_name, plan as plan_compression, probe_source,
 };
 pub use compress_audio::AudioSelection;
+pub use drag::drag_files;
 pub use export::{ExportRequest, MIN_EXPORT_SECS, export_clip, free_path, partial_path};
 pub use index::{
     Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, QuotaPlan, SyncReport, log_unseen,

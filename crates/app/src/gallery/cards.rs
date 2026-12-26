@@ -78,7 +78,7 @@ impl GalleryPage {
         true
     }
 
-    fn targets(&self, index: usize) -> Vec<Clip> {
+    pub(super) fn targets(&self, index: usize) -> Vec<Clip> {
         let state = self.state.borrow();
         state.selection.targets(state.listed(), index)
     }
@@ -148,6 +148,7 @@ impl GalleryPage {
         shown.on_focus_card(indexed(self, |page, index| page.focus_card(index)));
         shown.on_leave_card(indexed(self, |page, index| page.leave_card(index)));
         shown.on_open_menu(indexed(self, |page, index| page.open_menu(index)));
+        shown.on_drag(indexed(self, |page, index| page.drag(index)));
         shown.on_choose(indexed(self, Self::choose));
         shown.on_menu_closed(handler(self, |page| page.menu_closed()));
         shown.on_toggle_favorite(indexed(self, |page, index| {

@@ -1,6 +1,10 @@
+use std::path::PathBuf;
+
 use palaclips_app_core::view::gallery::Notice;
 
+use super::recycle::on_disk;
 use super::*;
+use crate::drag::DRAGGED;
 
 const LEFT: PointerEventButton = PointerEventButton::Left;
 
@@ -151,4 +155,48 @@ fn one_message_shows_at_a_time_and_a_hidden_notice_keeps_its_time() {
     opened.gallery().tell(Localized::new("clip_unknown"));
     opened.settle();
     assert_eq!(said(), [false, true, false]);
+}
+
+#[test]
+fn a_card_or_the_whole_selection_is_dragged_out_of_the_window() {
+    let app = TestApp::new("gallery-drag");
+    let files = ["a", "b", "c"].map(|name| app.clip(name));
+    let opened = Opened::with(&app, on_disk(&app, &[]));
+    let asked = opened.opened_clips();
+    let dragged = || {
+        opened.work_done();
+        let mut all = DRAGGED.take();
+        all.iter_mut().for_each(|files| files.sort());
+        all
+    };
+    let (a, c) = (opened.middle("app-core-a,"), opened.middle("app-core-c,"));
+    opened.drag(a, (a.0 + 5.0, a.1));
+    assert_eq!(dragged(), Vec::<Vec<PathBuf>>::new(), "a hand that shakes");
+    opened.drag(a, (a.0 + 30.0, a.1));
+    assert_eq!(dragged(), [vec![files[0].clone()]]);
+    opened.check("app-core-b,");
+    assert_eq!(opened.selected().len(), 2);
+    opened.drag(a, (a.0, a.1 + 30.0));
+    assert_eq!(dragged(), [files[..2].to_vec()]);
+    assert_eq!(opened.selected().len(), 2, "a drag leaves the selection");
+    opened.drag(c, (c.0 + 30.0, c.1));
+    assert_eq!(dragged(), [vec![files[2].clone()]]);
+    let card = opened.item(AccessibleRole::ListItem, "app-core-c,");
+    let size = card.geometry().size;
+    let play = inside(&card, 0.5, size.width * 9.0 / 32.0 / size.height);
+    opened.drag(play, (play.0 + 15.0, play.1));
+    assert_eq!(dragged(), [vec![files[2].clone()]]);
+    assert_eq!(asked.take(), Vec::<String>::new());
+}
+
+#[test]
+fn a_clip_that_has_left_the_disk_is_not_dragged() {
+    let app = TestApp::new("gallery-drag-gone");
+    let file = app.clip("a");
+    let opened = Opened::with(&app, on_disk(&app, &[]));
+    std::fs::remove_file(file).expect("removed");
+    let place = opened.middle("app-core-a,");
+    opened.drag(place, (place.0 + 30.0, place.1));
+    opened.work_done();
+    assert_eq!(DRAGGED.take(), Vec::<Vec<PathBuf>>::new());
 }

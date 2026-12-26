@@ -636,6 +636,7 @@
     "video_encoder_stopped": "l'encodeur vidéo s'est arrêté",
     "pc_was_asleep": "le PC était en veille ou figé",
     "clipboard_failed": "rien n'a été copié, le presse-papiers ne répond pas : {detail}",
+    "drag_failed": "le clip n'a pas pu être glissé : {detail}",
     "disk_error": "erreur disque : {detail}",
     "calibration_busy": "un calibrage est déjà en cours",
     "calibration_stopped": "le calibrage s'est arrêté",

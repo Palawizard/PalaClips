@@ -636,6 +636,7 @@
     "video_encoder_stopped": "the video encoder stopped",
     "pc_was_asleep": "the PC was asleep or frozen",
     "clipboard_failed": "nothing was copied, the clipboard does not answer: {detail}",
+    "drag_failed": "the clip could not be dragged: {detail}",
     "disk_error": "disk error: {detail}",
     "calibration_busy": "a calibration is already running",
     "calibration_stopped": "the calibration stopped",

@@ -21,7 +21,7 @@ use crate::keyboard::Keyboard;
 use crate::page::Page;
 use crate::ui::{MainWindow, Motion, Palette, Shell};
 use crate::worker::Worker;
-use crate::{app, desktop, icons, motion};
+use crate::{app, desktop, drag, icons, motion};
 
 const TEST_WINDOW_ENV: &str = "PALACLIPS_TEST_WINDOW";
 const LAST_WORK: Duration = Duration::from_secs(2);
@@ -348,6 +348,10 @@ fn watch(page: &Rc<Page>) {
 
 // Windows says each file on its own, when it comes over the window then when it is dropped.
 fn follow_files(event: &WindowEvent) {
+    // A clip of the gallery that passes over its own window.
+    if drag::under_way() {
+        return;
+    }
     match event {
         WindowEvent::HoveredFile(_) => {
             app::on_main_thread(|| with_page(|page| page.compress().files_over(true)));
