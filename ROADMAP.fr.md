@@ -66,5 +66,5 @@ pourrait marcher :
   page Compression, la galerie, le lecteur ou par glisser-déposer depuis l'Explorateur.
 - **Encodage par le processeur (1.1.0)** : sans encodeur matériel qui marche, PalaClips encode
   sur le processeur, en H.264 par l'encodeur intégré à Windows ou en AV1 par SVT-AV1, avec un
-  avertissement sur la charge en jeu. Le choix se fait dans Réglages → Replay & qualité →
-  Encodeur.
+  avertissement sur la charge en jeu. Le choix se fait dans Réglages → Replay et qualité →
+  Avancé → Encodeur.
