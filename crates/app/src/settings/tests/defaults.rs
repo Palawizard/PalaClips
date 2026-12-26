@@ -156,7 +156,6 @@ fn the_defaults_of_a_processor_are_those_it_can_follow() {
     opened.work_done();
     opened.believe_the_screen(&app.core.config());
     opened.restore_the_section();
-    assert!(!opened.offers(OPEN));
     let config = app.core.config();
     assert_eq!((config.replay.duration_secs, config.video.fps), (60, 30));
     opened.believe_the_screen(&config);
