@@ -269,11 +269,30 @@
     "nav": "Sections des réglages",
     "sections": {
       "replay": "Replay et qualité",
+      "hardware": "Matériel",
       "games": "Jeux",
       "hotkeys": "Raccourcis",
       "storage": "Stockage",
       "playback": "Lecture et galerie",
       "general": "Général"
+    },
+    "hardware": {
+      "link": "Encodeur et codecs vidéo",
+      "help": "La carte choisie capture et encode le replay et les enregistrements. En mode logiciel, la carte par défaut capture et le processeur encode.",
+      "replayCodec": "Codec du replay",
+      "recordCodec": "Codec de l’enregistrement",
+      "device": "Périphérique",
+      "formats": "Codecs pris en charge",
+      "chroma": "Chroma",
+      "depth": "Profondeur",
+      "bits": "{depth} bits",
+      "limit": "Largeur × hauteur max.",
+      "probing": "Test…",
+      "unknown": "Inconnu",
+      "retry": "Retester",
+      "probe": "La chroma et la profondeur sont lues dans la vidéo encodée. Un astérisque (*) indique que les limites de largeur et de hauteur ont été mesurées séparément. Les autres tailles ont été vérifiées sur une image entière. Le replay et l’enregistrement utilisent le 4:2:0 sur 8 bits.",
+      "checking": "Test des encodeurs…",
+      "missing": "Périphérique indisponible"
     },
     "apply": "Appliquer",
     "cancel": "Annuler",
@@ -431,7 +450,7 @@
       "encoders": {
         "auto": "Automatique",
         "hardware": "Carte graphique",
-        "cpu": "Processeur"
+        "cpu": "Logiciel · CPU"
       },
       "encoderGpu": "Encodage par la carte graphique.",
       "encoderMemory": "encodeur ≈ {size} en RAM",
@@ -646,7 +665,8 @@
     "interface_failed": "l'interface n'a pas pu s'ouvrir ({detail}). Relance PalaClips et, si le message revient, redémarre Windows.",
     "diagnostic_failed": "export du diagnostic impossible : {detail}",
     "invalid_config": "réglage invalide : {detail}",
-    "no_hardware_encoder": "aucun encodeur de la carte graphique n'a fonctionné : mets à jour le pilote de ta carte graphique, ou choisis « Processeur » dans Réglages → Replay et qualité → Avancé",
+    "adapter_unavailable": "la carte choisie est indisponible. Choisis un autre encodeur dans Réglages → Matériel",
+    "no_hardware_encoder": "aucun encodeur de la carte graphique n’a fonctionné. Mets à jour le pilote ou choisis l’encodage logiciel dans Réglages → Matériel",
     "no_video_encoder": "aucun encodeur vidéo n'a fonctionné, ni sur la carte graphique ni sur le processeur : mets à jour Windows et le pilote de ta carte graphique, puis relance PalaClips",
     "codec_unavailable": "PalaClips ne sait pas encoder en {codec} sur ce PC avec l'encodeur choisi : choisis un autre codec",
     "unsupported_windows_build": "la capture audio par application nécessite Windows 11 (build 20348 ou plus récent) : mets Windows à jour",

@@ -194,6 +194,7 @@ fn quality_follows_the_bits_per_pixel() {
 
 pub(in crate::library) fn svt() -> [EncoderInfo; 1] {
     [EncoderInfo {
+        adapter: None,
         name: "libsvtav1".into(),
         description: String::new(),
         codec: VideoCodec::Av1,

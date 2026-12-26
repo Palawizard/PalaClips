@@ -269,11 +269,30 @@
     "nav": "Secciones de los ajustes",
     "sections": {
       "replay": "Repetición y calidad",
+      "hardware": "Hardware",
       "games": "Juegos",
       "hotkeys": "Atajos",
       "storage": "Almacenamiento",
       "playback": "Reproducción y galería",
       "general": "General"
+    },
+    "hardware": {
+      "link": "Codificador y códecs de vídeo",
+      "help": "La tarjeta elegida captura y codifica las repeticiones y grabaciones. Con la codificación por software, la tarjeta predeterminada captura y la CPU codifica.",
+      "replayCodec": "Códec de repetición",
+      "recordCodec": "Códec de grabación",
+      "device": "Dispositivo",
+      "formats": "Códecs compatibles",
+      "chroma": "Croma",
+      "depth": "Profundidad",
+      "bits": "{depth} bits",
+      "limit": "Ancho × alto máx.",
+      "probing": "Probando…",
+      "unknown": "Sin confirmar",
+      "retry": "Volver a probar",
+      "probe": "El croma y la profundidad se leen del vídeo codificado. El asterisco (*) indica que los límites de ancho y alto se midieron por separado. Los demás tamaños se verificaron con un fotograma completo. Las repeticiones y grabaciones usan 4:2:0 de 8 bits.",
+      "checking": "Comprobando codificadores…",
+      "missing": "Dispositivo no disponible"
     },
     "apply": "Aplicar",
     "cancel": "Cancelar",
@@ -431,7 +450,7 @@
       "encoders": {
         "auto": "Automático",
         "hardware": "Tarjeta gráfica",
-        "cpu": "Procesador"
+        "cpu": "Software · CPU"
       },
       "encoderGpu": "Se codifica en la tarjeta gráfica.",
       "encoderMemory": "codificador ≈ {size} en RAM",
@@ -646,7 +665,8 @@
     "interface_failed": "la interfaz no ha podido abrirse ({detail}). Vuelve a abrir PalaClips y, si el mensaje aparece otra vez, reinicia Windows.",
     "diagnostic_failed": "no se ha podido exportar el diagnóstico: {detail}",
     "invalid_config": "ajuste no válido: {detail}",
-    "no_hardware_encoder": "no ha funcionado ningún codificador de la tarjeta gráfica: actualiza su controlador o elige «Procesador» en Ajustes → Repetición y calidad → Avanzado",
+    "adapter_unavailable": "la tarjeta seleccionada no está disponible. Elige otro codificador en Ajustes → Hardware",
+    "no_hardware_encoder": "no ha funcionado ningún codificador de la tarjeta gráfica. Actualiza el controlador o elige la codificación por software en Ajustes → Hardware",
     "no_video_encoder": "no ha funcionado ningún codificador de vídeo, ni en la tarjeta gráfica ni en el procesador: actualiza Windows y el controlador gráfico y reinicia PalaClips",
     "codec_unavailable": "PalaClips no puede codificar {codec} en este PC con el codificador elegido: elige otro códec",
     "unsupported_windows_build": "capturar el audio de cada aplicación exige Windows 11 (compilación 20348 o posterior): actualiza Windows",

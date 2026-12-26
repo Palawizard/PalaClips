@@ -152,6 +152,27 @@ if the GPU is saturated, the video may stutter, and an alert says so. In Setting
 quality → Advanced, "When the GPU is maxed out" → *Capture first* makes the video smooth, but the game
 loses about 7% fps. Capping the game's fps also leaves headroom.
 
+**Use the integrated GPU while gaming.** In Settings → Hardware, select the encoder beside
+the integrated GPU's model. Replay and recording use that card for capture, conversion and
+hardware encoding. Windows may still copy frames between GPUs. Automatic keeps the Windows
+default GPU and uses the CPU if it has no working hardware encoder. Software uses the default
+GPU for capture and the CPU for encoding.
+
+The table shows the chroma sampling and bit depth read back from encoded test frames on
+the selected device. Each size is the largest width and height found for that combination.
+An asterisk means the two dimensions were verified separately only. A dash means the
+limit is unknown. Choose *Test again* to repeat the measurements. Testing may briefly
+use the GPU or CPU. A single frame cannot predict sustained recording performance.
+Replay and recording still use 8-bit 4:2:0 and keep their own size limits.
+
+Choose a codec here for the replay and, if *Same as replay* is off, for recording.
+Switching cards replaces unsupported codecs with the first available format. Saving tests
+the chosen size and frame rate. Apply pending changes to restart an armed replay, which
+clears its buffer.
+Restart the app after changing GPUs. A missing pinned card requires a new selection.
+Before going back to a build without Hardware settings, select Automatic or Software and
+apply the change so that the older build can read the settings.
+
 **Recording in another quality than the replay.** During such a recording a second encode
 runs on the graphics card. Measured on an RTX 4070 Super in Fortnite: no measurable loss when
 the second stream is lighter (for example replay 1440p60 and recording 1080p30); about 5% fps
@@ -168,8 +189,8 @@ limited by the processor loses fps. Measured on an i5-13600KF in Fortnite capped
 no loss in average fps, but the slowest 1% of frames drop by 3 to 5% (none with the graphics
 card). The encoder also takes memory: about 170 MB at
 1080p (90 MB at 720p) in H.264, 150 MB in AV1; Settings → Replay & quality adds it to the
-estimate. Settings → Replay & quality → Advanced → *Encoder* also lets you
-force the graphics card or the processor. If an alert says the processor can't keep up, lower
+estimate. Settings → Hardware → *Encoder* lets you select the graphics card or the CPU.
+If an alert says the processor can't keep up, lower
 the resolution or the frame rate (720p30 is the lightest). 
 
 **Windows "N" or "KN" edition (Europe, Korea).** These editions ship without Media Foundation,

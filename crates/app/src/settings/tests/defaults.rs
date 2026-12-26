@@ -24,6 +24,7 @@ impl Opened {
 fn all_changed(app: &TestApp) {
     let changed = app.core.update(|settings| {
         settings.engine.replay.duration_secs = 120;
+        settings.engine.video.codec = palaclips_engine::config::VideoCodec::Hevc;
         settings.engine.games.always = vec!["game.exe".into()];
         settings.engine.storage.quota_gb = Some(500);
         settings.player.open_with(Opening::Everything);
@@ -40,6 +41,7 @@ fn all_changed(app: &TestApp) {
 #[test]
 fn a_section_goes_back_to_its_defaults_once_confirmed_and_the_others_stay() {
     let app = TestApp::with_engine("defaults-each");
+    app.use_software_encoders();
     all_changed(&app);
     let opened = Opened::on_settings(&app, Section::Replay);
     for (place, section) in Section::ALL.into_iter().enumerate() {

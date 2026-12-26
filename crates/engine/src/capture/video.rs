@@ -36,6 +36,7 @@ use crate::events::{EngineEvent, SourceMode, tell};
 use crate::perf::CaptureCounters;
 
 mod output;
+mod session;
 #[cfg(test)]
 mod testing;
 
@@ -76,7 +77,7 @@ pub struct VideoCapture {
     hdr_white: Option<f32>,
     source_screen: Option<String>,
     encoder_thread: Option<JoinHandle<Result<VideoCaptureStats>>>,
-    session: Option<CaptureControl<FrameSink, EngineError>>,
+    session: Option<session::Session>,
 }
 
 impl VideoCapture {
@@ -129,6 +130,11 @@ impl VideoCapture {
         // SAFETY: GetDevice has no preconditions on a live texture.
         let device = unsafe { first.texture.0.GetDevice() }
             .map_err(|error| EngineError::Capture(error.message()))?;
+        if let crate::config::EncoderChoice::Device(wanted) = settings.encoder
+            && crate::encode::device_id(&device)? != wanted
+        {
+            return Err(EngineError::AdapterUnavailable);
+        }
         let size = output_size(first.size, settings.resolution);
         check_output_size(settings.codec, size)?;
         let encoder = VideoEncoder::open(
@@ -477,19 +483,21 @@ fn start_session(
     target: ResolvedTarget,
     settings: &VideoSettings,
     color_format: ColorFormat,
-) -> Result<(Arc<Shared>, CaptureControl<FrameSink, EngineError>)> {
+) -> Result<(Arc<Shared>, session::Session)> {
     let shared = Arc::new(Shared::of(&target));
     let (first_tx, first_rx) = bounded(1);
     let flags = (shared.clone(), first_tx);
     let control = match target {
-        ResolvedTarget::Monitor(monitor) => {
-            FrameSink::start_free_threaded(session_settings(monitor, settings, color_format, flags))
-        }
-        ResolvedTarget::Window(window) => {
-            FrameSink::start_free_threaded(session_settings(window, settings, color_format, flags))
-        }
-    }
-    .map_err(|error| EngineError::Capture(error.to_string()))?;
+        ResolvedTarget::Monitor(monitor) => session::start(
+            session_settings(monitor, settings, color_format, flags),
+            settings.encoder,
+        )?,
+        ResolvedTarget::Window(window) => session::start(
+            session_settings(window, settings, color_format, flags),
+            settings.encoder,
+        )?,
+    };
+    let control = session::Session(Some(control));
     if first_rx.recv_timeout(FIRST_FRAME_TIMEOUT).is_err() {
         let _ = control.stop();
         return Err(EngineError::Capture(

@@ -63,9 +63,14 @@ pub enum EngineError {
     Library(String),
 
     #[error(
-        "no encoder of the graphics card worked: update the driver of your graphics card, or choose 'Processor' in Settings > Replay & quality"
+        "no encoder of the graphics card worked: update the driver or choose another encoder in Settings > Hardware"
     )]
     NoHardwareEncoder,
+
+    #[error(
+        "the selected graphics card is unavailable: choose another encoder in Settings > Hardware"
+    )]
+    AdapterUnavailable,
 
     #[error(
         "no video encoder worked, neither on the graphics card nor on the processor: update Windows and the driver of your graphics card, then restart PalaClips"
@@ -273,9 +278,8 @@ impl EngineError {
             Self::Library(detail) => Localized::new("library_failed").with("detail", detail),
             Self::NoHardwareEncoder => Localized::new("no_hardware_encoder"),
             Self::NoVideoEncoder => Localized::new("no_video_encoder"),
-            Self::CodecUnavailable(codec) => {
-                Localized::new("codec_unavailable").with("codec", codec.label())
-            }
+            Self::AdapterUnavailable => Localized::new("adapter_unavailable"),
+            Self::CodecUnavailable(codec) => codec_unavailable(*codec),
             Self::UnsupportedWindowsBuild => Localized::new("unsupported_windows_build"),
             Self::TargetNotFound(target) => target.localized(),
             Self::Capture(detail) => Localized::new("capture_failed").with("detail", detail),
@@ -347,6 +351,10 @@ impl EngineError {
             Self::ClipTooShort => Localized::new("clip_too_short").with("seconds", min_clip_secs()),
         }
     }
+}
+
+fn codec_unavailable(codec: VideoCodec) -> Localized {
+    Localized::new("codec_unavailable").with("codec", codec.label())
 }
 
 fn of_clip(clip: &str, error: &EngineError) -> Localized {

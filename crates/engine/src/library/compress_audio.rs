@@ -122,6 +122,7 @@ mod file_tests {
 
     fn svt() -> [EncoderInfo; 1] {
         [EncoderInfo {
+            adapter: None,
             name: "libsvtav1".into(),
             description: String::new(),
             codec: VideoCodec::Av1,

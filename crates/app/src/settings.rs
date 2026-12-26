@@ -99,6 +99,9 @@ impl SettingsPage {
     }
 
     pub fn choose(&self, section: Section) {
+        if section != Section::Hardware {
+            self.quality.stop_probe();
+        }
         self.hotkeys.give_up();
         self.section.set(section);
         self.draft.belongs_to(Owner::Settings(section));
@@ -112,7 +115,7 @@ impl SettingsPage {
     pub fn show(&self) {
         self.shown.set(true);
         match self.section.get() {
-            Section::Replay => self.quality.open(),
+            Section::Replay | Section::Hardware => self.quality.open(),
             Section::Games => self.games.open(),
             Section::Hotkeys => self.hotkeys.open(),
             Section::Storage => self.storage.open(),
@@ -123,6 +126,7 @@ impl SettingsPage {
     }
 
     pub fn hide(&self) {
+        self.quality.stop_probe();
         self.hotkeys.give_up();
         Settings::get(&self.ui).set_asks_to_restore(false);
         self.shown.set(false);
@@ -149,7 +153,8 @@ impl SettingsPage {
         }
         self.draft.draw_footer(&self.ui);
         match self.section.get() {
-            Section::Replay => self.quality.draw(),
+            Section::Replay => self.quality.draw(false),
+            Section::Hardware => self.quality.draw(true),
             Section::Games => self.games.draw(),
             Section::Hotkeys => self.hotkeys.draw(),
             Section::Storage => self.storage.draw(),
@@ -192,7 +197,11 @@ impl SettingsPage {
         match section {
             Section::Hotkeys => self.hotkeys.restore(),
             Section::Storage => self.storage.restore(),
-            Section::Replay | Section::Games | Section::Playback | Section::General => {
+            Section::Replay
+            | Section::Hardware
+            | Section::Games
+            | Section::Playback
+            | Section::General => {
                 let config = self.draft.config();
                 let restored = self.restored(section, &config);
                 if restored != config {
@@ -238,6 +247,7 @@ impl SettingsPage {
 fn part_of(section: Section) -> SettingsPart {
     match section {
         Section::Replay => SettingsPart::Replay,
+        Section::Hardware => SettingsPart::Hardware,
         Section::Games => SettingsPart::Games,
         Section::Hotkeys => SettingsPart::Hotkeys,
         Section::Storage => SettingsPart::Storage,
@@ -249,6 +259,7 @@ fn part_of(section: Section) -> SettingsPart {
 pub fn section_of(part: SettingsPart) -> Section {
     match part {
         SettingsPart::Replay => Section::Replay,
+        SettingsPart::Hardware => Section::Hardware,
         SettingsPart::Games => Section::Games,
         SettingsPart::Hotkeys => Section::Hotkeys,
         SettingsPart::Storage => Section::Storage,

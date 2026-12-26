@@ -46,6 +46,8 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | ENC-04 | Aucune copie CPU des images dans le chemin nominal (texture D3D11 → encodeur). |
 | ENC-05 | Sans encodeur matériel : le premier lancement et l'app disent que le processeur encodera, avec un avertissement sur la charge en jeu ; message clair au démarrage seulement si aucun encodeur, ni matériel ni processeur, ne fonctionne (v1.1). |
 | ENC-06 | **Encodage par le processeur** (v1.1) : H.264 par l'encodeur logiciel de Windows et AV1 par SVT-AV1, détectés par un encodage de test réel ; réglage "Encodeur" (Automatique = matériel si disponible sinon processeur, Carte graphique, Processeur) ; fils d'encodage en priorité basse et en nombre limité ; même contrat que le matériel (CFR, images clés réglables, file bornée, replay, enregistrement, découpe précise et export) ; 1080p30 par défaut sur le processeur ; alerte quand l'encodage ne suit pas. |
+| ENC-07 | **Réglages → Matériel** regroupe les codecs vidéo du replay et de l'enregistrement et le choix commun entre le mode automatique, chaque carte ayant réussi le test et le mode logiciel. Une carte explicitement choisie sert à la capture et à l'encodage. Si elle manque, l'application demande un nouveau choix sans passer à une autre carte. |
+| ENC-08 | **Capacités d'encodage.** Pour chaque encodeur sélectionné, Matériel indique la chroma et la profondeur vérifiées sur la vidéo produite, et les limites de largeur et de hauteur mesurées pour chaque combinaison. La page distingue les couples vérifiés sur une image entière des limites mesurées séparément. Un échec laisse la capacité inconnue. Le test peut être relancé et ne modifie pas les paramètres de capture. |
 
 ### 2.3 Audio (AUD)
 

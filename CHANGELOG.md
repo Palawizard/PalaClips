@@ -6,6 +6,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ## [Non publié]
 
 ### Ajouté
+- Réglages → Matériel permet de choisir la carte qui capture et encode le replay et les
+  enregistrements, ou l'encodage logiciel. Le tableau indique la chroma, la profondeur de
+  couleur et les dimensions mesurées par encodeur à partir d'images de test.
 - Armement automatique : une notification "Replay armé" nomme le jeu et un son court l'annonce quand le replay
   s'arme tout seul. Rien au désarmement. Les deux suivent les réglages de confirmation (#173).
 - État du replay (armé, désarmé, arrêté sur erreur) ou de l'enregistrement en bas de la barre latérale, sur toutes les pages (#173).

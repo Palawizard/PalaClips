@@ -83,6 +83,7 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
         record_output: None,
         post_roll: None,
         encoder: EncoderInfo {
+            adapter: None,
             name: "h264_mf".into(),
             description: String::new(),
             codec: VideoCodec::H264,

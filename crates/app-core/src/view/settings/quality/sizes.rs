@@ -351,6 +351,7 @@ mod tests {
             None
         );
         shown.encoders.answered(Ok(vec![EncoderInfo {
+            adapter: None,
             name: "h264_mf".into(),
             description: String::new(),
             codec: VideoCodec::H264,

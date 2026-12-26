@@ -57,6 +57,7 @@ fn every_section_opens_from_the_list_under_its_name() {
     let opened = Opened::at(&app, Place::Settings);
     let names = [
         "Replay et qualité",
+        "Matériel",
         "Jeux",
         "Raccourcis",
         "Stockage",

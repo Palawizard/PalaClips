@@ -46,7 +46,7 @@ pub enum Answer {
     Duration(u32),
     After(u32),
     Storage(ReplayStorage),
-    Codec(VideoCodec),
+    Codec(QualityTab, VideoCodec),
     Quality(VideoQuality),
     Mbps(u32),
     Rate(u32),
@@ -73,7 +73,13 @@ impl Answer {
         let video = tab.video(config);
         let mut change = |video: RecordVideo| tab.change_video(config, video);
         match self {
-            Self::Codec(codec) => change(RecordVideo { codec, ..video }),
+            Self::Codec(target, codec) => target.change_video(
+                config,
+                RecordVideo {
+                    codec,
+                    ..target.video(config)
+                },
+            ),
             Self::Quality(quality) => change(RecordVideo { quality, ..video }),
             Self::Mbps(mbps) => change(RecordVideo {
                 bitrate_kbps: mbps * 1_000,
@@ -191,7 +197,7 @@ fn listed<T: Copy>(
     values.into_iter().map(offer).collect()
 }
 
-fn answers<T>(offers: Vec<Offer<T>>, answer: fn(T) -> Answer) -> Vec<Offer<Answer>> {
+fn answers<T>(offers: Vec<Offer<T>>, answer: impl Fn(T) -> Answer) -> Vec<Offer<Answer>> {
     let offers = offers.into_iter().map(|offer| Offer {
         value: answer(offer.value),
         text: offer.text,
@@ -219,7 +225,7 @@ impl Facts<'_> {
         };
         Questions {
             easy: ask(Setting::easy(tab, self.config)),
-            advanced: ask(Setting::advanced(tab, self.config)),
+            advanced: ask(Setting::advanced(tab)),
             shared: ask(&Setting::SHARED),
         }
     }
@@ -227,7 +233,7 @@ impl Facts<'_> {
     // What the folded settings hide, once they are no longer as they came.
     pub fn changed_when_folded(&self, tab: QualityTab) -> Option<String> {
         let default = EngineConfig::default();
-        let folded = Setting::advanced(tab, self.config).iter();
+        let folded = Setting::advanced(tab).iter();
         let changed: Vec<String> = folded
             .chain(&Setting::SHARED)
             .filter(|setting| match setting {
@@ -248,7 +254,7 @@ impl Facts<'_> {
             Setting::Length => self.length(),
             Setting::After => self.after(),
             Setting::Buffer => self.buffer(),
-            Setting::Codec => self.named_after(self.codec(&video), tab),
+            Setting::Codec => self.codec(tab),
             Setting::Quality => self.named_after(self.quality(&video, tab), tab),
             Setting::Rate => self.named_after(self.rate(&video), tab),
             Setting::Resolution => self.named_after(self.resolution(&video), tab),
@@ -349,16 +355,40 @@ impl Facts<'_> {
         }
     }
 
-    fn codec(&self, video: &RecordVideo) -> Question {
+    pub fn hardware_questions(&self) -> Questions {
+        let mut questions = vec![
+            self.question(Setting::Encoder, QualityTab::Replay),
+            self.question(Setting::Codec, QualityTab::Replay),
+        ];
+        if self.config.record.video.is_some() {
+            questions.push(self.question(Setting::Codec, QualityTab::Recording));
+        }
+        Questions {
+            easy: questions,
+            ..Questions::default()
+        }
+    }
+
+    fn codec(&self, scope: QualityTab) -> Question {
+        let video = scope.video(self.config);
         let encoder = self.config.video.encoder;
         let codecs = self.encoders.codecs(self.language, encoder);
         let help = self
             .encoders
             .codec_help(self.language, encoder, video.codec);
-        let label = self.text("settings.replay.codec");
-        let codecs = answers(codecs, Answer::Codec);
-        Question::new(label, Look::SideBySide, codecs, Answer::Codec(video.codec))
-            .with_help(help.unwrap_or_default())
+        let label = self.text(match scope {
+            QualityTab::Replay if self.config.record.video.is_none() => "settings.replay.codec",
+            QualityTab::Replay => "settings.hardware.replayCodec",
+            QualityTab::Recording => "settings.hardware.recordCodec",
+        });
+        let codecs = answers(codecs, |codec| Answer::Codec(scope, codec));
+        Question::new(
+            label,
+            Look::SideBySide,
+            codecs,
+            Answer::Codec(scope, video.codec),
+        )
+        .with_help(help.unwrap_or_default())
     }
 
     fn quality(&self, video: &RecordVideo, tab: QualityTab) -> Question {
@@ -458,10 +488,13 @@ impl Facts<'_> {
 
     fn encoder(&self) -> Question {
         let current = self.config.video.encoder;
-        let choices = answers(self.encoders.choices(self.language), Answer::Encoder);
+        let choices = answers(
+            self.encoders.choices(self.language, current),
+            Answer::Encoder,
+        );
         let help = self.encoders.help(self.language, current);
         let label = self.text("settings.replay.encoder");
-        Question::new(label, Look::SideBySide, choices, Answer::Encoder(current))
+        Question::new(label, Look::List, choices, Answer::Encoder(current))
             .with_help(help.unwrap_or_default())
     }
 
