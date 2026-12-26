@@ -257,6 +257,10 @@ charges :
   borne comme une limite du matériel. L'essai aux deux maxima réunis dépend d'un budget
   mémoire. Sans validation de l'image complète, un astérisque signale les limites séparées.
   Le tableau décrit les combinaisons vérifiées avec le pilote et la version FFmpeg installés.
+- Une carte imposée ne donne lieu à aucun repli vers une autre carte ou vers le processeur.
+  Sans carte imposée, HEVC reste réservé au matériel. Au démarrage du replay,
+  `working_encoder` n'essaie que les encodeurs du codec et du type choisis, et tous seulement si
+  aucun de ceux-là ne marche.
 - Encodeur CPU : BGRA → NV12 par le Video Processor dans une texture NV12, une seule relecture
   par texture de staging, puis swscale vers le format de l'encodeur (NV12, ou yuv420p pour
   SVT-AV1). Sans Video Processor (création ou `VideoProcessorBlt` en échec, VM, WARP) :
