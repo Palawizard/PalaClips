@@ -210,10 +210,15 @@ export component Card inherits ClipTile {
         dragged => { Gallery.drag(root.card.index); }
         pointed(event) => {
             root.answer-right-button(event, self.absolute-position.x + self.pointer-x, self.absolute-position.y + self.pointer-y);
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.picking = event.modifiers.shift || event.modifiers.control;
+                if root.picking { Gallery.press(root.card.index, event.modifiers.shift, event.modifiers.control); }
+            }
         }
         clicked => {
             root.take-focus-by-mouse();
-            Gallery.open(root.card.path);
+            if !root.picking { Gallery.open(root.card.path); }
+            root.picking = false;
         }
         Icon {
             size: 20px;

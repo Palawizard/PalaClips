@@ -64,6 +64,76 @@ fn the_play_button_opens_the_clip_with_one_click_and_the_card_with_two() {
 }
 
 #[test]
+fn the_play_button_only_selects_with_ctrl_or_shift() {
+    let app = TestApp::new("gallery-play-picks");
+    let opened = Opened::with(&app, clips(0..6));
+    let asked = opened.opened_clips();
+    let play = |title: &str| {
+        let card = opened.item(AccessibleRole::ListItem, title);
+        let size = card.geometry().size;
+        inside(&card, 0.5, size.width * 9.0 / 32.0 / size.height)
+    };
+    let held = |key: Key, title: &str| {
+        let text: SharedString = key.into();
+        opened
+            .screen
+            .send(WindowEvent::KeyPressed { text: text.clone() });
+        opened.click(play(title), LEFT);
+        opened.screen.send(WindowEvent::KeyReleased { text });
+        opened.settle();
+    };
+    held(Key::Control, "clip 0,");
+    held(Key::Shift, "clip 2,");
+    assert_eq!(opened.selected(), ["clip 0", "clip 1", "clip 2"]);
+    assert_eq!(asked.take(), Vec::<String>::new());
+    opened.click(play("clip 1,"), LEFT);
+    assert_eq!(asked.take(), [clips(1..2)[0].path.as_str()]);
+}
+
+#[test]
+fn the_bar_copies_stars_and_compresses_every_selected_clip() {
+    let app = TestApp::new("gallery-bar-all");
+    let files = ["a", "b", "c"].map(|name| app.clip(name));
+    let opened = Opened::with(&app, on_disk(&app, &[]));
+    opened.check("app-core-a,");
+    opened.check("app-core-c,");
+    opened.click_on(AccessibleRole::Button, "Copier");
+    opened.work_done();
+    let mut copied = app.shell.copied().concat();
+    copied.sort();
+    assert_eq!(copied, [files[0].clone(), files[2].clone()]);
+    let stars = opened.items(AccessibleRole::Button).into_iter();
+    let bar = stars.filter(|item| label(item) == "Ajouter aux favoris");
+    let bar = bar.last().expect("the bar comes after the cards");
+    opened.click(inside(&bar, 0.5, 0.5), LEFT);
+    opened.work_done();
+    let starred = |clip: &PathBuf| {
+        let clip = app.core.get_clip(&clip.to_string_lossy());
+        clip.expect("clip").favorite
+    };
+    assert_eq!(files.each_ref().map(starred), [true, false, true]);
+    opened.click_on(AccessibleRole::Button, "Compresser");
+    opened.work_done();
+    let drafts = crate::ui::Compress::get(opened.page.ui()).get_drafts();
+    assert_eq!(drafts.row_count(), 2);
+}
+
+#[test]
+fn everything_selected_is_only_what_the_filters_show() {
+    let app = TestApp::new("gallery-select-filtered");
+    let opened = Opened::with(&app, on_disk(&app, &["ace", "win", "winner"]));
+    opened.shown().set_search("win".into());
+    opened.shown().invoke_searched();
+    opened.screen.pass(1000);
+    opened.work_done();
+    assert_eq!(opened.cards().len(), 2);
+    opened.check("app-core-win,");
+    opened.click_on(AccessibleRole::Button, "Tout sélectionner");
+    assert_eq!(opened.shown().get_selected(), 2);
+    assert!(opened.selected().iter().all(|name| name.contains("win")));
+}
+
+#[test]
 fn the_bar_waits_for_the_end_of_a_double_click_and_moves_no_clip() {
     let app = TestApp::new("gallery-bar");
     let opened = Opened::with(&app, clips(0..60));
