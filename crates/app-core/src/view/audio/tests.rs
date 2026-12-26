@@ -323,6 +323,8 @@ fn a_screen_reader_hears_the_number_the_detail_and_the_wait_of_a_track() {
         "03 Amis, Discord.exe, Ajoutée : enregistrée après « Appliquer »"
     );
     assert_eq!(label("", "", false), "Amis");
+    let chinese = track_label(Language::ZhCn, "03", "Amis", "Discord.exe", false);
+    assert_eq!(chinese, "03 Amis，Discord.exe");
     let rows = rows(&audio(&["Discord.exe"]));
     let controls = control_labels(Language::Fr, &rows[2]);
     assert_eq!(controls.action, "Retirer Discord");
@@ -337,7 +339,7 @@ fn a_screen_reader_hears_the_number_the_detail_and_the_wait_of_a_track() {
         game_names: &names,
     };
     let found = available(&open, &audio(&[]), "", &Heard::default(), 0);
-    assert_eq!(candidate_label(&found[0]), "Zoom, Zoom.exe");
+    assert_eq!(candidate_label(Language::Fr, &found[0]), "Zoom, Zoom.exe");
 }
 
 #[test]

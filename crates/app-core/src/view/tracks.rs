@@ -4,6 +4,7 @@ use palaclips_engine::events::TrackKind;
 use crate::i18n::{Language, text};
 use crate::settings::default_names;
 use crate::status::TrackInfo;
+use crate::view::format::read_together;
 
 pub const APP_COLORS: u32 = 11;
 
@@ -67,9 +68,7 @@ pub fn running_order(tracks: &[TrackInfo]) -> Vec<String> {
 // What a screen reader says of a line, whose peak moves on its own.
 pub fn track_line(language: Language, name: &str, peak: &str, state: &str, source: &str) -> String {
     let peak = format!("{} {peak}", text(language, "roster.peak"));
-    let parts = [name, &peak, state, source];
-    let said: Vec<&str> = parts.into_iter().filter(|part| !part.is_empty()).collect();
-    said.join(", ")
+    read_together(language, &[name, &peak, state, source])
 }
 
 pub fn chosen_name(name: &str, default_name: &str) -> Option<String> {

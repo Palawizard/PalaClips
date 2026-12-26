@@ -94,7 +94,7 @@ impl Scene<'_> {
         AudioCandidate {
             exe: candidate.exe.as_str().into(),
             name: candidate.name.as_str().into(),
-            label: candidate_label(candidate).into(),
+            label: candidate_label(self.language, candidate).into(),
             picture: self.icons.get(&candidate.exe),
             has_level: candidate.peak.is_some(),
             action_label: candidate_action(self.language, candidate, self.state.choosing_game)

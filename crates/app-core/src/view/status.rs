@@ -9,8 +9,8 @@ use crate::actions::Action;
 use crate::i18n::{Language, phrase, render, text};
 use crate::status::{AppStatus, REPLAY_ARM_FAILED};
 use crate::view::drafts::file_name;
-use crate::view::format::{bytes, clock, dimensions};
-use crate::view::gallery::{Calendar, read_together, title_of, track_names};
+use crate::view::format::{bytes, clock, dimensions, read_together};
+use crate::view::gallery::{Calendar, title_of, track_names};
 use crate::view::games::app_name;
 
 const NO_BREAK_SPACE: &str = "\u{a0}";
@@ -333,13 +333,16 @@ pub fn clip_name(clip: &ClipSummary) -> &str {
 pub fn clip_description(calendar: &Calendar, clip: &ClipSummary) -> String {
     let language = calendar.language;
     let name = clip_name(clip);
-    read_together(&[
-        name,
-        if name == clip.game { "" } else { &clip.game },
-        &calendar.day_and_time(clip.modified_ms),
-        &clock(clip.duration_secs),
-        &track_names(language, &clip.tracks),
-    ])
+    read_together(
+        language,
+        &[
+            name,
+            if name == clip.game { "" } else { &clip.game },
+            &calendar.day_and_time(clip.modified_ms),
+            &clock(clip.duration_secs),
+            &track_names(language, &clip.tracks),
+        ],
+    )
 }
 
 #[cfg(test)]

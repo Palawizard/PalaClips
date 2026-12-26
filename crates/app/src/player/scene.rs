@@ -2,10 +2,8 @@ use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::settings;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::cut::CutEdge;
-use palaclips_app_core::view::format::{bytes, clock, percent, track_number};
-use palaclips_app_core::view::gallery::{
-    Calendar, clip_title, game_beside_the_title, read_together,
-};
+use palaclips_app_core::view::format::{bytes, clock, percent, read_together, track_number};
+use palaclips_app_core::view::gallery::{Calendar, clip_title, game_beside_the_title};
 use palaclips_app_core::view::mix::audible_tracks;
 use palaclips_app_core::view::player::{
     TrackFindings, TrackState, place_of, play_key, played_share, time, track_name,
@@ -56,7 +54,7 @@ impl Scene<'_> {
         let title = clip_title(clip);
         let when = self.calendar.day_and_time(clip.modified_ms);
         let size = bytes(language, clip.size_bytes, 0);
-        shown.set_heading_label(read_together(&[title, &when, &size, game]).into());
+        shown.set_heading_label(read_together(language, &[title, &when, &size, game]).into());
         shown.set_title(title.into());
         shown.set_file_name(clip.name.as_str().into());
         shown.set_when(when.into());

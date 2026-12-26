@@ -4,7 +4,7 @@ use palaclips_engine::events::{Localized, TrackKind};
 use serde_json::json;
 
 use crate::i18n::{Language, phrase, text};
-use crate::view::format::UNKNOWN;
+use crate::view::format::{UNKNOWN, read_together};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -219,8 +219,8 @@ pub fn proposed_text(language: Language, proposed: Option<i32>) -> String {
 
 pub fn result_label(language: Language, row: &ResultRow) -> String {
     let proposed = text(language, "settings.calibration.proposed");
-    let value = proposed_text(language, row.proposed);
-    format!("{}, {}, {proposed} {value}", row.title, row.measured)
+    let proposed = format!("{proposed} {}", proposed_text(language, row.proposed));
+    read_together(language, &[&row.title, &row.measured, &proposed])
 }
 
 // What was not measured keeps its offset.

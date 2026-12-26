@@ -2,6 +2,7 @@ use palaclips_app_core::hotkeys::HotkeyAction;
 use palaclips_app_core::i18n::{Language, text};
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::audio::{microphone_choice, microphone_offers};
+use palaclips_app_core::view::format::two_sentences;
 use palaclips_app_core::view::onboarding::checks::{CheckRow, CheckState};
 use palaclips_app_core::view::onboarding::choices::{Answer, Choice, Facts, asks_more, first_stop};
 use palaclips_app_core::view::onboarding::summary::{SummaryRow, rows};
@@ -155,7 +156,7 @@ impl OnboardingPage {
 fn described(choice: &Choice, given: bool, language: Language) -> String {
     let described = choice.description(language);
     if given {
-        format!("{}. {described}", text(language, "onboarding.given"))
+        two_sentences(language, &text(language, "onboarding.given"), &described)
     } else {
         described
     }

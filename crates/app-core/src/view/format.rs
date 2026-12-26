@@ -51,6 +51,21 @@ pub fn joined(language: Language, things: &[String]) -> String {
     things.join(separator)
 }
 
+// What a screen reader says in one go, without the parts that have nothing to say.
+pub fn read_together(language: Language, parts: &[&str]) -> String {
+    let parts = parts.iter().filter(|part| !part.is_empty());
+    let parts: Vec<String> = parts.map(|part| (*part).to_owned()).collect();
+    joined(language, &parts)
+}
+
+pub fn two_sentences(language: Language, first: &str, second: &str) -> String {
+    let stop = match language {
+        Language::ZhCn => "\u{3002}",
+        _ => ". ",
+    };
+    format!("{first}{stop}{second}")
+}
+
 // Names of a list, which Chinese does not separate as it does two parts of a sentence.
 pub fn enumerated(language: Language, names: &[String]) -> String {
     let separator = match language {

@@ -5,7 +5,7 @@ use palaclips_engine::library::{Clip, ClipSort};
 
 use crate::i18n::{Language, phrase, text};
 use crate::status::unix_millis;
-use crate::view::format::{clock, day_and_month, time_of_day};
+use crate::view::format::{clock, day_and_month, enumerated, read_together, time_of_day};
 use crate::view::steps::{Step, neighbour_in_rows};
 use crate::view::time::Zone;
 
@@ -202,32 +202,26 @@ pub fn game_beside_the_title(clip: &Clip) -> &str {
     if auto_named(clip) { "" } else { &clip.game }
 }
 
-pub fn read_together(parts: &[&str]) -> String {
-    let said: Vec<&str> = parts
-        .iter()
-        .copied()
-        .filter(|part| !part.is_empty())
-        .collect();
-    said.join(", ")
-}
-
 pub fn track_names(language: Language, tracks: &[String]) -> String {
     let params = [
         ("count", tracks.len().into()),
-        ("names", tracks.join(", ").into()),
+        ("names", enumerated(language, tracks).into()),
     ];
     phrase(language, "clips.tracks", &params)
 }
 
 pub fn card_description(calendar: &Calendar, clip: &Clip) -> String {
     let language = calendar.language;
-    read_together(&[
-        clip_title(clip),
-        game_beside_the_title(clip),
-        &calendar.day_and_time(clip.modified_ms),
-        &clock(clip.duration_secs),
-        &track_names(language, &clip.tracks),
-    ])
+    read_together(
+        language,
+        &[
+            clip_title(clip),
+            game_beside_the_title(clip),
+            &calendar.day_and_time(clip.modified_ms),
+            &clock(clip.duration_secs),
+            &track_names(language, &clip.tracks),
+        ],
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -4,7 +4,7 @@ use crate::clips::ClipMix;
 use crate::export::ExportInput;
 use crate::i18n::{Language, phrase, text};
 use crate::view::cut::Cut;
-use crate::view::format::precise_time;
+use crate::view::format::{precise_time, read_together};
 use crate::view::mix::audible_tracks;
 
 pub fn mode_key(precise: bool) -> &'static str {
@@ -24,7 +24,8 @@ pub fn sound_key(mixed: bool) -> &'static str {
 }
 
 pub fn range_label(language: Language, range: &str, length: &str) -> String {
-    format!("{} {range}, {length}", text(language, "export.title"))
+    let range = format!("{} {range}", text(language, "export.title"));
+    read_together(language, &[&range, length])
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

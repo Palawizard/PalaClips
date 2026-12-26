@@ -7,7 +7,7 @@ use crate::i18n::{Language, phrase, text};
 use crate::view::alerts::message;
 use crate::view::choices::{Offer, named};
 use crate::view::drafts::{BYTES_PER_MB, Draft, Preset, file_name};
-use crate::view::format::{bytes, clock, number, percent};
+use crate::view::format::{bytes, clock, number, percent, read_together};
 
 pub const FREE_MB: RangeInclusive<i32> = 1..=10_000;
 pub const VIDEO_KBPS: RangeInclusive<i32> = MIN_VIDEO_KBPS as i32..=200_000;
@@ -131,15 +131,11 @@ impl DraftLine {
                 vec![size.clone(), quality_label(language, *quality)]
             }
         };
-        let source = [name, &self.details, hdr.as_deref().unwrap_or_default()];
-        let source = source.into_iter().chain([&*self.range, &*self.error]);
-        in_one_sentence(source.chain(plan.iter().map(String::as_str)))
+        let hdr = hdr.as_deref().unwrap_or_default();
+        let mut parts = vec![name, &self.details, hdr, &self.range, &self.error];
+        parts.extend(plan.iter().map(String::as_str));
+        read_together(language, &parts)
     }
-}
-
-fn in_one_sentence<'a>(parts: impl Iterator<Item = &'a str>) -> String {
-    let parts = parts.filter(|part| !part.is_empty());
-    parts.collect::<Vec<_>>().join(", ")
 }
 
 pub fn draft_line(language: Language, draft: &Draft, target_bytes: u64) -> DraftLine {
@@ -249,7 +245,7 @@ pub fn job_line(language: Language, job: &CompressJob) -> JobLine {
     let stage = stage.map(|key| text(language, key)).unwrap_or_default();
     let parts = [file_name(&job.source), &plan, &stage, &size, &message];
     JobLine {
-        said: in_one_sentence(parts.into_iter()),
+        said: read_together(language, &parts),
         plan,
         size,
         message,

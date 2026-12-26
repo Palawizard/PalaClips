@@ -7,7 +7,7 @@ use serde_json::json;
 use super::Row;
 use super::candidates::Candidate;
 use crate::i18n::{Language, phrase, text};
-use crate::view::format::bytes;
+use crate::view::format::{bytes, read_together};
 use crate::view::games::known_name;
 
 const CALM_APP_TRACKS: usize = 12;
@@ -150,8 +150,8 @@ fn app_detail(language: Language, exe: &str, launched: bool) -> String {
     )
 }
 
-pub fn candidate_label(candidate: &Candidate) -> String {
-    format!("{}, {}", candidate.name, candidate.exe)
+pub fn candidate_label(language: Language, candidate: &Candidate) -> String {
+    read_together(language, &[&candidate.name, &candidate.exe])
 }
 
 pub fn track_label(
@@ -161,13 +161,8 @@ pub fn track_label(
     detail: &str,
     waits: bool,
 ) -> String {
-    let mut label = format!("{number} {name}").trim_start().to_owned();
+    let title = format!("{number} {name}");
     let pending = text(language, "settings.audio.pendingApply");
     let waiting = if waits { pending.as_str() } else { "" };
-    for part in [detail, waiting] {
-        if !part.is_empty() {
-            label = format!("{label}, {part}");
-        }
-    }
-    label
+    read_together(language, &[title.trim_start(), detail, waiting])
 }
