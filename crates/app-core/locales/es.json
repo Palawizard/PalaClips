@@ -735,6 +735,8 @@
     "update_available": "PalaClips {version} está disponible: instala la nueva versión en Ajustes → General → Actualizaciones.",
     "update_failed": "no se ha podido actualizar: {detail}",
     "update_while_recording": "hay una grabación en curso: detenla antes de instalar la actualización",
+    "update_while_clip": "hay un clip en curso: espera a que termine antes de instalar la actualización",
+    "update_while_writing": "se está escribiendo un vídeo: espera a que termine antes de instalar la actualización",
     "update_none": "no hay ninguna actualización que instalar: vuelve a buscar",
     "update_unreachable": "el servidor no responde, comprueba la conexión a Internet",
     "update_server_error": "el servidor de actualizaciones ha devuelto un error, vuelve a intentarlo más tarde",

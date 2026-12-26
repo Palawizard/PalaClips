@@ -735,6 +735,8 @@
     "update_available": "PalaClips {version} is available: install it in Settings → General → Updates.",
     "update_failed": "couldn't update: {detail}",
     "update_while_recording": "a recording is in progress: stop it before installing the update",
+    "update_while_clip": "a clip is being recorded: wait for it to end before installing the update",
+    "update_while_writing": "a video is still being written: wait for it to end before installing the update",
     "update_none": "no update to install: check again",
     "update_unreachable": "the server doesn't answer, check your internet connection",
     "update_server_error": "the update server returned an error, try again later",

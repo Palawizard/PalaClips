@@ -12,13 +12,17 @@ impl AppCore {
 
     // None when quitting stops nothing that someone started.
     pub fn quit_question(&self) -> Option<QuitText> {
+        QuitText::new(self.language(), self.work_to_stop())
+    }
+
+    // What the end of the app would cut short, whoever asks for it.
+    pub(crate) fn work_to_stop(&self) -> Stops {
         let status = self.status().unwrap_or_default();
-        let stops = Stops {
+        Stops {
             recording: status.state == EngineState::Recording,
             clip: status.clip_ends_at_ms.is_some(),
             files: self.is_writing_files(),
-        };
-        QuitText::new(self.language(), stops)
+        }
     }
 
     fn is_writing_files(&self) -> bool {
