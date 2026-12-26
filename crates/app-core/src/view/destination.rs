@@ -40,15 +40,17 @@ pub enum Section {
     Games,
     Hotkeys,
     Storage,
+    Playback,
     General,
 }
 
 impl Section {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Replay,
         Self::Games,
         Self::Hotkeys,
         Self::Storage,
+        Self::Playback,
         Self::General,
     ];
 
@@ -58,6 +60,7 @@ impl Section {
             Self::Games => "settings.sections.games",
             Self::Hotkeys => "settings.sections.hotkeys",
             Self::Storage => "settings.sections.storage",
+            Self::Playback => "settings.sections.playback",
             Self::General => "settings.sections.general",
         }
     }

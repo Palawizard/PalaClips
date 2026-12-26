@@ -7,6 +7,9 @@ use palaclips_engine::events::Localized;
 use palaclips_engine::paths;
 use serde_json::json;
 
+use crate::view::config_patch::config_patch;
+use crate::view::destination::Section;
+use crate::view::settings::defaults::restored;
 use crate::{AppCore, explorer, internal_error};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +78,17 @@ impl AppCore {
             .map(|_| ())
     }
 
+    // The clips already saved stay where they are.
+    pub fn restore_storage(self: &Arc<Self>) -> Result<(), Localized> {
+        let saved = self.config();
+        let restored = restored(Section::Storage, &saved);
+        if saved.storage.clips_dir.is_some() {
+            check_writable_folder(&self.paths.clips_root(&restored.storage)?)?;
+        }
+        let patch = config_patch(&saved, &restored).map_err(|_| internal_error())?;
+        self.set_config(patch).map(|_| ())
+    }
+
     pub fn finish_onboarding(&self) -> Result<(), Localized> {
         self.update(|settings| settings.onboarded = true)
     }
@@ -139,6 +153,32 @@ mod tests {
         saved.expect("settings");
         let checks = app.core.first_launch_checks().expect("checks");
         assert_plain(&checks.clips_dir_problem.expect("problem"));
+    }
+
+    #[test]
+    fn the_storage_goes_back_to_its_defaults_without_the_rest() {
+        let app = TestApp::with_engine("storage-defaults");
+        let changed = app.core.set_config(json!({
+            "storage": { "quota_gb": 500, "game_names": { "a.exe": "A" } },
+            "replay": { "duration_secs": 120 },
+        }));
+        changed.expect("changed");
+        app.core.restore_storage().expect("restored");
+        let config = app.core.config();
+        assert_eq!(config.storage, Default::default());
+        assert_eq!(config.replay.duration_secs, 120);
+        let root = app.core.clips_root().expect("folder");
+        assert!(root.starts_with(&*app.dir), "{}", root.display());
+    }
+
+    #[test]
+    fn a_default_folder_that_takes_no_file_keeps_the_storage_as_it_is() {
+        let app = TestApp::with_engine("storage-defaults-refused");
+        std::fs::write(app.dir.join("default-clips"), b"").expect("file");
+        let before = app.core.config().storage;
+        let refused = app.core.restore_storage().expect_err("refused");
+        assert_eq!(refused.code, "clips_dir_not_writable");
+        assert_eq!(app.core.config().storage, before);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 import { Theme, Motion, Prose, Rule, Icon } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Scroller, OwnId } from "../controls.slint";
-import { SettingRow, Switch, RowButton, RestartLegend } from "../settings.slint";
+import { SettingRow, Switch, RowButton, RestartLegend, GroupHead } from "../settings.slint";
 import { NumberField, Segments, Select } from "../fields.slint";
 import { Reading } from "../reading.slint";
 import { RecordingRows } from "recording.slint";
@@ -358,27 +358,6 @@ component Details inherits Rectangle {
     Rule { y: parent.height - 1px; }
 }
 
-component SharedHead inherits Rectangle {
-    height: 56px;
-    HorizontalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
-        padding-top: 12px;
-        spacing: 24px;
-        cross-axis-alignment: center;
-        Text {
-            horizontal-stretch: 1;
-            text: Texts.t("settings.replay.shared");
-            font-size: 13px;
-            font-weight: 600;
-            color: Theme.ink-2;
-            overflow: elide;
-        }
-        if QualitySettings.of-recordings: RestartLegend { }
-    }
-    Rule { y: parent.height - 1px; }
-}
-
 export component QualitySection inherits Scroller {
     Tabs { }
     Rectangle {
@@ -403,7 +382,10 @@ export component QualitySection inherits Scroller {
             Fold { }
             if QualitySettings.unfolded && QualitySettings.details.length > 0: Details { }
             for question in QualitySettings.advanced: VerticalLayout {
-                if question.opens-the-shared: SharedHead { }
+                if question.opens-the-shared: GroupHead {
+                    text: Texts.t("settings.replay.shared");
+                    if QualitySettings.of-recordings: RestartLegend { }
+                }
                 QuestionRows {
                     asked: question;
                     apart: question.opens-the-shared ? 56px : 0px;

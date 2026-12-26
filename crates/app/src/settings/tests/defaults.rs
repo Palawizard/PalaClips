@@ -1,0 +1,120 @@
+use palaclips_app_core::hotkeys::Hotkeys;
+use palaclips_app_core::settings::{Opening, Theme};
+use slint::platform::Key;
+
+use super::*;
+
+const OPEN: &str = "Valeurs par défaut…";
+
+impl Opened {
+    fn offers(&self, name: &str) -> bool {
+        let buttons = self.items(AccessibleRole::Button);
+        buttons.iter().any(|button| label(button) == name)
+    }
+
+    fn restore_the_section(&self) {
+        self.click_on(AccessibleRole::Button, OPEN);
+        self.click_on(AccessibleRole::Button, "Rétablir");
+        self.work_done();
+    }
+}
+
+fn all_changed(app: &TestApp) {
+    let changed = app.core.update(|settings| {
+        settings.engine.replay.duration_secs = 120;
+        settings.engine.games.always = vec!["game.exe".into()];
+        settings.engine.storage.quota_gb = Some(500);
+        settings.player.open_with(Opening::Everything);
+        settings.theme = Theme::Light;
+    });
+    changed.expect("changed");
+    let hotkeys = Hotkeys {
+        save_replay: Some("Ctrl+Shift+S".into()),
+        ..Hotkeys::default()
+    };
+    app.core.set_hotkeys(&hotkeys).expect("hotkeys");
+}
+
+#[test]
+fn a_section_goes_back_to_its_defaults_once_confirmed_and_the_others_stay() {
+    let app = TestApp::with_engine("defaults-each");
+    all_changed(&app);
+    let opened = Opened::on_settings(&app, Section::Replay);
+    for (place, section) in Section::ALL.into_iter().enumerate() {
+        opened.choose_section(section);
+        opened.work_done();
+        assert!(opened.offers(OPEN), "{section:?}");
+        opened.restore_the_section();
+        assert!(!opened.offers(OPEN), "{section:?}");
+        assert!(!opened.offers("Rétablir"), "{section:?}");
+        assert_eq!(opened.footer().get_error(), "", "{section:?}");
+        let selected = Settings::get(opened.page.ui()).get_part_name();
+        assert_eq!(selected, section.name_key());
+        if let Some(next) = Section::ALL.get(place + 1) {
+            opened.choose_section(*next);
+            opened.work_done();
+            assert!(opened.offers(OPEN), "{next:?} after {section:?}");
+        }
+    }
+    let config = app.core.config();
+    assert_eq!(config.replay.duration_secs, 60);
+    assert!(config.games.always.is_empty());
+    assert_eq!(config.storage, Default::default());
+    assert_eq!(app.core.player().opening(), Opening::Separate);
+    assert_eq!(app.core.theme(), Theme::System);
+    assert_eq!(app.core.hotkeys(), Hotkeys::default());
+}
+
+#[test]
+fn the_question_can_be_given_up_and_does_not_follow_to_another_section() {
+    let app = TestApp::with_engine("defaults-question");
+    all_changed(&app);
+    let opened = Opened::on_settings(&app, Section::Replay);
+    for leaving in [Key::Return, Key::Escape] {
+        opened.click_on(AccessibleRole::Button, OPEN);
+        opened.assert_focus(AccessibleRole::Button, "Annuler");
+        opened.press(leaving);
+        opened.assert_focus(AccessibleRole::Button, OPEN);
+    }
+    opened.click_on(AccessibleRole::Button, OPEN);
+    opened.choose_section(Section::Games);
+    assert!(!opened.offers("Rétablir"));
+    opened.work_done();
+    assert_eq!(app.core.config().replay.duration_secs, 120);
+}
+
+#[test]
+fn the_focus_goes_to_the_list_of_the_sections_with_the_button() {
+    let app = TestApp::with_engine("defaults-focus");
+    all_changed(&app);
+    let opened = Opened::on_settings(&app, Section::Hotkeys);
+    opened.restore_the_section();
+    opened.assert_focus(AccessibleRole::ListItem, "Raccourcis");
+}
+
+#[test]
+fn a_restored_section_waits_for_apply_while_the_replay_is_armed() {
+    let app = TestApp::with_engine("defaults-armed");
+    all_changed(&app);
+    let opened = Opened::on_settings(&app, Section::Games);
+    opened.believe_armed();
+    opened.restore_the_section();
+    assert_eq!(app.core.config().games.always, ["game.exe"]);
+    assert_ne!(opened.footer().get_warning(), "");
+    opened.click_on(AccessibleRole::Button, "Appliquer");
+    opened.work_done();
+    assert!(app.core.config().games.always.is_empty());
+}
+
+#[test]
+fn a_shortcut_that_is_taken_keeps_the_others_and_says_why() {
+    let app = TestApp::with_engine("defaults-taken");
+    all_changed(&app);
+    app.shell.take_shortcut("Alt+F10");
+    let opened = Opened::on_settings(&app, Section::Hotkeys);
+    opened.restore_the_section();
+    let saved = app.core.hotkeys().save_replay;
+    assert_eq!(saved.as_deref(), Some("Ctrl+Shift+S"));
+    assert!(opened.footer().get_error().contains("Alt+F10"));
+    assert!(opened.offers(OPEN));
+}

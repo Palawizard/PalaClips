@@ -80,7 +80,10 @@ impl AppPaths {
         }
     }
 
-    fn clips_root(&self, storage: &StorageSettings) -> palaclips_engine::Result<PathBuf> {
+    pub(crate) fn clips_root(
+        &self,
+        storage: &StorageSettings,
+    ) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => storage.clips_root(),
             #[cfg(any(test, feature = "testing"))]

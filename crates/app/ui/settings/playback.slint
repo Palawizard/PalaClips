@@ -1,0 +1,31 @@
+import { Texts } from "../texts.slint";
+import { Scroller } from "../controls.slint";
+import { SettingRow, SwitchRow } from "../settings.slint";
+import { Segments } from "../fields.slint";
+import { PlaybackSettings } from "model.slint";
+
+export component PlaybackSection inherits Scroller {
+    SettingRow {
+        label: Texts.t("settings.playback.opening");
+        help: Texts.t("settings.playback.openingHelp");
+        Segments {
+            label: Texts.t("settings.playback.opening");
+            choices: PlaybackSettings.openings;
+            current: PlaybackSettings.opening;
+            picked(index) => { PlaybackSettings.choose-opening(index); }
+        }
+    }
+    SwitchRow {
+        label: Texts.t("settings.playback.playOnClick");
+        help: Texts.t("settings.playback.playOnClickHelp");
+        checked: PlaybackSettings.play-on-click;
+        toggled(plays) => { PlaybackSettings.set-play-on-click(plays); }
+    }
+    SwitchRow {
+        label: Texts.t("settings.playback.askReplace");
+        help: Texts.t("settings.playback.askReplaceHelp");
+        checked: PlaybackSettings.ask-before-replacing;
+        toggled(asks) => { PlaybackSettings.set-ask-before-replacing(asks); }
+    }
+    Rectangle { vertical-stretch: 1; }
+}

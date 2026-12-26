@@ -272,6 +272,7 @@
       "games": "Games",
       "hotkeys": "Hotkeys",
       "storage": "Storage",
+      "playback": "Playback & gallery",
       "general": "General"
     },
     "apply": "Apply",
@@ -279,10 +280,20 @@
     "restartWarning": "Applying restarts the replay: the seconds in memory will be lost.",
     "restartAfterRecording": "A recording is running: the change applies when it ends. If the replay is armed, it then restarts and the seconds in memory will be lost.",
     "restarts": "Restarts an armed replay",
+    "allRestart": "Any change restarts an armed replay",
+    "allButNamesRestart": "Any change except a name restarts an armed replay",
+    "defaults": {
+      "open": "Defaults…",
+      "question": "Restore the defaults of this section? The others stay as they are.",
+      "games": "Empty the list of sorted apps? The other sections stay as they are.",
+      "storage": "Restore the storage defaults? The game names and the quota are removed. Saved clips stay in their folder.",
+      "apply": "Restore"
+    },
     "applied": "Settings applied",
     "general": {
       "autostart": "Start with Windows",
       "autostartHelp": "Starts in the notification area, with no window.",
+      "starting": "Startup and window",
       "armOnStartup": "Arm the replay on startup",
       "autoArm": "Arm when a game starts",
       "autoArmHelp": "The Games section sets which apps are games.",
@@ -293,21 +304,12 @@
         "stay": "Keep running",
         "quit": "Quit"
       },
+      "notifications": "Notifications",
       "sound": "Confirmation sound",
       "soundHelp": "Played for every saved clip and when the replay arms by itself, even in game. A failure has its own sound, always played.",
-      "opening": "Sound when a clip opens",
-      "openings": {
-        "separate": "Separate tracks",
-        "fullMix": "Full mix alone",
-        "everything": "Everything"
-      },
-      "openingHelp": "In the player, when the clip has separate tracks. Exports and compression keep track 1.",
-      "playOnClick": "Play a clip on one click",
-      "playOnClickHelp": "In the gallery and recent clips. Otherwise a double-click opens the clip, paused.",
-      "askReplace": "Ask before replacing a clip",
-      "askReplaceHelp": "In the player, with the \"Replace\" button.",
       "toast": "Confirmation notification",
       "toastHelp": "Windows delays it while a game is fullscreen. A failure is always shown.",
+      "appearance": "Appearance",
       "theme": "Theme",
       "themes": {
         "system": "System",
@@ -322,13 +324,14 @@
         "es": "Español",
         "zhCN": "简体中文"
       },
+      "updatesAndHelp": "Updates and help",
       "toolkit": "Interface made with",
       "diagnostic": "Diagnostics",
       "diagnosticHelp": "A zip with the logs, anonymized settings and system info.",
       "diagnosticExport": "Export…",
       "diagnosticSaved": "Saved: {name}",
       "diagnosticOpen": "Open zip",
-      "reset": "Reset settings",
+      "reset": "Reset all settings",
       "resetHelp": "Every setting goes back to its default value, hotkeys included.",
       "resetConfirm": "Reset",
       "resetOpen": "Reset…",
@@ -340,6 +343,19 @@
       "updateInstall": "Install and restart",
       "updateInstalling": "Installing…",
       "updateNotes": "What's new"
+    },
+    "playback": {
+      "opening": "Sound when a clip opens",
+      "openings": {
+        "separate": "Separate tracks",
+        "fullMix": "Full mix alone",
+        "everything": "Everything"
+      },
+      "openingHelp": "In the player, when the clip has separate tracks. Exports and compression keep track 1.",
+      "playOnClick": "Play a clip on one click",
+      "playOnClickHelp": "In the gallery and recent clips. Otherwise a double-click opens the clip, paused.",
+      "askReplace": "Ask before replacing a clip",
+      "askReplaceHelp": "In the player, with the \"Replace\" button."
     },
     "hotkeys": {
       "field": "{action}: {keys}. {hint}",

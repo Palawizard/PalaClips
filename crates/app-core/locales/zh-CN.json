@@ -272,6 +272,7 @@
       "games": "游戏",
       "hotkeys": "快捷键",
       "storage": "存储",
+      "playback": "播放与片段库",
       "general": "常规"
     },
     "apply": "应用",
@@ -279,10 +280,20 @@
     "restartWarning": "应用更改后，即时回放会重新启动，已缓冲的回放将丢失。",
     "restartAfterRecording": "正在录屏，更改将在录屏结束后生效。届时若已开启即时回放，回放会重新启动，已缓冲的内容将丢失。",
     "restarts": "更改后会重启已开启的即时回放",
+    "allRestart": "任何更改都会重启已开启的即时回放",
+    "allButNamesRestart": "除名称外，任何更改都会重启已开启的即时回放",
+    "defaults": {
+      "open": "恢复默认值…",
+      "question": "要将此页的设置恢复为默认值吗？其他页面的设置不受影响。",
+      "games": "要清空已分类的应用列表吗？其他页面的设置不受影响。",
+      "storage": "要将存储设置恢复为默认值吗？游戏名称和存储上限会被清除。已保存的片段仍保留在原文件夹中。",
+      "apply": "恢复"
+    },
     "applied": "设置已应用",
     "general": {
       "autostart": "开机时启动",
       "autostartHelp": "启动后只在通知区域显示图标，不打开主窗口。",
+      "starting": "启动与窗口",
       "armOnStartup": "启动时开启即时回放",
       "autoArm": "检测到前台游戏时开启即时回放",
       "autoArmHelp": "可以在“游戏”设置中指定哪些应用属于游戏。",
@@ -293,21 +304,12 @@
         "stay": "在后台继续运行",
         "quit": "退出"
       },
+      "notifications": "通知",
       "sound": "播放确认提示音",
       "soundHelp": "保存片段或自动开启即时回放时会播放提示音，游戏中也能听到。即使关闭此选项，操作失败时仍会播放错误提示音。",
-      "opening": "打开片段时播放的音轨",
-      "openings": {
-        "separate": "仅独立音轨",
-        "fullMix": "仅完整混音",
-        "everything": "全部音轨"
-      },
-      "openingHelp": "此设置仅在播放含独立音轨的片段时生效。导出和压缩时仍保留第一条音轨。",
-      "playOnClick": "单击播放片段",
-      "playOnClickHelp": "适用于片段库和最近片段。关闭后，双击才能打开片段，打开后不会自动播放。",
-      "askReplace": "替换片段前询问",
-      "askReplaceHelp": "在播放器中单击“替换”时显示确认对话框。",
       "toast": "显示确认通知",
       "toastHelp": "游戏全屏运行时，Windows 会延迟显示通知。即使关闭此选项，操作失败时仍会显示通知。",
+      "appearance": "外观",
       "theme": "主题",
       "themes": {
         "system": "跟随系统",
@@ -322,13 +324,14 @@
         "es": "Español",
         "zhCN": "简体中文"
       },
+      "updatesAndHelp": "更新与帮助",
       "toolkit": "界面框架",
       "diagnostic": "诊断",
       "diagnosticHelp": "将日志、经过匿名化处理的设置和系统信息打包为 ZIP 文件。",
       "diagnosticExport": "导出…",
       "diagnosticSaved": "已保存“{name}”",
       "diagnosticOpen": "打开压缩包",
-      "reset": "重置设置",
+      "reset": "重置所有设置",
       "resetHelp": "所有设置（包括快捷键）都将恢复为默认值。",
       "resetConfirm": "重置",
       "resetOpen": "重置…",
@@ -340,6 +343,19 @@
       "updateInstall": "安装并重启",
       "updateInstalling": "正在安装…",
       "updateNotes": "更新内容"
+    },
+    "playback": {
+      "opening": "打开片段时播放的音轨",
+      "openings": {
+        "separate": "仅独立音轨",
+        "fullMix": "仅完整混音",
+        "everything": "全部音轨"
+      },
+      "openingHelp": "此设置仅在播放含独立音轨的片段时生效。导出和压缩时仍保留第一条音轨。",
+      "playOnClick": "单击播放片段",
+      "playOnClickHelp": "适用于片段库和最近片段。关闭后，双击才能打开片段，打开后不会自动播放。",
+      "askReplace": "替换片段前询问",
+      "askReplaceHelp": "在播放器中单击“替换”时显示确认对话框。"
     },
     "hotkeys": {
       "field": "{action}（{keys}）。{hint}",

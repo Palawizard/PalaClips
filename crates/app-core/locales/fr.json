@@ -272,6 +272,7 @@
       "games": "Jeux",
       "hotkeys": "Raccourcis",
       "storage": "Stockage",
+      "playback": "Lecture et galerie",
       "general": "Général"
     },
     "apply": "Appliquer",
@@ -279,10 +280,20 @@
     "restartWarning": "Appliquer redémarre le replay : les secondes en mémoire seront perdues.",
     "restartAfterRecording": "Un enregistrement est en cours : le changement s'appliquera à la fin. Si le replay est armé, il redémarrera alors et les secondes en mémoire seront perdues.",
     "restarts": "Redémarre le replay armé",
+    "allRestart": "Tout changement redémarre le replay armé",
+    "allButNamesRestart": "Tout changement, sauf un nom, redémarre le replay armé",
+    "defaults": {
+      "open": "Valeurs par défaut…",
+      "question": "Remettre cette section à ses valeurs par défaut ? Les autres ne changent pas.",
+      "games": "Vider la liste des applis classées ? Les autres sections ne changent pas.",
+      "storage": "Remettre le stockage à ses valeurs par défaut ? Les noms des jeux et le quota sont retirés. Les clips déjà enregistrés restent dans leur dossier.",
+      "apply": "Rétablir"
+    },
     "applied": "Réglages appliqués",
     "general": {
       "autostart": "Démarrer avec Windows",
       "autostartHelp": "Dans la zone de notification, sans fenêtre.",
+      "starting": "Démarrage et fenêtre",
       "armOnStartup": "Armer le replay au démarrage",
       "autoArm": "Armer quand un jeu se lance",
       "autoArmHelp": "Les jeux reconnus se règlent dans la section Jeux.",
@@ -293,21 +304,12 @@
         "stay": "Garder en arrière-plan",
         "quit": "Quitter"
       },
+      "notifications": "Notifications",
       "sound": "Son de confirmation",
       "soundHelp": "Joué à chaque clip sauvegardé et quand le replay s'arme tout seul, même en jeu. Un échec a son propre son, toujours joué.",
-      "opening": "Son à l'ouverture d'un clip",
-      "openings": {
-        "separate": "Pistes séparées",
-        "fullMix": "Mix complet seul",
-        "everything": "Tout"
-      },
-      "openingHelp": "Dans le lecteur, quand le clip a des pistes séparées. Les exports et la compression gardent la piste 1.",
-      "playOnClick": "Lire un clip en un clic",
-      "playOnClickHelp": "Dans la galerie et les derniers clips. Sinon, un double-clic ouvre le clip, en pause.",
-      "askReplace": "Demander avant de remplacer un clip",
-      "askReplaceHelp": "Dans le lecteur, avec le bouton « Remplacer ».",
       "toast": "Notification de confirmation",
       "toastHelp": "Windows la retient pendant une partie en plein écran. Un échec est toujours signalé.",
+      "appearance": "Apparence",
       "theme": "Thème",
       "themes": {
         "system": "Système",
@@ -322,13 +324,14 @@
         "es": "Español",
         "zhCN": "简体中文"
       },
+      "updatesAndHelp": "Mises à jour et aide",
       "toolkit": "Interface réalisée avec",
       "diagnostic": "Diagnostic",
       "diagnosticHelp": "Un zip avec les journaux, les réglages anonymisés et les infos système.",
       "diagnosticExport": "Exporter…",
       "diagnosticSaved": "Enregistré : {name}",
       "diagnosticOpen": "Ouvrir le zip",
-      "reset": "Réinitialiser les réglages",
+      "reset": "Réinitialiser tous les réglages",
       "resetHelp": "Tous les réglages reviennent aux valeurs par défaut, raccourcis compris.",
       "resetConfirm": "Réinitialiser",
       "resetOpen": "Réinitialiser…",
@@ -340,6 +343,19 @@
       "updateInstall": "Installer et redémarrer",
       "updateInstalling": "Installation…",
       "updateNotes": "Nouveautés"
+    },
+    "playback": {
+      "opening": "Son à l'ouverture d'un clip",
+      "openings": {
+        "separate": "Pistes séparées",
+        "fullMix": "Mix complet seul",
+        "everything": "Tout"
+      },
+      "openingHelp": "Dans le lecteur, quand le clip a des pistes séparées. Les exports et la compression gardent la piste 1.",
+      "playOnClick": "Lire un clip en un clic",
+      "playOnClickHelp": "Dans la galerie et les derniers clips. Sinon, un double-clic ouvre le clip, en pause.",
+      "askReplace": "Demander avant de remplacer un clip",
+      "askReplaceHelp": "Dans le lecteur, avec le bouton « Remplacer »."
     },
     "hotkeys": {
       "field": "{action} : {keys}. {hint}",

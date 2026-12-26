@@ -7,9 +7,11 @@ use super::*;
 use crate::testing::{LostStates, Opened, is_enabled, label, state_changed};
 use crate::ui::{Place, Shell};
 
+mod defaults;
 mod games;
 mod general;
 mod hotkeys;
+mod playback;
 mod quality;
 mod recording;
 mod storage;
@@ -58,6 +60,7 @@ fn every_section_opens_from_the_list_under_its_name() {
         "Jeux",
         "Raccourcis",
         "Stockage",
+        "Lecture et galerie",
         "Général",
     ];
     for (section, name) in Section::ALL.into_iter().zip(names) {

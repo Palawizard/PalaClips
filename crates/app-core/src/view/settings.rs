@@ -1,3 +1,4 @@
+pub mod defaults;
 pub mod games;
 pub mod general;
 pub mod hotkeys;

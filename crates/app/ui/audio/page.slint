@@ -58,7 +58,10 @@ export component AudioPage inherits Rectangle {
     property <int> search-requests: Audio.search-requests;
     changed search-requests => { add-app.take-focus(); }
     VerticalLayout {
-        PageHead { title: Texts.t("nav.audio"); }
+        PageHead {
+            title: Texts.t("nav.audio");
+            restarts: Texts.t("settings.allButNamesRestart");
+        }
         Scroller {
             vertical-stretch: 1;
             CalibrationPanel { }

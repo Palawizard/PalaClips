@@ -1,6 +1,6 @@
 import { Theme, Prose, Rule, Icon, Hint } from "theme.slint";
 import { Texts } from "texts.slint";
-import { Pressable, Button, BottomBar } from "controls.slint";
+import { Pressable, Button, BottomBar, OwnId } from "controls.slint";
 
 // Reaches the button of the row above and of the one below, further than the margin of a focus.
 export component RowButton inherits Button {
@@ -56,28 +56,6 @@ export component AskBar inherits Rectangle {
     }
 }
 
-export component PageHead inherits VerticalLayout {
-    in property <string> title;
-    HorizontalLayout {
-        padding: 20px;
-        padding-top: 24px;
-        padding-bottom: 16px;
-        spacing: 12px;
-        height: 76px;
-        Text {
-            horizontal-stretch: 1;
-            text: root.title;
-            font-size: 22px;
-            font-weight: 600;
-            color: Theme.ink;
-            overflow: elide;
-            vertical-alignment: center;
-        }
-        @children
-    }
-    Rule { }
-}
-
 export component Switch inherits Pressable {
     in property <bool> checked;
     callback toggled(bool);
@@ -116,6 +94,7 @@ component RestartMark inherits Icon {
 }
 
 export component RestartLegend inherits HorizontalLayout {
+    in property <string> text: Texts.t("settings.restarts");
     spacing: 6px;
     alignment: start;
     cross-axis-alignment: center;
@@ -125,11 +104,62 @@ export component RestartLegend inherits HorizontalLayout {
         colorize: Theme.ink-3;
     }
     Text {
-        text: Texts.t("settings.restarts");
+        text: root.text;
         color: Theme.ink-2;
         font-size: 13px;
         vertical-alignment: center;
     }
+}
+
+export component PageHead inherits VerticalLayout {
+    in property <string> title;
+    // What a change of the page does, when they all do it.
+    in property <string> restarts;
+    HorizontalLayout {
+        padding: 20px;
+        padding-top: 24px;
+        padding-bottom: 16px;
+        spacing: 12px;
+        height: 76px;
+        Text {
+            horizontal-stretch: root.restarts == "" ? 1 : 0;
+            text: root.title;
+            font-size: 22px;
+            font-weight: 600;
+            color: Theme.ink;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        if root.restarts != "": RestartLegend {
+            horizontal-stretch: 1;
+            text: root.restarts;
+        }
+        @children
+    }
+    Rule { }
+}
+
+// Names what the rows under it have in common.
+export component GroupHead inherits Rectangle {
+    in property <string> text;
+    height: 56px;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 12px;
+        spacing: 24px;
+        cross-axis-alignment: center;
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.ink-2;
+            overflow: elide;
+        }
+        @children
+    }
+    Rule { y: parent.height - 1px; }
 }
 
 export component SettingRow inherits VerticalLayout {
@@ -201,6 +231,23 @@ export component SettingRow inherits VerticalLayout {
         }
     }
     Rule { }
+}
+
+export component SwitchRow inherits SettingRow {
+    in property <bool> known: true;
+    in property <bool> checked;
+    in property <length> heading: 40px;
+    in property <length> below;
+    callback toggled(bool);
+    if root.known: OwnId {
+        Switch {
+            label: root.label;
+            heading: root.heading;
+            below: root.below;
+            checked: root.checked;
+            toggled(checked) => { root.toggled(checked); }
+        }
+    }
 }
 
 // What a page has to say, between two rules: a failure at once, anything else when the reader is free.

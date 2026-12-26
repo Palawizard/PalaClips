@@ -3,7 +3,7 @@ use serde_json::json;
 
 use crate::AppCore;
 use crate::i18n::{Language, LanguageSetting, phrase, text};
-use crate::settings::{AutoArm, OnClose, Opening, Theme};
+use crate::settings::{AutoArm, OnClose, Opening, Settings, Theme};
 use crate::view::choices::{Offer, with_current};
 use crate::view::settings::quality::duration;
 
@@ -37,9 +37,9 @@ pub fn closing_key(on_close: OnClose) -> &'static str {
 
 pub fn opening_key(opening: Opening) -> &'static str {
     match opening {
-        Opening::Separate => "settings.general.openings.separate",
-        Opening::FullMix => "settings.general.openings.fullMix",
-        Opening::Everything => "settings.general.openings.everything",
+        Opening::Separate => "settings.playback.openings.separate",
+        Opening::FullMix => "settings.playback.openings.fullMix",
+        Opening::Everything => "settings.playback.openings.everything",
     }
 }
 
@@ -118,19 +118,26 @@ pub struct Preferences {
 
 impl Preferences {
     pub fn saved(core: &AppCore, autostart: Option<bool>) -> Self {
-        let feedback = core.feedback();
-        let player = core.player();
+        core.read(|settings| Some(Self::of(settings, autostart)))
+            .unwrap_or_else(Self::usual)
+    }
+
+    pub fn usual() -> Self {
+        Self::of(&Settings::default(), Some(false))
+    }
+
+    fn of(settings: &Settings, autostart: Option<bool>) -> Self {
         Self {
             autostart,
-            sound: feedback.sound,
-            toast: feedback.toast,
-            opening: player.opening(),
-            play_on_click: player.play_on_click,
-            ask_before_replacing: player.ask_before_replacing,
-            auto_arm: core.auto_arm(),
-            on_close: core.on_close(),
-            theme: core.theme(),
-            language: core.language_setting(),
+            sound: settings.feedback.sound,
+            toast: settings.feedback.toast,
+            opening: settings.player.opening(),
+            play_on_click: settings.player.play_on_click,
+            ask_before_replacing: settings.player.ask_before_replacing,
+            auto_arm: settings.auto_arm,
+            on_close: settings.on_close,
+            theme: settings.theme,
+            language: settings.language,
         }
     }
 

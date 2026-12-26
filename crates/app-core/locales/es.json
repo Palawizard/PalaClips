@@ -272,6 +272,7 @@
       "games": "Juegos",
       "hotkeys": "Atajos",
       "storage": "Almacenamiento",
+      "playback": "Reproducción y galería",
       "general": "General"
     },
     "apply": "Aplicar",
@@ -279,10 +280,20 @@
     "restartWarning": "Al aplicar se reinicia la repetición: se perderán los segundos en memoria.",
     "restartAfterRecording": "Hay una grabación en curso: el cambio se aplica cuando termine. Si la repetición está activada, se reinicia entonces y se perderán los segundos en memoria.",
     "restarts": "Reinicia la repetición activada",
+    "allRestart": "Cualquier cambio reinicia la repetición activada",
+    "allButNamesRestart": "Cualquier cambio, salvo un nombre, reinicia la repetición activada",
+    "defaults": {
+      "open": "Valores predeterminados…",
+      "question": "¿Volver a los valores predeterminados de esta sección? Las demás no cambian.",
+      "games": "¿Vaciar la lista de aplicaciones clasificadas? Las demás secciones no cambian.",
+      "storage": "¿Volver a los valores predeterminados del almacenamiento? Se quitan los nombres de los juegos y la cuota. Los clips guardados siguen en su carpeta.",
+      "apply": "Restablecer"
+    },
     "applied": "Ajustes aplicados",
     "general": {
       "autostart": "Iniciar con Windows",
       "autostartHelp": "Se inicia en el área de notificación, sin ventana.",
+      "starting": "Inicio y ventana",
       "armOnStartup": "Activar la repetición al iniciar",
       "autoArm": "Activar cuando se inicie un juego",
       "autoArmHelp": "Los juegos reconocidos se ajustan en la sección Juegos.",
@@ -293,21 +304,12 @@
         "stay": "Seguir en segundo plano",
         "quit": "Salir"
       },
+      "notifications": "Notificaciones",
       "sound": "Sonido de confirmación",
       "soundHelp": "Suena con cada clip guardado y cuando la repetición se activa sola, también en el juego. Un fallo tiene su propio sonido y siempre suena.",
-      "opening": "Sonido al abrir un clip",
-      "openings": {
-        "separate": "Pistas separadas",
-        "fullMix": "Solo la mezcla completa",
-        "everything": "Todo"
-      },
-      "openingHelp": "En el reproductor, si el clip tiene pistas separadas. Las exportaciones y la compresión conservan la pista 1.",
-      "playOnClick": "Reproducir un clip con un clic",
-      "playOnClickHelp": "En la galería y en los últimos clips. Si no, un doble clic abre el clip en pausa.",
-      "askReplace": "Preguntar antes de reemplazar un clip",
-      "askReplaceHelp": "En el reproductor, con el botón «Reemplazar».",
       "toast": "Notificación de confirmación",
       "toastHelp": "Windows la retrasa mientras haya un juego a pantalla completa. Un fallo siempre se avisa.",
+      "appearance": "Apariencia",
       "theme": "Tema",
       "themes": {
         "system": "Sistema",
@@ -322,13 +324,14 @@
         "es": "Español",
         "zhCN": "简体中文"
       },
+      "updatesAndHelp": "Actualizaciones y ayuda",
       "toolkit": "Interfaz creada con",
       "diagnostic": "Diagnóstico",
       "diagnosticHelp": "Un zip con los registros, los ajustes anonimizados y datos del sistema.",
       "diagnosticExport": "Exportar…",
       "diagnosticSaved": "Guardado: {name}",
       "diagnosticOpen": "Abrir el zip",
-      "reset": "Restablecer ajustes",
+      "reset": "Restablecer todos los ajustes",
       "resetHelp": "Todos los ajustes vuelven a su valor predeterminado, atajos incluidos.",
       "resetConfirm": "Restablecer",
       "resetOpen": "Restablecer…",
@@ -340,6 +343,19 @@
       "updateInstall": "Instalar y reiniciar",
       "updateInstalling": "Instalando…",
       "updateNotes": "Novedades"
+    },
+    "playback": {
+      "opening": "Sonido al abrir un clip",
+      "openings": {
+        "separate": "Pistas separadas",
+        "fullMix": "Solo la mezcla completa",
+        "everything": "Todo"
+      },
+      "openingHelp": "En el reproductor, si el clip tiene pistas separadas. Las exportaciones y la compresión conservan la pista 1.",
+      "playOnClick": "Reproducir un clip con un clic",
+      "playOnClickHelp": "En la galería y en los últimos clips. Si no, un doble clic abre el clip en pausa.",
+      "askReplace": "Preguntar antes de reemplazar un clip",
+      "askReplaceHelp": "En el reproductor, con el botón «Reemplazar»."
     },
     "hotkeys": {
       "field": "{action}: {keys}. {hint}",

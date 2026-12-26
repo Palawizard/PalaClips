@@ -26,8 +26,30 @@ pub(super) fn changed_sections(old: &EngineConfig, new: &EngineConfig) -> Vec<&'
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::ReplayStorage;
+    use crate::config::{CaptureTarget, ReplayStorage};
     use crate::engine::track_descriptors;
+
+    #[test]
+    fn every_setting_of_the_capture_and_of_the_games_restarts() {
+        let before = EngineConfig::default();
+        let changes: [fn(&mut EngineConfig); 5] = [
+            |config| {
+                config.capture = CaptureTarget::Window {
+                    exe_name: "game.exe".into(),
+                    title_hint: None,
+                };
+            },
+            |config| config.video.capture_cursor ^= true,
+            |config| config.video.draw_border ^= true,
+            |config| config.games.always.push("game.exe".into()),
+            |config| config.games.ignored.push("editor.exe".into()),
+        ];
+        for (place, change) in changes.into_iter().enumerate() {
+            let mut after = before.clone();
+            change(&mut after);
+            assert!(needs_restart(&before, &after), "{place}");
+        }
+    }
 
     #[test]
     fn a_translated_default_name_renames_the_track_without_restarting() {

@@ -3,7 +3,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
+use palaclips_app_core::i18n::text;
 use palaclips_app_core::view::destination::Section;
+use palaclips_app_core::view::settings::defaults;
 use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::EngineEvent;
 use slint::{ComponentHandle, Global};
@@ -18,6 +20,7 @@ use crate::draft::{Owner, PageDraft};
 use crate::estimates::changes_the_source;
 use crate::ui::{MainWindow, SectionRow, Settings, SettingsPart};
 use crate::window;
+use crate::wiring::on;
 use crate::worker::Worker;
 
 mod games;
@@ -32,6 +35,7 @@ mod updates;
 
 pub struct SettingsPage {
     ui: MainWindow,
+    core: Arc<AppCore>,
     shown: Cell<bool>,
     section: Cell<Section>,
     // One for all the sections: the window asks what to do with it before another one opens.
@@ -54,6 +58,7 @@ impl SettingsPage {
         let draft = Rc::new(PageDraft::new(core, worker, Owner::Settings(section)));
         let page = Rc::new(Self {
             ui: ui.clone_strong(),
+            core: core.clone(),
             shown: Cell::default(),
             section: Cell::new(section),
             quality: QualitySection::new(ui, core, worker, &draft),
@@ -98,6 +103,7 @@ impl SettingsPage {
         let shown = Settings::get(&self.ui);
         shown.set_part(part_of(section));
         shown.set_part_name(section.name_key().into());
+        shown.set_asks_to_restore(false);
     }
 
     pub fn show(&self) {
@@ -107,6 +113,7 @@ impl SettingsPage {
             Section::Games => self.games.open(),
             Section::Hotkeys => self.hotkeys.open(),
             Section::Storage => self.storage.open(),
+            Section::Playback => {}
             Section::General => self.general.open(),
         }
         self.refresh();
@@ -114,6 +121,7 @@ impl SettingsPage {
 
     pub fn hide(&self) {
         self.hotkeys.give_up();
+        Settings::get(&self.ui).set_asks_to_restore(false);
         self.shown.set(false);
     }
 
@@ -142,8 +150,43 @@ impl SettingsPage {
             Section::Games => self.games.draw(),
             Section::Hotkeys => self.hotkeys.draw(),
             Section::Storage => self.storage.draw(),
+            Section::Playback => self.general.draw_playback(),
             Section::General => self.general.draw(),
         }
+        self.offer_the_defaults();
+    }
+
+    fn offer_the_defaults(&self) {
+        let section = self.section.get();
+        let can_be_restored = defaults::can_be_restored(
+            section,
+            &self.draft.config(),
+            &self.general.shown(),
+            &self.core.hotkeys(),
+        );
+        let question = text(self.core.language(), defaults::question_key(section));
+        let shown = Settings::get(&self.ui);
+        shown.set_can_be_restored(can_be_restored);
+        shown.set_restore_question(question.into());
+    }
+
+    fn restore(&self) {
+        Settings::get(&self.ui).set_asks_to_restore(false);
+        self.focus_the_sections();
+        let section = self.section.get();
+        match section {
+            Section::Hotkeys => self.hotkeys.restore(),
+            Section::Storage => self.storage.restore(),
+            Section::Replay | Section::Games | Section::Playback | Section::General => {
+                self.general.restore(section);
+                let config = self.draft.config();
+                let restored = defaults::restored(section, &config);
+                if restored != config {
+                    self.draft.change(&restored);
+                }
+            }
+        }
+        self.refresh();
     }
 
     pub fn close(&self) {
@@ -155,17 +198,23 @@ impl SettingsPage {
 
     // The buttons leave with the bar: the focus goes back to the list of the sections.
     pub fn draft_ended(&self) {
+        self.focus_the_sections();
+    }
+
+    fn focus_the_sections(&self) {
         let shown = Settings::get(&self.ui);
         shown.set_focus_requests(shown.get_focus_requests().wrapping_add(1));
     }
 
-    fn connect(&self) {
+    fn connect(self: &Rc<Self>) {
         let shown = Settings::get(&self.ui);
         let rows = Section::ALL.map(|section| SectionRow {
             part: part_of(section),
             name: section.name_key().into(),
         });
         shown.set_sections(rows.as_slice().into());
+        let page = Rc::downgrade(self);
+        on!(shown, page, on_restore, |page| page.restore());
         self.choose(self.section.get());
     }
 }
@@ -176,6 +225,7 @@ fn part_of(section: Section) -> SettingsPart {
         Section::Games => SettingsPart::Games,
         Section::Hotkeys => SettingsPart::Hotkeys,
         Section::Storage => SettingsPart::Storage,
+        Section::Playback => SettingsPart::Playback,
         Section::General => SettingsPart::General,
     }
 }
@@ -186,6 +236,7 @@ pub fn section_of(part: SettingsPart) -> Section {
         SettingsPart::Games => Section::Games,
         SettingsPart::Hotkeys => Section::Hotkeys,
         SettingsPart::Storage => Section::Storage,
+        SettingsPart::Playback => Section::Playback,
         SettingsPart::General => Section::General,
     }
 }
