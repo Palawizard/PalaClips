@@ -9,7 +9,10 @@
     "capture": "Capture",
     "audio": "Audio",
     "settings": "Settings",
-    "compress": "Compress"
+    "compress": "Compress",
+    "armed": "Armed",
+    "disarmed": "Disarmed",
+    "recording": "Recording"
   },
   "gallery": {
     "count": {

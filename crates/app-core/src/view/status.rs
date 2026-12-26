@@ -47,6 +47,15 @@ impl ReplayPhase {
     }
 }
 
+// What the rail shows on every page: the word it has room for, and the one a screen reader says.
+pub fn state_keys(state: EngineState) -> (&'static str, &'static str) {
+    match state {
+        EngineState::Idle => ("nav.disarmed", "status.phase.idle"),
+        EngineState::ReplayArmed => ("nav.armed", "status.phase.armed"),
+        EngineState::Recording => ("nav.recording", "tray.recording"),
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PendingActions {
     replay: Option<ReplayPhase>,

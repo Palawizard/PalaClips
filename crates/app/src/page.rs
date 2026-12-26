@@ -48,6 +48,7 @@ use crate::{app, menus, texts, window};
 mod beside;
 mod leaving;
 mod part;
+mod rail;
 #[cfg(test)]
 mod tests;
 
@@ -298,6 +299,7 @@ impl Page {
     pub fn engine_state(&self, state: EngineState) {
         let drafts = self.drafts();
         drafts.iter().for_each(|draft| draft.engine_state(state));
+        self.show_state(state);
         self.refresh_quit_question();
     }
 
@@ -328,6 +330,7 @@ impl Page {
         let plays = self.core.player().play_on_click;
         let shell = Shell::get(&self.ui);
         shell.set_play_on_click(plays);
+        self.show_state(self.core.state());
         shell.set_clip_hint(i18n::text(self.core.language(), clip_hint_key(plays)).into());
         self.parts().iter().for_each(|part| part.refresh());
         self.player.refresh();

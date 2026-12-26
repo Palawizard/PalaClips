@@ -1,0 +1,10 @@
+export component Dot inherits Rectangle {
+    in property <color> tone;
+    in property <bool> filled;
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    border-width: 2px;
+    border-color: root.tone;
+    background: root.filled ? root.tone : transparent;
+}
