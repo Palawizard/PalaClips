@@ -249,6 +249,10 @@ charges :
 - Dans Matériel, un processus `--probe-video-formats` par encodeur reçoit le choix de carte
   et de codec sur son entrée standard. La page conserve les résultats par carte et encodeur,
   annule la mesure en quittant la page ou en changeant de carte et permet de la relancer.
+  Le processus écrit une ligne JSON par format, d'abord sans limites, puis avec les siennes. Un
+  pilote peut le faire planter (Quick Sync en HEVC 10 bits sur un pilote 32.0.101.6790) : les
+  lignes déjà reçues restent affichées, et la cause va dans le journal. Il tourne en priorité basse
+  et s'arrête avec l'application, même si elle plante (Job Object).
   Le délai maximal est de 45 secondes par encodeur. Le test détaillé est indépendant du test
   de disponibilité du moteur et ne touche pas au tampon de replay.
   `encode::capabilities` énumère les formats YUV proposés par FFmpeg et lit la chroma et la
@@ -257,7 +261,9 @@ charges :
   borne comme une limite du matériel. L'essai aux deux maxima réunis dépend d'un budget
   mémoire. Sans validation de l'image complète, un astérisque signale les limites séparées.
   Le tableau décrit les combinaisons vérifiées avec le pilote et la version FFmpeg installés.
-- Une carte imposée ne donne lieu à aucun repli vers une autre carte ou vers le processeur.
+- Une carte imposée ne donne lieu à aucun repli vers une autre carte ou vers le processeur, sauf
+  pour le 2e encodage d'un enregistrement : si la carte le refuse, le processeur le fait et
+  l'alerte `record_encoder_cpu` le dit, comme sans carte imposée.
   Sans carte imposée, HEVC reste réservé au matériel. Au démarrage du replay,
   `working_encoder` n'essaie que les encodeurs du codec et du type choisis, et tous seulement si
   aucun de ceux-là ne marche.
@@ -655,7 +661,7 @@ ou un replay déjà armé l'oublie. Le désarmement n'est pas annoncé.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `not_enough_space { drive, missing_mb, kept_mb }`, `encoder_reset`, `replay_restarted`, `replay_folder_unavailable { path }`, `no_hardware_encoder`, `no_video_encoder`,
-`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA ; une notification sans son les annonce aussi au lancement), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
+`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA ; une notification sans son les annonce aussi au lancement), `adapter_unavailable` (la carte choisie manque ou aucun de ses encodeurs ne marche : un autre encodeur est à choisir dans Réglages → Matériel), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
 enregistrement, une fois), `recording_recovered { name }` (enregistrement interrompu remuxé au
@@ -745,7 +751,7 @@ Raccourci global : `global-hotkey` 0.11 ; `Alt+F10` →
 
 | Quoi | Où |
 |---|---|
-| Réglages (`settings.json` : `{ schema_version, engine, feedback, hotkeys, player, theme, language, auto_arm, on_close, onboarded, … }`, format 2 : noms de pistes par défaut à `null`, versionné ; contenu illisible → `.bak` + défauts ; lecture impossible → défauts sans écraser ; version plus récente → défauts sans écraser) | `%APPDATA%\com.palawi.palaclips\` |
+| Réglages (`settings.json` : `{ schema_version, engine, feedback, hotkeys, player, theme, language, auto_arm, on_close, onboarded, … }`, format 4 si une carte graphique est imposée, sinon 3 ; noms de pistes par défaut à `null` ; contenu illisible → `.bak` + défauts ; lecture impossible → défauts sans écraser ; version plus récente → défauts sans écraser) | `%APPDATA%\com.palawi.palaclips\` |
 | Journaux (`tracing` sans couleurs, filtre `warn,palaclips=info,palaclips_engine=info,palaclips_app_core=info` ou `RUST_LOG` ; un fichier `palaclips.AAAA-MM-JJ.log` par jour, 7 gardés ; les paniques y sont écrites) | `%LOCALAPPDATA%\com.palawi.palaclips\logs\` (ou `<dossier>\local\logs\`) |
 | Index de la bibliothèque (SQLite, table `clips` : chemin, nom, jeu, type, date, taille, durée, pistes, miniature, favori, mixage ; table `missing_clips` : favori et mixage des clips introuvables, rendus à leur retour ; WAL) | `library.db` à côté de `settings.json` (`%APPDATA%\com.palawi.palaclips\`, ou `PALACLIPS_CONFIG_DIR`) ; le dossier des clips reste la source de vérité |
 | Miniatures | `%LOCALAPPDATA%\com.palawi.palaclips\cache\` (miniatures : `thumbnails\<nom du clip>.jpg`, 480 px, dernière image clé, écrites à la sauvegarde) ; avec `PALACLIPS_CONFIG_DIR`, `<dossier>\local\cache\`, pour qu'aucun fichier de test ne sorte du dossier isolé |

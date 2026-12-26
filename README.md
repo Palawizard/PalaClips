@@ -169,7 +169,7 @@ Choose a codec here for the replay and, if *Same as replay* is off, for recordin
 Switching cards replaces unsupported codecs with the first available format. Saving tests
 the chosen size and frame rate. Apply pending changes to restart an armed replay, which
 clears its buffer.
-Restart the app after changing GPUs. A missing pinned card requires a new selection.
+Restart the app after adding or replacing a graphics card in the PC. A missing pinned card requires a new selection.
 Before going back to a build without Hardware settings, select Automatic or Software and
 apply the change so that the older build can read the settings.
 
