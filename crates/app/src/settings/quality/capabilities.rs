@@ -2,11 +2,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use palaclips_app_core::i18n::{Language, phrase, text};
-use palaclips_app_core::view::format::UNKNOWN;
+use palaclips_app_core::view::format::{UNKNOWN, dimensions};
 use palaclips_engine::encode::{EncoderInfo, EncoderTarget, FormatCapability};
+use slint::Global;
 
 use crate::encoder_probe::{self, Measured};
-use crate::ui::EncoderCapability;
+use crate::settings::quality::QualitySection;
+use crate::ui::{EncoderCapability, QualitySettings};
+use crate::wiring::on;
 use crate::{app, window};
 
 #[derive(Default)]
@@ -171,8 +174,8 @@ fn presented(
     let side = |n: Option<u32>| n.map_or_else(|| UNKNOWN.to_owned(), |value| value.to_string());
     let limit = match (row.width, row.height) {
         (None, None) => text(language, "settings.hardware.unknown"),
-        (Some(w), Some(h)) if !row.full_frame => format!("{w} × {h}*"),
-        (w, h) => format!("{} × {}", side(w), side(h)),
+        (Some(w), Some(h)) if !row.full_frame => format!("{}*", dimensions(w, h)),
+        (w, h) => format!("{}×{}", side(w), side(h)),
     };
     EncoderCapability {
         chroma: row.chroma.as_str().into(),
@@ -308,8 +311,8 @@ mod tests {
         let known = target("first").expect("first");
         probes.remember(known.clone(), measured(false));
         let shown = limits(&mut probes, &[&first], false);
-        assert_eq!(shown, ["4096 × 2160", "Test incomplet"]);
+        assert_eq!(shown, ["4096×2160", "Test incomplet"]);
         probes.remember(known, measured(true));
-        assert_eq!(limits(&mut probes, &[&first], false), ["4096 × 2160"]);
+        assert_eq!(limits(&mut probes, &[&first], false), ["4096×2160"]);
     }
 }

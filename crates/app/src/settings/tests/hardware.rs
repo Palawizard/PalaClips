@@ -159,13 +159,13 @@ fn hardware_draws_only_the_selected_encoders_supported_formats() {
     opened.believe_armed();
     install_test_encoders(&app, &opened);
     let gpu = [
-        ["H.264", "h264_qsv", "4:2:0", "8 位", "4096 × 2160"],
-        ["HEVC", "hevc_qsv", "4:2:0", "10 位", "8192 × 4352"],
-        ["HEVC", "hevc_qsv", "4:4:4", "10 位", "8192 × 5460*"],
+        ["H.264", "h264_qsv", "4:2:0", "8 位", "4096×2160"],
+        ["HEVC", "hevc_qsv", "4:2:0", "10 位", "8192×4352"],
+        ["HEVC", "hevc_qsv", "4:4:4", "10 位", "8192×5460*"],
     ];
     let cpu = [
-        ["H.264", "h264_mf", "4:2:0", "8 位", "8192 × 8192*"],
-        ["AV1", "libsvtav1", "4:2:0", "10 位", "16384 × 8704*"],
+        ["H.264", "h264_mf", "4:2:0", "8 位", "8192×8192*"],
+        ["AV1", "libsvtav1", "4:2:0", "10 位", "16384×8704*"],
     ];
     for (choice, rows) in [
         ("Quick Sync · Integrated", &gpu[..]),
@@ -253,7 +253,7 @@ fn a_format_that_could_not_be_measured_is_unknown_and_can_be_tested_again() {
         let rows = QualitySettings::get(opened.page.ui()).get_capabilities();
         rows.iter().map(|row| row.limit.into()).collect()
     };
-    assert_eq!(limits(), ["Inconnu", "— × 2160"]);
+    assert_eq!(limits(), ["Inconnu", "—×2160"]);
     opened.click_on(AccessibleRole::Button, "Lancer le test");
     assert_eq!(limits(), ["Test…", "Test…"]);
 }
