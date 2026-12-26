@@ -374,8 +374,7 @@ fn set_private_options(
             (c"delay", delay),
         ]
     } else if encoder.ends_with("_amf") {
-        // By default the driver does not hold to the peak and to the buffer:
-        // https://github.com/GPUOpen-LibrariesAndSDKs/AMF/blob/master/amf/doc/AMF_Video_Encode_HEVC_API.md
+        // AMD's driver does not hold to the peak by default: https://github.com/GPUOpen-LibrariesAndSDKs/AMF/blob/master/amf/doc/AMF_Video_Encode_HEVC_API.md
         &[
             (c"rc", c"cbr"),
             (c"quality", c"balanced"),
@@ -485,12 +484,21 @@ mod tests {
 
     #[test]
     fn the_peak_is_the_bitrate_and_the_buffer_holds_one_second_of_it() {
-        let codec = AVCodec::find_encoder_by_name(c"hevc_amf").expect("built in");
-        let mut context = AVCodecContext::new(&codec);
-        set_bitrate(&mut context, 50_000_000);
-        assert_eq!(context.bit_rate, 50_000_000);
-        assert_eq!(context.rc_max_rate, 50_000_000);
-        assert_eq!(context.rc_buffer_size, 50_000_000);
+        let size = Size::new(320, 240);
+        let settings = VideoEncoderSettings {
+            encoder: "libsvtav1".into(),
+            size,
+            fps: 30,
+            bitrate_kbps: 4_000,
+            keyframe_interval_secs: 2.0,
+        };
+        let live = VideoEncoder::open(&warp_device(), &settings).expect("encoder");
+        let of_a_file = SystemFrameEncoder::open("libsvtav1", size, ra(1, 30), ra(30, 1), 4_000);
+        for context in [&live.context, &of_a_file.expect("encoder").context] {
+            assert_eq!(context.bit_rate, 4_000_000);
+            assert_eq!(context.rc_max_rate, 4_000_000);
+            assert_eq!(context.rc_buffer_size, 4_000_000);
+        }
     }
 
     fn gray_frame(encoder: &mut VideoEncoder, noise: bool) -> AVFrame {
