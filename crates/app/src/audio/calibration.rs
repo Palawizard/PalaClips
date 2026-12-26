@@ -5,7 +5,8 @@ use palaclips_app_core::AppCore;
 use palaclips_app_core::i18n::text;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::calibration::{
-    Assistant, Phase, proposed_text, result_label, result_rows, warning_text, with_proposals,
+    Assistant, Phase, is_a_virtual_chain, proposed_text, result_label, result_rows, warning_text,
+    with_proposals,
 };
 use palaclips_engine::EngineConfig;
 use palaclips_engine::calibrate::Calibration;
@@ -14,7 +15,7 @@ use slint::Global;
 
 use super::AudioPage;
 use crate::rows::Rows;
-use crate::ui::{self, CalibrationPhase, CalibrationRow};
+use crate::ui::{self, CalibrationPhase, CalibrationRow, MainWindow};
 use crate::wiring::on;
 use crate::worker::{Worker, noted};
 
@@ -34,6 +35,18 @@ impl Panel {
             applying: Cell::default(),
             rows: Rows::default(),
         }
+    }
+
+    // Without the list, the advice is given to everyone.
+    pub(super) fn programs_listed(
+        &self,
+        ui: &MainWindow,
+        programs: Result<Vec<String>, Localized>,
+    ) {
+        let runs = programs.map_or(true, |programs| {
+            programs.iter().any(|exe| is_a_virtual_chain(exe))
+        });
+        ui::Calibration::get(ui).set_with_virtual_chain(runs);
     }
 
     // Once the window is open: the end of a measure that still runs then comes to it.

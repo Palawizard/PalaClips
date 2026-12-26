@@ -7,6 +7,7 @@ use palaclips_app_core::view::audio::candidates::{Candidate, running_processes};
 use palaclips_app_core::view::audio::state::AudioState;
 use palaclips_app_core::view::audio::texts::{
     candidate_action, candidate_label, control_labels, name_taken, track_detail, track_label,
+    tuning,
 };
 use palaclips_app_core::view::audio::{
     Row, meter_index, numbers, rows, running_tracks, waits_for_apply,
@@ -52,10 +53,14 @@ impl Scene<'_> {
                 let detail = self.detail(row, &running, &launched);
                 let waits = waits_for_apply(row, &applied, self.armed);
                 let controls = control_labels(self.language, row);
+                let unfolded = self.state.is_unfolded(&row.key);
+                let tuned = tuning(self.language, row);
+                let tuned = if unfolded { Vec::new() } else { tuned }.join(" · ");
+                let details = [&*detail, &*tuned];
                 AudioTrack {
                     key: row.key.as_str().into(),
                     name: row.label.as_str().into(),
-                    label: track_label(self.language, &number, &row.label, &detail, waits).into(),
+                    label: track_label(self.language, &number, &row.label, &details, waits).into(),
                     number: number.into(),
                     icon: icon_of(row.kind),
                     picture: self.picture(row),
@@ -65,9 +70,12 @@ impl Scene<'_> {
                     meter: meter_index(&running, &row.key).map_or(-1, |index| index as i32),
                     waits,
                     detail: detail.into(),
+                    tuned: tuned.into(),
+                    unfolded,
                     name_error: refused.unwrap_or_default().into(),
                     name_label: controls.name.into(),
                     offset_label: controls.offset.into(),
+                    tune_label: controls.tune.into(),
                     action_label: controls.action.into(),
                 }
             })

@@ -32,6 +32,15 @@ pub fn unbroken(measure: &str) -> String {
     measure.replace(' ', "\u{a0}").replace('/', "/\u{2060}")
 }
 
+pub fn signed(value: i32) -> String {
+    let sign = match value {
+        1.. => "+",
+        0 => "",
+        _ => "\u{2212}",
+    };
+    format!("{sign}{}", value.unsigned_abs())
+}
+
 pub fn clock(total_seconds: f64) -> String {
     let seconds = total_seconds.max(0.0) as u64;
     let (hours, minutes, rest) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);

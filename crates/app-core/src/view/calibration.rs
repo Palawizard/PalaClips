@@ -4,7 +4,7 @@ use palaclips_engine::events::{Localized, TrackKind};
 use serde_json::json;
 
 use crate::i18n::{Language, phrase, text};
-use crate::view::format::{UNKNOWN, read_together};
+use crate::view::format::{UNKNOWN, read_together, signed};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -121,6 +121,14 @@ impl Assistant {
     }
 }
 
+// The delay of a chain of virtual devices is not the same after a restart.
+pub fn is_a_virtual_chain(exe: &str) -> bool {
+    let name = exe.to_lowercase().replace(' ', "");
+    ["voicemeeter", "lighthost"]
+        .iter()
+        .any(|chain| name.starts_with(chain))
+}
+
 pub fn warning_text(language: Language, armed: bool) -> String {
     let warning = text(language, "settings.calibration.warning");
     if !armed {
@@ -208,13 +216,7 @@ pub fn proposed_text(language: Language, proposed: Option<i32>) -> String {
     let Some(ms) = proposed else {
         return UNKNOWN.into();
     };
-    let sign = match ms {
-        1.. => "+",
-        0 => "",
-        _ => "−",
-    };
-    let value = format!("{sign}{}", ms.unsigned_abs());
-    phrase(language, "units.ms", &[("value", json!(value))])
+    phrase(language, "units.ms", &[("value", json!(signed(ms)))])
 }
 
 pub fn result_label(language: Language, row: &ResultRow) -> String {
@@ -245,6 +247,21 @@ pub fn with_proposals(audio: &AudioSettings, calibration: &Calibration) -> Audio
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_chain_of_virtual_devices_is_known_by_its_programs() {
+        for exe in [
+            "voicemeeter8x64.exe",
+            "VoicemeeterPro.exe",
+            "Light Host.exe",
+            "LightHost.exe",
+        ] {
+            assert!(is_a_virtual_chain(exe), "{exe}");
+        }
+        for exe in ["Discord.exe", "lightroom.exe", "voice.exe"] {
+            assert!(!is_a_virtual_chain(exe), "{exe}");
+        }
+    }
+
     use palaclips_engine::calibrate::{AppProposal, Measurement, TrackMeasurement};
     use palaclips_engine::config::AppTrack;
 

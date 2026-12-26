@@ -317,13 +317,13 @@ fn the_application_of_the_game_track_is_tracked_only_while_that_track_is_recorde
 
 #[test]
 fn a_screen_reader_hears_the_number_the_detail_and_the_wait_of_a_track() {
-    let label = |number, detail, waits| track_label(Language::Fr, number, "Amis", detail, waits);
+    let label = |number, detail, waits| track_label(Language::Fr, number, "Amis", &[detail], waits);
     assert_eq!(
         label("03", "Discord.exe", true),
         "03 Amis, Discord.exe, Ajoutée : enregistrée après « Appliquer »"
     );
     assert_eq!(label("", "", false), "Amis");
-    let chinese = track_label(Language::ZhCn, "03", "Amis", "Discord.exe", false);
+    let chinese = track_label(Language::ZhCn, "03", "Amis", &["Discord.exe"], false);
     assert_eq!(chinese, "03 Amis，Discord.exe");
     let rows = rows(&audio(&["Discord.exe"]));
     let controls = control_labels(Language::Fr, &rows[2]);
@@ -498,5 +498,28 @@ fn an_added_application_whose_name_is_taken_gets_a_number() {
     assert_eq!(
         labels,
         ["Player", "player (2)", "Player (3)", last.as_str()]
+    );
+}
+
+#[test]
+fn the_offset_and_the_gain_are_said_only_once_changed() {
+    let mut audio = audio(&["Discord.exe"]);
+    let said = |audio: &AudioSettings| -> Vec<Vec<String>> {
+        let rows = rows(audio);
+        rows.iter().map(|row| tuning(Language::Fr, row)).collect()
+    };
+    assert!(said(&audio).iter().all(Vec::is_empty));
+    audio.full_mix_sync_offset_ms = 5;
+    audio.microphone_sync_offset_ms = -420;
+    audio.microphone_gain_db = 3.0;
+    audio.app_tracks[0].sync_offset_ms = 12;
+    assert_eq!(
+        said(&audio),
+        [
+            vec!["Décalage : +5 ms"],
+            vec!["Décalage : \u{2212}420 ms", "Gain : +3 dB"],
+            vec!["Décalage : +12 ms"],
+            vec![],
+        ]
     );
 }

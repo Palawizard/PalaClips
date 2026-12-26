@@ -6,6 +6,18 @@ pub fn devices(input: bool) -> Result<Vec<AudioDevice>, Localized> {
     Ok(palaclips_engine::sources::audio_devices(input)?)
 }
 
+#[cfg(not(test))]
+pub fn running_programs() -> Result<Vec<String>, Localized> {
+    let processes = palaclips_engine::sources::recent_processes()?;
+    Ok(processes.iter().map(|one| one.exe_name.clone()).collect())
+}
+
+// Nor on the programs that are open there.
+#[cfg(test)]
+pub fn running_programs() -> Result<Vec<String>, Localized> {
+    Ok(Vec::new())
+}
+
 #[cfg(test)]
 thread_local! {
     static PLUGGED: std::cell::RefCell<Result<Vec<AudioDevice>, Localized>> = const { std::cell::RefCell::new(Ok(Vec::new())) };

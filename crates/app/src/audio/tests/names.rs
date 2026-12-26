@@ -176,6 +176,7 @@ fn leave_while_typing(app: &TestApp, leave: fn(&Opened) -> bool) {
     shell.invoke_open_view(Place::Audio);
     opened.settle();
     opened.believe_armed();
+    opened.unfold_the_track("Amis");
     opened.click_on(AccessibleRole::Spinbox, "Décalage de Amis");
     opened.type_over("50");
     assert!(!leave(&opened));

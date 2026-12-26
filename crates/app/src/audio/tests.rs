@@ -23,6 +23,7 @@ mod calibration;
 mod game;
 mod names;
 mod replay;
+mod tuning;
 
 fn device(id: &str, name: &str, default: bool) -> AudioDevice {
     AudioDevice {
@@ -92,6 +93,20 @@ impl Opened {
         let audio = self.page.audio();
         audio.answered(audio.listening.get(), Ok(sessions.to_vec()));
         self.settle();
+    }
+
+    fn unfold_the_track(&self, name: &str) {
+        self.click_on(
+            AccessibleRole::Button,
+            &format!("Régler le décalage de {name}"),
+        );
+    }
+
+    fn unfold_the_microphone(&self) {
+        self.click_on(
+            AccessibleRole::Button,
+            "Régler le décalage et le gain de Micro",
+        );
     }
 
     fn audio_shown(&self) -> Audio<'_> {
@@ -175,6 +190,7 @@ fn an_offset_follows_the_arrows_and_stays_within_a_second() {
     let app = with_engine("audio-offset", &["Discord"]);
     let opened = Opened::on_audio(&app, &[]);
     let offset = || app.core.config().audio.microphone_sync_offset_ms;
+    opened.unfold_the_microphone();
     opened.click_on(AccessibleRole::Spinbox, "Décalage de Micro");
     opened.type_over("-120");
     opened.press(Key::UpArrow);
@@ -408,6 +424,7 @@ fn the_sounds_of_the_mix_follow_their_controls() {
     opened.work_done();
     assert_eq!(audio().desktop_in_full_mix, !desktop);
     assert_eq!(audio().microphone_in_full_mix, !in_mix);
+    opened.unfold_the_microphone();
     for (typed, kept) in [("6", 6.0), ("50", 20.0), ("-50", -20.0)] {
         opened.click_on(AccessibleRole::Spinbox, "Gain du micro");
         opened.type_over(typed);
@@ -451,6 +468,7 @@ fn the_applications_are_listened_to_only_while_the_page_is_seen() {
 fn escape_in_a_number_brings_back_the_one_in_use() {
     let app = recording("audio-offset-escape", &[]);
     let opened = Opened::on_audio(&app, &[]);
+    opened.unfold_the_microphone();
     opened.click_on(AccessibleRole::Spinbox, "Décalage de Micro");
     let field = || opened.item(AccessibleRole::Spinbox, "Décalage de Micro");
     let before = value(&field());

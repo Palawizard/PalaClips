@@ -15,9 +15,13 @@ export struct AudioTrack {
     meter: int,
     waits: bool,
     detail: string,
+    // The offset and the gain that were changed, while their fields are folded.
+    tuned: string,
+    unfolded: bool,
     name-error: string,
     name-label: string,
     offset-label: string,
+    tune-label: string,
     action-label: string,
 }
 
@@ -68,6 +72,7 @@ export global Audio {
     // Answers the name the track has afterwards.
     callback rename(string, string) -> string;
     callback name-edited(string);
+    callback tune(string);
     callback set-offset(string, int);
     callback set-desktop(bool);
     callback pick-output(int);

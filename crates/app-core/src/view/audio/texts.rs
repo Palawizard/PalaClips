@@ -7,7 +7,7 @@ use serde_json::json;
 use super::Row;
 use super::candidates::Candidate;
 use crate::i18n::{Language, phrase, text};
-use crate::view::format::{bytes, read_together};
+use crate::view::format::{bytes, read_together, signed};
 use crate::view::games::known_name;
 
 const CALM_APP_TRACKS: usize = 12;
@@ -57,6 +57,7 @@ pub fn mix_texts(language: Language, audio: &AudioSettings) -> MixTexts {
 pub struct ControlLabels {
     pub name: String,
     pub offset: String,
+    pub tune: String,
     pub action: String,
 }
 
@@ -66,12 +67,29 @@ pub fn control_labels(language: Language, row: &Row) -> ControlLabels {
     } else {
         "record"
     };
+    let tune = if row.kind == TrackKind::Microphone {
+        "tuneSound"
+    } else {
+        "tuneOffset"
+    };
     let said = |key| named(language, key, &row.label);
     ControlLabels {
         name: said("trackName"),
         offset: said("offsetOf"),
+        tune: said(tune),
         action: said(action),
     }
+}
+
+// What was changed behind the button of the track, and nothing when it is as it came.
+pub fn tuning(language: Language, row: &Row) -> Vec<String> {
+    let set = |value: i32, unit: &str, key: &str| {
+        let value = phrase(language, unit, &[("value", json!(signed(value)))]);
+        phrase(language, key, &[("value", json!(value))])
+    };
+    let offset = (row.offset != 0).then(|| set(row.offset, "units.ms", "settings.audio.offsetSet"));
+    let gain = (row.gain != 0).then(|| set(row.gain, "units.db", "settings.audio.gainSet"));
+    offset.into_iter().chain(gain).collect()
 }
 
 pub fn many_tracks_text(language: Language, audio: &AudioSettings) -> Option<String> {
@@ -158,11 +176,14 @@ pub fn track_label(
     language: Language,
     number: &str,
     name: &str,
-    detail: &str,
+    details: &[&str],
     waits: bool,
 ) -> String {
     let title = format!("{number} {name}");
     let pending = text(language, "settings.audio.pendingApply");
     let waiting = if waits { pending.as_str() } else { "" };
-    read_together(language, &[title.trim_start(), detail, waiting])
+    read_together(
+        language,
+        &[&[title.trim_start()], details, &[waiting]].concat(),
+    )
 }
