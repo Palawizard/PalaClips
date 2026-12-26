@@ -1,0 +1,24 @@
+import { Theme, TrackPalette } from "../theme.slint";
+import { PlayerTrack } from "model.slint";
+import { Columns } from "columns.slint";
+
+// Small, it stands for a folded track, whose warning is no longer written beside it.
+export component TrackPlate inherits Rectangle {
+    in property <PlayerTrack> track;
+    in property <bool> small;
+    property <bool> warns: root.small && root.track.warns;
+    width: root.small ? 28px : Columns.plate;
+    height: root.small ? 20px : 32px;
+    border-radius: root.small ? 3px : 4px;
+    border-width: root.warns || !root.track.audible ? 1px : 0px;
+    border-color: root.warns ? Theme.warn : Theme.line-strong;
+    background: root.track.audible ? TrackPalette.colors[root.track.color] : Theme.surface-2;
+    Text {
+        text: root.track.number;
+        color: root.track.audible ? Theme.ground : Theme.ink-2;
+        font-family: Theme.score-font;
+        font-size: root.small ? 14px : 18px;
+        font-weight: 600;
+        accessible-role: none;
+    }
+}

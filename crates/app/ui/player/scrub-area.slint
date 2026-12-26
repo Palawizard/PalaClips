@@ -1,0 +1,19 @@
+import { Player } from "model.slint";
+
+// The time bar and the waves move the playhead the same way.
+export component ScrubArea inherits TouchArea {
+    in property <bool> over-the-tracks;
+    mouse-cursor: pointer;
+    pointer-event(event) => {
+        if event.button != PointerEventButton.left { return; }
+        if event.kind == PointerEventKind.down {
+            Player.scrub-start(self.mouse-x, self.width);
+        } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+            Player.scrub-end();
+        }
+    }
+    moved => { Player.scrub-move(self.mouse-x, self.width); }
+    scroll-event(event) => {
+        return Player.wheel(self.mouse-x, self.width, event, self.over-the-tracks) ? accept : reject;
+    }
+}

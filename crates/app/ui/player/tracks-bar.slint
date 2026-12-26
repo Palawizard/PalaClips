@@ -1,8 +1,9 @@
-import { Theme, Rule, Icon, TrackPalette } from "../theme.slint";
+import { Theme, Rule, Icon } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Modal, FocusRing, Pressable, IconButton } from "../controls.slint";
-import { Player, PlayerTrack, Tips } from "model.slint";
+import { Player, Tips } from "model.slint";
 import { Columns } from "columns.slint";
+import { TrackPlate } from "track-plate.slint";
 
 component Grip inherits Rectangle {
     in property <color> tone;
@@ -86,34 +87,11 @@ component FoldButton inherits Pressable {
     }
 }
 
-component SmallPlate inherits Rectangle {
-    in property <PlayerTrack> track;
-    property <color> tone: TrackPalette.colors[root.track.color];
-    width: 28px;
-    height: 20px;
-    border-radius: 3px;
-    border-width: root.track.warns || !root.track.audible ? 1px : 0px;
-    border-color: root.track.warns ? Theme.warn : Theme.line-strong;
-    background: root.track.audible ? root.tone : Theme.surface-2;
-    Text {
-        text: root.track.number;
-        color: root.track.audible ? Theme.ground : Theme.ink-2;
-        font-family: Theme.score-font;
-        font-size: 14px;
-        font-weight: 600;
-        accessible-role: none;
-    }
-}
-
 component ZoomButton inherits IconButton {
     side: 28px;
     tone: !root.enabled ? Theme.line-strong : root.hovered ? Theme.ink : Theme.ink-2;
     changed hovered => {
-        if self.hovered {
-            Tips.ask(self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
-        } else {
-            Tips.leave(self.label);
-        }
+        Tips.hover(self.hovered, self.label, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
     }
 }
 
@@ -137,7 +115,7 @@ export component TracksBar inherits Rectangle {
         height: 20px;
         width: self.preferred-width;
         spacing: 6px;
-        for track in Player.tracks: SmallPlate { track: track; }
+        for track in Player.tracks: TrackPlate { track: track; small: true; }
     }
     HorizontalLayout {
         x: root.width - Columns.edge - self.width;
