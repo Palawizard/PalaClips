@@ -58,6 +58,16 @@ impl Zoom {
         self.placed(self.seconds_at(share) - share * span, span)
     }
 
+    // Around the playhead when it is in sight, or else around the middle.
+    pub fn closer_to(self, seconds: f64, times: f64) -> Self {
+        let share = if self.shows(seconds) {
+            self.share_of(seconds)
+        } else {
+            0.5
+        };
+        self.closer(times, share)
+    }
+
     pub fn scrolled(self, share: f64) -> Self {
         self.placed(self.seconds_at(share), self.span)
     }
@@ -67,6 +77,15 @@ impl Zoom {
             self
         } else {
             self.placed(seconds - LEAD * self.span, self.span)
+        }
+    }
+
+    // The playhead stays in sight, except after someone looked away from it.
+    pub fn following(self, before: f64, now: f64) -> Self {
+        if self.shows(before) {
+            self.showing(now)
+        } else {
+            self
         }
     }
 
@@ -178,6 +197,21 @@ mod tests {
             assert_eq!(shown.from(), expected, "{seconds}");
             assert!(shown.shows(seconds), "{seconds}");
         }
+    }
+
+    #[test]
+    fn a_button_zooms_around_the_playhead_or_around_the_middle_when_it_is_out_of_sight() {
+        let zoom = Zoom::whole(100.0).closer(10.0, 0.5);
+        assert_eq!(seen(zoom.closer_to(46.0, 2.0)), (45.5, 50.5));
+        assert_eq!(seen(zoom.closer_to(20.0, 2.0)), (47.5, 52.5));
+    }
+
+    #[test]
+    fn the_playhead_is_followed_until_someone_looks_away_from_it() {
+        let zoom = Zoom::whole(100.0).closer(10.0, 0.5);
+        assert_eq!(zoom.following(54.0, 54.5), zoom);
+        assert_eq!(zoom.following(55.0, 55.5), zoom.showing(55.5));
+        assert_eq!(zoom.following(20.0, 20.5), zoom);
     }
 
     #[test]
