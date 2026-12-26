@@ -254,9 +254,11 @@ FunctionEnd
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "French"
 !insertmacro MUI_LANGUAGE "Spanish"
+!insertmacro MUI_LANGUAGE "SimpChinese"
 !include "${TEXTS}\French.nsh"
 !include "${TEXTS}\English.nsh"
 !include "${TEXTS}\Spanish.nsh"
+!include "${TEXTS}\SimpChinese.nsh"
 
 Function .onInit
   ${GetOptions} $CMDLINE "/P" $PassiveMode

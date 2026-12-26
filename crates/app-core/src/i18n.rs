@@ -17,6 +17,8 @@ pub enum LanguageSetting {
     Fr,
     En,
     Es,
+    #[serde(rename = "zh-CN")]
+    ZhCn,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -25,10 +27,21 @@ pub enum Language {
     Fr,
     En,
     Es,
+    #[serde(rename = "zh-CN")]
+    ZhCn,
 }
 
 impl Language {
-    pub const ALL: [Self; 3] = [Self::Fr, Self::En, Self::Es];
+    pub const ALL: [Self; 4] = [Self::Fr, Self::En, Self::Es, Self::ZhCn];
+
+    fn catalogue(self) -> &'static Value {
+        match self {
+            Self::Fr => &FR,
+            Self::En => &EN,
+            Self::Es => &ES,
+            Self::ZhCn => &ZH_CN_TEXTS,
+        }
+    }
 }
 
 impl LanguageSetting {
@@ -38,6 +51,7 @@ impl LanguageSetting {
             Self::Fr => Language::Fr,
             Self::En => Language::En,
             Self::Es => Language::Es,
+            Self::ZhCn => Language::ZhCn,
         }
     }
 }
@@ -45,6 +59,9 @@ impl LanguageSetting {
 const PRIMARY_LANGUAGE_MASK: u16 = 0x3ff;
 const LANG_FRENCH: u16 = 0x0c;
 const LANG_SPANISH: u16 = 0x0a;
+const ZH_HANS: u16 = 0x0004;
+const ZH_CN: u16 = 0x0804;
+const ZH_SG: u16 = 0x1004;
 
 pub fn system_language() -> Language {
     // SAFETY: GetUserDefaultUILanguage takes no argument and only reads the user's profile.
@@ -52,6 +69,10 @@ pub fn system_language() -> Language {
 }
 
 fn language_of(windows_id: u16) -> Language {
+    // Simplified and Traditional Chinese share the same primary language ID.
+    if matches!(windows_id, ZH_HANS | ZH_CN | ZH_SG) {
+        return Language::ZhCn;
+    }
     match windows_id & PRIMARY_LANGUAGE_MASK {
         LANG_FRENCH => Language::Fr,
         LANG_SPANISH => Language::Es,
@@ -62,19 +83,16 @@ fn language_of(windows_id: u16) -> Language {
 static FR: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../locales/fr.json")));
 static EN: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../locales/en.json")));
 static ES: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../locales/es.json")));
+static ZH_CN_TEXTS: LazyLock<Value> =
+    LazyLock::new(|| parse(include_str!("../locales/zh-CN.json")));
 
 fn parse(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or(Value::Null)
 }
 
 fn lookup(language: Language, key: &str) -> Option<&'static Value> {
-    let dictionary: &'static Value = match language {
-        Language::Fr => &FR,
-        Language::En => &EN,
-        Language::Es => &ES,
-    };
     key.split('.')
-        .try_fold(dictionary, |node, part| node.get(part))
+        .try_fold(language.catalogue(), |node, part| node.get(part))
 }
 
 pub fn text(language: Language, key: &str) -> String {
@@ -112,6 +130,7 @@ fn is_one(language: Language, count: f64) -> bool {
     match language {
         Language::Fr => count.abs() < 2.0,
         Language::En | Language::Es => count.abs() == 1.0,
+        Language::ZhCn => false,
     }
 }
 
@@ -136,10 +155,19 @@ fn fill<'a>(
         rest = &rest[start..];
         let shown = rest.find('}').and_then(|end| {
             let value = param(&rest[1..end]).filter(|value| !value.is_null())?;
-            let shown = match value {
+            let mut shown = match value {
                 Value::String(keys) if &rest[1..end] == "keys" => shown_keys(language, keys),
                 value => shown(language, value),
             };
+            // The outer Chinese sentence supplies the stop for a nested message.
+            // Leave plain parameters such as paths and device names untouched.
+            if language == Language::ZhCn
+                && value.is_object()
+                && rest[end + 1..].starts_with(['。', '）'])
+                && shown.ends_with('。')
+            {
+                shown.pop();
+            }
             Some((end, shown))
         });
         let consumed = if let Some((end, shown)) = shown {
@@ -193,6 +221,7 @@ mod tests {
         assert!(render(Language::Fr, &late).contains("1,5 s"));
         assert!(render(Language::En, &late).contains("1.5 s"));
         assert!(render(Language::Es, &late).contains("1,5 s"));
+        assert!(render(Language::ZhCn, &late).contains("1.5 秒"));
     }
 
     #[test]
@@ -204,12 +233,37 @@ mod tests {
         assert!(keys(Language::Fr).starts_with("Ctrl+Maj+S, Win+F9 "));
         assert!(keys(Language::En).starts_with("Ctrl+Shift+S, Win+F9 "));
         assert!(keys(Language::Es).starts_with("Ctrl+Mayús+S, Win+F9 "));
+        assert!(keys(Language::ZhCn).starts_with("Ctrl+Shift+S, Win+F9 "));
     }
 
     #[test]
     fn every_dictionary_parses() {
         let status = Language::ALL.map(|language| text(language, "nav.status"));
-        assert_eq!(status, ["État", "Status", "Estado"]);
+        assert_eq!(status, ["État", "Status", "Estado", "状态"]);
+    }
+
+    #[test]
+    fn simplified_chinese_round_trips_in_settings() {
+        let setting: LanguageSetting = serde_json::from_str(r#""zh-CN""#).expect("language");
+        assert_eq!(setting.resolve(), Language::ZhCn);
+        assert_eq!(
+            serde_json::to_string(&setting).expect("setting"),
+            r#""zh-CN""#
+        );
+        assert_eq!(
+            serde_json::to_string(&setting.resolve()).expect("language"),
+            r#""zh-CN""#
+        );
+    }
+
+    #[test]
+    fn only_simplified_chinese_ui_languages_select_simplified_chinese() {
+        for id in [0x0004, 0x0804, 0x1004] {
+            assert_eq!(language_of(id), Language::ZhCn, "{id:#06x}");
+        }
+        for id in [0x0404, 0x0c04, 0x1404, 0x7c04] {
+            assert_eq!(language_of(id), Language::En, "{id:#06x}");
+        }
     }
 
     #[test]
@@ -254,6 +308,19 @@ mod tests {
             render(Language::En, &message),
             "Clip not saved: the replay isn't armed."
         );
+        assert_eq!(
+            render(Language::ZhCn, &message),
+            "无法保存片段。尚未开启即时回放。"
+        );
+    }
+
+    #[test]
+    fn a_chinese_message_in_parentheses_keeps_the_outer_punctuation() {
+        let reason = Localized::new("file_missing");
+        let reset = Localized::new("encoder_reset").with("reason", reason);
+        assert!(render(Language::ZhCn, &reset).starts_with("捕获中断（文件已被删除或移动）。"));
+        let raw = Localized::new("capture_failed").with("detail", "demo。");
+        assert_eq!(render(Language::ZhCn, &raw), "捕获失败（demo。）");
     }
 
     #[test]
@@ -294,5 +361,8 @@ mod tests {
         assert_eq!(count(Language::Es, 0), "0 clips");
         assert_eq!(count(Language::Es, 1), "1 clip");
         assert_eq!(count(Language::Es, 2), "2 clips");
+        assert_eq!(count(Language::ZhCn, 0), "0 个片段");
+        assert_eq!(count(Language::ZhCn, 1), "1 个片段");
+        assert_eq!(count(Language::ZhCn, 2), "2 个片段");
     }
 }

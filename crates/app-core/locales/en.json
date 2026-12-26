@@ -300,7 +300,8 @@
         "system": "System",
         "fr": "Français",
         "en": "English",
-        "es": "Español"
+        "es": "Español",
+        "zhCN": "简体中文"
       },
       "toolkit": "Interface made with",
       "diagnostic": "Diagnostics",
