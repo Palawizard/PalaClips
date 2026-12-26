@@ -28,12 +28,13 @@ mod tests {
     use palaclips_app_core::testing::TestApp;
     use palaclips_app_core::view::destination::View;
     use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
+    use slint::language::ColorScheme;
     use slint::private_unstable_api::re_exports::AccessibleRole;
 
     use super::super::place_of;
     use super::*;
-    use crate::testing::{Opened, label, state_changed};
-    use crate::ui::Place;
+    use crate::testing::{Opened, inside, label, state_changed};
+    use crate::ui::{Palette, Place};
 
     fn failed(code: &'static str) -> EngineEvent {
         EngineEvent::Alert {
@@ -95,6 +96,8 @@ mod tests {
             for (event, mark, said) in marks() {
                 happens(&app, &opened, event);
                 assert_eq!(shell.get_replay().mark, mark);
+                let word = shell.get_replay().word;
+                assert_eq!(word, format!("nav.{mark:?}").to_lowercase());
                 assert_eq!(says(&opened, said), 1, "{view:?} {mark:?}");
             }
         }
@@ -128,6 +131,30 @@ mod tests {
         app.receive(failed("replay_arm_failed"));
         let opened = Opened::at(&app, Place::Gallery);
         assert_eq!(says(&opened, "Replay arrêté sur erreur"), 1);
+    }
+
+    #[test]
+    fn each_state_has_its_own_dot_in_both_themes() {
+        const WIDTH: u32 = 900;
+        let app = TestApp::new("rail-state-dots");
+        let opened = Opened::at(&app, Place::Gallery);
+        opened.resize(WIDTH, 600);
+        for scheme in [ColorScheme::Dark, ColorScheme::Light] {
+            Palette::get(opened.page.ui()).set_color_scheme(scheme);
+            let mut seen = Vec::new();
+            for (event, mark, said) in marks().into_iter().take(4) {
+                happens(&app, &opened, event);
+                let pixels = opened.screen.after(1000);
+                let state = opened.item(AccessibleRole::Text, said);
+                let (across, top) = inside(&state, 0.5, 0.0);
+                let at =
+                    |across: f32| pixels[(top as usize + 6) * WIDTH as usize + across as usize];
+                let (dot, beside) = (at(across), at(across - 20.0));
+                assert_eq!(dot == beside, mark == RailMark::Disarmed, "{mark:?}");
+                assert!(!seen.contains(&dot), "{mark:?}");
+                seen.push(dot);
+            }
+        }
     }
 
     #[test]

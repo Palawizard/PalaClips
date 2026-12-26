@@ -340,6 +340,42 @@ mod tests {
     use palaclips_engine::events::{Localized, Severity};
 
     use super::*;
+
+    #[test]
+    fn the_rail_says_one_word_for_each_state_and_recording_comes_first() {
+        let mut status = AppStatus::default();
+        let mut said = |event: EngineEvent| {
+            status.apply(&event);
+            let mark = ReplayMark::of(&status);
+            let words = [Language::Fr, Language::En, Language::Es];
+            (mark, words.map(|language| text(language, mark.short_key())))
+        };
+        let words = |fr: &str, en: &str, es: &str| [fr, en, es].map(str::to_owned);
+        let disarmed = words("Désarmé", "Disarmed", "Desactivada");
+        assert_eq!(
+            said(state(EngineState::Idle)),
+            (ReplayMark::Disarmed, disarmed)
+        );
+        let broken = words("En erreur", "Error", "Error");
+        assert_eq!(
+            said(failed("replay_arm_failed")),
+            (ReplayMark::Failed, broken)
+        );
+        let armed = words("Armé", "Armed", "Activada");
+        assert_eq!(
+            said(state(EngineState::ReplayArmed)),
+            (ReplayMark::Armed, armed)
+        );
+        let recording = words("Enregistre", "Recording", "Grabando");
+        assert_eq!(
+            said(state(EngineState::Recording)),
+            (ReplayMark::Recording, recording.clone())
+        );
+        assert_eq!(
+            said(failed("replay_stopped")),
+            (ReplayMark::Recording, recording)
+        );
+    }
     use crate::status::alert;
     use crate::testing::{SCREEN, capture_started};
     use crate::view::time::Zone;
