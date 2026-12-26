@@ -320,9 +320,7 @@ impl VideoCapture {
             None => Ok(VideoCaptureStats::default()),
         };
         if let Some(session) = self.session.take() {
-            session
-                .stop()
-                .map_err(|error| EngineError::Capture(error.to_string()))?;
+            session.stop()?;
         }
         stats
     }
