@@ -6,6 +6,7 @@ use palaclips_engine::events::Localized;
 use crate::actions::CLIP_INCOMPLETE;
 use crate::compress::{CompressJob, JobState};
 use crate::export::ExportFinished;
+use crate::joining::JoinFinished;
 use crate::view::drafts::file_name;
 use crate::view::format::bytes;
 use crate::{AppCore, AppEvent, i18n};
@@ -160,9 +161,7 @@ impl AppCore {
                 self.export_done(finished);
             }
             AppEvent::JoinFinished(finished) if !sight.shows_the_page() => {
-                if let Some(path) = &finished.path {
-                    self.confirm_file("toast.joinDone", path);
-                }
+                self.join_done(finished);
             }
             AppEvent::CompressChanged(job) if job.is_finished() => {
                 self.compression_done(job, sight.shows_the_page());
@@ -225,6 +224,19 @@ impl AppCore {
         };
         if job.is_in_the_clipboard() && warnings.is_empty() && sight.shows_the_page() {
             self.say_compressed(&[(path.clone(), *bytes)]);
+        }
+    }
+
+    // The window is there, on another page or behind the player: nothing on it says that the clip is ready.
+    pub fn join_ready(&self, finished: &JoinFinished, sight: Sight) {
+        if sight.shows_the_page() {
+            self.join_done(finished);
+        }
+    }
+
+    fn join_done(&self, finished: &JoinFinished) {
+        if let Some(path) = &finished.path {
+            self.confirm_file("toast.joinDone", path);
         }
     }
 
@@ -363,6 +375,58 @@ mod tests {
                 }),
             }]
         );
+    }
+
+    fn joined(path: Option<&Path>, error: Option<&'static str>) -> JoinFinished {
+        JoinFinished {
+            id: 1,
+            sources: vec![r"C:\Clips\a.mp4".into(), r"C:\Clips\b.mp4".into()],
+            path: path.map(|path| path.to_string_lossy().into_owned()),
+            error: error.map(Localized::new),
+        }
+    }
+
+    #[test]
+    fn a_join_is_told_once_wherever_nobody_can_see_that_it_ended() {
+        for (sight, elsewhere, told) in [
+            (Sight::Closed, false, 1),
+            (Sight::Minimized, true, 1),
+            (Sight::Behind, true, 1),
+            (Sight::Front, true, 1),
+            (Sight::Front, false, 0),
+        ] {
+            let app = TestApp::new("join-told");
+            let path = app.clip("joined");
+            let finished = joined(Some(&path), None);
+            app.core
+                .work_moved(&AppEvent::JoinFinished(finished.clone()), sight);
+            if elsewhere {
+                app.core.join_ready(&finished, sight);
+            }
+            let notices = app.shell.notices();
+            assert_eq!(notices.len(), told, "{sight:?}");
+            for notice in notices {
+                assert_eq!(notice.body, "app-core-joined.mp4");
+                assert_eq!(notice.opens, Opens::Clip(path.to_string_lossy().into()));
+            }
+        }
+    }
+
+    #[test]
+    fn a_join_that_fails_is_told_without_a_window_and_a_cancelled_one_never() {
+        for (sight, error, told) in [
+            (Sight::Closed, "disk_full", 1),
+            (Sight::Behind, "disk_full", 1),
+            (Sight::Front, "disk_full", 0),
+            (Sight::Closed, "export_cancelled", 0),
+        ] {
+            let app = TestApp::new("join-failed-told");
+            let finished = joined(None, Some(error));
+            let ended = AppEvent::JoinFinished(finished.clone());
+            app.core.work_moved(&ended, sight);
+            app.core.join_ready(&finished, sight);
+            assert_eq!(app.shell.toasts().len(), told, "{sight:?} {error}");
+        }
     }
 
     #[test]

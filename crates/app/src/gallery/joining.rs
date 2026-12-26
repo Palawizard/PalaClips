@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::joining::{JoinFinished, JoinProgress};
@@ -24,6 +25,7 @@ pub struct JoinBox {
     core: Arc<AppCore>,
     worker: Rc<Worker>,
     state: RefCell<Option<Joining>>,
+    cancelled: RefCell<Arc<AtomicBool>>,
     rows: Rows<JoinRow>,
 }
 
@@ -34,6 +36,7 @@ impl JoinBox {
             core: core.clone(),
             worker: worker.clone(),
             state: RefCell::default(),
+            cancelled: RefCell::default(),
             rows: Rows::default(),
         });
         Join::get(ui).set_rows(joining.rows.model());
@@ -119,14 +122,31 @@ impl JoinBox {
         drop(state);
         self.draw();
         let core = self.core.clone();
-        self.worker.run(
-            move |_| noted(core.start_join(id, paths.clone()), &paths.join(", ")),
-            move |started: Result<(), Localized>| {
-                let Err(error) = started else { return };
-                window::with_page(|page| {
-                    let joining = page.gallery().joining();
-                    joining.change(id, |state| state.failed(error));
+        let cancelled = Arc::new(AtomicBool::new(false));
+        *self.cancelled.borrow_mut() = cancelled.clone();
+        let sources = paths.clone();
+        self.worker.act(
+            paths.clone(),
+            move |_| {
+                if cancelled.load(Ordering::Relaxed) {
+                    return Ok(());
+                }
+                let started = noted(core.start_join(id, paths.clone()), &paths.join(", "));
+                // Given up before the video had a place among the running ones: nothing was there to stop.
+                if cancelled.load(Ordering::Relaxed) {
+                    core.cancel_export(id);
+                }
+                started
+            },
+            move |page, started: Result<(), Localized>| {
+                let refused = started.err().map(|error| JoinFinished {
+                    id,
+                    sources,
+                    path: None,
+                    error: Some(error),
                 });
+                let trouble = refused.and_then(|refused| page.gallery().join_ended(&refused));
+                page.fail_all(trouble.into_iter().collect());
             },
         );
     }
@@ -135,6 +155,7 @@ impl JoinBox {
         let left = self.state.take();
         Join::get(&self.ui).set_open(false);
         if let Some(joining) = left.filter(Joining::is_running) {
+            self.cancelled.borrow().store(true, Ordering::Relaxed);
             self.core.cancel_export(joining.id);
         }
     }

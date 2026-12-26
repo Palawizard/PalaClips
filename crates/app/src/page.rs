@@ -287,6 +287,9 @@ impl Page {
             AppEvent::JoinProgress(moved) => self.gallery.joining().moved(&moved),
             AppEvent::JoinFinished(finished) => {
                 self.fail_all(self.gallery.join_ended(&finished).into_iter().collect());
+                if !self.gallery.is_shown() {
+                    self.core.join_ready(&finished, window::sight(self));
+                }
             }
             AppEvent::CompressChanged(job) => {
                 let followed = self.player.compression_moved(&job);

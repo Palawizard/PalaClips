@@ -161,6 +161,10 @@ impl GalleryPage {
         self.joining.draw();
     }
 
+    pub fn is_shown(&self) -> bool {
+        self.shown.get()
+    }
+
     pub fn joining(&self) -> &Rc<JoinBox> {
         &self.joining
     }

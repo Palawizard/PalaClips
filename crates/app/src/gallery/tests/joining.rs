@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::Duration;
 
 use palaclips_app_core::joining::{JoinFinished, JoinProgress};
 
@@ -170,6 +171,56 @@ fn a_failure_is_said_on_the_page_once_the_box_is_closed() {
     test.opened.page.gallery().show();
     test.receive(failed);
     assert_ne!(test.opened.shown().get_error(), "");
+}
+
+#[test]
+fn giving_up_before_the_video_has_started_writes_nothing() {
+    let test = Joined::alike("gallery-join-given-up");
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let busy = move |_: &AppCore| held.recv_timeout(Duration::from_secs(20)).ok();
+    test.opened.gallery().worker.run(busy, |_| {});
+    test.opened.click_on(AccessibleRole::Button, "Assembler");
+    test.opened.press(Key::Escape);
+    release.send(()).expect("release");
+    test.opened.work_done();
+    assert!(!test.shown().get_open());
+    let running = || test.app.core.quit_question().is_some();
+    palaclips_app_core::testing::wait_until(|| !running());
+    let folder = test.clips[0].parent().expect("folder");
+    let files = std::fs::read_dir(folder).expect("folder");
+    let names = files.map(|file| file.expect("file").file_name().into_string().expect("name"));
+    let joined: Vec<String> = names.filter(|name| name.contains("_assemblage")).collect();
+    assert_eq!(joined, Vec::<String>::new());
+    assert_eq!(test.opened.shown().get_error(), "");
+}
+
+#[test]
+fn a_join_refused_once_its_box_is_closed_is_said_on_the_page() {
+    let test = Joined::alike("gallery-join-refused-late");
+    std::fs::remove_file(&test.clips[1]).expect("removed");
+    test.app.open_library();
+    test.opened.click_on(AccessibleRole::Button, "Assembler");
+    test.opened.page.gallery().hide();
+    test.opened.page.gallery().show();
+    test.opened.work_done();
+    let error = test.opened.shown().get_error();
+    assert!(error.contains("econd.mp4"), "{error}");
+}
+
+#[test]
+fn a_join_that_ends_behind_another_page_is_notified_once() {
+    let test = Joined::alike("gallery-join-elsewhere");
+    test.started();
+    let finished = test.finished();
+    test.app
+        .shell
+        .wait_for(|event| matches!(event, AppEvent::JoinFinished(_)));
+    let before = test.app.shell.toasts().len();
+    test.receive(finished.clone());
+    assert_eq!(test.app.shell.toasts().len(), before, "the page says it");
+    Shell::get(test.opened.page.ui()).invoke_open_view(Place::Status);
+    test.receive(finished);
+    assert_eq!(test.app.shell.toasts().len(), before + 1);
 }
 
 #[test]
