@@ -111,12 +111,14 @@ impl GalleryPage {
 
     // A notice hidden by the one about the recycle bin has its whole time once it shows.
     fn time_the_notice(self: &Rc<Self>) {
-        if self.state.borrow().trash_notice.is_none() {
-            after(&Rc::downgrade(self), &self.timers.notice, NOTICE, |page| {
-                page.state.borrow_mut().notice = None;
-                page.draw();
-            });
+        if self.state.borrow().trash_notice.is_some() {
+            self.timers.notice.stop();
+            return;
         }
+        after(&Rc::downgrade(self), &self.timers.notice, NOTICE, |page| {
+            page.state.borrow_mut().notice = None;
+            page.draw();
+        });
     }
 
     pub fn trash_played(self: &Rc<Self>, clip: &Clip) {

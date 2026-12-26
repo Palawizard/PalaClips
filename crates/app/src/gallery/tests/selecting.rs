@@ -243,6 +243,25 @@ fn one_message_shows_at_a_time_and_a_hidden_notice_keeps_its_time() {
 }
 
 #[test]
+fn a_notice_hidden_by_a_deletion_does_not_end_with_the_one_before() {
+    let app = TestApp::new("gallery-second-notice");
+    let opened = Opened::with(&app, clips(0..6));
+    let shown = opened.shown();
+    opened.gallery().notify(Notice::Copied(1));
+    opened.screen.pass(3000);
+    opened.focus_first();
+    opened.press(Key::Delete);
+    opened.gallery().notify(Notice::Copied(2));
+    opened.screen.pass(4000);
+    opened.settle();
+    assert_ne!(shown.get_trash_notice(), "");
+    opened.screen.pass(2100);
+    opened.settle();
+    assert_eq!(shown.get_trash_notice(), "");
+    assert_ne!(shown.get_notice(), "", "it had not been seen yet");
+}
+
+#[test]
 fn a_card_or_the_whole_selection_is_dragged_out_of_the_window() {
     let app = TestApp::new("gallery-drag");
     let files = ["a", "b", "c"].map(|name| app.clip(name));
