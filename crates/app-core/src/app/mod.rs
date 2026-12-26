@@ -233,7 +233,7 @@ impl AppCore {
 
     pub(crate) fn start_engine(self: &Arc<Self>) -> palaclips_engine::Result<()> {
         let config = self.config();
-        let arm = config.replay.arm_on_startup;
+        let arm = self.arms_by_itself();
         let engine = Engine::start_with_journal(config.clone(), self.paths.recordings())?;
         let handle = engine.handle();
         if let Ok(mut status) = self.status.lock() {
@@ -251,6 +251,11 @@ impl AppCore {
             handle.arm()?;
         }
         Ok(())
+    }
+
+    // Nothing listens to the microphone before the first launch has asked for it.
+    pub(crate) fn arms_by_itself(&self) -> bool {
+        self.config().replay.arm_on_startup && !self.onboarding_needed()
     }
 
     fn hear(

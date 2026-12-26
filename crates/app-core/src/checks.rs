@@ -2,11 +2,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use palaclips_engine::config::buffer_folder_in;
-use palaclips_engine::diagnostic;
-use palaclips_engine::events::Localized;
-use palaclips_engine::paths;
+use palaclips_engine::events::{EngineState, Localized};
+use palaclips_engine::{diagnostic, paths};
 use serde_json::json;
 
+use crate::actions::Action;
 use crate::view::config_patch::config_patch;
 use crate::view::destination::Section;
 use crate::view::settings::defaults::restored;
@@ -90,7 +90,17 @@ impl AppCore {
     }
 
     pub fn finish_onboarding(&self) -> Result<(), Localized> {
-        self.update(|settings| settings.onboarded = true)
+        let first = self.onboarding_needed();
+        self.update(|settings| settings.onboarded = true)?;
+        if first
+            && self.arms_by_itself()
+            && self.state() == EngineState::Idle
+            && let Err(error) = self.run(Action::Arm)
+        {
+            // The engine that could not start has its own alert.
+            tracing::warn!(%error, "replay not armed after the first launch");
+        }
+        Ok(())
     }
 
     pub fn export_diagnostic(&self, path: PathBuf) -> Result<Option<String>, Localized> {

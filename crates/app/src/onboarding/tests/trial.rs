@@ -264,6 +264,21 @@ fn without_its_screen(name: &str) -> TestApp {
 }
 
 #[test]
+fn the_trial_is_left_by_its_own_button() {
+    let app = armed("trial-way-out");
+    let opened = Opened::on_trial(&app);
+    let skips = || {
+        let names = opened.items(BUTTON);
+        names
+            .iter()
+            .any(|button| label(button) == "Passer la configuration")
+    };
+    assert!(!skips());
+    opened.back();
+    assert!(skips());
+}
+
+#[test]
 fn a_replay_that_failed_before_the_trial_is_armed_for_it() {
     let app = without_its_screen("trial-failed-before");
     app.start_engine();

@@ -2,6 +2,7 @@ use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
+use palaclips_engine::config::CaptureTarget;
 use palaclips_engine::encode::EncoderInfo;
 use palaclips_engine::events::{EngineEvent, Severity};
 
@@ -616,6 +617,53 @@ fn finishing_the_first_launch_is_remembered() {
             .settings
             .onboarded
     );
+}
+
+// The screen is not there: what the engine refuses to arm is what it was asked.
+#[test]
+fn nothing_is_armed_before_the_first_launch_is_over() {
+    let app = TestApp::new("first-launch-disarmed");
+    let absent = CaptureTarget::Monitor {
+        device_name: "absent".into(),
+        monitor_path: None,
+    };
+    let saved = app.core.update(|settings| settings.engine.capture = absent);
+    saved.expect("settings");
+    assert!(app.core.config().replay.arm_on_startup);
+    assert!(!app.core.arms_by_itself());
+    app.core.start_engine().expect("engine");
+    let refused = |event: &AppEvent| {
+        matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
+            if text.code == "replay_arm_failed")
+    };
+    let asked = || {
+        app.shell
+            .events()
+            .iter()
+            .filter(|event| refused(event))
+            .count()
+    };
+    assert!(app.core.run(Action::Save).is_ok());
+    app.shell.wait_for(|event| {
+        matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
+            if text.code == "clip_save_failed")
+    });
+    assert_eq!(asked(), 0);
+
+    app.core.finish_onboarding().expect("finish");
+    app.shell.wait_for(refused);
+    assert!(app.core.arms_by_itself());
+}
+
+#[test]
+fn a_first_launch_without_automatic_arming_ends_disarmed() {
+    let app = TestApp::new("first-launch-by-hand");
+    let by_hand = app
+        .core
+        .update(|settings| settings.engine.replay.arm_on_startup = false);
+    by_hand.expect("settings");
+    app.core.finish_onboarding().expect("finish");
+    assert!(!app.core.arms_by_itself());
 }
 
 #[test]
