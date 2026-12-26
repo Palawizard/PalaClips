@@ -129,6 +129,8 @@ impl Navigation {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::view::quality_tabs::QualityTab;
 
@@ -305,6 +307,63 @@ mod tests {
         navigation.renamed("a", "b");
         assert_eq!(navigation.next(Move::Back), Some(&clip("b")));
         assert_eq!(navigation.next(Move::Forward), Some(&clip("b")));
+    }
+
+    #[derive(Debug, Clone)]
+    enum Event {
+        Visit(Destination),
+        Retrace(Move),
+        Forget(String),
+        Rename(String, String),
+        Turn(String),
+    }
+
+    fn events() -> impl Strategy<Value = Vec<Event>> {
+        let name = || prop::sample::select(vec!["a", "b", "c", "d"]).prop_map(str::to_owned);
+        let pages = vec![View::Status, View::Gallery, View::Audio, View::Settings];
+        let event = prop_oneof![
+            3 => prop::sample::select(pages).prop_map(|view| Event::Visit(page(view))),
+            3 => name().prop_map(|name| Event::Visit(clip(&name))),
+            2 => Just(Event::Retrace(Move::Back)),
+            2 => Just(Event::Retrace(Move::Forward)),
+            1 => name().prop_map(Event::Forget),
+            1 => (name(), name()).prop_map(|(old, new)| Event::Rename(old, new)),
+            1 => name().prop_map(Event::Turn),
+        ];
+        prop::collection::vec(event, 1..80)
+    }
+
+    proptest! {
+        #[test]
+        fn the_way_back_leads_forward_again_whatever_happened(events in events()) {
+            let mut navigation = Navigation::default();
+            for event in events {
+                match event {
+                    Event::Visit(there) => navigation.open(&there, Move::Visit),
+                    Event::Retrace(way) => {
+                        if navigation.next(way).is_some() {
+                            step(&mut navigation, way);
+                        }
+                    }
+                    Event::Forget(name) => {
+                        navigation.forget(std::slice::from_ref(&name));
+                        let places = navigation.before.iter().chain(&navigation.after);
+                        let mut places = places.chain([&navigation.here]);
+                        prop_assert!(places.all(|place| place.clip.as_ref() != Some(&name)));
+                    }
+                    Event::Rename(old, new) => navigation.renamed(&old, &new),
+                    Event::Turn(name) => navigation.turned_into(&name),
+                }
+                prop_assert!(navigation.before.len() <= REMEMBERED);
+                let here = navigation.here.clone();
+                if navigation.next(Move::Back).is_some_and(|there| *there != here) {
+                    step(&mut navigation, Move::Back);
+                    prop_assert_eq!(navigation.next(Move::Forward), Some(&here));
+                    step(&mut navigation, Move::Forward);
+                    prop_assert_eq!(&navigation.here, &here);
+                }
+            }
+        }
     }
 
     #[test]

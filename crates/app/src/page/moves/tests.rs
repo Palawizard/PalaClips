@@ -3,6 +3,8 @@ use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::testing::TestApp;
 use palaclips_app_core::view::leave_guard::PendingChange;
 
+use slint::platform::Key;
+
 use super::*;
 use crate::testing::Opened;
 use crate::ui::{Place, Player};
@@ -117,6 +119,45 @@ fn changes_that_wait_are_asked_about_first() {
     way.opened.work_done();
     assert_eq!(way.shell().get_view(), Place::Status);
     assert_eq!(way.goes(Move::Forward).0, Place::Audio);
+}
+
+#[test]
+fn a_clip_that_comes_again_waits_for_the_changes_too() {
+    let way = Way::new("moves-draft-clip");
+    way.open_view(Place::Audio);
+    way.open_clip();
+    assert_eq!(way.goes(Move::Back), (Place::Audio, false));
+    let change = PendingChange {
+        page: "nav.audio",
+        restarts: false,
+        recording: false,
+    };
+    way.opened.page.leaving.expect_a_change(change);
+    assert_eq!(way.goes(Move::Forward), (Place::Audio, false));
+    assert!(way.shell().get_leave().open);
+    way.shell().invoke_stay();
+    way.opened.work_done();
+    assert!(!way.shell().get_leave().open);
+    assert_eq!(way.goes(Move::Forward), (Place::Audio, false));
+    way.shell().invoke_discard();
+    way.opened.work_done();
+    assert!(way.plays());
+    assert_eq!(way.goes(Move::Back), (Place::Audio, false));
+}
+
+#[test]
+fn a_name_being_typed_is_kept_when_a_side_button_leaves_it() {
+    let way = Way::new("moves-typing");
+    way.open_view(Place::Gallery);
+    way.open_clip();
+    assert_eq!(way.goes(Move::Back), (Place::Gallery, false));
+    way.opened.press(Key::F2);
+    way.opened.press("x");
+    assert!(way.opened.page.gallery().is_renaming());
+    assert_eq!(way.goes(Move::Forward), (Place::Gallery, false));
+    assert_eq!(way.goes(Move::Forward), (Place::Gallery, true));
+    let playing = way.opened.page.player().path().expect("clip");
+    assert!(playing.ends_with("x.mp4"), "{playing}");
 }
 
 #[test]

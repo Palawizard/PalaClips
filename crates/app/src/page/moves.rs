@@ -9,7 +9,7 @@ use palaclips_engine::events::Localized;
 use slint::Global;
 
 use super::leaving::LeaveAction;
-use super::{Page, place_of};
+use super::{Page, end_typing, place_of};
 use crate::player::ClipToPlay;
 use crate::ui::{Modal, Shell};
 use crate::window;
@@ -40,6 +40,8 @@ impl Page {
             return;
         };
         match there.clip {
+            // The clip may be the one being renamed: its new name is saved first.
+            Some(_) if self.gallery.is_renaming() => end_typing(&self.ui),
             Some(path) => self.read_clip(path, step),
             None => self.open_by(there, step),
         }
@@ -114,6 +116,7 @@ impl Page {
             }
             return;
         }
+        self.next_asked();
         if let Some(clip) = self.player.close() {
             self.navigation.borrow_mut().open(&exit, Move::Back);
             self.gallery.show_on(clip.path);
@@ -188,7 +191,11 @@ impl Page {
         }
         // The next press goes past a clip that cannot be read, even for now.
         if let Err(error) = &found
-            && (step != Move::Visit || GONE.contains(&error.code))
+            && if step == Move::Visit {
+                GONE.contains(&error.code)
+            } else {
+                error.code != "library_loading"
+            }
         {
             self.forget(&[path]);
         }

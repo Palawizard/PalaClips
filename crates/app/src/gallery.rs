@@ -101,8 +101,12 @@ impl GalleryPage {
         self.show();
     }
 
+    pub fn is_renaming(&self) -> bool {
+        self.state.borrow().renaming.is_some()
+    }
+
     pub fn throws_away(&self, path: &str) -> bool {
-        self.state.borrow().trash.hides(path)
+        self.state.borrow().throws_away(path)
     }
 
     pub fn hide(&self) {
