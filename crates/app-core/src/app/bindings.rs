@@ -3,6 +3,7 @@ use palaclips_engine::events::{Localized, Severity};
 use super::AppCore;
 use crate::actions;
 use crate::hotkeys::{self, HotkeyAction, Hotkeys, Shortcut};
+use crate::i18n;
 use crate::status::{HOTKEY_UNAVAILABLE, HOTKEYS_TAKEN, alert, hotkey_unavailable};
 
 const HOTKEYS_INVALID: &str = "hotkeys_invalid";
@@ -27,6 +28,15 @@ impl AppCore {
             ));
         }
         self.say_unavailable(&self.register_hotkeys(&self.usable_hotkeys()));
+        // Nobody looks at the app when it starts with Windows.
+        let alerts = self.status().unwrap_or_default().alerts;
+        let taken = alerts
+            .iter()
+            .find(|alert| alert.text.code == HOTKEY_UNAVAILABLE);
+        if let Some(taken) = taken {
+            let body = i18n::render(self.language(), &taken.text);
+            self.tell_quietly("toast.hotkeyUnavailable", body);
+        }
     }
 
     // An alert that still holds is left as it is: raised again, it would come back once closed.
@@ -347,6 +357,14 @@ mod tests {
         let alerts = app.core.status().expect("status").alerts;
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].text.code, "hotkey_unavailable");
+        let [(title, body)] = &app.shell.toasts()[..] else {
+            panic!("{:?}", app.shell.toasts());
+        };
+        assert_eq!(title, "Raccourci indisponible");
+        assert!(body.contains("Alt+F10"), "{body}");
+        assert!(app.shell.sounds().is_empty());
+        app.core.resume_hotkeys();
+        assert_eq!(app.shell.toasts().len(), 1, "told at launch only");
     }
 
     #[test]

@@ -592,6 +592,7 @@
     "recordingStopped": "Grabación detenida",
     "recordingNotRecovered": "Grabación no recuperada",
     "replayStopped": "Repetición detenida",
+    "hotkeyUnavailable": "Atajo no disponible",
     "captureInterrupted": "Captura interrumpida",
     "clipInProgress": "Clip en curso",
     "clipInProgressBody": "+{seconds} s",

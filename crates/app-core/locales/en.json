@@ -592,6 +592,7 @@
     "recordingStopped": "Recording stopped",
     "recordingNotRecovered": "Recording not recovered",
     "replayStopped": "Replay stopped",
+    "hotkeyUnavailable": "Hotkey not available",
     "captureInterrupted": "Capture interrupted",
     "clipInProgress": "Clip in progress",
     "clipInProgressBody": "+{seconds} s",
