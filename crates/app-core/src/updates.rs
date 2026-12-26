@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use palaclips_engine::events::{EngineState, Localized, Severity};
+use palaclips_engine::events::{Localized, Severity};
 use url::Url;
 
 use crate::AppCore;
@@ -73,7 +73,7 @@ impl AppCore {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::events::EngineEvent;
+    use palaclips_engine::events::{EngineEvent, EngineState};
 
     use super::*;
     use crate::compress::JobState;
