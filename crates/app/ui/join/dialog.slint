@@ -9,7 +9,6 @@ component Row inherits Rectangle {
     in property <JoinRow> shown;
     in property <int> index;
     property <int> requests: Join.focus-requests;
-    property <bool> last: root.index == Join.rows.length - 1;
 
     // The focus follows the clip, to move it again.
     function shift(by-up: bool, had-focus: bool) {
@@ -20,7 +19,7 @@ component Row inherits Rectangle {
     changed requests => {
         if Join.asked-row == root.index {
             // At the end of the list, only the other way is left.
-            if root.last || (Join.asked-up && root.index > 0) { up.take-focus(); } else { down.take-focus(); }
+            if !root.shown.can-sink || (Join.asked-up && root.shown.can-rise) { up.take-focus(); } else { down.take-focus(); }
         }
     }
 
