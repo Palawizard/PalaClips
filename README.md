@@ -67,7 +67,7 @@ Anti-Cheat.
   remembered per clip; Full mix muted on opening so nothing plays twice), full screen, smooth
   scrubbing even on long HEVC clips, trim with the mouse or by typing the times, export next to
   the original or in its place, or copy the file to paste it into Discord.
-- Compress to a target size: 20 MB for Discord, 50 or 500 MB for Nitro, or any size;
+- Compress to a target size: 20 MB for Discord, 50 MB for Nitro Basic, 1 GB for Nitro, or any size;
   resolution and frame rate follow the size, and the final size is checked. From the gallery (one
   or several clips), the player, or by dragging files from File Explorer. In the player, *Compress and
   copy* puts the result straight in the clipboard.

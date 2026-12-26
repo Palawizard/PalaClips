@@ -1081,7 +1081,7 @@
       "nitro": "Nitro",
       "other": "Otro"
     },
-    "presetLabel": "{size} MB · {name}",
+    "presetLabel": "{size} · {name}",
     "codec": "Códec",
     "av1Warning": "AV1: muchas veces no se reproduce en el móvil con Discord.",
     "allTracks": "Conservar todas las pistas",

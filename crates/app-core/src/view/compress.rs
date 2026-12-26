@@ -22,6 +22,11 @@ fn megabytes(language: Language, value: f64) -> String {
 }
 
 pub fn target(language: Language, target_bytes: u64) -> String {
+    let gigabyte = BYTES_PER_MB as u64 * 1_000;
+    if target_bytes >= gigabyte && target_bytes.is_multiple_of(gigabyte) {
+        let value = number(language, (target_bytes / gigabyte) as f64, 0);
+        return phrase(language, "units.gb", &[("value", value.into())]);
+    }
     megabytes(language, target_bytes as f64 / BYTES_PER_MB)
 }
 
@@ -51,6 +56,7 @@ pub fn preset_choices(language: Language) -> Vec<Offer<Preset>> {
         match preset.megabytes() {
             None => name,
             Some(size) => {
+                let size = target(language, u64::from(size) * BYTES_PER_MB as u64);
                 let params = [("size", size.into()), ("name", name.into())];
                 phrase(language, "compress.presetLabel", &params)
             }

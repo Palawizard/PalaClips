@@ -1081,7 +1081,7 @@
       "nitro": "Nitro",
       "other": "其他"
     },
-    "presetLabel": "{size} MB · {name}",
+    "presetLabel": "{size} · {name}",
     "codec": "编码格式",
     "av1Warning": "在 Discord 手机版中，使用 AV1 编码的视频经常无法播放。",
     "allTracks": "保留所有音轨",

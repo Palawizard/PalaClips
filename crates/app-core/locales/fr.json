@@ -1081,7 +1081,7 @@
       "nitro": "Nitro",
       "other": "Autre"
     },
-    "presetLabel": "{size} Mo · {name}",
+    "presetLabel": "{size} · {name}",
     "codec": "Codec",
     "av1Warning": "AV1 : souvent illisible sur téléphone dans Discord.",
     "allTracks": "Garder toutes les pistes",
