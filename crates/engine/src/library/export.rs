@@ -8,6 +8,7 @@ use rsmpeg::swscale::SwsContext;
 use serde::Deserialize;
 
 use super::SAME_IMAGE_SECS;
+use super::ensure_free_space;
 use super::losses::Losses;
 use super::sounds::{MixedTrack, Part, Sounds};
 use super::streams::{Stream, Streams, UNKNOWN_FPS};
@@ -159,6 +160,9 @@ impl<'a> Export<'a> {
         let input = open_input(&request.source)?;
         let streams = Streams::of(&input);
         let video = streams.video()?;
+        if let Some(dir) = partial.parent() {
+            ensure_free_space(dir, request.size_bytes(streams.duration_secs)?)?;
+        }
         let precise = if request.precise {
             Some(PreciseVideo::open(&request.source, &streams, encoders)?)
         } else {
@@ -287,6 +291,14 @@ impl<'a> Export<'a> {
 }
 
 impl ExportRequest {
+    // A new encoding aims at the bitrate of the source: both ways write about its share of the file.
+    fn size_bytes(&self, duration_secs: f64) -> Result<u64> {
+        let whole = std::fs::metadata(&self.source)?.len();
+        let asked = self.end_secs.min(duration_secs) - self.start_secs.max(0.0);
+        let share = (asked / duration_secs).clamp(0.0, 1.0);
+        Ok((whole as f64 * share) as u64)
+    }
+
     fn sounds(&self, sounds: &[Stream]) -> Result<Sounds> {
         if !self.mix || self.tracks.is_empty() {
             return Sounds::copied(sounds, &self.tracks);

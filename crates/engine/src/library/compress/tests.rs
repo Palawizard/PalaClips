@@ -1,5 +1,5 @@
 use super::*;
-use crate::library::first_luma;
+use crate::library::{FREE_BYTES, STOP_FREE_BYTES, first_luma};
 
 fn source(width: u32, height: u32, fps: f64, seconds: f64, megabytes: u64) -> SourceInfo {
     SourceInfo {
@@ -386,6 +386,40 @@ fn a_cancelled_compression_leaves_no_file() -> Result<()> {
         "{result:?}"
     );
     assert!(!request.output.exists());
+    assert!(!crate::library::partial_path(&request.output).exists());
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
+fn a_compression_that_would_fill_the_disk_is_refused_before_it_is_written() -> Result<()> {
+    let dir = crate::library::scratch("compress", "no-room");
+    let input = dir.join("source.mp4");
+    crate::library::write_source(&input, 3);
+    let info = probe_source(&input)?;
+    let target = 500_000;
+    let request = CompressRequest {
+        output: compressed_name(&input, target),
+        plan: plan(
+            &info,
+            target,
+            CompressCodec::Av1,
+            true,
+            None,
+            info.duration_secs,
+        )?,
+        source: input,
+        target_bytes: target,
+        codec: CompressCodec::Av1,
+        all_tracks: true,
+        audio: None,
+        start_secs: 0.0,
+        end_secs: None,
+    };
+    FREE_BYTES.set(Some(STOP_FREE_BYTES + 1_000));
+    let result = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false));
+    FREE_BYTES.set(None);
+    assert!(matches!(result, Err(EngineError::DiskFull)), "{result:?}");
     assert!(!crate::library::partial_path(&request.output).exists());
     std::fs::remove_dir_all(&dir).ok();
     Ok(())

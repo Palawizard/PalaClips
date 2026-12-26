@@ -163,8 +163,21 @@ fn game_of(root: &Path, clip: &Path) -> String {
 pub const STOP_FREE_BYTES: u64 = 300_000_000;
 pub const WARN_FREE_BYTES: u64 = 2_000_000_000;
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static FREE_BYTES: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+fn free_bytes(dir: &Path) -> Result<u64> {
+    #[cfg(test)]
+    if let Some(free) = FREE_BYTES.get() {
+        return Ok(free);
+    }
+    Ok(disk_space(dir)?.free_bytes)
+}
+
 pub fn ensure_free_space(dir: &Path, needed: u64) -> Result<u64> {
-    let free = disk_space(dir)?.free_bytes;
+    let free = free_bytes(dir)?;
     if free < needed.saturating_add(STOP_FREE_BYTES) {
         return Err(EngineError::DiskFull);
     }
