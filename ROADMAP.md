@@ -38,7 +38,7 @@ PalaClips needs Windows 11 today. Windows 10 version 2004 (build 19041) and late
 ## 4. Other leads, to be decided
 
 - Signing the installer (Authenticode) so Windows SmartScreen no longer warns.
-- More interface languages than French, English and Spanish.
+- More interface languages than French, English, Spanish and Simplified Chinese.
 - Long-run checks: memory over hundreds of saves and multi-hour sessions.
 
 ## Done

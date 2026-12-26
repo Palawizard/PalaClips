@@ -12,6 +12,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Boutons latéraux de la souris : Précédent sort du plein écran, ferme le clip, puis revient à la page d'avant ;
   Suivant refait le chemin et rouvre le clip. Des changements non appliqués posent la même question qu'un clic
   dans la barre latérale (#173).
+- Interface et installeur en chinois simplifié, d'office sur un Windows dans cette langue ou au choix dans
+  Réglages → Général. Traduction de @Well2333 (#190).
 
 ### Modifié
 - Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande

@@ -666,7 +666,7 @@
     "replay_folder_unavailable": "PalaClips 无法将回放缓冲到“{path}”，已改用默认文件夹。",
     "explorer_failed": "无法打开文件资源管理器（{detail}）。",
     "calibration_failed": "校准失败。{reason}。",
-    "app_already_tracked": "已为“{name}”添加音轨。",
+    "app_already_tracked": "“{name}”已有音轨。",
     "app_already_listed": "“{name}”已在列表中。",
     "track_name_taken": "音轨名称“{name}”已被占用。",
     "not_an_application": "此文件不是应用程序。",
