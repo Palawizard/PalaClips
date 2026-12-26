@@ -646,7 +646,7 @@
     "interface_failed": "la interfaz no ha podido abrirse ({detail}). Vuelve a abrir PalaClips y, si el mensaje aparece otra vez, reinicia Windows.",
     "diagnostic_failed": "no se ha podido exportar el diagnóstico: {detail}",
     "invalid_config": "ajuste no válido: {detail}",
-    "no_hardware_encoder": "no ha funcionado ningún codificador de la tarjeta gráfica: actualiza su controlador o elige «Procesador» en Ajustes → Repetición y calidad",
+    "no_hardware_encoder": "no ha funcionado ningún codificador de la tarjeta gráfica: actualiza su controlador o elige «Procesador» en Ajustes → Repetición y calidad → Avanzado",
     "no_video_encoder": "no ha funcionado ningún codificador de vídeo, ni en la tarjeta gráfica ni en el procesador: actualiza Windows y el controlador gráfico y reinicia PalaClips",
     "codec_unavailable": "PalaClips no puede codificar {codec} en este PC con el codificador elegido: elige otro códec",
     "unsupported_windows_build": "capturar el audio de cada aplicación exige Windows 11 (compilación 20348 o posterior): actualiza Windows",

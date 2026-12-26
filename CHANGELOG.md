@@ -32,13 +32,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   plus simple : "Tampon" devient "Replay gardé", "Intervalle d'images clés" devient "Écart entre points de coupe".
 - Réglages : un repère marque ceux qui redémarrent le replay armé. Chaque section a son bouton
   "Valeurs par défaut...", "Général" est classé par sujet, et la lecture et la galerie ont leur section.
+  Les réglages de l'ancienne section "Enregistrement" sont dans l'onglet Enregistrement de Replay et qualité.
 - Page Audio : le décalage et le gain d'une piste sont derrière un bouton. Ils restent affichés s'ils ne sont
-  pas à zéro. Le calibrage est sous les pistes.
+  pas à zéro. Le calibrage est sous les pistes, et son conseil sur Voicemeeter ne s'affiche que si une
+  application de ce genre tourne.
 - Compression : la page dit où ira le fichier avant de lancer, et la taille "Nitro" passe de 500 Mo à 1 Go,
   la nouvelle limite de Discord.
 - Page Capture : les options sont sous les écrans et les fenêtres.
 - Premier lancement : le replay ne s'arme plus tout seul au démarrage tant que l'assistant n'est ni terminé ni
   passé. Le micro n'est donc plus capturé avant la réponse à la question du son.
+- "Montrer" et "Ouvrir le dossier" s'appellent partout "Ouvrir l'emplacement".
 - Page État : une alerte tient sur une ligne, avec un bouton vers le réglage quand il y en a un pour la
   corriger. Un chevron ouvre le texte entier, et "Tout masquer" retire toutes les alertes. Avec trois alertes, les pistes restent
   visibles dans la plus petite fenêtre.

@@ -646,7 +646,7 @@
     "interface_failed": "无法打开界面（{detail}）。请重启 PalaClips。如果问题仍然存在，请重启 Windows。",
     "diagnostic_failed": "无法导出诊断信息（{detail}）",
     "invalid_config": "设置无效（{detail}）",
-    "no_hardware_encoder": "没有可用的显卡编码器。请更新显卡驱动，或在“设置 → 回放与画质”中将编码器设为“CPU”",
+    "no_hardware_encoder": "没有可用的显卡编码器。请更新显卡驱动，或在“设置 → 回放与画质 → 高级”中将编码器设为“CPU”",
     "no_video_encoder": "显卡和 CPU 都没有可用的视频编码器。请更新 Windows 和显卡驱动，然后重启 PalaClips",
     "codec_unavailable": "在这台电脑上，所选编码器不支持 {codec}。请选择其他编码格式",
     "unsupported_windows_build": "要单独捕获各应用的音频，需要 Windows 11（内部版本 20348 或更高）。请更新 Windows",

@@ -646,7 +646,7 @@
     "interface_failed": "the interface could not open ({detail}). Start PalaClips again and, if the message comes back, restart Windows.",
     "diagnostic_failed": "couldn't export diagnostics: {detail}",
     "invalid_config": "invalid setting: {detail}",
-    "no_hardware_encoder": "no graphics card encoder worked: update your graphics driver, or pick “Processor” in Settings → Replay & quality",
+    "no_hardware_encoder": "no graphics card encoder worked: update your graphics driver, or pick “Processor” in Settings → Replay & quality → Advanced",
     "no_video_encoder": "no video encoder worked, neither on the graphics card nor on the processor: update Windows and your graphics driver, then restart PalaClips",
     "codec_unavailable": "PalaClips can't encode {codec} on this PC with the chosen encoder: pick another codec",
     "unsupported_windows_build": "per-app audio capture needs Windows 11 (build 20348 or later): update Windows",
