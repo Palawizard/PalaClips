@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 use palaclips_engine::chime::Sound;
 use palaclips_engine::events::Localized;
 
-use crate::actions::{CLIP_INCOMPLETE, file_name};
+use crate::actions::CLIP_INCOMPLETE;
 use crate::compress::{CompressJob, JobState};
 use crate::export::ExportFinished;
+use crate::view::drafts::file_name;
 use crate::view::format::bytes;
 use crate::{AppCore, AppEvent, i18n};
 
@@ -181,7 +182,7 @@ impl AppCore {
 
     fn confirm_file(&self, title: &str, path: &str) {
         let opens = Opens::Clip(path.to_owned());
-        self.confirm(title, file_name(path), opens, vec![path.into()]);
+        self.confirm(title, file_name(path).to_owned(), opens, vec![path.into()]);
     }
 
     // One notification for the whole queue, once nothing is left to compress.
@@ -203,7 +204,7 @@ impl AppCore {
         {
             unseen.push((path.clone(), *bytes));
         }
-        if self.compress_jobs().iter().any(|job| !job.is_finished()) {
+        if self.is_compressing() {
             return;
         }
         let done = std::mem::take(&mut *unseen);
@@ -427,7 +428,7 @@ mod tests {
             told(&app, app.held_job("a.mp4", done(path)), Sight::Closed);
             let notice = app.shell.notices().pop().expect("told");
             assert_eq!(notice.opens, opens);
-            assert!(notice.body.starts_with(&file_name(path)), "{}", notice.body);
+            assert!(notice.body.starts_with(file_name(path)), "{}", notice.body);
             assert!(notice.body.contains("Mo"), "{}", notice.body);
         }
     }

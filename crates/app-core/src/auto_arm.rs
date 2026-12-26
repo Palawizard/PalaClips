@@ -289,7 +289,7 @@ impl AppCore {
             game.may_be(exe) && self.shell.is_running(exe)
         });
         let status = self.status().ok()?;
-        following.order(status.state, status.clip_ends_at_ms.is_some())
+        following.order(status.state, status.has_a_clip_running())
     }
 
     fn run_for_the_games(&self, order: Action, following: &Following) {

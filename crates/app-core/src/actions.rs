@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use palaclips_engine::events::{EngineState, Localized, Severity};
 use palaclips_engine::{EngineError, Result};
 use serde::Serialize;
@@ -7,6 +5,7 @@ use serde::Serialize;
 use crate::hotkeys::HotkeyAction;
 use crate::notice::Opens;
 use crate::status::alert;
+use crate::view::drafts::file_name;
 use crate::{AppCore, i18n};
 
 const ACTION_FAILED: &str = "action_failed";
@@ -37,14 +36,6 @@ pub(crate) fn incomplete_clip(source: &str, reason: &Localized) -> Localized {
     Localized::new(CLIP_INCOMPLETE)
         .with("clip", file_name(source))
         .with("reason", reason)
-}
-
-pub(crate) fn file_name(path: &str) -> String {
-    let name = Path::new(path).file_name();
-    name.map_or_else(
-        || path.to_owned(),
-        |name| name.to_string_lossy().into_owned(),
-    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -260,7 +260,7 @@ impl StatusPage {
         }
         shown.set_clips_loaded(state.clips.is_known());
         self.show_messages(&shown, state, language);
-        self.follow_countdown(status.clip_ends_at_ms.is_some());
+        self.follow_countdown(status.has_a_clip_running());
     }
 
     // The focus goes to a line next to the one it was on when that one leaves, else to the tracks.

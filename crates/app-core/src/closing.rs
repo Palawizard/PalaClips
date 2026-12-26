@@ -20,14 +20,14 @@ impl AppCore {
         let status = self.status().unwrap_or_default();
         Stops {
             recording: status.state == EngineState::Recording,
-            clip: status.clip_ends_at_ms.is_some(),
+            clip: status.has_a_clip_running(),
             files: self.is_writing_files(),
         }
     }
 
     fn is_writing_files(&self) -> bool {
         let exports = self.exports.lock().is_ok_and(|running| !running.is_empty());
-        exports || self.compress_jobs().iter().any(|job| !job.is_finished())
+        exports || self.is_compressing()
     }
 
     // Said once, and only counted as said when a notification could say it.

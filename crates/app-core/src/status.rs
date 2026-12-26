@@ -82,6 +82,11 @@ pub struct AppStatus {
 }
 
 impl AppStatus {
+    // A clip that was asked for is still taking what comes after the press.
+    pub fn has_a_clip_running(&self) -> bool {
+        self.clip_ends_at_ms.is_some()
+    }
+
     pub fn replay_failed(&self) -> bool {
         let failed = |alert: &ActiveAlert| REPLAY_FAILURES.contains(&alert.text.code);
         self.state == EngineState::Idle && self.alerts.iter().any(failed)

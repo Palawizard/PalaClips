@@ -193,7 +193,7 @@ impl AppCore {
         let unavailable = self.unavailable_hotkeys().into_iter();
         TrayState {
             engine: status.state,
-            clip_in_progress: status.clip_ends_at_ms.is_some(),
+            clip_in_progress: status.has_a_clip_running(),
             replay_secs: self.config().replay.duration_secs,
             hotkeys: unavailable.fold(self.hotkeys_in_use(), |hotkeys, action| {
                 hotkeys.with(action, None)
