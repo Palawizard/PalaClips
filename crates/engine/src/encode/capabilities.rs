@@ -261,7 +261,7 @@ fn axis_limit(mut works: impl FnMut(u32) -> bool) -> Option<u32> {
     (!works(high)).then_some(low)
 }
 
-pub fn probe_formats(target: &EncoderTarget, mut found: impl FnMut(Finding)) -> Result<()> {
+pub fn probe_formats(target: &EncoderTarget, found: impl FnMut(Finding)) -> Result<()> {
     route_ffmpeg_logs();
     let codec = CString::new(target.name.as_str())
         .ok()
@@ -290,33 +290,56 @@ pub fn probe_formats(target: &EncoderTarget, mut found: impl FnMut(Finding)) -> 
         inputs.push(preferred);
     }
     inputs.sort_by_key(|&input| input != preferred);
+    let roomy = |size, output| {
+        let free = crate::paths::physical_memory().map(|(_, free)| free);
+        free.is_some_and(|free| enough_memory(size, output, probe.device.is_some(), free))
+    };
+    search(
+        &inputs,
+        |input, size| probe.sample(input, size),
+        roomy,
+        found,
+    )
+}
+
+fn search(
+    inputs: &[ffi::AVPixelFormat],
+    sample: impl Fn(ffi::AVPixelFormat, Size) -> Result<Layout>,
+    roomy: impl Fn(Size, Layout) -> bool,
+    mut found: impl FnMut(Finding),
+) -> Result<()> {
     let mut known = Vec::new();
-    for input in inputs {
-        let output = match probe.sample(input, REFERENCE) {
-            Ok(output) => output,
+    let mut working = None;
+    for &input in inputs {
+        let refused = match sample(input, REFERENCE) {
+            Ok(output) if known.contains(&output) => continue,
+            Ok(output) => {
+                known.push(output);
+                working = Some(input);
+                // Told before its limits: a driver can bring the process down while they are searched.
+                found(Finding::Format(FormatCapability::unmeasured(output)));
+                match limits(
+                    output,
+                    |size| sample(input, size),
+                    |size| roomy(size, output),
+                ) {
+                    Ok(measured) => {
+                        found(Finding::Format(measured));
+                        continue;
+                    }
+                    Err(error) => format!("limits of {output}: {error}"),
+                }
+            }
             Err(error) => {
                 let asked = layout(input).map(|asked| asked.to_string());
-                let asked = asked.unwrap_or_default();
-                found(Finding::Refused(format!("{asked}: {error}")));
-                continue;
+                format!("{}: {error}", asked.unwrap_or_default())
             }
         };
-        if known.contains(&output) {
-            continue;
+        found(Finding::Refused(refused));
+        // A driver that stopped answering refuses what worked too: the list would look complete.
+        if let Some(working) = working {
+            sample(working, REFERENCE)?;
         }
-        known.push(output);
-        // Told before its limits: a driver can bring the process down while they are searched.
-        found(Finding::Format(FormatCapability::unmeasured(output)));
-        let roomy = |size| {
-            let free = crate::paths::physical_memory().map(|(_, free)| free);
-            free.is_some_and(|free| enough_memory(size, output, probe.device.is_some(), free))
-        };
-        found(
-            match limits(output, |size| probe.sample(input, size), roomy) {
-                Ok(measured) => Finding::Format(measured),
-                Err(error) => Finding::Refused(format!("limits of {output}: {error}")),
-            },
-        );
     }
     Ok(())
 }
@@ -333,6 +356,43 @@ mod tests {
         assert_eq!(axis_limit(|n| n <= 6144 && n % 16 == 0), Some(6144));
         assert_eq!(axis_limit(|_| true), None);
         assert_eq!(axis_limit(|_| false), None);
+    }
+
+    #[test]
+    fn a_driver_that_stops_answering_ends_the_search_and_a_refused_format_does_not() {
+        let inputs = [
+            ffi::AV_PIX_FMT_YUV420P,
+            ffi::AV_PIX_FMT_YUV422P,
+            ffi::AV_PIX_FMT_YUV444P,
+        ];
+        let search = |answers: &dyn Fn(ffi::AVPixelFormat) -> bool| {
+            let mut told = Vec::new();
+            let sample = |input, _| match layout(input).filter(|_| answers(input)) {
+                Some(output) => Ok(output),
+                None => Err(EngineError::Encoder("refused".into())),
+            };
+            let ended = super::search(
+                &inputs,
+                sample,
+                |_, _| false,
+                |finding| {
+                    if let Finding::Format(row) = finding {
+                        row.keep_in(&mut told);
+                    }
+                },
+            );
+            let told: Vec<_> = told.into_iter().map(|row| row.chroma).collect();
+            (told, ended.is_ok())
+        };
+        let without_422 = search(&|input| input != ffi::AV_PIX_FMT_YUV422P);
+        assert_eq!(without_422, (vec!["4:2:0".into(), "4:4:4".into()], true));
+        let lost = std::cell::Cell::new(false);
+        let stops = search(&|input| {
+            lost.set(lost.get() || input == ffi::AV_PIX_FMT_YUV422P);
+            !lost.get()
+        });
+        assert_eq!(stops, (vec!["4:2:0".into()], false));
+        assert_eq!(search(&|_| false), (vec![], true));
     }
 
     #[test]
