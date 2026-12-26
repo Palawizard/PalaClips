@@ -152,7 +152,7 @@ impl Scene<'_> {
             let picture = pictures.of(&clip.into());
             ClipCard {
                 path: clip.path.as_str().into(),
-                name: clip_name(self.language, clip).into(),
+                name: clip_name(clip).into(),
                 age: relative_time(
                     self.language,
                     &calendar.zone,

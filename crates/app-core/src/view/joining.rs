@@ -120,8 +120,8 @@ impl Joining {
     pub fn lines(&self, calendar: &Calendar) -> Vec<JoinLine> {
         let language = calendar.language;
         let lines = self.clips.iter().map(|clip| {
-            let title = clip_title(language, clip);
-            let named = |key| phrase(language, key, &[("name", title.as_str().into())]);
+            let title = clip_title(clip);
+            let named = |key| phrase(language, key, &[("name", title.into())]);
             JoinLine {
                 detail: format!(
                     "{} · {}",
@@ -130,7 +130,7 @@ impl Joining {
                 ),
                 up: named("join.up"),
                 down: named("join.down"),
-                title,
+                title: title.to_owned(),
             }
         });
         lines.collect()

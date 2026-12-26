@@ -31,15 +31,15 @@ impl Scene<'_> {
         selected: bool,
     ) -> GalleryCard {
         let language = self.calendar.language;
-        let title = clip_title(language, clip);
-        let named = |key| phrase(language, key, &[("name", title.as_str().into())]).into();
+        let title = clip_title(clip);
+        let named = |key| phrase(language, key, &[("name", title.into())]).into();
         GalleryCard {
             path: clip.path.as_str().into(),
             index: place.index as i32,
             x: place.x,
             y: place.y,
             file_name: clip.name.as_str().into(),
-            game: game_beside_the_title(language, clip).into(),
+            game: game_beside_the_title(clip).into(),
             time: card_time(self.calendar, self.sort, clip.modified_ms).into(),
             size: bytes(language, clip.size_bytes, 0).into(),
             duration: clock(clip.duration_secs).into(),
