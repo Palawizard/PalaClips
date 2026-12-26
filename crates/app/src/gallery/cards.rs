@@ -8,9 +8,9 @@ use slint::Global;
 use slint::language::KeyEvent;
 
 use super::keys::{Command, command};
-use super::{GalleryPage, scene};
+use super::{DOUBLE_CLICK, GalleryPage, scene};
 use crate::ui::Gallery;
-use crate::wiring::{handler, indexed, with};
+use crate::wiring::{after, handler, indexed, with};
 
 impl GalleryPage {
     fn focus_card(&self, index: usize) {
@@ -26,8 +26,29 @@ impl GalleryPage {
         }
     }
 
-    fn press(&self, index: usize, pick: Pick) {
+    fn press(self: &Rc<Self>, index: usize, held: Pick) {
+        let one = held == Pick::Only;
+        let pick = if one && self.core.player().play_on_click {
+            Pick::None
+        } else {
+            held
+        };
         self.state.borrow_mut().pick(index, pick);
+        // The second press of a double click must find the card, not the bar that would cover it.
+        if one && !Gallery::get(&self.ui).get_selection_bar() {
+            self.bar_waits.set(true);
+            after(
+                &Rc::downgrade(self),
+                &self.timers.bar,
+                DOUBLE_CLICK,
+                |page| {
+                    page.bar_waits.set(false);
+                    page.draw();
+                },
+            );
+        } else {
+            self.bar_waits.set(false);
+        }
         self.draw();
     }
 
@@ -47,10 +68,7 @@ impl GalleryPage {
                 self.state.borrow_mut().selection.clear();
                 self.draw();
             }
-            Command::SelectAll => {
-                self.state.borrow_mut().select_all();
-                self.draw();
-            }
+            Command::SelectAll => self.select_all(),
             Command::Act(action) => {
                 let chosen = self.targets(index);
                 let targets = action.targets(self.state.borrow().listed(), index, chosen);
@@ -72,7 +90,7 @@ impl GalleryPage {
         };
         let selected = state.selection.has(&path);
         if !selected {
-            state.pick(index, Pick::Alone);
+            state.pick(index, Pick::None);
         }
         let targets = state.selection.targets(state.listed(), index);
         let rows = card_menu(self.core.language(), &targets, selected);
@@ -96,6 +114,11 @@ impl GalleryPage {
     fn menu_closed(&self) {
         self.state.borrow_mut().menu = None;
         self.load_if_late();
+    }
+
+    fn select_all(&self) {
+        self.state.borrow_mut().select_all();
+        self.draw();
     }
 
     fn clear_selection(&self) {
@@ -148,12 +171,13 @@ impl GalleryPage {
         shown.on_leave_name(move |name| with(&page, |page| page.rename(&name, true)));
         shown.on_stop_renaming(handler(self, |page| page.stop_renaming()));
         shown.on_undo(handler(self, |page| page.undo()));
-        shown.on_trash(handler(self, |page| {
-            page.act_on_selected(CardAction::Trash)
-        }));
-        shown.on_compress(handler(self, |page| {
-            page.act_on_selected(CardAction::Compress);
-        }));
+        let selected = |action| handler(self, move |page| page.act_on_selected(action));
+        shown.on_copy(selected(CardAction::Copy));
+        shown.on_favorite(selected(CardAction::Favorite));
+        shown.on_compress(selected(CardAction::Compress));
+        shown.on_join(selected(CardAction::Join));
+        shown.on_trash(selected(CardAction::Trash));
+        shown.on_select_all(handler(self, |page| page.select_all()));
         shown.on_box_closed(handler(self, |page| page.box_closed()));
         shown.on_clear_selection(handler(self, |page| page.clear_selection()));
     }

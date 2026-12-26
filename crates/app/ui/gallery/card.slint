@@ -1,7 +1,7 @@
 import { Theme, Icon, Hint } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { IconButton } from "../controls.slint";
-import { ClipTile, TrackPills } from "../clip-tile.slint";
+import { IconButton, Pressable } from "../controls.slint";
+import { ClipTile, PickMark, TrackPills } from "../clip-tile.slint";
 import { TextField } from "../fields.slint";
 import { Menus, MenuOwner, MenuPlace } from "../menu.slint";
 import { Shell } from "../model.slint";
@@ -67,9 +67,12 @@ export component Card inherits ClipTile {
     in property <GalleryCard> card;
     property <int> requests: Gallery.focus-requests;
     property <bool> renaming: Gallery.renaming != "" && Gallery.renaming == root.card.path;
-    property <bool> over: root.hovered || star.hovered || more.hovered;
+    property <bool> over: root.hovered || check.hovered || play.hovered || star.hovered || more.hovered;
     property <length> body: root.picture-height;
     property <bool> picking;
+    property <bool> kept;
+    property <bool> star-shown: !root.renaming && (root.lit || root.card.favorite);
+    property <bool> more-shown: !root.renaming && root.lit;
 
     function answer-request() {
         if Gallery.wants-focus && Gallery.focused-path == root.card.path {
@@ -81,6 +84,13 @@ export component Card inherits ClipTile {
     function open-menu(place: MenuPlace, by-keys: bool) {
         Gallery.open-menu(root.card.index);
         menu.show(Gallery.menu, root.card.actions, place, -1, by-keys);
+    }
+
+    function answer-right-button(event: PointerEvent, x: length, y: length) {
+        if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+            root.take-focus-by-mouse();
+            root.open-menu({ x: x, y: y }, false);
+        }
     }
 
     x: root.card.x;
@@ -107,14 +117,19 @@ export component Card inherits ClipTile {
         root.picking = false;
     }
     pointed(event) => {
+        if event.kind == PointerEventKind.up && root.kept {
+            root.kept = false;
+            Gallery.press(root.card.index, false, false);
+        }
         if event.kind != PointerEventKind.down { return; }
-        if event.button == PointerEventButton.right {
-            root.take-focus-by-mouse();
-            root.open-menu({ x: root.absolute-position.x + root.pointer-x, y: root.absolute-position.y + root.pointer-y }, false);
-        } else if event.button == PointerEventButton.left {
+        root.kept = false;
+        root.answer-right-button(event, root.absolute-position.x + root.pointer-x, root.absolute-position.y + root.pointer-y);
+        if event.button == PointerEventButton.left {
             root.take-focus-by-mouse();
             root.picking = event.modifiers.shift || event.modifiers.control;
-            Gallery.press(root.card.index, event.modifiers.shift, event.modifiers.control);
+            // The whole selection stays under the button until it is released.
+            root.kept = root.card.selected && !root.picking;
+            if !root.kept { Gallery.press(root.card.index, event.modifiers.shift, event.modifiers.control); }
         }
     }
     key(event) => {
@@ -133,41 +148,16 @@ export component Card inherits ClipTile {
         return Gallery.key(root.card.index, event) ? accept : reject;
     }
 
-    if root.over && !root.renaming: Rectangle {
-        y: (root.picture-height - self.height) / 2;
-        width: 44px;
-        height: 44px;
-        border-radius: 22px;
-        background: Theme.ground.with-alpha(0.8);
-        Icon {
-            size: 20px;
-            source: @image-url("../icons/play-current.svg");
-            colorize: Theme.ink;
-        }
-    }
-    HorizontalLayout {
-        x: 6px;
+    if root.card.recording: Chip {
+        x: root.plate-width - self.width - 6px;
         y: 6px;
-        width: self.preferred-width;
-        height: 20px;
-        spacing: 6px;
-        if root.card.selected: Rectangle {
-            width: 20px;
-            border-radius: 3px;
-            background: Theme.ink;
-            Icon {
-                size: 14px;
-                source: @image-url("../icons/check.svg");
-                colorize: Theme.ground;
-            }
-        }
-        if root.card.recording: Chip { text: Texts.t("gallery.recordingChip"); }
+        text: Texts.t("gallery.recordingChip");
     }
 
     if !root.renaming: Text {
         x: 12px;
         y: root.body + 10px;
-        width: root.plate-width - 12px - 74px;
+        width: root.plate-width - 12px - (root.more-shown ? 74px : root.star-shown ? 42px : 12px);
         height: 20px;
         text: root.card.title;
         color: Theme.ink;
@@ -194,6 +184,7 @@ export component Card inherits ClipTile {
         y: root.body + 64px;
         width: root.plate-width - 24px;
         tracks: root.card.tracks;
+        Tooltip { Hint { text: root.card.track-names; } }
     }
 
     if root.card.selected: Rectangle {
@@ -202,12 +193,56 @@ export component Card inherits ClipTile {
         border-color: Theme.ink;
     }
 
+    play := Pressable {
+        x: (root.plate-width - self.width) / 2;
+        y: (root.picture-height - self.height) / 2;
+        width: 44px;
+        height: 44px;
+        radius: 22px;
+        tab-stop: false;
+        accessible-role: none;
+        opacity: root.over && !root.renaming ? 1 : 0;
+        enabled: !root.renaming;
+        fill: self.hovered ? Theme.ground : Theme.ground.with-alpha(0.8);
+        pointed(event) => {
+            root.answer-right-button(event, self.absolute-position.x + self.pointer-x, self.absolute-position.y + self.pointer-y);
+        }
+        clicked => {
+            root.take-focus-by-mouse();
+            Gallery.open(root.card.path);
+        }
+        Icon {
+            size: 20px;
+            source: @image-url("../icons/play-current.svg");
+            colorize: Theme.ink;
+        }
+    }
+    check := Pressable {
+        x: 2px;
+        y: 2px;
+        width: 32px;
+        height: 32px;
+        radius: 16px;
+        tab-stop: false;
+        opacity: root.card.selected || Gallery.selected > 0 || (root.lit && !root.renaming) ? 1 : 0;
+        enabled: !root.renaming;
+        label: root.card.selected ? Texts.t("gallery.unselect") : Texts.t("gallery.select");
+        pointed(event) => {
+            root.answer-right-button(event, self.absolute-position.x + self.pointer-x, self.absolute-position.y + self.pointer-y);
+        }
+        clicked => {
+            root.take-focus-by-mouse();
+            Gallery.press(root.card.index, false, true);
+        }
+        PickMark { picked: root.card.selected; }
+        Tooltip { Hint { text: check.label + " (" + Texts.t("keys.select") + ")"; } }
+    }
     star := IconButton {
-        x: more.x - self.width;
+        x: root.plate-width - self.width - 6px;
         y: root.body + 4px;
         side: 32px;
         tab-stop: false;
-        opacity: !root.renaming && (root.lit || root.card.favorite) ? 1 : 0;
+        opacity: root.star-shown ? 1 : 0;
         enabled: !root.renaming;
         icon: root.card.favorite ? @image-url("../icons/star-current.svg") : @image-url("../icons/star.svg");
         tone: self.hovered || root.card.favorite ? Theme.ink : Theme.ink-3;
@@ -216,11 +251,11 @@ export component Card inherits ClipTile {
         Tooltip { Hint { text: star.label + " (" + Texts.t("keys.favorite") + ")"; } }
     }
     more := IconButton {
-        x: root.plate-width - self.width - 6px;
+        x: star.x - self.width;
         y: root.body + 4px;
         side: 32px;
         tab-stop: false;
-        opacity: !root.renaming && root.lit ? 1 : 0;
+        opacity: root.more-shown ? 1 : 0;
         enabled: !root.renaming;
         icon: @image-url("../icons/ellipsis.svg");
         label: root.card.actions;

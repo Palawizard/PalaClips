@@ -1,7 +1,7 @@
 use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::view::format::{bytes, clock};
 use palaclips_app_core::view::gallery::{
-    Calendar, card_description, card_time, clip_title, game_beside_the_title,
+    Calendar, card_description, card_time, clip_title, game_beside_the_title, track_names,
 };
 use palaclips_app_core::view::grid::{PlacedCard, PlacedDay};
 use palaclips_app_core::view::menu::{
@@ -57,6 +57,7 @@ impl Scene<'_> {
                 .into(),
             selected,
             tracks: track_colors(&clip.tracks, self.audio),
+            track_names: track_names(language, &clip.tracks).into(),
             title: title.into(),
         }
     }

@@ -6,7 +6,7 @@ use palaclips_engine::library::Clip;
 
 use crate::clips::Listing;
 use crate::view::filters::Filters;
-use crate::view::gallery::{Calendar, Notice, TrashNotice};
+use crate::view::gallery::{Calendar, Notice, TrashNotice, error_shown};
 use crate::view::grid::{Grid, PlacedCard, Viewport};
 use crate::view::library::PendingRefresh;
 use crate::view::menu::CardAction;
@@ -57,6 +57,14 @@ pub struct Focus {
     pub held: bool,
 }
 
+// What the page has to say, one thing at a time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Message<'a> {
+    Trash(&'a TrashNotice),
+    Error(&'a Localized),
+    Notice(&'a Notice),
+}
+
 #[derive(Debug, Default)]
 pub struct State {
     pub filters: Filters,
@@ -84,6 +92,15 @@ pub struct State {
 impl State {
     pub fn listed(&self) -> &[Clip] {
         self.clips.as_deref().unwrap_or_default()
+    }
+
+    // Only the notice about the recycle bin has an end to catch: the others wait for it.
+    pub fn message(&self) -> Option<Message<'_>> {
+        let error = error_shown(self.error.as_ref(), self.list_error.as_ref());
+        let trash = self.trash_notice.as_ref().map(Message::Trash);
+        trash
+            .or(error.map(Message::Error))
+            .or(self.notice.as_ref().map(Message::Notice))
     }
 
     pub fn ask(&mut self) -> u64 {
@@ -197,7 +214,7 @@ impl State {
         let to = self.grid.as_ref()?.neighbour(from, step);
         let clips = self.clips.as_deref()?;
         match how {
-            Move::Alone => self.selection.pick(clips, to, Pick::Alone),
+            Move::Alone => self.selection.pick(clips, to, Pick::None),
             Move::Extend => self.selection.extend(clips, from, to),
             Move::KeepSelection => {}
         }

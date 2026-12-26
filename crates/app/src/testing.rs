@@ -524,10 +524,14 @@ impl Opened {
         assert!(is_whole(self.window(), &control), "{start} is cut");
     }
 
+    // The page under a box may have a control of the same name: it is disabled meanwhile.
     pub fn item(&self, role: AccessibleRole, start: &str) -> ItemRc {
-        let mut found = self.items(role).into_iter();
-        found
-            .find(|item| label(item).starts_with(start))
+        let named = |item: &ItemRc| label(item).starts_with(start);
+        let found: Vec<ItemRc> = self.items(role).into_iter().filter(named).collect();
+        let usable = found.iter().find(|item| is_enabled(item));
+        usable
+            .or(found.first())
             .unwrap_or_else(|| panic!("no {role:?} named {start}"))
+            .clone()
     }
 }

@@ -16,6 +16,7 @@ mod changes;
 mod joining;
 mod outcomes;
 mod recycle;
+mod selecting;
 
 const NEWEST_MS: u64 = 1_699_963_200_000;
 const MINUTE_MS: u64 = 60_000;
@@ -72,7 +73,7 @@ impl Opened {
     }
 
     fn middle(&self, title: &str) -> (f32, f32) {
-        inside(&self.item(AccessibleRole::ListItem, title), 0.5, 1.0 / 3.0)
+        inside(&self.item(AccessibleRole::ListItem, title), 0.25, 1.0 / 3.0)
     }
 
     fn focus_first(&self) {
@@ -232,7 +233,7 @@ fn the_mouse_selects_one_clip_or_several() {
     }
     assert_eq!(opened.selected(), ["clip 0", "clip 2"]);
     opened.click(opened.middle("clip 1,"), left);
-    assert_eq!(opened.shown().get_selected(), 0);
+    assert_eq!(opened.selected(), ["clip 1"]);
     opened.assert_card_focus("clip 1,");
 }
 
@@ -250,6 +251,9 @@ fn one_click_plays_a_clip_only_when_asked_and_never_while_selecting() {
     assert_eq!(asked.take(), Vec::<String>::new());
     let first = opened.cards()[0].path.to_string();
 
+    app.core
+        .update(|settings| settings.player.play_on_click = true)
+        .expect("settings");
     Shell::get(opened.page.ui()).set_play_on_click(true);
     opened.settle();
     opened.click(opened.middle("clip 0,"), left);
@@ -542,7 +546,7 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     let app = TestApp::new("gallery-screen-reader");
     let opened = Opened::with(&app, clips(0..8));
     assert_eq!(opened.cards().len(), 8);
-    assert_eq!(opened.reach_every_control(), 39);
+    assert_eq!(opened.reach_every_control(), 47);
 }
 
 #[test]

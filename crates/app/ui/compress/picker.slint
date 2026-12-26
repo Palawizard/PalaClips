@@ -4,7 +4,7 @@ import { Button, ButtonKind, Scroller } from "../controls.slint";
 import { Select, TextField } from "../fields.slint";
 import { FavoritesFilter } from "../favorites.slint";
 import { DialogLayer } from "../dialog.slint";
-import { ClipTile } from "../clip-tile.slint";
+import { ClipTile, PickMark } from "../clip-tile.slint";
 import { ClipPicker, PickerCard } from "model.slint";
 
 component Card inherits ClipTile {
@@ -57,20 +57,10 @@ component Card inherits ClipTile {
     }
     key(event) => { return ClipPicker.key(root.card.index, event) ? accept : reject; }
 
-    Rectangle {
+    PickMark {
         x: root.plate-width - self.width - 6px;
         y: 6px;
-        width: 24px;
-        height: 24px;
-        border-radius: 12px;
-        border-width: 2px;
-        border-color: root.card.picked ? Theme.ink : Theme.ink.with-alpha(0.7);
-        background: root.card.picked ? Theme.ink : Theme.ground.with-alpha(0.6);
-        if root.card.picked: Icon {
-            size: 14px;
-            source: @image-url("../icons/check.svg");
-            colorize: Theme.ground;
-        }
+        picked: root.card.picked;
     }
     Text {
         x: 10px;

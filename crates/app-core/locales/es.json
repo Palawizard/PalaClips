@@ -74,6 +74,7 @@
     },
     "select": "Seleccionar",
     "unselect": "Quitar de la selección",
+    "selectAll": "Seleccionar todo",
     "clearSelection": "Anular la selección",
     "trashPendingMany": {
       "one": "Moviendo {count} clip a la papelera…",

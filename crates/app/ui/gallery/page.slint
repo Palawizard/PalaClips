@@ -8,6 +8,7 @@ import { Notice } from "../notice.slint";
 import { DashedFrame, NoClips } from "../empty.slint";
 import { Gallery, GalleryState } from "model.slint";
 import { Grid, Skeleton } from "grid.slint";
+import { SelectionBar } from "selection-bar.slint";
 
 component TitleLine inherits HorizontalLayout {
     spacing: 8px;
@@ -23,8 +24,8 @@ component TitleLine inherits HorizontalLayout {
     Rectangle { width: 4px; }
     Text {
         horizontal-stretch: 1;
-        text: Gallery.selected > 0 ? Gallery.selected-text : Gallery.count;
-        color: Gallery.selected > 0 ? Theme.ink : Theme.ink-2;
+        text: Gallery.count;
+        color: Theme.ink-2;
         font-family: Theme.score-font;
         font-size: 17px;
         font-weight: 500;
@@ -32,28 +33,13 @@ component TitleLine inherits HorizontalLayout {
         vertical-alignment: center;
         accessible-live-region: AccessibleLiveness.polite;
     }
-    if Gallery.selected > 0: Button {
-        text: Texts.t("gallery.compress");
-        icon: @image-url("../icons/shrink.svg");
-        clicked => { Gallery.compress(); }
-    }
-    if Gallery.selected > 0: Button {
-        text: Texts.t("gallery.trash");
-        icon: @image-url("../icons/trash-2.svg");
-        clicked => { Gallery.trash(); }
-    }
-    if Gallery.selected > 0: Button {
-        kind: quiet;
-        text: Texts.t("gallery.clearSelection");
-        clicked => { Gallery.clear-selection(); }
-    }
-    if Gallery.selected == 0: Select {
+    Select {
         name: Texts.t("gallery.sort");
         choices: Gallery.sorts;
         current: Gallery.sort;
         picked(index) => { Gallery.pick-sort(index); }
     }
-    if Gallery.selected == 0: Shortcuts { rows: Gallery.shortcuts; }
+    Shortcuts { rows: Gallery.shortcuts; }
 }
 
 component FilterLine inherits FlexboxLayout {
@@ -98,6 +84,9 @@ component FilterLine inherits FlexboxLayout {
 }
 
 export component GalleryPage inherits Rectangle {
+    property <string> message: Gallery.trash-notice != "" ? Gallery.trash-notice
+        : Gallery.error != "" ? Gallery.error
+        : Gallery.notice;
     VerticalLayout {
         VerticalLayout {
             padding: 20px;
@@ -107,14 +96,6 @@ export component GalleryPage inherits Rectangle {
             FilterLine { }
         }
         Rule { }
-        if Gallery.error != "": Notice { text: Gallery.error; tone: Theme.warn; }
-        if Gallery.trash-notice != "": Notice {
-            text: Gallery.trash-notice;
-            action: Texts.t("gallery.undo");
-            changed action-keeps-focus => { Gallery.undo-keeps-focus = self.action-keeps-focus; }
-            acted => { Gallery.undo(); }
-        }
-        if Gallery.notice != "": Notice { text: Gallery.notice; }
         view := Rectangle {
             property <length> top: -Gallery.content-y;
             vertical-stretch: 1;
@@ -168,5 +149,14 @@ export component GalleryPage inherits Rectangle {
                 }
             }
         }
+        if root.message != "": Notice {
+            at-bottom: true;
+            text: root.message;
+            tone: Gallery.error != "" ? Theme.warn : Theme.ink;
+            action: Gallery.trash-notice != "" ? Texts.t("gallery.undo") : "";
+            changed action-keeps-focus => { Gallery.undo-keeps-focus = self.action-keeps-focus; }
+            acted => { Gallery.undo(); }
+        }
+        if Gallery.selection-bar: SelectionBar { }
     }
 }

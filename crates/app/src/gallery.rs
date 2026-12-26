@@ -5,16 +5,17 @@ use std::time::{Duration, Instant};
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::clips::Listing;
-use palaclips_app_core::i18n::Language;
+use palaclips_app_core::i18n::{Language, text};
 use palaclips_app_core::library::LibraryChange;
 use palaclips_app_core::view::alerts::message;
 use palaclips_app_core::view::choices::named;
 use palaclips_app_core::view::filters::{
     Filters, KINDS, PERIODS, SORTS, game_choices, kind_key, period_key, sort_key,
 };
-use palaclips_app_core::view::gallery::state::{FocusTo, State};
-use palaclips_app_core::view::gallery::{Calendar, Listed, Period, counted, error_shown, listed};
+use palaclips_app_core::view::gallery::state::{FocusTo, Message, State};
+use palaclips_app_core::view::gallery::{Calendar, Listed, Period, counted, listed};
 use palaclips_app_core::view::grid::{DAY_HEIGHT, GAP, INSET, Viewport};
+use palaclips_app_core::view::menu::{all_favorites, favorite_key};
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::{Clip, ClipKind, ClipQuery, ClipSort};
 use slint::{ComponentHandle, Global, SharedString, Timer};
@@ -37,6 +38,7 @@ use joining::JoinBox;
 use scene::Scene;
 
 const SEARCH_PAUSE: Duration = Duration::from_millis(150);
+const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 struct Models {
@@ -56,6 +58,7 @@ struct Timers {
     search: Timer,
     notice: Timer,
     trash: Timer,
+    bar: Timer,
 }
 
 pub struct GalleryPage {
@@ -68,6 +71,7 @@ pub struct GalleryPage {
     models: Models,
     timers: Timers,
     joining: Rc<JoinBox>,
+    bar_waits: Cell<bool>,
 }
 
 impl GalleryPage {
@@ -87,6 +91,7 @@ impl GalleryPage {
             models: Models::default(),
             timers: Timers::default(),
             joining: JoinBox::new(ui, core, worker),
+            bar_waits: Cell::new(false),
         });
         page.connect_models();
         page.connect_filters();
@@ -116,6 +121,7 @@ impl GalleryPage {
     pub fn hide(&self) {
         if self.shown.replace(false) {
             self.timers.notice.stop();
+            self.bar_waits.set(false);
             self.joining.close();
             self.throw_waiting();
             self.state.borrow_mut().hidden();
@@ -263,6 +269,10 @@ impl GalleryPage {
             shown.set_count(count.unwrap_or_default().into());
             shown.set_selected(selected as i32);
             shown.set_selected_text(counted(language, "gallery.selected", selected).into());
+            shown.set_selection_bar(selected > 0 && !self.bar_waits.get());
+            let favorites = selected > 0 && all_favorites(&state.selected());
+            shown.set_selected_favorites(favorites);
+            shown.set_selected_favorite_label(text(language, favorite_key(favorites)).into());
             show_messages(&shown, &state, language);
             self.show_filters(&shown, &state, language);
         }
@@ -441,14 +451,17 @@ fn show_messages(shown: &Gallery<'_>, state: &State, language: Language) {
     let renaming = state.renaming.as_ref();
     let refused = renaming.and_then(|renaming| renaming.error.as_ref());
     let renamed = renaming.map(|renaming| renaming.path.as_str().into());
-    let notice = state.notice.as_ref();
-    let notice = notice.map(|notice| notice.text(language));
-    let trash = state.trash_notice.as_ref();
-    let trash = trash.map(|notice| notice.text(language));
-    let error = error_shown(state.error.as_ref(), state.list_error.as_ref());
-    shown.set_error(error.map(message).unwrap_or_default());
-    shown.set_notice(notice.unwrap_or_default().into());
-    shown.set_trash_notice(trash.unwrap_or_default().into());
+    let (mut error, mut notice, mut trash) =
+        <(SharedString, SharedString, SharedString)>::default();
+    match state.message() {
+        Some(Message::Trash(told)) => trash = told.text(language).into(),
+        Some(Message::Error(told)) => error = message(told),
+        Some(Message::Notice(told)) => notice = told.text(language).into(),
+        None => {}
+    }
+    shown.set_error(error);
+    shown.set_notice(notice);
+    shown.set_trash_notice(trash);
     shown.set_rename_error(refused.map(message).unwrap_or_default());
     shown.set_renaming(renamed.unwrap_or_default());
 }

@@ -94,10 +94,17 @@ impl GalleryPage {
     pub fn notify(self: &Rc<Self>, notice: Notice) {
         self.state.borrow_mut().notice = Some(notice);
         self.draw();
-        after(&Rc::downgrade(self), &self.timers.notice, NOTICE, |page| {
-            page.state.borrow_mut().notice = None;
-            page.draw();
-        });
+        self.time_the_notice();
+    }
+
+    // A notice hidden by the one about the recycle bin has its whole time once it shows.
+    fn time_the_notice(self: &Rc<Self>) {
+        if self.state.borrow().trash_notice.is_none() {
+            after(&Rc::downgrade(self), &self.timers.notice, NOTICE, |page| {
+                page.state.borrow_mut().notice = None;
+                page.draw();
+            });
+        }
     }
 
     pub fn trash_played(self: &Rc<Self>, clip: &Clip) {
@@ -134,6 +141,7 @@ impl GalleryPage {
         drop(state);
         self.throw(waited);
         self.draw();
+        self.time_the_notice();
         self.give_focus(focus);
     }
 
@@ -167,11 +175,12 @@ impl GalleryPage {
         }
     }
 
-    pub(super) fn undo(&self) {
+    pub(super) fn undo(self: &Rc<Self>) {
         self.timers.trash.stop();
         Gallery::get(&self.ui).set_undo_keeps_focus(false);
         self.state.borrow_mut().undo_trash();
         self.draw();
+        self.time_the_notice();
         self.load();
     }
 

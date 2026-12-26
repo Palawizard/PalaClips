@@ -16,6 +16,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   réencodage et avec toutes leurs pistes. L'ordre se change avant de lancer et les originaux restent. Des
   clips trop différents (codec, taille, images par seconde, pistes...) sont refusés avec la raison. Adapté
   du code de JosueMeserom (#160).
+- Galerie : une case au survol de chaque carte sélectionne plusieurs clips. La barre qui s'affiche alors en
+  bas permet de tout sélectionner, copier, mettre en favoris, compresser, assembler ou jeter la sélection.
 
 ### Modifié
 - Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande
@@ -23,6 +25,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   question, et Réglages → Général la fait revenir (#173).
 
 ### Corrigé
+- Galerie : un clic sur la pastille Lecture lit le clip, un clic ailleurs sur la carte le sélectionne.
+- Galerie : le tri et les raccourcis restent visibles pendant une sélection. Les messages s'affichent un par
+  un en bas de la page et ne déplacent plus les clips.
+- Galerie : le titre d'un clip prend toute la largeur de la carte, l'étoile reste au bord, et les noms des
+  pistes s'affichent au survol de leurs couleurs.
+- Un clip rangé hors d'un dossier de jeu ne s'affiche plus comme un clip du jeu "Clip", et la page État
+  montre le nom d'un clip renommé.
 - Installer une mise à jour attend la fin d'un clip, d'un export ou d'une compression, comme elle attendait
   déjà la fin d'un enregistrement.
 

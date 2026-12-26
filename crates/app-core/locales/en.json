@@ -74,6 +74,7 @@
     },
     "select": "Select",
     "unselect": "Remove from the selection",
+    "selectAll": "Select all",
     "clearSelection": "Clear selection",
     "trashPendingMany": {
       "one": "{count} clip is going to the Recycle Bin.",

@@ -4,7 +4,8 @@ use palaclips_engine::library::Clip;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pick {
-    Alone,
+    None,
+    Only,
     Toggle,
     Range,
 }
@@ -15,7 +16,7 @@ impl Pick {
         match (shift, control) {
             (true, _) => Self::Range,
             (false, true) => Self::Toggle,
-            (false, false) => Self::Alone,
+            (false, false) => Self::Only,
         }
     }
 }
@@ -55,7 +56,8 @@ impl Selection {
     pub fn pick(&mut self, clips: &[Clip], index: usize, pick: Pick) {
         let Some(clip) = clips.get(index) else { return };
         match pick {
-            Pick::Alone => self.paths.clear(),
+            Pick::None => self.paths.clear(),
+            Pick::Only => self.paths = HashSet::from([clip.path.clone()]),
             Pick::Toggle => {
                 if !self.paths.remove(&clip.path) {
                     self.paths.insert(clip.path.clone());
@@ -129,7 +131,7 @@ mod tests {
 
     #[test]
     fn shift_wins_over_ctrl_when_both_are_held() {
-        assert_eq!(Pick::held(false, false), Pick::Alone);
+        assert_eq!(Pick::held(false, false), Pick::Only);
         assert_eq!(Pick::held(false, true), Pick::Toggle);
         assert_eq!(Pick::held(true, false), Pick::Range);
         assert_eq!(Pick::held(true, true), Pick::Range);
@@ -150,9 +152,11 @@ mod tests {
             (1, Pick::Toggle, "d"),
             (3, Pick::Range, "bcd"),
             (0, Pick::Range, "ab"),
-            (2, Pick::Alone, ""),
+            (2, Pick::None, ""),
             (4, Pick::Range, "cde"),
             (9, Pick::Range, "cde"),
+            (0, Pick::Only, "a"),
+            (1, Pick::Range, "ab"),
         ] {
             selection.pick(&clips, index, pick);
             assert_eq!(picked(&selection, &clips), expected, "{index} {pick:?}");
@@ -231,7 +235,7 @@ mod tests {
             selection.extend(&clips, from, to);
             assert_eq!(picked(&selection, &clips), expected);
         }
-        selection.pick(&clips, 3, Pick::Alone);
+        selection.pick(&clips, 3, Pick::None);
         selection.extend(&clips, 3, 2);
         assert_eq!(picked(&selection, &clips), "cd");
     }

@@ -1,0 +1,154 @@
+use palaclips_app_core::view::gallery::Notice;
+
+use super::*;
+
+const LEFT: PointerEventButton = PointerEventButton::Left;
+
+impl Opened {
+    fn check(&self, title: &str) {
+        let card = self.item(AccessibleRole::ListItem, title);
+        let origin = inside(&card, 0.0, 0.0);
+        self.click((origin.0 + 16.0, origin.1 + 16.0), LEFT);
+    }
+
+    fn bar(&self) -> bool {
+        self.shown().get_selection_bar()
+    }
+
+    fn opened_clips(&self) -> Rc<RefCell<Vec<String>>> {
+        let asked = Rc::new(RefCell::new(Vec::new()));
+        let heard = asked.clone();
+        let shown = self.shown();
+        shown.on_open(move |path| heard.borrow_mut().push(path.into()));
+        asked
+    }
+}
+
+#[test]
+fn the_round_box_of_a_card_adds_it_to_the_selection() {
+    let app = TestApp::new("gallery-boxes");
+    let opened = Opened::with(&app, clips(0..6));
+    let asked = opened.opened_clips();
+    opened.check("clip 0,");
+    opened.check("clip 2,");
+    assert_eq!(opened.selected(), ["clip 0", "clip 2"]);
+    opened.check("clip 0,");
+    assert_eq!(opened.selected(), ["clip 2"]);
+    assert_eq!(asked.take(), Vec::<String>::new());
+}
+
+#[test]
+fn the_play_button_opens_the_clip_with_one_click_and_the_card_with_two() {
+    let app = TestApp::new("gallery-play-button");
+    let opened = Opened::with(&app, clips(0..6));
+    let asked = opened.opened_clips();
+    let card = opened.item(AccessibleRole::ListItem, "clip 1,");
+    let path = clips(1..2)[0].path.clone();
+    let size = card.geometry().size;
+    let play = inside(&card, 0.5, size.width * 9.0 / 32.0 / size.height);
+    opened.click(play, LEFT);
+    assert_eq!(asked.take(), [path.as_str()]);
+    assert_eq!(opened.shown().get_selected(), 0);
+    opened.click(play, PointerEventButton::Right);
+    assert_eq!(opened.menu().len(), 8);
+    opened.press(Key::Escape);
+    opened.screen.pass(1000);
+    opened.click(opened.middle("clip 1,"), LEFT);
+    assert_eq!(asked.take(), Vec::<String>::new());
+    opened.click(opened.middle("clip 1,"), LEFT);
+    assert_eq!(asked.take(), [path.as_str()]);
+}
+
+#[test]
+fn the_bar_waits_for_the_end_of_a_double_click_and_moves_no_clip() {
+    let app = TestApp::new("gallery-bar");
+    let opened = Opened::with(&app, clips(0..60));
+    opened.shown().set_content_y(-300.0);
+    opened.settle();
+    let whole = opened.cards().into_iter().find(|card| card.y > 310.0);
+    let title = whole.expect("card").title.to_string() + ",";
+    let before = opened.middle(&title);
+    opened.click(before, LEFT);
+    assert_eq!(opened.shown().get_selected(), 1);
+    assert!(!opened.bar(), "the second press would fall on it");
+    opened.screen.pass(600);
+    opened.settle();
+    assert!(opened.bar());
+    assert_eq!(opened.middle(&title), before);
+    opened.click(before, LEFT);
+    assert!(opened.bar(), "it is there already");
+    opened.press(Key::Escape);
+    assert!(!opened.bar());
+    assert_eq!(opened.middle(&title), before);
+}
+
+#[test]
+fn the_selection_is_kept_until_the_button_is_released_on_one_of_its_clips() {
+    let app = TestApp::new("gallery-kept");
+    let opened = Opened::with(&app, clips(0..6));
+    opened.focus_first();
+    opened.hold(&[Key::Shift], Key::RightArrow);
+    let (x, y) = opened.middle("clip 1,");
+    let (position, button) = (LogicalPosition::new(x, y), LEFT);
+    let send = |event| {
+        opened.screen.send(event);
+        opened.settle();
+        opened.selected()
+    };
+    send(WindowEvent::PointerMoved { position });
+    let pressed = send(WindowEvent::PointerPressed { position, button });
+    assert_eq!(pressed, ["clip 0", "clip 1"]);
+    let released = send(WindowEvent::PointerReleased { position, button });
+    assert_eq!(released, ["clip 1"]);
+}
+
+#[test]
+fn the_bar_acts_on_every_clip_selected_and_the_sort_stays() {
+    let app = TestApp::new("gallery-bar-acts");
+    let opened = Opened::with(&app, clips(0..6));
+    opened.resize(900, 600);
+    opened.check("clip 0,");
+    let press = |name: &str| opened.click_on(AccessibleRole::Button, name);
+    let has = |name: &str| {
+        let buttons = opened.items(AccessibleRole::Button);
+        buttons.iter().any(|item| label(item) == name)
+    };
+    assert!(!has("Assembler"), "one clip is not enough");
+    press("Tout sélectionner");
+    assert_eq!(opened.shown().get_selected(), 6);
+    assert!(has("Assembler"));
+    opened.item(AccessibleRole::Combobox, "Tri");
+    press("Mettre à la Corbeille");
+    assert_eq!(opened.titles(), Vec::<String>::new());
+    let told = opened.shown().get_trash_notice();
+    assert_eq!(told, "6 clips partent à la Corbeille.");
+    assert!(!opened.bar());
+}
+
+#[test]
+fn one_message_shows_at_a_time_and_a_hidden_notice_keeps_its_time() {
+    let app = TestApp::new("gallery-one-message");
+    let opened = Opened::with(&app, clips(0..6));
+    let shown = opened.shown();
+    let said = || {
+        [
+            shown.get_trash_notice(),
+            shown.get_error(),
+            shown.get_notice(),
+        ]
+        .map(|text| !text.is_empty())
+    };
+    let before = opened.middle("clip 4,");
+    opened.focus_first();
+    opened.press(Key::Delete);
+    opened.gallery().notify(Notice::Copied(1));
+    opened.settle();
+    assert_eq!(said(), [true, false, false]);
+    assert_eq!(opened.middle("clip 5,"), before, "no clip moved for it");
+    opened.screen.pass(6100);
+    opened.settle();
+    assert_eq!(said(), [false, false, true]);
+    opened.gallery().tell(Localized::new("clip_unknown"));
+    opened.settle();
+    assert_eq!(said(), [false, true, false]);
+}

@@ -74,6 +74,7 @@
     },
     "select": "Sélectionner",
     "unselect": "Retirer de la sélection",
+    "selectAll": "Tout sélectionner",
     "clearSelection": "Désélectionner",
     "trashPendingMany": {
       "one": "{count} clip part à la Corbeille.",
