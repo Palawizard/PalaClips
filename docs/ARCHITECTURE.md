@@ -108,7 +108,8 @@ Les textes viennent de `crates/app-core/locales/` (`fr.json`, `en.json`, `es.jso
 des langues qui n'ont pas les mêmes clés et paramètres. Les journaux, les erreurs techniques et le rapport de
 diagnostic sont en anglais : un autre test refuse un texte français dans le code du moteur et de l'app. Barlow n'a
 pas de sinogrammes : `fonts.rs` les fait prendre dans Microsoft YaHei UI, car la police que Windows propose sans
-connaître la langue du texte n'a pas tous les caractères simplifiés.
+connaître la langue du texte n'a pas tous les caractères simplifiés. Sur un Windows japonais, coréen ou en chinois
+traditionnel, la police de Windows reste la première et YaHei comble les manques.
 
 L'app reprend l'instance unique, l'entrée de démarrage et le dossier de données des versions 1.x : une
 ancienne et une nouvelle ne tournent pas ensemble. `pwsh scripts/app-isolated.ps1` la lance avec des

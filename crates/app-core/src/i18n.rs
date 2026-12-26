@@ -64,8 +64,12 @@ const ZH_CN: u16 = 0x0804;
 const ZH_SG: u16 = 0x1004;
 
 pub fn system_language() -> Language {
+    language_of(windows_language())
+}
+
+pub fn windows_language() -> u16 {
     // SAFETY: GetUserDefaultUILanguage takes no argument and only reads the user's profile.
-    language_of(unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() })
+    unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() }
 }
 
 fn language_of(windows_id: u16) -> Language {

@@ -20,6 +20,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   d'abord confirmation, avec le nom du fichier qui va à la Corbeille. "Ne plus demander" coupe la
   question, et Réglages → Général la fait revenir (#173).
 
+### Corrigé
+- Sur un Windows qui n'est pas en chinois, des caractères chinois simplifiés d'un nom de clip, d'application ou de
+  fenêtre restaient blancs (#190).
+
 ## [2.1.0] - 2026-12-25
 
 ### Ajouté
