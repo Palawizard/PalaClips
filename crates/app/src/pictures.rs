@@ -242,7 +242,7 @@ fn picture_in(file: &str) -> Option<Pixels> {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_app_core::testing::{Scratch, TestApp};
+    use palaclips_app_core::testing::{Scratch, TestApp, delete_once_free};
     use palaclips_engine::library::thumbnail_from_file;
 
     use super::*;
@@ -401,7 +401,7 @@ mod tests {
         assert!(pixels.width() > 0 && pixels.height() > 0);
         std::fs::write(&file, b"not a picture").expect("write");
         assert!(read().is_none());
-        std::fs::remove_file(&file).expect("remove");
+        delete_once_free(&file);
         assert!(read().is_none());
     }
 }

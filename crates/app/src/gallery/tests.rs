@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use palaclips_app_core::AppEvent;
 use palaclips_app_core::clips::Trashed;
-use palaclips_app_core::testing::{TestApp, listed_clip};
+use palaclips_app_core::testing::{TestApp, delete_once_free, listed_clip};
 use palaclips_engine::library::ClipKind;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::private_unstable_api::re_exports::AccessibleRole;

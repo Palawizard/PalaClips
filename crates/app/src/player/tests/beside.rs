@@ -86,7 +86,7 @@ fn the_way_back_stays_the_one_of_the_first_clip() {
 #[test]
 fn a_clip_that_went_away_is_said_without_closing_the_player() {
     let test = Listed::new("player-beside-gone", Place::Gallery);
-    std::fs::remove_file(Path::new(&test.paths[1])).expect("remove");
+    delete_once_free(Path::new(&test.paths[1]));
     test.turn(Key::PageDown);
     assert!(test.plays(0));
     assert_ne!(test.opened.player_shown().get_error(), "");

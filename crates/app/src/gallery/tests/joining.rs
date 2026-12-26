@@ -246,7 +246,7 @@ fn the_bar_joins_the_selected_clips_in_the_order_of_the_box() {
 #[test]
 fn a_join_refused_once_its_box_is_closed_is_said_on_the_page() {
     let test = Joined::alike("gallery-join-refused-late");
-    std::fs::remove_file(&test.clips[1]).expect("removed");
+    delete_once_free(&test.clips[1]);
     test.app.open_library();
     test.opened.click_on(AccessibleRole::Button, "Assembler");
     test.opened.page.gallery().hide();

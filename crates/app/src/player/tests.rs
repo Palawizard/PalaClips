@@ -7,7 +7,7 @@ use palaclips_app_core::AppEvent;
 use palaclips_app_core::export::{ExportFinished, ExportProgress};
 use palaclips_app_core::i18n;
 use palaclips_app_core::library::LibraryChange;
-use palaclips_app_core::testing::{TestApp, hold, listed_clip, wait_until};
+use palaclips_app_core::testing::{TestApp, delete_once_free, hold, listed_clip, wait_until};
 use palaclips_app_core::view::cut::{AtCutEnd, Cut, CutEdge};
 use palaclips_app_core::view::drafts::DraftMix;
 use palaclips_engine::EngineError;

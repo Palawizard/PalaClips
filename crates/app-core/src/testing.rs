@@ -70,6 +70,11 @@ pub fn hold(clip: &Path) -> File {
     options.open(clip).expect("held")
 }
 
+// The app may still be reading the file for its picture or its player.
+pub fn delete_once_free(file: impl AsRef<Path>) {
+    wait_until(|| std::fs::remove_file(&file).is_ok());
+}
+
 pub fn wait_until(done: impl Fn() -> bool) {
     let deadline = Instant::now() + PATIENCE;
     while !done() {

@@ -1,6 +1,6 @@
 use palaclips_app_core::AppEvent;
 use palaclips_app_core::library::LibraryChange;
-use palaclips_app_core::testing::TestApp;
+use palaclips_app_core::testing::{TestApp, delete_once_free};
 use palaclips_app_core::view::leave_guard::PendingChange;
 
 use slint::platform::Key;
@@ -187,7 +187,7 @@ fn a_clip_that_cannot_be_read_any_more_is_said_once_then_passed_over() {
     way.open_clip();
     way.open_view(Place::Compress);
     way.app.stop_watching();
-    std::fs::remove_file(&way.clip).expect("remove");
+    delete_once_free(&way.clip);
     assert_eq!(way.goes(Move::Back), (Place::Compress, false));
     assert_eq!(way.goes(Move::Back), (Place::Audio, false));
 }

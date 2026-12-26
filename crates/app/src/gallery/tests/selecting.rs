@@ -279,7 +279,7 @@ fn a_clip_that_has_left_the_disk_is_not_dragged() {
     let app = TestApp::new("gallery-drag-gone");
     let file = app.clip("a");
     let opened = Opened::with(&app, on_disk(&app, &[]));
-    std::fs::remove_file(file).expect("removed");
+    delete_once_free(file);
     let place = opened.middle("app-core-a,");
     opened.drag(place, (place.0 + 30.0, place.1));
     opened.work_done();
