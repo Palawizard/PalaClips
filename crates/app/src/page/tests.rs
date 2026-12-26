@@ -1,9 +1,11 @@
 use palaclips_app_core::compress::JobState;
 use palaclips_app_core::export::ExportFinished;
 use palaclips_app_core::i18n::text;
+use palaclips_app_core::notice::Opens;
 use palaclips_app_core::settings::{OnClose, Theme};
 use palaclips_app_core::testing::{TestApp, capture_started, listed_clip};
 use palaclips_app_core::view::leave_guard::{LeaveText, PendingChange};
+use palaclips_app_core::view::navigation::Move;
 use palaclips_engine::events::{EngineEvent, EngineState, Severity, TrackKind};
 use slint::language::ColorScheme;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
@@ -14,11 +16,23 @@ use slint::{
 };
 
 use super::*;
+use crate::player::ClipToPlay;
 use crate::testing::{
     Opened, Screen, WIDTH, ask_focus, draw_without_a_screen, has_focus, label, read_below, read_in,
     read_without_a_role,
 };
 use crate::ui::{Levels, Motion};
+
+// A clip already read, as if it had just been asked for.
+impl Page {
+    pub(crate) fn clip_found(&self, found: Result<ClipToPlay, Localized>) {
+        self.clip_found_by(found, Move::Visit);
+    }
+
+    pub(crate) fn clip_answered(&self, asked: u64, found: Result<ClipToPlay, Localized>) {
+        self.clip_read(asked, Move::Visit, found, String::new());
+    }
+}
 
 fn page_on_screen(app: &TestApp) -> (Rc<Page>, Screen) {
     app.core.finish_onboarding().expect("onboarded");

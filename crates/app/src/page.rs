@@ -3,16 +3,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use palaclips_app_core::i18n;
-use palaclips_app_core::notice::Opens;
 use palaclips_app_core::view::alerts::fixed_in;
 use palaclips_app_core::view::compress::target;
 use palaclips_app_core::view::config_draft::Save;
-use palaclips_app_core::view::destination::{Destination, Navigation, View, player_exit};
-use palaclips_app_core::view::drafts::DraftRequest;
+use palaclips_app_core::view::destination::{Destination, View};
 use palaclips_app_core::view::failures::{FailurePlace, Front, failure_place};
-use palaclips_app_core::view::gallery::Notice;
 use palaclips_app_core::view::labels::clip_hint_key;
 use palaclips_app_core::view::leave_guard::LeaveChoice;
+use palaclips_app_core::view::navigation::Navigation;
 use palaclips_app_core::view::quality_tabs::QualityTab;
 use palaclips_app_core::{AppCore, AppEvent};
 use palaclips_engine::EngineConfig;
@@ -21,8 +19,8 @@ use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::{EngineEvent, EngineState, Localized};
 use slint::{Global, PlatformError};
 
+use self::leaving::Leaving;
 pub use self::leaving::end_typing;
-use self::leaving::{LeaveAction, Leaving};
 use self::part::Part;
 use crate::app_icons::AppIcons;
 use crate::audio::AudioPage;
@@ -34,7 +32,7 @@ use crate::icons::Pixels;
 use crate::meters::LevelMeters;
 use crate::onboarding::OnboardingPage;
 use crate::pictures::{Batch, Pictures};
-use crate::player::{ClipToPlay, PlayerPage};
+use crate::player::PlayerPage;
 use crate::settings::{SettingsPage, section_of};
 use crate::status::StatusPage;
 use crate::ui::{
@@ -42,11 +40,12 @@ use crate::ui::{
     Status,
 };
 use crate::wiring::{handler, with};
-use crate::worker::{Worker, noted};
+use crate::worker::Worker;
 use crate::{app, menus, texts, window};
 
 mod beside;
 mod leaving;
+mod moves;
 mod part;
 mod rail;
 #[cfg(test)]
@@ -69,7 +68,6 @@ pub struct Page {
     compress: Rc<CompressPage>,
     settings: Rc<SettingsPage>,
     onboarding: Rc<OnboardingPage>,
-    exit: Cell<View>,
     // The last clip asked for: an answer to an older question is not played.
     asked: Cell<u64>,
 }
@@ -97,7 +95,6 @@ impl Page {
             audio: AudioPage::new(&ui, core, &worker, start()?, &icons, &meters),
             compress: CompressPage::new(&ui, core, &worker, start()?, &pictures),
             settings,
-            exit: Cell::new(View::Gallery),
             asked: Cell::default(),
             meters,
             icons,
@@ -270,6 +267,7 @@ impl Page {
                 if self.player.shows(&change.removed) {
                     self.clip_gone();
                 }
+                self.forget(&change.removed);
                 self.compress.library_changed(&change);
                 self.gallery.library_changed(change.clone());
                 self.status.library_changed(change);
@@ -339,86 +337,6 @@ impl Page {
         self.refresh_quit_question();
     }
 
-    fn open(&self, destination: Destination) {
-        let leaves = self.navigation.borrow().leaves_page(&destination);
-        self.leave(leaves, LeaveAction::Open(destination));
-    }
-
-    pub fn leave_the_onboarding(&self, destination: &Destination) {
-        self.go_to(destination);
-        Shell::get(&self.ui).set_rail_asked(true);
-    }
-
-    fn go_to(&self, destination: &Destination) {
-        self.next_asked();
-        self.player.close();
-        self.navigation.borrow_mut().open(destination);
-        let (view, section) = {
-            let navigation = self.navigation.borrow();
-            (navigation.view(), navigation.section())
-        };
-        self.settings.choose(section);
-        self.settings.quality().aim(destination.quality);
-        self.show_only(Some(view));
-        self.show_view(view);
-    }
-
-    fn play(&self, found: ClipToPlay) {
-        let from = self.navigation.borrow().view();
-        let destination = Destination::clip(&found.clip.path);
-        self.navigation.borrow_mut().open(&destination);
-        self.exit.set(if from == View::Gallery {
-            View::Gallery
-        } else {
-            player_exit(self.navigation.borrow().request())
-        });
-        self.show_only(None);
-        self.player.open(found);
-        self.show_target();
-        self.show_view(View::Gallery);
-    }
-
-    fn show_only(&self, view: Option<View>) {
-        for part in self.parts() {
-            if Some(part.view()) == view {
-                part.show();
-            } else {
-                part.hide();
-            }
-        }
-        let has_meters = matches!(view, Some(View::Status | View::Audio));
-        self.meters.show(has_meters);
-    }
-
-    fn leave_player(&self) {
-        let exit = self.exit.get();
-        if exit != View::Gallery {
-            let played = self.player.path();
-            self.open(Destination::page(exit));
-            if let Some(path) = played {
-                self.status.focus_clip(&path);
-            }
-            return;
-        }
-        if let Some(clip) = self.player.close() {
-            self.gallery.show_on(clip.path);
-        }
-    }
-
-    fn trash_played(&self) {
-        if let Some(clip) = self.player.close() {
-            self.gallery.show();
-            self.gallery.trash_played(&clip);
-        }
-    }
-
-    fn clip_gone(&self) {
-        if let Some(clip) = self.player.discard() {
-            self.gallery.show();
-            self.gallery.notify(Notice::Gone(Box::new(clip)));
-        }
-    }
-
     // A page shows one message at a time: the others wait on the status page.
     pub fn fail_all(&self, errors: Vec<Localized>) {
         let mut errors = errors.into_iter();
@@ -453,62 +371,6 @@ impl Page {
                 self.core.keep_failure(error);
             }
         }
-    }
-
-    fn show_view(&self, view: View) {
-        let shell = Shell::get(&self.ui);
-        shell.set_view_name(view.name_key().into());
-        shell.set_view(place_of(view));
-    }
-
-    pub fn show_noticed(self: &Rc<Self>, opens: &Opens) {
-        if self.onboarding.is_open() {
-            return;
-        }
-        match opens {
-            Opens::Status => self.open(Destination::page(View::Status)),
-            Opens::Compress => self.open(Destination::page(View::Compress)),
-            Opens::Clip(path) => self.open_clip(path.clone()),
-        }
-    }
-
-    fn open_clip(self: &Rc<Self>, path: String) {
-        self.status.notify(None);
-        let plays = self.core.player().play_on_click;
-        let asked = self.next_asked();
-        self.worker.run(
-            move |core| noted(ClipToPlay::read(core, &path, plays), &path),
-            move |found| window::with_page(|page| page.clip_answered(asked, found)),
-        );
-    }
-
-    pub(crate) fn next_asked(&self) -> u64 {
-        self.asked.set(self.asked.get() + 1);
-        self.asked.get()
-    }
-
-    pub(crate) fn clip_answered(&self, asked: u64, found: Result<ClipToPlay, Localized>) {
-        if asked == self.asked.get() {
-            self.clip_found(found);
-        }
-    }
-
-    pub(crate) fn clip_found(&self, found: Result<ClipToPlay, Localized>) {
-        match found {
-            // Asked twice, by a double click where one is enough.
-            Ok(found) if self.player.shows(std::slice::from_ref(&found.clip.path)) => {}
-            Ok(found) => {
-                let destination = Destination::clip(&found.clip.path);
-                let leaves = self.navigation.borrow().leaves_page(&destination);
-                self.leave(leaves, LeaveAction::Play(Box::new(found)));
-            }
-            Err(error) => self.fail(error),
-        }
-    }
-
-    pub fn compress_videos(&self, requests: Vec<DraftRequest>) {
-        self.open(Destination::page(View::Compress));
-        self.compress.add(requests);
     }
 
     fn connect_player(self: &Rc<Self>) {

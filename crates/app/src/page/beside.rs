@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::view::destination::Destination;
+use palaclips_app_core::view::navigation::Move;
 use palaclips_engine::events::Localized;
 use palaclips_engine::library::ClipQuery;
 
@@ -32,7 +33,7 @@ impl Page {
             Ok(None) => {}
             Ok(Some(found)) => {
                 let destination = Destination::clip(&found.clip.path);
-                self.navigation.borrow_mut().open(&destination);
+                self.navigation.borrow_mut().open(&destination, Move::Visit);
                 self.player.go_on_with(found);
                 self.show_target();
             }

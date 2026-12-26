@@ -2,6 +2,7 @@ use std::cell::RefCell;
 
 use palaclips_app_core::view::destination::{Destination, Section};
 use palaclips_app_core::view::leave_guard::{LeaveChoice, LeaveGuard, LeaveStep, LeaveText};
+use palaclips_app_core::view::navigation::Move;
 use palaclips_app_core::view::quit::QuitText;
 use palaclips_engine::events::Localized;
 use slint::Global;
@@ -17,8 +18,8 @@ use palaclips_app_core::view::leave_guard::PendingChange;
 
 #[derive(Debug)]
 pub enum LeaveAction {
-    Open(Destination),
-    Play(Box<ClipToPlay>),
+    Open(Destination, Move),
+    Play(Box<ClipToPlay>, Move),
     Close,
 }
 
@@ -145,8 +146,8 @@ impl Page {
             LeaveAction::Close => {
                 window::leave(self);
             }
-            LeaveAction::Play(found) => self.play(*found),
-            LeaveAction::Open(destination) => self.go_to(&destination),
+            LeaveAction::Play(found, step) => self.play(*found, step),
+            LeaveAction::Open(destination, step) => self.go_to(&destination, step),
         }
         self.tell_unread(Owner::Audio, || self.audio.take_unread_refusal());
         let storage = Owner::Settings(Section::Storage);
