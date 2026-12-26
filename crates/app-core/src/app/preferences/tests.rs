@@ -620,39 +620,80 @@ fn finishing_the_first_launch_is_remembered() {
 }
 
 // The screen is not there: what the engine refuses to arm is what it was asked.
+fn without_its_screen(name: &str, arms: bool) -> TestApp {
+    let app = TestApp::new(name);
+    let saved = app.core.update(|settings| {
+        settings.engine.replay.arm_on_startup = arms;
+        settings.engine.capture = CaptureTarget::Monitor {
+            device_name: "absent".into(),
+            monitor_path: None,
+        };
+    });
+    saved.expect("settings");
+    app
+}
+
+fn refused_to_arm(event: &AppEvent) -> bool {
+    matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
+        if text.code == "replay_arm_failed")
+}
+
 #[test]
 fn nothing_is_armed_before_the_first_launch_is_over() {
-    let app = TestApp::new("first-launch-disarmed");
-    let absent = CaptureTarget::Monitor {
-        device_name: "absent".into(),
-        monitor_path: None,
-    };
-    let saved = app.core.update(|settings| settings.engine.capture = absent);
-    saved.expect("settings");
+    let app = without_its_screen("first-launch-disarmed", true);
     assert!(app.core.config().replay.arm_on_startup);
     assert!(!app.core.arms_by_itself());
     app.core.start_engine().expect("engine");
-    let refused = |event: &AppEvent| {
-        matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
-            if text.code == "replay_arm_failed")
-    };
-    let asked = || {
-        app.shell
-            .events()
-            .iter()
-            .filter(|event| refused(event))
-            .count()
-    };
     assert!(app.core.run(Action::Save).is_ok());
     app.shell.wait_for(|event| {
         matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
             if text.code == "clip_save_failed")
     });
-    assert_eq!(asked(), 0);
+    assert!(!app.shell.events().iter().any(refused_to_arm));
 
     app.core.finish_onboarding().expect("finish");
-    app.shell.wait_for(refused);
+    app.shell.wait_for(refused_to_arm);
     assert!(app.core.arms_by_itself());
+}
+
+#[test]
+fn the_replay_arms_at_each_start_unless_it_was_turned_off() {
+    for arms in [true, false] {
+        let app = without_its_screen(&format!("start-armed-{arms}"), arms);
+        let known = app.core.update(|settings| settings.onboarded = true);
+        known.expect("settings");
+        app.core.start_engine().expect("engine");
+        app.core.run(Action::Save).expect("asked");
+        app.shell.wait_for(|event| {
+            matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
+                if text.code == "clip_save_failed")
+        });
+        let asked = app.shell.events().iter().any(refused_to_arm);
+        assert_eq!(asked, arms);
+    }
+}
+
+#[test]
+fn a_first_launch_whose_end_is_not_saved_arms_the_replay_all_the_same() {
+    let app = without_its_screen("first-launch-unsaved", true);
+    app.core.start_engine().expect("engine");
+    app.core.arm_after_the_first_launch();
+    app.shell.wait_for(refused_to_arm);
+    assert!(app.core.onboarding_needed());
+}
+
+#[test]
+fn a_reset_keeps_the_clips_folder_when_the_default_one_takes_no_file() {
+    let app = TestApp::with_engine("reset-folder-refused");
+    std::fs::write(app.dir.join("default-clips"), b"").expect("file");
+    let kept = app.core.config().storage.clips_dir;
+    assert!(kept.is_some());
+    let changed = app.core.update(|settings| settings.theme = Theme::Light);
+    changed.expect("changed");
+    let refused = app.core.reset().expect_err("refused");
+    assert_eq!(refused.code, "clips_dir_not_writable");
+    assert_eq!(app.core.config().storage.clips_dir, kept);
+    assert_eq!(app.core.theme(), Theme::System);
 }
 
 #[test]

@@ -178,12 +178,13 @@ impl SettingsPage {
             Section::Hotkeys => self.hotkeys.restore(),
             Section::Storage => self.storage.restore(),
             Section::Replay | Section::Games | Section::Playback | Section::General => {
-                self.general.restore(section);
                 let config = self.draft.config();
                 let restored = defaults::restored(section, &config);
                 if restored != config {
                     self.draft.change(&restored);
                 }
+                // Last: a config that is saved takes away what was refused before it.
+                self.general.restore(section);
             }
         }
         self.refresh();

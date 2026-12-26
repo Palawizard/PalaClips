@@ -12,7 +12,7 @@ use palaclips_app_core::view::destination::Section;
 use palaclips_app_core::view::settings::defaults;
 use palaclips_app_core::view::settings::general::{
     CLOSINGS, Choice, LANGUAGES, OPENINGS, Preferences, THEMES, closing_key, delays,
-    diagnostic_help, language_key, opening_key, theme_key,
+    diagnostic_help, language_key, opening_key, save_all, theme_key,
 };
 use palaclips_engine::events::Localized;
 use slint::{ComponentHandle, Global};
@@ -188,9 +188,18 @@ impl GeneralSection {
     }
 
     pub fn restore(&self, section: Section) {
-        for choice in defaults::choices(section, &self.shown()) {
-            self.choose(choice);
+        let choices = defaults::choices(section, &self.shown());
+        if choices.is_empty() {
+            return;
         }
+        let picked = choices
+            .iter()
+            .fold(self.shown(), |shown, choice| shown.with(*choice));
+        self.state.borrow_mut().picked = Some(picked);
+        self.save(
+            move |core| save_all(&choices, core),
+            |section, _| section.ask_windows(),
+        );
     }
 
     fn save(

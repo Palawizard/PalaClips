@@ -118,3 +118,33 @@ fn a_shortcut_that_is_taken_keeps_the_others_and_says_why() {
     assert!(opened.footer().get_error().contains("Alt+F10"));
     assert!(opened.offers(OPEN));
 }
+
+#[test]
+fn a_preference_that_is_refused_is_still_told_once_the_config_is_saved() {
+    let app = TestApp::with_engine("defaults-refused");
+    app.core.set_autostart(true).expect("autostart");
+    let opened = Opened::on_settings(&app, Section::General);
+    app.shell.break_autostart();
+    opened.restore_the_section();
+    assert!(app.core.config().replay.arm_on_startup, "saved");
+    assert_ne!(opened.footer().get_error(), "");
+}
+
+#[test]
+fn the_question_is_whole_and_reached_in_every_language_and_in_a_small_window() {
+    let app = TestApp::with_engine("defaults-small");
+    all_changed(&app);
+    let opened = Opened::on_settings(&app, Section::Games);
+    opened.resize(900, 600);
+    for section in [Section::Games, Section::Storage, Section::Playback] {
+        opened.choose_section(section);
+        opened.work_done();
+        opened.click_on(AccessibleRole::Button, OPEN);
+        opened.settle();
+        assert!(opened.offers("Rétablir"), "{section:?}");
+        opened.press(Key::Home);
+        assert!(opened.reach_every_control() >= 8, "{section:?}");
+        opened.assert_every_language_fits(&app);
+        opened.click_on(AccessibleRole::Button, "Annuler");
+    }
+}

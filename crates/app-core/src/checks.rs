@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use palaclips_engine::config::buffer_folder_in;
+use palaclips_engine::config::{StorageSettings, buffer_folder_in};
 use palaclips_engine::events::{EngineState, Localized};
 use palaclips_engine::{diagnostic, paths};
 use serde_json::json;
@@ -78,13 +78,18 @@ impl AppCore {
             .map(|_| ())
     }
 
+    pub(crate) fn check_default_clips_dir(&self, usual: &StorageSettings) -> Result<(), Localized> {
+        if self.config().storage.clips_dir.is_none() {
+            return Ok(());
+        }
+        check_writable_folder(&self.paths.clips_root(usual)?)
+    }
+
     // The clips already saved stay where they are.
     pub fn restore_storage(self: &Arc<Self>) -> Result<(), Localized> {
         let saved = self.config();
         let restored = restored(Section::Storage, &saved);
-        if saved.storage.clips_dir.is_some() {
-            check_writable_folder(&self.paths.clips_root(&restored.storage)?)?;
-        }
+        self.check_default_clips_dir(&restored.storage)?;
         let patch = config_patch(&saved, &restored).map_err(|_| internal_error())?;
         self.set_config(patch).map(|_| ())
     }
@@ -92,15 +97,21 @@ impl AppCore {
     pub fn finish_onboarding(&self) -> Result<(), Localized> {
         let first = self.onboarding_needed();
         self.update(|settings| settings.onboarded = true)?;
-        if first
-            && self.arms_by_itself()
+        if first {
+            self.arm_after_the_first_launch();
+        }
+        Ok(())
+    }
+
+    // Also when the end of the first launch could not be saved: the page closes all the same.
+    pub fn arm_after_the_first_launch(&self) {
+        if self.config().replay.arm_on_startup
             && self.state() == EngineState::Idle
             && let Err(error) = self.run(Action::Arm)
         {
-            // The engine that could not start has its own alert.
+            // The engine that is not there has its own alert.
             tracing::warn!(%error, "replay not armed after the first launch");
         }
-        Ok(())
     }
 
     pub fn export_diagnostic(&self, path: PathBuf) -> Result<Option<String>, Localized> {

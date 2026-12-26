@@ -411,11 +411,14 @@ impl OnboardingPage {
     }
 
     fn finish(&self, view: View) {
-        if let Err(error) = noted(self.core.finish_onboarding(), OWNER.id())
-            && !std::mem::replace(&mut self.state.borrow_mut().end_refused, true)
-        {
-            self.draft.fail(None, error);
-            return;
+        if let Err(error) = noted(self.core.finish_onboarding(), OWNER.id()) {
+            if !std::mem::replace(&mut self.state.borrow_mut().end_refused, true) {
+                self.draft.fail(None, error);
+                return;
+            }
+            if self.core.onboarding_needed() {
+                self.core.arm_after_the_first_launch();
+            }
         }
         self.next.stop();
         self.settings.hotkeys().give_up();

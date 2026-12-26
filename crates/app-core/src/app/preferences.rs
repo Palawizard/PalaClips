@@ -167,9 +167,14 @@ impl AppCore {
     }
 
     pub fn reset(self: &Arc<Self>) -> Result<(), Localized> {
-        let defaults = Settings::default();
+        let mut defaults = Settings::default();
+        let folder = self.check_default_clips_dir(&defaults.engine.storage);
+        if folder.is_err() {
+            defaults.engine.storage.clips_dir = self.config().storage.clips_dir;
+        }
         // A shortcut another app holds must not keep all the rest as it was.
         let steps = [
+            folder,
             self.set_hotkeys(&defaults.hotkeys),
             self.set_language(defaults.language).map(|_| ()),
             self.apply(defaults.engine.clone()),
@@ -185,6 +190,13 @@ impl AppCore {
             }),
             self.set_autostart(false),
         ];
+        self.all_done(steps)
+    }
+
+    pub(crate) fn all_done(
+        &self,
+        steps: impl IntoIterator<Item = Result<(), Localized>>,
+    ) -> Result<(), Localized> {
         let mut failures = steps.into_iter().filter_map(Result::err);
         let first = failures.next();
         failures.for_each(|error| self.keep_failure(error));

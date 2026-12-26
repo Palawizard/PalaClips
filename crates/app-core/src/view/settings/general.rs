@@ -101,6 +101,11 @@ impl Choice {
     }
 }
 
+// Each one that is refused is told: the first where it was asked, the others on the status page.
+pub fn save_all(choices: &[Choice], core: &AppCore) -> Result<(), Localized> {
+    core.all_done(choices.iter().map(|choice| choice.save(core)))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Preferences {
     // Unknown until Windows was asked.
