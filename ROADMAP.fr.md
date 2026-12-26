@@ -53,8 +53,8 @@ pourrait marcher :
 ## Fait
 
 - **Version 2.2.0** : les clips s'assemblent sans réencodage, se glissent vers une autre application et se
-  traitent à plusieurs ; l'état du replay se voit sur toutes les pages ; les réglages ne montrent que les
-  plus courants, les autres sont sous *Avancé* ; la carte graphique qui capture et encode se choisit ;
+  traitent à plusieurs ; l'état du replay se voit sur toutes les pages ; Replay et qualité ne montre que les
+  réglages courants, les autres sont sous *Avancé* ; la carte graphique qui capture et encode se choisit ;
   interface et installeur en chinois simplifié.
 - **Version 2.1.0** : les échecs ont un son à part et une notification ; le replay peut s'armer quand
   un jeu se lance ; le lecteur gagne le plein écran, les temps de découpe au clavier, un zoom,

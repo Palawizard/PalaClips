@@ -48,7 +48,7 @@ PalaClips needs Windows 11 today. Windows 10 version 2004 (build 19041) and late
 ## Done
 
 - **Version 2.2.0**: clips can be joined without re-encoding, dragged to another app and handled several
-  at a time; the state of the replay shows on every page; the settings only show the everyday ones,
+  at a time; the state of the replay shows on every page; Replay & quality only shows the everyday settings,
   the others are under *Advanced*; the graphics card that captures and encodes can be chosen;
   interface and installer in Simplified Chinese.
 - **Version 2.1.0**: failures have a sound of their own and a notification; the replay can arm when a game
