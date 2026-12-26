@@ -17,7 +17,7 @@ mod hand {
         KillTimer, SendMessageW, SetTimer, WM_LBUTTONUP,
     };
 
-    use crate::window::with_page;
+    use crate::window::{self, with_page};
 
     thread_local! {
         static FILES: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
@@ -36,7 +36,7 @@ mod hand {
             let error = windows::core::Error::from_thread();
             tracing::warn!(%error, "the drag of a clip could not start");
             let refused = EngineError::Drag(error.message()).localized();
-            with_page(|page| page.fail(refused));
+            window::tell(vec![refused]);
         }
     }
 
@@ -54,7 +54,7 @@ mod hand {
         UNDER_WAY.set(false);
         if let Err(error) = dragged {
             tracing::warn!(%error, "the drag of a clip failed");
-            with_page(|page| page.fail(error.localized()));
+            window::tell(vec![error.localized()]);
         }
     }
 
