@@ -63,7 +63,10 @@ fn the_proposed_offsets_are_applied_at_once_even_while_the_replay_runs() {
     assert_eq!(read_without_a_role(opened.window()), Vec::<String>::new());
     assert!(opened.reach_every_control() >= 20);
     opened.resize(900, 600);
+    opened.press(Key::Home);
+    assert!(opened.reach_every_control() >= 20);
     opened.assert_every_language_fits(&app);
+    opened.resize(1180, 1200);
     opened.click_on(AccessibleRole::Button, "Appliquer");
     opened.work_done();
     let audio = app.core.config().audio;

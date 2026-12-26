@@ -67,7 +67,7 @@ Anti-Cheat.
   remembered per clip; Full mix muted on opening so nothing plays twice), full screen, smooth
   scrubbing even on long HEVC clips, trim with the mouse or by typing the times, export next to
   the original or in its place, or copy the file to paste it into Discord.
-- Compress to a target size: 20 MB for Discord, 50 or 500 MB for Nitro, or any size;
+- Compress to a target size: 20 MB for Discord, 50 MB for Nitro Basic, 1 GB for Nitro, or any size;
   resolution and frame rate follow the size, and the final size is checked. From the gallery (one
   or several clips), the player, or by dragging files from File Explorer. In the player, *Compress and
   copy* puts the result straight in the clipboard.
@@ -89,7 +89,7 @@ Anti-Cheat.
 
 | Replay & quality |
 |---|
-| ![Replay & quality in three tabs (replay, recording, shared), each with its size estimate](docs/screenshots/en/replay-quality.png) |
+| ![Replay & quality: a Replay and a Recording tab, a size estimate, and an Advanced section](docs/screenshots/en/replay-quality.png) |
 
 ## Requirements
 
@@ -149,7 +149,7 @@ tested with Fortnite (Easy Anti-Cheat).
 
 **The game loses fps when the graphics card is maxed out.** By default the game comes first:
 if the GPU is saturated, the video may stutter, and an alert says so. In Settings → Replay &
-quality, "When the GPU is maxed out" → *Capture first* makes the video smooth, but the game
+quality → Advanced, "When the GPU is maxed out" → *Capture first* makes the video smooth, but the game
 loses about 7% fps. Capping the game's fps also leaves headroom.
 
 **Recording in another quality than the replay.** During such a recording a second encode
@@ -168,7 +168,7 @@ limited by the processor loses fps. Measured on an i5-13600KF in Fortnite capped
 no loss in average fps, but the slowest 1% of frames drop by 3 to 5% (none with the graphics
 card). The encoder also takes memory: about 170 MB at
 1080p (90 MB at 720p) in H.264, 150 MB in AV1; Settings → Replay & quality adds it to the
-estimate. Settings → Replay & quality → *Encoder* also lets you
+estimate. Settings → Replay & quality → Advanced → *Encoder* also lets you
 force the graphics card or the processor. If an alert says the processor can't keep up, lower
 the resolution or the frame rate (720p30 is the lightest). 
 

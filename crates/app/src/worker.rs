@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use palaclips_app_core::actions::about_clips;
 use palaclips_app_core::clips::{Done, Trashed};
+use palaclips_app_core::left_aside::LeftAside;
 use palaclips_app_core::{AppCore, internal_error};
 use palaclips_engine::events::Localized;
 
@@ -43,18 +44,11 @@ impl<T> Outcome for Result<T, Localized> {
 
 impl Outcome for Done {
     fn troubles(&self, asked: &[String]) -> Vec<Localized> {
-        let (done, refused) = self;
-        let left = asked.iter().filter(|clip| !done.contains(clip));
-        let left: Vec<String> = left.cloned().collect();
-        let refused = refused.as_ref();
-        refused
-            .map(|error| about_clips(&left, error))
-            .into_iter()
-            .collect()
+        self.1.troubles(asked)
     }
 
     fn failed(error: Localized) -> Self {
-        (Vec::new(), Some(error))
+        (Vec::new(), LeftAside::of_all(error))
     }
 }
 
@@ -68,7 +62,7 @@ impl Outcome for Trashed {
 
     fn failed(error: Localized) -> Self {
         Self {
-            refused: Some(error),
+            refused: LeftAside::of_all(error),
             ..Self::default()
         }
     }
@@ -220,7 +214,9 @@ mod tests {
             "C:/clips/done.mp4".to_owned(),
             "C:/clips/left.mp4".to_owned(),
         ];
-        let done: Done = (vec![asked[0].clone()], Some(Localized::new("disk_full")));
+        let mut refused = LeftAside::default();
+        refused.add(&asked[1], Localized::new("disk_full"));
+        let done: Done = (vec![asked[0].clone()], refused);
         worker.act(asked, move |_| done, |_, _| panic!("no page is open"));
         assert!(worker.wait(Duration::from_secs(20)));
         let codes = || {
@@ -241,11 +237,13 @@ mod tests {
     fn clips_left_for_different_reasons_are_each_told_with_their_own() {
         let app = TestApp::new("worker-lost-apart");
         let asked = ["gone", "kept", "lost", "held"].map(|name| format!("C:/clips/{name}.mp4"));
+        let mut held = LeftAside::default();
+        held.add(&asked[3], Localized::new("not_recycled"));
         let trashed = Trashed {
             gone: vec![asked[0].clone()],
             without_bin: vec![asked[1].clone()],
             maybe_lost: vec![asked[2].clone()],
-            refused: Some(Localized::new("not_recycled")),
+            refused: held,
         };
         tell_lost(&app.core, &asked, &trashed);
         let alerts = app.core.status().expect("status").alerts;

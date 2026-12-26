@@ -37,30 +37,30 @@ impl View {
 pub enum Section {
     #[default]
     Replay,
-    Recording,
     Games,
     Hotkeys,
     Storage,
+    Playback,
     General,
 }
 
 impl Section {
     pub const ALL: [Self; 6] = [
         Self::Replay,
-        Self::Recording,
         Self::Games,
         Self::Hotkeys,
         Self::Storage,
+        Self::Playback,
         Self::General,
     ];
 
     pub fn name_key(self) -> &'static str {
         match self {
             Self::Replay => "settings.sections.replay",
-            Self::Recording => "settings.sections.recording",
             Self::Games => "settings.sections.games",
             Self::Hotkeys => "settings.sections.hotkeys",
             Self::Storage => "settings.sections.storage",
+            Self::Playback => "settings.sections.playback",
             Self::General => "settings.sections.general",
         }
     }
@@ -71,6 +71,7 @@ pub struct Destination {
     pub view: View,
     pub section: Option<Section>,
     pub quality: Option<QualityTab>,
+    pub advanced: bool,
     pub clip: Option<String>,
 }
 
@@ -93,6 +94,13 @@ impl Destination {
         Self {
             quality: Some(tab),
             ..Self::settings(Section::Replay)
+        }
+    }
+
+    pub fn unfolded(self) -> Self {
+        Self {
+            advanced: true,
+            ..self
         }
     }
 

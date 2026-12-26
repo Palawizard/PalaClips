@@ -260,6 +260,8 @@ fn the_microphone_that_will_be_recorded_is_named() {
     assert!(yes.detail.contains("Webcam"));
     let said = yes.description(Language::Fr);
     assert_eq!(said, format!("Conseillé. {}", yes.detail));
+    let chinese = yes.description(Language::ZhCn);
+    assert!(chinese.ends_with(&format!("。{}", yes.detail)), "{chinese}");
     let no = &facts.choices(Question::Microphone)[1];
     assert_eq!(no.description(Language::Fr), no.detail);
 }

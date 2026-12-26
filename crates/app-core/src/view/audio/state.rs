@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use palaclips_engine::EngineConfig;
 use palaclips_engine::config::AudioSettings;
 use palaclips_engine::events::Localized;
@@ -37,6 +39,8 @@ pub struct AudioState {
     pub refusal: Option<Localized>,
     // The list of the applications then answers for the game track.
     pub choosing_game: bool,
+    // The tracks whose offset and gain are shown.
+    unfolded: HashSet<String>,
 }
 
 impl AudioState {
@@ -45,6 +49,16 @@ impl AudioState {
             sessions: self.apps.sessions.items(),
             windows: self.apps.windows.items(),
             game_names: &config.storage.game_names,
+        }
+    }
+
+    pub fn is_unfolded(&self, key: &str) -> bool {
+        self.unfolded.contains(key)
+    }
+
+    pub fn unfold_or_fold(&mut self, key: &str) {
+        if !self.unfolded.remove(key) {
+            self.unfolded.insert(key.to_owned());
         }
     }
 

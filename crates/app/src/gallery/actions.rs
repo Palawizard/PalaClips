@@ -16,7 +16,7 @@ use crate::drag;
 use crate::ui::Gallery;
 use crate::window;
 use crate::wiring::after;
-use crate::worker::noted;
+use crate::worker::{Outcome, noted};
 
 fn compress(paths: Vec<String>) {
     let requests = paths.into_iter().map(DraftRequest::whole).collect();
@@ -67,12 +67,14 @@ impl GalleryPage {
     }
 
     fn set_favorites(&self, paths: Vec<String>, favorite: bool) {
+        let asked = paths.clone();
         self.change(
             paths.clone(),
-            move |core| core.set_clips_favorite(paths, favorite),
-            move |page, (done, error)| {
-                page.state.borrow_mut().starred(&done, favorite);
-                page.finish(error);
+            move |core| core.set_clips_favorite(asked, favorite),
+            move |page, answer| {
+                page.state.borrow_mut().starred(&answer.0, favorite);
+                page.draw();
+                window::tell(answer.troubles(&paths));
             },
         );
     }

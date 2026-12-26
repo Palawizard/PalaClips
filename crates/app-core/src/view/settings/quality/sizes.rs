@@ -2,10 +2,9 @@ use palaclips_engine::config::ReplayStorage;
 use palaclips_engine::encode::{Size, processor_encoder_bytes};
 use palaclips_engine::engine::ReplayEstimate;
 
-use super::{Facts, Scope};
+use super::Facts;
 use crate::i18n::{Language, phrase};
-use crate::view::alerts::sentence;
-use crate::view::format::{UNKNOWN, bytes, dimensions, number};
+use crate::view::format::{UNKNOWN, bytes, dimensions, joined, number};
 use crate::view::quality_tabs::QualityTab;
 
 const RAM_SHARE_LIMIT: f64 = 0.4;
@@ -16,7 +15,6 @@ pub enum Style {
     Prose,
     Detail,
     Figure,
-    Title,
     Headline,
 }
 
@@ -37,9 +35,11 @@ impl Line {
     }
 
     // The dots between the parts are commas for a screen reader.
-    pub fn said(&self) -> String {
+    pub fn said(&self, language: Language) -> String {
         let parts = self.0.iter().map(|part| part.text.as_str());
-        parts.collect::<Vec<_>>().join(" ").replace(" · ", ", ")
+        let line = parts.collect::<Vec<_>>().join(" ");
+        let parts: Vec<String> = line.split(" · ").map(str::to_owned).collect();
+        joined(language, &parts)
     }
 
     pub fn tallest(&self) -> Style {
@@ -49,11 +49,17 @@ impl Line {
 }
 
 impl Facts<'_> {
-    pub fn lines(&self, tab: QualityTab) -> Vec<Line> {
+    pub fn estimate(&self, tab: QualityTab) -> Line {
         match tab {
-            QualityTab::Replay => self.replay_lines(),
-            QualityTab::Recording => self.recording_lines(),
-            QualityTab::Common => self.common_lines(),
+            QualityTab::Replay => self.of_a_clip(),
+            QualityTab::Recording => self.of_a_recording(),
+        }
+    }
+
+    pub fn details(&self, tab: QualityTab) -> Vec<Line> {
+        match tab {
+            QualityTab::Replay => self.details_of_a_clip(),
+            QualityTab::Recording => self.details_of_a_recording(),
         }
     }
 
@@ -90,8 +96,8 @@ impl Facts<'_> {
         ))
     }
 
-    fn technical(&self, estimate: &ReplayEstimate, scope: Scope) -> String {
-        let fps = scope.video(self.config).fps;
+    fn technical(&self, estimate: &ReplayEstimate, tab: QualityTab) -> String {
+        let fps = tab.video(self.config).fps;
         let tracks = estimate.audio_tracks;
         let facts = [
             dimensions(estimate.width, estimate.height),
@@ -106,34 +112,43 @@ impl Facts<'_> {
         facts.join(" · ")
     }
 
-    fn replay_lines(&self) -> Vec<Line> {
-        let replay = &self.config.replay;
-        let clip = |seconds: u32, minute: u64| self.about(minute * u64::from(seconds) / 60);
-        let per_clip = self.lasting("settings.replay.perClip", "duration", replay.duration_secs);
+    fn of_a_clip(&self) -> Line {
+        let seconds = self.config.replay.duration_secs;
+        let per_clip = self.lasting("settings.replay.perClip", "duration", seconds);
         let Some(estimate) = self.replay else {
             let unknown = Line::default().with(Style::Headline, UNKNOWN);
-            return vec![unknown.with(Style::Prose, per_clip)];
+            return unknown.with(Style::Prose, per_clip);
         };
         let minute = estimate.file_bytes_per_minute;
-        let mut lines = vec![
-            Line::default()
-                .with(Style::Headline, clip(replay.duration_secs, minute))
-                .with(Style::Prose, per_clip)
-                .with(Style::Prose, "·")
-                .with(Style::Figure, self.about(minute))
-                .with(Style::Prose, self.text("settings.replay.perMinute")),
-        ];
+        Line::default()
+            .with(Style::Headline, self.lasting_size(seconds, minute))
+            .with(Style::Prose, per_clip)
+            .with(Style::Prose, "·")
+            .with(Style::Figure, self.about(minute))
+            .with(Style::Prose, self.text("settings.replay.perMinute"))
+    }
+
+    fn lasting_size(&self, seconds: u32, minute: u64) -> String {
+        self.about(minute * u64::from(seconds) / 60)
+    }
+
+    fn details_of_a_clip(&self) -> Vec<Line> {
+        let replay = &self.config.replay;
+        let Some(estimate) = self.replay else {
+            return Vec::new();
+        };
         let technical = [
-            Some(self.technical(estimate, Scope::Replay)),
+            Some(self.technical(estimate, QualityTab::Replay)),
             self.encoder_memory(),
         ];
         let technical: Vec<String> = technical.into_iter().flatten().collect();
-        lines.push(Line::default().with(Style::Detail, technical.join(" · ")));
+        let mut lines = vec![Line::default().with(Style::Detail, technical.join(" · "))];
         if replay.after_secs > 0 {
             let after = self.lasting("settings.replay.withAfter", "after", replay.after_secs);
             let whole = replay.duration_secs + replay.after_secs;
+            let size = self.lasting_size(whole, estimate.file_bytes_per_minute);
             let line = Line::default().with(Style::Prose, after);
-            lines.push(line.with(Style::Figure, clip(whole, minute)));
+            lines.push(line.with(Style::Figure, size));
         }
         let place = match replay.storage {
             ReplayStorage::Ram => "settings.replay.inRam",
@@ -148,44 +163,27 @@ impl Facts<'_> {
         lines
     }
 
-    fn recording_lines(&self) -> Vec<Line> {
+    fn of_a_recording(&self) -> Line {
         let per_minute = self.text("settings.replay.perMinute");
         let Some(estimate) = self.recording else {
-            let unknown = Line::default().with(Style::Title, UNKNOWN);
-            return vec![unknown.with(Style::Prose, per_minute)];
+            let unknown = Line::default().with(Style::Headline, UNKNOWN);
+            return unknown.with(Style::Prose, per_minute);
         };
         let minute = estimate.file_bytes_per_minute;
-        let mut lines = vec![
-            Line::default()
-                .with(Style::Title, self.about(minute))
-                .with(Style::Prose, per_minute)
-                .with(Style::Prose, "·")
-                .with(Style::Figure, self.about(minute * 60))
-                .with(Style::Prose, self.text("settings.replay.perHour")),
-        ];
-        if self.config.record.video.is_some() {
-            let technical = self.technical(estimate, Scope::Recording);
-            lines.push(Line::default().with(Style::Detail, technical));
-        }
-        lines
+        Line::default()
+            .with(Style::Headline, self.about(minute))
+            .with(Style::Prose, per_minute)
+            .with(Style::Prose, "·")
+            .with(Style::Figure, self.about(minute * 60))
+            .with(Style::Prose, self.text("settings.replay.perHour"))
     }
 
-    fn common_lines(&self) -> Vec<Line> {
-        let line = |name: &str, estimate: Option<&ReplayEstimate>| {
-            let size = estimate.map(|estimate| self.about(estimate.file_bytes_per_minute));
-            Line::default()
-                .with(Style::Prose, self.text(name))
-                .with(Style::Figure, size.unwrap_or_else(|| UNKNOWN.to_owned()))
-                .with(Style::Prose, self.text("settings.replay.perMinute"))
-        };
-        let mut lines = vec![
-            line("settings.replay.replayPart", self.replay),
-            line("settings.replay.recordingPart", self.recording),
-        ];
-        let memory = self.encoder_memory();
-        let memory = memory.map(|memory| sentence(&memory).trim_end_matches('.').to_owned());
-        lines.extend(memory.map(|memory| Line::default().with(Style::Detail, memory)));
-        lines
+    fn details_of_a_recording(&self) -> Vec<Line> {
+        let technical = self
+            .recording
+            .map(|estimate| self.technical(estimate, QualityTab::Recording));
+        let line = |technical| Line::default().with(Style::Detail, technical);
+        technical.map(line).into_iter().collect()
     }
 
     pub fn ram_alert(&self) -> Option<String> {
@@ -263,58 +261,58 @@ mod tests {
             })
         }
 
-        fn said(&self, language: Language, lines: impl Fn(&Facts<'_>) -> Vec<Line>) -> String {
-            let lines = self.read(language, lines);
-            let said: Vec<String> = lines.iter().map(Line::said).collect();
+        fn line(&self, language: Language, tab: QualityTab) -> String {
+            let line = self.read(language, |facts| facts.estimate(tab).said(language));
+            line.replace(['\u{202f}', '\u{a0}'], " ")
+        }
+
+        fn details(&self, language: Language, tab: QualityTab) -> String {
+            let lines = self.read(language, |facts| facts.details(tab));
+            let said: Vec<String> = lines.iter().map(|line| line.said(language)).collect();
             said.join("\n").replace(['\u{202f}', '\u{a0}'], " ")
         }
     }
 
     #[test]
-    fn a_clip_says_its_size_its_format_and_the_memory_it_waits_in() {
+    fn a_clip_says_its_size_and_apart_its_format_and_the_memory_it_waits_in() {
         let mut shown = Shown::new(|config| config.replay.after_secs = 30);
-        let expected = "≈ 293 Mo par clip de 1 min, ≈ 293 Mo par minute\n\
-            2560×1440, 60 i/s, 40 Mb/s, 3 pistes audio\n\
+        let line = shown.line(Language::Fr, QualityTab::Replay);
+        assert_eq!(line, "≈ 293 Mo par clip de 1 min, ≈ 293 Mo par minute");
+        let expected = "2560×1440, 60 i/s, 40 Mb/s, 3 pistes audio\n\
             Avec 30 s après : ≈ 440 Mo\n\
-            Tampon : 326 Mo en RAM";
-        assert_eq!(
-            shown.said(Language::Fr, |facts| facts.replay_lines()),
-            expected
-        );
+            Replay gardé : 326 Mo en RAM";
+        assert_eq!(shown.details(Language::Fr, QualityTab::Replay), expected);
         shown.config.replay.after_secs = 0;
         shown.config.replay.storage = ReplayStorage::Disk;
-        let expected = "≈ 293 MB per 1 min clip, ≈ 293 MB per minute\n\
-            2560×1440, 60 fps, 40 Mb/s, 3 audio tracks\n\
-            Buffer: 326 MB on disk";
-        assert_eq!(
-            shown.said(Language::En, |facts| facts.replay_lines()),
-            expected
-        );
+        let expected = "2560×1440, 60 fps, 40 Mb/s, 3 audio tracks\n\
+            Replay kept: 326 MB on disk";
+        assert_eq!(shown.details(Language::En, QualityTab::Replay), expected);
     }
 
     #[test]
-    fn a_recording_only_says_its_format_when_it_is_its_own() {
+    fn a_recording_says_its_own_format() {
         let mut shown = Shown::new(|_| {});
-        let same = shown.said(Language::Fr, |facts| facts.recording_lines());
-        assert_eq!(same, "≈ 293 Mo par minute, ≈ 17,2 Go par heure");
+        let line = shown.line(Language::Fr, QualityTab::Recording);
+        assert_eq!(line, "≈ 293 Mo par minute, ≈ 17,2 Go par heure");
         shown.config.record.video = Some(RecordVideo {
             fps: 30,
             resolution: OutputResolution::Height { height: 1080 },
             bitrate_kbps: 12_500,
             ..RecordVideo::from_video(&shown.config.video)
         });
-        let own = shown.said(Language::Fr, |facts| facts.recording_lines());
-        let format = own.lines().last();
-        assert_eq!(format, Some("1920×1080, 30 i/s, 12,5 Mb/s, 3 pistes audio"));
+        let format = shown.details(Language::Fr, QualityTab::Recording);
+        assert_eq!(format, "1920×1080, 30 i/s, 12,5 Mb/s, 3 pistes audio");
     }
 
     #[test]
     fn a_line_stands_on_its_tallest_part() {
         let shown = Shown::new(|config| config.replay.after_secs = 30);
-        let lines = shown.read(Language::Fr, |facts| facts.lines(QualityTab::Replay));
+        let tab = QualityTab::Replay;
+        let line = shown.read(Language::Fr, |facts| facts.estimate(tab));
+        assert_eq!(line.tallest(), Style::Headline);
+        let lines = shown.read(Language::Fr, |facts| facts.details(tab));
         let tallest: Vec<Style> = lines.iter().map(Line::tallest).collect();
-        let expected = [Style::Headline, Style::Detail, Style::Figure, Style::Figure];
-        assert_eq!(tallest, expected);
+        assert_eq!(tallest, [Style::Detail, Style::Figure, Style::Figure]);
     }
 
     #[test]
@@ -322,12 +320,13 @@ mod tests {
         let mut shown = Shown::new(|_| {});
         shown.measured = false;
         shown.free_memory = Some(1);
-        let replay = shown.said(Language::Fr, |facts| facts.replay_lines());
+        let replay = shown.line(Language::Fr, QualityTab::Replay);
         assert_eq!(replay, "— par clip de 1 min");
-        let recording = shown.said(Language::Fr, |facts| facts.recording_lines());
+        let recording = shown.line(Language::Fr, QualityTab::Recording);
         assert_eq!(recording, "— par minute");
-        let common = shown.said(Language::Fr, |facts| facts.common_lines());
-        assert_eq!(common, "Replay — par minute\nEnregistrement — par minute");
+        for tab in QualityTab::ALL {
+            assert_eq!(shown.details(Language::Fr, tab), "");
+        }
         assert_eq!(shown.read(Language::Fr, |facts| facts.ram_alert()), None);
     }
 
@@ -337,9 +336,7 @@ mod tests {
             config.video.encoder = EncoderChoice::Cpu;
             config.video.fps = 30;
         });
-        let common = shown.said(Language::Fr, |facts| facts.common_lines());
-        assert_eq!(common.lines().last(), Some("Encodeur ≈ 270 Mo en RAM"));
-        let replay = shown.said(Language::Fr, |facts| facts.replay_lines());
+        let replay = shown.details(Language::Fr, QualityTab::Replay);
         assert!(replay.contains("3 pistes audio, encodeur ≈ 270 Mo en RAM"));
     }
 
@@ -371,7 +368,7 @@ mod tests {
         let alert = |shown: &Shown| shown.read(Language::En, |facts| facts.ram_alert());
         assert_eq!(alert(&shown), None);
         shown.free_memory = Some(4 * GIB);
-        let expected = "This buffer would take 76% of the free RAM (4 GB).";
+        let expected = "This replay would take 76% of the free RAM (4 GB).";
         assert_eq!(alert(&shown).as_deref(), Some(expected));
         shown.config.replay.storage = ReplayStorage::Disk;
         assert_eq!(alert(&shown), None);

@@ -11,7 +11,9 @@ use palaclips_app_core::view::capture::{
     Board, Card, CardKind, CardState, board, captured_target, card_description, card_label,
     offers_preview, placeholder_key, preview_label, with_target,
 };
+use palaclips_app_core::view::destination::{Destination, View};
 use palaclips_app_core::view::last_list::LastList;
+use palaclips_app_core::view::settings::restarts::title_key;
 use palaclips_app_core::view::steps::neighbour_in_rows;
 use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::config::CaptureTarget;
@@ -91,6 +93,8 @@ impl CapturePage {
             state: RefCell::default(),
             models: Models::default(),
         });
+        let title = title_key(&Destination::page(View::Capture));
+        Capture::get(ui).set_restarts(title.into());
         page.connect();
         page
     }

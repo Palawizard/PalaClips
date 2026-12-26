@@ -3,12 +3,14 @@ use palaclips_engine::config::{EncoderChoice, OutputResolution, RecordVideo, Vid
 use palaclips_engine::encode::{EncoderInfo, pick_encoder};
 use palaclips_engine::events::Localized;
 
-use super::Scope;
+use super::MOST_HEIGHT;
 use super::questions::Help;
 use crate::i18n::{Language, phrase, text};
 use crate::view::alerts::message;
 use crate::view::choices::Offer;
+use crate::view::format::enumerated;
 use crate::view::last_list::LastList;
+use crate::view::quality_tabs::QualityTab;
 
 const CPU_FPS: u32 = 30;
 const CPU_HEIGHT: u32 = 1080;
@@ -199,7 +201,7 @@ impl Encoders {
             "settings.replay.codecUnavailable"
         };
         let names = missing.into_iter().map(|codec| codec_name(language, codec));
-        let names = names.collect::<Vec<_>>().join(", ");
+        let names = enumerated(language, &names.collect::<Vec<_>>());
         Some(phrase(language, key, &[("codecs", names.into())]))
     }
 
@@ -232,14 +234,11 @@ impl Encoders {
             Some(Chip::Processor) => {
                 if before != Some(Chip::Processor) {
                     self.before_the_processor = Some((
-                        Heavy::of(Scope::Replay.video(config)),
+                        Heavy::of(QualityTab::Replay.video(config)),
                         config.record.video.map(Heavy::of),
                     ));
                 }
-                for scope in scopes(config) {
-                    let video = self.for_the_processor(scope.video(config), source);
-                    scope.change(config, video);
-                }
+                self.lower_for_the_processor(config, source);
             }
             Some(Chip::Graphics) => {
                 let kept = self.before_the_processor.take();
@@ -248,13 +247,50 @@ impl Encoders {
                     return;
                 };
                 let kept = [Some(replay), recording];
-                for (scope, kept) in scopes(config).into_iter().zip(kept) {
+                for (tab, kept) in tabs(config).into_iter().zip(kept) {
                     if let Some(kept) = kept {
-                        scope.change(config, kept.back_in(scope.video(config)));
+                        tab.change_video(config, kept.back_in(tab.video(config)));
                     }
                 }
             }
             None => {}
+        }
+    }
+
+    // A game cannot spare what a full quality takes from the processor.
+    pub fn lower_for_the_processor(&self, config: &mut EngineConfig, source: u32) {
+        let nothing_works = self.list.is_known() && !self.works(Chip::Processor);
+        if nothing_works || self.chip(config.video.encoder) != Some(Chip::Processor) {
+            return;
+        }
+        for tab in tabs(config) {
+            let video = self.for_the_processor(tab.video(config), source);
+            tab.change_video(config, video);
+        }
+    }
+
+    // While the source is not measured, whether its height is too much is not known: the choice stays.
+    pub fn lower_the_defaults(
+        &self,
+        defaults: &mut EngineConfig,
+        saved: &EngineConfig,
+        source: Option<u32>,
+    ) {
+        let full = defaults.clone();
+        self.lower_for_the_processor(defaults, source.unwrap_or(MOST_HEIGHT));
+        if source.is_some() || *defaults == full {
+            return;
+        }
+        for tab in tabs(defaults) {
+            let resolution = tab.video(saved).resolution;
+            let video = tab.video(defaults);
+            tab.change_video(
+                defaults,
+                RecordVideo {
+                    resolution,
+                    ..video
+                },
+            );
         }
     }
 
@@ -276,9 +312,9 @@ impl Encoders {
     }
 }
 
-fn scopes(config: &EngineConfig) -> Vec<Scope> {
-    let recording = config.record.video.map(|_| Scope::Recording);
-    [Scope::Replay].into_iter().chain(recording).collect()
+fn tabs(config: &EngineConfig) -> Vec<QualityTab> {
+    let recording = config.record.video.map(|_| QualityTab::Recording);
+    [QualityTab::Replay].into_iter().chain(recording).collect()
 }
 
 fn codec_name(language: Language, codec: VideoCodec) -> String {
@@ -375,7 +411,7 @@ mod tests {
         config.record.video = Some(own);
         let before = config.clone();
         encoders.choose(&mut config, EncoderChoice::Cpu, SOURCE);
-        let video = Scope::Replay.video(&config);
+        let video = QualityTab::Replay.video(&config);
         assert_eq!((video.fps, video.codec), (30, VideoCodec::H264));
         assert_eq!(video.resolution, OutputResolution::Height { height: 1080 });
         let lowered = RecordVideo { fps: 30, ..own };
@@ -387,6 +423,44 @@ mod tests {
         assert_eq!(config.video.resolution, OutputResolution::Native);
         assert_eq!(config.video.codec, VideoCodec::Hevc);
         assert_ne!(config.video.quality, before.video.quality);
+    }
+
+    #[test]
+    fn only_the_processor_has_its_video_lowered() {
+        let heavy = || config(60, OutputResolution::Native, VideoCodec::H264);
+        let lowered = |encoders: &Encoders, mut config: EngineConfig| {
+            encoders.lower_for_the_processor(&mut config, SOURCE);
+            config
+        };
+        assert_eq!(lowered(&Encoders::default(), heavy()), heavy());
+        assert_eq!(lowered(&known(&[VideoCodec::H264]), heavy()), heavy());
+        let light = lowered(&known(&[]), heavy());
+        assert_eq!(light.video.fps, 30);
+        let height = OutputResolution::Height { height: 1080 };
+        assert_eq!(light.video.resolution, height);
+        assert_eq!(lowered(&known(&[]), light.clone()), light);
+        let mut none_works = Encoders::default();
+        none_works.answered(Ok(vec![encoder(VideoCodec::H264, false, false)]));
+        assert_eq!(lowered(&none_works, heavy()), heavy());
+    }
+
+    #[test]
+    fn defaults_keep_the_size_that_was_chosen_while_the_source_is_not_measured() {
+        let native = config(30, OutputResolution::Native, VideoCodec::H264);
+        let small = OutputResolution::Height { height: 1080 };
+        let restored = |source| {
+            let mut defaults = config(60, OutputResolution::Native, VideoCodec::H264);
+            known(&[]).lower_the_defaults(&mut defaults, &native, source);
+            (defaults.video.fps, defaults.video.resolution)
+        };
+        assert_eq!(restored(None), (30, OutputResolution::Native));
+        assert_eq!(restored(Some(1080)), (30, OutputResolution::Native));
+        assert_eq!(restored(Some(SOURCE)), (30, small));
+        let graphics = known(&[VideoCodec::H264]);
+        let mut defaults = config(60, OutputResolution::Native, VideoCodec::H264);
+        let chosen = config(30, small, VideoCodec::H264);
+        graphics.lower_the_defaults(&mut defaults, &chosen, None);
+        assert_eq!(defaults.video.resolution, OutputResolution::Native);
     }
 
     #[test]

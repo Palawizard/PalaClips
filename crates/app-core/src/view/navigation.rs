@@ -122,6 +122,7 @@ impl Navigation {
         Destination {
             section: (destination.view == View::Settings).then_some(section),
             quality: None,
+            advanced: false,
             ..destination.clone()
         }
     }

@@ -1,13 +1,14 @@
-use palaclips_engine::config::EngineConfig;
+use palaclips_engine::config::{EngineConfig, RecordVideo};
 
 use crate::i18n::{Language, text};
+use crate::view::format::joined;
+use crate::view::settings::quality::setting::tab_differs;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum QualityTab {
     #[default]
     Replay,
     Recording,
-    Common,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,7 +20,7 @@ pub enum TabKey {
 }
 
 impl QualityTab {
-    pub const ALL: [Self; 3] = [Self::Replay, Self::Recording, Self::Common];
+    pub const ALL: [Self; 2] = [Self::Replay, Self::Recording];
 
     pub fn after(self, key: TabKey) -> Self {
         let last = Self::ALL.len() - 1;
@@ -36,7 +37,6 @@ impl QualityTab {
         match self {
             Self::Replay => "settings.replay.replayPart",
             Self::Recording => "settings.replay.recordingPart",
-            Self::Common => "settings.replay.commonPart",
         }
     }
 
@@ -51,31 +51,21 @@ impl QualityTab {
             return name;
         }
         let unapplied = text(language, "settings.replay.unapplied");
-        format!("{name}, {unapplied}")
+        joined(language, &[name, unapplied])
     }
 
-    fn changed(self, saved: &EngineConfig, draft: &EngineConfig) -> bool {
-        let (video, next) = (&saved.video, &draft.video);
+    // The engine keeps the video of the replay and the one of the recordings in two forms.
+    pub fn video(self, config: &EngineConfig) -> RecordVideo {
         match self {
-            Self::Replay => {
-                saved.replay.duration_secs != draft.replay.duration_secs
-                    || saved.replay.after_secs != draft.replay.after_secs
-                    || saved.replay.storage != draft.replay.storage
-                    || saved.replay.disk_dir != draft.replay.disk_dir
-                    || video.codec != next.codec
-                    || video.quality != next.quality
-                    || video.bitrate_kbps != next.bitrate_kbps
-                    || video.fps != next.fps
-                    || video.resolution != next.resolution
-            }
-            Self::Recording => saved.record.video != draft.record.video,
-            Self::Common => {
-                video.encoder != next.encoder
-                    || video.keyframe_interval_secs != next.keyframe_interval_secs
-                    || video.gpu_priority != next.gpu_priority
-                    || saved.audio.codec != draft.audio.codec
-                    || saved.audio.bitrate_kbps != draft.audio.bitrate_kbps
-            }
+            Self::Replay => RecordVideo::from_video(&config.video),
+            Self::Recording => RecordVideo::from_video(&config.record_video()),
+        }
+    }
+
+    pub fn change_video(self, config: &mut EngineConfig, video: RecordVideo) {
+        match self {
+            Self::Replay => config.video = video.over(&config.video),
+            Self::Recording => config.record.video = Some(video),
         }
     }
 }
@@ -83,76 +73,46 @@ impl QualityTab {
 pub fn changed_tabs(saved: &EngineConfig, draft: &EngineConfig) -> Vec<QualityTab> {
     QualityTab::ALL
         .into_iter()
-        .filter(|tab| tab.changed(saved, draft))
+        .filter(|tab| tab_differs(*tab, saved, draft))
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::config::{AudioCodec, GpuPriority, RecordVideo};
-
     use super::*;
-
-    fn changed(change: impl Fn(&mut EngineConfig)) -> Vec<QualityTab> {
-        let saved = EngineConfig::default();
-        let mut draft = saved.clone();
-        change(&mut draft);
-        changed_tabs(&saved, &draft)
-    }
-
-    #[test]
-    fn only_the_tab_holding_a_change_is_marked() {
-        assert!(changed(|_| {}).is_empty());
-        assert_eq!(
-            changed(|config| config.replay.after_secs += 10),
-            [QualityTab::Replay]
-        );
-        assert_eq!(
-            changed(|config| config.replay.disk_dir = Some("D:\\Buffer".into())),
-            [QualityTab::Replay]
-        );
-        assert_eq!(
-            changed(|config| {
-                config.record.video = Some(RecordVideo::from_video(&config.video));
-            }),
-            [QualityTab::Recording]
-        );
-        assert_eq!(
-            changed(|config| config.video.gpu_priority = GpuPriority::Capture),
-            [QualityTab::Common]
-        );
-        assert_eq!(
-            changed(|config| config.audio.codec = AudioCodec::Opus),
-            [QualityTab::Common]
-        );
-        assert_eq!(
-            changed(|config| config.audio.bitrate_kbps = 320),
-            [QualityTab::Common]
-        );
-    }
 
     #[test]
     fn a_tab_whose_change_waits_says_it() {
-        let label = |waits| QualityTab::Common.label(Language::En, waits);
-        assert_eq!(label(false), "Shared");
-        assert_eq!(label(true), "Shared, unapplied changes");
+        let label = |language, waits| QualityTab::Recording.label(language, waits);
+        assert_eq!(label(Language::En, false), "Recording");
+        assert_eq!(label(Language::En, true), "Recording, unapplied changes");
+        assert_eq!(label(Language::ZhCn, true), "录屏，有未应用的更改");
     }
 
     #[test]
-    fn settings_outside_the_page_mark_no_tab() {
-        assert!(changed(|config| config.replay.arm_on_startup ^= true).is_empty());
+    fn a_change_of_the_recording_leaves_the_replay_alone() {
+        let mut config = EngineConfig::default();
+        let slower = RecordVideo {
+            fps: 30,
+            ..QualityTab::Recording.video(&config)
+        };
+        QualityTab::Recording.change_video(&mut config, slower);
+        assert_eq!(config.video, EngineConfig::default().video);
+        assert_eq!(QualityTab::Recording.video(&config).fps, 30);
+        QualityTab::Replay.change_video(&mut config, RecordVideo { fps: 120, ..slower });
+        assert_eq!((config.video.fps, config.record_video().fps), (120, 30));
     }
 
     #[test]
     fn arrows_wrap_and_home_end_jump() {
-        use QualityTab::{Common, Recording, Replay};
+        use QualityTab::{Recording, Replay};
         for (tab, key, next) in [
             (Replay, TabKey::Right, Recording),
-            (Common, TabKey::Right, Replay),
-            (Replay, TabKey::Left, Common),
-            (Common, TabKey::Left, Recording),
+            (Recording, TabKey::Right, Replay),
+            (Replay, TabKey::Left, Recording),
+            (Recording, TabKey::Left, Replay),
             (Recording, TabKey::Home, Replay),
-            (Recording, TabKey::End, Common),
+            (Replay, TabKey::End, Recording),
         ] {
             assert_eq!(tab.after(key), next, "{tab:?} {key:?}");
         }

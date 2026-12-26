@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::WHOLE_SLACK_SECS;
 use super::compress_audio::{AudioSelection, audio_layout};
+use super::ensure_room_for;
 use super::export::{ExportRequest, MIN_EXPORT_SECS, copy_whole, free_path, partial_path, publish};
 use super::losses::Losses;
 use super::streams::{Streams, UNKNOWN_FPS};
@@ -345,6 +346,7 @@ pub fn compress(
     let partial = partial_path(&request.output);
     if let Some(dir) = partial.parent() {
         std::fs::create_dir_all(dir)?;
+        ensure_room_for(dir, request.plan.estimated_bytes(end - start))?;
     }
     let job = Job {
         request,
@@ -372,6 +374,9 @@ impl Job<'_> {
                     Ok(_) => tracing::info!("copy over the target, encoding again"),
                     Err(EngineError::ExportCancelled) => {
                         return Err(EngineError::CompressCancelled);
+                    }
+                    Err(error @ (EngineError::DiskFull | EngineError::NotEnoughSpace { .. })) => {
+                        return Err(error);
                     }
                     Err(error) => {
                         tracing::warn!(%error, "a copy without encoding failed, encoding again");

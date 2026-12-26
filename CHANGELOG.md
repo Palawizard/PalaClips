@@ -26,7 +26,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ### Modifié
 - Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande
   d'abord confirmation, avec le nom du fichier qui va à la Corbeille. "Ne plus demander" coupe la
-  question, et Réglages → Général la fait revenir (#173).
+  question, et Réglages → Lecture et galerie la fait revenir (#173).
+- Réglages → Replay et qualité : deux onglets, Replay et Enregistrement, avec les réglages courants. Le reste
+  est sous "Avancé", replié, qui nomme les réglages changés. Aucun réglage n'a été retiré. Plusieurs ont un nom
+  plus simple : "Tampon" devient "Replay gardé", "Intervalle d'images clés" devient "Écart entre points de coupe".
+- Réglages : un repère marque ceux qui redémarrent le replay armé. Chaque section a son bouton
+  "Valeurs par défaut...", "Général" est classé par sujet, et la lecture et la galerie ont leur section.
+  Les réglages de l'ancienne section "Enregistrement" sont dans l'onglet Enregistrement de Replay et qualité.
+- Page Audio : le décalage et le gain d'une piste sont derrière un bouton. Ils restent affichés s'ils ne sont
+  pas à zéro. Le calibrage est sous les pistes, et son conseil sur Voicemeeter ne s'affiche que si une
+  application de ce genre tourne.
+- Compression : la page dit où ira le fichier avant de lancer, et la taille "Nitro" passe de 500 Mo à 1 Go,
+  la nouvelle limite de Discord.
+- Page Capture : les options sont sous les écrans et les fenêtres.
+- Premier lancement : le replay ne s'arme plus tout seul au démarrage tant que l'assistant n'est ni terminé ni
+  passé. Le micro n'est donc plus capturé avant la réponse à la question du son.
+- "Montrer" et "Ouvrir le dossier" s'appellent partout "Ouvrir l'emplacement".
 - Page État : une alerte tient sur une ligne, avec un bouton vers le réglage quand il y en a un pour la
   corriger. Un chevron ouvre le texte entier, et "Tout masquer" retire toutes les alertes. Avec trois alertes, les pistes restent
   visibles dans la plus petite fenêtre.
@@ -36,8 +51,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Page État : un clic droit sur un des derniers clips l'ouvre, le copie, le compresse ou le montre dans son
   dossier, Ctrl+C copie le fichier, et "Voir tout" mène à la galerie. Dans une grande fenêtre, les derniers
   clips s'affichent sur deux colonnes.
-- Page État : le temps et la taille d'un enregistrement ne s'affichent que quand il tourne, et la mémoire du
-  tampon n'est plus que dans Performances.
+- Page État : le temps et la taille d'un enregistrement ne s'affichent que quand il tourne, et la mémoire
+  prise par le replay n'est plus que dans Performances.
 
 ### Corrigé
 - Galerie : un clic sur la pastille Lecture lit le clip, un clic ailleurs sur la carte le sélectionne.
@@ -55,6 +70,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   question le dit d'abord, et le clip reste si la réponse est non.
 - Un clip que Windows retire du dossier sans confirmer sa mise à la Corbeille sort de la galerie, et un
   message donne son nom.
+- Quand plusieurs clips ne peuvent pas être supprimés ou mis en favoris pour des raisons différentes, la
+  première est donnée sur place et les autres dans les alertes de la page État.
+- Un export ou une compression qui remplirait le disque est refusé avant d'écrire le fichier, et le message dit
+  combien d'espace il manque et sur quel disque. 300 Mo y restent toujours libres.
+- Renommer un clip ouvert dans une autre application dit lequel et pourquoi.
+- Réinitialiser les réglages d'un PC sans encodeur matériel garde une taille et une cadence que le processeur
+  peut suivre.
+- Un raccourci enregistré qui n'est plus valable est annoncé par une notification au lancement.
+- Glisser un clip : un échec est affiché même si la fenêtre s'est fermée entre-temps.
 - Débrancher l'écran capturé n'est plus annoncé comme la fermeture d'une fenêtre.
 - Installer une mise à jour est refusé pendant un clip, un export, un assemblage ou une compression, comme
   pendant un enregistrement, et un message dit pourquoi.

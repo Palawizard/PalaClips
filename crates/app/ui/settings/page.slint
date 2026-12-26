@@ -1,13 +1,13 @@
-import { Theme, Title, Separator } from "../theme.slint";
+import { Theme, Title, Separator, Rule } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { Pressable } from "../controls.slint";
-import { PageHead, ConfigFooter } from "../settings.slint";
+import { Pressable, Button, ButtonKind } from "../controls.slint";
+import { PageHead, AskBar, AnswerButton, ConfigFooter } from "../settings.slint";
 import { Settings, SettingsPart } from "model.slint";
 import { QualitySection } from "quality.slint";
-import { RecordingSection } from "recording.slint";
 import { GamesSection } from "games.slint";
 import { HotkeysSection } from "hotkeys.slint";
 import { StorageSection } from "storage.slint";
+import { PlaybackSection } from "playback.slint";
 import { GeneralSection } from "general.slint";
 
 component SectionItem inherits Pressable {
@@ -74,17 +74,58 @@ component SectionList inherits Rectangle {
     Separator { x: parent.width - 1px; }
 }
 
+component SectionHead inherits VerticalLayout {
+    property <bool> gives-up;
+
+    PageHead {
+        title: Texts.t(Settings.part-name);
+        restarts: Texts.t(Settings.part-restarts);
+        if Settings.can-be-restored && !Settings.asks-to-restore: VerticalLayout {
+            alignment: center;
+            Button {
+                text: Texts.t("settings.defaults.open");
+                init => {
+                    if root.gives-up { self.take-focus(); }
+                    root.gives-up = false;
+                }
+                clicked => { Settings.asks-to-restore = true; }
+            }
+        }
+    }
+    if Settings.asks-to-restore: AskBar {
+        text: Settings.restore-question;
+        AnswerButton {
+            text: Texts.t("settings.cancel");
+            init => { self.take-focus(); }
+            clicked => { root.give-up(); }
+            given-up => { root.give-up(); }
+        }
+        AnswerButton {
+            kind: ButtonKind.primary;
+            text: Texts.t("settings.defaults.apply");
+            clicked => { Settings.restore(); }
+            given-up => { root.give-up(); }
+        }
+    }
+    if Settings.asks-to-restore: Rule { }
+
+    function give-up() {
+        root.gives-up = true;
+        Settings.asks-to-restore = false;
+    }
+}
+
 export component SettingsPage inherits Rectangle {
     HorizontalLayout {
         SectionList { }
         VerticalLayout {
             horizontal-stretch: 1;
-            PageHead { title: Texts.t(Settings.part-name); }
+            SectionHead { }
             if Settings.part == SettingsPart.replay: QualitySection { vertical-stretch: 1; }
-            if Settings.part == SettingsPart.recording: RecordingSection { vertical-stretch: 1; }
             if Settings.part == SettingsPart.games: GamesSection { vertical-stretch: 1; }
             if Settings.part == SettingsPart.hotkeys: HotkeysSection { vertical-stretch: 1; }
             if Settings.part == SettingsPart.storage: StorageSection { vertical-stretch: 1; }
+            if Settings.part == SettingsPart.playback: PlaybackSection { vertical-stretch: 1; }
             if Settings.part == SettingsPart.general: GeneralSection { vertical-stretch: 1; }
             ConfigFooter { }
         }

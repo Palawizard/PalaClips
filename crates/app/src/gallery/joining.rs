@@ -197,6 +197,7 @@ impl From<JoinLine> for JoinRow {
         Self {
             title: line.title.into(),
             detail: line.detail.into(),
+            label: line.label.into(),
             up: line.up.into(),
             down: line.down.into(),
             can_rise: line.can_rise,

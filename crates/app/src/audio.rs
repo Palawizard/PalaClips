@@ -11,7 +11,9 @@ use palaclips_app_core::view::audio::{
     NameChoice, Row, desktop_choice, device_id, microphone_choice, name_choice, recorded,
     records_own_sounds, renamed, rows, with_desktop_choice, with_offset, without_app,
 };
+use palaclips_app_core::view::destination::{Destination, View};
 use palaclips_app_core::view::levels::share_of_a_meter;
+use palaclips_app_core::view::settings::restarts::title_key;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::capture::TargetInfo;
 use palaclips_engine::config::AudioSettings;
@@ -99,6 +101,8 @@ impl AudioPage {
             models: Models::default(),
             timer: Timer::default(),
         });
+        let title = title_key(&Destination::page(View::Audio));
+        Audio::get(ui).set_restarts(title.into());
         page.connect();
         page.connect_calibration();
         page
@@ -118,6 +122,7 @@ impl AudioPage {
         self.move_the_focus(false);
         Audio::get(&self.ui).set_search(SharedString::default());
         self.list_devices();
+        self.look_for_a_virtual_chain();
         self.list_windows();
         self.listen();
         self.refresh();
@@ -147,6 +152,7 @@ impl AudioPage {
         }
         if rate == LevelRate::Focused {
             self.list_devices();
+            self.look_for_a_virtual_chain();
             self.list_windows();
         }
         self.listen();
@@ -183,6 +189,7 @@ impl AudioPage {
             .change_track(&key, |audio, row| with_offset(
                 audio, row, ms
             )));
+        on!(shown, page, on_tune, |page, key| page.tune(&key));
         on!(shown, page, on_rename, |page, key, typed| page
             .rename(&key, &typed));
         on!(shown, page, on_name_edited, |page, key| page
@@ -234,6 +241,17 @@ impl AudioPage {
         state.inputs.answered(inputs);
         drop(state);
         self.refresh();
+    }
+
+    fn look_for_a_virtual_chain(&self) {
+        self.worker.run(
+            |_| noted(system::running_programs(), "programs"),
+            |answer| {
+                window::with_page(|page| {
+                    page.audio().calibration.programs_listed(page.ui(), answer)
+                });
+            },
+        );
     }
 
     fn list_windows(&self) {
@@ -318,6 +336,11 @@ impl AudioPage {
         if let Some(row) = self.row(key) {
             self.change(|audio| change(audio, &row));
         }
+    }
+
+    fn tune(&self, key: &str) {
+        self.state.borrow_mut().unfold_or_fold(key);
+        self.refresh();
     }
 
     fn rename(&self, key: &str, typed: &str) -> SharedString {

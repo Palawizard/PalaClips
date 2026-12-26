@@ -6,6 +6,7 @@ use palaclips_engine::events::Localized;
 use crate::i18n::{Language, phrase, render, text};
 use crate::status::ActiveAlert;
 use crate::view::destination::{Destination, Section, View};
+use crate::view::quality_tabs::QualityTab;
 
 pub fn fixed_in(code: &str) -> Option<Destination> {
     let destination = match code {
@@ -18,11 +19,11 @@ pub fn fixed_in(code: &str) -> Option<Destination> {
         | "audio_device_unavailable"
         | "no_audio_device"
         | "device_in_exclusive_use" => Destination::page(View::Audio),
-        "cpu_encoder_overloaded"
-        | "replay_folder_unavailable"
-        | "capture_gpu_saturated"
-        | "no_hardware_encoder"
-        | "codec_unavailable" => Destination::settings(Section::Replay),
+        "cpu_encoder_overloaded" => Destination::settings(Section::Replay),
+        "replay_folder_unavailable" => Destination::quality(QualityTab::Replay).unfolded(),
+        "capture_gpu_saturated" | "no_hardware_encoder" | "codec_unavailable" => {
+            Destination::settings(Section::Replay).unfolded()
+        }
         "hotkey_unavailable" | "hotkeys_taken" | "hotkeys_invalid" => {
             Destination::settings(Section::Hotkeys)
         }
@@ -153,6 +154,20 @@ mod tests {
         let label = |code| fix_label(Language::Fr, code);
         assert_eq!(label("window_missing").as_deref(), Some("Ouvrir Capture"));
         assert_eq!(label("recording_failed"), None);
+    }
+
+    #[test]
+    fn an_alert_fixed_by_an_advanced_setting_leads_to_it_unfolded() {
+        for code in [
+            "capture_gpu_saturated",
+            "no_hardware_encoder",
+            "codec_unavailable",
+            "replay_folder_unavailable",
+        ] {
+            assert!(fixed_in(code).expect("page").advanced, "{code}");
+        }
+        let overloaded = fixed_in("cpu_encoder_overloaded").expect("page");
+        assert!(!overloaded.advanced, "the resolution is never folded");
     }
 
     #[test]

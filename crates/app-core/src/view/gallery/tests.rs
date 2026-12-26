@@ -163,7 +163,7 @@ fn the_game_is_not_said_twice_next_to_an_automatic_title() {
     let named = clip("Fortnite", "Victoire", 0);
     assert_eq!(game_beside_the_title(&automatic), "");
     assert_eq!(game_beside_the_title(&named), "Fortnite");
-    let read = read_together(&["Fortnite", "hier 14:05", "12 Mo", ""]);
+    let read = read_together(Language::Fr, &["Fortnite", "hier 14:05", "12 Mo", ""]);
     assert_eq!(read, "Fortnite, hier 14:05, 12 Mo");
 }
 

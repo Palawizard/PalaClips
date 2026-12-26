@@ -30,11 +30,12 @@ impl AppCore {
         self.say_unavailable(&self.register_hotkeys(&self.usable_hotkeys()));
         // Nobody looks at the app when it starts with Windows.
         let alerts = self.status().unwrap_or_default().alerts;
-        let taken = alerts
+        let codes = [HOTKEYS_INVALID, HOTKEY_UNAVAILABLE];
+        for alert in alerts
             .iter()
-            .find(|alert| alert.text.code == HOTKEY_UNAVAILABLE);
-        if let Some(taken) = taken {
-            let body = i18n::render(self.language(), &taken.text);
+            .filter(|alert| codes.contains(&alert.text.code))
+        {
+            let body = i18n::render(self.language(), &alert.text);
             self.tell_quietly("toast.hotkeyUnavailable", body);
         }
     }
@@ -222,6 +223,11 @@ mod tests {
             "hotkey_needs_modifier"
         );
         assert_eq!(app.core.hotkeys_in_use(), Hotkeys::default());
+        let [(title, body)] = &app.shell.toasts()[..] else {
+            panic!("{:?}", app.shell.toasts());
+        };
+        assert_eq!(title, "Raccourci indisponible");
+        assert!(body.contains("par défaut"), "{body}");
         app.core.set_hotkeys(&hotkeys("F8")).expect("set");
         assert_eq!(app.core.hotkeys_in_use(), hotkeys("F8"));
         assert!(app.core.status().expect("status").alerts.is_empty());

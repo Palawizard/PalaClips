@@ -1,4 +1,6 @@
+use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
+use std::path::Path;
 
 use palaclips_engine::library::{CompressCodec, CompressPlan, MIN_VIDEO_KBPS, Quality, SourceInfo};
 
@@ -7,7 +9,7 @@ use crate::i18n::{Language, phrase, text};
 use crate::view::alerts::message;
 use crate::view::choices::{Offer, named};
 use crate::view::drafts::{BYTES_PER_MB, Draft, Preset, file_name};
-use crate::view::format::{bytes, clock, number, percent};
+use crate::view::format::{bytes, clock, number, percent, read_together};
 
 pub const FREE_MB: RangeInclusive<i32> = 1..=10_000;
 pub const VIDEO_KBPS: RangeInclusive<i32> = MIN_VIDEO_KBPS as i32..=200_000;
@@ -20,6 +22,11 @@ fn megabytes(language: Language, value: f64) -> String {
 }
 
 pub fn target(language: Language, target_bytes: u64) -> String {
+    let gigabyte = BYTES_PER_MB as u64 * 1_000;
+    if target_bytes >= gigabyte && target_bytes.is_multiple_of(gigabyte) {
+        let value = number(language, (target_bytes / gigabyte) as f64, 0);
+        return phrase(language, "units.gb", &[("value", value.into())]);
+    }
     megabytes(language, target_bytes as f64 / BYTES_PER_MB)
 }
 
@@ -49,6 +56,7 @@ pub fn preset_choices(language: Language) -> Vec<Offer<Preset>> {
         match preset.megabytes() {
             None => name,
             Some(size) => {
+                let size = target(language, u64::from(size) * BYTES_PER_MB as u64);
                 let params = [("size", size.into()), ("name", name.into())];
                 phrase(language, "compress.presetLabel", &params)
             }
@@ -93,6 +101,22 @@ pub fn start_label(language: Language, ready: usize) -> String {
     phrase(language, "compress.start", &[("count", ready.into())])
 }
 
+// Where the files will be written, known before they are.
+pub fn destination<'a>(language: Language, sources: impl Iterator<Item = &'a str>) -> String {
+    let folders: BTreeSet<_> = sources
+        .filter_map(|source| Path::new(source).parent())
+        .collect();
+    let mut folders = folders.into_iter();
+    match (folders.next(), folders.next()) {
+        (None, _) => String::new(),
+        (Some(folder), None) => {
+            let folder = folder.to_string_lossy();
+            phrase(language, "compress.beside", &[("folder", folder.into())])
+        }
+        _ => text(language, "compress.besideEach"),
+    }
+}
+
 pub fn remove_label(language: Language, name: &str) -> String {
     phrase(language, "compress.remove", &[("name", name.into())])
 }
@@ -131,15 +155,11 @@ impl DraftLine {
                 vec![size.clone(), quality_label(language, *quality)]
             }
         };
-        let source = [name, &self.details, hdr.as_deref().unwrap_or_default()];
-        let source = source.into_iter().chain([&*self.range, &*self.error]);
-        in_one_sentence(source.chain(plan.iter().map(String::as_str)))
+        let hdr = hdr.as_deref().unwrap_or_default();
+        let mut parts = vec![name, &self.details, hdr, &self.range, &self.error];
+        parts.extend(plan.iter().map(String::as_str));
+        read_together(language, &parts)
     }
-}
-
-fn in_one_sentence<'a>(parts: impl Iterator<Item = &'a str>) -> String {
-    let parts = parts.filter(|part| !part.is_empty());
-    parts.collect::<Vec<_>>().join(", ")
 }
 
 pub fn draft_line(language: Language, draft: &Draft, target_bytes: u64) -> DraftLine {
@@ -249,7 +269,7 @@ pub fn job_line(language: Language, job: &CompressJob) -> JobLine {
     let stage = stage.map(|key| text(language, key)).unwrap_or_default();
     let parts = [file_name(&job.source), &plan, &stage, &size, &message];
     JobLine {
-        said: in_one_sentence(parts.into_iter()),
+        said: read_together(language, &parts),
         plan,
         size,
         message,

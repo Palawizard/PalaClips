@@ -263,7 +263,7 @@ charges :
 - Enregistrement : `movflags +hybrid_fragmented`.
 - Titre de chaque piste audio dans les métadonnées.
 - Nom : `<Jeu>_<AAAA-MM-JJ_HH-MM-SS>[_replay].mp4` dans `<dossier>/<Jeu>/`.
-- Vérification d'espace disque → `disk_almost_full` / `disk_full`.
+- Vérification d'espace disque → `disk_almost_full` / `disk_full`. Un export, une compression ou un assemblage qui remplirait le disque est refusé avant d'écrire (v2.2 pour les deux premiers) → `not_enough_space { drive, missing_mb, kept_mb }` : le disque visé n'est pas toujours celui des clips.
 
 **`record`**
 - Partage capture et encodeur avec le replay.
@@ -481,7 +481,7 @@ d'une erreur système.
 | `set_config` | `patch` = seulement les champs changés, fusionné dans la config en cours (objet sans `kind` : champ par champ ; objet à `kind` et liste : remplacés entiers) ; si la vidéo ou la capture change : limite du codec puis essai réel d'ouverture de l'encodeur à la taille de sortie (refus = `output_too_large` / `output_unsupported` avec codec et taille, rien n'est appliqué) ; valider, enregistrer `settings.json` (écriture atomique), appliquer au moteur (redémarre le replay si la capture, les sources ou le classement des applis changent) ; refusé si le fichier vient d'une version plus récente |
 | `autostart` / `set_autostart` | démarrage avec Windows (APP-04, clé `Run` de l'utilisateur, `crates/app/src/autostart.rs`) ; lancé avec `--autostart` : zone de notification seulement, aucune fenêtre, puis "armer au démarrage" comme d'habitude |
 | `feedback` | confirmation de sauvegarde : `{ sound, toast }` (RPL-06), enregistrée dans `settings.json` |
-| `reset` | tous les réglages par défaut (APP-07) : moteur, confirmation, raccourcis, thème, démarrage avec Windows désactivé |
+| `reset` | tous les réglages par défaut (APP-07) : moteur, confirmation, raccourcis, thème, démarrage avec Windows désactivé. Le dossier des clips reste si celui par défaut refuse l'écriture, et la vidéo est abaissée quand seul le processeur encode |
 | `language` / `set_language` | APP-08 : `system` / `fr` / `en` / `es` / `zh-CN` ; `system` = français, espagnol ou chinois simplifié si Windows s'affiche dans cette langue, anglais sinon ; `set_language` retraduit le menu et l'infobulle de la zone de notification |
 | `suspend_hotkeys` / `resume_hotkeys` | pendant la saisie d'un raccourci : sinon `RegisterHotKey` intercepte la combinaison avant la fenêtre |
 | `calibrate` | assistant de calibrage (AUD-11) : capture temporaire de l'écran principal, flash + bip 10 s, mesure par piste ; l'état passe par `idle` à la fin, puis le replay qui était armé est réarmé (après une capture coupée, la réponse part d'abord, puis trois essais après 1, 2 et 5 s, et `replay_arm_failed` s'ils échouent) ; renvoie mesures et décalages proposés (rien n'est appliqué) |
@@ -493,7 +493,7 @@ d'une erreur système.
 | `recent_clips` / `storage_status` | derniers clips du dossier ; dossier des clips, espace libre et total du disque |
 | `add_preview` / `stop_preview` / `stop_previews` | aperçu en direct d'une cible : session WGC à part, sans curseur ni bordure, ~1 image/s, réduite sur le GPU (≤ 384×216) puis JPEG ; 12 au plus ; toutes arrêtées à la destruction de la fenêtre. Jamais utilisé pour la capture réelle |
 | `set_performance_panel` | panneau de performances (APP-12) ouvert ou fermé : le moteur n'envoie `performance_stats` que si le panneau est ouvert **et** la fenêtre visible (coupé à la réduction et à la destruction de la fenêtre) |
-| `onboarding_needed` / `first_launch_checks` / `finish_onboarding` | premier lancement guidé (APP-06) : `onboarding_needed` vaut vrai seulement si `settings.json` n'existait pas (`onboarded` absent d'un fichier existant = déjà fait) ; `first_launch_checks` renvoie `{ windows_build, windows_supported (≥ 20348), clips_dir_problem }` (le dossier des clips est créé et testé par un fichier vide aussitôt supprimé) ; `finish_onboarding` écrit `onboarded: true` ("Passer" et "Terminer") ; une réinitialisation des réglages garde `onboarded` |
+| `onboarding_needed` / `first_launch_checks` / `finish_onboarding` | premier lancement guidé (APP-06) : `onboarding_needed` vaut vrai seulement si `settings.json` n'existait pas (`onboarded` absent d'un fichier existant = déjà fait) ; `first_launch_checks` renvoie `{ windows_build, windows_supported (≥ 20348), clips_dir_problem }` (le dossier des clips est créé et testé par un fichier vide aussitôt supprimé) ; `finish_onboarding` écrit `onboarded: true` ("Passer" et "Terminer"), puis arme le replay si `replay.arm_on_startup` ; avant, le moteur démarre sans l'armer ; une réinitialisation des réglages garde `onboarded` |
 | `export_diagnostic` / `open_diagnostic` | `diagnostic::entries` + `write_archive` vers le zip choisi : `system.txt` (version, Windows, processeur, mémoire, cartes graphiques et pilotes, HAGS, écrans et HDR, encodeurs, périphériques audio), `settings.json` et `logs/*.log` ; chemin du profil remplacé par `%USERPROFILE%` et nom du PC par `[pc]` partout ; nom d'utilisateur et mots du nom complet du compte (`NetUserGetInfo` niveau 10) remplacés par `[user]` dans les noms de périphériques, les réglages et les journaux (pas dans le reste de `system.txt`, où "RTX 4070 SUPER" se ferait masquer) ; titre de fenêtre capturée masqué ; `system.txt` donne aussi le fuseau horaire (les journaux sont en UTC) et, sous "Fichiers omis", chaque fichier illisible avec sa cause ; erreur `diagnostic_failed { detail }`. Même contenu par `palaclips-cli diagnostic --out` ; `open_diagnostic` ouvre dans l'Explorateur le dernier zip exporté pendant la session |
 | `open_clips_dir` | crée le dossier des clips au besoin et l'ouvre dans l'Explorateur ; s'il a disparu alors que la bibliothèque contient des clips, ne crée rien et répond `clips_folder_unreachable` |
 | `encoders` | encodeurs matériels et CPU (`{ name, description, codec, hardware, failure }`) détectés par encodage de test (ENC-01), mis en cache pour la session ; un codec sans encodeur pour le choix courant est grisé dans Réglages |
@@ -502,7 +502,7 @@ d'une erreur système.
 | `get_clip` | un clip de la bibliothèque ; fichier disparu → `file_missing` et retrait de la bibliothèque (`LibraryChanged { removed }`) si le dossier des clips est accessible, chemin inconnu → `clip_unknown`. Sert à ouvrir le lecteur depuis "Derniers clips" |
 | `clip_mix` / `set_clip_mix` | GAL-04 : état du lecteur par clip, `{ tracks: [{ volume, mute, solo }], full_mix_chosen }` (colonne `mix` de la bibliothèque, suit le renommage ; volume borné à 0-1) ; `null` = jamais réglé. `full_mix_chosen` = la piste 1 a été coupée ou réactivée à la main, ou le solo donné par le réglage a été relâché ; sinon les réglages `mute_full_mix` et `solo_full_mix` s'appliquent par-dessus : piste 1 coupée, sauf si elle est en solo, ou seule, sauf si une autre piste a été réglée |
 | `set_clip_favorite` / `rename_clip` / `trash_clip` / `reveal_clip` | GAL-05 : favori ; renommer le fichier (mêmes règles de nom que les dossiers de jeux, miniature renommée, favori gardé) ; Corbeille (`IFileOperation` + `FOFX_RECYCLEONDELETE`), refusée avec `no_recycle_bin` là où Windows supprimerait pour de bon : le clip revient dans la galerie, qui demande avant `delete_clips_for_good` ; Explorateur sur le fichier. Un chemin absent de la bibliothèque est refusé (`clip_unknown`) |
-| `quota_preview` | STO-04 : taille totale et clips qui seraient supprimés (plus anciens, jamais un favori ni un enregistrement en cours) ; relit d'abord tout le dossier : inaccessible → `clips_folder_unreachable`, sous-dossier ou vidéo impossible à lire → `clips_unreadable { path }`, vidéo encore en cours d'écriture ou verrouillée → `clip_busy { name }`. Exceptions : le dossier par défaut pas encore créé, les sous-dossiers cachés et système de Windows et, quand le dossier des clips est un disque entier, ceux que le compte n'a pas le droit de lire (`WindowsApps`) sans clip connu. Un `.mp4` abîmé est ignoré, donc jamais compté ni supprimé. Sans ce refus, des clips jamais montrés seraient supprimés plus tard |
+| `quota_preview` | STO-04 : taille totale et clips qui seraient supprimés (plus anciens, jamais un favori ni un enregistrement en cours) ; relit d'abord tout le dossier : inaccessible → `clips_folder_unreachable`, sous-dossier ou vidéo impossible à lire → `clips_unreadable { path }`, vidéo encore en cours d'écriture ou verrouillée → `clip_busy { name }` (v2.2 : aussi pour un clip renommé alors qu'il est ouvert ailleurs). Exceptions : le dossier par défaut pas encore créé, les sous-dossiers cachés et système de Windows et, quand le dossier des clips est un disque entier, ceux que le compte n'a pas le droit de lire (`WindowsApps`) sans clip connu. Un `.mp4` abîmé est ignoré, donc jamais compté ni supprimé. Sans ce refus, des clips jamais montrés seraient supprimés plus tard |
 | `clip_peaks` | forme d'onde de chaque piste, lue dans le clip lui-même : 200 pics (0-255) par seconde, chacun à son temps dans le fichier, sans fichier intermédiaire |
 | `clip_files` | GAL-05 : chemins vérifiés des clips glissés hors de la fenêtre ; `library::drag_files` les donne à Windows comme l'Explorateur, en copie seulement, et rend la main au dépôt |
 | `copy_clip` | GAL-05 : copie le fichier dans le presse-papiers (`CF_HDROP`) pour le coller dans Discord ou l'Explorateur |
@@ -628,7 +628,7 @@ du jeu et `Sound::ReplayArmed`. `Passed` garde le jeu entre l'ordre et la répon
 ou un replay déjà armé l'oublie. Le désarmement n'est pas annoncé.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
-`audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `encoder_reset`, `replay_restarted`, `replay_folder_unavailable { path }`, `no_hardware_encoder`, `no_video_encoder`,
+`audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `not_enough_space { drive, missing_mb, kept_mb }`, `encoder_reset`, `replay_restarted`, `replay_folder_unavailable { path }`, `no_hardware_encoder`, `no_video_encoder`,
 `hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA ; une notification sans son les annonce aussi au lancement), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
@@ -650,7 +650,7 @@ est réactivé ou le dossier changé de nouveau), `recordings_unreadable { reaso
 illisible au démarrage), `clip_not_listed { name, reason }` (clip enregistré mais absent de la
 galerie ; rien si la bibliothèque charge ou a déjà sa propre alerte), `hotkeys_invalid { reason }`
 (raccourcis enregistrés non valables, ceux par défaut les remplacent ; retirée quand de nouveaux sont
-choisis), `action_failed { action, reason }` (action demandée par un raccourci ou par la zone de
+choisis ; une notification l'annonce aussi au lancement), `action_failed { action, reason }` (action demandée par un raccourci ou par la zone de
 notification, ou par l'armement automatique ; retirée par la prochaine action réussie), `games_not_followed`
 (Windows refuse le suivi du premier plan : le replay ne s'armera pas tout seul), `log_unavailable { detail }` (journal
 impossible à écrire),
@@ -664,7 +664,7 @@ Erreurs du remplacement d'un clip par son extrait (v2.1) : `replace_in_use`, `re
 `no_recycle_bin` (lecteur sans Corbeille, fichier trop gros). Si le fichier a disparu sans que Windows confirme la
 Corbeille : `clip_maybe_lost`, et le clip sort de la bibliothèque. Une suppression définitive refusée parce que
 le fichier est ouvert ailleurs : `clip_in_use`. Ces raisons arrivent dans `clip_failed` ou `clips_failed`, qui
-nomment le clip.
+nomment le clip : un message par raison différente (v2.2).
 Raisons (`reason`) d'une capture arrêtée : `video_capture_stopped` (fil de capture ou d'encodage terminé sans autre
 cause), `video_encoder_stopped` (encodeur en erreur), `track_stopped` (fil d'une piste audio terminé),
 `captured_window_closed` (fenêtre seulement : un écran débranché donne `video_capture_stopped` ou l'écran manquant),

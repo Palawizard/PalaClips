@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use palaclips_app_core::AppCore;
-use palaclips_app_core::hotkeys::HotkeyAction;
+use palaclips_app_core::hotkeys::{HotkeyAction, Hotkeys};
 use palaclips_app_core::view::destination::Section;
 use palaclips_app_core::view::settings::hotkeys::{
     ACTIONS, HotkeyField, KeyPress, Saved, Typed, field, typed,
@@ -14,6 +14,7 @@ use slint::{ComponentHandle, Global, SharedString};
 use crate::draft::Owner;
 use crate::rows::Rows;
 use crate::ui::{HotkeyRow, HotkeysSettings, MainWindow};
+use crate::window;
 use crate::wiring::on;
 use crate::worker::noted;
 
@@ -31,6 +32,11 @@ pub struct HotkeysSection {
     core: Arc<AppCore>,
     state: RefCell<State>,
     rows: Rows<HotkeyRow>,
+}
+
+// What was refused before is still at the foot of the page.
+fn went_well() {
+    window::with_page(|page| page.settings().draft().over(OWNER));
 }
 
 impl HotkeysSection {
@@ -106,6 +112,9 @@ impl HotkeysSection {
 
     fn save(&self, action: HotkeyAction, keys: Option<String>) {
         let saved = noted(self.core.set_hotkey(action, keys), OWNER.id());
+        if saved.is_ok() {
+            went_well();
+        }
         let mut state = self.state.borrow_mut();
         state.listening = None;
         state
@@ -113,6 +122,17 @@ impl HotkeysSection {
             .extend(saved.err().map(|error| (action, error)));
         drop(state);
         self.draw();
+    }
+
+    pub fn restore(&self) {
+        let restored = self.core.set_hotkeys(&Hotkeys::default());
+        match noted(restored, OWNER.id()) {
+            Ok(()) => {
+                self.state.borrow_mut().refused.clear();
+                went_well();
+            }
+            Err(error) => window::with_page(|page| page.fail_from(OWNER, error)),
+        }
     }
 
     pub fn draw(&self) {

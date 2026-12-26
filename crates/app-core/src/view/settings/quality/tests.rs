@@ -1,20 +1,6 @@
 use super::*;
 
 #[test]
-fn a_change_of_the_recording_leaves_the_replay_alone() {
-    let mut config = EngineConfig::default();
-    let slower = RecordVideo {
-        fps: 30,
-        ..Scope::Recording.video(&config)
-    };
-    Scope::Recording.change(&mut config, slower);
-    assert_eq!(config.video, EngineConfig::default().video);
-    assert_eq!(Scope::Recording.video(&config).fps, 30);
-    Scope::Replay.change(&mut config, RecordVideo { fps: 120, ..slower });
-    assert_eq!((config.video.fps, config.record_video().fps), (120, 30));
-}
-
-#[test]
 fn a_recording_that_stops_following_the_replay_starts_from_it() {
     let mut config = EngineConfig::default();
     config.video.fps = 120;

@@ -11,13 +11,18 @@ export struct AudioTrack {
     color: int,
     recorded: bool,
     offset: int,
+    has-gain: bool,
     // The place of its level among the recorded tracks, -1 without one.
     meter: int,
     waits: bool,
     detail: string,
+    // The offset and the gain that were changed, while their fields are folded.
+    tuned: string,
+    unfolded: bool,
     name-error: string,
     name-label: string,
     offset-label: string,
+    tune-label: string,
     action-label: string,
 }
 
@@ -31,6 +36,7 @@ export struct AudioCandidate {
 }
 
 export global Audio {
+    in property <string> restarts;
     in property <[AudioTrack]> tracks;
     in property <string> many-tracks;
     in property <string> devices-error;
@@ -68,6 +74,7 @@ export global Audio {
     // Answers the name the track has afterwards.
     callback rename(string, string) -> string;
     callback name-edited(string);
+    callback tune(string);
     callback set-offset(string, int);
     callback set-desktop(bool);
     callback pick-output(int);

@@ -21,6 +21,7 @@ export component TextField inherits Rectangle {
     in property <bool> invalid;
     in property <bool> in-dialog;
     // Comes into view with the field.
+    in property <length> heading;
     in property <length> below;
     // Looks like a text until the mouse or the focus is on it.
     in property <bool> quiet;
@@ -193,9 +194,9 @@ export component TextField inherits Rectangle {
 
     // Slint only scrolls to the cursor, not to the edge of the field: https://github.com/slint-ui/slint/blob/v1.19.1/internal/core/items/text.rs#L2134
     margin := Rectangle {
-        y: -12px;
+        y: -12px - root.heading;
         width: 0px;
-        height: root.height + root.below + 24px;
+        height: root.height + root.heading + root.below + 24px;
     }
 
     menu := MenuOwner {
@@ -293,6 +294,8 @@ export component NumberField inherits HorizontalLayout {
     in property <int> maximum;
     in property <string> label;
     in property <string> unit;
+    in property <length> heading;
+    in property <length> below;
     out property <bool> has-focus: input.has-focus;
     callback picked(int);
     spacing: 6px;
@@ -302,6 +305,8 @@ export component NumberField inherits HorizontalLayout {
         value: root.value;
         minimum: root.minimum;
         maximum: root.maximum;
+        heading: root.heading;
+        below: root.below;
         picked(value) => { root.picked(value); }
     }
     Text {

@@ -4,7 +4,7 @@ use palaclips_engine::events::Localized;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::view::format::number as decimal;
+use crate::view::format::{enumerated, number as decimal};
 
 #[cfg(test)]
 mod catalogue_tests;
@@ -161,6 +161,10 @@ fn fill<'a>(
             let value = param(&rest[1..end]).filter(|value| !value.is_null())?;
             let mut shown = match value {
                 Value::String(keys) if &rest[1..end] == "keys" => shown_keys(language, keys),
+                Value::String(tracks) if &rest[1..end] == "tracks" => {
+                    let tracks: Vec<String> = tracks.split(", ").map(str::to_owned).collect();
+                    enumerated(language, &tracks)
+                }
                 value => shown(language, value),
             };
             // The outer Chinese sentence supplies the stop for a nested message.
@@ -195,7 +199,7 @@ pub fn shown_keys(language: Language, keys: &str) -> String {
         name => name.to_owned(),
     };
     let one = |keys: &str| keys.split('+').map(shown).collect::<Vec<_>>().join("+");
-    keys.split(", ").map(one).collect::<Vec<_>>().join(", ")
+    enumerated(language, &keys.split(", ").map(one).collect::<Vec<_>>())
 }
 
 fn shown(language: Language, value: &Value) -> String {
@@ -237,7 +241,14 @@ mod tests {
         assert!(keys(Language::Fr).starts_with("Ctrl+Maj+S, Win+F9 "));
         assert!(keys(Language::En).starts_with("Ctrl+Shift+S, Win+F9 "));
         assert!(keys(Language::Es).starts_with("Ctrl+Mayús+S, Win+F9 "));
-        assert!(keys(Language::ZhCn).starts_with("Ctrl+Shift+S, Win+F9 "));
+        assert!(keys(Language::ZhCn).starts_with("Ctrl+Shift+S\u{3001}Win+F9 "));
+    }
+
+    #[test]
+    fn the_tracks_of_a_message_are_separated_as_the_language_does() {
+        let late = Localized::new("export_sound_late").with("tracks", "2, 3");
+        assert!(render(Language::Fr, &late).contains("2, 3"));
+        assert!(render(Language::ZhCn, &late).contains("2\u{3001}3"));
     }
 
     #[test]

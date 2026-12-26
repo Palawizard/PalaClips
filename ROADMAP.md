@@ -60,4 +60,5 @@ PalaClips needs Windows 11 today. Windows 10 version 2004 (build 19041) and late
   dragging files from File Explorer.
 - **Encoding on the processor (1.1.0)**: when no hardware encoder works, PalaClips encodes on
   the processor, in H.264 with the encoder built into Windows or in AV1 with SVT-AV1, with a
-  warning about the load in game. Choose it in Settings → Replay & quality → Encoder.
+  warning about the load in game. Choose it in Settings → Replay & quality →
+  Advanced → Encoder.

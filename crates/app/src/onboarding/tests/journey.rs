@@ -1,9 +1,12 @@
+use palaclips_app_core::AppEvent;
 use palaclips_app_core::i18n::LanguageSetting;
 use palaclips_engine::config::OutputResolution;
 use palaclips_engine::engine::LevelRate;
+use palaclips_engine::events::EngineEvent;
 use slint::Model;
 use slint::private_unstable_api::re_exports::AccessibleStringProperty;
 
+use super::trial::without_its_screen;
 use super::*;
 use crate::dialogs::PICKED;
 use crate::testing::{is_whole, read_without_a_role};
@@ -69,6 +72,28 @@ fn an_end_that_cannot_be_saved_is_said_then_left_all_the_same() {
         "asked again at the next launch"
     );
     opened.assert_focus(AccessibleRole::ListItem, "État");
+}
+
+#[test]
+fn an_end_that_cannot_be_saved_arms_the_replay_once_it_is_left() {
+    let app = without_its_screen("first-launch-stuck-armed");
+    app.start_engine();
+    let arms = app
+        .core
+        .update(|settings| settings.engine.replay.arm_on_startup = true);
+    arms.expect("settings");
+    let opened = Opened::on_screens(&app);
+    let blocked = app.dir.join("settings.json.tmp");
+    std::fs::create_dir(&blocked).expect("block the writing");
+    let refused = |event: &AppEvent| {
+        matches!(event, AppEvent::Engine(EngineEvent::Alert { text, .. })
+            if text.code == "replay_arm_failed")
+    };
+    opened.click_on(BUTTON, "Passer");
+    opened.work_done();
+    assert!(!app.shell.events().iter().any(refused));
+    opened.click_on(BUTTON, "Passer");
+    app.shell.wait_for(refused);
 }
 
 #[test]

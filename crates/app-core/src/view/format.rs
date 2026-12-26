@@ -32,6 +32,15 @@ pub fn unbroken(measure: &str) -> String {
     measure.replace(' ', "\u{a0}").replace('/', "/\u{2060}")
 }
 
+pub fn signed(value: i32) -> String {
+    let sign = match value {
+        1.. => "+",
+        0 => "",
+        _ => "\u{2212}",
+    };
+    format!("{sign}{}", value.unsigned_abs())
+}
+
 pub fn clock(total_seconds: f64) -> String {
     let seconds = total_seconds.max(0.0) as u64;
     let (hours, minutes, rest) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);
@@ -40,6 +49,39 @@ pub fn clock(total_seconds: f64) -> String {
     } else {
         format!("{minutes:02}:{rest:02}")
     }
+}
+
+// Several things one after the other, as the language separates them.
+pub fn joined(language: Language, things: &[String]) -> String {
+    let separator = match language {
+        Language::ZhCn => "\u{ff0c}",
+        _ => ", ",
+    };
+    things.join(separator)
+}
+
+// What a screen reader says in one go, without the parts that have nothing to say.
+pub fn read_together(language: Language, parts: &[&str]) -> String {
+    let parts = parts.iter().filter(|part| !part.is_empty());
+    let parts: Vec<String> = parts.map(|part| (*part).to_owned()).collect();
+    joined(language, &parts)
+}
+
+pub fn two_sentences(language: Language, first: &str, second: &str) -> String {
+    let stop = match language {
+        Language::ZhCn => "\u{3002}",
+        _ => ". ",
+    };
+    format!("{first}{stop}{second}")
+}
+
+// Names of a list, which Chinese does not separate as it does two parts of a sentence.
+pub fn enumerated(language: Language, names: &[String]) -> String {
+    let separator = match language {
+        Language::ZhCn => "\u{3001}",
+        _ => ", ",
+    };
+    names.join(separator)
 }
 
 // What was typed in a number field: nothing readable keeps the value shown before.

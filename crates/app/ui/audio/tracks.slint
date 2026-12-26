@@ -67,18 +67,6 @@ component MicrophoneDetail inherits FlexboxLayout {
         picked(index) => { Audio.pick-input(index); }
     }
     HorizontalLayout {
-        spacing: 6px;
-        Small { text: Texts.t("settings.audio.gain"); }
-        NumberField {
-            label: Texts.t("settings.audio.gainLabel");
-            unit: Texts.t("units.dbUnit");
-            minimum: Numbers.least-gain;
-            maximum: Numbers.most-gain;
-            value: Audio.gain;
-            picked(gain) => { Audio.set-gain(gain); }
-        }
-    }
-    HorizontalLayout {
         spacing: 8px;
         cross-axis-alignment: center;
         Small { text: Audio.in-mix; }
@@ -88,6 +76,44 @@ component MicrophoneDetail inherits FlexboxLayout {
             toggled(checked) => { Audio.set-microphone-in-mix(checked); }
         }
     }
+}
+
+component Tuning inherits HorizontalLayout {
+    in property <AudioTrack> track;
+    in property <length> below;
+    property <length> above: 96px;
+    spacing: 24px;
+    HorizontalLayout {
+        spacing: 6px;
+        horizontal-stretch: 0;
+        Small { text: Texts.t("settings.audio.offset"); }
+        NumberField {
+            label: root.track.offset-label;
+            unit: Texts.t("units.msUnit");
+            minimum: Numbers.least-offset;
+            maximum: Numbers.most-offset;
+            value: root.track.offset;
+            heading: root.above;
+            below: root.below;
+            picked(offset) => { Audio.set-offset(root.track.key, offset); }
+        }
+    }
+    if root.track.has-gain: HorizontalLayout {
+        spacing: 6px;
+        horizontal-stretch: 0;
+        Small { text: Texts.t("settings.audio.gain"); }
+        NumberField {
+            label: Texts.t("settings.audio.gainLabel");
+            unit: Texts.t("units.dbUnit");
+            minimum: Numbers.least-gain;
+            maximum: Numbers.most-gain;
+            value: Audio.gain;
+            heading: root.above;
+            below: root.below;
+            picked(gain) => { Audio.set-gain(gain); }
+        }
+    }
+    Rectangle { }
 }
 
 component GameDetail inherits FlexboxLayout {
@@ -130,6 +156,7 @@ component Track inherits Rectangle {
     in property <string> peak;
     in property <length> above;
     in property <length> below;
+    property <length> below-the-controls: root.track.unfolded ? 96px : root.below;
     property <color> tone: TrackPalette.colors[root.track.color];
     height: lines.preferred-height;
     accessible-role: list-item;
@@ -218,19 +245,27 @@ component Track inherits Rectangle {
                         ink: Theme.ink-3;
                     }
                 }
+                if root.track.tuned != "": HorizontalLayout {
+                    padding-left: 32px;
+                    padding-top: 6px;
+                    Small { text: root.track.tuned; }
+                }
             }
             HorizontalLayout {
-                width: 168px;
-                spacing: 12px;
+                width: 88px;
+                spacing: 8px;
                 cross-axis-alignment: center;
-                alignment: end;
-                NumberField {
-                    label: root.track.offset-label;
-                    unit: Texts.t("units.msUnit");
-                    minimum: Numbers.least-offset;
-                    maximum: Numbers.most-offset;
-                    value: root.track.offset;
-                    picked(offset) => { Audio.set-offset(root.track.key, offset); }
+                tune := IconButton {
+                    side: 36px;
+                    icon: @image-url("../icons/sliders-horizontal.svg");
+                    tone: self.hovered || root.track.unfolded ? Theme.ink : Theme.ink-2;
+                    fill: self.hovered ? Theme.surface-hover : root.track.unfolded ? Theme.surface-2 : transparent;
+                    label: root.track.tune-label;
+                    accessible-expandable: true;
+                    accessible-expanded: root.track.unfolded;
+                    accessible-action-expand => { self.clicked(); }
+                    clicked => { Audio.tune(root.track.key); }
+                    Tooltip { Hint { text: tune.label; } }
                 }
                 Rectangle {
                     width: 44px;
@@ -240,7 +275,7 @@ component Track inherits Rectangle {
                         height: 24px;
                         Switch {
                             label: root.track.action-label;
-                            below: root.below;
+                            below: root.below-the-controls;
                             checked: root.track.recorded;
                             toggled(checked) => { Audio.set-recorded(root.track.key, checked); }
                         }
@@ -250,12 +285,18 @@ component Track inherits Rectangle {
                         icon: @image-url("../icons/x.svg");
                         tone: self.hovered ? Theme.ink : Theme.ink-2;
                         label: root.track.action-label;
-                        below: root.below;
+                        below: root.below-the-controls;
                         clicked => { Audio.remove(root.track.key); }
                         Tooltip { Hint { text: remove.label; } }
                     }
                 }
             }
+        }
+        if root.track.unfolded: Tuning {
+            padding-left: 92px;
+            padding-top: 12px;
+            track: root.track;
+            below: root.below;
         }
     }
     Rule { y: parent.height - 1px; }
@@ -276,13 +317,6 @@ export component Tracks inherits VerticalLayout {
             text: Texts.t("settings.audio.tracks");
             font-size: 15px;
         }
-        Text {
-            text: Texts.t("settings.audio.offset");
-            color: Theme.ink-2;
-            font-size: 13px;
-            accessible-role: none;
-        }
-        Rectangle { width: 60px; }
     }
     Rule { }
     if Audio.devices-error != "": LoadError { text: Audio.devices-error; }

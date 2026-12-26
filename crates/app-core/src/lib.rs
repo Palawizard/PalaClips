@@ -10,6 +10,7 @@ pub mod export;
 pub mod hotkeys;
 pub mod i18n;
 pub mod joining;
+pub mod left_aside;
 pub mod library;
 pub mod logging;
 pub mod notice;

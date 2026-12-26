@@ -9,9 +9,10 @@ use palaclips_app_core::i18n::LanguageSetting;
 use palaclips_app_core::settings::{OnClose, Opening, Theme};
 use palaclips_app_core::view::choices::named;
 use palaclips_app_core::view::destination::Section;
+use palaclips_app_core::view::settings::defaults;
 use palaclips_app_core::view::settings::general::{
     CLOSINGS, Choice, LANGUAGES, OPENINGS, Preferences, THEMES, closing_key, delays,
-    diagnostic_help, language_key, opening_key, theme_key,
+    diagnostic_help, language_key, opening_key, save_all, theme_key,
 };
 use palaclips_engine::events::Localized;
 use slint::{ComponentHandle, Global};
@@ -20,7 +21,7 @@ use super::updates;
 use crate::draft::{Owner, PageDraft};
 use crate::menus::Choices;
 use crate::page::Page;
-use crate::ui::{GeneralSettings, MainWindow};
+use crate::ui::{GeneralSettings, MainWindow, PlaybackSettings};
 use crate::wiring::on;
 use crate::worker::{Worker, noted};
 use crate::{dialogs, window};
@@ -37,6 +38,7 @@ struct State {
     exported: Option<String>,
 }
 
+// Holds the preferences of the playback too: they are saved the same way.
 pub struct GeneralSection {
     ui: MainWindow,
     core: Arc<AppCore>,
@@ -77,7 +79,6 @@ impl GeneralSection {
         let shown = GeneralSettings::get(&self.ui);
         shown.set_delays(self.delays.model());
         shown.set_closings(self.closings.model());
-        shown.set_openings(self.openings.model());
         shown.set_themes(self.themes.model());
         shown.set_languages(self.languages.model());
         let section = Rc::downgrade(self);
@@ -87,22 +88,6 @@ impl GeneralSection {
             .choose(Choice::Sound(on)));
         on!(shown, section, on_set_toast, |section, on| section
             .choose(Choice::Toast(on)));
-        on!(shown, section, on_choose_opening, |section, index| {
-            if let Some(opening) = section.openings.at(index) {
-                section.choose(Choice::Opening(opening));
-            }
-        });
-        on!(shown, section, on_set_play_on_click, |section, plays| {
-            section.choose(Choice::PlayOnClick(plays));
-        });
-        on!(
-            shown,
-            section,
-            on_set_ask_before_replacing,
-            |section, asks| {
-                section.choose(Choice::AskBeforeReplacing(asks));
-            }
-        );
         on!(shown, section, on_set_arm_on_startup, |section, arms| {
             section
                 .draft
@@ -137,6 +122,29 @@ impl GeneralSection {
             .open_diagnostic());
         on!(shown, section, on_reset, |section| section.reset());
         updates::connect(&self.ui, &self.draft);
+        self.connect_playback();
+    }
+
+    fn connect_playback(self: &Rc<Self>) {
+        let shown = PlaybackSettings::get(&self.ui);
+        shown.set_openings(self.openings.model());
+        let section = Rc::downgrade(self);
+        on!(shown, section, on_choose_opening, |section, index| {
+            if let Some(opening) = section.openings.at(index) {
+                section.choose(Choice::Opening(opening));
+            }
+        });
+        on!(shown, section, on_set_play_on_click, |section, plays| {
+            section.choose(Choice::PlayOnClick(plays));
+        });
+        on!(
+            shown,
+            section,
+            on_set_ask_before_replacing,
+            |section, asks| {
+                section.choose(Choice::AskBeforeReplacing(asks));
+            }
+        );
     }
 
     pub fn open(&self) {
@@ -160,7 +168,7 @@ impl GeneralSection {
         );
     }
 
-    fn shown(&self) -> Preferences {
+    pub fn shown(&self) -> Preferences {
         let state = self.state.borrow();
         let saved = || Preferences::saved(&self.core, state.autostart);
         state.picked.unwrap_or_else(saved)
@@ -176,6 +184,21 @@ impl GeneralSection {
                     section.state.borrow_mut().autostart = Some(enabled);
                 }
             },
+        );
+    }
+
+    pub fn restore(&self, section: Section) {
+        let choices = defaults::choices(section, &self.shown());
+        if choices.is_empty() {
+            return;
+        }
+        let picked = choices
+            .iter()
+            .fold(self.shown(), |shown, choice| shown.with(*choice));
+        self.state.borrow_mut().picked = Some(picked);
+        self.save(
+            move |core| save_all(&choices, core),
+            |section, _| section.ask_windows(),
         );
     }
 
@@ -291,10 +314,6 @@ impl GeneralSection {
         shown.set_arm_on_startup(self.draft.config().replay.arm_on_startup);
         shown.set_sound(preferences.sound);
         shown.set_toast(preferences.toast);
-        self.openings.offer(named(language, &OPENINGS, opening_key));
-        shown.set_opening(self.openings.place(&preferences.opening));
-        shown.set_play_on_click(preferences.play_on_click);
-        shown.set_ask_before_replacing(preferences.ask_before_replacing);
         let auto_arm = preferences.auto_arm;
         shown.set_auto_arm(auto_arm.enabled);
         self.delays.offer(delays(language, auto_arm.delay_secs));
@@ -311,6 +330,16 @@ impl GeneralSection {
         shown.set_exported(state.exported.is_some());
         shown.set_exporting(state.exporting);
         updates::draw(&self.ui, language);
+    }
+
+    pub fn draw_playback(&self) {
+        let preferences = self.shown();
+        let openings = named(self.core.language(), &OPENINGS, opening_key);
+        self.openings.offer(openings);
+        let shown = PlaybackSettings::get(&self.ui);
+        shown.set_opening(self.openings.place(&preferences.opening));
+        shown.set_play_on_click(preferences.play_on_click);
+        shown.set_ask_before_replacing(preferences.ask_before_replacing);
     }
 }
 

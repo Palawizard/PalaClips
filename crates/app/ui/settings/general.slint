@@ -1,23 +1,10 @@
 import { AboutSlint } from "std-widgets.slint";
 import { Texts } from "../texts.slint";
-import { Scroller, ButtonKind, OwnId } from "../controls.slint";
-import { SettingRow, Switch, RowButton, AnswerButton } from "../settings.slint";
+import { Scroller, ButtonKind } from "../controls.slint";
+import { SettingRow, SwitchRow, GroupHead, Heads, RowButton, AnswerButton } from "../settings.slint";
 import { Segments } from "../fields.slint";
 import { GeneralSettings } from "model.slint";
 import { UpdatesRow } from "updates.slint";
-
-component SwitchRow inherits SettingRow {
-    in property <bool> known: true;
-    in property <bool> checked;
-    callback toggled(bool);
-    if root.known: OwnId {
-        Switch {
-            label: root.label;
-            checked: root.checked;
-            toggled(checked) => { root.toggled(checked); }
-        }
-    }
-}
 
 export component DiagnosticRow inherits SettingRow {
     in property <length> above;
@@ -79,10 +66,14 @@ component ResetRow inherits SettingRow {
 }
 
 export component GeneralSection inherits Scroller {
+    // A control reaches the one before it over the title of a group.
+    property <length> over-a-title: 40px + Heads.group;
+    GroupHead { text: Texts.t("settings.general.starting"); }
     SwitchRow {
         label: Texts.t("settings.general.autostart");
         help: Texts.t("settings.general.autostartHelp");
         known: GeneralSettings.autostart-known;
+        heading: root.over-a-title;
         checked: GeneralSettings.autostart;
         toggled(on) => { GeneralSettings.set-autostart(on); }
     }
@@ -111,49 +102,33 @@ export component GeneralSection inherits Scroller {
         label: Texts.t("settings.general.closing");
         Segments {
             label: Texts.t("settings.general.closing");
+            below: root.over-a-title;
             choices: GeneralSettings.closings;
             current: GeneralSettings.closing;
             picked(index) => { GeneralSettings.choose-closing(index); }
         }
     }
+    GroupHead { text: Texts.t("settings.general.notifications"); }
     SwitchRow {
         label: Texts.t("settings.general.sound");
         help: Texts.t("settings.general.soundHelp");
+        heading: root.over-a-title;
         checked: GeneralSettings.sound;
         toggled(on) => { GeneralSettings.set-sound(on); }
     }
     SwitchRow {
         label: Texts.t("settings.general.toast");
         help: Texts.t("settings.general.toastHelp");
+        below: root.over-a-title;
         checked: GeneralSettings.toast;
         toggled(on) => { GeneralSettings.set-toast(on); }
     }
-    SettingRow {
-        label: Texts.t("settings.general.opening");
-        help: Texts.t("settings.general.openingHelp");
-        Segments {
-            label: Texts.t("settings.general.opening");
-            choices: GeneralSettings.openings;
-            current: GeneralSettings.opening;
-            picked(index) => { GeneralSettings.choose-opening(index); }
-        }
-    }
-    SwitchRow {
-        label: Texts.t("settings.general.playOnClick");
-        help: Texts.t("settings.general.playOnClickHelp");
-        checked: GeneralSettings.play-on-click;
-        toggled(plays) => { GeneralSettings.set-play-on-click(plays); }
-    }
-    SwitchRow {
-        label: Texts.t("settings.general.askReplace");
-        help: Texts.t("settings.general.askReplaceHelp");
-        checked: GeneralSettings.ask-before-replacing;
-        toggled(asks) => { GeneralSettings.set-ask-before-replacing(asks); }
-    }
+    GroupHead { text: Texts.t("settings.general.appearance"); }
     SettingRow {
         label: Texts.t("settings.general.theme");
         Segments {
             label: Texts.t("settings.general.theme");
+            heading: root.over-a-title;
             choices: GeneralSettings.themes;
             current: GeneralSettings.theme;
             picked(index) => { GeneralSettings.choose-theme(index); }
@@ -163,13 +138,14 @@ export component GeneralSection inherits Scroller {
         label: Texts.t("settings.general.language");
         Segments {
             label: Texts.t("settings.general.language");
-            below: 40px;
+            below: root.over-a-title;
             choices: GeneralSettings.languages;
             current: GeneralSettings.language;
             picked(index) => { GeneralSettings.choose-language(index); }
         }
     }
-    updates := UpdatesRow { }
+    GroupHead { text: Texts.t("settings.general.updatesAndHelp"); }
+    updates := UpdatesRow { heading: root.over-a-title; }
     DiagnosticRow { above: 40px + updates.notes-height; }
     ResetRow { }
     SettingRow {

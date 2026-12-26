@@ -1,5 +1,5 @@
 use super::*;
-use crate::library::first_luma;
+use crate::library::{FREE_BYTES, STOP_FREE_BYTES, first_luma};
 
 fn source(width: u32, height: u32, fps: f64, seconds: f64, megabytes: u64) -> SourceInfo {
     SourceInfo {
@@ -387,6 +387,93 @@ fn a_cancelled_compression_leaves_no_file() -> Result<()> {
     );
     assert!(!request.output.exists());
     assert!(!crate::library::partial_path(&request.output).exists());
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
+fn a_compression_that_would_fill_the_disk_is_refused_before_it_is_written() -> Result<()> {
+    let dir = crate::library::scratch("compress", "no-room");
+    let input = dir.join("source.mp4");
+    crate::library::write_source(&input, 3);
+    let info = probe_source(&input)?;
+    let target = 500_000;
+    let request = CompressRequest {
+        output: compressed_name(&input, target),
+        plan: plan(
+            &info,
+            target,
+            CompressCodec::Av1,
+            true,
+            None,
+            info.duration_secs,
+        )?,
+        source: input,
+        target_bytes: target,
+        codec: CompressCodec::Av1,
+        all_tracks: true,
+        audio: None,
+        start_secs: 0.0,
+        end_secs: None,
+    };
+    let run = |free: u64| {
+        FREE_BYTES.set(Some(free));
+        let result = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false));
+        FREE_BYTES.set(None);
+        result
+    };
+    let room = STOP_FREE_BYTES + request.plan.estimated_bytes(info.duration_secs);
+    let refused = run(room - 1);
+    let missing = matches!(
+        refused,
+        Err(EngineError::NotEnoughSpace { missing_mb: 1, .. })
+    );
+    assert!(missing, "{refused:?}");
+    assert!(!crate::library::partial_path(&request.output).exists());
+    run(room)?;
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
+fn a_copy_takes_no_more_room_than_its_source() -> Result<()> {
+    let (mut request, dir) = over_the_first_try("copy-room", |size| size * 2, true)?;
+    let size = std::fs::metadata(&request.source)?.len();
+    request.plan.copy_bytes = Some(size);
+    let run = |free: u64| {
+        FREE_BYTES.set(Some(free));
+        let result = compress(&request, &svt(), &mut |_| {}, &AtomicBool::new(false));
+        FREE_BYTES.set(None);
+        result
+    };
+    let refused = run(STOP_FREE_BYTES + size - 1);
+    let missing = matches!(refused, Err(EngineError::NotEnoughSpace { .. }));
+    assert!(missing, "{refused:?}");
+    assert_eq!(run(STOP_FREE_BYTES + size)?.attempts, 0, "copied");
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+
+#[test]
+fn a_copy_that_finds_the_disk_full_meanwhile_is_not_encoded_instead() -> Result<()> {
+    let (mut request, dir) = over_the_first_try("copy-late-room", |size| size * 2, true)?;
+    request.plan.copy_bytes = Some(std::fs::metadata(&request.source)?.len());
+    let source = probe_source(&request.source)?;
+    let (start, end) = source.part(request.start_secs, request.end_secs);
+    let job = Job {
+        request: &request,
+        encoders: &svt(),
+        cancel: &AtomicBool::new(false),
+        source,
+        start,
+        end,
+        partial: partial_path(&request.output),
+    };
+    FREE_BYTES.set(Some(STOP_FREE_BYTES));
+    let refused = job.write(&mut |_| {});
+    FREE_BYTES.set(None);
+    let missing = matches!(refused, Err(EngineError::NotEnoughSpace { .. }));
+    assert!(missing, "{refused:?}");
     std::fs::remove_dir_all(&dir).ok();
     Ok(())
 }

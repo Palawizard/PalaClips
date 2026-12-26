@@ -252,7 +252,7 @@ fn a_replay_that_stops_during_the_trial_is_armed_again() {
 }
 
 // The screen is not there: nothing of the machine is captured.
-fn without_its_screen(name: &str) -> TestApp {
+pub(super) fn without_its_screen(name: &str) -> TestApp {
     let app = TestApp::new(name);
     let absent = CaptureTarget::Monitor {
         device_name: "absent".into(),
@@ -261,6 +261,21 @@ fn without_its_screen(name: &str) -> TestApp {
     let saved = app.core.update(|settings| settings.engine.capture = absent);
     saved.expect("settings");
     app
+}
+
+#[test]
+fn the_trial_is_left_by_its_own_button() {
+    let app = armed("trial-way-out");
+    let opened = Opened::on_trial(&app);
+    let skips = || {
+        let names = opened.items(BUTTON);
+        names
+            .iter()
+            .any(|button| label(button) == "Passer la configuration")
+    };
+    assert!(!skips());
+    opened.back();
+    assert!(skips());
 }
 
 #[test]

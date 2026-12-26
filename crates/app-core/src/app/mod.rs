@@ -80,7 +80,10 @@ impl AppPaths {
         }
     }
 
-    fn clips_root(&self, storage: &StorageSettings) -> palaclips_engine::Result<PathBuf> {
+    pub(crate) fn clips_root(
+        &self,
+        storage: &StorageSettings,
+    ) -> palaclips_engine::Result<PathBuf> {
         match self {
             Self::Installed => storage.clips_root(),
             #[cfg(any(test, feature = "testing"))]
@@ -230,7 +233,7 @@ impl AppCore {
 
     pub(crate) fn start_engine(self: &Arc<Self>) -> palaclips_engine::Result<()> {
         let config = self.config();
-        let arm = config.replay.arm_on_startup;
+        let arm = self.arms_by_itself();
         let engine = Engine::start_with_journal(config.clone(), self.paths.recordings())?;
         let handle = engine.handle();
         if let Ok(mut status) = self.status.lock() {
@@ -246,8 +249,16 @@ impl AppCore {
         }
         if arm {
             handle.arm()?;
+        } else {
+            let first = self.onboarding_needed();
+            tracing::info!(first, "replay left disarmed at the start");
         }
         Ok(())
+    }
+
+    // Nothing listens to the microphone before the first launch has asked for it.
+    pub(crate) fn arms_by_itself(&self) -> bool {
+        self.config().replay.arm_on_startup && !self.onboarding_needed()
     }
 
     fn hear(

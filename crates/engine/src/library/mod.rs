@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
@@ -163,12 +163,53 @@ fn game_of(root: &Path, clip: &Path) -> String {
 pub const STOP_FREE_BYTES: u64 = 300_000_000;
 pub const WARN_FREE_BYTES: u64 = 2_000_000_000;
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static FREE_BYTES: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+fn free_bytes(dir: &Path) -> Result<u64> {
+    #[cfg(test)]
+    if let Some(free) = FREE_BYTES.get() {
+        return Ok(free);
+    }
+    Ok(disk_space(dir)?.free_bytes)
+}
+
 pub fn ensure_free_space(dir: &Path, needed: u64) -> Result<u64> {
-    let free = disk_space(dir)?.free_bytes;
+    let free = free_bytes(dir)?;
     if free < needed.saturating_add(STOP_FREE_BYTES) {
         return Err(EngineError::DiskFull);
     }
     Ok(free)
+}
+
+// A video goes beside the one it comes from, which is not always on the drive of the clips.
+fn ensure_room_for(dir: &Path, video_bytes: u64) -> Result<()> {
+    let free = free_bytes(dir)?;
+    let missing = video_bytes
+        .saturating_add(STOP_FREE_BYTES)
+        .saturating_sub(free);
+    if missing == 0 {
+        return Ok(());
+    }
+    tracing::warn!(dir = %dir.display(), free, video_bytes, "not enough room for the video");
+    Err(EngineError::NotEnoughSpace {
+        drive: drive_of(dir),
+        missing_mb: missing.div_ceil(1_000_000),
+    })
+}
+
+fn drive_of(dir: &Path) -> String {
+    match dir.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
+                format!("{}:", char::from(letter))
+            }
+            _ => prefix.as_os_str().to_string_lossy().into_owned(),
+        },
+        _ => dir.display().to_string(),
+    }
 }
 
 pub fn disk_space(path: &Path) -> Result<DiskSpace> {
@@ -238,5 +279,16 @@ mod tests {
             .expect("disk space");
         assert!(space.total_bytes >= space.free_bytes);
         assert!(space.total_bytes > 0);
+    }
+
+    #[test]
+    fn the_drive_without_room_is_named_the_way_windows_does() {
+        for (dir, drive) in [
+            ("D:\\Videos\\Clips", "D:"),
+            ("\\\\?\\E:\\Clips", "E:"),
+            ("\\\\nas\\clips\\2026", "\\\\nas\\clips"),
+        ] {
+            assert_eq!(drive_of(Path::new(dir)), drive);
+        }
     }
 }

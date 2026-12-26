@@ -2,6 +2,7 @@ use std::ops::Range;
 
 use palaclips_app_core::AppEvent;
 use palaclips_app_core::clips::Trashed;
+use palaclips_app_core::left_aside::LeftAside;
 use palaclips_app_core::testing::{TestApp, delete_once_free, listed_clip};
 use palaclips_engine::library::ClipKind;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
@@ -412,7 +413,7 @@ fn the_time_to_undo_ends_with_its_notice() {
     assert_eq!(opened.titles(), ["clip 1", "clip 2"], "still leaving");
     let path = clips(0..1)[0].path.clone();
     let refused = Trashed {
-        refused: Some(Localized::new("clip_unknown")),
+        refused: LeftAside::of_all(Localized::new("clip_unknown")),
         ..Trashed::default()
     };
     opened.gallery().trashed(&[path], refused);

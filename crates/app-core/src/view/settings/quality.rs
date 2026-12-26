@@ -4,10 +4,10 @@ use palaclips_engine::engine::ReplayEstimate;
 
 use self::encoders::Encoders;
 use crate::i18n::{Language, phrase, text};
-use crate::view::quality_tabs::QualityTab;
 
 pub mod encoders;
 pub mod questions;
+pub(crate) mod setting;
 pub mod sizes;
 
 const MOST_HEIGHT: u32 = 4320;
@@ -56,35 +56,6 @@ pub fn duration(language: Language, seconds: u32) -> String {
 // Nothing is measured yet, or the captured window is closed: every height may be asked.
 pub fn source_height(estimate: Option<&ReplayEstimate>) -> u32 {
     estimate.map_or(MOST_HEIGHT, |estimate| estimate.source_height)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Scope {
-    Replay,
-    Recording,
-}
-
-impl Scope {
-    pub fn of(tab: QualityTab) -> Self {
-        match tab {
-            QualityTab::Replay | QualityTab::Common => Self::Replay,
-            QualityTab::Recording => Self::Recording,
-        }
-    }
-
-    pub fn video(self, config: &EngineConfig) -> RecordVideo {
-        match self {
-            Self::Replay => RecordVideo::from_video(&config.video),
-            Self::Recording => RecordVideo::from_video(&config.record_video()),
-        }
-    }
-
-    pub fn change(self, config: &mut EngineConfig, video: RecordVideo) {
-        match self {
-            Self::Replay => config.video = video.over(&config.video),
-            Self::Recording => config.record.video = Some(video),
-        }
-    }
 }
 
 pub fn follow_the_replay(config: &mut EngineConfig, follows: bool) {

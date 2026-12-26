@@ -4,7 +4,7 @@ use palaclips_engine::library::Clip;
 use crate::i18n::{Language, phrase};
 use crate::joining::{JoinFinished, JoinProgress};
 use crate::view::alerts::message;
-use crate::view::format::{clock, percent};
+use crate::view::format::{clock, percent, read_together};
 use crate::view::gallery::{Calendar, clip_title, counted};
 
 // The clips to put end to end, in the box above the gallery.
@@ -22,6 +22,7 @@ pub struct Joining {
 pub struct JoinLine {
     pub title: String,
     pub detail: String,
+    pub label: String,
     pub up: String,
     pub down: String,
     pub can_rise: bool,
@@ -121,12 +122,14 @@ impl Joining {
         let lines = self.clips.iter().enumerate().map(|(index, clip)| {
             let title = clip_title(clip);
             let named = |key| phrase(language, key, &[("name", title.into())]);
+            let detail = format!(
+                "{} · {}",
+                calendar.day_and_time(clip.modified_ms),
+                clock(clip.duration_secs)
+            );
             JoinLine {
-                detail: format!(
-                    "{} · {}",
-                    calendar.day_and_time(clip.modified_ms),
-                    clock(clip.duration_secs)
-                ),
+                label: read_together(language, &[title, &detail]),
+                detail,
                 up: named("join.up"),
                 down: named("join.down"),
                 can_rise: self.place(index, true).is_some(),
