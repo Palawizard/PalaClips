@@ -16,6 +16,7 @@ component Card inherits ClipTile {
     label: root.clip-card.description;
     property <string> hint: Shell.clip-hint;
     accessible-description: root.hint;
+    draggable: true;
     drawn-back: 1 - root.arrival;
     lit: root.hovered || root.focused || more.hovered || menu.open;
     property <bool> asked: Status.focus-asked == root.clip-card.path;
@@ -165,6 +166,7 @@ export component RecentClips inherits Rectangle {
                 heading: root.before > 0px && index < root.columns ? root.before + 56px : 0px;
                 accessible-item-index: index;
                 clicked => { Status.open-clip(clip.path); }
+                dragged => { Status.drag-clip(clip.path); }
             }
         }
     }

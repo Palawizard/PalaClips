@@ -1,14 +1,20 @@
 use palaclips_app_core::notice::Opens;
+use palaclips_app_core::testing::delete_once_free;
 use slint::platform::Key;
 use slint::private_unstable_api::re_exports::AccessibleRole;
 
 use super::*;
+use crate::drag::DRAGGED;
 use crate::ui::{Menus, Shell};
 
 const CARD: AccessibleRole = AccessibleRole::ListItem;
 
 fn with_a_clip(app: &TestApp) -> Opened {
     app.clip("a");
+    shown(app)
+}
+
+fn shown(app: &TestApp) -> Opened {
     app.open_library();
     let opened = Opened::at(app, Place::Status);
     opened.page.status().load_library();
@@ -55,6 +61,27 @@ fn a_right_click_on_a_recent_clip_opens_it_in_the_player() {
     opened.click_on(CARD, "Open");
     opened.work_done();
     assert!(opened.page.player().is_open());
+}
+
+#[test]
+fn a_recent_clip_is_dragged_out_of_the_window_without_opening() {
+    let app = TestApp::new("recent-drag");
+    let file = app.clip("a");
+    let opened = shown(&app);
+    let place = inside(&opened.item(CARD, "app-core-a"), 0.5, 0.5);
+    opened.drag(place, (place.0 + 5.0, place.1));
+    opened.work_done();
+    assert!(DRAGGED.take().is_empty(), "a hand that shakes");
+    opened.drag(place, (place.0 + 30.0, place.1));
+    opened.work_done();
+    assert_eq!(DRAGGED.take(), [vec![file.clone()]]);
+    assert!(!opened.page.player().is_open());
+
+    delete_once_free(file);
+    opened.drag(place, (place.0 + 30.0, place.1));
+    opened.work_done();
+    assert!(DRAGGED.take().is_empty(), "it has left the disk");
+    assert_ne!(Status::get(opened.page.ui()).get_notice(), "");
 }
 
 #[test]
