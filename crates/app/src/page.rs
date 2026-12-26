@@ -41,7 +41,7 @@ use crate::ui::{
 };
 use crate::wiring::{handler, with};
 use crate::worker::Worker;
-use crate::{app, menus, texts, window};
+use crate::{app, fonts, menus, texts, window};
 
 mod beside;
 mod leaving;
@@ -77,6 +77,7 @@ impl Page {
         let start = || Worker::start(core).map_err(|error| PlatformError::OtherError(error.into()));
         let worker = Rc::new(start()?);
         let ui = MainWindow::new()?;
+        fonts::show_chinese();
         texts::connect(&ui);
         menus::connect(&ui);
         let meters = LevelMeters::new(&ui, core);

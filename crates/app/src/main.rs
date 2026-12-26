@@ -11,6 +11,7 @@ mod desktop;
 mod dialogs;
 mod draft;
 mod estimates;
+mod fonts;
 mod gallery;
 mod icons;
 mod instance;

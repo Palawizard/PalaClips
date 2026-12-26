@@ -10,11 +10,12 @@ use crate::view::settings::quality::duration;
 pub const THEMES: [Theme; 3] = [Theme::System, Theme::Dark, Theme::Light];
 const DELAYS: [u32; 4] = [0, 30, 60, 300];
 pub const CLOSINGS: [OnClose; 2] = [OnClose::Stay, OnClose::Quit];
-pub const LANGUAGES: [LanguageSetting; 4] = [
+pub const LANGUAGES: [LanguageSetting; 5] = [
     LanguageSetting::System,
     LanguageSetting::Fr,
     LanguageSetting::En,
     LanguageSetting::Es,
+    LanguageSetting::ZhCn,
 ];
 
 pub const OPENINGS: [Opening; 3] = [Opening::Separate, Opening::FullMix, Opening::Everything];
@@ -59,6 +60,7 @@ pub fn language_key(language: LanguageSetting) -> &'static str {
         LanguageSetting::Fr => "settings.general.languages.fr",
         LanguageSetting::En => "settings.general.languages.en",
         LanguageSetting::Es => "settings.general.languages.es",
+        LanguageSetting::ZhCn => "settings.general.languages.zhCN",
     }
 }
 
@@ -183,6 +185,7 @@ mod tests {
             Choice::Theme(Theme::Light),
             Choice::Language(LanguageSetting::En),
             Choice::Language(LanguageSetting::Es),
+            Choice::Language(LanguageSetting::ZhCn),
         ];
         let mut wanted = before;
         for choice in choices {
@@ -203,7 +206,7 @@ mod tests {
             (themes, languages)
         };
         let expected = |themes: [&str; 3], system: &str| {
-            let languages = [system, "Français", "English", "Español"];
+            let languages = [system, "Français", "English", "Español", "简体中文"];
             (themes.map(str::to_owned), languages.map(str::to_owned))
         };
         let french = expected(["Système", "Sombre", "Clair"], "Système");
@@ -212,6 +215,8 @@ mod tests {
         assert_eq!(names(Language::En), english);
         let spanish = expected(["Sistema", "Oscuro", "Claro"], "Sistema");
         assert_eq!(names(Language::Es), spanish);
+        let chinese = expected(["跟随系统", "深色", "浅色"], "跟随系统");
+        assert_eq!(names(Language::ZhCn), chinese);
     }
 
     #[test]

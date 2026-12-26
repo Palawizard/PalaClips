@@ -343,6 +343,11 @@ fn an_original_that_may_not_be_in_the_recycle_bin_is_said() {
     let finished = export(&app, &clip);
     assert_eq!(code(&finished), "replace_maybe_lost");
     assert!(finished.replaced && finished.path == Some(text(&clip)));
+    let warning = finished.error.as_ref().expect("recycle warning");
+    assert_eq!(
+        crate::view::alerts::message(crate::i18n::Language::ZhCn, warning),
+        "原文件已被替换，但 Windows 报告了错误。旧文件可能未移到回收站。"
+    );
     assert_ne!(std::fs::read(&clip).expect("extract"), before);
 }
 

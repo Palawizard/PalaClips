@@ -177,12 +177,17 @@ impl LeaveText {
 }
 
 fn listed(language: Language, names: &[String]) -> String {
+    let separator = if language == Language::ZhCn {
+        "、"
+    } else {
+        ", "
+    };
     match names.split_last() {
         Some((last, first)) if !first.is_empty() => phrase(
             language,
             "leave.list",
             &[
-                ("first", first.join(", ").into()),
+                ("first", first.join(separator).into()),
                 ("last", last.as_str().into()),
             ],
         ),
@@ -218,6 +223,12 @@ mod tests {
             pages: vec!["capture"],
             then,
         }
+    }
+
+    #[test]
+    fn chinese_page_names_use_a_list_comma_before_the_final_pair() {
+        let names = ["捕获".into(), "音频".into(), "常规".into()];
+        assert_eq!(listed(Language::ZhCn, &names), "捕获、音频和常规");
     }
 
     #[test]

@@ -42,7 +42,7 @@ pourrait marcher :
 ## 4. Autres pistes, à décider
 
 - Signer l'installeur (Authenticode) pour que Windows SmartScreen n'avertisse plus.
-- D'autres langues que le français, l'anglais et l'espagnol.
+- D'autres langues que le français, l'anglais, l'espagnol et le chinois simplifié.
 - Vérifications sur la durée : mémoire après des centaines de sauvegardes, sessions de
   plusieurs heures.
 

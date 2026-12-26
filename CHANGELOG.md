@@ -12,11 +12,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Boutons latéraux de la souris : Précédent sort du plein écran, ferme le clip, puis revient à la page d'avant ;
   Suivant refait le chemin et rouvre le clip. Des changements non appliqués posent la même question qu'un clic
   dans la barre latérale (#173).
+- Interface et installeur en chinois simplifié, d'office sur un Windows dans cette langue ou au choix dans
+  Réglages → Général. Traduction de @Well2333 (#190).
 
 ### Modifié
 - Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande
   d'abord confirmation, avec le nom du fichier qui va à la Corbeille. "Ne plus demander" coupe la
   question, et Réglages → Général la fait revenir (#173).
+
+### Corrigé
+- Sur un Windows qui n'est pas en chinois, des caractères chinois simplifiés d'un nom de clip, d'application ou de
+  fenêtre restaient blancs (#190).
 
 ## [2.1.0] - 2026-12-25
 

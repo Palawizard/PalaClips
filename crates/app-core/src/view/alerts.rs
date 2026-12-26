@@ -62,7 +62,14 @@ impl Dismissed {
 pub const NOTICE: Duration = Duration::from_secs(6);
 
 pub fn message(language: Language, message: &Localized) -> String {
-    sentence(&render(language, message))
+    let mut rendered = render(language, message);
+    if language != Language::ZhCn {
+        return sentence(&rendered);
+    }
+    if !rendered.is_empty() && !rendered.ends_with(['。', '！', '？', '…', '.', '!', '?']) {
+        rendered.push('。');
+    }
+    rendered
 }
 
 // Some messages are written to follow a colon in another one.
@@ -98,6 +105,19 @@ mod tests {
 
     fn codes(visible: &[&ActiveAlert]) -> Vec<&'static str> {
         visible.iter().map(|alert| alert.text.code).collect()
+    }
+
+    #[test]
+    fn chinese_alerts_end_in_one_full_stop_and_preserve_file_names() {
+        let language = Language::ZhCn;
+        let full = Localized::new("disk_full");
+        assert_eq!(message(language, &full), "存放片段的磁盘已满。");
+        let missing = Localized::new("file_missing");
+        let failed = about_clips(&["demo。{clip}.mp4".into()], &missing);
+        assert_eq!(
+            message(language, &failed),
+            "无法处理“demo。{clip}.mp4”。文件已被删除或移动。"
+        );
     }
 
     #[test]

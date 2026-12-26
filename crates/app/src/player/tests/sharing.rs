@@ -6,6 +6,17 @@ use super::origin::Exported;
 use super::*;
 
 impl Exported {
+    // The cut forces a real encode. Some cards cannot encode the 64×64 fixture.
+    fn cut_for_copy(name: &str) -> Self {
+        let app = TestApp::with_engine(name);
+        app.use_software_encoders();
+        let test = Self::on(app);
+        test.opened
+            .player()
+            .change(|opened| opened.move_edge(CutEdge::End, 0.6));
+        test
+    }
+
     // The menu of the button, down to one of its rows.
     fn choose(&self, row: usize) {
         self.opened.click_on(AccessibleRole::Button, "Compresser");
@@ -51,10 +62,8 @@ fn result_of(job: &CompressJob) -> &Path {
 
 #[test]
 fn a_copy_goes_to_the_clipboard_and_leaves_nothing_among_the_clips() {
-    let test = Exported::on(TestApp::with_engine("player-copy"));
+    let test = Exported::cut_for_copy("player-copy");
     let shown = test.opened.player_shown();
-    let page = test.opened.player();
-    page.change(|opened| opened.move_edge(CutEdge::End, 0.6));
     test.choose(0);
     assert!(shown.get_exporting() && shown.get_open());
     let job = test.follow();
@@ -145,9 +154,8 @@ fn a_player_only_follows_its_own_compression_and_can_stop_it() {
 
 #[test]
 fn a_copy_is_announced_only_when_the_player_no_longer_shows_it() {
-    let test = Exported::on(TestApp::with_engine("player-copy-left"));
+    let test = Exported::cut_for_copy("player-copy-left");
     let page = test.opened.player();
-    page.change(|opened| opened.move_edge(CutEdge::End, 0.6));
     test.choose(0);
     test.follow();
     assert!(test.app.shell.notices().is_empty(), "the player says it");
@@ -166,10 +174,8 @@ fn a_copy_is_announced_only_when_the_player_no_longer_shows_it() {
 
 #[test]
 fn a_copy_the_clipboard_refuses_is_said_beside_the_export_and_can_be_tried_again() {
-    let test = Exported::on(TestApp::with_engine("player-copy-refused"));
+    let test = Exported::cut_for_copy("player-copy-refused");
     let shown = test.opened.player_shown();
-    let page = test.opened.player();
-    page.change(|opened| opened.move_edge(CutEdge::End, 0.6));
     test.app.shell.refuse_copies(true);
     test.choose(0);
     test.follow();

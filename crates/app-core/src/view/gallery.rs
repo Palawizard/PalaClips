@@ -59,6 +59,7 @@ impl Calendar {
         match self.language {
             Language::Fr | Language::Es => format!("{label} {year}"),
             Language::En => format!("{label}, {year}"),
+            Language::ZhCn => format!("{year}年{label}"),
         }
     }
 

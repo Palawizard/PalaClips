@@ -233,6 +233,7 @@ fn the_buttons_stay_beside_the_options_in_a_small_window() {
         LanguageSetting::Fr,
         LanguageSetting::En,
         LanguageSetting::Es,
+        LanguageSetting::ZhCn,
     ] {
         let chosen = |settings: &mut settings::Settings| settings.language = language;
         test.app.core.update(chosen).expect("language");
