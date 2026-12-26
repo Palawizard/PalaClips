@@ -30,7 +30,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | CAP-04 | Repli automatique sur l'écran de la fenêtre si la capture de fenêtre échoue, avec message. |
 | CAP-05 | Sortie en **fps constant** au choix : 30, 60, 120, 144, 165, 240 ou valeur libre (10-240). |
 | CAP-06 | Résolution de sortie : native ou mise à l'échelle (720p, 1080p, 1440p, 2160p ou libre), sur le GPU. |
-| CAP-07 | Curseur affiché ou non ; bordure jaune Windows affichée ou non. |
+| CAP-07 | Curseur affiché ou non ; bordure jaune Windows affichée ou non. v2.2 : ces deux options sont sous les écrans et les fenêtres. |
 | CAP-08 | Multi-écrans et mise à l'échelle Windows (100-200 %) gérés ; changement de résolution à chaud géré. |
 | CAP-09 | Écran HDR : la vidéo SDR produite a des couleurs correctes (pas délavées ni sombres). |
 | CAP-10 | Aucune injection dans le processus capturé ; compatible Easy Anti-Cheat / BattlEye / Vanguard (capture via API Windows uniquement). |
@@ -41,7 +41,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | ID | Exigence |
 |---|---|
 | ENC-01 | Encodage matériel H.264, HEVC et AV1 selon ce que le GPU supporte (NVENC, AMF, QSV), détecté par un **encodage de test réel**. |
-| ENC-02 | Débit réglable (1-200 Mb/s), préréglages "Qualité / Équilibré / Léger" + réglage libre. Débit de chaque préréglage affiché à la résolution et aux images par seconde choisies (v2.0). |
+| ENC-02 | Débit réglable (1-200 Mb/s), préréglages "Haute / Équilibrée / Légère" + réglage libre ("Personnalisée"). Débit de chaque préréglage affiché à la résolution et aux images par seconde choisies (v2.0). |
 | ENC-03 | Intervalle d'images clés réglable (défaut 1 s) pour un replay précis. |
 | ENC-04 | Aucune copie CPU des images dans le chemin nominal (texture D3D11 → encodeur). |
 | ENC-05 | Sans encodeur matériel : le premier lancement et l'app disent que le processeur encodera, avec un avertissement sur la charge en jeu ; message clair au démarrage seulement si aucun encodeur, ni matériel ni processeur, ne fonctionne (v1.1). |
@@ -61,7 +61,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | AUD-08 | Synchronisation audio/vidéo < 1 image sur **1 h**, y compris avec de longs silences. |
 | AUD-09 | Alerte si une piste reste muette alors que l'appli émet du son. |
 | AUD-10 | Changement de périphérique de sortie/entrée par défaut (casque branché/débranché) suivi à chaud. |
-| AUD-11 | **Décalage de synchro par piste** (−1000 à +1000 ms, positif = son retardé) pour compenser les périphériques virtuels (Voicemeeter...), avec un **assistant de calibrage** : flash + bip émis comme par un jeu, capturés et mesurés, valeur proposée pour chaque piste. |
+| AUD-11 | **Décalage de synchro par piste** (−1000 à +1000 ms, positif = son retardé) pour compenser les périphériques virtuels (Voicemeeter...), avec un **assistant de calibrage** : flash + bip émis comme par un jeu, capturés et mesurés, valeur proposée pour chaque piste. v2.2 : sur la page Audio, le décalage et le gain sont derrière un bouton de la piste ; repliée, la piste affiche ceux qui ne sont pas à zéro. L'assistant est sous les pistes. |
 
 ### 2.4 Replay instantané (RPL)
 
@@ -145,7 +145,7 @@ sans lui, encodage par le processeur (ENC-06, v1.1).
 | CMP-02 | Cible : 20 Mo (Discord), 50 Mo (Nitro Basic), 1 Go (Nitro ; 500 Mo avant la v2.2) ou valeur libre en Mo (1 Mo = 1 000 000 octets) ; le fichier livré n'est **jamais** au-dessus de la cible (taille mesurée, jusqu'à 3 essais). |
 | CMP-03 | Débit vidéo = (cible × marge − audio − surcoût du conteneur) / durée ; résolution (1440 → 1080 → 720 → 480) et fps (60 → 30) baissés quand le débit par pixel est trop bas ; aperçu modifiable (résolution, fps, débit, qualité estimée) avant de lancer. |
 | CMP-04 | H.264 par défaut, AV1 en option avec mise en garde (lecture mobile) ; encodeur matériel d'abord, repli sur le processeur ; HDR → SDR ; piste 1 seule par défaut, "Garder toutes les pistes" au choix. v1.4.2 : la compression suit les pistes coupées, isolées ou réglées dans le lecteur ; en piste unique, les pistes entendues sont mixées avec leur volume ; avec toutes les pistes, seules les pistes non coupées restent. Un clip dont on n'a touché aucune piste garde la piste 1 seule. |
-| CMP-05 | Priorité basse, sans gêner le replay ni la partie ; progression, annulation propre sans fichier partiel. Fichier à côté de l'original (`…_20MB.mp4`), dans la galerie et le quota ; original entier déjà sous la cible : copie sans réencodage ; à la fin : taille finale, "Copier" (presse-papiers) et "Ouvrir le dossier". v2.1, dans le lecteur, sans le quitter : "Compresser et enregistrer" (même fichier que ci-dessus) et "Compresser et copier", qui met le fichier dans le presse-papiers et n'ajoute rien au dossier des clips ni à la galerie ; si le presse-papiers refuse, le fichier reste et "Copier" réessaie. |
+| CMP-05 | Priorité basse, sans gêner le replay ni la partie ; progression, annulation propre sans fichier partiel. Fichier à côté de l'original (`…_20MB.mp4`), dans la galerie et le quota ; original entier déjà sous la cible : copie sans réencodage ; à la fin : taille finale, "Copier" (presse-papiers) et "Ouvrir le dossier". v2.1, dans le lecteur, sans le quitter : "Compresser et enregistrer" (même fichier que ci-dessus) et "Compresser et copier", qui met le fichier dans le presse-papiers et n'ajoute rien au dossier des clips ni à la galerie ; si le presse-papiers refuse, le fichier reste et "Copier" réessaie. v2.2 : la page dit dans quel dossier ira le fichier avant de lancer ; une compression qui remplirait le disque est refusée avant d'écrire. |
 
 ### 2.9 Performances (PERF), mesurées sur la version installée, en release
 

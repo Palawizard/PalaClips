@@ -27,6 +27,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Lecteur : "Remplacer" est un bouton à côté d'"Exporter", à la place de la case des options. Il demande
   d'abord confirmation, avec le nom du fichier qui va à la Corbeille. "Ne plus demander" coupe la
   question, et Réglages → Général la fait revenir (#173).
+- Réglages → Replay et qualité : deux onglets, Replay et Enregistrement, avec les réglages courants. Le reste
+  est sous "Avancé", replié, qui nomme les réglages changés. Aucun réglage n'a été retiré.
+- Réglages : un repère marque ceux qui redémarrent le replay armé. Chaque section a son bouton
+  "Valeurs par défaut...", "Général" est classé par sujet, et la lecture et la galerie ont leur section.
+- Page Audio : le décalage et le gain d'une piste sont derrière un bouton. Ils restent affichés s'ils ne sont
+  pas à zéro. Le calibrage est sous les pistes.
+- Compression : la page dit où ira le fichier avant de lancer, et la taille "Nitro" passe de 500 Mo à 1 Go,
+  la nouvelle limite de Discord.
+- Page Capture : les options sont sous les écrans et les fenêtres.
+- Premier lancement : le replay ne s'arme, et le micro n'est capturé, qu'une fois l'assistant terminé ou passé.
 - Page État : une alerte tient sur une ligne, avec un bouton vers le réglage quand il y en a un pour la
   corriger. Un chevron ouvre le texte entier, et "Tout masquer" retire toutes les alertes. Avec trois alertes, les pistes restent
   visibles dans la plus petite fenêtre.
@@ -55,6 +65,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   question le dit d'abord, et le clip reste si la réponse est non.
 - Un clip que Windows retire du dossier sans confirmer sa mise à la Corbeille sort de la galerie, et un
   message donne son nom.
+- Quand plusieurs clips ne peuvent pas être supprimés ou mis en favoris pour des raisons différentes, chaque
+  raison est donnée.
+- Un export ou une compression qui remplirait le disque est refusé avant d'écrire le fichier.
+- Renommer un clip ouvert dans une autre application dit lequel et pourquoi.
+- Un raccourci enregistré qui n'est plus valable est annoncé par une notification au lancement.
+- Glisser un clip : un échec est affiché même si la fenêtre s'est fermée entre-temps.
 - Débrancher l'écran capturé n'est plus annoncé comme la fermeture d'une fenêtre.
 - Installer une mise à jour est refusé pendant un clip, un export, un assemblage ou une compression, comme
   pendant un enregistrement, et un message dit pourquoi.

@@ -89,9 +89,9 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 |---|---|
 | ![La page Compression : taille cible, codec, file d'attente avec le plan de chaque clip](docs/screenshots/fr/compress.png) | ![Premier lancement, question de la durée du replay](docs/screenshots/fr/first-launch.png) |
 
-| Replay & qualité |
+| Replay et qualité |
 |---|
-| ![Replay & qualité en trois onglets (replay, enregistrement, commun), chacun avec son estimation de taille](docs/screenshots/fr/replay-quality.png) |
+| ![Replay et qualité : un onglet Replay, un onglet Enregistrement, une estimation de taille et une section Avancé](docs/screenshots/fr/replay-quality.png) |
 
 ## Configuration requise
 
@@ -157,7 +157,7 @@ WASAPI pour le son). Il a été testé avec Fortnite (Easy Anti-Cheat).
 
 **Le jeu perd des fps quand la carte graphique est à fond.** Par défaut, le jeu a la priorité :
 si le GPU est saturé, c'est la vidéo qui peut saccader, et une alerte le signale. Dans
-Réglages → Replay & qualité, "Quand le GPU est à fond" → *Priorité à la capture* rend la
+Réglages → Replay et qualité, "Quand le GPU est à fond" → *Priorité à la capture* rend la
 vidéo fluide, mais le jeu perd environ 7 % de fps. Limiter les fps du jeu laisse aussi de la
 marge.
 
@@ -178,8 +178,8 @@ lancement le signale et passe en 1080p à 30 i/s. Compte environ un cœur du pro
 1080p30 ; un jeu déjà limité par le processeur perd des fps. Mesuré sur un i5-13600KF dans
 Fortnite plafonné à 225 i/s : aucune perte de fps moyenne, mais les 1 % d'images les plus lentes
 baissent de 3 à 5 % (rien avec la carte graphique). L'encodeur prend aussi de la mémoire :
-environ 170 Mo en 1080p (90 Mo en 720p) en H.264, 150 Mo en AV1 ; Réglages → Replay & qualité
-l'ajoute à l'estimation. Réglages → Replay & qualité →
+environ 170 Mo en 1080p (90 Mo en 720p) en H.264, 150 Mo en AV1 ; Réglages → Replay et qualité
+l'ajoute à l'estimation. Réglages → Replay et qualité → Avancé →
 *Encodeur* permet aussi de forcer la carte graphique ou le processeur. Si une alerte dit que le
 processeur n'arrive pas à suivre, baisse la résolution ou les images par seconde (720p30 est le
 plus léger). 
@@ -204,7 +204,7 @@ sons de PalaClips compris.
 
 **Mémoire ou disque pour le replay ?** En mémoire, rien n'est écrit sur le disque tant que tu
 ne sauvegardes pas, mais le replay occupe de la RAM (environ 320 Mo pour une minute en 1440p ;
-l'estimation s'affiche dans Réglages → Replay & qualité). Sur le disque, la RAM reste libre
+l'estimation s'affiche dans Réglages → Replay et qualité). Sur le disque, la RAM reste libre
 mais le replay s'écrit en continu ; c'est le bon choix pour les longues durées.
 
 **Comment ouvrir les pistes dans DaVinci Resolve ?** Importe le clip : chaque piste audio

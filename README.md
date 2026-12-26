@@ -89,7 +89,7 @@ Anti-Cheat.
 
 | Replay & quality |
 |---|
-| ![Replay & quality in three tabs (replay, recording, shared), each with its size estimate](docs/screenshots/en/replay-quality.png) |
+| ![Replay & quality: a Replay and a Recording tab, a size estimate, and an Advanced section](docs/screenshots/en/replay-quality.png) |
 
 ## Requirements
 
@@ -168,7 +168,7 @@ limited by the processor loses fps. Measured on an i5-13600KF in Fortnite capped
 no loss in average fps, but the slowest 1% of frames drop by 3 to 5% (none with the graphics
 card). The encoder also takes memory: about 170 MB at
 1080p (90 MB at 720p) in H.264, 150 MB in AV1; Settings → Replay & quality adds it to the
-estimate. Settings → Replay & quality → *Encoder* also lets you
+estimate. Settings → Replay & quality → Advanced → *Encoder* also lets you
 force the graphics card or the processor. If an alert says the processor can't keep up, lower
 the resolution or the frame rate (720p30 is the lightest). 
 
