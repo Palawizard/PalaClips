@@ -3,7 +3,7 @@ use std::time::Duration;
 use super::control::Core;
 use super::pipeline::Pipeline;
 use crate::clock::{HNS_PER_SECOND, Hns};
-use crate::error::{EngineError, Result};
+use crate::error::{EngineError, MissingTarget, Result};
 use crate::events::{ALERT_REPLAY_RESTARTED, EngineEvent, EngineState, Localized, Severity};
 
 pub(super) const RECOVERY_DELAYS: [Duration; 3] = [
@@ -118,7 +118,9 @@ impl Core {
             self.say_it_starts_again(&EngineError::CapturedWindowClosed);
         }
         back.map_err(|last| match last {
-            EngineError::TargetNotFound(_) if closed => EngineError::CapturedWindowClosed,
+            EngineError::TargetNotFound(MissingTarget::Window(_)) if closed => {
+                EngineError::CapturedWindowClosed
+            }
             last => last,
         })
         .inspect_err(|_| self.changed_to(EngineState::Idle))?;

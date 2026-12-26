@@ -49,6 +49,7 @@ impl VideoCapture {
                 latest: Mutex::new(None),
                 counters: Mutex::default(),
                 closed: AtomicBool::new(false),
+                of_a_window: false,
                 stop: AtomicBool::new(false),
             }),
             hdr_white: None,

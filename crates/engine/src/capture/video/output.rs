@@ -88,6 +88,7 @@ impl Drop for VideoOutput {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Shared;
     use super::*;
 
     #[test]
@@ -112,5 +113,21 @@ mod tests {
         for reason in source {
             assert_eq!(reason.localized().code, "video_capture_stopped");
         }
+    }
+
+    #[test]
+    fn only_a_window_that_goes_away_is_a_closed_window() {
+        let closed = |of_a_window| {
+            let shared = Shared {
+                closed: AtomicBool::new(true),
+                of_a_window,
+                ..Shared::default()
+            };
+            let reason = shared.why_it_closed().expect("closed");
+            why_it_ended(&mut Some(std::thread::spawn(|| Err(reason))))
+        };
+        assert_eq!(closed(true).localized().code, "captured_window_closed");
+        assert_eq!(closed(false).localized().code, "video_capture_stopped");
+        assert!(Shared::default().why_it_closed().is_none());
     }
 }
