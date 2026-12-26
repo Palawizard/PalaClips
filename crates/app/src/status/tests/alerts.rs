@@ -38,6 +38,7 @@ fn three_alerts_leave_the_tracks_in_view_in_the_smallest_window() {
     app.receive(crate::testing::state_changed(EngineState::Recording));
     opened.resize(900, 600);
     opened.settle();
+    assert_eq!(Status::get(opened.page.ui()).get_alerts().row_count(), 3);
     assert_eq!(
         opened
             .items(LINE)
@@ -102,4 +103,20 @@ fn an_alert_left_alone_takes_the_focus_of_the_button_that_dismissed_them_all() {
     opened.settle();
     assert!(!labels(&opened, BUTTON).contains(&"Dismiss all".into()));
     opened.assert_focus(BUTTON, "Dismiss this alert");
+}
+
+#[test]
+fn an_alert_that_came_since_the_page_was_drawn_is_not_dismissed_unseen() {
+    let app = TestApp::new("alerts-unseen");
+    speak_english(&app);
+    let opened = raised(&app, &["disk_almost_full", LONG]);
+    app.receive(alert("capture_gpu_saturated"));
+    opened.click_on(BUTTON, "Dismiss all");
+    opened.settle();
+    let left = labels(&opened, LINE);
+    assert_eq!(Status::get(opened.page.ui()).get_alerts().row_count(), 1);
+    assert!(
+        !left.iter().any(|line| line.starts_with("Windows")),
+        "{left:?}"
+    );
 }

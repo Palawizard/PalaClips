@@ -347,8 +347,17 @@ impl StatusPage {
 
     fn dismiss_all(self: &Rc<Self>) {
         if let Ok(status) = self.core.status() {
+            // One that came since the page was drawn has not been seen.
+            let seen: Vec<_> = self
+                .models
+                .alerts
+                .model()
+                .iter()
+                .map(|alert| alert.key)
+                .collect();
             let mut state = self.state.borrow_mut();
-            for alert in &status.alerts {
+            let alerts = status.alerts.iter();
+            for alert in alerts.filter(|alert| seen.iter().any(|key| *key == alert.key())) {
                 state.dismissed.dismiss(alert);
             }
         }
