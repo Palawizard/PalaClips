@@ -18,6 +18,9 @@ use crate::error::{EngineError, Result};
 
 const MF_H264: &str = "h264_mf";
 
+// Above it a driver may refuse the peak: https://github.com/GPUOpen-LibrariesAndSDKs/AMF/blob/master/amf/doc/AMF_Video_Encode_API.md
+const AMF_H264_MOST_BITRATE: i64 = 100_000_000;
+
 pub const SOFTWARE_ENCODERS: [(&str, VideoCodec); 2] =
     [(MF_H264, VideoCodec::H264), ("libsvtav1", VideoCodec::Av1)];
 
@@ -375,10 +378,12 @@ fn set_private_options(
         ]
     } else if encoder.ends_with("_amf") {
         // AMD's driver does not hold to the peak by default: https://github.com/GPUOpen-LibrariesAndSDKs/AMF/blob/master/amf/doc/AMF_Video_Encode_HEVC_API.md
+        let known_peak = encoder != "h264_amf" || context.bit_rate <= AMF_H264_MOST_BITRATE;
+        let enforced = if known_peak { c"1" } else { c"auto" };
         &[
             (c"rc", c"cbr"),
             (c"quality", c"balanced"),
-            (c"enforce_hrd", c"1"),
+            (c"enforce_hrd", enforced),
         ]
     } else if encoder == MF_H264 {
         &[(c"hw_encoding", c"0"), (c"rate_control", c"cbr")]
@@ -444,10 +449,11 @@ mod tests {
         assert!(packets >= 35, "{packets} paquets pour 40 images");
     }
 
-    fn private_options_of(encoder: &str) -> String {
+    fn private_options_of(encoder: &str, bit_rate: i64) -> String {
         let name = CString::new(encoder).expect("name");
         let codec = AVCodec::find_encoder_by_name(&name).expect("built in");
         let mut context = AVCodecContext::new(&codec);
+        set_bitrate(&mut context, bit_rate);
         set_private_options(&mut context, encoder, Size::new(1920, 1080), 60).expect("options");
         let mut written = std::ptr::null_mut();
         // SAFETY: priv_data belongs to the live context, and FFmpeg allocates the string it hands over.
@@ -478,8 +484,21 @@ mod tests {
             ("h264_mf", "rate_control=0"),
             ("libsvtav1", r"preset=12,svtav1-params=rtc\=1:rc\=2:lp\=2"),
         ] {
-            assert_eq!(private_options_of(encoder), options, "{encoder}");
+            assert_eq!(
+                private_options_of(encoder, 50_000_000),
+                options,
+                "{encoder}"
+            );
         }
+    }
+
+    #[test]
+    fn an_amd_card_is_not_held_to_a_peak_that_h264_does_not_take() {
+        let held =
+            |encoder, bit_rate| private_options_of(encoder, bit_rate).contains("enforce_hrd=true");
+        assert!(held("h264_amf", 100_000_000));
+        assert!(!held("h264_amf", 100_001_000));
+        assert!(held("hevc_amf", 200_000_000) && held("av1_amf", 200_000_000));
     }
 
     #[test]
