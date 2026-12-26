@@ -128,6 +128,27 @@ fn a_video_setting_no_encoder_can_hold_is_refused() {
 }
 
 #[test]
+fn a_change_with_the_chosen_card_missing_is_refused_until_another_is_chosen() {
+    let app = TestApp::with_engine("missing-card");
+    app.use_software_encoders();
+    let location = serde_json::json!({ "kind": "pci", "value": [255, 31, 7] });
+    let gone =
+        serde_json::json!({ "vendor": 1, "device": 1, "subsystem": 0, "location": location });
+    let chosen = serde_json::from_value(serde_json::json!({ "device": gone })).expect("card");
+    let saved = app
+        .core
+        .update(|settings| settings.engine.video.encoder = chosen);
+    saved.expect("settings");
+    let before = app.core.config();
+    let change = |patch| app.core.set_config(serde_json::json!({ "video": patch }));
+    let refused = change(serde_json::json!({ "fps": 30 })).expect_err("refused");
+    assert_eq!(refused.code, "adapter_unavailable");
+    assert_eq!(app.core.config(), before);
+    let software = serde_json::json!({ "encoder": "cpu", "fps": 30, "codec": "h264" });
+    change(software).expect("the processor");
+}
+
+#[test]
 fn settings_of_a_newer_version_are_never_written_over() {
     let dir = Scratch::new("newer-settings");
     let path = dir.join("settings.json");

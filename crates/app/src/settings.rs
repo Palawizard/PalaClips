@@ -102,6 +102,9 @@ impl SettingsPage {
         if section != Section::Hardware {
             self.quality.stop_probe();
         }
+        if !matches!(section, Section::Replay | Section::Hardware) {
+            self.quality.forget_what_was_lowered();
+        }
         self.hotkeys.give_up();
         self.section.set(section);
         self.draft.belongs_to(Owner::Settings(section));
@@ -127,6 +130,7 @@ impl SettingsPage {
 
     pub fn hide(&self) {
         self.quality.stop_probe();
+        self.quality.forget_what_was_lowered();
         self.hotkeys.give_up();
         Settings::get(&self.ui).set_asks_to_restore(false);
         self.shown.set(false);
@@ -184,8 +188,10 @@ impl SettingsPage {
 
     fn restored(&self, section: Section, config: &EngineConfig) -> EngineConfig {
         let mut restored = defaults::restored(section, config);
-        if section == Section::Replay {
-            self.quality.lower_the_defaults(&mut restored, config);
+        match section {
+            Section::Replay => self.quality.lower_the_defaults(&mut restored, config),
+            Section::Hardware => self.quality.lower_without_the_card(&mut restored, config),
+            _ => {}
         }
         restored
     }

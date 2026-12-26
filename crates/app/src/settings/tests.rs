@@ -10,6 +10,7 @@ use crate::ui::{Place, Shell};
 mod defaults;
 mod games;
 mod general;
+mod hardware;
 mod hotkeys;
 mod playback;
 mod quality;

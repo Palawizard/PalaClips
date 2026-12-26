@@ -480,6 +480,10 @@ impl TestApp {
         app
     }
 
+    pub fn use_encoders(&self, encoders: Vec<EncoderInfo>) {
+        *self.core.encoders_cache() = Some(encoders);
+    }
+
     pub fn use_software_encoders(&self) {
         let mut encoders = self.core.encoders_cache();
         encoders.as_mut().expect("encoders").retain(|e| !e.hardware);

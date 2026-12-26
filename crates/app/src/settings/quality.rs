@@ -186,7 +186,6 @@ impl QualitySection {
         {
             let mut state = self.state.borrow_mut();
             state.estimates.forget();
-            state.encoders.forget_what_was_lowered();
             state.free_memory = memory.ok().map(|memory| memory.available_bytes);
         }
         self.estimate(&self.draft.config());
@@ -205,6 +204,11 @@ impl QualitySection {
 
     pub fn source_changed(&self) {
         self.state.borrow_mut().estimates.forget();
+    }
+
+    // The encoder is chosen in one section and the quality in another: both are one visit.
+    pub(super) fn forget_what_was_lowered(&self) {
+        self.state.borrow_mut().encoders.forget_what_was_lowered();
     }
 
     pub(super) fn stop_probe(&self) {
@@ -263,6 +267,13 @@ impl QualitySection {
         let measured = state.estimates.replay.as_ref();
         let source = measured.map(|estimate| estimate.source_height);
         state.encoders.lower_the_defaults(defaults, saved, source);
+    }
+
+    pub fn lower_without_the_card(&self, restored: &mut EngineConfig, saved: &EngineConfig) {
+        let state = self.state.borrow();
+        let source = source_height(state.estimates.replay.as_ref());
+        let encoders = &state.encoders;
+        encoders.lower_without_the_card(restored, saved, source);
     }
 
     fn change_folder(self: &Rc<Self>) {

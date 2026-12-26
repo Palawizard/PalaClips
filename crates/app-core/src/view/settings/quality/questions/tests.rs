@@ -100,7 +100,7 @@ fn each_tab_shows_what_everyone_sets_and_folds_the_rest() {
         (&follows, &["Encodeur", "Codec"][..]),
         (
             &own,
-            &["Encodeur", "Codec du replay", "Codec de l’enregistrement"][..],
+            &["Encodeur", "Codec du replay", "Codec de l'enregistrement"][..],
         ),
     ] {
         let hardware = known(config, screen(1440), |facts| facts.hardware_questions());
