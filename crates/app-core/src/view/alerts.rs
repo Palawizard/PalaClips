@@ -21,8 +21,9 @@ pub fn fixed_in(code: &str) -> Option<Destination> {
         | "device_in_exclusive_use" => Destination::page(View::Audio),
         "cpu_encoder_overloaded" => Destination::settings(Section::Replay),
         "replay_folder_unavailable" => Destination::quality(QualityTab::Replay).unfolded(),
-        "capture_gpu_saturated" | "no_hardware_encoder" | "codec_unavailable" => {
-            Destination::settings(Section::Replay).unfolded()
+        "capture_gpu_saturated" => Destination::settings(Section::Replay).unfolded(),
+        "no_hardware_encoder" | "adapter_unavailable" | "codec_unavailable" => {
+            Destination::settings(Section::Hardware)
         }
         "hotkey_unavailable" | "hotkeys_taken" | "hotkeys_invalid" => {
             Destination::settings(Section::Hotkeys)
@@ -158,13 +159,18 @@ mod tests {
 
     #[test]
     fn an_alert_fixed_by_an_advanced_setting_leads_to_it_unfolded() {
-        for code in [
-            "capture_gpu_saturated",
-            "no_hardware_encoder",
-            "codec_unavailable",
-            "replay_folder_unavailable",
-        ] {
+        for code in ["capture_gpu_saturated", "replay_folder_unavailable"] {
             assert!(fixed_in(code).expect("page").advanced, "{code}");
+        }
+        for code in [
+            "no_hardware_encoder",
+            "adapter_unavailable",
+            "codec_unavailable",
+        ] {
+            assert_eq!(
+                fixed_in(code),
+                Some(Destination::settings(Section::Hardware))
+            );
         }
         let overloaded = fixed_in("cpu_encoder_overloaded").expect("page");
         assert!(!overloaded.advanced, "the resolution is never folded");

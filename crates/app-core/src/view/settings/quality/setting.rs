@@ -25,13 +25,11 @@ const OF_THE_REPLAY: [Setting; 4] = [
     Setting::Resolution,
 ];
 const OF_A_RECORDING: [Setting; 3] = [Setting::Quality, Setting::Rate, Setting::Resolution];
-const ADVANCED_OF_THE_REPLAY: [Setting; 3] = [Setting::After, Setting::Buffer, Setting::Codec];
-const ADVANCED_OF_A_RECORDING: [Setting; 1] = [Setting::Codec];
+const ADVANCED_OF_THE_REPLAY: [Setting; 2] = [Setting::After, Setting::Buffer];
 
 impl Setting {
     // The same for the replay and for the recordings, whatever the tab.
-    pub(super) const SHARED: [Self; 5] = [
-        Self::Encoder,
+    pub(super) const SHARED: [Self; 4] = [
         Self::Keyframes,
         Self::Priority,
         Self::Sound,
@@ -46,11 +44,10 @@ impl Setting {
         }
     }
 
-    pub(super) fn advanced(tab: QualityTab, config: &EngineConfig) -> &'static [Self] {
+    pub(super) fn advanced(tab: QualityTab) -> &'static [Self] {
         match tab {
             QualityTab::Replay => &ADVANCED_OF_THE_REPLAY,
-            QualityTab::Recording if config.record.video.is_none() => &[],
-            QualityTab::Recording => &ADVANCED_OF_A_RECORDING,
+            QualityTab::Recording => &[],
         }
     }
 
@@ -89,9 +86,11 @@ pub(crate) fn tab_differs(tab: QualityTab, one: &EngineConfig, other: &EngineCon
             .any(|setting| setting.differs(tab, one, other)),
         QualityTab::Recording => one.record != other.record,
     };
-    own || Setting::SHARED
-        .into_iter()
-        .any(|setting| setting.differs(tab, one, other))
+    own || (tab == QualityTab::Replay && Setting::Codec.differs(tab, one, other))
+        || Setting::Encoder.differs(tab, one, other)
+        || Setting::SHARED
+            .into_iter()
+            .any(|setting| setting.differs(tab, one, other))
 }
 
 #[cfg(test)]

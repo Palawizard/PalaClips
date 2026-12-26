@@ -3676,6 +3676,7 @@ dependencies = [
  "windows",
  "windows-capture",
  "windows-core",
+ "windows-future",
  "zip",
 ]
 

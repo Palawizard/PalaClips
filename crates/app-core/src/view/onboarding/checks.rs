@@ -153,6 +153,7 @@ mod tests {
     fn read(list: &[(VideoCodec, bool, bool)]) -> Encoders {
         let mut encoders = Encoders::default();
         let list = list.iter().map(|(codec, hardware, works)| EncoderInfo {
+            adapter: None,
             name: String::new(),
             description: String::new(),
             codec: *codec,

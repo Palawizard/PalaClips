@@ -133,5 +133,12 @@ mod tests {
         assert_eq!(closed(window).localized().code, "captured_window_closed");
         assert_eq!(closed(screen).localized().code, "video_capture_stopped");
         assert!(Shared::default().why_it_closed().is_none());
+        let lost = Shared::of(&window);
+        lost.broken.store(true, Ordering::Relaxed);
+        for closed in [false, true] {
+            lost.closed.store(closed, Ordering::Relaxed);
+            let reason = lost.why_it_closed().expect("an image was lost");
+            assert_eq!(reason.localized().code, "video_capture_stopped");
+        }
     }
 }

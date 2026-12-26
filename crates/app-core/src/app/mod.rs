@@ -11,7 +11,7 @@ use std::time::Duration;
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::capture::PreviewCapture;
 use palaclips_engine::config::StorageSettings;
-use palaclips_engine::encode::{EncoderInfo, video_encoders};
+use palaclips_engine::encode::{EncoderInfo, capture_encoders};
 use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptors};
 use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
 use palaclips_engine::library::{Library, LibraryWatch};
@@ -418,7 +418,7 @@ impl AppCore {
         if let Some(encoders) = self.encoders.lock().ok().and_then(|cache| cache.clone()) {
             return Ok(encoders);
         }
-        let encoders = video_encoders()?;
+        let encoders = capture_encoders()?;
         if let Ok(mut cache) = self.encoders.lock() {
             *cache = Some(encoders.clone());
         }
