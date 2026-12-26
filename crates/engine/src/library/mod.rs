@@ -13,6 +13,7 @@ mod compress;
 mod compress_audio;
 mod export;
 mod index;
+mod join;
 mod losses;
 mod media;
 mod mixer;
@@ -35,6 +36,7 @@ pub use export::{ExportRequest, MIN_EXPORT_SECS, export_clip, free_path, partial
 pub use index::{
     Clip, ClipKind, ClipQuery, ClipSort, Library, QuotaOutcome, QuotaPlan, SyncReport, log_unseen,
 };
+pub use join::{JoinRequest, check_join, join_clips};
 pub use losses::Losses;
 pub use media::{copy_files_to_clipboard, thumbnail_from_file};
 pub use peaks::{PEAKS_PER_SEC, clip_peaks};

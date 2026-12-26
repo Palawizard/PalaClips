@@ -23,6 +23,30 @@ impl std::fmt::Display for MissingTarget {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JoinDifference {
+    Codec,
+    Size,
+    Fps,
+    Encoder,
+    Tracks,
+    Sound,
+}
+
+impl JoinDifference {
+    fn localized(self, clip: &str, first: &str) -> Localized {
+        let code = match self {
+            Self::Codec => "join_codec_differs",
+            Self::Size => "join_size_differs",
+            Self::Fps => "join_fps_differs",
+            Self::Encoder => "join_encoder_differs",
+            Self::Tracks => "join_tracks_differ",
+            Self::Sound => "join_sound_differs",
+        };
+        Localized::new(code).with("clip", clip).with("first", first)
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum EngineError {
     #[error("invalid setting: {0}")]
@@ -144,6 +168,13 @@ pub enum EngineError {
     #[error("no image to export in this part of the clip")]
     ExportEmpty,
 
+    #[error("clips can not be joined: '{clip}' differs from '{first}' ({difference:?})")]
+    JoinRefused {
+        difference: JoinDifference,
+        clip: String,
+        first: String,
+    },
+
     #[error("export cancelled")]
     ExportCancelled,
 
@@ -197,6 +228,13 @@ fn min_clip_secs() -> i64 {
     crate::replay::MIN_CLIP.0 / crate::clock::HNS_PER_SECOND
 }
 
+fn refused_output(code: &'static str, codec: VideoCodec, width: u32, height: u32) -> Localized {
+    Localized::new(code)
+        .with("codec", codec.label())
+        .with("width", width)
+        .with("height", height)
+}
+
 impl EngineError {
     pub fn is_transient(&self) -> bool {
         matches!(
@@ -230,21 +268,13 @@ impl EngineError {
                 limit,
                 width,
                 height,
-            } => Localized::new("output_too_large")
-                .with("codec", codec.label())
-                .with("limit", limit)
-                .with("width", width)
-                .with("height", height),
+            } => refused_output("output_too_large", *codec, *width, *height).with("limit", limit),
             Self::OutputUnsupported {
                 codec,
                 width,
                 height,
                 fps,
-            } => Localized::new("output_unsupported")
-                .with("codec", codec.label())
-                .with("width", width)
-                .with("height", height)
-                .with("fps", fps),
+            } => refused_output("output_unsupported", *codec, *width, *height).with("fps", fps),
             Self::Encoder(detail) => Localized::new("encoder_failed").with("detail", detail),
             Self::Mux(detail) => Localized::new("mux_failed").with("detail", detail),
             Self::Audio(detail) => Localized::new("audio_failed").with("detail", detail),
@@ -272,6 +302,11 @@ impl EngineError {
             Self::DiskFull => Localized::new("disk_full"),
             Self::ExportTooShort => Localized::new("export_too_short"),
             Self::ExportEmpty => Localized::new("export_empty"),
+            Self::JoinRefused {
+                difference,
+                clip,
+                first,
+            } => difference.localized(clip, first),
             Self::ExportCancelled => Localized::new("export_cancelled"),
             Self::CompressCancelled => Localized::new("compress_cancelled"),
             Self::NotAVideo => Localized::new("not_a_video"),

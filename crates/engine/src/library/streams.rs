@@ -83,6 +83,11 @@ impl Streams {
         self.video.as_ref().ok_or(EngineError::NotAVideo)
     }
 
+    #[cfg(test)]
+    pub(crate) fn video_mut(&mut self) -> Option<&mut Stream> {
+        self.video.as_mut()
+    }
+
     pub(crate) fn fps(&self) -> Option<f64> {
         self.video.as_ref()?.fps()
     }
