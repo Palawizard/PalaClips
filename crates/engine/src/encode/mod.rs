@@ -8,6 +8,7 @@ mod log;
 mod mf;
 mod packet;
 mod readback;
+mod route;
 mod shader;
 mod shrink;
 pub mod threads;
@@ -22,7 +23,7 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
 pub use adapter::AdapterInfo;
-pub(crate) use adapter::{adapters, capture_device, device_id};
+pub(crate) use adapter::{adapter_by_luid, adapters, capture_device, device_id};
 pub use audio::SoundEncoder;
 pub use capabilities::{EncoderTarget, Finding, FormatCapability, probe_formats};
 pub use convert::{GpuConverter, Size, fit_rect, output_size};
@@ -35,6 +36,7 @@ pub use log::route_ffmpeg_logs;
 pub(crate) use readback::tests::warp_device;
 pub use readback::{FrameConverter, SystemConverter};
 pub(crate) use readback::{scaler, set_bt709_ranges};
+pub(crate) use route::try_capture_route;
 pub use shader::{blob_bytes, compile_shader};
 pub(crate) use shrink::Shrinker;
 pub use thumbnail::{THUMBNAIL_WIDTH, encode_jpeg, encode_png_rgba, write_thumbnail};
@@ -89,7 +91,7 @@ pub fn video_encoders() -> Result<Vec<EncoderInfo>> {
     Ok(encoders)
 }
 
-// Those of every card: the files and an automatic choice only use the ones of the default card.
+// Capture can use every card. File operations still use the default one.
 pub fn capture_encoders() -> Result<Vec<EncoderInfo>> {
     let device = create_device()?;
     let cards = device_id(&device).and_then(|default| Ok((default, adapters()?)));

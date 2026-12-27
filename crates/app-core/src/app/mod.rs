@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::capture::PreviewCapture;
-use palaclips_engine::config::StorageSettings;
+use palaclips_engine::config::{EncoderChoice, StorageSettings};
 use palaclips_engine::encode::{EncoderInfo, capture_encoders};
 use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptors};
 use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
@@ -121,7 +121,7 @@ pub struct AppCore {
     engine: Mutex<Option<Engine>>,
     handle: OnceLock<EngineHandle>,
     status: Mutex<AppStatus>,
-    captured: Mutex<Option<EngineConfig>>,
+    captured: Mutex<Option<(EngineConfig, EncoderChoice)>>,
     pub(crate) library: Mutex<Option<Library>>,
     pub(crate) library_state: Mutex<LibraryState>,
     pub(crate) library_opening: Mutex<()>,
@@ -306,10 +306,14 @@ impl AppCore {
     }
 
     pub(crate) fn receive(self: &Arc<Self>, event: EngineEvent) {
-        if let EngineEvent::CaptureStarted { config, .. } = &event
+        if let EngineEvent::CaptureStarted {
+            config,
+            active_encoder,
+            ..
+        } = &event
             && let Ok(mut captured) = self.captured.lock()
         {
-            *captured = Some((**config).clone());
+            *captured = Some(((**config).clone(), *active_encoder));
         }
         let armed_for = self.passed.lock().map(|mut passed| passed.note(&event));
         self.react(&event);
@@ -359,8 +363,18 @@ impl AppCore {
     pub fn captured_config(&self) -> EngineConfig {
         let captured = self.captured.lock().ok();
         captured
-            .and_then(|captured| captured.clone())
+            .and_then(|captured| captured.as_ref().map(|(config, _)| config.clone()))
             .unwrap_or_else(|| self.config())
+    }
+
+    pub fn active_encoder_for(&self, draft: &EngineConfig) -> Option<EncoderChoice> {
+        let captured = self.captured.lock().ok()?;
+        let (saved, active) = captured.as_ref()?;
+        (saved.capture == draft.capture
+            && saved.video == draft.video
+            && saved.record.video == draft.record.video
+            && *active != EncoderChoice::Auto)
+            .then_some(*active)
     }
 
     pub fn state(&self) -> EngineState {

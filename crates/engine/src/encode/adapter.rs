@@ -7,7 +7,7 @@ use windows::Win32::Foundation::LUID;
 use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, DXGI_ADAPTER_DESC1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_ERROR_NOT_FOUND,
-    IDXGIAdapter1, IDXGIDevice, IDXGIFactory1,
+    IDXGIAdapter1, IDXGIDevice, IDXGIFactory1, IDXGIFactory4,
 };
 use windows::core::Interface;
 
@@ -93,6 +93,39 @@ pub(crate) fn device_id(device: &ID3D11Device) -> Result<AdapterId> {
     Ok(id(&desc.map_err(gpu_error)?))
 }
 
+fn info(desc: &DXGI_ADAPTER_DESC1) -> Option<AdapterInfo> {
+    if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
+        return None;
+    }
+    let end = desc
+        .Description
+        .iter()
+        .position(|&c| c == 0)
+        .unwrap_or(desc.Description.len());
+    Some(AdapterInfo {
+        id: id(desc),
+        name: String::from_utf16_lossy(&desc.Description[..end])
+            .trim()
+            .to_owned(),
+        is_default: false,
+    })
+}
+
+pub(crate) fn adapter_by_luid(luid: LUID) -> Option<AdapterInfo> {
+    // SAFETY: DXGI returns owned interfaces. Resolve the live display LUID
+    // before folding aliases into the persistent identity used by the picker.
+    unsafe {
+        let factory: IDXGIFactory4 = CreateDXGIFactory1().ok()?;
+        let adapter: IDXGIAdapter1 = factory.EnumAdapterByLuid(luid).ok()?;
+        let mut card = info(&adapter.GetDesc1().ok()?)?;
+        card.is_default = factory
+            .EnumAdapters1(0)
+            .and_then(|a| a.GetDesc1())
+            .is_ok_and(|d| id(&d) == card.id);
+        Some(card)
+    }
+}
+
 pub(crate) fn adapters() -> Result<Vec<(AdapterInfo, IDXGIAdapter1)>> {
     // SAFETY: the requested factory interface is provided by DXGI.
     let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.map_err(gpu_error)?;
@@ -112,31 +145,13 @@ pub(crate) fn adapters() -> Result<Vec<(AdapterInfo, IDXGIAdapter1)>> {
                 continue;
             }
         };
-        if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
-            continue;
-        }
-        let end = desc
-            .Description
-            .iter()
-            .position(|&c| c == 0)
-            .unwrap_or(desc.Description.len());
-        let name = String::from_utf16_lossy(&desc.Description[..end])
-            .trim()
-            .to_owned();
+        let Some(card) = info(&desc) else { continue };
         // Indirect (virtual) displays can enumerate the same render adapter more than once.
-        let key = id(&desc);
         if !cards
             .iter()
-            .any(|(card, _): &(AdapterInfo, _)| card.id == key)
+            .any(|(known, _): &(AdapterInfo, _)| known.id == card.id)
         {
-            cards.push((
-                AdapterInfo {
-                    id: key,
-                    name,
-                    is_default: false,
-                },
-                adapter,
-            ));
+            cards.push((card, adapter));
         }
     }
     Ok(cards)

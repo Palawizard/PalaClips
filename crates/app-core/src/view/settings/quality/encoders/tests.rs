@@ -60,6 +60,36 @@ fn disabled<T: Copy>(offers: &[Offer<T>]) -> Vec<bool> {
     offers.iter().map(|offer| offer.disabled).collect()
 }
 
+#[test]
+fn automatic_prefers_the_output_only_when_it_can_handle_both_codecs() {
+    let default = card(1, true);
+    let output = card(2, false);
+    let mut encoders = Encoders::default();
+    encoders.answered(Ok(vec![
+        of_card(&default, VideoCodec::H264),
+        of_card(&default, VideoCodec::Av1),
+        of_card(&output, VideoCodec::H264),
+    ]));
+    let mut settings = config(60, OutputResolution::Native, VideoCodec::H264);
+    assert_eq!(encoders.selected(&settings), EncoderChoice::Hardware);
+    encoders.set_output(Some(output.clone()));
+    assert_eq!(
+        encoders.selected(&settings),
+        EncoderChoice::Device(output.id)
+    );
+    assert_eq!(settings.video.encoder, EncoderChoice::Auto);
+    assert_eq!(encoders.capture_card(EncoderChoice::Cpu), Some(&default));
+    settings.record.video = Some(RecordVideo {
+        codec: VideoCodec::Av1,
+        ..RecordVideo::from_video(&settings.video)
+    });
+    assert_eq!(encoders.selected(&settings), EncoderChoice::Hardware);
+    settings.video.encoder = EncoderChoice::Device(output.id);
+    assert_eq!(encoders.selected(&settings), settings.video.encoder);
+    encoders.set_output(None);
+    assert_eq!(encoders.selected(&settings), settings.video.encoder);
+}
+
 fn help(encoders: &Encoders, choice: EncoderChoice) -> Option<(String, bool)> {
     let help = encoders.help(Language::Fr, choice);
     help.map(|help| (help.text, help.warns))

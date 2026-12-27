@@ -11,10 +11,10 @@ use super::tracks::{audio_sources, mixdowns, track_descriptors};
 use super::writers::Writers;
 use crate::audio::{AudioTrack, PeakMeter, TrackSpec};
 use crate::awake::AwakeWatch;
-use crate::capture::{VideoCapture, VideoOutput, VideoStream};
+use crate::capture::{VideoCapture, VideoOutput, VideoStream, output_adapter};
 use crate::clock::Hns;
-use crate::config::{CaptureTarget, EngineConfig};
-use crate::encode::{EncoderInfo, working_encoder};
+use crate::config::{CaptureTarget, EncoderChoice, EngineConfig};
+use crate::encode::{EncoderInfo, try_capture_route, working_encoder};
 use crate::error::Result;
 use crate::events::{EngineEvent, Localized, SourceMode, tell};
 use crate::foreground::{CurrentGame, ForegroundWatch};
@@ -77,14 +77,40 @@ pub(in crate::engine) struct PendingRecord {
     pub(in crate::engine) events: Sender<EngineEvent>,
 }
 
+fn open_capture(config: &EngineConfig) -> Result<(VideoCapture, EncoderInfo, EncoderChoice)> {
+    let saved = config.video.encoder;
+    let output = (saved == EncoderChoice::Auto)
+        .then(|| output_adapter(&config.capture))
+        .flatten();
+    try_capture_route(saved, output.as_ref(), |choice| {
+        let mut video = config.video.clone();
+        video.encoder = choice;
+        let mut encoder = working_encoder(video.codec, choice)?;
+        if choice != saved {
+            if let Some(record) = config.record.video
+                && record.codec != video.codec
+            {
+                working_encoder(record.codec, choice)?;
+            }
+            encoder.adapter.clone_from(&output);
+        }
+        crate::capture::set_gpu_priority(video.gpu_priority);
+        let capture = VideoCapture::start(&config.capture, &video, &encoder.name)?;
+        let active = match choice {
+            EncoderChoice::Auto if encoder.hardware => EncoderChoice::Hardware,
+            EncoderChoice::Auto => EncoderChoice::Cpu,
+            _ => choice,
+        };
+        Ok((capture, encoder, active))
+    })
+}
+
 impl Pipeline {
     pub(in crate::engine) fn start(
         config: &EngineConfig,
         events: &Sender<EngineEvent>,
     ) -> Result<Self> {
-        let encoder = working_encoder(config.video.codec, config.video.encoder)?;
-        crate::capture::set_gpu_priority(config.video.gpu_priority);
-        let capture = VideoCapture::start(&config.capture, &config.video, &encoder.name)?;
+        let (capture, encoder, active) = open_capture(config)?;
         if let Some(alert) = capture.alert() {
             tell(events, alert.clone());
         }
@@ -95,7 +121,11 @@ impl Pipeline {
         let buffer = Buffer::open(&config.replay, paths::replay_spool_dir)?;
         let game = Arc::new(Mutex::new(CurrentGame::of(config)));
         let foreground = follow_foreground(&game)?;
-        announce(events, capture_started(config, &capture), buffer.alert);
+        announce(
+            events,
+            capture_started(config, &capture, active),
+            buffer.alert,
+        );
         tracing::info!(
             encoder = %encoder.name,
             width = video.size.width,
@@ -250,9 +280,14 @@ fn follow_foreground(game: &Arc<Mutex<CurrentGame>>) -> Result<Option<Foreground
     .map(Some)
 }
 
-fn capture_started(config: &EngineConfig, capture: &VideoCapture) -> EngineEvent {
+fn capture_started(
+    config: &EngineConfig,
+    capture: &VideoCapture,
+    active: EncoderChoice,
+) -> EngineEvent {
     let video = capture.stream();
     EngineEvent::CaptureStarted {
+        active_encoder: active,
         source: capture_label(&config.capture, capture.alert().is_some()),
         width: video.size.width,
         height: video.size.height,

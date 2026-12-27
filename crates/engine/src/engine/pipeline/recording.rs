@@ -83,7 +83,11 @@ impl Pipeline {
         if running.codec == video.codec && running.hardware == on_card {
             return Ok(running.name.clone());
         }
-        Ok(working_encoder(video.codec, video.encoder)?.name)
+        let choice = match (video.encoder, &running.adapter) {
+            (EncoderChoice::Auto, Some(card)) => EncoderChoice::Device(card.id),
+            (choice, _) => choice,
+        };
+        Ok(working_encoder(video.codec, choice)?.name)
     }
 
     pub(super) fn store_record(&mut self, packet: AVPacket) -> Result<()> {

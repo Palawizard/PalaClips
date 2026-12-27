@@ -1,9 +1,9 @@
 use serde::Serialize;
 
-use crate::capture::target_size;
+use crate::capture::{output_adapter, target_size};
 use crate::clock::Hns;
-use crate::config::EngineConfig;
-use crate::encode::{EncoderInfo, Size, output_size, try_output};
+use crate::config::{EncoderChoice, EngineConfig};
+use crate::encode::{EncoderInfo, Size, output_size, try_capture_route, try_output};
 use crate::error::Result;
 use crate::replay::{buffer_window, estimate_buffer_bytes, estimate_file_bytes};
 
@@ -50,14 +50,14 @@ pub(super) fn ring_window(config: &EngineConfig) -> Hns {
 
 pub fn try_video_output(config: &EngineConfig, encoders: &[EncoderInfo]) -> Result<()> {
     let (width, height) = target_size(&config.capture)?;
-    let size = output_size(Size::new(width, height), config.video.resolution);
-    try_output(
-        encoders,
-        config.video.codec,
-        config.video.encoder,
-        size,
-        config.video.fps,
-    )
+    let video = &config.video;
+    let size = output_size(Size::new(width, height), video.resolution);
+    let output = (video.encoder == EncoderChoice::Auto)
+        .then(|| output_adapter(&config.capture))
+        .flatten();
+    try_capture_route(video.encoder, output.as_ref(), |choice| {
+        try_output(encoders, video.codec, choice, size, video.fps)
+    })
 }
 
 #[cfg(test)]

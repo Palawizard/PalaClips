@@ -103,6 +103,7 @@ pub fn capture_started(tracks: &[(&str, TrackKind)]) -> EngineEvent {
 
 pub fn capture_of(config: EngineConfig, tracks: &[(&str, TrackKind)]) -> EngineEvent {
     EngineEvent::CaptureStarted {
+        active_encoder: config.video.encoder,
         source: Localized::new("source_primary_screen"),
         width: SCREEN.width,
         height: SCREEN.height,

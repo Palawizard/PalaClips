@@ -7,7 +7,7 @@ use windows::Win32::Devices::Display::{
     DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes,
     QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
 };
-use windows::Win32::Foundation::ERROR_SUCCESS;
+use windows::Win32::Foundation::{ERROR_SUCCESS, LUID};
 use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
 use windows::core::HSTRING;
 
@@ -99,6 +99,21 @@ pub fn display_color(device_name: &str) -> Option<DisplayColor> {
         hdr: info.hdr(),
         sdr_white_nits: info.sdr_white_nits(),
     })
+}
+
+// A cloned desktop can drive several physical outputs. Do not guess when
+// these outputs belong to different adapters.
+pub(super) fn output_luid(device_name: &str) -> Option<LUID> {
+    let paths = active_paths()?;
+    let matches = paths.iter().filter(|path| {
+        source_name(path).is_some_and(|name| name.eq_ignore_ascii_case(device_name))
+    });
+    single_output(matches.map(|p| p.targetInfo.adapterId))
+}
+
+fn single_output(mut adapters: impl Iterator<Item = LUID>) -> Option<LUID> {
+    let first = adapters.next()?;
+    adapters.all(|next| next == first).then_some(first)
 }
 
 pub fn monitor_path(device_name: &str) -> Option<String> {
@@ -237,6 +252,34 @@ fn query(header: &mut DISPLAYCONFIG_DEVICE_INFO_HEADER) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cloned_display_needs_one_unambiguous_output_adapter() {
+        let one = LUID {
+            LowPart: 1,
+            HighPart: 0,
+        };
+        let two = LUID {
+            LowPart: 2,
+            HighPart: 0,
+        };
+        assert_eq!(single_output([].into_iter()), None);
+        assert_eq!(single_output([one, one].into_iter()), Some(one));
+        assert_eq!(single_output([one, two].into_iter()), None);
+    }
+
+    #[test]
+    #[ignore = "requires a local display with a physical output"]
+    fn the_primary_screen_resolves_to_a_dxgi_adapter() {
+        let card = crate::capture::output_adapter(&crate::config::CaptureTarget::PrimaryMonitor)
+            .expect("display has an adapter");
+        let adapters = crate::encode::adapters().expect("DXGI");
+        assert!(
+            adapters
+                .iter()
+                .any(|(other, _)| other.id == card.id && other.name == card.name)
+        );
+    }
 
     fn info(legacy: Option<u32>, mode: Option<i32>) -> DisplayColorInfo {
         DisplayColorInfo {

@@ -112,6 +112,8 @@ pub enum EngineEvent {
         state: EngineState,
     },
     CaptureStarted {
+        #[serde(skip)]
+        active_encoder: crate::config::EncoderChoice,
         source: Localized,
         width: u32,
         height: u32,

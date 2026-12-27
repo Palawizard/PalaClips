@@ -112,6 +112,13 @@ pub fn list_targets() -> Result<Vec<TargetInfo>> {
     Ok(monitor_infos.chain(window_infos).collect())
 }
 
+/// The adapter driving the target monitor, not necessarily the window's renderer.
+pub fn output_adapter(target: &CaptureTarget) -> Option<crate::encode::AdapterInfo> {
+    let monitor = resolve_target(target).ok()?.monitor()?;
+    let luid = super::display::output_luid(&monitor.device_name().ok()?)?;
+    crate::encode::adapter_by_luid(luid)
+}
+
 pub fn target_size(target: &CaptureTarget) -> Result<(u32, u32)> {
     match resolve_target(target)? {
         ResolvedTarget::Monitor(monitor) => Ok((

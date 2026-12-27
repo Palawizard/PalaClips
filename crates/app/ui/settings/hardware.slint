@@ -27,6 +27,25 @@ component CapabilityLine inherits HorizontalLayout {
     }
 }
 
+component DeviceLine inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> device;
+    spacing: 12px;
+    cross-axis-alignment: center;
+    Prose {
+        text: root.label;
+        width: min(148px, root.width * 0.32);
+        font-weight: 600;
+    }
+    Prose {
+        horizontal-stretch: 1;
+        text: root.device;
+        color: Theme.ink;
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+    @children
+}
+
 export component HardwareSection inherits Scroller {
     Note { text: Texts.t("settings.hardware.help"); }
     RestartLegend { padding-left: 20px; }
@@ -37,23 +56,26 @@ export component HardwareSection inherits Scroller {
     VerticalLayout {
         padding: 20px;
         spacing: 10px;
-        HorizontalLayout {
-            spacing: 16px;
-            cross-axis-alignment: center;
-            Prose {
-                text: Texts.t("settings.hardware.device");
-                font-weight: 600;
-            }
-            Prose {
-                horizontal-stretch: 1;
-                text: QualitySettings.device;
-                color: Theme.ink;
-                accessible-live-region: AccessibleLiveness.polite;
-            }
+        DeviceLine {
+            label: Texts.t("settings.hardware.outputDevice");
+            device: QualitySettings.output-device;
+        }
+        DeviceLine {
+            label: Texts.t("settings.hardware.captureDevice");
+            device: QualitySettings.capture-device;
+        }
+        DeviceLine {
+            label: Texts.t("settings.hardware.device");
+            device: QualitySettings.device;
             if QualitySettings.capabilities.length > 0: RowButton {
                 text: Texts.t("settings.hardware.test");
                 clicked => { QualitySettings.probe-again(); }
             }
+        }
+        if QualitySettings.cross-adapter: Prose {
+            text: Texts.t("settings.hardware.crossAdapter");
+            color: Theme.warn;
+            accessible-live-region: AccessibleLiveness.polite;
         }
         if QualitySettings.test-waits != "": Prose { text: QualitySettings.test-waits; }
         if QualitySettings.capabilities.length > 0: VerticalLayout {
