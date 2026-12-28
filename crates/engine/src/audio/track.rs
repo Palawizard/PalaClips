@@ -536,7 +536,7 @@ impl Worker {
             return false;
         };
         sources::recent_processes()
-            .is_ok_and(|processes| sources::root_pids(&processes, &app.exe_name) != app.pids)
+            .is_ok_and(|processes| open_roots(&processes, &app.exe_name) != app.pids)
     }
 
     fn read_until_end(
@@ -610,7 +610,7 @@ impl Worker {
             AudioSource::Game(game) => game.exe_name()?.to_owned(),
             _ => return None,
         };
-        let pids = sources::root_pids(&sources::recent_processes().ok()?, &exe_name);
+        let pids = open_roots(&sources::recent_processes().ok()?, &exe_name);
         if pids.is_empty() {
             return None;
         }
@@ -904,6 +904,16 @@ fn open_stream(
     start_capture(device.get_iaudioclient()?, name, None)
 }
 
+// The kept process list still names an app closed since: attaching it again would loop until the list is read again.
+fn open_roots(processes: &[sources::Process], exe_name: &str) -> Vec<u32> {
+    let mut pids = sources::root_pids(processes, exe_name);
+    pids.retain(|&pid| {
+        Waitable::process(pid)
+            .is_none_or(|process| !matches!(wait(&[process.handle()], 0), Waited::Handle(_)))
+    });
+    pids
+}
+
 fn open_app_streams(app: &AttachedApp) -> std::result::Result<Vec<CaptureStream>, WasapiError> {
     let mut streams = Vec::new();
     let mut failure = None;
@@ -1057,6 +1067,24 @@ mod tests {
 
     fn frame_at(qpc: Hns) -> i64 {
         (qpc - ORIGIN).to_samples(SAMPLE_RATE)
+    }
+
+    #[test]
+    fn an_app_closed_since_the_process_list_was_read_is_not_attached_again() {
+        let mut closed = std::process::Command::new("cmd")
+            .args(["/c", "exit"])
+            .spawn()
+            .expect("cmd starts");
+        closed.wait().expect("cmd ends");
+        let open = std::process::id();
+        let listed = [closed.id(), open].map(|pid| sources::Process {
+            pid,
+            parent_pid: 0,
+            exe_name: "game.exe".into(),
+            created: None,
+        });
+        assert_eq!(sources::root_pids(&listed, "game.exe").len(), 2);
+        assert_eq!(open_roots(&listed, "game.exe"), [open]);
     }
 
     fn alerts_over(watch: &mut SilenceWatch, start: Hns, seconds: i64, session_peak: f32) -> u32 {

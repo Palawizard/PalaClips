@@ -22,6 +22,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 - Panneau Performances : la part du processeur ne dépasse plus 100 %.
 - Enregistrement dans une autre qualité que le replay, encodeur sur Automatique : si la carte graphique ne
   répond plus et que le processeur encode l'enregistrement, l'alerte s'affiche dans tous les cas.
+- Piste d'une application : quand l'application se ferme, la piste ne se rattache plus à elle en boucle
+  pendant une demi-seconde.
 
 ## [2.2.0] - 2026-12-26
 
