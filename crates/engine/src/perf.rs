@@ -39,12 +39,14 @@ impl ProcessUsage {
         let previous = self.last.replace((now, busy));
         let (then, busy_then) = previous?;
         let wall = now.duration_since(then).as_secs_f64();
-        (wall > 0.0).then(|| {
-            let busy = busy.saturating_sub(busy_then) as f64 / 10_000_000.0;
-            // Windows counts this time in ticks: over a short while, it can pass the time elapsed.
-            (busy / wall / self.cores * 100.0).min(100.0)
-        })
+        let busy = busy.saturating_sub(busy_then) as f64 / 10_000_000.0;
+        (wall > 0.0).then(|| share_of_the_machine(busy, wall, self.cores))
     }
+}
+
+// Windows counts this time in ticks: over a short while, it can pass the time elapsed.
+fn share_of_the_machine(busy: f64, wall: f64, cores: f64) -> f64 {
+    (busy / wall / cores * 100.0).min(100.0)
 }
 
 fn process_cpu_time() -> Option<u64> {
@@ -161,6 +163,12 @@ mod tests {
         }
         assert_eq!(history.cpu_max(), 2.5);
         assert_eq!(history.lag_max_ms(), 4.0);
+    }
+
+    #[test]
+    fn the_share_of_the_machine_never_passes_the_whole_of_it() {
+        assert_eq!(share_of_the_machine(1.2, 1.0, 1.0), 100.0);
+        assert_eq!(share_of_the_machine(0.5, 1.0, 2.0), 25.0);
     }
 
     #[test]
