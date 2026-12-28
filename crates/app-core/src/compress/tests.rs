@@ -371,6 +371,7 @@ fn a_copy_that_the_clipboard_refuses_is_kept_and_can_be_copied_again() {
     *app.core.encoders_cache() = Some(Vec::new());
     app.core.compress.lock().expect("queue").worker = true;
     app.core.open_library().expect("library");
+    app.stop_watching();
     let mut input = input(&app.video_clip("ace"));
     input.plan.copy_bytes = Some(1_137);
     input.asked = Some(Asked {
