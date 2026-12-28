@@ -133,8 +133,13 @@ impl Encoders {
         }
         if let Some(card) = self.output() {
             let preferred = EncoderChoice::Device(card.id);
-            let supports = |codec| self.available(preferred).any(|e| e.codec == codec);
-            if supports(config.video.codec) && config.record.video.is_none_or(|v| supports(v.codec))
+            let makes = |choice, codec| self.available(choice).any(|e| e.codec == codec);
+            let makes_both = |choice| {
+                makes(choice, config.video.codec)
+                    && config.record.video.is_none_or(|v| makes(choice, v.codec))
+            };
+            if makes(preferred, config.video.codec)
+                && (makes_both(preferred) || !makes_both(EncoderChoice::Hardware))
             {
                 return preferred;
             }

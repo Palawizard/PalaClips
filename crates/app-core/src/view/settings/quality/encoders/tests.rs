@@ -140,6 +140,33 @@ fn automatic_only_offers_codecs_one_card_can_make_together() {
 }
 
 #[test]
+fn the_card_of_the_screen_is_only_left_for_one_that_makes_both_videos() {
+    use palaclips_engine::config::RecordVideo;
+    let (default, output) = (card(1, true), card(2, false));
+    let mut config = EngineConfig::default();
+    config.video.codec = VideoCodec::Hevc;
+    config.record.video = Some(RecordVideo {
+        codec: VideoCodec::H264,
+        ..RecordVideo::from_video(&config.video)
+    });
+    let on_the_screen = EncoderChoice::Device(output.id);
+    for (on_default, expected) in [
+        (vec![VideoCodec::H264], on_the_screen),
+        (
+            vec![VideoCodec::H264, VideoCodec::Hevc],
+            EncoderChoice::Hardware,
+        ),
+    ] {
+        let mut encoders = Encoders::default();
+        let on_default = on_default.into_iter().map(|codec| of_card(&default, codec));
+        let on_output = [of_card(&output, VideoCodec::Hevc)];
+        encoders.answered(Ok(on_default.chain(on_output).collect()));
+        encoders.set_output(&CaptureTarget::PrimaryMonitor, Some(output.clone()));
+        assert_eq!(encoders.selected(&config), expected);
+    }
+}
+
+#[test]
 fn a_codec_no_card_has_does_not_take_the_others_away() {
     let (default, output) = (card(1, true), card(2, false));
     let mut encoders = Encoders::default();
