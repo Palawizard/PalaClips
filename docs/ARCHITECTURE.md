@@ -252,7 +252,7 @@ charges :
   d'ambiguïté, aucune carte n'est déduite. La validation et le démarrage essaient
   d'abord la carte de l'écran puis le choix habituel de Windows (`try_capture_route`). Si la
   carte de l'écran refuse l'enregistrement et que l'autre fait les deux vidéos, l'autre sert
-  dès l'armement. Sinon le replay reste sur la carte de l'écran et l'enregistrement passe au
+  dès l'armement ; si elle ne s'ouvre pas, le replay revient sur la carte de l'écran. Sinon le replay reste sur la carte de l'écran et l'enregistrement passe au
   processeur (`record_encoder_cpu`). Changer la qualité d'enregistrement ne redémarre jamais
   le replay : le choix de carte est refait au prochain armement. Matériel ne propose ensemble
   que des codecs qu'une même carte fait. Une fenêtre peut changer d'écran : seuls les codecs

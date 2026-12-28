@@ -4,6 +4,7 @@ use palaclips_engine::config::{
 };
 use palaclips_engine::encode::{AdapterInfo, EncoderInfo};
 
+use crate::app::preferences::videos_to_try;
 use crate::testing::{TestApp, capture_of};
 
 fn screen_card() -> AdapterInfo {
@@ -72,6 +73,46 @@ fn a_reset_keeps_the_quality_the_card_of_the_screen_can_hold() {
     assert!(lowered(), "only the processor is left");
     app.shell.show_the_screen_with(Some(card));
     assert!(!lowered());
+}
+
+#[test]
+fn only_the_videos_a_change_touches_are_tried() {
+    let mut current = EngineConfig::default();
+    current.record.video = Some(RecordVideo {
+        fps: 30,
+        ..RecordVideo::from_video(&current.video)
+    });
+    let tried = |change: fn(&mut EngineConfig)| {
+        let mut config = current.clone();
+        change(&mut config);
+        let videos = videos_to_try(&current, &config);
+        let (replay, recording) = (config.video.clone(), config.record_video());
+        (
+            videos.contains(&replay),
+            videos.contains(&recording),
+            videos.len(),
+        )
+    };
+    assert_eq!(
+        tried(|config| config.replay.duration_secs += 1),
+        (false, false, 0)
+    );
+    let recording = |config: &mut EngineConfig| {
+        config.record.video.as_mut().expect("own quality").fps = 24;
+    };
+    assert_eq!(tried(recording), (false, true, 1));
+    let window = |config: &mut EngineConfig| {
+        config.capture = CaptureTarget::Window {
+            exe_name: "game.exe".into(),
+            title_hint: None,
+        };
+    };
+    assert_eq!(tried(window), (true, false, 1));
+    assert!(tried(|config| config.video.codec = VideoCodec::Av1).0);
+    assert_eq!(
+        tried(|config| config.record.video = None),
+        (false, false, 0)
+    );
 }
 
 #[test]

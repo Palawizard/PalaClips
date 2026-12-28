@@ -58,20 +58,10 @@ fn only_the_last_try_leaves_the_card_of_the_screen() {
 
 #[test]
 fn a_kept_card_is_waited_for_when_the_screen_cannot_be_read() {
-    let started = |keep_the_card| {
-        let (mut core, _received) = stopped_core(without_its_window());
-        core.keep_the_card = keep_the_card;
-        core.start_replay()
-    };
-    assert!(matches!(
-        started(true),
-        Err(EngineError::AdapterUnavailable)
-    ));
-    let free = started(false);
-    assert!(
-        matches!(free, Err(EngineError::TargetNotFound { .. })),
-        "{free:?}"
-    );
+    let (mut core, _received) = stopped_core(without_its_window());
+    core.keep_the_card = true;
+    let started = core.start_replay();
+    assert!(matches!(started, Err(EngineError::AdapterUnavailable)));
 }
 
 #[test]

@@ -104,11 +104,14 @@ pub fn display_color(device_name: &str) -> Option<DisplayColor> {
 // A cloned desktop may be shown by two cards: neither is then the one of the screen.
 pub(super) fn output_luid(device_name: &str) -> Result<LUID, String> {
     let paths = active_paths().map_err(|code| format!("QueryDisplayConfig failed: {}", code.0))?;
-    let matches = paths.iter().filter(|path| {
+    let shown = paths.iter().filter(|path| {
         source_name(path).is_some_and(|name| name.eq_ignore_ascii_case(device_name))
     });
-    single_output(matches.map(|p| p.targetInfo.adapterId))
-        .ok_or_else(|| format!("no single card shows {device_name}"))
+    let cards: Vec<_> = shown.map(|path| path.targetInfo.adapterId).collect();
+    let (found, active) = (cards.len(), paths.len());
+    single_output(cards.into_iter()).ok_or_else(|| {
+        format!("no single card shows {device_name}: {found} of the {active} active outputs")
+    })
 }
 
 fn single_output(mut adapters: impl Iterator<Item = LUID>) -> Option<LUID> {

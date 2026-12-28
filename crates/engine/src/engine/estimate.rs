@@ -62,8 +62,7 @@ pub fn try_video_output(
     })
 }
 
-// With a screen on another card, one of the two has to make both videos. What no card made before the
-// change does not forbid it: that video goes to the processor and says so.
+// One card has to make both videos, except one no card made before: the processor takes it and says so.
 fn try_videos(
     config: &EngineConfig,
     output: Option<&AdapterInfo>,
@@ -251,6 +250,35 @@ mod tests {
                 };
                 assert!(answer(other).is_ok(), "{:?} is stuck", stuck.codec);
                 assert!(answer(stuck).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn a_change_is_accepted_when_one_card_makes_all_that_a_card_can_make() {
+        let (config, card) = (with_its_own_recording(), screen_card());
+        let [replay, recording] = [config.video.clone(), config.record_video()];
+        for made in 0..16_u8 {
+            let makes = |other_card: bool, video: &VideoSettings| {
+                let bit = u8::from(other_card) * 2 + u8::from(video.codec == recording.codec);
+                made & (1 << bit) != 0
+            };
+            let one_card_makes = |videos: &[&VideoSettings]| {
+                [false, true].map(|card| videos.iter().all(|video| makes(card, video)))
+                    != [false; 2]
+            };
+            for changed in [vec![&replay], vec![&recording], vec![&replay, &recording]] {
+                let wanted: Vec<_> = [&replay, &recording]
+                    .into_iter()
+                    .filter(|video| changed.contains(video) || one_card_makes(&[video]))
+                    .collect();
+                let owned: Vec<_> = changed.iter().map(|video| (*video).clone()).collect();
+                let answer = try_videos(&config, Some(&card), &owned, |choice, video| {
+                    makes(choice == EncoderChoice::Auto, video)
+                        .then_some(())
+                        .ok_or(EngineError::CodecUnavailable(video.codec))
+                });
+                assert_eq!(answer.is_ok(), one_card_makes(&wanted), "{made:04b}");
             }
         }
     }
