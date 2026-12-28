@@ -2,6 +2,7 @@ use crossbeam_channel::Sender;
 use rsmpeg::avcodec::AVPacket;
 use rsmpeg::ffi::AV_PKT_FLAG_KEY;
 
+use super::opening::told;
 use super::{PendingRecord, Pipeline, RecordOutput};
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::config::{EncoderChoice, EngineConfig, VideoSettings};
@@ -18,6 +19,16 @@ fn second_choice(wanted: EncoderChoice, running: Option<&AdapterInfo>) -> Encode
     match (wanted, running) {
         (EncoderChoice::Auto, Some(card)) => EncoderChoice::Device(card.id),
         (choice, _) => choice,
+    }
+}
+
+fn processor_records(wanted: EncoderChoice, error: &EngineError) -> EngineEvent {
+    EngineEvent::Alert {
+        severity: Severity::Warning,
+        text: Localized::new("record_encoder_cpu").with("reason", told(wanted, error)),
+        message: format!(
+            "The graphics card refused a second encoding ({error}): the processor encodes the recording."
+        ),
     }
 }
 
@@ -42,17 +53,7 @@ impl Pipeline {
                 };
                 let encoder = self.encoder_for(&cpu)?;
                 let output = self.capture.add_output(&cpu, &encoder)?;
-                tell(
-                    events,
-                    EngineEvent::Alert {
-                        severity: Severity::Warning,
-                        text: Localized::new("record_encoder_cpu")
-                            .with("reason", error.localized()),
-                        message: format!(
-                            "The graphics card refused a second encoding ({error}): the processor encodes the recording."
-                        ),
-                    },
-                );
+                tell(events, processor_records(settings.encoder, &error));
                 output
             }
             Err(error) => return Err(error),
@@ -270,6 +271,36 @@ mod tests {
         assert_eq!(followed, EncoderChoice::Device(id(1)));
         for chosen in [EncoderChoice::Cpu, EncoderChoice::Hardware, other] {
             assert_eq!(second_choice(chosen, Some(&running)), chosen);
+        }
+    }
+
+    #[test]
+    fn a_recording_left_to_the_processor_only_names_a_card_that_was_chosen() {
+        let chosen = EncoderChoice::Device(AdapterId {
+            vendor: 1,
+            device: 2,
+            subsystem: 3,
+            location: AdapterLocation::Pci([1, 0, 0]),
+        });
+        let too_many = EngineError::Encoder("no session left".into());
+        for (wanted, error, reason) in [
+            (
+                EncoderChoice::Auto,
+                &EngineError::AdapterUnavailable,
+                "no_hardware_encoder",
+            ),
+            (
+                chosen,
+                &EngineError::AdapterUnavailable,
+                "adapter_unavailable",
+            ),
+            (EncoderChoice::Auto, &too_many, "encoder_failed"),
+        ] {
+            let EngineEvent::Alert { text, .. } = processor_records(wanted, error) else {
+                panic!("no alert");
+            };
+            assert_eq!(text.code, "record_encoder_cpu");
+            assert_eq!(text.params["reason"]["code"], reason);
         }
     }
 }
