@@ -58,7 +58,7 @@ Anti-Cheat.
   per app you pick (Discord, Spotify, browser...), with no maximum, and a "Game" track that
   follows the game in the foreground. Each track carries its name in the file.
 - Game detection you can correct: full-screen games and the ones installed by Steam are recognized,
-  the latter even in a window. Mark any other app as a game or ignore it, and clips get the right
+  the latter even in a window. Mark an app as a game, or ignore one that isn't, and clips get the right
   name and the right Game track.
 - **Hardware encoding** on the graphics card (NVIDIA NVENC, AMD AMF, Intel Quick Sync) in
   H.264, HEVC or AV1, at a constant frame rate up to 240 fps, with HDR screens supported.

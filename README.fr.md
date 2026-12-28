@@ -58,7 +58,7 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
   choisie (Discord, Spotify, navigateur...), sans maximum, et une piste "Jeu" qui suit le jeu
   au premier plan. Chaque piste porte son nom dans le fichier.
 - **Détection du jeu corrigeable** : les jeux en plein écran et ceux installés par Steam, même en
-  mode fenêtré, sont reconnus. Classe toute autre appli comme jeu ou ignore-la, et les clips ont le
+  mode fenêtré, sont reconnus. Classe une appli comme jeu, ou ignore celle qui n'en est pas un, et les clips ont le
   bon nom et la bonne piste Jeu.
 - **Encodage matériel** par la carte graphique (NVIDIA NVENC, AMD AMF, Intel Quick Sync) en
   H.264, HEVC ou AV1, à fps constant jusqu'à 240 i/s, écrans HDR pris en charge. Avec deux
