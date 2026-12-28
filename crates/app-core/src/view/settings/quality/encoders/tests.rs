@@ -217,10 +217,11 @@ fn going_back_to_automatic_keeps_both_videos_on_one_card() {
         codec: VideoCodec::Av1,
         ..RecordVideo::from_video(&settings.video)
     });
+    settings.video.encoder = EncoderChoice::Cpu;
     encoders.choose(&mut settings, EncoderChoice::Auto, SOURCE);
+    assert_eq!(settings.video.encoder, EncoderChoice::Auto);
     assert_eq!(settings.video.codec, VideoCodec::Hevc);
-    let recorded = settings.record_video().codec;
-    assert!([VideoCodec::H264, VideoCodec::Hevc].contains(&recorded));
+    assert_eq!(settings.record_video().codec, VideoCodec::H264);
 }
 
 #[test]

@@ -562,3 +562,19 @@ fn a_card_that_does_not_show_the_screen_leaves_the_video_to_the_processor() {
         false
     ));
 }
+
+#[test]
+fn the_first_launch_reads_the_card_of_the_screen_captured() {
+    let app = TestApp::with_engine("first-launch-other-screen");
+    let other = palaclips_engine::config::CaptureTarget::Monitor {
+        device_name: "other".into(),
+        monitor_path: None,
+    };
+    app.core
+        .update(|settings| settings.engine.capture = other.clone())
+        .expect("another screen");
+    let opened = Opened::first_launch(&app);
+    crate::window::begin(&opened.page);
+    opened.work_done();
+    assert!(app.shell.screens_read().contains(&other));
+}

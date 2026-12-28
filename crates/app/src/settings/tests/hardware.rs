@@ -185,6 +185,22 @@ fn the_card_of_the_screen_is_read_from_the_replay_page_on_and_never_blinks() {
 }
 
 #[test]
+fn the_card_read_is_the_one_of_the_screen_captured() {
+    let app = TestApp::with_engine("hardware-screen-captured");
+    let other = palaclips_engine::config::CaptureTarget::Monitor {
+        device_name: "other".into(),
+        monitor_path: None,
+    };
+    app.core
+        .update(|settings| settings.engine.capture = other.clone())
+        .expect("another screen");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    opened.work_done();
+    let read = app.shell.screens_read();
+    assert!(!read.is_empty() && read.iter().all(|target| *target == other));
+}
+
+#[test]
 fn an_active_automatic_fallback_takes_precedence_over_the_prediction() {
     let app = TestApp::with_engine("hardware-active");
     let opened = Opened::on_settings(&app, Section::Hardware);

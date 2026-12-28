@@ -177,6 +177,7 @@ struct Seen {
     copy_refused: bool,
     running: Vec<String>,
     screen_card: Option<AdapterInfo>,
+    screens_read: Vec<CaptureTarget>,
     watching: Option<Sender<ForegroundWindow>>,
     refuses_notices: bool,
     refuses_to_watch: bool,
@@ -293,6 +294,10 @@ impl FakeShell {
 
     pub fn refuse_to_watch(&self, refuses: bool) {
         self.with(|seen| seen.refuses_to_watch = refuses);
+    }
+
+    pub fn screens_read(&self) -> Vec<CaptureTarget> {
+        self.with(|seen| std::mem::take(&mut seen.screens_read))
     }
 
     pub fn show_the_screen_with(&self, card: Option<AdapterInfo>) {
@@ -441,8 +446,11 @@ impl Shell for FakeShell {
         Ok(Box::new(FakeWatch(self.clone())))
     }
 
-    fn output_adapter(&self, _: &CaptureTarget) -> Option<AdapterInfo> {
-        self.with(|seen| seen.screen_card.clone())
+    fn output_adapter(&self, target: &CaptureTarget) -> Option<AdapterInfo> {
+        self.with(|seen| {
+            seen.screens_read.push(target.clone());
+            seen.screen_card.clone()
+        })
     }
 
     fn is_running(&self, exe_name: &str) -> bool {

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use palaclips_engine::config::EncoderChoice;
+use palaclips_engine::config::{EncoderChoice, VideoSettings};
 use palaclips_engine::encode::AdapterInfo;
 use palaclips_engine::engine::{estimate_replay, try_video_output};
 use palaclips_engine::events::Localized;
@@ -16,6 +16,17 @@ use crate::shell::AppEvent;
 use crate::status::alert;
 use crate::view::settings::quality::encoders::Encoders;
 use crate::view::settings::quality::source_height;
+
+fn videos_to_try(current: &EngineConfig, config: &EngineConfig) -> Vec<VideoSettings> {
+    let mut changed = Vec::new();
+    if current.video != config.video || current.capture != config.capture {
+        changed.push(config.video.clone());
+    }
+    if config.records_separately() && current.record_video() != config.record_video() {
+        changed.push(config.record_video());
+    }
+    changed
+}
 
 impl AppCore {
     pub(crate) fn read<T: Default>(&self, pick: impl FnOnce(&Settings) -> T) -> T {
@@ -110,13 +121,7 @@ impl AppCore {
         current: &EngineConfig,
         config: &EngineConfig,
     ) -> Result<(), Localized> {
-        let mut changed = Vec::new();
-        if current.video != config.video || current.capture != config.capture {
-            changed.push(config.video.clone());
-        }
-        if config.records_separately() && current.record_video() != config.record_video() {
-            changed.push(config.record_video());
-        }
+        let changed = videos_to_try(current, config);
         if changed.is_empty() {
             return Ok(());
         }
