@@ -23,12 +23,12 @@ fn second_choice(wanted: EncoderChoice, running: Option<&AdapterInfo>) -> Encode
 }
 
 fn processor_records(wanted: EncoderChoice, error: &EngineError) -> EngineEvent {
+    let message =
+        "The graphics card refused a second encoding: the processor encodes the recording.";
     EngineEvent::Alert {
         severity: Severity::Warning,
         text: Localized::new("record_encoder_cpu").with("reason", told(wanted, error)),
-        message: format!(
-            "The graphics card refused a second encoding ({error}): the processor encodes the recording."
-        ),
+        message: message.into(),
     }
 }
 
