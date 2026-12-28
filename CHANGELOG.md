@@ -10,6 +10,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
   Un avertissement signale le coût possible d'un transfert entre cartes. Le mode
   automatique essaie d'abord la carte de l'écran, sans modifier un choix manuel.
   Code de @Well2333 (#203).
+- Réglages → Matériel, en mode automatique : quand aucune carte ne fait à la fois le codec du replay et celui de
+  l'enregistrement, le codec est grisé et la raison s'affiche. Si la carte de l'écran refuse le replay et que
+  le processeur prend le relais, une alerte le dit.
+
+### Corrigé
+- Panneau Performances : la part du processeur ne dépasse plus 100 %.
 
 ## [2.2.0] - 2026-12-26
 
