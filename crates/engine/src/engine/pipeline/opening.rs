@@ -57,7 +57,7 @@ fn open_on_a_card<T>(
         }
         unless_the_other_makes_both(config, choice, &mut accepts)
             .inspect_err(|_| only_the_recording = Some(choice))?;
-        open(choice, output).inspect_err(|error| refused = Some(told(error)))
+        open(choice, output).inspect_err(|error| refused = Some(told(saved, error)))
     });
     let opened = match (opened, only_the_recording) {
         (Err(error), Some(card)) => {
@@ -70,10 +70,12 @@ fn open_on_a_card<T>(
 }
 
 // "The selected card is unavailable" would name a choice nobody made in automatic mode.
-fn told(error: &EngineError) -> Localized {
-    match error {
-        EngineError::AdapterUnavailable => EngineError::NoHardwareEncoder.localized(),
-        error => error.localized(),
+pub(super) fn told(wanted: EncoderChoice, error: &EngineError) -> Localized {
+    match (wanted, error) {
+        (EncoderChoice::Auto, EngineError::AdapterUnavailable) => {
+            EngineError::NoHardwareEncoder.localized()
+        }
+        (_, error) => error.localized(),
     }
 }
 

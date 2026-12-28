@@ -9,7 +9,9 @@ use wasapi::{
     AudioCaptureClient, AudioClient, DeviceEnumerator, DeviceEventCallbacks, Direction, Handle,
     Role, SampleType, StreamMode, WasapiError, WaveFormat, initialize_mta,
 };
-use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_INVALID_PARAMETER, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+};
 use windows::Win32::Media::Audio::AUDCLNT_E_DEVICE_IN_USE;
 use windows::Win32::System::Threading::{
     CreateEventW, OpenProcess, PROCESS_SYNCHRONIZE, SetEvent, WaitForMultipleObjects,
@@ -536,7 +538,7 @@ impl Worker {
             return false;
         };
         sources::recent_processes()
-            .is_ok_and(|processes| sources::root_pids(&processes, &app.exe_name) != app.pids)
+            .is_ok_and(|processes| open_roots(&processes, &app.exe_name) != app.pids)
     }
 
     fn read_until_end(
@@ -610,7 +612,7 @@ impl Worker {
             AudioSource::Game(game) => game.exe_name()?.to_owned(),
             _ => return None,
         };
-        let pids = sources::root_pids(&sources::recent_processes().ok()?, &exe_name);
+        let pids = open_roots(&sources::recent_processes().ok()?, &exe_name);
         if pids.is_empty() {
             return None;
         }
@@ -904,6 +906,24 @@ fn open_stream(
     start_capture(device.get_iaudioclient()?, name, None)
 }
 
+// The kept process list still names an app closed since: attaching it again would loop until the list is read again.
+fn open_roots(processes: &[sources::Process], exe_name: &str) -> Vec<u32> {
+    let open: Vec<_> = processes
+        .iter()
+        .filter(|p| p.exe_name.eq_ignore_ascii_case(exe_name) && !has_closed(p.pid))
+        .cloned()
+        .collect();
+    sources::root_pids(&open, exe_name)
+}
+
+fn has_closed(pid: u32) -> bool {
+    match Waitable::process(pid) {
+        Ok(process) => matches!(wait(&[process.handle()], 0), Waited::Handle(_)),
+        // Windows answers this for a PID nobody has anymore; a protected app gives another error.
+        Err(error) => error.code() == ERROR_INVALID_PARAMETER.to_hresult(),
+    }
+}
+
 fn open_app_streams(app: &AttachedApp) -> std::result::Result<Vec<CaptureStream>, WasapiError> {
     let mut streams = Vec::new();
     let mut failure = None;
@@ -923,7 +943,7 @@ fn open_app_streams(app: &AttachedApp) -> std::result::Result<Vec<CaptureStream>
 }
 
 fn open_app_stream(exe_name: &str, pid: u32) -> std::result::Result<CaptureStream, WasapiError> {
-    let process = Waitable::process(pid);
+    let process = Waitable::process(pid).ok();
     let client = AudioClient::new_application_loopback_client(pid, true)?;
     start_capture(client, format!("{exe_name} (PID {pid})"), process)
 }
@@ -1007,11 +1027,9 @@ unsafe impl Send for Waitable {}
 unsafe impl Sync for Waitable {}
 
 impl Waitable {
-    fn process(pid: u32) -> Option<Self> {
+    fn process(pid: u32) -> windows::core::Result<Self> {
         // SAFETY: SYNCHRONIZE only allows waiting for the process to exit; the handle is closed on Drop.
-        unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) }
-            .ok()
-            .map(Self)
+        unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) }.map(Self)
     }
 
     fn event() -> Result<Self> {
@@ -1046,6 +1064,8 @@ mod tests {
 
     const ORIGIN: Hns = Hns(5_000_000_000);
     const PACKET_FRAMES: i64 = 480;
+    const SYSTEM_PID: u32 = 4;
+    const NO_PID: u32 = u32::MAX - 3;
 
     fn push_packet(filler: &mut GapFiller, qpc: Hns, sync_offset: Hns, out: &mut Vec<f32>) {
         filler.push(
@@ -1057,6 +1077,26 @@ mod tests {
 
     fn frame_at(qpc: Hns) -> i64 {
         (qpc - ORIGIN).to_samples(SAMPLE_RATE)
+    }
+
+    #[test]
+    fn an_app_closed_since_the_process_list_was_read_is_not_attached_again() {
+        let mut closed = std::process::Command::new("cmd")
+            .args(["/c", "exit"])
+            .spawn()
+            .expect("cmd starts");
+        closed.wait().expect("cmd ends");
+        let (parent, child) = (closed.id(), std::process::id());
+        let listed = [(parent, 0), (child, parent)].map(|(pid, parent_pid)| sources::Process {
+            pid,
+            parent_pid,
+            exe_name: "game.exe".into(),
+            created: None,
+        });
+        assert_eq!(sources::root_pids(&listed, "game.exe"), [parent]);
+        assert_eq!(open_roots(&listed, "Game.exe"), [child]);
+        assert!(has_closed(NO_PID));
+        assert!(!has_closed(SYSTEM_PID));
     }
 
     fn alerts_over(watch: &mut SilenceWatch, start: Hns, seconds: i64, session_peak: f32) -> u32 {
