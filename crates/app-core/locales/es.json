@@ -450,6 +450,7 @@
       "disk": "En disco",
       "codec": "Códec",
       "codecUnavailable": "No disponible en esta tarjeta gráfica: {codecs}.",
+      "codecOnAnotherCard": "No está en la misma tarjeta gráfica que el otro códec elegido: {codecs}.",
       "codecUnavailableCpu": "No disponible en el procesador: {codecs}.",
       "codecFallbackCpu": "{codec} no está disponible en el procesador: se usa {fallback}.",
       "encoder": "Codificador",

@@ -26,15 +26,17 @@ pub(super) struct Probes {
 impl QualitySection {
     pub(in crate::settings) fn read_output(&self) {
         let target = self.draft.config().capture;
-        let requested = target.clone();
-        self.state.borrow_mut().encoders.set_output(None);
+        self.state.borrow_mut().encoders.look_at(&target);
+        let asked = target.clone();
         self.worker.run(
-            move |_| palaclips_engine::capture::output_adapter(&target),
+            move |core| core.output_adapter(&asked),
             move |output| {
                 window::with_page(|page| {
                     let quality = page.settings().quality();
-                    if quality.draft.config().capture == requested {
-                        quality.state.borrow_mut().encoders.set_output(output);
+                    if quality.draft.config().capture == target {
+                        let mut state = quality.state.borrow_mut();
+                        state.encoders.set_output(&target, output);
+                        drop(state);
                         page.settings().refresh();
                     }
                 });
@@ -79,7 +81,7 @@ impl QualitySection {
         let output = state.encoders.output();
         let capture = state.encoders.capture_card(choice);
         let unknown = text(facts.language, "settings.hardware.unknown");
-        shown.set_output_device(output.map_or(unknown.as_str(), |card| &card.name).into());
+        shown.set_output_device(state.encoders.output_name(facts.language).into());
         shown.set_capture_device(capture.map_or(unknown.as_str(), |card| &card.name).into());
         shown.set_cross_adapter(output.zip(capture).is_some_and(|(a, b)| a.id != b.id));
         shown.set_device(state.encoders.processor_name(facts.language, choice).into());
@@ -100,7 +102,8 @@ impl QualitySection {
         &self,
         output: Option<palaclips_engine::encode::AdapterInfo>,
     ) {
-        self.state.borrow_mut().encoders.set_output(output);
+        let target = self.draft.config().capture;
+        self.state.borrow_mut().encoders.set_output(&target, output);
         self.draw_hardware();
     }
 

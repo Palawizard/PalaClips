@@ -154,7 +154,7 @@ impl SettingsPage {
     }
 
     fn read_output_if_needed(&self) {
-        if self.shown.get() && self.section.get() == Section::Hardware {
+        if self.shown.get() && matches!(self.section.get(), Section::Replay | Section::Hardware) {
             self.quality.read_output();
         }
     }

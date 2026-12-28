@@ -140,6 +140,37 @@ fn hardware_shows_the_display_capture_and_encoder_and_warns_only_across_cards() 
 }
 
 #[test]
+fn the_card_of_the_screen_is_read_from_the_replay_page_on_and_never_blinks() {
+    let app = TestApp::with_engine("hardware-screen-read");
+    let card = palaclips_engine::encode::AdapterInfo {
+        id: AdapterId {
+            vendor: 1,
+            device: 2,
+            subsystem: 0,
+            location: AdapterLocation::Pci([2, 0, 0]),
+        },
+        name: "Screen card".into(),
+        is_default: false,
+    };
+    app.shell.show_the_screen_with(Some(card));
+    let opened = Opened::on_settings(&app, Section::Replay);
+    opened.work_done();
+    let output = || QualitySettings::get(opened.page.ui()).get_output_device();
+    opened.choose_section(Section::Hardware);
+    opened.settle();
+    assert_eq!(
+        output(),
+        "Screen card",
+        "still known while it is read again"
+    );
+    app.shell.show_the_screen_with(None);
+    opened.choose_section(Section::Replay);
+    opened.choose_section(Section::Hardware);
+    opened.work_done();
+    assert_eq!(output(), "Inconnu");
+}
+
+#[test]
 fn an_active_automatic_fallback_takes_precedence_over_the_prediction() {
     let app = TestApp::with_engine("hardware-active");
     let opened = Opened::on_settings(&app, Section::Hardware);
@@ -271,6 +302,7 @@ fn real_display_and_second_gpu_update_the_hardware_warning() {
         .expect("automatic 720p60");
     let config = app.core.config();
     let output = palaclips_engine::capture::output_adapter(&config.capture).expect("display");
+    app.shell.show_the_screen_with(Some(output.clone()));
     let encoders = app.core.encoders().expect("hardware probes");
     let hardware = || {
         encoders

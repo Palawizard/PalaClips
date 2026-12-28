@@ -450,6 +450,7 @@
       "disk": "On disk",
       "codec": "Codec",
       "codecUnavailable": "Not available on this graphics card: {codecs}.",
+      "codecOnAnotherCard": "Not on the same graphics card as the other codec chosen: {codecs}.",
       "codecUnavailableCpu": "Not available on the processor: {codecs}.",
       "codecFallbackCpu": "{codec} isn't available on the processor: {fallback} is used instead.",
       "encoder": "Encoder",
