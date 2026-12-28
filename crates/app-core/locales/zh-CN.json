@@ -397,7 +397,7 @@
       "readers": "Discord 和 NVIDIA 覆盖层不会向 Windows 注册快捷键，因此 PalaClips 无法检测与它们的冲突。请在 Discord 的“设置 → 快捷键”中检查，并按 Alt+Z 打开 NVIDIA 覆盖层，查看“设置 → 键盘快捷键”。"
     },
     "games": {
-      "help": "PalaClips 会将窗口占满屏幕的应用视为游戏。可忽略被误判的应用，也可手动添加未识别的游戏。部分 Microsoft Store 应用即使设为“游戏”也无法识别。",
+      "help": "PalaClips 会将窗口占满屏幕的应用视为游戏；通过 Steam 安装的游戏在窗口模式下也能识别。可忽略被误判的应用，也可手动添加未识别的游戏。部分 Microsoft Store 应用即使设为“游戏”也无法识别。",
       "windowCapture": "捕获窗口时，PalaClips 始终将该窗口所属的应用视为游戏。只有捕获屏幕时才会使用此列表。",
       "listed": "已分类的应用",
       "empty": "暂无已分类的应用。",
