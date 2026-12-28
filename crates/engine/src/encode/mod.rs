@@ -342,16 +342,18 @@ fn try_encoder(encoder: &EncoderInfo, choice: EncoderChoice, size: Size, fps: u3
         log::with_captured_errors(|| probe_encoder(&device, &encoder.name, size, fps));
     release_memory(&device);
     outcome.map_err(|error| {
+        // SAFETY: a read-only query on a live device.
+        let card_lost = unsafe { device.GetDeviceRemovedReason() }.err();
         tracing::warn!(
             encoder = %encoder.name,
             width = size.width,
             height = size.height,
             fps,
             reason = %failure_reason(&error, &logs),
+            ?card_lost,
             "video output refused by the encoder"
         );
-        // SAFETY: a read-only query on a live device.
-        if unsafe { device.GetDeviceRemovedReason() }.is_err() {
+        if card_lost.is_some() {
             return EngineError::AdapterUnavailable;
         }
         EngineError::OutputUnsupported {
@@ -490,6 +492,22 @@ mod tests {
             on_card(VideoCodec::Av1, false),
         ];
         assert_eq!(refused(&another), "codec_unavailable");
+    }
+
+    #[test]
+    fn a_second_try_only_takes_the_codec_asked_from_an_encoder_that_works() {
+        let answer = |h264, av1| {
+            let on_the_card = vec![
+                encoder("h264", VideoCodec::H264, true, h264),
+                encoder("av1", VideoCodec::Av1, true, av1),
+            ];
+            encoder_or_refusal(VideoCodec::Av1, on_the_card)
+                .map(|encoder| encoder.name)
+                .map_err(|error| error.localized().code)
+        };
+        assert_eq!(answer(true, true), Ok("av1".into()));
+        assert_eq!(answer(true, false), Err("codec_unavailable"));
+        assert_eq!(answer(false, false), Err("adapter_unavailable"));
     }
 
     #[test]
