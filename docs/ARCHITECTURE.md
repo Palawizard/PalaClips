@@ -255,10 +255,11 @@ charges :
   processeur (`record_encoder_cpu`). Changer la qualité d'enregistrement ne redémarre jamais
   le replay : le choix de carte est refait au prochain armement. Matériel ne propose ensemble
   que des codecs qu'une même carte fait. Une fenêtre peut changer d'écran : seuls les codecs
-  de la carte par défaut lui sont proposés. Après une coupure, une carte qui ne répond pas
+  de la carte par défaut lui sont proposés, et ses réglages ne sont essayés que sur elle. Après une coupure, une carte qui ne répond pas
   encore garde sa place jusqu'au dernier essai ; un codec ou un format refusé passe tout de
-  suite à l'autre carte. Si le replay finit sur le processeur, l'alerte `replay_encoder_cpu`
-  le dit. Le journal nomme la carte utilisée et la raison d'un repli. Une carte imposée ne
+  suite à l'autre carte. Si la carte de l'écran refuse la vidéo et que le processeur
+  l'encode, l'alerte `replay_encoder_cpu` le dit. Une carte de l'écran illisible n'est notée
+  que dans le journal. Le journal nomme la carte utilisée et la raison d'un repli. Une carte imposée ne
   passe pas par ce repli. Le choix effectif de la session reste en mémoire sans
   remplacer `auto` dans les réglages. Matériel compare les identifiants des cartes,
   sans présumer de celle qui calcule les images du jeu.
@@ -683,7 +684,7 @@ ou un replay déjà armé l'oublie. Le désarmement n'est pas annoncé.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `not_enough_space { drive, missing_mb, kept_mb }`, `encoder_reset`, `replay_restarted`, `replay_folder_unavailable { path }`, `no_hardware_encoder`, `no_video_encoder`,
-`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA ; une notification sans son les annonce aussi au lancement), `adapter_unavailable` (la carte choisie manque ou aucun de ses encodeurs ne marche : un autre encodeur est à choisir dans Réglages → Matériel), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `replay_encoder_cpu { reason }` (mode automatique : la carte de l'écran a refusé le replay et aucune autre ne l'encode, il passe sur le processeur), `recording_failed { reason }`
+`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA ; une notification sans son les annonce aussi au lancement), `adapter_unavailable` (la carte choisie manque ou aucun de ses encodeurs ne marche : un autre encodeur est à choisir dans Réglages → Matériel), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `replay_encoder_cpu { reason }` (mode automatique : la carte de l'écran a refusé la vidéo du replay, ou d'un enregistrement lancé seul, et aucune autre ne l'encode : elle passe sur le processeur), `recording_failed { reason }`
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
 enregistrement, une fois), `recording_recovered { name }` (enregistrement interrompu remuxé au
