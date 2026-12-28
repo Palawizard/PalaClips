@@ -1,7 +1,14 @@
 use std::path::Path;
 
-// What Steam installs beside the games.
-const TOOLS: [&str; 3] = ["steamworks shared", "steamvr", "wallpaper_engine"];
+// What Steam installs beside the games, or sells to use along with them.
+const TOOLS: [&str; 6] = [
+    "steamworks shared",
+    "steamvr",
+    "wallpaper_engine",
+    "obs studio",
+    "soundpad",
+    "lossless scaling",
+];
 
 pub(crate) fn is_game(exe: &Path) -> bool {
     let folders = exe.parent().into_iter().flat_map(Path::components);
@@ -36,6 +43,9 @@ mod tests {
             r"C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\wallpaper64.exe",
             r"C:\Program Files (x86)\Steam\steamapps\common\SteamVR\bin\win64\vrmonitor.exe",
             r"C:\Program Files (x86)\Steam\steamapps\common\Steamworks Shared\setup.exe",
+            r"D:\SteamLibrary\steamapps\common\OBS Studio\bin\64bit\obs64.exe",
+            r"D:\SteamLibrary\steamapps\common\Soundpad\Soundpad.exe",
+            r"D:\SteamLibrary\steamapps\common\Lossless Scaling\LosslessScaling.exe",
             r"C:\Program Files (x86)\Steam\steamapps\common\loose.exe",
             r"C:\Program Files (x86)\Steam\steamapps\workshop\content\Tool\tool.exe",
             r"D:\backup\steamapps\old\common\Game\game.exe",
