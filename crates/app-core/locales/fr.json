@@ -844,7 +844,8 @@
     "not_a_video": "Ce fichier n'a pas de piste vidéo lisible.",
     "target_too_small": "Cible trop petite pour cette durée : il faut au moins {min_mb} Mo.",
     "over_target": "Le fichier dépasse encore la cible après trois essais : choisis une résolution plus basse ou une cible plus grande.",
-    "record_encoder_cpu": "La carte graphique a refusé un 2e encodage ({reason}) : l'enregistrement est encodé par le processeur."
+    "record_encoder_cpu": "La carte graphique a refusé un 2e encodage ({reason}) : l'enregistrement est encodé par le processeur.",
+    "replay_encoder_cpu": "La carte graphique de l'écran a refusé la vidéo ({reason}) : le replay est encodé par le processeur, ce qui peut ralentir le jeu."
   },
   "player": {
     "back": "Retour à la galerie",

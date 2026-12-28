@@ -17,6 +17,7 @@ use crate::foreground::CurrentGame;
 use crate::record::Recorder;
 use crate::replay::PostRollCut;
 
+mod cards;
 mod closed_window;
 mod writing;
 
@@ -627,23 +628,6 @@ fn the_engine_tries_to_start_again_after_a_cut() {
     assert_ne!(why_stopped, why_cut, "the replay was not started again");
     drop(commands);
     engine.join().expect("engine");
-}
-
-#[test]
-fn only_the_last_try_leaves_the_card_of_the_screen() {
-    for (on_the_screen_card, kept) in [(true, [true, true, false]), (false, [false; 3])] {
-        let (mut core, _received) = stopped_core(without_its_window());
-        core.on_the_screen_card = on_the_screen_card;
-        let mut seen = Vec::new();
-        let tries = [Duration::ZERO; 3];
-        let over = core.start_after(EngineError::VideoCaptureStopped, &tries, |core| {
-            seen.push(core.keep_the_card);
-            Err(EngineError::AdapterUnavailable)
-        });
-        assert!(matches!(over, Err(EngineError::AdapterUnavailable)));
-        assert_eq!(seen, kept);
-        assert!(!core.keep_the_card, "the next arming is free");
-    }
 }
 
 #[test]

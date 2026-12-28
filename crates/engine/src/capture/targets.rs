@@ -115,19 +115,19 @@ pub fn list_targets() -> Result<Vec<TargetInfo>> {
 
 // The card that shows the screen: a game may be drawn by another one.
 pub fn output_adapter(target: &CaptureTarget) -> Option<AdapterInfo> {
-    output_card(target).ok()
+    output_card(target)
+        .inspect_err(|reason| tracing::warn!(reason, "graphics card of the screen unknown"))
+        .ok()
 }
 
-pub(crate) fn output_card(
-    target: &CaptureTarget,
-) -> std::result::Result<AdapterInfo, &'static str> {
-    let target = resolve_target(target).map_err(|_| "the target was not found")?;
+pub(crate) fn output_card(target: &CaptureTarget) -> std::result::Result<AdapterInfo, String> {
+    let target = resolve_target(target).map_err(|error| error.to_string())?;
     let monitor = target.monitor().ok_or("the target is on no screen")?;
-    let name = monitor
-        .device_name()
-        .map_err(|_| "the screen has no name")?;
-    let luid = super::display::output_luid(&name).ok_or("no single card shows the screen")?;
-    crate::encode::adapter_by_luid(luid).ok_or("the card is not one that encodes")
+    let name = monitor.device_name().map_err(|error| error.to_string())?;
+    let luid = super::display::output_luid(&name)?;
+    crate::encode::adapter_by_luid(luid)
+        .map_err(|error| format!("the card of {name} cannot be read: {error}"))?
+        .ok_or_else(|| format!("{name} is shown by the software card"))
 }
 
 pub fn target_size(target: &CaptureTarget) -> Result<(u32, u32)> {

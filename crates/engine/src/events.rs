@@ -207,6 +207,7 @@ pub const ALERT_CPU_ENCODER_OVERLOADED: &str = "cpu_encoder_overloaded";
 pub const ALERT_EXCLUSIVE_FULLSCREEN: &str = "capture_exclusive_fullscreen";
 pub const ALERT_REPLAY_RESTARTED: &str = "replay_restarted";
 pub const ALERT_REPLAY_FOLDER: &str = "replay_folder_unavailable";
+pub const ALERT_REPLAY_CPU: &str = "replay_encoder_cpu";
 pub const CAPTURE_ALERTS: &[&str] = &[
     ALERT_RATE_LIMITED,
     ALERT_GPU_SATURATED,
@@ -214,6 +215,7 @@ pub const CAPTURE_ALERTS: &[&str] = &[
     ALERT_EXCLUSIVE_FULLSCREEN,
     ALERT_REPLAY_RESTARTED,
     ALERT_REPLAY_FOLDER,
+    ALERT_REPLAY_CPU,
 ];
 
 #[cfg(test)]

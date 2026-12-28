@@ -2,31 +2,51 @@ use super::AdapterInfo;
 use crate::config::EncoderChoice;
 use crate::error::{EngineError, Result};
 
-// The replay and the recording share one capture texture, so one card has to make both.
 pub(crate) fn try_capture_route<T>(
     choice: EncoderChoice,
     output: Option<&AdapterInfo>,
     keep_the_card: bool,
     mut open: impl FnMut(EncoderChoice) -> Result<T>,
 ) -> Result<T> {
-    if choice == EncoderChoice::Auto
-        && let Some(card) = output.filter(|card| !card.is_default)
-    {
-        match open(EncoderChoice::Device(card.id)) {
-            Err(
-                error @ (EngineError::AdapterUnavailable
-                | EngineError::NoHardwareEncoder
+    let Some(card) = output.filter(|card| choice == EncoderChoice::Auto && !card.is_default) else {
+        return open(choice);
+    };
+    let refused = match open(EncoderChoice::Device(card.id)) {
+        Err(error) if another_card_may_do(&error) => error,
+        result => return result,
+    };
+    if keep_the_card && may_pass(&refused) {
+        return Err(refused);
+    }
+    tracing::warn!(error = %refused, card = %card.name, "the graphics card of the screen cannot be used: trying the default one");
+    open(choice).map_err(|error| match error {
+        // The default card never made this video: what the other one refused says more.
+        EngineError::CodecUnavailable(_)
+        | EngineError::NoHardwareEncoder
+        | EngineError::NoVideoEncoder => {
+            tracing::warn!(%error, "the default graphics card cannot be used either");
+            refused
+        }
+        error => error,
+    })
+}
+
+fn another_card_may_do(error: &EngineError) -> bool {
+    may_pass(error)
+        || matches!(
+            error,
+            EngineError::NoHardwareEncoder
                 | EngineError::CodecUnavailable(_)
                 | EngineError::OutputUnsupported { .. }
-                | EngineError::Encoder(_)
-                | EngineError::Capture(_)),
-            ) if !keep_the_card => {
-                tracing::warn!(%error, card = %card.name, "the graphics card of the screen cannot be used: trying the default one");
-            }
-            result => return result,
-        }
-    }
-    open(choice)
+        )
+}
+
+// What a card says while Windows wakes it up. A codec it does not have will not come.
+fn may_pass(error: &EngineError) -> bool {
+    matches!(
+        error,
+        EngineError::AdapterUnavailable | EngineError::Encoder(_) | EngineError::Capture(_)
+    )
 }
 
 #[cfg(test)]
@@ -52,20 +72,15 @@ mod tests {
     fn automatic_attempts_the_display_before_the_windows_default() {
         let output = display();
         let preferred = EncoderChoice::Device(output.id);
-        let refusals: [fn() -> EngineError; 6] = [
-            || EngineError::AdapterUnavailable,
-            || EngineError::NoHardwareEncoder,
-            || EngineError::CodecUnavailable(VideoCodec::Av1),
-            || EngineError::Encoder("refused".into()),
-            || EngineError::Capture("refused".into()),
-            || EngineError::OutputUnsupported {
-                codec: VideoCodec::H264,
-                width: 2560,
-                height: 1440,
-                fps: 240,
-            },
+        let refusals: [(fn() -> EngineError, bool); 6] = [
+            (|| EngineError::AdapterUnavailable, true),
+            (|| EngineError::Encoder("refused".into()), true),
+            (|| EngineError::Capture("refused".into()), true),
+            (|| EngineError::NoHardwareEncoder, false),
+            (|| EngineError::CodecUnavailable(VideoCodec::Av1), false),
+            (too_fast, false),
         ];
-        for refusal in refusals {
+        for (refusal, may_pass) in refusals {
             for keep_the_card in [false, true] {
                 let mut tried = Vec::new();
                 let auto = EncoderChoice::Auto;
@@ -76,7 +91,7 @@ mod tests {
                     }
                     Ok(choice)
                 });
-                if keep_the_card {
+                if keep_the_card && may_pass {
                     assert_eq!(chosen.expect_err("kept").to_string(), refusal().to_string());
                     assert_eq!(tried, [preferred]);
                 } else {
@@ -87,6 +102,38 @@ mod tests {
         }
         let chosen = try_capture_route(EncoderChoice::Auto, Some(&output), false, Ok);
         assert_eq!(chosen.expect("available"), preferred);
+    }
+
+    fn too_fast() -> EngineError {
+        EngineError::OutputUnsupported {
+            codec: VideoCodec::Av1,
+            width: 2560,
+            height: 1440,
+            fps: 240,
+        }
+    }
+
+    #[test]
+    fn a_card_that_lacks_the_codec_does_not_hide_why_the_other_refused() {
+        let output = display();
+        let told = |second: fn() -> EngineError| {
+            let tried = try_capture_route(EncoderChoice::Auto, Some(&output), false, |choice| {
+                Err::<(), _>(match choice {
+                    EncoderChoice::Auto => second(),
+                    _ => too_fast(),
+                })
+            });
+            tried.expect_err("refused twice").to_string()
+        };
+        for lacking in [
+            (|| EngineError::CodecUnavailable(VideoCodec::Av1)) as fn() -> EngineError,
+            || EngineError::NoHardwareEncoder,
+            || EngineError::NoVideoEncoder,
+        ] {
+            assert_eq!(told(lacking), too_fast().to_string());
+        }
+        let stopped = || EngineError::VideoCaptureStopped;
+        assert_eq!(told(stopped), stopped().to_string());
     }
 
     #[test]

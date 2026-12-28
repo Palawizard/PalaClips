@@ -844,7 +844,8 @@
     "not_a_video": "This file has no readable video track.",
     "target_too_small": "Target too small for this length: it needs at least {min_mb} MB.",
     "over_target": "The file is still over the target after three attempts: pick a lower resolution or a larger target.",
-    "record_encoder_cpu": "The graphics card refused a second encode ({reason}): the recording is encoded by the processor."
+    "record_encoder_cpu": "The graphics card refused a second encode ({reason}): the recording is encoded by the processor.",
+    "replay_encoder_cpu": "The graphics card of the screen refused the video ({reason}): the processor encodes the replay, which can slow the game down."
   },
   "player": {
     "back": "Back to the gallery",

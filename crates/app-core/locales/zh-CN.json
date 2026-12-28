@@ -844,7 +844,8 @@
     "not_a_video": "此文件中没有可读取的视频轨道。",
     "target_too_small": "当前目标大小不足以容纳整段视频。请将目标大小设为至少 {min_mb} MB。",
     "over_target": "尝试 3 次后，文件仍超过目标大小。请降低分辨率或调高目标大小。",
-    "record_encoder_cpu": "显卡无法同时编码第二路视频（{reason}），录屏已改用 CPU 编码。"
+    "record_encoder_cpu": "显卡无法同时编码第二路视频（{reason}），录屏已改用 CPU 编码。",
+    "replay_encoder_cpu": "屏幕所在的显卡无法编码视频（{reason}），回放已改用 CPU 编码，可能会影响游戏流畅度。"
   },
   "player": {
     "back": "返回片段库",

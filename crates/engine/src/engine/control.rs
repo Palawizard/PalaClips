@@ -267,11 +267,7 @@ impl Core {
     }
 
     pub(super) fn configure(&mut self, config: EngineConfig) {
-        let recorded_otherwise = self.config.record.video != config.record.video;
-        let restart = self.pipeline.as_ref().is_some_and(|pipeline| {
-            needs_restart(&self.config, &config)
-                || (recorded_otherwise && !pipeline.can_record(&config))
-        });
+        let restart = self.pipeline.is_some() && needs_restart(&self.config, &config);
         let renamed = track_descriptors(&self.config) != track_descriptors(&config);
         let changed = changed_sections(&self.config, &config);
         if let Some(pipeline) = self.pipeline.as_mut() {

@@ -7,7 +7,7 @@ use windows::Win32::Devices::Display::{
     DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes,
     QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
 };
-use windows::Win32::Foundation::{ERROR_SUCCESS, LUID};
+use windows::Win32::Foundation::{ERROR_SUCCESS, LUID, WIN32_ERROR};
 use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
 use windows::core::HSTRING;
 
@@ -102,12 +102,13 @@ pub fn display_color(device_name: &str) -> Option<DisplayColor> {
 }
 
 // A cloned desktop may be shown by two cards: neither is then the one of the screen.
-pub(super) fn output_luid(device_name: &str) -> Option<LUID> {
-    let paths = active_paths()?;
+pub(super) fn output_luid(device_name: &str) -> Result<LUID, String> {
+    let paths = active_paths().map_err(|code| format!("QueryDisplayConfig failed: {}", code.0))?;
     let matches = paths.iter().filter(|path| {
         source_name(path).is_some_and(|name| name.eq_ignore_ascii_case(device_name))
     });
     single_output(matches.map(|p| p.targetInfo.adapterId))
+        .ok_or_else(|| format!("no single card shows {device_name}"))
 }
 
 fn single_output(mut adapters: impl Iterator<Item = LUID>) -> Option<LUID> {
@@ -116,14 +117,16 @@ fn single_output(mut adapters: impl Iterator<Item = LUID>) -> Option<LUID> {
 }
 
 pub fn monitor_path(device_name: &str) -> Option<String> {
-    active_paths()?
+    active_paths()
+        .ok()?
         .iter()
         .find(|path| source_name(path).is_some_and(|name| name.eq_ignore_ascii_case(device_name)))
         .and_then(target_path)
 }
 
 pub fn device_name_of(monitor_path: &str) -> Option<String> {
-    active_paths()?
+    active_paths()
+        .ok()?
         .iter()
         .find(|path| {
             target_path(path).is_some_and(|target| target.eq_ignore_ascii_case(monitor_path))
@@ -164,7 +167,7 @@ fn wide_string(text: &[u16]) -> String {
 }
 
 pub fn display_color_info(device_name: &str) -> Option<DisplayColorInfo> {
-    let path = active_paths()?.into_iter().find(|path| {
+    let path = active_paths().ok()?.into_iter().find(|path| {
         source_name(path).is_some_and(|name| name.eq_ignore_ascii_case(device_name))
     })?;
 
@@ -201,14 +204,14 @@ pub fn display_color_info(device_name: &str) -> Option<DisplayColorInfo> {
     })
 }
 
-fn active_paths() -> Option<Vec<DISPLAYCONFIG_PATH_INFO>> {
+fn active_paths() -> Result<Vec<DISPLAYCONFIG_PATH_INFO>, WIN32_ERROR> {
     let (mut path_count, mut mode_count) = (0, 0);
     // SAFETY: both counters are valid out-pointers.
     let sized = unsafe {
         GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count)
     };
     if sized != ERROR_SUCCESS {
-        return None;
+        return Err(sized);
     }
     let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
     let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
@@ -224,10 +227,10 @@ fn active_paths() -> Option<Vec<DISPLAYCONFIG_PATH_INFO>> {
         )
     };
     if queried != ERROR_SUCCESS {
-        return None;
+        return Err(queried);
     }
     paths.truncate(path_count as usize);
-    Some(paths)
+    Ok(paths)
 }
 
 fn header<T>(

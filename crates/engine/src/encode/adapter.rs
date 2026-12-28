@@ -111,16 +111,19 @@ fn info(desc: &DXGI_ADAPTER_DESC1) -> Option<AdapterInfo> {
     })
 }
 
-pub(crate) fn adapter_by_luid(luid: LUID) -> Option<AdapterInfo> {
+pub(crate) fn adapter_by_luid(luid: LUID) -> Result<Option<AdapterInfo>> {
     // SAFETY: DXGI returns owned interfaces, and every call takes live arguments.
-    unsafe {
-        let factory: IDXGIFactory4 = CreateDXGIFactory1().ok()?;
-        let adapter: IDXGIAdapter1 = factory.EnumAdapterByLuid(luid).ok()?;
-        let mut card = info(&adapter.GetDesc1().ok()?)?;
-        let default = factory.EnumAdapters1(0).ok()?.GetDesc1().ok()?;
-        card.is_default = id(&default) == card.id;
-        Some(card)
-    }
+    let (shown, default) = unsafe {
+        let factory: IDXGIFactory4 = CreateDXGIFactory1().map_err(gpu_error)?;
+        let adapter: IDXGIAdapter1 = factory.EnumAdapterByLuid(luid).map_err(gpu_error)?;
+        let default = factory.EnumAdapters1(0).map_err(gpu_error)?;
+        (adapter.GetDesc1(), default.GetDesc1())
+    };
+    let default = id(&default.map_err(gpu_error)?);
+    Ok(info(&shown.map_err(gpu_error)?).map(|card| AdapterInfo {
+        is_default: card.id == default,
+        ..card
+    }))
 }
 
 pub(crate) fn card_name(choice: EncoderChoice) -> Option<String> {

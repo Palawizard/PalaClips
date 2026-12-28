@@ -2,9 +2,9 @@ use serde::Serialize;
 
 use crate::capture::target_size;
 use crate::clock::Hns;
-use crate::config::{CaptureTarget, EngineConfig, VideoSettings};
+use crate::config::{CaptureTarget, EncoderChoice, EngineConfig, VideoSettings};
 use crate::encode::{AdapterInfo, EncoderInfo, Size, output_size, try_capture_route, try_output};
-use crate::error::Result;
+use crate::error::{EngineError, Result};
 use crate::replay::{buffer_window, estimate_buffer_bytes, estimate_file_bytes};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -48,7 +48,6 @@ pub(super) fn ring_window(config: &EngineConfig) -> Hns {
     )
 }
 
-// The card of the screen has to make both videos. The default one is only asked for what changes.
 pub fn try_video_output(
     config: &EngineConfig,
     encoders: &[EncoderInfo],
@@ -57,14 +56,34 @@ pub fn try_video_output(
 ) -> Result<()> {
     let (width, height) = target_size(&config.capture)?;
     let source = Size::new(width, height);
+    try_videos(config, output, changed, |choice, video| {
+        let size = output_size(source, video.resolution);
+        try_output(encoders, video.codec, choice, size, video.fps)
+    })
+}
+
+// With a screen on another card, one of the two has to make both videos. Otherwise, only a change is tried.
+fn try_videos(
+    config: &EngineConfig,
+    output: Option<&AdapterInfo>,
+    changed: &[VideoSettings],
+    mut accepts: impl FnMut(EncoderChoice, &VideoSettings) -> Result<()>,
+) -> Result<()> {
+    let output = card_for(config, output).filter(|card| !card.is_default);
     let both = [config.video.clone(), config.record_video()];
-    let saved = config.video.encoder;
-    try_capture_route(saved, card_for(config, output), false, |choice| {
-        let videos = if choice == saved { changed } else { &both };
-        videos.iter().try_for_each(|video| {
-            let size = output_size(source, video.resolution);
-            try_output(encoders, video.codec, choice, size, video.fps)
-        })
+    let videos = match output {
+        Some(_) if config.records_separately() => &both[..],
+        Some(_) => &both[..1],
+        None => changed,
+    };
+    try_capture_route(config.video.encoder, output, false, |choice| {
+        videos
+            .iter()
+            .try_for_each(|video| match accepts(choice, video) {
+                // No card changes that, and the recording says it when it starts.
+                Err(EngineError::OutputTooLarge { .. }) if !changed.contains(video) => Ok(()),
+                answer => answer,
+            })
     })
 }
 
@@ -76,7 +95,10 @@ fn card_for<'a>(config: &EngineConfig, output: Option<&'a AdapterInfo>) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AdapterId, AdapterLocation, AppTrack, OutputResolution, VideoQuality};
+    use crate::config::{
+        AdapterId, AdapterLocation, AppTrack, OutputResolution, RecordVideo, VideoCodec,
+        VideoQuality,
+    };
     use crate::engine::audio_sources;
 
     const SCREEN: Size = Size {
@@ -91,9 +113,8 @@ mod tests {
         config
     }
 
-    #[test]
-    fn a_window_only_counts_on_the_default_card() {
-        let card = AdapterInfo {
+    fn screen_card() -> AdapterInfo {
+        AdapterInfo {
             id: AdapterId {
                 vendor: 1,
                 device: 2,
@@ -102,7 +123,12 @@ mod tests {
             },
             name: "Screen".into(),
             is_default: false,
-        };
+        }
+    }
+
+    #[test]
+    fn a_window_only_counts_on_the_default_card() {
+        let card = screen_card();
         let mut config = config();
         assert_eq!(card_for(&config, Some(&card)), Some(&card));
         config.capture = CaptureTarget::Window {
@@ -110,6 +136,97 @@ mod tests {
             title_hint: None,
         };
         assert_eq!(card_for(&config, Some(&card)), None);
+    }
+
+    fn with_its_own_recording() -> EngineConfig {
+        let mut config = config();
+        config.video.encoder = EncoderChoice::Auto;
+        config.video.codec = VideoCodec::Av1;
+        config.record.video = Some(RecordVideo {
+            codec: VideoCodec::H264,
+            ..RecordVideo::from_video(&config.video)
+        });
+        config
+    }
+
+    #[test]
+    fn a_card_that_makes_the_recording_alone_does_not_take_the_replay() {
+        let (config, card) = (with_its_own_recording(), screen_card());
+        let mut asked = Vec::new();
+        let answer = try_videos(
+            &config,
+            Some(&card),
+            &[config.record_video()],
+            |choice, video| {
+                asked.push((choice, video.codec));
+                match (choice, video.codec) {
+                    (EncoderChoice::Device(_), VideoCodec::Av1) => Ok(()),
+                    (EncoderChoice::Device(_), codec) => Err(EngineError::OutputUnsupported {
+                        codec,
+                        width: 2560,
+                        height: 1440,
+                        fps: 240,
+                    }),
+                    (_, VideoCodec::Av1) => Err(EngineError::CodecUnavailable(VideoCodec::Av1)),
+                    _ => Ok(()),
+                }
+            },
+        );
+        let told = answer.expect_err("no card makes both");
+        assert!(
+            matches!(told, EngineError::OutputUnsupported { .. }),
+            "{told}"
+        );
+        let screen = EncoderChoice::Device(card.id);
+        let expected = [
+            (screen, VideoCodec::Av1),
+            (screen, VideoCodec::H264),
+            (EncoderChoice::Auto, VideoCodec::Av1),
+        ];
+        assert_eq!(asked, expected);
+    }
+
+    #[test]
+    fn one_card_is_only_asked_for_what_changes() {
+        let config = with_its_own_recording();
+        let default = AdapterInfo {
+            is_default: true,
+            ..screen_card()
+        };
+        for output in [None, Some(&default)] {
+            let mut asked = Vec::new();
+            try_videos(
+                &config,
+                output,
+                &[config.record_video()],
+                |choice, video| {
+                    asked.push((choice, video.codec));
+                    Ok(())
+                },
+            )
+            .expect("accepted");
+            assert_eq!(asked, [(EncoderChoice::Auto, VideoCodec::H264)]);
+        }
+    }
+
+    #[test]
+    fn a_recording_too_large_for_any_card_only_stops_its_own_change() {
+        let (config, card) = (with_its_own_recording(), screen_card());
+        let answer = |changed: VideoSettings| {
+            try_videos(&config, Some(&card), &[changed], |_, video| {
+                match video.codec {
+                    VideoCodec::H264 => Err(EngineError::OutputTooLarge {
+                        codec: VideoCodec::H264,
+                        limit: 4096,
+                        width: 5120,
+                        height: 1440,
+                    }),
+                    _ => Ok(()),
+                }
+            })
+        };
+        assert!(answer(config.video.clone()).is_ok());
+        assert!(answer(config.record_video()).is_err());
     }
 
     #[test]

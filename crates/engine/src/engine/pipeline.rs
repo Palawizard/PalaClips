@@ -94,6 +94,7 @@ impl Pipeline {
             encoder,
             active,
             two_cards,
+            alert,
         } = opened;
         if let Some(alert) = capture.alert() {
             tell(events, alert.clone());
@@ -108,7 +109,7 @@ impl Pipeline {
         announce(
             events,
             capture_started(config, &capture, active),
-            buffer.alert,
+            [alert, buffer.alert],
         );
         tracing::info!(
             encoder = %encoder.name,
@@ -204,9 +205,9 @@ impl Pipeline {
 }
 
 // The start clears the alerts of the capture before: the one of the buffer comes after it.
-fn announce(events: &Sender<EngineEvent>, started: EngineEvent, alert: Option<EngineEvent>) {
+fn announce(events: &Sender<EngineEvent>, started: EngineEvent, alerts: [Option<EngineEvent>; 2]) {
     tell(events, started);
-    if let Some(alert) = alert {
+    for alert in alerts.into_iter().flatten() {
         tell(events, alert);
     }
 }
@@ -334,8 +335,8 @@ mod tests {
             buffered_secs,
             bytes: 0,
         });
-        announce(&events, started.clone(), Some(alert.clone()));
-        announce(&events, started.clone(), None);
+        announce(&events, started.clone(), [None, Some(alert.clone())]);
+        announce(&events, started.clone(), [None, None]);
         let told: Vec<_> = received.try_iter().collect();
         assert_eq!(
             format!("{told:?}"),
