@@ -142,26 +142,41 @@ pub(crate) fn working_encoder(codec: VideoCodec, choice: EncoderChoice) -> Resul
     release_memory(&device);
     match working {
         Some(encoder) => Ok(encoder),
-        None if matches!(choice, EncoderChoice::Device(_)) => {
-            Err(why_the_card_cannot(codec, choice)?)
-        }
+        None if matches!(choice, EncoderChoice::Device(_)) => second_try_on_the_card(codec, choice),
         None => {
-            let encoder = pick_encoder(&video_encoders()?, codec, choice).cloned()?;
+            let encoders = video_encoders()?;
+            let encoder = pick_encoder(&encoders, codec, choice).cloned()?;
+            if on_card && !encoder.hardware {
+                tell_failures(encoders.iter().filter(|encoder| encoder.hardware));
+            }
             tell_another_codec(codec, &encoder);
             Ok(encoder)
         }
     }
 }
 
-fn why_the_card_cannot(codec: VideoCodec, choice: EncoderChoice) -> Result<EngineError> {
+// A card that Windows was waking up may answer now. Otherwise, says what it lacks.
+fn second_try_on_the_card(codec: VideoCodec, choice: EncoderChoice) -> Result<EncoderInfo> {
     let device = capture_device(choice)?;
     let encoders: Vec<_> = probed(&device, |_, hardware| hardware).collect();
     release_memory(&device);
-    for encoder in &encoders {
+    tell_failures(encoders.iter());
+    encoder_or_refusal(codec, encoders)
+}
+
+fn encoder_or_refusal(codec: VideoCodec, on_the_card: Vec<EncoderInfo>) -> Result<EncoderInfo> {
+    let refused = refusal(codec, &on_the_card);
+    let mut encoders = on_the_card.into_iter();
+    encoders
+        .find(|encoder| encoder.codec == codec && encoder.is_available())
+        .ok_or(refused)
+}
+
+fn tell_failures<'a>(encoders: impl Iterator<Item = &'a EncoderInfo>) {
+    for encoder in encoders {
         let failure = encoder.failure.as_deref().unwrap_or("none");
-        tracing::warn!(encoder = %encoder.name, failure, "encoder of the chosen graphics card");
+        tracing::warn!(encoder = %encoder.name, failure, "encoder of the graphics card");
     }
-    Ok(refusal(codec, &encoders))
 }
 
 fn refusal(codec: VideoCodec, on_the_card: &[EncoderInfo]) -> EngineError {
@@ -335,6 +350,10 @@ fn try_encoder(encoder: &EncoderInfo, choice: EncoderChoice, size: Size, fps: u3
             reason = %failure_reason(&error, &logs),
             "video output refused by the encoder"
         );
+        // SAFETY: a read-only query on a live device.
+        if unsafe { device.GetDeviceRemovedReason() }.is_err() {
+            return EngineError::AdapterUnavailable;
+        }
         EngineError::OutputUnsupported {
             codec: encoder.codec,
             width: size.width,

@@ -21,4 +21,4 @@ pub use targets::{
     ResolvedTarget, TargetInfo, app_icon, chosen_window, list_targets, output_adapter,
     resolve_target, target_size,
 };
-pub use video::{VideoCapture, VideoCaptureStats, VideoOutput, VideoStream, WhenRefused};
+pub use video::{VideoCapture, VideoCaptureStats, VideoOutput, VideoStream};

@@ -166,7 +166,7 @@ impl Core {
     }
 
     pub(super) fn start_capture(&mut self, recording_only: bool) -> Result<()> {
-        let mut pipeline = if recording_only {
+        let pipeline = if recording_only {
             Pipeline::start(
                 &self.config.for_recording(),
                 &self.events,
@@ -175,11 +175,15 @@ impl Core {
         } else {
             Pipeline::start(&self.config, &self.events, self.keep_the_card)?
         };
+        self.hold(pipeline);
+        Ok(())
+    }
+
+    pub(super) fn hold(&mut self, mut pipeline: Pipeline) {
         pipeline.set_level_interval(self.level_rate.interval());
         pipeline.set_performance(self.performance.is_some());
         self.on_the_screen_card = pipeline.on_the_screen_card();
         self.pipeline = Some(pipeline);
-        Ok(())
     }
 
     fn set_performance(&mut self, enabled: bool) {

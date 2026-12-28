@@ -281,6 +281,7 @@ mod tests {
                 .iter()
                 .any(|(other, _)| other.id == card.id && other.name == card.name)
         );
+        assert_eq!(card.is_default, adapters[0].0.id == card.id);
     }
 
     fn info(legacy: Option<u32>, mode: Option<i32>) -> DisplayColorInfo {

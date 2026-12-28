@@ -337,10 +337,18 @@ mod tests {
         });
         announce(&events, started.clone(), [None, Some(alert.clone())]);
         announce(&events, started.clone(), [None, None]);
+        announce(
+            &events,
+            started.clone(),
+            [Some(alert.clone()), Some(started.clone())],
+        );
         let told: Vec<_> = received.try_iter().collect();
         assert_eq!(
             format!("{told:?}"),
-            format!("{:?}", [&started, &alert, &started])
+            format!(
+                "{:?}",
+                [&started, &alert, &started, &started, &alert, &started]
+            )
         );
     }
 

@@ -236,7 +236,7 @@ pub(crate) fn hotkey_unavailable(keys: &str) -> EngineEvent {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::events::{ALERT_REPLAY_FOLDER, SaveOrigin};
+    use palaclips_engine::events::{ALERT_REPLAY_CPU, ALERT_REPLAY_FOLDER, SaveOrigin};
 
     use super::*;
     use crate::testing::{SCREEN, capture_started};
@@ -311,20 +311,21 @@ mod tests {
     }
 
     #[test]
-    fn the_alert_of_the_buffer_lasts_until_the_next_capture() {
+    fn an_alert_of_the_start_lasts_until_the_next_capture() {
         for next in [
             capture_started(&[]),
             EngineEvent::StateChanged {
                 state: EngineState::Idle,
             },
         ] {
-            let mut status = AppStatus::default();
-            status.apply(&capture_started(&[]));
-            let text = Localized::new(ALERT_REPLAY_FOLDER).with("path", "E:\\Buffer");
-            status.apply(&alert(Severity::Warning, text));
-            assert_eq!(status.alerts.len(), 1);
-            status.apply(&next);
-            assert!(status.alerts.is_empty(), "{next:?}");
+            for code in [ALERT_REPLAY_FOLDER, ALERT_REPLAY_CPU] {
+                let mut status = AppStatus::default();
+                status.apply(&capture_started(&[]));
+                status.apply(&alert(Severity::Warning, Localized::new(code)));
+                assert_eq!(status.alerts.len(), 1);
+                status.apply(&next);
+                assert!(status.alerts.is_empty(), "{code} after {next:?}");
+            }
         }
     }
 

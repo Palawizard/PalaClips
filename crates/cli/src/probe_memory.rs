@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use palaclips_engine::audio::{AudioSource, AudioTrack, Mixdown, TrackSpec};
-use palaclips_engine::capture::{VideoCapture, WhenRefused};
+use palaclips_engine::capture::VideoCapture;
 use palaclips_engine::clock::Hns;
 use palaclips_engine::encode::{create_device, pick_encoder, video_encoders};
 use palaclips_engine::foreground::CurrentGame;
@@ -169,12 +169,7 @@ pub fn probe_memory(args: &ProbeMemoryArgs) -> Result<()> {
     drop(device);
     step("périphérique D3D11 libéré", &mut last);
     let encoder = pick_encoder(&encoders, settings.codec, settings.encoder)?;
-    let capture = VideoCapture::start(
-        &args.video.target,
-        &settings,
-        &encoder.name,
-        WhenRefused::TakeItsScreen,
-    )?;
+    let capture = VideoCapture::start(&args.video.target, &settings, &encoder.name)?;
     let video_packets = capture.packets().clone();
     let drain = std::thread::spawn(move || while video_packets.recv().is_ok() {});
     step("capture WGC + encodeur", &mut last);

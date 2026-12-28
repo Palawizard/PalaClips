@@ -19,16 +19,27 @@ pub(crate) fn try_capture_route<T>(
         return Err(refused);
     }
     tracing::warn!(error = %refused, card = %card.name, "the graphics card of the screen cannot be used: trying the default one");
-    open(choice).map_err(|error| match error {
-        // The default card never made this video: what the other one refused says more.
-        EngineError::CodecUnavailable(_)
-        | EngineError::NoHardwareEncoder
-        | EngineError::NoVideoEncoder => {
-            tracing::warn!(%error, "the default graphics card cannot be used either");
+    open(choice).map_err(|error| {
+        tracing::warn!(%error, "the default graphics card cannot be used either");
+        if says_more(&refused, &error) {
             refused
+        } else {
+            error
         }
-        error => error,
     })
+}
+
+// A card that lacks the codec never tried the video, and one without any encoder says nothing of it.
+fn says_more(refused: &EngineError, default: &EngineError) -> bool {
+    matches!(
+        default,
+        EngineError::CodecUnavailable(_)
+            | EngineError::NoHardwareEncoder
+            | EngineError::NoVideoEncoder
+    ) && !matches!(
+        refused,
+        EngineError::AdapterUnavailable | EngineError::NoHardwareEncoder
+    )
 }
 
 fn another_card_may_do(error: &EngineError) -> bool {
@@ -134,6 +145,18 @@ mod tests {
         }
         let stopped = || EngineError::VideoCaptureStopped;
         assert_eq!(told(stopped), stopped().to_string());
+    }
+
+    #[test]
+    fn a_screen_card_without_any_encoder_does_not_hide_the_missing_codec() {
+        let output = display();
+        let tried = try_capture_route(EncoderChoice::Auto, Some(&output), false, |choice| {
+            Err::<(), _>(match choice {
+                EncoderChoice::Auto => EngineError::CodecUnavailable(VideoCodec::Av1),
+                _ => EngineError::AdapterUnavailable,
+            })
+        });
+        assert!(matches!(tried, Err(EngineError::CodecUnavailable(_))));
     }
 
     #[test]

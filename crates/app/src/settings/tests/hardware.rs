@@ -213,6 +213,9 @@ fn an_active_automatic_fallback_takes_precedence_over_the_prediction() {
     assert_eq!(shown.get_device(), "Discrete");
     assert!(shown.get_cross_adapter());
     assert_eq!(app.core.config().video.encoder, EncoderChoice::Auto);
+    opened.receive(crate::testing::state_changed(EngineState::Idle));
+    assert_eq!(shown.get_device(), "Integrated", "nothing is captured");
+    assert!(!shown.get_cross_adapter());
 }
 
 #[test]

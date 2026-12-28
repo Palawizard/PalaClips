@@ -127,7 +127,10 @@ pub(crate) fn adapter_by_luid(luid: LUID) -> Result<Option<AdapterInfo>> {
 }
 
 pub(crate) fn card_name(choice: EncoderChoice) -> Option<String> {
-    let mut cards = adapters().ok()?.into_iter().map(|(card, _)| card);
+    let cards = adapters()
+        .inspect_err(|error| tracing::warn!(%error, "name of the graphics card unknown"))
+        .ok()?;
+    let mut cards = cards.into_iter().map(|(card, _)| card);
     let card = match choice {
         EncoderChoice::Device(id) => cards.find(|card| card.id == id),
         _ => cards.next(),

@@ -845,7 +845,7 @@
     "target_too_small": "Objetivo demasiado pequeño para esta duración: hacen falta al menos {min_mb} MB.",
     "over_target": "El archivo sigue por encima del objetivo tras tres intentos: elige una resolución menor o un objetivo mayor.",
     "record_encoder_cpu": "La tarjeta gráfica no admite una segunda codificación ({reason}): la grabación la codifica el procesador.",
-    "replay_encoder_cpu": "La tarjeta gráfica de la pantalla ha rechazado el vídeo ({reason}): el procesador codifica la repetición, lo que puede ralentizar el juego."
+    "replay_encoder_cpu": "La tarjeta gráfica de la pantalla ha rechazado el vídeo ({reason}): lo codifica el procesador, lo que puede ralentizar el juego."
   },
   "player": {
     "back": "Volver a la galería",
