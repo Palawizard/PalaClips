@@ -2,6 +2,7 @@ use palaclips_engine::config::{AdapterId, AdapterLocation};
 use palaclips_engine::encode::AdapterInfo;
 
 use super::*;
+use crate::i18n::phrase;
 
 const SOURCE: u32 = 1440;
 
@@ -136,6 +137,37 @@ fn automatic_only_offers_codecs_one_card_can_make_together() {
         apart.contains("same graphics card") && apart.contains("AV1"),
         "{apart}"
     );
+}
+
+#[test]
+fn a_codec_no_card_has_does_not_take_the_others_away() {
+    let (default, output) = (card(1, true), card(2, false));
+    let mut encoders = Encoders::default();
+    encoders.answered(Ok(vec![
+        of_card(&default, VideoCodec::H264),
+        of_card(&default, VideoCodec::Hevc),
+        of_card(&output, VideoCodec::H264),
+    ]));
+    encoders.set_output(&CaptureTarget::PrimaryMonitor, Some(output));
+    let working = [VideoCodec::H264, VideoCodec::Hevc];
+    assert_eq!(offered(&encoders, Some(VideoCodec::Av1)), working);
+}
+
+#[test]
+fn a_codec_missing_everywhere_is_not_told_as_one_of_another_card() {
+    let (default, output) = (card(1, true), card(2, false));
+    let mut encoders = Encoders::default();
+    encoders.answered(Ok(vec![
+        of_card(&default, VideoCodec::H264),
+        of_card(&output, VideoCodec::Hevc),
+    ]));
+    encoders.set_output(&CaptureTarget::PrimaryMonitor, Some(output));
+    let (auto, h264) = (EncoderChoice::Auto, VideoCodec::H264);
+    let told = encoders.codec_help(Language::Fr, auto, h264, Some(h264));
+    let said = |key, codec: &str| phrase(Language::Fr, key, &[("codecs", codec.into())]);
+    let nowhere = said("settings.replay.codecUnavailable", "AV1");
+    let apart = said("settings.replay.codecOnAnotherCard", "HEVC");
+    assert_eq!(told, Some(format!("{nowhere} {apart}")));
 }
 
 #[test]

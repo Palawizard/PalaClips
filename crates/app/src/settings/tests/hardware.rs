@@ -152,7 +152,7 @@ fn the_card_of_the_screen_is_read_from_the_replay_page_on_and_never_blinks() {
         name: "Screen card".into(),
         is_default: false,
     };
-    app.shell.show_the_screen_with(Some(card));
+    app.shell.show_the_screen_with(Some(card.clone()));
     let opened = Opened::on_settings(&app, Section::Replay);
     opened.work_done();
     let output = || QualitySettings::get(opened.page.ui()).get_output_device();
@@ -163,6 +163,20 @@ fn the_card_of_the_screen_is_read_from_the_replay_page_on_and_never_blinks() {
         "Screen card",
         "still known while it is read again"
     );
+    app.shell
+        .show_the_screen_with(Some(palaclips_engine::encode::AdapterInfo {
+            name: "Other card".into(),
+            ..card
+        }));
+    opened.receive(EngineEvent::SourceChanged {
+        source_mode: palaclips_engine::events::SourceMode {
+            width: 2560,
+            height: 1440,
+            refresh_hz: Some(60),
+        },
+    });
+    opened.work_done();
+    assert_eq!(output(), "Other card", "the source moved");
     app.shell.show_the_screen_with(None);
     opened.choose_section(Section::Replay);
     opened.choose_section(Section::Hardware);

@@ -518,3 +518,47 @@ fn every_screen_is_read_and_reached_in_every_language_and_in_a_small_window() {
         assert_eq!(seen, 11);
     }
 }
+
+fn lowered_beside_a_card_of_the_screen(name: &str, known: bool) -> bool {
+    use palaclips_engine::config::{AdapterId, AdapterLocation};
+    let card = AdapterInfo {
+        id: AdapterId {
+            vendor: 1,
+            device: 2,
+            subsystem: 0,
+            location: AdapterLocation::Pci([2, 0, 0]),
+        },
+        name: "Screen card".into(),
+        is_default: false,
+    };
+    let app = TestApp::with_engine(name);
+    let on_the_card = EncoderInfo {
+        adapter: Some(card.clone()),
+        ..encoder(true, true)
+    };
+    app.use_encoders(vec![on_the_card, encoder(false, true)]);
+    app.shell.show_the_screen_with(known.then_some(card));
+    let opened = Opened::first_launch(&app);
+    crate::window::begin(&opened.page);
+    opened.work_done();
+    let mut config = EngineConfig::default();
+    let state = opened.page.onboarding().state.borrow();
+    state.encoders.lower_for_the_processor(&mut config, 1440);
+    config.video.fps < EngineConfig::default().video.fps
+}
+
+#[test]
+fn a_card_that_only_shows_the_screen_keeps_the_full_quality() {
+    assert!(!lowered_beside_a_card_of_the_screen(
+        "first-launch-card",
+        true
+    ));
+}
+
+#[test]
+fn a_card_that_does_not_show_the_screen_leaves_the_video_to_the_processor() {
+    assert!(lowered_beside_a_card_of_the_screen(
+        "first-launch-no-card",
+        false
+    ));
+}

@@ -376,3 +376,52 @@ fn a_free_bitrate_is_shown_to_the_nearest_megabit() {
         assert_eq!(quality.amount.map(|amount| amount.value), Some(shown));
     }
 }
+
+#[test]
+fn each_video_is_offered_the_codecs_that_go_with_the_other_one() {
+    use palaclips_engine::config::{AdapterId, AdapterLocation, CaptureTarget};
+    use palaclips_engine::encode::{AdapterInfo, EncoderInfo};
+    let card = |bus| AdapterInfo {
+        id: AdapterId {
+            vendor: 1,
+            device: bus,
+            subsystem: 0,
+            location: AdapterLocation::Pci([bus, 0, 0]),
+        },
+        name: format!("Card {bus}"),
+        is_default: bus == 1,
+    };
+    let of = |bus, codec| EncoderInfo {
+        adapter: Some(card(bus)),
+        name: format!("{codec:?}"),
+        description: String::new(),
+        codec,
+        hardware: true,
+        failure: None,
+    };
+    let mut encoders = Encoders::default();
+    encoders.answered(Ok(vec![
+        of(1, VideoCodec::H264),
+        of(1, VideoCodec::Hevc),
+        of(2, VideoCodec::H264),
+        of(2, VideoCodec::Av1),
+    ]));
+    encoders.set_output(&CaptureTarget::PrimaryMonitor, Some(card(2)));
+    let mut config = with_a_recording_of_its_own();
+    config.video.codec = VideoCodec::Hevc;
+    config.record.video.as_mut().expect("its own").codec = VideoCodec::H264;
+    let facts = Facts {
+        language: Language::Fr,
+        config: &config,
+        replay: None,
+        recording: None,
+        encoders: &encoders,
+        free_memory: None,
+    };
+    let disabled = |tab| -> Vec<String> {
+        let offers = facts.codec(tab).offers.into_iter();
+        offers.filter(|o| o.disabled).map(|o| o.text).collect()
+    };
+    assert!(disabled(QualityTab::Replay).is_empty());
+    assert_eq!(disabled(QualityTab::Recording), ["AV1"]);
+}
