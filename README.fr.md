@@ -190,8 +190,8 @@ Le replay et l'enregistrement restent en 4:2:0 sur 8 bits avec leurs propres lim
 Choisis ici le codec du replay et, si *Comme le replay* est désactivé, celui de
 l'enregistrement. Un changement de carte remplace les codecs incompatibles par le
 premier format disponible.
-La résolution et la cadence choisies sont testées à la sauvegarde. Appliquer la modification
-redémarre un replay armé et vide le tampon. Relance l'appli après avoir ajouté ou remplacé une
+La résolution et la cadence choisies sont testées à la sauvegarde. Changer la carte ou le codec
+du replay redémarre un replay armé et vide le tampon, pas le codec de l'enregistrement. Relance l'appli après avoir ajouté ou remplacé une
 carte graphique dans le PC.
 Si la carte choisie manque, sélectionne un autre encodeur. Avant de revenir à une ancienne
 version, applique le mode automatique ou logiciel pour qu'elle puisse relire les réglages.

@@ -180,8 +180,8 @@ Replay and recording still use 8-bit 4:2:0 and keep their own size limits.
 
 Choose a codec here for the replay and, if *Same as replay* is off, for recording.
 Switching cards replaces unsupported codecs with the first available format. Saving tests
-the chosen size and frame rate. Apply pending changes to restart an armed replay, which
-clears its buffer.
+the chosen size and frame rate. Applying a new card or replay codec restarts an armed replay
+and clears its buffer. A new recording codec does not.
 Restart the app after adding or replacing a graphics card in the PC. A missing pinned card requires a new selection.
 Before going back to a build without Hardware settings, select Automatic or Software and
 apply the change so that the older build can read the settings.

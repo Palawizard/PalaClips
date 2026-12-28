@@ -258,8 +258,8 @@ charges :
   que des codecs qu'une même carte fait. Une fenêtre peut changer d'écran : seuls les codecs
   de la carte par défaut lui sont proposés, et ses réglages ne sont essayés que sur elle. Après une coupure, une carte qui ne répond pas
   encore garde sa place jusqu'au dernier essai ; un codec ou un format refusé passe tout de
-  suite à l'autre carte. Si la carte de l'écran refuse la vidéo et que le processeur
-  l'encode, l'alerte `replay_encoder_cpu` le dit. Une carte de l'écran illisible n'est notée
+  suite à l'autre carte. Si la carte de l'écran n'est pas celle par défaut, qu'elle refuse la vidéo et que le
+  processeur l'encode, l'alerte `replay_encoder_cpu` le dit. Une carte de l'écran illisible n'est notée
   que dans le journal. Le journal nomme la carte utilisée et la raison d'un repli. Une carte imposée ne
   passe pas par ce repli. Le choix effectif de la session reste en mémoire sans
   remplacer `auto` dans les réglages. Matériel compare les identifiants des cartes,
