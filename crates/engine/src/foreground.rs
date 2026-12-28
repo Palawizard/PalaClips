@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::path::Path;
 use std::thread::JoinHandle;
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
@@ -20,7 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::config::{CaptureTarget, EngineConfig, GameSettings};
 use crate::error::{EngineError, Result};
-use crate::games::exe_path;
+use crate::games::read_exe_path;
 use crate::sources::{exe_name_of, processes};
 use crate::steam;
 
@@ -158,15 +159,41 @@ pub fn foreground_window() -> Option<ForegroundWindow> {
 }
 
 fn identified(window: ForegroundWindow) -> Option<ForegroundWindow> {
-    let path = exe_path(window.pid);
-    if path.is_none() {
-        tracing::debug!(pid = window.pid, "path of the app in front unknown");
-    }
-    Some(ForegroundWindow {
-        exe_name: exe_name_of(&processes().ok()?, window.pid)?.to_owned(),
-        steam_game: path.is_some_and(|path| steam::is_game(&path)),
+    let pid = window.pid;
+    let list = processes()
+        .inspect_err(|error| tracing::warn!(pid, %error, "name of the app in front unknown"))
+        .ok()?;
+    let exe_name = exe_name_of(&list, pid)?.to_owned();
+    let path = read_exe_path(pid)
+        .inspect_err(|error| {
+            tracing::info!(pid, exe_name, %error, "path unreadable, not seen as a steam game");
+        })
+        .ok();
+    Some(named(window, exe_name, path.as_deref()))
+}
+
+fn named(window: ForegroundWindow, exe_name: String, path: Option<&Path>) -> ForegroundWindow {
+    ForegroundWindow {
+        exe_name,
+        steam_game: path.is_some_and(steam::is_game),
         ..window
-    })
+    }
+}
+
+fn changed(
+    last: Option<&ForegroundWindow>,
+    window: ForegroundWindow,
+    identify: impl FnOnce(ForegroundWindow) -> Option<ForegroundWindow>,
+) -> Option<ForegroundWindow> {
+    let Some(last) = last.filter(|last| last.pid == window.pid) else {
+        return identify(window);
+    };
+    let window = ForegroundWindow {
+        exe_name: last.exe_name.clone(),
+        steam_game: last.steam_game,
+        ..window
+    };
+    (*last != window).then_some(window)
 }
 
 fn foreground_geometry() -> Option<ForegroundWindow> {
@@ -339,26 +366,14 @@ fn is_foreground(window: HWND) -> bool {
 }
 
 fn report_foreground() {
-    let Some(mut window) = foreground_geometry() else {
+    let Some(window) = foreground_geometry() else {
         return;
     };
     WATCH.with_borrow_mut(|state| {
         let Some(state) = state else { return };
-        if let Some(last) = &state.last {
-            if last.pid == window.pid {
-                window.exe_name = last.exe_name.clone();
-                window.steam_game = last.steam_game;
-            }
-            if *last == window {
-                return;
-            }
-        }
-        if window.exe_name.is_empty() {
-            let Some(named) = identified(window) else {
-                return;
-            };
-            window = named;
-        }
+        let Some(window) = changed(state.last.as_ref(), window, identified) else {
+            return;
+        };
         state.last = Some(window.clone());
         (state.on_change)(window);
     });
@@ -575,6 +590,45 @@ mod tests {
         let mut listed = with_lists(&[DELTA_FORCE], &[]);
         listed.on_foreground(&window(DELTA_FORCE, true, false), running);
         assert!(!listed.on_foreground(&steam("Celeste.exe"), running));
+    }
+
+    #[test]
+    fn the_path_of_the_program_tells_a_steam_game() {
+        let unnamed = |covers, caption| window("", covers, caption);
+        let celeste = Path::new(r"D:\SteamLibrary\steamapps\common\Celeste\Celeste.exe");
+        let found = named(unnamed(false, true), "Celeste.exe".into(), Some(celeste));
+        assert!(found.steam_game && found.is_game());
+        assert_eq!(found.exe_name, "Celeste.exe");
+        let discord = Path::new(r"C:\Apps\Discord\Discord.exe");
+        let other = named(unnamed(false, true), "Discord.exe".into(), Some(discord));
+        assert!(!other.steam_game && !other.is_game());
+        let unreadable = named(unnamed(true, false), "Game.exe".into(), None);
+        assert!(!unreadable.steam_game && unreadable.is_game());
+        assert_eq!(unreadable.exe_name, "Game.exe");
+    }
+
+    #[test]
+    fn a_program_is_identified_once_while_it_stays_in_front() {
+        let not_asked = |_| -> Option<ForegroundWindow> { panic!("identified again") };
+        let splash = ForegroundWindow {
+            overlay: true,
+            steam_game: true,
+            ..window("Celeste.exe", false, true)
+        };
+        let shown = window("", false, true);
+        let opened = changed(Some(&splash), shown.clone(), not_asked).expect("changed");
+        assert!(opened.is_game());
+        assert_eq!(opened.exe_name, "Celeste.exe");
+        assert_eq!(changed(Some(&opened), shown.clone(), not_asked), None);
+        let next = ForegroundWindow {
+            pid: opened.pid + 1,
+            ..shown
+        };
+        let discord = |window| Some(named(window, "Discord.exe".into(), None));
+        let other = changed(Some(&opened), next.clone(), discord).expect("another program");
+        assert_eq!(other.exe_name, "Discord.exe");
+        assert!(!other.steam_game);
+        assert_eq!(changed(Some(&opened), next, |_| None), None);
     }
 
     #[test]
