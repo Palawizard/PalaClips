@@ -5,6 +5,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [2.3.0] - 2026-12-28
+
 ### Ajouté
 - Un jeu installé par Steam est reconnu même en mode fenêtré : piste Jeu, armement automatique et nom des
   clips. Une appli Steam qui n'est pas un jeu s'ignore dans Réglages → Jeux. Idée de @Well2333 (#201).
