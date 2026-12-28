@@ -16,8 +16,9 @@ virtual machine without a graphics card. Next:
   and the bitrate fix of 2.2.0 still has to be measured on such a card.
 - Intel (Quick Sync) graphics chips: H.264 and HEVC work on the laptop above. Next: a game
   recorded that way, and Intel Arc cards.
-- Laptops with two graphics chips (integrated + dedicated): 2.2.0 lets you choose the one that
-  captures and encodes. What the integrated one saves in a real game is still to be measured.
+- PCs with two graphics chips (integrated + dedicated): 2.3.0 first tries the one of the captured
+  screen. Next: a screen plugged into a card other than the default one, and what it saves in a real game.
+- Steam games in a window: recognized since 2.3.0, tried with a test program. Next: real games.
 - Other Windows 11 versions and Windows Server 2022; display scaling from 100 to 200 %.
 - More anti-cheats: tested with Easy Anti-Cheat (Fortnite); BattlEye and Vanguard to try.
 - More audio setups: Bluetooth headsets, USB audio interfaces, virtual devices.
@@ -47,6 +48,8 @@ PalaClips needs Windows 11 today. Windows 10 version 2004 (build 19041) and late
 
 ## Done
 
+- **Version 2.3.0**: a Steam game is recognized in a window; on Automatic, the graphics card of the
+  captured screen comes first.
 - **Version 2.2.0**: clips can be joined without re-encoding, dragged to another app and handled several
   at a time; the state of the replay shows on every page; Replay & quality only shows the everyday settings,
   the others are under *Advanced*; the graphics card that captures and encodes can be chosen;
