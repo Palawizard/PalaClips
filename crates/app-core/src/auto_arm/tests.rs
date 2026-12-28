@@ -259,6 +259,32 @@ fn a_game_back_in_full_screen_keeps_the_replay_armed_after_the_other_one() {
 }
 
 #[test]
+fn only_a_steam_game_left_in_a_window_outlives_the_other_game() {
+    for (name, steam_game) in [("auto-arm-steam-aside", true), ("auto-arm-aside", false)] {
+        let mut play = Play::new(name);
+        play.launch(0, GAME);
+        let first = play.pid;
+        play.state(EngineState::ReplayArmed);
+        play.launch(5, NEXT);
+        let aside = ForegroundWindow {
+            pid: first,
+            steam_game,
+            ..windowed(GAME)
+        };
+        play.at(10, Some(aside));
+        play.close(NEXT);
+        play.at(20, None);
+        let ended = play.at(200, None);
+        assert_eq!(ended, (!steam_game).then_some(Action::EndReplay));
+        if steam_game {
+            play.close(GAME);
+            assert_eq!(play.at(205, None), None);
+            assert_eq!(play.at(265, None), Some(Action::EndReplay));
+        }
+    }
+}
+
+#[test]
 fn an_app_ignored_meanwhile_is_no_longer_a_game() {
     let mut play = Play::new("auto-arm-ignored");
     play.launch(0, BROWSER);
