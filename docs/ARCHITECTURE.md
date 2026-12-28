@@ -192,7 +192,8 @@ charges :
   "jeu en cours" de `foreground::CurrentGame` : processus fixé par l'utilisateur
   (`AudioSettings::game_exe`), sinon l'appli de la fenêtre capturée, sinon la dernière appli
   passée au premier plan en plein écran ou sans bordure (fenêtre qui couvre son écran, sans
-  barre de titre, pas une surcouche). Le classement de l'utilisateur (`EngineConfig::games`)
+  barre de titre, pas une surcouche), ou dans n'importe quelle fenêtre si son programme est dans le
+  dossier d'un jeu Steam (`steam::is_game`). Le classement de l'utilisateur (`EngineConfig::games`)
   passe devant ces critères : une appli de `always` est le jeu dans n'importe quelle fenêtre et
   n'est remplacée que par une autre appli de `always`, ou par un jeu reconnu une fois son
   processus fermé ; une appli de `ignored` ne l'est jamais. Une appli refusée parce que
@@ -342,6 +343,9 @@ charges :
 - Fenêtre au premier plan (`foreground_window`) : `GetForegroundWindow` → PID → nom d'exe,
   rectangle comparé à celui de son écran (thread "per-monitor DPI aware"), style
   `WS_CAPTION` ; surcouche = `WS_EX_TOOLWINDOW`, `WS_EX_NOACTIVATE` ou `WS_EX_TRANSPARENT`.
+  Jeu Steam : chemin du programme (`QueryFullProcessImageNameW`, sans lire la mémoire du jeu) dans
+  `steamapps\common\<jeu>`, relu seulement quand la fenêtre change de processus. Un chemin illisible
+  ne donne pas de jeu Steam.
   Une fenêtre plein écran qui ne change pas le jeu est notée dans les journaux. Jamais un jeu :
   PalaClips lui-même, ni le shell (`explorer.exe`, menu Démarrer, recherche, écran de
   verrouillage, `ApplicationFrameHost.exe`) sauf s'il est classé en jeu.

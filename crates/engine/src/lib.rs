@@ -44,6 +44,8 @@ pub mod replay;
 #[cfg(windows)]
 pub mod sources;
 #[cfg(windows)]
+mod steam;
+#[cfg(windows)]
 pub mod taskbar;
 #[cfg(test)]
 mod test_log;

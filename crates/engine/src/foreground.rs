@@ -20,7 +20,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::config::{CaptureTarget, EngineConfig, GameSettings};
 use crate::error::{EngineError, Result};
+use crate::games::exe_path;
 use crate::sources::{exe_name_of, processes};
+use crate::steam;
 
 const SHELL_EXES: [&str; 7] = [
     "explorer.exe",
@@ -39,12 +41,13 @@ pub struct ForegroundWindow {
     pub covers_monitor: bool,
     pub has_caption: bool,
     pub overlay: bool,
+    pub steam_game: bool,
 }
 
 impl ForegroundWindow {
     pub fn is_game(&self) -> bool {
-        self.covers_monitor
-            && !self.has_caption
+        let fills_the_screen = self.covers_monitor && !self.has_caption;
+        (fills_the_screen || self.steam_game)
             && !self.overlay
             && self.pid != std::process::id()
             && !SHELL_EXES
@@ -151,9 +154,19 @@ impl CurrentGame {
 }
 
 pub fn foreground_window() -> Option<ForegroundWindow> {
-    let mut window = foreground_geometry()?;
-    window.exe_name = exe_name_of(&processes().ok()?, window.pid)?.to_owned();
-    Some(window)
+    identified(foreground_geometry()?)
+}
+
+fn identified(window: ForegroundWindow) -> Option<ForegroundWindow> {
+    let path = exe_path(window.pid);
+    if path.is_none() {
+        tracing::debug!(pid = window.pid, "path of the app in front unknown");
+    }
+    Some(ForegroundWindow {
+        exe_name: exe_name_of(&processes().ok()?, window.pid)?.to_owned(),
+        steam_game: path.is_some_and(|path| steam::is_game(&path)),
+        ..window
+    })
 }
 
 fn foreground_geometry() -> Option<ForegroundWindow> {
@@ -193,6 +206,7 @@ fn foreground_geometry() -> Option<ForegroundWindow> {
             && rect.bottom >= screen.bottom,
         has_caption: style & WS_CAPTION.0 == WS_CAPTION.0,
         overlay: is_overlay(ex_style),
+        steam_game: false,
     })
 }
 
@@ -333,19 +347,17 @@ fn report_foreground() {
         if let Some(last) = &state.last {
             if last.pid == window.pid {
                 window.exe_name = last.exe_name.clone();
+                window.steam_game = last.steam_game;
             }
             if *last == window {
                 return;
             }
         }
         if window.exe_name.is_empty() {
-            let Some(exe_name) = processes()
-                .ok()
-                .and_then(|list| exe_name_of(&list, window.pid).map(str::to_owned))
-            else {
+            let Some(named) = identified(window) else {
                 return;
             };
-            window.exe_name = exe_name;
+            window = named;
         }
         state.last = Some(window.clone());
         (state.on_change)(window);
@@ -367,6 +379,7 @@ mod tests {
             covers_monitor,
             has_caption,
             overlay: false,
+            steam_game: false,
         }
     }
 
@@ -540,6 +553,28 @@ mod tests {
         let mut game = monitor_capture();
         assert!(!game.on_foreground(&overlay, running));
         assert!(with_lists(&["Tools3000.exe"], &[]).on_foreground(&overlay, running));
+    }
+
+    #[test]
+    fn a_steam_game_is_recognized_in_a_window_unless_ignored() {
+        let steam = |exe: &str| ForegroundWindow {
+            steam_game: true,
+            ..window(exe, false, true)
+        };
+        let mut game = monitor_capture();
+        assert!(game.on_foreground(&steam("Celeste.exe"), running));
+        assert_eq!(game.exe_name(), Some("Celeste.exe"));
+        assert!(!game.on_foreground(&window("Discord.exe", false, true), running));
+        assert_eq!(game.exe_name(), Some("Celeste.exe"));
+        assert!(!with_lists(&[], &["celeste.exe"]).on_foreground(&steam("Celeste.exe"), running));
+        let splash = ForegroundWindow {
+            overlay: true,
+            ..steam("Celeste.exe")
+        };
+        assert!(!monitor_capture().on_foreground(&splash, running));
+        let mut listed = with_lists(&[DELTA_FORCE], &[]);
+        listed.on_foreground(&window(DELTA_FORCE, true, false), running);
+        assert!(!listed.on_foreground(&steam("Celeste.exe"), running));
     }
 
     #[test]

@@ -24,6 +24,7 @@ fn the_game_track_follows_the_sorted_apps() {
         covers_monitor: true,
         has_caption,
         overlay: false,
+        steam_game: false,
     };
     assert!(!game.on_foreground(&window("Tools3000.exe", false), |_| true));
     assert!(

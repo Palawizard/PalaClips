@@ -18,6 +18,7 @@ fn full_screen(exe: &str) -> ForegroundWindow {
         covers_monitor: true,
         has_caption: false,
         overlay: false,
+        steam_game: false,
     }
 }
 
@@ -116,6 +117,18 @@ fn a_game_arms_the_replay_and_its_end_disarms_it_after_the_delay() {
     assert_eq!(play.at(75, None), None);
     assert!(play.following.is_idle());
     assert_eq!(play.at(200, None), None);
+}
+
+#[test]
+fn a_steam_game_in_a_window_arms_the_replay() {
+    let mut play = Play::new("auto-arm-steam");
+    play.app.shell.launch(GAME);
+    let steam_game = ForegroundWindow {
+        steam_game: true,
+        ..windowed(GAME)
+    };
+    assert_eq!(play.at(0, Some(windowed(BROWSER))), None);
+    assert_eq!(play.at(1, Some(steam_game)), Some(Action::Arm));
 }
 
 #[test]
