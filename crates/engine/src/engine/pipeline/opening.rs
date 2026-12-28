@@ -24,29 +24,57 @@ impl Opened {
 }
 
 pub(super) fn open_capture(config: &EngineConfig, keep_the_card: bool) -> Result<Opened> {
-    let saved = config.video.encoder;
     let output = card_of_the_screen(config, keep_the_card)?;
-    let mut refused = None;
-    let mut only_the_recording = None;
-    let opened = try_capture_route(saved, output.as_ref(), keep_the_card, |choice| {
-        let shown_by = output.as_ref().filter(|_| choice != saved);
-        if shown_by.is_some() {
-            let accepts = |choice, video: &VideoSettings| try_video(config, choice, video);
-            unless_the_other_makes_both(config, choice, accepts)
-                .inspect_err(|_| only_the_recording = Some(choice))?;
-        }
-        open_on(config, choice, shown_by).inspect_err(|error| refused = Some(error.localized()))
-    });
-    let mut opened = match (opened, only_the_recording) {
-        (Err(error), Some(card)) => {
-            tracing::warn!(%error, "back to the card of the screen, for the replay alone");
-            open_on(config, card, output.as_ref()).map_err(|_| error)?
-        }
-        (opened, _) => opened?,
-    };
+    let accepts = |choice, video: &VideoSettings| try_video(config, choice, video);
+    let (mut opened, refused) = open_on_a_card(
+        config,
+        output.as_ref(),
+        keep_the_card,
+        accepts,
+        |choice, card| open_on(config, choice, card),
+    )?;
     opened.two_cards = output.is_some();
     opened.alert = processor_takes_over(refused, opened.active);
     Ok(opened)
+}
+
+// Also gives why the card of the screen refused the replay, when it did.
+fn open_on_a_card<T>(
+    config: &EngineConfig,
+    output: Option<&AdapterInfo>,
+    keep_the_card: bool,
+    mut accepts: impl FnMut(EncoderChoice, &VideoSettings) -> Result<()>,
+    mut open: impl FnMut(EncoderChoice, Option<&AdapterInfo>) -> Result<T>,
+) -> Result<(T, Option<Localized>)> {
+    let saved = config.video.encoder;
+    let mut refused = None;
+    let mut only_the_recording = None;
+    let opened = try_capture_route(saved, output, keep_the_card, |choice| {
+        if choice == saved {
+            // The processor must not take a replay that the card of the screen can make.
+            let beside_the_recording = only_the_recording.map(|_| EncoderChoice::Hardware);
+            return open(beside_the_recording.unwrap_or(saved), None);
+        }
+        unless_the_other_makes_both(config, choice, &mut accepts)
+            .inspect_err(|_| only_the_recording = Some(choice))?;
+        open(choice, output).inspect_err(|error| refused = Some(told(error)))
+    });
+    let opened = match (opened, only_the_recording) {
+        (Err(error), Some(card)) => {
+            tracing::warn!(%error, "back to the card of the screen, for the replay alone");
+            open(card, output)?
+        }
+        (opened, _) => opened?,
+    };
+    Ok((opened, refused))
+}
+
+// "The selected card is unavailable" would name a choice nobody made in automatic mode.
+fn told(error: &EngineError) -> Localized {
+    match error {
+        EngineError::AdapterUnavailable => EngineError::NoHardwareEncoder.localized(),
+        error => error.localized(),
+    }
 }
 
 fn open_on(
@@ -145,7 +173,7 @@ impl Pipeline {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AdapterId, AdapterLocation, RecordVideo, VideoCodec};
+    use crate::config::{AdapterId, AdapterLocation, CaptureTarget, RecordVideo, VideoCodec};
 
     #[test]
     fn what_makes_the_video_is_never_told_as_automatic() {
@@ -203,6 +231,92 @@ mod tests {
         assert_eq!(asked(true, &[(other, hevc)]), (all.clone(), false));
         let without_the_replay = asked(true, &[(other, h264)]);
         assert_eq!(without_the_replay, (all[..2].to_vec(), false));
+    }
+
+    fn shown_by() -> AdapterInfo {
+        let EncoderChoice::Device(id) = screen_card() else {
+            unreachable!()
+        };
+        AdapterInfo {
+            id,
+            name: "Screen".into(),
+            is_default: false,
+        }
+    }
+
+    // What was opened, in order, and the outcome. The recording is H.264, the replay HEVC.
+    fn opened(
+        accepted: &[(EncoderChoice, VideoCodec)],
+        opens: &[EncoderChoice],
+    ) -> (
+        Vec<EncoderChoice>,
+        Result<(EncoderChoice, Option<Localized>)>,
+    ) {
+        let mut config = EngineConfig::default();
+        config.video.encoder = EncoderChoice::Auto;
+        config.video.codec = VideoCodec::Hevc;
+        config.record.video = Some(RecordVideo {
+            codec: VideoCodec::H264,
+            ..RecordVideo::from_video(&config.video)
+        });
+        let card = shown_by();
+        let mut tried = Vec::new();
+        let accepts = |choice, video: &VideoSettings| {
+            let made = accepted.contains(&(choice, video.codec));
+            made.then_some(())
+                .ok_or(EngineError::CodecUnavailable(video.codec))
+        };
+        let outcome = open_on_a_card(&config, Some(&card), false, accepts, |choice, shown_by| {
+            assert_eq!(shown_by.is_some(), choice == screen_card());
+            tried.push(choice);
+            let refused = match choice {
+                EncoderChoice::Device(_) => EngineError::AdapterUnavailable,
+                _ => EngineError::NoHardwareEncoder,
+            };
+            opens.contains(&choice).then_some(choice).ok_or(refused)
+        });
+        (tried, outcome)
+    }
+
+    #[test]
+    fn a_replay_left_for_the_recording_comes_back_when_the_other_card_does_not_open() {
+        let (screen, other) = (screen_card(), EncoderChoice::Hardware);
+        let both_elsewhere = [(other, VideoCodec::Hevc), (other, VideoCodec::H264)];
+        let (tried, moved) = opened(&both_elsewhere, &[screen, other]);
+        assert_eq!(tried, [other]);
+        assert_eq!(moved.expect("other card"), (other, None));
+        let (tried, back) = opened(&both_elsewhere, &[screen, EncoderChoice::Auto]);
+        assert_eq!(tried, [other, screen]);
+        assert_eq!(back.expect("card of the screen"), (screen, None));
+        let (tried, neither) = opened(&both_elsewhere, &[]);
+        assert_eq!(tried, [other, screen]);
+        assert!(matches!(neither, Err(EngineError::AdapterUnavailable)));
+    }
+
+    #[test]
+    fn a_replay_the_card_of_the_screen_refuses_says_why_without_naming_a_choice() {
+        let (screen, auto) = (screen_card(), EncoderChoice::Auto);
+        let accepted = [(screen, VideoCodec::H264)];
+        let (tried, kept) = opened(&accepted, &[screen, auto]);
+        assert_eq!((tried, kept.expect("kept")), (vec![screen], (screen, None)));
+        let (tried, left) = opened(&accepted, &[auto]);
+        assert_eq!(tried, [screen, auto]);
+        let (choice, reason) = left.expect("default card");
+        assert_eq!(choice, auto);
+        assert_eq!(reason.expect("reason").code, "no_hardware_encoder");
+    }
+
+    #[test]
+    fn a_screen_that_cannot_be_read_only_holds_a_replay_that_keeps_its_card() {
+        let mut config = EngineConfig::default();
+        config.video.encoder = EncoderChoice::Auto;
+        config.capture = CaptureTarget::Window {
+            exe_name: "no-such-program.exe".into(),
+            title_hint: None,
+        };
+        assert!(matches!(card_of_the_screen(&config, false), Ok(None)));
+        let kept = card_of_the_screen(&config, true);
+        assert!(matches!(kept, Err(EngineError::AdapterUnavailable)));
     }
 
     #[test]
