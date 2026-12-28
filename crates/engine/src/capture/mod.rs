@@ -16,7 +16,9 @@ pub use icon::{ICON_SIZE, app_icon_png};
 pub use pacer::{CfrClock, emit_due};
 pub use preview::{PREVIEW_BOX, PreviewCapture, PreviewEvent, PreviewSink, preview_size};
 pub use rate::{RateWatch, composition_rate, exclusive_fullscreen, exclusive_fullscreen_advice};
+pub(crate) use targets::output_card;
 pub use targets::{
-    ResolvedTarget, TargetInfo, app_icon, chosen_window, list_targets, resolve_target, target_size,
+    ResolvedTarget, TargetInfo, app_icon, chosen_window, list_targets, output_adapter,
+    resolve_target, target_size,
 };
 pub use video::{VideoCapture, VideoCaptureStats, VideoOutput, VideoStream};

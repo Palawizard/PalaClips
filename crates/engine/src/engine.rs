@@ -127,6 +127,8 @@ impl Engine {
                     recording: None,
                     restart_pending: false,
                     tries: Tries::default(),
+                    on_the_screen_card: false,
+                    keep_the_card: false,
                     writers: Writers::default(),
                 }
                 .run(&command_rx)

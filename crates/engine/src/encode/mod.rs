@@ -8,6 +8,7 @@ mod log;
 mod mf;
 mod packet;
 mod readback;
+mod route;
 mod shader;
 mod shrink;
 pub mod threads;
@@ -22,7 +23,7 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
 pub use adapter::AdapterInfo;
-pub(crate) use adapter::{adapters, capture_device, device_id};
+pub(crate) use adapter::{adapter_by_luid, adapters, capture_device, card_name, device_id};
 pub use audio::SoundEncoder;
 pub use capabilities::{EncoderTarget, Finding, FormatCapability, probe_formats};
 pub use convert::{GpuConverter, Size, fit_rect, output_size};
@@ -35,6 +36,7 @@ pub use log::route_ffmpeg_logs;
 pub(crate) use readback::tests::warp_device;
 pub use readback::{FrameConverter, SystemConverter};
 pub(crate) use readback::{scaler, set_bt709_ranges};
+pub(crate) use route::try_capture_route;
 pub use shader::{blob_bytes, compile_shader};
 pub(crate) use shrink::Shrinker;
 pub use thumbnail::{THUMBNAIL_WIDTH, encode_jpeg, encode_png_rgba, write_thumbnail};
@@ -89,7 +91,7 @@ pub fn video_encoders() -> Result<Vec<EncoderInfo>> {
     Ok(encoders)
 }
 
-// Those of every card: the files and an automatic choice only use the ones of the default card.
+// Capture can use every card. File operations still use the default one.
 pub fn capture_encoders() -> Result<Vec<EncoderInfo>> {
     let device = create_device()?;
     let cards = device_id(&device).and_then(|default| Ok((default, adapters()?)));
@@ -140,26 +142,41 @@ pub(crate) fn working_encoder(codec: VideoCodec, choice: EncoderChoice) -> Resul
     release_memory(&device);
     match working {
         Some(encoder) => Ok(encoder),
-        None if matches!(choice, EncoderChoice::Device(_)) => {
-            Err(why_the_card_cannot(codec, choice)?)
-        }
+        None if matches!(choice, EncoderChoice::Device(_)) => second_try_on_the_card(codec, choice),
         None => {
-            let encoder = pick_encoder(&video_encoders()?, codec, choice).cloned()?;
+            let encoders = video_encoders()?;
+            let encoder = pick_encoder(&encoders, codec, choice).cloned()?;
+            if on_card && !encoder.hardware {
+                tell_failures(encoders.iter().filter(|encoder| encoder.hardware));
+            }
             tell_another_codec(codec, &encoder);
             Ok(encoder)
         }
     }
 }
 
-fn why_the_card_cannot(codec: VideoCodec, choice: EncoderChoice) -> Result<EngineError> {
+// A card that Windows was waking up may answer now. Otherwise, says what it lacks.
+fn second_try_on_the_card(codec: VideoCodec, choice: EncoderChoice) -> Result<EncoderInfo> {
     let device = capture_device(choice)?;
     let encoders: Vec<_> = probed(&device, |_, hardware| hardware).collect();
     release_memory(&device);
-    for encoder in &encoders {
+    tell_failures(encoders.iter());
+    encoder_or_refusal(codec, encoders)
+}
+
+fn encoder_or_refusal(codec: VideoCodec, on_the_card: Vec<EncoderInfo>) -> Result<EncoderInfo> {
+    let refused = refusal(codec, &on_the_card);
+    let mut encoders = on_the_card.into_iter();
+    encoders
+        .find(|encoder| encoder.codec == codec && encoder.is_available())
+        .ok_or(refused)
+}
+
+fn tell_failures<'a>(encoders: impl Iterator<Item = &'a EncoderInfo>) {
+    for encoder in encoders {
         let failure = encoder.failure.as_deref().unwrap_or("none");
-        tracing::warn!(encoder = %encoder.name, failure, "encoder of the chosen graphics card");
+        tracing::warn!(encoder = %encoder.name, failure, "encoder of the graphics card");
     }
-    Ok(refusal(codec, &encoders))
 }
 
 fn refusal(codec: VideoCodec, on_the_card: &[EncoderInfo]) -> EngineError {
@@ -299,6 +316,16 @@ pub fn try_output(
     probe_output(encoders, codec, choice, size, fps)
 }
 
+pub(crate) fn try_on_card(
+    codec: VideoCodec,
+    choice: EncoderChoice,
+    size: Size,
+    fps: u32,
+) -> Result<()> {
+    check_output_size(codec, size)?;
+    try_encoder(&working_encoder(codec, choice)?, choice, size, fps)
+}
+
 pub fn probe_output(
     encoders: &[EncoderInfo],
     codec: VideoCodec,
@@ -306,22 +333,31 @@ pub fn probe_output(
     size: Size,
     fps: u32,
 ) -> Result<()> {
-    let encoder = pick_encoder(encoders, codec, choice)?;
+    try_encoder(pick_encoder(encoders, codec, choice)?, choice, size, fps)
+}
+
+fn try_encoder(encoder: &EncoderInfo, choice: EncoderChoice, size: Size, fps: u32) -> Result<()> {
     let device = capture_device(choice)?;
     let (outcome, logs) =
         log::with_captured_errors(|| probe_encoder(&device, &encoder.name, size, fps));
     release_memory(&device);
     outcome.map_err(|error| {
+        // SAFETY: a read-only query on a live device.
+        let card_lost = unsafe { device.GetDeviceRemovedReason() }.err();
         tracing::warn!(
             encoder = %encoder.name,
             width = size.width,
             height = size.height,
             fps,
             reason = %failure_reason(&error, &logs),
+            ?card_lost,
             "video output refused by the encoder"
         );
+        if card_lost.is_some() {
+            return EngineError::AdapterUnavailable;
+        }
         EngineError::OutputUnsupported {
-            codec,
+            codec: encoder.codec,
             width: size.width,
             height: size.height,
             fps,
@@ -456,6 +492,22 @@ mod tests {
             on_card(VideoCodec::Av1, false),
         ];
         assert_eq!(refused(&another), "codec_unavailable");
+    }
+
+    #[test]
+    fn a_second_try_only_takes_the_codec_asked_from_an_encoder_that_works() {
+        let answer = |h264, av1| {
+            let on_the_card = vec![
+                encoder("h264", VideoCodec::H264, true, h264),
+                encoder("av1", VideoCodec::Av1, true, av1),
+            ];
+            encoder_or_refusal(VideoCodec::Av1, on_the_card)
+                .map(|encoder| encoder.name)
+                .map_err(|error| error.localized().code)
+        };
+        assert_eq!(answer(true, true), Ok("av1".into()));
+        assert_eq!(answer(true, false), Err("codec_unavailable"));
+        assert_eq!(answer(false, false), Err("adapter_unavailable"));
     }
 
     #[test]

@@ -16,7 +16,8 @@ use palaclips_app_core::view::settings::hotkeys::ACTIONS;
 use palaclips_app_core::view::settings::quality::encoders::Encoders;
 use palaclips_app_core::view::settings::quality::source_height;
 use palaclips_engine::EngineConfig;
-use palaclips_engine::encode::EncoderInfo;
+use palaclips_engine::config::CaptureTarget;
+use palaclips_engine::encode::{AdapterInfo, EncoderInfo};
 use palaclips_engine::events::{EngineEvent, Localized};
 use palaclips_engine::sources::AudioDevice;
 use slint::language::KeyEvent;
@@ -165,17 +166,29 @@ impl OnboardingPage {
         if !self.is_open() {
             return;
         }
+        let target = self.draft.config().capture;
+        let asked = target.clone();
         self.worker.run(
-            |core| {
+            move |core| {
                 let checks = noted(core.first_launch_checks(), OWNER.id());
                 let encoders = noted(core.encoders(), OWNER.id());
-                ((checks, encoders), noted(devices(true), OWNER.id()))
+                let output = core.output_adapter(&asked);
+                let inputs = noted(devices(true), OWNER.id());
+                ((checks, encoders), (output, inputs))
             },
-            |((checks, encoders), inputs)| {
-                window::with_page(|page| page.onboarding().read(checks, encoders, inputs));
+            move |((checks, encoders), (output, inputs))| {
+                window::with_page(|page| {
+                    page.onboarding().know_the_screen(&target, output);
+                    page.onboarding().read(checks, encoders, inputs);
+                });
             },
         );
         self.refresh();
+    }
+
+    fn know_the_screen(&self, target: &CaptureTarget, output: Option<AdapterInfo>) {
+        let mut state = self.state.borrow_mut();
+        state.encoders.set_output(target, output);
     }
 
     fn read(

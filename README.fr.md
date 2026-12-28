@@ -57,7 +57,8 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 - **Pistes audio séparées** : piste 1 = mix complet, piste 2 = micro, puis une piste par appli
   choisie (Discord, Spotify, navigateur...), sans maximum, et une piste "Jeu" qui suit le jeu
   au premier plan. Chaque piste porte son nom dans le fichier.
-- **Détection du jeu corrigeable** : classe une appli comme jeu ou ignore-la, et les clips ont le
+- **Détection du jeu corrigeable** : les jeux en plein écran et ceux installés par Steam, même en
+  mode fenêtré, sont reconnus. Classe une appli comme jeu, ou ignore celle qui n'en est pas un, et les clips ont le
   bon nom et la bonne piste Jeu.
 - **Encodage matériel** par la carte graphique (NVIDIA NVENC, AMD AMF, Intel Quick Sync) en
   H.264, HEVC ou AV1, à fps constant jusqu'à 240 i/s, écrans HDR pris en charge. Avec deux
@@ -151,7 +152,8 @@ un mod de plein écran sans bordure comme Borderless Fullscreen (Fabric) : les d
 capturent normalement.
 
 **Un clip porte le nom d'une autre appli, ou la piste Jeu enregistre la mauvaise.** PalaClips
-prend pour un jeu l'appli dont la fenêtre couvre tout l'écran, et certains outils font pareil.
+prend pour un jeu l'appli dont la fenêtre couvre tout l'écran, ou un programme rangé dans le dossier
+d'un jeu Steam, et certains outils sont dans ce cas.
 Dans Réglages → Jeux, classe l'outil en *Ignorée*, ou ton jeu en *Jeu* : aucune appli non
 classée ne le remplace tant qu'il tourne. Certaines applis du Microsoft Store ne sont pas
 reconnues, même classées en *Jeu*.
@@ -166,11 +168,16 @@ Réglages → Replay et qualité → Avancé, "Quand le GPU est à fond" → *Pr
 rend la vidéo fluide, mais le jeu perd environ 7 % de fps. Limiter les fps du jeu laisse aussi de la
 marge.
 
-**Utiliser le GPU intégré pendant le jeu.** Dans Réglages → Matériel, choisis l'encodeur
-associé au modèle de ton GPU intégré. La capture, la conversion et l'encodage du replay et de
-l'enregistrement passent par cette carte. Windows peut encore copier des images entre GPU.
-Le mode automatique conserve la carte par défaut de Windows et utilise le processeur si elle
-n'a pas d'encodeur disponible. En mode logiciel, la carte par défaut assure la capture.
+**Quelle carte graphique choisir ?** Réglages → Matériel indique la carte qui pilote
+l'écran, celle qui capture et le périphérique qui encode. Pour une fenêtre, l'écran est
+celui où elle se trouve. Le jeu peut utiliser une autre carte. Le transfert des images
+entre deux cartes peut augmenter le trafic mémoire et la latence.
+
+Au démarrage de la capture, le mode automatique essaie en priorité la carte de cet écran.
+Si l'écran est inconnu ou si la carte refuse la vidéo demandée, PalaClips reprend son
+choix habituel, la carte par défaut de Windows puis le processeur si nécessaire. Tu peux
+toujours imposer une carte pour la capture et l'encodage. En mode logiciel, la carte par
+défaut capture et le processeur encode.
 
 Le tableau indique le sous-échantillonnage et la profondeur de couleur des images de test
 encodées puis décodées pour chaque codec du périphérique choisi. Un astérisque indique
@@ -183,9 +190,9 @@ Le replay et l'enregistrement restent en 4:2:0 sur 8 bits avec leurs propres lim
 Choisis ici le codec du replay et, si *Comme le replay* est désactivé, celui de
 l'enregistrement. Un changement de carte remplace les codecs incompatibles par le
 premier format disponible.
-La résolution et la cadence choisies sont testées à la sauvegarde. Appliquer la modification
-redémarre un replay armé et vide le tampon. Relance l'appli après avoir ajouté ou remplacé une
-carte graphique dans le PC.
+La résolution et la cadence choisies sont testées à la sauvegarde. Changer la carte ou le codec
+du replay redémarre un replay armé et vide le tampon. Changer celui de l'enregistrement ne le
+fait pas. Relance l'appli après avoir ajouté ou remplacé une carte graphique dans le PC.
 Si la carte choisie manque, sélectionne un autre encodeur. Avant de revenir à une ancienne
 version, applique le mode automatique ou logiciel pour qu'elle puisse relire les réglages.
 

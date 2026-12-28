@@ -29,6 +29,8 @@ pub(super) struct Core {
     pub(super) recording: Option<Recording>,
     pub(super) restart_pending: bool,
     pub(super) tries: Tries,
+    pub(super) on_the_screen_card: bool,
+    pub(super) keep_the_card: bool,
     pub(super) writers: Writers,
 }
 
@@ -164,15 +166,24 @@ impl Core {
     }
 
     pub(super) fn start_capture(&mut self, recording_only: bool) -> Result<()> {
-        let mut pipeline = if recording_only {
-            Pipeline::start(&self.config.for_recording(), &self.events)?
+        let pipeline = if recording_only {
+            Pipeline::start(
+                &self.config.for_recording(),
+                &self.events,
+                self.keep_the_card,
+            )?
         } else {
-            Pipeline::start(&self.config, &self.events)?
+            Pipeline::start(&self.config, &self.events, self.keep_the_card)?
         };
+        self.hold(pipeline);
+        Ok(())
+    }
+
+    pub(super) fn hold(&mut self, mut pipeline: Pipeline) {
         pipeline.set_level_interval(self.level_rate.interval());
         pipeline.set_performance(self.performance.is_some());
+        self.on_the_screen_card = pipeline.on_the_screen_card();
         self.pipeline = Some(pipeline);
-        Ok(())
     }
 
     fn set_performance(&mut self, enabled: bool) {

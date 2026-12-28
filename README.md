@@ -57,7 +57,8 @@ Anti-Cheat.
 - Separate audio tracks: track 1 is the full mix, track 2 the microphone, then one track
   per app you pick (Discord, Spotify, browser...), with no maximum, and a "Game" track that
   follows the game in the foreground. Each track carries its name in the file.
-- Game detection you can correct: mark an app as a game or ignore it, and clips get the right
+- Game detection you can correct: full-screen games and the ones installed by Steam are recognized,
+  the latter even in a window. Mark an app as a game, or ignore one that isn't, and clips get the right
   name and the right Game track.
 - **Hardware encoding** on the graphics card (NVIDIA NVENC, AMD AMF, Intel Quick Sync) in
   H.264, HEVC or AV1, at a constant frame rate up to 240 fps, with HDR screens supported.
@@ -144,9 +145,10 @@ didn't help in our test). Play in a maximized window instead, or install a borde
 fullscreen mod such as Borderless Fullscreen (Fabric): both capture normally.
 
 **A clip has another app's name, or the Game track records the wrong app.** PalaClips treats
-the app whose window fills the screen as the game, and some tools do that too. In Settings →
-Games, mark the tool as *Ignored*, or your game as *Game*: no unsorted app replaces it while it runs.
-Some Microsoft Store apps aren't recognized, even when marked as *Game*.
+the app whose window fills the screen as the game, along with any program from a Steam game
+folder, and some tools match that too. In Settings → Games, mark the tool as *Ignored*, or your
+game as *Game*: no unsorted app replaces it while it runs. Some Microsoft
+Store apps aren't recognized, even when marked as *Game*.
 
 **Does it work with anti-cheats?** PalaClips injects nothing into games. It only uses the
 Windows capture APIs (Windows Graphics Capture for the image, WASAPI for the sound). It was
@@ -157,11 +159,16 @@ if the GPU is saturated, the video may stutter, and an alert says so. In Setting
 quality → Advanced, "When the GPU is maxed out" → *Capture first* makes the video smooth, but the game
 loses about 7% fps. Capping the game's fps also leaves headroom.
 
-**Use the integrated GPU while gaming.** In Settings → Hardware, select the encoder beside
-the integrated GPU's model. Replay and recording use that card for capture, conversion and
-hardware encoding. Windows may still copy frames between GPUs. Automatic keeps the Windows
-default GPU and uses the CPU if it has no working hardware encoder. Software uses the default
-GPU for capture and the CPU for encoding.
+**Which GPU should I use?** Settings → Hardware shows the GPU driving the captured
+display, the capture GPU and the encoding device. For a window, the display is the one
+containing the window. The game may render on another GPU. Transferring frames between
+GPUs can increase memory traffic and latency.
+
+Automatic first tries the GPU driving that display when capture starts. If the display
+cannot be identified or that GPU cannot handle the requested video, PalaClips falls back
+to the Windows default GPU and its usual CPU fallback. You can still select a specific
+GPU for capture and encoding. Software uses the default GPU for capture and the CPU for
+encoding.
 
 The table shows the chroma sampling and bit depth read back from encoded test frames on
 the selected device. Each size is the largest width and height found for that combination.
@@ -173,8 +180,8 @@ Replay and recording still use 8-bit 4:2:0 and keep their own size limits.
 
 Choose a codec here for the replay and, if *Same as replay* is off, for recording.
 Switching cards replaces unsupported codecs with the first available format. Saving tests
-the chosen size and frame rate. Apply pending changes to restart an armed replay, which
-clears its buffer.
+the chosen size and frame rate. Applying a new card or replay codec restarts an armed replay
+and clears its buffer. A new recording codec does not.
 Restart the app after adding or replacing a graphics card in the PC. A missing pinned card requires a new selection.
 Before going back to a build without Hardware settings, select Automatic or Software and
 apply the change so that the older build can read the settings.

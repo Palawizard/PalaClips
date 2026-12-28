@@ -372,10 +372,14 @@ impl Facts<'_> {
     fn codec(&self, scope: QualityTab) -> Question {
         let video = scope.video(self.config);
         let encoder = self.config.video.encoder;
-        let codecs = self.encoders.codecs(self.language, encoder);
+        let other = self.config.record.video.map(|recording| match scope {
+            QualityTab::Replay => recording.codec,
+            QualityTab::Recording => self.config.video.codec,
+        });
+        let codecs = self.encoders.codecs(self.language, encoder, other);
         let help = self
             .encoders
-            .codec_help(self.language, encoder, video.codec);
+            .codec_help(self.language, encoder, video.codec, other);
         let label = self.text(match scope {
             QualityTab::Replay if self.config.record.video.is_none() => "settings.replay.codec",
             QualityTab::Replay => "settings.hardware.replayCodec",

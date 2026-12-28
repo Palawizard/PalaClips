@@ -102,6 +102,139 @@ fn install_test_encoders(app: &TestApp, opened: &Opened) -> (AdapterId, AdapterI
 }
 
 #[test]
+fn hardware_shows_the_display_capture_and_encoder_and_warns_only_across_cards() {
+    let app = TestApp::with_engine("hardware-output");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    opened.believe_armed();
+    let (_, integrated) = install_test_encoders(&app, &opened);
+    let encoders = app.core.encoders().expect("encoders");
+    let output = encoders
+        .iter()
+        .filter_map(|e| e.adapter.as_ref())
+        .find(|card| card.id == integrated)
+        .expect("integrated")
+        .clone();
+    let shown = QualitySettings::get(opened.page.ui());
+    let quality = opened.page.settings().quality();
+    quality.set_test_output(Some(output.clone()));
+    assert_eq!(shown.get_output_device(), "Integrated");
+    assert_eq!(shown.get_capture_device(), "Integrated");
+    assert_eq!(shown.get_device(), "Integrated");
+    assert!(!shown.get_cross_adapter());
+    opened.pick("Encodeur", "NVENC · Discrete");
+    opened.work_done();
+    quality.set_test_output(Some(output.clone()));
+    assert_eq!(shown.get_capture_device(), "Discrete");
+    assert!(shown.get_cross_adapter());
+    opened.item(AccessibleRole::Text, "L'affichage et la capture");
+    opened.resize(900, 600);
+    opened.assert_every_language_fits(&app);
+    opened.pick("Encodeur", "Logiciel · CPU");
+    opened.work_done();
+    quality.set_test_output(Some(output));
+    assert_eq!(shown.get_device(), "CPU");
+    assert_eq!(shown.get_capture_device(), "Discrete");
+    assert!(shown.get_cross_adapter());
+    quality.set_test_output(None);
+    assert!(!shown.get_cross_adapter());
+}
+
+#[test]
+fn the_card_of_the_screen_is_read_from_the_replay_page_on_and_never_blinks() {
+    let app = TestApp::with_engine("hardware-screen-read");
+    let card = palaclips_engine::encode::AdapterInfo {
+        id: AdapterId {
+            vendor: 1,
+            device: 2,
+            subsystem: 0,
+            location: AdapterLocation::Pci([2, 0, 0]),
+        },
+        name: "Screen card".into(),
+        is_default: false,
+    };
+    app.shell.show_the_screen_with(Some(card.clone()));
+    let opened = Opened::on_settings(&app, Section::Replay);
+    opened.work_done();
+    let output = || QualitySettings::get(opened.page.ui()).get_output_device();
+    opened.choose_section(Section::Hardware);
+    opened.settle();
+    assert_eq!(
+        output(),
+        "Screen card",
+        "still known while it is read again"
+    );
+    app.shell
+        .show_the_screen_with(Some(palaclips_engine::encode::AdapterInfo {
+            name: "Other card".into(),
+            ..card
+        }));
+    opened.receive(EngineEvent::SourceChanged {
+        source_mode: palaclips_engine::events::SourceMode {
+            width: 2560,
+            height: 1440,
+            refresh_hz: Some(60),
+        },
+    });
+    opened.work_done();
+    assert_eq!(output(), "Other card", "the source moved");
+    app.shell.show_the_screen_with(None);
+    opened.choose_section(Section::Replay);
+    opened.choose_section(Section::Hardware);
+    opened.work_done();
+    assert_eq!(output(), "Inconnu");
+}
+
+#[test]
+fn the_card_read_is_the_one_of_the_screen_captured() {
+    let app = TestApp::with_engine("hardware-screen-captured");
+    let other = palaclips_engine::config::CaptureTarget::Monitor {
+        device_name: "other".into(),
+        monitor_path: None,
+    };
+    app.core
+        .update(|settings| settings.engine.capture = other.clone())
+        .expect("another screen");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    opened.work_done();
+    let read = app.shell.screens_read();
+    assert!(!read.is_empty() && read.iter().all(|target| *target == other));
+}
+
+#[test]
+fn an_active_automatic_fallback_takes_precedence_over_the_prediction() {
+    let app = TestApp::with_engine("hardware-active");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    opened.believe_armed();
+    let (_, integrated) = install_test_encoders(&app, &opened);
+    let encoders = app.core.encoders().expect("encoders");
+    let output = encoders
+        .iter()
+        .filter_map(|e| e.adapter.as_ref())
+        .find(|card| card.id == integrated)
+        .expect("integrated")
+        .clone();
+    let mut event = palaclips_app_core::testing::capture_of(app.core.config(), &[]);
+    if let palaclips_engine::events::EngineEvent::CaptureStarted { active_encoder, .. } = &mut event
+    {
+        *active_encoder = EncoderChoice::Hardware;
+    }
+    app.receive(event);
+    opened
+        .page
+        .settings()
+        .quality()
+        .set_test_output(Some(output));
+    let shown = QualitySettings::get(opened.page.ui());
+    assert_eq!(shown.get_output_device(), "Integrated");
+    assert_eq!(shown.get_device(), "Discrete");
+    assert!(shown.get_cross_adapter());
+    assert_eq!(app.core.config().video.encoder, EncoderChoice::Auto);
+    opened.receive(crate::testing::state_changed(EngineState::Idle));
+    assert_eq!(shown.get_device(), "Integrated", "nothing is captured");
+    assert!(!shown.get_cross_adapter());
+}
+
+#[test]
 fn hardware_uses_the_cards_own_codecs_and_keeps_separate_recording_settings() {
     let app = TestApp::with_engine("hardware-choices");
     app.core
@@ -185,6 +318,64 @@ fn hardware_draws_only_the_selected_encoders_supported_formats() {
             .iter()
             .all(|row| row.limit == "检测中…" && row.chroma.is_empty() && row.depth.is_empty())
     );
+}
+
+#[test]
+#[ignore = "requires two distinct H.264 GPUs and a primary display attached to one of them"]
+fn real_display_and_second_gpu_update_the_hardware_warning() {
+    let app = TestApp::with_engine("hardware-dual-display");
+    app.core
+        .update(|settings| {
+            let video = &mut settings.engine.video;
+            video.encoder = EncoderChoice::Auto;
+            video.codec = VideoCodec::H264;
+            video.resolution = OutputResolution::Height { height: 720 };
+            video.fps = 60;
+        })
+        .expect("automatic 720p60");
+    let config = app.core.config();
+    let output = palaclips_engine::capture::output_adapter(&config.capture).expect("display");
+    app.shell.show_the_screen_with(Some(output.clone()));
+    let encoders = app.core.encoders().expect("hardware probes");
+    let hardware = || {
+        encoders
+            .iter()
+            .filter(|e| e.hardware && e.is_available() && e.codec == VideoCodec::H264)
+            .filter_map(|e| e.adapter.as_ref())
+    };
+    assert!(hardware().any(|card| card.id == output.id));
+    let other = hardware()
+        .find(|card| card.id != output.id && card.name != output.name)
+        .expect("second GPU with a different model name");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    let shown = QualitySettings::get(opened.page.ui());
+    let check = |name: &str, crosses: bool| {
+        assert_eq!(shown.get_output_device(), output.name.as_str());
+        assert_eq!(shown.get_capture_device(), name);
+        assert_eq!(shown.get_device(), name);
+        assert_eq!(shown.get_cross_adapter(), crosses);
+        assert_eq!(opened.footer().get_error(), "");
+    };
+    check(&output.name, false);
+    for card in [other, &output] {
+        let picker = shown.get_questions().row_data(0).expect("encoder");
+        let row = picker
+            .choices
+            .iter()
+            .find(|r| r.text.contains(&card.name))
+            .expect("GPU");
+        opened.pick("Encodeur", &row.text);
+        opened.work_done();
+        check(&card.name, card.id != output.id);
+        assert_eq!(
+            app.core.config().video.encoder,
+            EncoderChoice::Device(card.id)
+        );
+    }
+    opened.pick("Encodeur", "Automatique");
+    opened.work_done();
+    check(&output.name, false);
+    assert_eq!(app.core.config().video.encoder, EncoderChoice::Auto);
 }
 
 #[test]

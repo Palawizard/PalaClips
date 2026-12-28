@@ -42,7 +42,7 @@ impl Core {
         let config = calibration_config(&self.config, &own_exe);
         let was_armed = self.pipeline.is_some();
         self.disarm();
-        match Pipeline::start(&config, &self.events) {
+        match Pipeline::start(&config, &self.events, false) {
             Ok(pipeline) => self.pipeline = Some(pipeline),
             Err(error) => {
                 if was_armed {

@@ -4,6 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::view::format::{UNKNOWN, dimensions};
+use palaclips_engine::EngineConfig;
+use palaclips_engine::config::EncoderChoice;
 use palaclips_engine::encode::{EncoderInfo, EncoderTarget, FormatCapability};
 use slint::Global;
 
@@ -22,6 +24,35 @@ pub(super) struct Probes {
 }
 
 impl QualitySection {
+    pub(in crate::settings) fn read_output(&self) {
+        let target = self.draft.config().capture;
+        self.state.borrow_mut().encoders.look_at(&target);
+        let asked = target.clone();
+        self.worker.run(
+            move |core| core.output_adapter(&asked),
+            move |output| {
+                window::with_page(|page| {
+                    let quality = page.settings().quality();
+                    if quality.draft.config().capture == target {
+                        let mut state = quality.state.borrow_mut();
+                        state.encoders.set_output(&target, output);
+                        drop(state);
+                        page.settings().refresh();
+                    }
+                });
+            },
+        );
+    }
+
+    fn hardware_choice(&self, config: &EngineConfig) -> EncoderChoice {
+        if self.draft.armed()
+            && let Some(active) = self.core.active_encoder_for(config)
+        {
+            return active;
+        }
+        self.state.borrow().encoders.selected(config)
+    }
+
     pub(super) fn offer_the_test(self: &Rc<Self>) {
         let section = Rc::downgrade(self);
         on!(
@@ -29,7 +60,7 @@ impl QualitySection {
             section,
             on_probe_again,
             |section| {
-                let choice = section.draft.config().video.encoder;
+                let choice = section.hardware_choice(&section.draft.config());
                 {
                     let state = section.state.borrow();
                     let encoders = state.encoders.capabilities(choice);
@@ -46,7 +77,13 @@ impl QualitySection {
         let state = self.state.borrow();
         let facts = self.facts(&state, &config);
         let shown = QualitySettings::get(&self.ui);
-        let choice = config.video.encoder;
+        let choice = self.hardware_choice(&config);
+        let output = state.encoders.output();
+        let capture = state.encoders.capture_card(choice);
+        let unknown = text(facts.language, "settings.hardware.unknown");
+        shown.set_output_device(state.encoders.output_name(facts.language).into());
+        shown.set_capture_device(capture.map_or(unknown.as_str(), |card| &card.name).into());
+        shown.set_cross_adapter(output.zip(capture).is_some_and(|(a, b)| a.id != b.id));
         shown.set_device(state.encoders.processor_name(facts.language, choice).into());
         let encoders = state.encoders.capabilities(choice);
         let capturing = self.draft.armed();
@@ -58,6 +95,16 @@ impl QualitySection {
         let waits = waits.then(|| text(facts.language, "settings.hardware.waiting"));
         shown.set_test_waits(waits.unwrap_or_default().into());
         self.draw_the_questions(facts.hardware_questions());
+    }
+
+    #[cfg(test)]
+    pub(in crate::settings) fn set_test_output(
+        &self,
+        output: Option<palaclips_engine::encode::AdapterInfo>,
+    ) {
+        let target = self.draft.config().capture;
+        self.state.borrow_mut().encoders.set_output(&target, output);
+        self.draw_hardware();
     }
 
     #[cfg(test)]

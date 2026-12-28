@@ -278,10 +278,13 @@
     },
     "hardware": {
       "link": "编码器与视频格式",
-      "help": "选择显卡后，回放和录屏都用它采集画面并编码。选择软件编码时，默认显卡负责采集，CPU 负责编码。",
+      "help": "自动模式优先尝试为目标显示器输出画面的显卡。也可以手动指定回放和录屏使用的显卡。选择软件编码时，默认显卡负责采集，CPU 负责编码。",
       "replayCodec": "回放编码格式",
       "recordCodec": "录屏编码格式",
-      "device": "处理设备",
+      "outputDevice": "显示输出显卡",
+      "captureDevice": "采集显卡",
+      "device": "编码设备",
+      "crossAdapter": "显示输出和采集使用了不同的显卡。跨显卡传输画面可能增加内存带宽占用和延迟。",
       "formats": "支持的编码格式",
       "chroma": "色度采样",
       "depth": "位深",
@@ -394,7 +397,7 @@
       "readers": "Discord 和 NVIDIA 覆盖层不会向 Windows 注册快捷键，因此 PalaClips 无法检测与它们的冲突。请在 Discord 的“设置 → 快捷键”中检查，并按 Alt+Z 打开 NVIDIA 覆盖层，查看“设置 → 键盘快捷键”。"
     },
     "games": {
-      "help": "PalaClips 会将窗口占满屏幕的应用视为游戏。可忽略被误判的应用，也可手动添加未识别的游戏。部分 Microsoft Store 应用即使设为“游戏”也无法识别。",
+      "help": "PalaClips 会将窗口占满屏幕的应用视为游戏；通过 Steam 安装的游戏在窗口模式下也能识别。可忽略被误判的应用，也可手动添加未识别的游戏。部分 Microsoft Store 应用即使设为“游戏”也无法识别。",
       "windowCapture": "捕获窗口时，PalaClips 始终将该窗口所属的应用视为游戏。只有捕获屏幕时才会使用此列表。",
       "listed": "已分类的应用",
       "empty": "暂无已分类的应用。",
@@ -447,6 +450,7 @@
       "disk": "磁盘",
       "codec": "编码格式",
       "codecUnavailable": "此显卡不支持 {codecs}。",
+      "codecOnAnotherCard": "与另一个所选编码格式不在同一张显卡上：{codecs}。",
       "codecUnavailableCpu": "此 CPU 不支持 {codecs}。",
       "codecFallbackCpu": "CPU 不支持 {codec}，已改用 {fallback}。",
       "encoder": "编码器",
@@ -840,7 +844,8 @@
     "not_a_video": "此文件中没有可读取的视频轨道。",
     "target_too_small": "当前目标大小不足以容纳整段视频。请将目标大小设为至少 {min_mb} MB。",
     "over_target": "尝试 3 次后，文件仍超过目标大小。请降低分辨率或调高目标大小。",
-    "record_encoder_cpu": "显卡无法同时编码第二路视频（{reason}），录屏已改用 CPU 编码。"
+    "record_encoder_cpu": "显卡无法同时编码第二路视频（{reason}），录屏已改用 CPU 编码。",
+    "replay_encoder_cpu": "屏幕所在的显卡无法编码视频（{reason}），已改用 CPU 编码，可能会影响游戏流畅度。"
   },
   "player": {
     "back": "返回片段库",

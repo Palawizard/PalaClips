@@ -5,6 +5,28 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [2.3.0] - 2026-12-28
+
+### Ajouté
+- Un jeu installé par Steam est reconnu même en mode fenêtré : piste Jeu, armement automatique et nom des
+  clips. Une appli Steam qui n'est pas un jeu s'ignore dans Réglages → Jeux. Idée de @Well2333 (#201).
+
+### Modifié
+- Réglages → Matériel indique quelles cartes pilotent l'écran, capturent et encodent.
+  Un avertissement signale le coût possible d'un transfert entre cartes. Le mode
+  automatique essaie d'abord la carte de l'écran, sans modifier un choix manuel.
+  Code de @Well2333 (#203).
+- Réglages → Matériel, en mode automatique : quand aucune carte ne fait à la fois le codec du replay et celui de
+  l'enregistrement, le codec est grisé et la raison s'affiche. Si la carte de l'écran n'est pas celle par défaut,
+  qu'elle refuse le replay et que le processeur prend le relais, une alerte le dit.
+
+### Corrigé
+- Panneau Performances : la part du processeur ne dépasse plus 100 %.
+- Enregistrement dans une autre qualité que le replay, encodeur sur Automatique : quand la carte graphique
+  encode le replay et que le processeur prend l'enregistrement, l'alerte ne manque plus.
+- Piste d'une application : quand l'application se ferme, la piste ne se rattache plus à elle en boucle
+  pendant une demi-seconde.
+
 ## [2.2.0] - 2026-12-26
 
 ### Ajouté

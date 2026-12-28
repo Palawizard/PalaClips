@@ -278,10 +278,13 @@
     },
     "hardware": {
       "link": "Encodeur et codecs vidéo",
-      "help": "La carte choisie capture et encode le replay et les enregistrements. En mode logiciel, la carte par défaut capture et le processeur encode.",
+      "help": "Le mode automatique essaie d'abord la carte qui pilote l'écran visé. Une autre carte peut être choisie pour le replay et les enregistrements. En mode logiciel, la carte par défaut capture et le processeur encode.",
       "replayCodec": "Codec du replay",
       "recordCodec": "Codec de l'enregistrement",
-      "device": "Périphérique",
+      "outputDevice": "Carte de l'écran",
+      "captureDevice": "Carte de capture",
+      "device": "Encodage",
+      "crossAdapter": "L'affichage et la capture utilisent deux cartes différentes. Le transfert des images entre elles peut consommer davantage de bande passante mémoire et augmenter la latence.",
       "formats": "Codecs pris en charge",
       "chroma": "Chroma",
       "depth": "Profondeur",
@@ -394,7 +397,7 @@
       "readers": "Discord et l'overlay NVIDIA lisent le clavier sans déclarer leurs raccourcis à Windows : vérifie‑les (Discord : Paramètres → Raccourcis ; NVIDIA : Alt+Z → Paramètres → Raccourcis clavier)."
     },
     "games": {
-      "help": "PalaClips prend pour un jeu l'appli dont la fenêtre couvre tout l'écran. Si une appli est prise pour un jeu, ignore-la ; si un jeu n'est pas reconnu, ajoute-le. Certaines applis du Microsoft Store ne sont pas reconnues, même classées en « Jeu ».",
+      "help": "PalaClips prend pour un jeu l'appli dont la fenêtre couvre tout l'écran, et un jeu installé par Steam même en mode fenêtré. Si une appli est prise pour un jeu, ignore-la ; si un jeu n'est pas reconnu, ajoute-le. Certaines applis du Microsoft Store ne sont pas reconnues, même classées en « Jeu ».",
       "windowCapture": "Tu captures une fenêtre : son appli est toujours le jeu. Cette liste sert quand tu captures un écran.",
       "listed": "Applis classées",
       "empty": "Aucune appli classée.",
@@ -447,6 +450,7 @@
       "disk": "Sur le disque",
       "codec": "Codec",
       "codecUnavailable": "Indisponible sur cette carte graphique : {codecs}.",
+      "codecOnAnotherCard": "Pas sur la même carte graphique que l'autre codec choisi : {codecs}.",
       "codecUnavailableCpu": "Indisponible sur le processeur : {codecs}.",
       "codecFallbackCpu": "{codec} indisponible sur le processeur : {fallback} est utilisé à la place.",
       "encoder": "Encodeur",
@@ -840,7 +844,8 @@
     "not_a_video": "Ce fichier n'a pas de piste vidéo lisible.",
     "target_too_small": "Cible trop petite pour cette durée : il faut au moins {min_mb} Mo.",
     "over_target": "Le fichier dépasse encore la cible après trois essais : choisis une résolution plus basse ou une cible plus grande.",
-    "record_encoder_cpu": "La carte graphique a refusé un 2e encodage ({reason}) : l'enregistrement est encodé par le processeur."
+    "record_encoder_cpu": "La carte graphique a refusé un 2e encodage ({reason}) : l'enregistrement est encodé par le processeur.",
+    "replay_encoder_cpu": "La carte graphique de l'écran a refusé la vidéo ({reason}) : elle est encodée par le processeur, ce qui peut ralentir le jeu."
   },
   "player": {
     "back": "Retour à la galerie",

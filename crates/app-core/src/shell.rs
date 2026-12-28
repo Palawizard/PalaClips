@@ -4,6 +4,8 @@ use std::sync::mpsc::Sender;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::EngineError;
 use palaclips_engine::chime::Sound;
+use palaclips_engine::config::CaptureTarget;
+use palaclips_engine::encode::AdapterInfo;
 use palaclips_engine::events::EngineEvent;
 use palaclips_engine::foreground::{ForegroundWatch, ForegroundWindow};
 
@@ -64,5 +66,10 @@ pub trait Shell: std::fmt::Debug + Send + Sync + 'static {
 
     fn is_running(&self, exe_name: &str) -> bool {
         palaclips_engine::sources::is_running(exe_name)
+    }
+
+    // The graphics card that shows the screen of this target.
+    fn output_adapter(&self, target: &CaptureTarget) -> Option<AdapterInfo> {
+        palaclips_engine::capture::output_adapter(target)
     }
 }

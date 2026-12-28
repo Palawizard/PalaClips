@@ -117,6 +117,7 @@ impl SettingsPage {
 
     pub fn show(&self) {
         self.shown.set(true);
+        self.read_output_if_needed();
         match self.section.get() {
             Section::Replay | Section::Hardware => self.quality.open(),
             Section::Games => self.games.open(),
@@ -146,8 +147,15 @@ impl SettingsPage {
 
     pub fn receive(&self, event: &EngineEvent) {
         if changes_the_source(event) {
+            self.read_output_if_needed();
             self.quality.source_changed();
             self.refresh();
+        }
+    }
+
+    fn read_output_if_needed(&self) {
+        if self.shown.get() && matches!(self.section.get(), Section::Replay | Section::Hardware) {
+            self.quality.read_output();
         }
     }
 
