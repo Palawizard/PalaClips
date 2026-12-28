@@ -166,11 +166,16 @@ Réglages → Replay et qualité → Avancé, "Quand le GPU est à fond" → *Pr
 rend la vidéo fluide, mais le jeu perd environ 7 % de fps. Limiter les fps du jeu laisse aussi de la
 marge.
 
-**Utiliser le GPU intégré pendant le jeu.** Dans Réglages → Matériel, choisis l'encodeur
-associé au modèle de ton GPU intégré. La capture, la conversion et l'encodage du replay et de
-l'enregistrement passent par cette carte. Windows peut encore copier des images entre GPU.
-Le mode automatique conserve la carte par défaut de Windows et utilise le processeur si elle
-n'a pas d'encodeur disponible. En mode logiciel, la carte par défaut assure la capture.
+**Quelle carte graphique choisir ?** Réglages → Matériel indique la carte qui pilote
+l'écran, celle qui capture et le périphérique qui encode. Pour une fenêtre, l'écran est
+celui où elle se trouve. Le jeu peut utiliser une autre carte. Le transfert des images
+entre deux cartes peut augmenter le trafic mémoire et la latence.
+
+Au démarrage de la capture, le mode automatique essaie en priorité la carte de cet écran.
+Si l'écran est inconnu ou si la carte refuse la vidéo demandée, PalaClips reprend son
+choix habituel, la carte par défaut de Windows puis le processeur si nécessaire. Tu peux
+toujours imposer une carte pour la capture et l'encodage. En mode logiciel, la carte par
+défaut capture et le processeur encode.
 
 Le tableau indique le sous-échantillonnage et la profondeur de couleur des images de test
 encodées puis décodées pour chaque codec du périphérique choisi. Un astérisque indique

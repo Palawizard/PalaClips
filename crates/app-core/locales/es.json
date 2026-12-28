@@ -278,10 +278,13 @@
     },
     "hardware": {
       "link": "Codificador y códecs de vídeo",
-      "help": "La tarjeta elegida captura y codifica las repeticiones y grabaciones. Con la codificación por software, la tarjeta predeterminada captura y la CPU codifica.",
+      "help": "El modo automático prueba primero la tarjeta que controla la pantalla de destino. Puedes elegir otra para las repeticiones y grabaciones. Con la codificación por software, la tarjeta predeterminada captura y la CPU codifica.",
       "replayCodec": "Códec de repetición",
       "recordCodec": "Códec de grabación",
-      "device": "Dispositivo",
+      "outputDevice": "GPU de la pantalla",
+      "captureDevice": "GPU de captura",
+      "device": "Codificación",
+      "crossAdapter": "La pantalla y la captura usan GPU distintas. Transferir imágenes entre ellas puede aumentar el uso del ancho de banda de la memoria y la latencia.",
       "formats": "Códecs compatibles",
       "chroma": "Croma",
       "depth": "Profundidad",
@@ -447,6 +450,7 @@
       "disk": "En disco",
       "codec": "Códec",
       "codecUnavailable": "No disponible en esta tarjeta gráfica: {codecs}.",
+      "codecOnAnotherCard": "No está en la misma tarjeta gráfica que el otro códec elegido: {codecs}.",
       "codecUnavailableCpu": "No disponible en el procesador: {codecs}.",
       "codecFallbackCpu": "{codec} no está disponible en el procesador: se usa {fallback}.",
       "encoder": "Codificador",
@@ -840,7 +844,8 @@
     "not_a_video": "Este archivo no tiene ninguna pista de vídeo legible.",
     "target_too_small": "Objetivo demasiado pequeño para esta duración: hacen falta al menos {min_mb} MB.",
     "over_target": "El archivo sigue por encima del objetivo tras tres intentos: elige una resolución menor o un objetivo mayor.",
-    "record_encoder_cpu": "La tarjeta gráfica no admite una segunda codificación ({reason}): la grabación la codifica el procesador."
+    "record_encoder_cpu": "La tarjeta gráfica no admite una segunda codificación ({reason}): la grabación la codifica el procesador.",
+    "replay_encoder_cpu": "La tarjeta gráfica de la pantalla ha rechazado el vídeo ({reason}): lo codifica el procesador, lo que puede ralentizar el juego."
   },
   "player": {
     "back": "Volver a la galería",

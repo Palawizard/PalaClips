@@ -278,10 +278,13 @@
     },
     "hardware": {
       "link": "Encoder and video codecs",
-      "help": "The selected graphics card captures and encodes both replay and recordings. With software encoding, the default card captures and the CPU encodes.",
+      "help": "Automatic tries the GPU driving the target display first. You can choose another GPU for replay and recording. With software encoding, the default GPU captures and the CPU encodes.",
       "replayCodec": "Replay codec",
       "recordCodec": "Recording codec",
-      "device": "Processing device",
+      "outputDevice": "Display output GPU",
+      "captureDevice": "Capture GPU",
+      "device": "Encoding device",
+      "crossAdapter": "Display output and capture use different GPUs. Transferring frames between them may increase memory bandwidth use and latency.",
       "formats": "Supported codecs",
       "chroma": "Chroma",
       "depth": "Bit depth",
@@ -447,6 +450,7 @@
       "disk": "On disk",
       "codec": "Codec",
       "codecUnavailable": "Not available on this graphics card: {codecs}.",
+      "codecOnAnotherCard": "Not on the same graphics card as the other codec chosen: {codecs}.",
       "codecUnavailableCpu": "Not available on the processor: {codecs}.",
       "codecFallbackCpu": "{codec} isn't available on the processor: {fallback} is used instead.",
       "encoder": "Encoder",
@@ -840,7 +844,8 @@
     "not_a_video": "This file has no readable video track.",
     "target_too_small": "Target too small for this length: it needs at least {min_mb} MB.",
     "over_target": "The file is still over the target after three attempts: pick a lower resolution or a larger target.",
-    "record_encoder_cpu": "The graphics card refused a second encode ({reason}): the recording is encoded by the processor."
+    "record_encoder_cpu": "The graphics card refused a second encode ({reason}): the recording is encoded by the processor.",
+    "replay_encoder_cpu": "The graphics card of the screen refused the video ({reason}): the processor encodes it, which can slow the game down."
   },
   "player": {
     "back": "Back to the gallery",

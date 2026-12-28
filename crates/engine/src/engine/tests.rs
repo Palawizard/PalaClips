@@ -17,6 +17,7 @@ use crate::foreground::CurrentGame;
 use crate::record::Recorder;
 use crate::replay::PostRollCut;
 
+mod cards;
 mod closed_window;
 mod writing;
 
@@ -34,6 +35,8 @@ fn stopped_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
         recording: None,
         restart_pending: false,
         tries: Tries::default(),
+        on_the_screen_card: false,
+        keep_the_card: false,
         writers: Writers::default(),
     };
     (core, received)
@@ -81,6 +84,8 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
         recorder: None,
         pending_record: None,
         record_output: None,
+        active: crate::config::EncoderChoice::Cpu,
+        two_cards: false,
         post_roll: None,
         encoder: EncoderInfo {
             adapter: None,

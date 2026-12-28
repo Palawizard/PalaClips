@@ -2,6 +2,7 @@ use palaclips_engine::config::{AdapterId, AdapterLocation};
 use palaclips_engine::encode::AdapterInfo;
 
 use super::*;
+use crate::i18n::phrase;
 
 const SOURCE: u32 = 1440;
 
@@ -60,6 +61,194 @@ fn disabled<T: Copy>(offers: &[Offer<T>]) -> Vec<bool> {
     offers.iter().map(|offer| offer.disabled).collect()
 }
 
+#[test]
+fn automatic_prefers_the_output_only_when_it_can_handle_both_codecs() {
+    let default = card(1, true);
+    let output = card(2, false);
+    let mut encoders = Encoders::default();
+    encoders.answered(Ok(vec![
+        of_card(&default, VideoCodec::H264),
+        of_card(&default, VideoCodec::Av1),
+        of_card(&output, VideoCodec::H264),
+    ]));
+    let mut settings = config(60, OutputResolution::Native, VideoCodec::H264);
+    assert_eq!(encoders.selected(&settings), EncoderChoice::Hardware);
+    encoders.set_output(&CaptureTarget::PrimaryMonitor, Some(output.clone()));
+    assert_eq!(
+        encoders.selected(&settings),
+        EncoderChoice::Device(output.id)
+    );
+    assert_eq!(settings.video.encoder, EncoderChoice::Auto);
+    assert_eq!(encoders.capture_card(EncoderChoice::Cpu), Some(&default));
+    settings.record.video = Some(RecordVideo {
+        codec: VideoCodec::Av1,
+        ..RecordVideo::from_video(&settings.video)
+    });
+    assert_eq!(encoders.selected(&settings), EncoderChoice::Hardware);
+    settings.video.encoder = EncoderChoice::Device(output.id);
+    assert_eq!(encoders.selected(&settings), settings.video.encoder);
+    encoders.set_output(&CaptureTarget::PrimaryMonitor, None);
+    assert_eq!(encoders.selected(&settings), settings.video.encoder);
+}
+
+fn on_two_cards(target: &CaptureTarget) -> Encoders {
+    let (default, output) = (card(1, true), card(2, false));
+    let mut encoders = Encoders::default();
+    encoders.answered(Ok(vec![
+        of_card(&default, VideoCodec::H264),
+        of_card(&default, VideoCodec::Hevc),
+        of_card(&output, VideoCodec::H264),
+        of_card(&output, VideoCodec::Av1),
+    ]));
+    encoders.set_output(target, Some(output));
+    encoders
+}
+
+fn offered(encoders: &Encoders, other: Option<VideoCodec>) -> Vec<VideoCodec> {
+    let codecs = encoders.codecs(Language::En, EncoderChoice::Auto, other);
+    let offered = codecs.into_iter().filter(|codec| !codec.disabled);
+    offered.map(|codec| codec.value).collect()
+}
+
+#[test]
+fn automatic_only_offers_codecs_one_card_can_make_together() {
+    let encoders = on_two_cards(&CaptureTarget::PrimaryMonitor);
+    let sorted = |codecs: &[VideoCodec]| -> Vec<_> {
+        CODECS.into_iter().filter(|c| codecs.contains(c)).collect()
+    };
+    for (other, together) in [
+        (None, &CODECS[..]),
+        (Some(VideoCodec::H264), &CODECS[..]),
+        (
+            Some(VideoCodec::Hevc),
+            &[VideoCodec::H264, VideoCodec::Hevc],
+        ),
+        (Some(VideoCodec::Av1), &[VideoCodec::H264, VideoCodec::Av1]),
+    ] {
+        assert_eq!(offered(&encoders, other), sorted(together), "{other:?}");
+    }
+    let help = |other| {
+        let auto = EncoderChoice::Auto;
+        encoders.codec_help(Language::En, auto, VideoCodec::H264, other)
+    };
+    assert_eq!(help(None), None);
+    let apart = help(Some(VideoCodec::Hevc)).expect("AV1 is on the other card");
+    assert!(
+        apart.contains("same graphics card") && apart.contains("AV1"),
+        "{apart}"
+    );
+}
+
+#[test]
+fn the_card_of_the_screen_is_only_left_for_one_that_makes_both_videos() {
+    use palaclips_engine::config::RecordVideo;
+    let (default, output) = (card(1, true), card(2, false));
+    let mut config = EngineConfig::default();
+    config.video.codec = VideoCodec::Hevc;
+    config.record.video = Some(RecordVideo {
+        codec: VideoCodec::H264,
+        ..RecordVideo::from_video(&config.video)
+    });
+    let on_the_screen = EncoderChoice::Device(output.id);
+    for (on_default, expected) in [
+        (vec![VideoCodec::H264], on_the_screen),
+        (
+            vec![VideoCodec::H264, VideoCodec::Hevc],
+            EncoderChoice::Hardware,
+        ),
+    ] {
+        let mut encoders = Encoders::default();
+        let on_default = on_default.into_iter().map(|codec| of_card(&default, codec));
+        let on_output = [of_card(&output, VideoCodec::Hevc)];
+        encoders.answered(Ok(on_default.chain(on_output).collect()));
+        encoders.set_output(&CaptureTarget::PrimaryMonitor, Some(output.clone()));
+        assert_eq!(encoders.selected(&config), expected);
+    }
+}
+
+#[test]
+fn a_codec_no_card_has_does_not_take_the_others_away() {
+    let (default, output) = (card(1, true), card(2, false));
+    let mut encoders = Encoders::default();
+    encoders.answered(Ok(vec![
+        of_card(&default, VideoCodec::H264),
+        of_card(&default, VideoCodec::Hevc),
+        of_card(&output, VideoCodec::H264),
+    ]));
+    encoders.set_output(&CaptureTarget::PrimaryMonitor, Some(output));
+    let working = [VideoCodec::H264, VideoCodec::Hevc];
+    assert_eq!(offered(&encoders, Some(VideoCodec::Av1)), working);
+}
+
+#[test]
+fn a_codec_missing_everywhere_is_not_told_as_one_of_another_card() {
+    let (default, output) = (card(1, true), card(2, false));
+    let mut encoders = Encoders::default();
+    encoders.answered(Ok(vec![
+        of_card(&default, VideoCodec::H264),
+        of_card(&output, VideoCodec::Hevc),
+    ]));
+    encoders.set_output(&CaptureTarget::PrimaryMonitor, Some(output));
+    let (auto, h264) = (EncoderChoice::Auto, VideoCodec::H264);
+    let told = encoders.codec_help(Language::Fr, auto, h264, Some(h264));
+    let said = |key, codec: &str| phrase(Language::Fr, key, &[("codecs", codec.into())]);
+    let nowhere = said("settings.replay.codecUnavailable", "AV1");
+    let apart = said("settings.replay.codecOnAnotherCard", "HEVC");
+    assert_eq!(told, Some(format!("{nowhere} {apart}")));
+}
+
+#[test]
+fn a_window_is_only_offered_what_the_default_card_makes() {
+    let window = CaptureTarget::Window {
+        exe_name: "game.exe".into(),
+        title_hint: None,
+    };
+    let encoders = on_two_cards(&window);
+    let offered = offered(&encoders, None);
+    assert!(!offered.contains(&VideoCodec::Av1), "{offered:?}");
+    assert_eq!(offered.len(), 2);
+}
+
+#[test]
+fn going_back_to_automatic_keeps_both_videos_on_one_card() {
+    let mut encoders = on_two_cards(&CaptureTarget::PrimaryMonitor);
+    let mut settings = config(60, OutputResolution::Native, VideoCodec::Hevc);
+    settings.record.video = Some(RecordVideo {
+        codec: VideoCodec::Av1,
+        ..RecordVideo::from_video(&settings.video)
+    });
+    settings.video.encoder = EncoderChoice::Cpu;
+    encoders.choose(&mut settings, EncoderChoice::Auto, SOURCE);
+    assert_eq!(settings.video.encoder, EncoderChoice::Auto);
+    assert_eq!(settings.video.codec, VideoCodec::Hevc);
+    assert_eq!(settings.record_video().codec, VideoCodec::H264);
+}
+
+#[test]
+fn the_card_of_the_screen_is_kept_until_the_target_changes() {
+    let screen = CaptureTarget::PrimaryMonitor;
+    let mut encoders = Encoders::default();
+    let name = |encoders: &Encoders| encoders.output_name(Language::En);
+    assert_eq!(name(&encoders), UNKNOWN);
+    encoders.set_output(&screen, None);
+    assert_eq!(name(&encoders), "Unknown");
+    encoders.set_output(&screen, Some(card(2, false)));
+    encoders.look_at(&screen);
+    assert_eq!(name(&encoders), "Same model");
+    encoders.look_at(&CaptureTarget::Monitor {
+        device_name: "other".into(),
+        monitor_path: None,
+    });
+    assert_eq!(name(&encoders), UNKNOWN);
+}
+
+#[test]
+fn an_automatic_choice_becomes_the_processor_only_once_the_list_is_read() {
+    let settings = config(60, OutputResolution::Native, VideoCodec::H264);
+    assert_eq!(Encoders::default().selected(&settings), EncoderChoice::Auto);
+    assert_eq!(known(&[]).selected(&settings), EncoderChoice::Cpu);
+}
+
 fn help(encoders: &Encoders, choice: EncoderChoice) -> Option<(String, bool)> {
     let help = encoders.help(Language::Fr, choice);
     help.map(|help| (help.text, help.warns))
@@ -81,7 +270,7 @@ fn nothing_is_missing_nor_lowered_while_the_encoders_are_unknown() {
             disabled(&encoders.choices(Language::Fr, EncoderChoice::Auto)),
             [false; 3]
         );
-        let codecs = encoders.codecs(Language::Fr, EncoderChoice::Auto);
+        let codecs = encoders.codecs(Language::Fr, EncoderChoice::Auto, None);
         assert_eq!(disabled(&codecs), [false; 3]);
         let mut chosen = fast.clone();
         chosen.video.encoder = EncoderChoice::Hardware;
@@ -294,7 +483,10 @@ fn a_missing_saved_adapter_stays_visible_and_cannot_offer_another_cards_codecs()
     let choices = encoders.choices(Language::ZhCn, saved);
     assert!(choices.iter().any(|row| row.value == saved && row.disabled));
     assert!(encoders.capabilities(saved).is_empty());
-    assert_eq!(disabled(&encoders.codecs(Language::ZhCn, saved)), [true; 3]);
+    assert_eq!(
+        disabled(&encoders.codecs(Language::ZhCn, saved, None)),
+        [true; 3]
+    );
     assert!(encoders.help(Language::ZhCn, saved).expect("missing").warns);
 }
 
@@ -303,7 +495,7 @@ fn a_computer_without_a_working_card_says_it_and_only_offers_its_processor() {
     let encoders = known(&[]);
     let choices = encoders.choices(Language::Fr, EncoderChoice::Auto);
     assert_eq!(disabled(&choices), [false, true, false]);
-    let codecs = encoders.codecs(Language::Fr, EncoderChoice::Auto);
+    let codecs = encoders.codecs(Language::Fr, EncoderChoice::Auto, None);
     assert_eq!(disabled(&codecs), [false, true, false]);
     let expected = said("settings.replay.encoderCpuNoGpu", true);
     assert_eq!(help(&encoders, EncoderChoice::Auto), expected);
@@ -325,7 +517,7 @@ fn the_help_names_the_chip_that_encodes() {
 #[test]
 fn the_codecs_that_are_missing_are_named() {
     let codec_help =
-        |encoders: &Encoders, choice, codec| encoders.codec_help(Language::En, choice, codec);
+        |encoders: &Encoders, choice, codec| encoders.codec_help(Language::En, choice, codec, None);
     let some = known(&[VideoCodec::H264]);
     let on_the_card = codec_help(&some, EncoderChoice::Hardware, VideoCodec::H264);
     let expected = "Not available on this graphics card: HEVC, AV1.";

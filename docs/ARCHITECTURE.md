@@ -235,7 +235,7 @@ charges :
   Windows, `hw_encoding=0`, CBR) et `libsvtav1` (`rtc=1:rc=2:lp=2`, M10 jusqu'à 720p30, M12
   au-delà), tous détectés par un encodage de test réel (`video_encoders`, `EncoderInfo.hardware`).
   Réglages → Matériel regroupe le choix de l'encodeur et des codecs de replay et d'enregistrement.
-  `video.encoder` conserve les valeurs `auto` (GPU par défaut, sinon CPU), `hardware` (GPU par
+  `video.encoder` conserve les valeurs `auto` (priorité à la carte de l'écran), `hardware` (GPU par
   défaut exigé) et `cpu` du format 3. Le format 4 protège le choix explicite `{ "device": … }`
   des anciennes versions. Revenir à un choix générique rétablit le format 3 sur disque.
 - `capture_encoders` teste chaque carte DXGI en 720p60 sur son propre périphérique D3D11.
@@ -244,8 +244,25 @@ charges :
   changer au redémarrage. Une carte choisie absente produit `adapter_unavailable`.
   `working_encoder` et le test du format de sortie respectent ce choix. Le fil `palaclips-wgc`
   crée la session Windows Graphics Capture sur la carte choisie. La première texture est
-  vérifiée avant d'ouvrir l'encodeur et partagée avec le second flux. Le choix automatique,
-  la lecture, l'export et la compression conservent leur périphérique par défaut.
+  vérifiée avant d'ouvrir l'encodeur et partagée avec le second flux. La lecture, l'export
+  et la compression conservent leur périphérique par défaut.
+- En mode automatique, le moniteur cible ou celui de la fenêtre donne le nom GDI.
+  `QueryDisplayConfig` relie ce nom au LUID de sortie, puis DXGI à la carte. En cas
+  d'ambiguïté, aucune carte n'est déduite. La validation et le démarrage essaient
+  d'abord la carte de l'écran puis le choix habituel de Windows (`try_capture_route`). Si la
+  carte de l'écran refuse l'enregistrement et que l'autre fait les deux vidéos, l'autre sert
+  dès l'armement ; si elle ne s'ouvre pas, le replay revient sur la carte de l'écran. Sinon le replay reste sur la carte de l'écran et l'enregistrement passe au
+  processeur (`record_encoder_cpu`). Changer la qualité d'enregistrement ne redémarre jamais
+  le replay : le choix de carte est refait au prochain armement. Matériel ne propose ensemble
+  que des codecs qu'une même carte fait. Une fenêtre peut changer d'écran : seuls les codecs
+  de la carte par défaut lui sont proposés, et ses réglages ne sont essayés que sur elle. Après une coupure, une carte qui ne répond pas
+  encore garde sa place jusqu'au dernier essai ; un codec ou un format refusé passe tout de
+  suite à l'autre carte. Si la carte de l'écran refuse la vidéo et que le processeur
+  l'encode, l'alerte `replay_encoder_cpu` le dit. Une carte de l'écran illisible n'est notée
+  que dans le journal. Le journal nomme la carte utilisée et la raison d'un repli. Une carte imposée ne
+  passe pas par ce repli. Le choix effectif de la session reste en mémoire sans
+  remplacer `auto` dans les réglages. Matériel compare les identifiants des cartes,
+  sans présumer de celle qui calcule les images du jeu.
 - Dans Matériel, un processus `--probe-video-formats` par encodeur reçoit le choix de carte
   et de codec sur son entrée standard. La page conserve les résultats par carte et encodeur,
   annule la mesure en quittant la page ou en changeant de carte et permet de la relancer.
@@ -621,9 +638,9 @@ tient `AppStatus.clip_ends_at_ms`, heure de fin en ms Unix), `alert { severity, 
 affiché, `message` en anglais pour les journaux et la CLI), `alert_cleared { code }` (la
 condition d'une alerte a disparu : l'app la retire de `AppStatus.alerts`). Alertes de capture
 (`events::CAPTURE_ALERTS` : `capture_source_rate_limited`, `capture_gpu_saturated`,
-`cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `replay_restarted`, `replay_folder_unavailable`) : retirées à chaque
-démarrage ou arrêt de capture, et par `alert_cleared` après 5 s de retour à la normale, sauf les deux
-dernières.
+`cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `replay_restarted`, `replay_folder_unavailable`,
+`replay_encoder_cpu`) : retirées à chaque démarrage ou arrêt de capture, et par `alert_cleared` après 5 s
+de retour à la normale, sauf les trois dernières.
 
 Une coupure de la capture peut lever plusieurs alertes à la suite (`recording_failed`, `replay_stopped`,
 `clip_cut_short`, `encoder_reset`). `react.rs` les regroupe pendant une seconde en une seule notification,
@@ -667,7 +684,7 @@ ou un replay déjà armé l'oublie. Le désarmement n'est pas annoncé.
 
 Codes d'alerte stables : `capture_fallback_monitor`, `capture_source_lost`, `capture_source_rate_limited`, `capture_gpu_saturated`, `cpu_encoder_overloaded`, `capture_exclusive_fullscreen`, `app_track_silent`,
 `audio_device_changed`, `audio_device_unavailable`, `disk_almost_full`, `disk_full`, `not_enough_space { drive, missing_mb, kept_mb }`, `encoder_reset`, `replay_restarted`, `replay_folder_unavailable { path }`, `no_hardware_encoder`, `no_video_encoder`,
-`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA ; une notification sans son les annonce aussi au lancement), `adapter_unavailable` (la carte choisie manque ou aucun de ses encodeurs ne marche : un autre encodeur est à choisir dans Réglages → Matériel), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `recording_failed { reason }`
+`hotkey_unavailable { keys }` (raccourcis globaux déjà pris, tous dans la même alerte ; cite l'overlay NVIDIA ; une notification sans son les annonce aussi au lancement), `adapter_unavailable` (la carte choisie manque ou aucun de ses encodeurs ne marche : un autre encodeur est à choisir dans Réglages → Matériel), `record_encoder_cpu { reason }` (2e encodage de l'enregistrement refusé par la carte graphique : il passe sur le processeur), `replay_encoder_cpu { reason }` (mode automatique : la carte de l'écran a refusé la vidéo du replay, ou d'un enregistrement lancé seul, et aucune autre ne l'encode : elle passe sur le processeur), `recording_failed { reason }`
 (écriture impossible ou disque plein : l'enregistrement s'arrête, les fichiers déjà écrits
 restent lisibles), `disk_almost_full { free_mb }` (moins de 2 Go libres pendant un
 enregistrement, une fois), `recording_recovered { name }` (enregistrement interrompu remuxé au

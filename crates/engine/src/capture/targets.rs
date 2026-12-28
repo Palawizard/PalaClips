@@ -6,6 +6,7 @@ use windows_capture::monitor::Monitor;
 use windows_capture::window::Window;
 
 use crate::config::CaptureTarget;
+use crate::encode::AdapterInfo;
 use crate::error::{EngineError, MissingTarget, Result};
 use crate::events::{EngineEvent, Localized, Severity};
 use crate::readable::readable;
@@ -110,6 +111,23 @@ pub fn list_targets() -> Result<Vec<TargetInfo>> {
         .filter(|info| !matches!(info, TargetInfo::Window { process_id, .. } if *process_id == std::process::id()));
 
     Ok(monitor_infos.chain(window_infos).collect())
+}
+
+// The card that shows the screen: a game may be drawn by another one.
+pub fn output_adapter(target: &CaptureTarget) -> Option<AdapterInfo> {
+    output_card(target)
+        .inspect_err(|reason| tracing::warn!(reason, "graphics card of the screen unknown"))
+        .ok()
+}
+
+pub(crate) fn output_card(target: &CaptureTarget) -> std::result::Result<AdapterInfo, String> {
+    let target = resolve_target(target).map_err(|error| error.to_string())?;
+    let monitor = target.monitor().ok_or("the target is on no screen")?;
+    let name = monitor.device_name().map_err(|error| error.to_string())?;
+    let luid = super::display::output_luid(&name)?;
+    crate::encode::adapter_by_luid(luid)
+        .map_err(|error| format!("the card of {name} cannot be read: {error}"))?
+        .ok_or_else(|| format!("{name} is shown by the software card"))
 }
 
 pub fn target_size(target: &CaptureTarget) -> Result<(u32, u32)> {

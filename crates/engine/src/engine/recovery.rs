@@ -144,10 +144,14 @@ impl Core {
         mut start: impl FnMut(&mut Self) -> Result<()>,
     ) -> Result<()> {
         let mut last = error;
-        for delay in delays {
+        for (index, delay) in delays.iter().enumerate() {
             std::thread::sleep(*delay);
             self.tries.one_more();
-            match start(self) {
+            // After a sleep, the card of the screen may only need a moment to answer again.
+            self.keep_the_card = self.on_the_screen_card && index + 1 < delays.len();
+            let started = start(self);
+            self.keep_the_card = false;
+            match started {
                 Ok(()) => {
                     self.tries.is_back();
                     tracing::info!(?delay, "capture restarted after an interruption");

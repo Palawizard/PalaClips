@@ -13,6 +13,8 @@ use crate::settings::{AtCutEnd, Opening};
 use crate::shell::Shell;
 use crate::testing::{FakeShell, Scratch, TestApp, wait_until, write_clip};
 
+mod cards;
+
 #[test]
 fn what_a_clip_opens_with_keeps_the_other_choices_of_the_player() {
     let app = TestApp::new("preferences-player");

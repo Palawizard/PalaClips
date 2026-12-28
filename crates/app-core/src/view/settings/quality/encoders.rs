@@ -1,18 +1,23 @@
 use palaclips_engine::EngineConfig;
-use palaclips_engine::config::{EncoderChoice, OutputResolution, RecordVideo, VideoCodec};
-use palaclips_engine::encode::{EncoderInfo, pick_encoder};
+use palaclips_engine::config::{
+    CaptureTarget, EncoderChoice, OutputResolution, RecordVideo, VideoCodec,
+};
+use palaclips_engine::encode::{AdapterInfo, EncoderInfo, pick_encoder};
 use palaclips_engine::events::Localized;
 
 use super::MOST_HEIGHT;
 use super::questions::Help;
-use crate::i18n::{Language, phrase, text};
+use crate::i18n::{Language, text};
 use crate::view::alerts::message;
 use crate::view::choices::Offer;
 use crate::view::destination::Section;
+use crate::view::format::UNKNOWN;
 use crate::view::format::enumerated;
 use crate::view::last_list::LastList;
 use crate::view::quality_tabs::QualityTab;
 use crate::view::settings::defaults;
+
+mod codecs;
 
 const CPU_FPS: u32 = 30;
 const CPU_HEIGHT: u32 = 1080;
@@ -79,11 +84,83 @@ pub enum Reading {
 #[derive(Debug, Default)]
 pub struct Encoders {
     list: LastList<EncoderInfo>,
+    screen: Option<(CaptureTarget, Option<AdapterInfo>)>,
     // What the processor could not keep up with, for the return to the graphics card.
     before_the_processor: Option<(Heavy, Option<Heavy>)>,
 }
 
 impl Encoders {
+    pub fn set_output(&mut self, target: &CaptureTarget, output: Option<AdapterInfo>) {
+        self.screen = Some((target.clone(), output));
+    }
+
+    // What is known of another target says nothing of this one.
+    pub fn look_at(&mut self, target: &CaptureTarget) {
+        self.screen.take_if(|(known, _)| known != target);
+    }
+
+    pub fn output(&self) -> Option<&AdapterInfo> {
+        self.screen.as_ref()?.1.as_ref()
+    }
+
+    pub fn output_name(&self, language: Language) -> String {
+        match &self.screen {
+            None => UNKNOWN.to_owned(),
+            Some((_, None)) => text(language, "settings.hardware.unknown"),
+            Some((_, Some(card))) => card.name.clone(),
+        }
+    }
+
+    // A window can move to the screen of the default card: only what that one makes is sure.
+    fn offered_output(&self) -> Option<&AdapterInfo> {
+        let (target, output) = self.screen.as_ref()?;
+        let window = matches!(target, CaptureTarget::Window { .. });
+        output.as_ref().filter(|_| !window)
+    }
+
+    fn candidate(&self, encoder: &EncoderInfo, choice: EncoderChoice) -> bool {
+        let on_the_screen_card =
+            |card: &AdapterInfo| encoder.on_device(EncoderChoice::Device(card.id));
+        encoder.on_device(choice)
+            || (choice == EncoderChoice::Auto
+                && self.offered_output().is_some_and(on_the_screen_card))
+    }
+
+    pub fn selected(&self, config: &EngineConfig) -> EncoderChoice {
+        let choice = config.video.encoder;
+        if choice != EncoderChoice::Auto || !self.list.is_known() {
+            return choice;
+        }
+        if let Some(card) = self.output() {
+            let preferred = EncoderChoice::Device(card.id);
+            let makes = |choice, codec| self.available(choice).any(|e| e.codec == codec);
+            let makes_both = |choice| {
+                makes(choice, config.video.codec)
+                    && config.record.video.is_none_or(|v| makes(choice, v.codec))
+            };
+            if makes(preferred, config.video.codec)
+                && (makes_both(preferred) || !makes_both(EncoderChoice::Hardware))
+            {
+                return preferred;
+            }
+        }
+        if self.available(EncoderChoice::Hardware).next().is_some() {
+            EncoderChoice::Hardware
+        } else {
+            EncoderChoice::Cpu
+        }
+    }
+
+    pub fn capture_card(&self, choice: EncoderChoice) -> Option<&AdapterInfo> {
+        let mut cards = self.list.items().iter().filter_map(|e| e.adapter.as_ref());
+        match choice {
+            EncoderChoice::Device(id) => cards.find(|card| card.id == id),
+            _ => cards
+                .find(|card| card.is_default)
+                .or_else(|| self.output().filter(|card| card.is_default)),
+        }
+    }
+
     pub fn answered(&mut self, answer: Result<Vec<EncoderInfo>, Localized>) {
         self.list.answered(answer);
     }
@@ -123,7 +200,7 @@ impl Encoders {
             .filter(move |encoder| {
                 encoder.hardware == hardware
                     && encoder.is_available()
-                    && encoder.on_device(EncoderChoice::Auto)
+                    && self.candidate(encoder, EncoderChoice::Auto)
             })
             .map(|encoder| encoder.codec)
     }
@@ -141,9 +218,10 @@ impl Encoders {
     pub fn choices(&self, language: Language, current: EncoderChoice) -> Vec<Offer<EncoderChoice>> {
         let missing = |choice| match choice {
             EncoderChoice::Auto => false,
-            EncoderChoice::Hardware => !self.works(Chip::Graphics),
+            EncoderChoice::Hardware | EncoderChoice::Device(_) => {
+                self.available(choice).next().is_none()
+            }
             EncoderChoice::Cpu => !self.works(Chip::Processor),
-            EncoderChoice::Device(_) => self.available(choice).next().is_none(),
         };
         let mut choices: Vec<_> = CHOICES
             .into_iter()
@@ -210,7 +288,7 @@ impl Encoders {
         let chip = self.chip(choice);
         self.list.items().iter().filter(move |encoder| {
             encoder.is_available()
-                && encoder.on_device(choice)
+                && self.candidate(encoder, choice)
                 && encoder.hardware == (chip == Some(Chip::Graphics))
         })
     }
@@ -246,24 +324,6 @@ impl Encoders {
             )
     }
 
-    pub fn codecs(&self, language: Language, choice: EncoderChoice) -> Vec<Offer<VideoCodec>> {
-        let missing = self.missing_codecs(choice);
-        let codecs = CODECS.into_iter().map(|codec| Offer {
-            disabled: missing.contains(&codec),
-            ..Offer::new(codec, codec_name(language, codec))
-        });
-        codecs.collect()
-    }
-
-    fn missing_codecs(&self, choice: EncoderChoice) -> Vec<VideoCodec> {
-        if !self.list.is_known() {
-            return Vec::new();
-        }
-        let working: Vec<VideoCodec> = self.available(choice).map(|e| e.codec).collect();
-        let missing = CODECS.into_iter();
-        missing.filter(|codec| !working.contains(codec)).collect()
-    }
-
     fn processor_codec(&self, wanted: VideoCodec) -> VideoCodec {
         let used = pick_encoder(self.list.items(), wanted, EncoderChoice::Cpu);
         used.map_or(wanted, |encoder| encoder.codec)
@@ -273,39 +333,6 @@ impl Encoders {
     pub fn processor_codec_of(&self, config: &EngineConfig) -> Option<VideoCodec> {
         let chip = self.chip(config.video.encoder)?;
         (chip == Chip::Processor).then(|| self.processor_codec(config.video.codec))
-    }
-
-    pub fn codec_help(
-        &self,
-        language: Language,
-        choice: EncoderChoice,
-        codec: VideoCodec,
-    ) -> Option<String> {
-        let missing = self.missing_codecs(choice);
-        if missing.is_empty() {
-            return None;
-        }
-        let on_the_processor = self.chip(choice) == Some(Chip::Processor);
-        let used = self.processor_codec(codec);
-        if on_the_processor && used != codec {
-            let params = [
-                ("codec", codec_name(language, codec).into()),
-                ("fallback", codec_name(language, used).into()),
-            ];
-            return Some(phrase(
-                language,
-                "settings.replay.codecFallbackCpu",
-                &params,
-            ));
-        }
-        let key = if on_the_processor {
-            "settings.replay.codecUnavailableCpu"
-        } else {
-            "settings.replay.codecUnavailable"
-        };
-        let names = missing.into_iter().map(|codec| codec_name(language, codec));
-        let names = enumerated(language, &names.collect::<Vec<_>>());
-        Some(phrase(language, key, &[("codecs", names.into())]))
     }
 
     pub fn help(&self, language: Language, choice: EncoderChoice) -> Option<Help> {
@@ -374,15 +401,17 @@ impl Encoders {
                         }
                     }
                 }
-                let codecs = self.capabilities(choice);
-                if let Some(first) = codecs.first() {
-                    for scope in tabs(&config) {
-                        let mut video = scope.video(&config);
-                        if !codecs.iter().any(|e| e.codec == video.codec) {
-                            video.codec = first.codec;
-                            scope.change_video(&mut config, video);
-                        }
+                let mut replay = None;
+                for scope in tabs(&config) {
+                    let mut video = scope.video(&config);
+                    let codecs = self.codecs_with(choice, replay);
+                    if let Some(first) = codecs.first()
+                        && !codecs.contains(&video.codec)
+                    {
+                        video.codec = *first;
+                        scope.change_video(&mut config, video);
                     }
+                    replay = Some(video.codec);
                 }
             }
             Some(Chip::Processor) | None => {}

@@ -6,6 +6,7 @@ use rsmpeg::avcodec::AVPacket;
 use rsmpeg::avutil::AVRational;
 
 use self::buffer::Buffer;
+use self::opening::{Opened, open_capture};
 use super::estimate::ring_window;
 use super::tracks::{audio_sources, mixdowns, track_descriptors};
 use super::writers::Writers;
@@ -13,8 +14,8 @@ use crate::audio::{AudioTrack, PeakMeter, TrackSpec};
 use crate::awake::AwakeWatch;
 use crate::capture::{VideoCapture, VideoOutput, VideoStream};
 use crate::clock::Hns;
-use crate::config::{CaptureTarget, EngineConfig};
-use crate::encode::{EncoderInfo, working_encoder};
+use crate::config::{CaptureTarget, EncoderChoice, EngineConfig};
+use crate::encode::EncoderInfo;
 use crate::error::Result;
 use crate::events::{EngineEvent, Localized, SourceMode, tell};
 use crate::foreground::{CurrentGame, ForegroundWatch};
@@ -27,6 +28,7 @@ use crate::{paths, sources};
 mod buffer;
 mod clip;
 mod measures;
+mod opening;
 mod post_roll;
 mod pump;
 mod recording;
@@ -56,6 +58,8 @@ pub(in crate::engine) struct Pipeline {
     pub(in crate::engine) record_output: Option<RecordOutput>,
     pub(in crate::engine) post_roll: Option<PostRoll>,
     pub(in crate::engine) encoder: EncoderInfo,
+    pub(in crate::engine) active: EncoderChoice,
+    pub(in crate::engine) two_cards: bool,
     pub(in crate::engine) performance: Option<(ProcessUsage, FrameHistory)>,
     pub(in crate::engine) writers: Writers,
 }
@@ -81,10 +85,17 @@ impl Pipeline {
     pub(in crate::engine) fn start(
         config: &EngineConfig,
         events: &Sender<EngineEvent>,
+        keep_the_card: bool,
     ) -> Result<Self> {
-        let encoder = working_encoder(config.video.codec, config.video.encoder)?;
-        crate::capture::set_gpu_priority(config.video.gpu_priority);
-        let capture = VideoCapture::start(&config.capture, &config.video, &encoder.name)?;
+        let opened = open_capture(config, keep_the_card)?;
+        let card = opened.card();
+        let Opened {
+            capture,
+            encoder,
+            active,
+            two_cards,
+            alert,
+        } = opened;
         if let Some(alert) = capture.alert() {
             tell(events, alert.clone());
         }
@@ -95,9 +106,14 @@ impl Pipeline {
         let buffer = Buffer::open(&config.replay, paths::replay_spool_dir)?;
         let game = Arc::new(Mutex::new(CurrentGame::of(config)));
         let foreground = follow_foreground(&game)?;
-        announce(events, capture_started(config, &capture), buffer.alert);
+        announce(
+            events,
+            capture_started(config, &capture, active),
+            [alert, buffer.alert],
+        );
         tracing::info!(
             encoder = %encoder.name,
+            card,
             width = video.size.width,
             height = video.size.height,
             fps = video.fps,
@@ -133,6 +149,8 @@ impl Pipeline {
             record_output: None,
             post_roll: None,
             encoder,
+            active,
+            two_cards,
             performance: None,
             writers: Writers::default(),
         })
@@ -187,9 +205,9 @@ impl Pipeline {
 }
 
 // The start clears the alerts of the capture before: the one of the buffer comes after it.
-fn announce(events: &Sender<EngineEvent>, started: EngineEvent, alert: Option<EngineEvent>) {
+fn announce(events: &Sender<EngineEvent>, started: EngineEvent, alerts: [Option<EngineEvent>; 2]) {
     tell(events, started);
-    if let Some(alert) = alert {
+    for alert in alerts.into_iter().flatten() {
         tell(events, alert);
     }
 }
@@ -250,9 +268,14 @@ fn follow_foreground(game: &Arc<Mutex<CurrentGame>>) -> Result<Option<Foreground
     .map(Some)
 }
 
-fn capture_started(config: &EngineConfig, capture: &VideoCapture) -> EngineEvent {
+fn capture_started(
+    config: &EngineConfig,
+    capture: &VideoCapture,
+    active: EncoderChoice,
+) -> EngineEvent {
     let video = capture.stream();
     EngineEvent::CaptureStarted {
+        active_encoder: active,
         source: capture_label(&config.capture, capture.alert().is_some()),
         width: video.size.width,
         height: video.size.height,
@@ -312,12 +335,20 @@ mod tests {
             buffered_secs,
             bytes: 0,
         });
-        announce(&events, started.clone(), Some(alert.clone()));
-        announce(&events, started.clone(), None);
+        announce(&events, started.clone(), [None, Some(alert.clone())]);
+        announce(&events, started.clone(), [None, None]);
+        announce(
+            &events,
+            started.clone(),
+            [Some(alert.clone()), Some(started.clone())],
+        );
         let told: Vec<_> = received.try_iter().collect();
         assert_eq!(
             format!("{told:?}"),
-            format!("{:?}", [&started, &alert, &started])
+            format!(
+                "{:?}",
+                [&started, &alert, &started, &started, &alert, &started]
+            )
         );
     }
 
