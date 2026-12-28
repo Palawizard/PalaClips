@@ -6,7 +6,7 @@ use super::opening::told;
 use super::{PendingRecord, Pipeline, RecordOutput};
 use crate::clock::{HNS_PER_SECOND, Hns};
 use crate::config::{EncoderChoice, EngineConfig, VideoSettings};
-use crate::encode::{AdapterInfo, working_encoder};
+use crate::encode::{EncoderInfo, working_encoder};
 use crate::engine::tracks::titled;
 use crate::error::{EngineError, Result};
 use crate::events::{EngineEvent, Localized, Severity, tell};
@@ -15,10 +15,13 @@ use crate::record::{LivePacket, RecordLayout, RecordTarget, Recorder};
 use crate::replay::{ReplayPacket, TimedPacket, plan_clip};
 
 // The second encoding reads the images of the first: it stays on its card.
-fn second_choice(wanted: EncoderChoice, running: Option<&AdapterInfo>) -> EncoderChoice {
-    match (wanted, running) {
-        (EncoderChoice::Auto, Some(card)) => EncoderChoice::Device(card.id),
-        (choice, _) => choice,
+fn second_choice(wanted: EncoderChoice, running: &EncoderInfo) -> EncoderChoice {
+    match &running.adapter {
+        _ if wanted != EncoderChoice::Auto => wanted,
+        Some(card) => EncoderChoice::Device(card.id),
+        // Left on automatic, a card out of encoders would give way to the processor in silence.
+        None if running.hardware => EncoderChoice::Hardware,
+        None => wanted,
     }
 }
 
@@ -92,7 +95,7 @@ impl Pipeline {
         if running.codec == video.codec && running.hardware == on_card {
             return Ok(running.name.clone());
         }
-        let choice = second_choice(video.encoder, running.adapter.as_ref());
+        let choice = second_choice(video.encoder, running);
         Ok(working_encoder(video.codec, choice)?.name)
     }
 
@@ -250,7 +253,8 @@ impl Pipeline {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AdapterId, AdapterLocation};
+    use crate::config::{AdapterId, AdapterLocation, VideoCodec};
+    use crate::encode::AdapterInfo;
 
     #[test]
     fn a_second_encoding_follows_the_card_of_the_first_only_when_automatic() {
@@ -260,17 +264,28 @@ mod tests {
             subsystem: 3,
             location: AdapterLocation::Pci([device, 0, 0]),
         };
-        let running = AdapterInfo {
+        let running = |hardware, adapter| EncoderInfo {
+            adapter,
+            name: "encoder".into(),
+            description: String::new(),
+            codec: VideoCodec::H264,
+            hardware,
+            failure: None,
+        };
+        let screen = AdapterInfo {
             id: id(1),
             name: "Screen".into(),
             is_default: false,
         };
+        let on_the_screen = running(true, Some(screen));
         let (auto, other) = (EncoderChoice::Auto, EncoderChoice::Device(id(2)));
-        assert_eq!(second_choice(auto, None), auto);
-        let followed = second_choice(auto, Some(&running));
+        assert_eq!(second_choice(auto, &running(false, None)), auto);
+        let on_a_card = second_choice(auto, &running(true, None));
+        assert_eq!(on_a_card, EncoderChoice::Hardware);
+        let followed = second_choice(auto, &on_the_screen);
         assert_eq!(followed, EncoderChoice::Device(id(1)));
         for chosen in [EncoderChoice::Cpu, EncoderChoice::Hardware, other] {
-            assert_eq!(second_choice(chosen, Some(&running)), chosen);
+            assert_eq!(second_choice(chosen, &on_the_screen), chosen);
         }
     }
 
