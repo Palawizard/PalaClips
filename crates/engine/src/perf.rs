@@ -40,7 +40,9 @@ impl ProcessUsage {
         let (then, busy_then) = previous?;
         let wall = now.duration_since(then).as_secs_f64();
         (wall > 0.0).then(|| {
-            busy.saturating_sub(busy_then) as f64 / 10_000_000.0 / wall / self.cores * 100.0
+            let busy = busy.saturating_sub(busy_then) as f64 / 10_000_000.0;
+            // Windows counts this time in ticks: over a short while, it can pass the time elapsed.
+            (busy / wall / self.cores * 100.0).min(100.0)
         })
     }
 }
