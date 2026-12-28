@@ -370,11 +370,7 @@ impl AppCore {
     pub fn active_encoder_for(&self, draft: &EngineConfig) -> Option<EncoderChoice> {
         let captured = self.captured.lock().ok()?;
         let (saved, active) = captured.as_ref()?;
-        let same = |video: &VideoSettings| {
-            saved.capture == draft.capture
-                && saved.video == *video
-                && saved.record.video == draft.record.video
-        };
+        let same = |video: &VideoSettings| saved.capture == draft.capture && saved.video == *video;
         // A recording without the replay is captured in its own quality.
         let shown = same(&draft.video) || same(&draft.record_video());
         (shown && *active != EncoderChoice::Auto).then_some(*active)

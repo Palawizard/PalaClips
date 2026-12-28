@@ -1,6 +1,6 @@
 use palaclips_engine::EngineConfig;
 use palaclips_engine::config::{
-    AdapterId, AdapterLocation, EncoderChoice, RecordVideo, VideoCodec,
+    AdapterId, AdapterLocation, CaptureTarget, EncoderChoice, RecordVideo, VideoCodec,
 };
 use palaclips_engine::encode::{AdapterInfo, EncoderInfo};
 
@@ -20,12 +20,19 @@ fn the_active_encoder_is_only_told_for_the_settings_captured() {
         app.receive(capture_of(captured, &[]));
         assert_eq!(told(&draft), Some(EncoderChoice::Hardware));
         let mut other = draft.clone();
-        other.record.video = None;
+        other.capture = CaptureTarget::Monitor {
+            device_name: "other".into(),
+            monitor_path: None,
+        };
         assert_eq!(told(&other), None);
         other = draft.clone();
         other.video.encoder = EncoderChoice::Cpu;
         assert_eq!(told(&other), None);
     }
+    app.receive(capture_of(draft.clone(), &[]));
+    draft.record.video = None;
+    let kept = app.core.active_encoder_for(&draft);
+    assert_eq!(kept, Some(EncoderChoice::Hardware), "the replay goes on");
 }
 
 #[test]
