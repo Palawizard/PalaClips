@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use palaclips_engine::config::EncoderChoice;
+use palaclips_engine::encode::AdapterInfo;
 use palaclips_engine::engine::{estimate_replay, try_video_output};
 use palaclips_engine::events::Localized;
 use palaclips_engine::{EngineConfig, EngineError};
@@ -119,11 +120,16 @@ impl AppCore {
         if changed.is_empty() {
             return Ok(());
         }
-        let automatic = config.video.encoder == EncoderChoice::Auto;
-        let output = automatic.then(|| self.output_adapter(&config.capture));
-        let output = output.flatten();
+        let output = self.card_tried_first(config);
         try_video_output(config, &self.encoders()?, output.as_ref(), &changed)?;
         Ok(())
+    }
+
+    fn card_tried_first(&self, config: &EngineConfig) -> Option<AdapterInfo> {
+        let automatic = config.video.encoder == EncoderChoice::Auto;
+        automatic
+            .then(|| self.output_adapter(&config.capture))
+            .flatten()
     }
 
     fn apply(self: &Arc<Self>, config: EngineConfig) -> Result<(), Localized> {

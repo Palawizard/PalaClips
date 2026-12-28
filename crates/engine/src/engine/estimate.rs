@@ -4,7 +4,7 @@ use crate::capture::target_size;
 use crate::clock::Hns;
 use crate::config::{CaptureTarget, EncoderChoice, EngineConfig, VideoSettings};
 use crate::encode::{AdapterInfo, EncoderInfo, Size, output_size, try_capture_route, try_output};
-use crate::error::{EngineError, Result};
+use crate::error::Result;
 use crate::replay::{buffer_window, estimate_buffer_bytes, estimate_file_bytes};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -62,7 +62,8 @@ pub fn try_video_output(
     })
 }
 
-// With a screen on another card, one of the two has to make both videos. Otherwise, only a change is tried.
+// With a screen on another card, one of the two has to make both videos. What no card made before the
+// change does not forbid it: that video goes to the processor and says so.
 fn try_videos(
     config: &EngineConfig,
     output: Option<&AdapterInfo>,
@@ -76,15 +77,21 @@ fn try_videos(
         Some(_) => &both[..1],
         None => changed,
     };
-    try_capture_route(config.video.encoder, output, false, |choice| {
-        videos
-            .iter()
-            .try_for_each(|video| match accepts(choice, video) {
-                // No card changes that, and the recording says it when it starts.
-                Err(EngineError::OutputTooLarge { .. }) if !changed.contains(video) => Ok(()),
-                answer => answer,
-            })
-    })
+    let mut made_together = |videos: &[&VideoSettings]| {
+        try_capture_route(config.video.encoder, output, false, |choice| {
+            videos.iter().try_for_each(|video| accepts(choice, video))
+        })
+    };
+    let videos: Vec<_> = videos.iter().collect();
+    let Err(refused) = made_together(&videos) else {
+        return Ok(());
+    };
+    let mut possible = videos.clone();
+    possible.retain(|video| changed.contains(video) || made_together(&[video]).is_ok());
+    if possible.len() == videos.len() {
+        return Err(refused);
+    }
+    made_together(&possible)
 }
 
 // A window can move to the screen of the default card, which then has to make the video.
@@ -100,6 +107,7 @@ mod tests {
         VideoQuality,
     };
     use crate::engine::audio_sources;
+    use crate::error::EngineError;
 
     const SCREEN: Size = Size {
         width: 2560,
@@ -183,7 +191,7 @@ mod tests {
             (screen, VideoCodec::H264),
             (EncoderChoice::Auto, VideoCodec::Av1),
         ];
-        assert_eq!(asked, expected);
+        assert_eq!(asked[..3], expected);
     }
 
     #[test]
@@ -210,23 +218,41 @@ mod tests {
     }
 
     #[test]
-    fn a_recording_too_large_for_any_card_only_stops_its_own_change() {
+    fn a_video_no_card_makes_only_stops_its_own_change() {
         let (config, card) = (with_its_own_recording(), screen_card());
-        let answer = |changed: VideoSettings| {
-            try_videos(&config, Some(&card), &[changed], |_, video| {
-                match video.codec {
-                    VideoCodec::H264 => Err(EngineError::OutputTooLarge {
-                        codec: VideoCodec::H264,
-                        limit: 4096,
-                        width: 5120,
-                        height: 1440,
-                    }),
-                    _ => Ok(()),
-                }
-            })
-        };
-        assert!(answer(config.video.clone()).is_ok());
-        assert!(answer(config.record_video()).is_err());
+        let (width, height) = (5120, 1440);
+        let refusals: [fn(VideoCodec, u32, u32) -> EngineError; 3] = [
+            |codec, width, height| EngineError::OutputTooLarge {
+                codec,
+                limit: 4096,
+                width,
+                height,
+            },
+            |codec, _, _| EngineError::CodecUnavailable(codec),
+            |codec, width, height| EngineError::OutputUnsupported {
+                codec,
+                width,
+                height,
+                fps: 240,
+            },
+        ];
+        let [replay, recording] = [config.video.clone(), config.record_video()];
+        for refusal in refusals {
+            for (stuck, other) in [(&recording, &replay), (&replay, &recording)] {
+                let answer = |changed: &VideoSettings| {
+                    let changed = [changed.clone()];
+                    try_videos(&config, Some(&card), &changed, |_, video| {
+                        if video.codec == stuck.codec {
+                            Err(refusal(video.codec, width, height))
+                        } else {
+                            Ok(())
+                        }
+                    })
+                };
+                assert!(answer(other).is_ok(), "{:?} is stuck", stuck.codec);
+                assert!(answer(stuck).is_err());
+            }
+        }
     }
 
     #[test]

@@ -6,6 +6,19 @@ use palaclips_engine::encode::{AdapterInfo, EncoderInfo};
 
 use crate::testing::{TestApp, capture_of};
 
+fn screen_card() -> AdapterInfo {
+    AdapterInfo {
+        id: AdapterId {
+            vendor: 1,
+            device: 2,
+            subsystem: 3,
+            location: AdapterLocation::Pci([1, 0, 0]),
+        },
+        name: "Screen".into(),
+        is_default: false,
+    }
+}
+
 #[test]
 fn the_active_encoder_is_only_told_for_the_settings_captured() {
     let app = TestApp::new("active-encoder");
@@ -37,16 +50,7 @@ fn the_active_encoder_is_only_told_for_the_settings_captured() {
 
 #[test]
 fn a_reset_keeps_the_quality_the_card_of_the_screen_can_hold() {
-    let card = AdapterInfo {
-        id: AdapterId {
-            vendor: 1,
-            device: 2,
-            subsystem: 3,
-            location: AdapterLocation::Pci([1, 0, 0]),
-        },
-        name: "Screen".into(),
-        is_default: false,
-    };
+    let card = screen_card();
     let encoder = |adapter: Option<AdapterInfo>, hardware| EncoderInfo {
         adapter,
         name: "h264".into(),
@@ -68,4 +72,20 @@ fn a_reset_keeps_the_quality_the_card_of_the_screen_can_hold() {
     assert!(lowered(), "only the processor is left");
     app.shell.show_the_screen_with(Some(card));
     assert!(!lowered());
+}
+
+#[test]
+fn only_the_automatic_mode_tries_the_card_of_the_screen() {
+    let app = TestApp::new("card-tried-first");
+    app.shell.show_the_screen_with(Some(screen_card()));
+    let mut config = app.core.config();
+    for (encoder, tried) in [
+        (EncoderChoice::Auto, true),
+        (EncoderChoice::Hardware, false),
+        (EncoderChoice::Cpu, false),
+    ] {
+        config.video.encoder = encoder;
+        let card = app.core.card_tried_first(&config);
+        assert_eq!(card.is_some(), tried, "{encoder:?}");
+    }
 }
