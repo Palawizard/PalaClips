@@ -249,7 +249,12 @@ charges :
 - En mode automatique, le moniteur cible ou celui de la fenêtre donne le nom GDI.
   `QueryDisplayConfig` relie ce nom au LUID de sortie, puis DXGI à la carte. En cas
   d'ambiguïté, aucune carte n'est déduite. La validation et le démarrage essaient
-  d'abord la carte de l'écran puis le choix habituel de Windows. Une carte imposée ne
+  d'abord la carte de l'écran puis le choix habituel de Windows (`try_capture_route`). Cette
+  carte doit faire le replay et l'enregistrement : les codecs proposés vont ensemble, et un
+  replay armé redémarre si la qualité d'enregistrement choisie dépasse la carte en cours.
+  Une fenêtre peut changer d'écran : seuls les codecs de la carte par défaut lui sont
+  proposés. Après une coupure, seul le dernier essai quitte la carte de l'écran. Le journal
+  nomme la carte utilisée et la raison d'un repli. Une carte imposée ne
   passe pas par ce repli. Le choix effectif de la session reste en mémoire sans
   remplacer `auto` dans les réglages. Matériel compare les identifiants des cartes,
   sans présumer de celle qui calcule les images du jeu.
