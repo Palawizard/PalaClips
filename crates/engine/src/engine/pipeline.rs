@@ -6,15 +6,16 @@ use rsmpeg::avcodec::AVPacket;
 use rsmpeg::avutil::AVRational;
 
 use self::buffer::Buffer;
+use self::opening::{Opened, open_capture};
 use super::estimate::ring_window;
 use super::tracks::{audio_sources, mixdowns, track_descriptors};
 use super::writers::Writers;
 use crate::audio::{AudioTrack, PeakMeter, TrackSpec};
 use crate::awake::AwakeWatch;
-use crate::capture::{VideoCapture, VideoOutput, VideoStream, output_adapter};
+use crate::capture::{VideoCapture, VideoOutput, VideoStream};
 use crate::clock::Hns;
 use crate::config::{CaptureTarget, EncoderChoice, EngineConfig};
-use crate::encode::{EncoderInfo, try_capture_route, working_encoder};
+use crate::encode::EncoderInfo;
 use crate::error::Result;
 use crate::events::{EngineEvent, Localized, SourceMode, tell};
 use crate::foreground::{CurrentGame, ForegroundWatch};
@@ -27,6 +28,7 @@ use crate::{paths, sources};
 mod buffer;
 mod clip;
 mod measures;
+mod opening;
 mod post_roll;
 mod pump;
 mod recording;
@@ -56,6 +58,8 @@ pub(in crate::engine) struct Pipeline {
     pub(in crate::engine) record_output: Option<RecordOutput>,
     pub(in crate::engine) post_roll: Option<PostRoll>,
     pub(in crate::engine) encoder: EncoderInfo,
+    pub(in crate::engine) active: EncoderChoice,
+    pub(in crate::engine) two_cards: bool,
     pub(in crate::engine) performance: Option<(ProcessUsage, FrameHistory)>,
     pub(in crate::engine) writers: Writers,
 }
@@ -77,40 +81,20 @@ pub(in crate::engine) struct PendingRecord {
     pub(in crate::engine) events: Sender<EngineEvent>,
 }
 
-fn open_capture(config: &EngineConfig) -> Result<(VideoCapture, EncoderInfo, EncoderChoice)> {
-    let saved = config.video.encoder;
-    let output = (saved == EncoderChoice::Auto)
-        .then(|| output_adapter(&config.capture))
-        .flatten();
-    try_capture_route(saved, output.as_ref(), |choice| {
-        let mut video = config.video.clone();
-        video.encoder = choice;
-        let mut encoder = working_encoder(video.codec, choice)?;
-        if choice != saved {
-            if let Some(record) = config.record.video
-                && record.codec != video.codec
-            {
-                working_encoder(record.codec, choice)?;
-            }
-            encoder.adapter.clone_from(&output);
-        }
-        crate::capture::set_gpu_priority(video.gpu_priority);
-        let capture = VideoCapture::start(&config.capture, &video, &encoder.name)?;
-        let active = match choice {
-            EncoderChoice::Auto if encoder.hardware => EncoderChoice::Hardware,
-            EncoderChoice::Auto => EncoderChoice::Cpu,
-            _ => choice,
-        };
-        Ok((capture, encoder, active))
-    })
-}
-
 impl Pipeline {
     pub(in crate::engine) fn start(
         config: &EngineConfig,
         events: &Sender<EngineEvent>,
+        keep_the_card: bool,
     ) -> Result<Self> {
-        let (capture, encoder, active) = open_capture(config)?;
+        let opened = open_capture(config, keep_the_card)?;
+        let card = opened.card();
+        let Opened {
+            capture,
+            encoder,
+            active,
+            two_cards,
+        } = opened;
         if let Some(alert) = capture.alert() {
             tell(events, alert.clone());
         }
@@ -128,6 +112,7 @@ impl Pipeline {
         );
         tracing::info!(
             encoder = %encoder.name,
+            card,
             width = video.size.width,
             height = video.size.height,
             fps = video.fps,
@@ -163,6 +148,8 @@ impl Pipeline {
             record_output: None,
             post_roll: None,
             encoder,
+            active,
+            two_cards,
             performance: None,
             writers: Writers::default(),
         })

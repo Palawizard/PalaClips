@@ -6,6 +6,7 @@ use windows_capture::monitor::Monitor;
 use windows_capture::window::Window;
 
 use crate::config::CaptureTarget;
+use crate::encode::AdapterInfo;
 use crate::error::{EngineError, MissingTarget, Result};
 use crate::events::{EngineEvent, Localized, Severity};
 use crate::readable::readable;
@@ -112,11 +113,21 @@ pub fn list_targets() -> Result<Vec<TargetInfo>> {
     Ok(monitor_infos.chain(window_infos).collect())
 }
 
-/// The adapter driving the target monitor, not necessarily the window's renderer.
-pub fn output_adapter(target: &CaptureTarget) -> Option<crate::encode::AdapterInfo> {
-    let monitor = resolve_target(target).ok()?.monitor()?;
-    let luid = super::display::output_luid(&monitor.device_name().ok()?)?;
-    crate::encode::adapter_by_luid(luid)
+// The card that shows the screen: a game may be drawn by another one.
+pub fn output_adapter(target: &CaptureTarget) -> Option<AdapterInfo> {
+    output_card(target).ok()
+}
+
+pub(crate) fn output_card(
+    target: &CaptureTarget,
+) -> std::result::Result<AdapterInfo, &'static str> {
+    let target = resolve_target(target).map_err(|_| "the target was not found")?;
+    let monitor = target.monitor().ok_or("the target is on no screen")?;
+    let name = monitor
+        .device_name()
+        .map_err(|_| "the screen has no name")?;
+    let luid = super::display::output_luid(&name).ok_or("no single card shows the screen")?;
+    crate::encode::adapter_by_luid(luid).ok_or("the card is not one that encodes")
 }
 
 pub fn target_size(target: &CaptureTarget) -> Result<(u32, u32)> {

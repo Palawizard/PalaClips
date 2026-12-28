@@ -68,6 +68,13 @@ pub struct VideoCaptureStats {
     pub max_lateness: Hns,
 }
 
+// What to do when Windows does not let the window itself be captured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WhenRefused {
+    TakeItsScreen,
+    Fail,
+}
+
 pub struct VideoCapture {
     stream: VideoStream,
     packets: Receiver<AVPacket>,
@@ -82,7 +89,12 @@ pub struct VideoCapture {
 
 impl VideoCapture {
     #[expect(clippy::too_many_lines)]
-    pub fn start(target: &CaptureTarget, settings: &VideoSettings, encoder: &str) -> Result<Self> {
+    pub fn start(
+        target: &CaptureTarget,
+        settings: &VideoSettings,
+        encoder: &str,
+        when_refused: WhenRefused,
+    ) -> Result<Self> {
         settings.validate()?;
         keep_mta_alive();
         let resolved = resolve_target(target)?;
@@ -104,8 +116,8 @@ impl VideoCapture {
         let ((shared, session), alert) = match start_session(resolved, settings, color_format) {
             Ok(session) => (session, None),
             Err(error) => {
-                let (ResolvedTarget::Window(window), Some(monitor)) =
-                    (resolved, resolved.monitor())
+                let (ResolvedTarget::Window(window), Some(monitor), WhenRefused::TakeItsScreen) =
+                    (resolved, resolved.monitor(), when_refused)
                 else {
                     return Err(error);
                 };

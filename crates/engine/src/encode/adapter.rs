@@ -112,18 +112,24 @@ fn info(desc: &DXGI_ADAPTER_DESC1) -> Option<AdapterInfo> {
 }
 
 pub(crate) fn adapter_by_luid(luid: LUID) -> Option<AdapterInfo> {
-    // SAFETY: DXGI returns owned interfaces. Resolve the live display LUID
-    // before folding aliases into the persistent identity used by the picker.
+    // SAFETY: DXGI returns owned interfaces, and every call takes live arguments.
     unsafe {
         let factory: IDXGIFactory4 = CreateDXGIFactory1().ok()?;
         let adapter: IDXGIAdapter1 = factory.EnumAdapterByLuid(luid).ok()?;
         let mut card = info(&adapter.GetDesc1().ok()?)?;
-        card.is_default = factory
-            .EnumAdapters1(0)
-            .and_then(|a| a.GetDesc1())
-            .is_ok_and(|d| id(&d) == card.id);
+        let default = factory.EnumAdapters1(0).ok()?.GetDesc1().ok()?;
+        card.is_default = id(&default) == card.id;
         Some(card)
     }
+}
+
+pub(crate) fn card_name(choice: EncoderChoice) -> Option<String> {
+    let mut cards = adapters().ok()?.into_iter().map(|(card, _)| card);
+    let card = match choice {
+        EncoderChoice::Device(id) => cards.find(|card| card.id == id),
+        _ => cards.next(),
+    };
+    card.map(|card| card.name)
 }
 
 pub(crate) fn adapters() -> Result<Vec<(AdapterInfo, IDXGIAdapter1)>> {

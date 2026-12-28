@@ -101,8 +101,7 @@ pub fn display_color(device_name: &str) -> Option<DisplayColor> {
     })
 }
 
-// A cloned desktop can drive several physical outputs. Do not guess when
-// these outputs belong to different adapters.
+// A cloned desktop may be shown by two cards: neither is then the one of the screen.
 pub(super) fn output_luid(device_name: &str) -> Option<LUID> {
     let paths = active_paths()?;
     let matches = paths.iter().filter(|path| {

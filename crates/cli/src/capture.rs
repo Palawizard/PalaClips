@@ -263,7 +263,7 @@ pub fn capture_apps(args: AppsArgs) -> Result<()> {
 #[expect(clippy::too_many_lines)]
 pub fn run_capture(args: &CaptureArgs, audio: Vec<(AudioSource, i32)>) -> Result<()> {
     use palaclips_engine::audio::{AudioTrack, Mixdown, SAMPLE_RATE, TrackSpec};
-    use palaclips_engine::capture::VideoCapture;
+    use palaclips_engine::capture::{VideoCapture, WhenRefused};
     use palaclips_engine::clock::{HNS_PER_SECOND, Hns};
     use palaclips_engine::encode::{pick_encoder, video_encoders};
     use palaclips_engine::events::EngineEvent;
@@ -273,7 +273,12 @@ pub fn run_capture(args: &CaptureArgs, audio: Vec<(AudioSource, i32)>) -> Result
     palaclips_engine::capture::set_gpu_priority(video.gpu_priority);
     let encoders = video_encoders()?;
     let encoder = pick_encoder(&encoders, video.codec, video.encoder)?;
-    let capture = VideoCapture::start(&args.video.target, &video, &encoder.name)?;
+    let capture = VideoCapture::start(
+        &args.video.target,
+        &video,
+        &encoder.name,
+        WhenRefused::TakeItsScreen,
+    )?;
     if let Some(EngineEvent::Alert { message, .. }) = capture.alert() {
         println!("{message}");
     }

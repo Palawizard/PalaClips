@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use palaclips_engine::config::EncoderChoice;
 use palaclips_engine::engine::{estimate_replay, try_video_output};
 use palaclips_engine::events::Localized;
 use palaclips_engine::{EngineConfig, EngineError};
@@ -98,14 +99,31 @@ impl AppCore {
         let current = self.config();
         let config = settings::patched(&current, patch)
             .map_err(|error| EngineError::InvalidConfig(error.to_string()))?;
-        if current.video != config.video || current.capture != config.capture {
-            try_video_output(&config, &self.encoders()?)?;
-        }
-        if config.records_separately() && current.record_video() != config.record_video() {
-            try_video_output(&config.for_recording(), &self.encoders()?)?;
-        }
+        self.try_the_video(&current, &config)?;
         self.apply(config)?;
         Ok(self.config())
+    }
+
+    fn try_the_video(
+        &self,
+        current: &EngineConfig,
+        config: &EngineConfig,
+    ) -> Result<(), Localized> {
+        let mut changed = Vec::new();
+        if current.video != config.video || current.capture != config.capture {
+            changed.push(config.video.clone());
+        }
+        if config.records_separately() && current.record_video() != config.record_video() {
+            changed.push(config.record_video());
+        }
+        if changed.is_empty() {
+            return Ok(());
+        }
+        let automatic = config.video.encoder == EncoderChoice::Auto;
+        let output = automatic.then(|| self.output_adapter(&config.capture));
+        let output = output.flatten();
+        try_video_output(config, &self.encoders()?, output.as_ref(), &changed)?;
+        Ok(())
     }
 
     fn apply(self: &Arc<Self>, config: EngineConfig) -> Result<(), Localized> {
@@ -199,6 +217,7 @@ impl AppCore {
     fn lower_for_the_processor(&self, config: &mut EngineConfig) {
         let mut encoders = Encoders::default();
         encoders.answered(self.encoders());
+        encoders.set_output(&config.capture, self.output_adapter(&config.capture));
         let estimate = estimate_replay(config).ok();
         encoders.lower_for_the_processor(config, source_height(estimate.as_ref()));
     }

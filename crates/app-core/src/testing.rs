@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::chime::Sound;
-use palaclips_engine::config::AudioCodec;
-use palaclips_engine::encode::{EncoderInfo, SoundEncoder, capture_encoders};
+use palaclips_engine::config::{AudioCodec, CaptureTarget, EncoderChoice};
+use palaclips_engine::encode::{AdapterInfo, EncoderInfo, SoundEncoder, capture_encoders};
 use palaclips_engine::events::{EngineEvent, Localized, SourceMode, TrackDescriptor, TrackKind};
 use palaclips_engine::foreground::ForegroundWindow;
 use palaclips_engine::library::{Clip, ClipKind, CompressCodec, CompressPlan};
@@ -103,7 +103,10 @@ pub fn capture_started(tracks: &[(&str, TrackKind)]) -> EngineEvent {
 
 pub fn capture_of(config: EngineConfig, tracks: &[(&str, TrackKind)]) -> EngineEvent {
     EngineEvent::CaptureStarted {
-        active_encoder: config.video.encoder,
+        active_encoder: match config.video.encoder {
+            EncoderChoice::Auto => EncoderChoice::Hardware,
+            chosen => chosen,
+        },
         source: Localized::new("source_primary_screen"),
         width: SCREEN.width,
         height: SCREEN.height,
@@ -173,6 +176,7 @@ struct Seen {
     copied: Vec<Vec<PathBuf>>,
     copy_refused: bool,
     running: Vec<String>,
+    screen_card: Option<AdapterInfo>,
     watching: Option<Sender<ForegroundWindow>>,
     refuses_notices: bool,
     refuses_to_watch: bool,
@@ -289,6 +293,10 @@ impl FakeShell {
 
     pub fn refuse_to_watch(&self, refuses: bool) {
         self.with(|seen| seen.refuses_to_watch = refuses);
+    }
+
+    pub fn show_the_screen_with(&self, card: Option<AdapterInfo>) {
+        self.with(|seen| seen.screen_card = card);
     }
 
     pub fn launch(&self, exe: &str) {
@@ -431,6 +439,10 @@ impl Shell for FakeShell {
         }
         self.with(|shell| shell.watching = Some(seen));
         Ok(Box::new(FakeWatch(self.clone())))
+    }
+
+    fn output_adapter(&self, _: &CaptureTarget) -> Option<AdapterInfo> {
+        self.with(|seen| seen.screen_card.clone())
     }
 
     fn is_running(&self, exe_name: &str) -> bool {

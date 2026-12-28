@@ -1,9 +1,9 @@
 use serde::Serialize;
 
-use crate::capture::{output_adapter, target_size};
+use crate::capture::target_size;
 use crate::clock::Hns;
-use crate::config::{EncoderChoice, EngineConfig};
-use crate::encode::{EncoderInfo, Size, output_size, try_capture_route, try_output};
+use crate::config::{CaptureTarget, EngineConfig, VideoSettings};
+use crate::encode::{AdapterInfo, EncoderInfo, Size, output_size, try_capture_route, try_output};
 use crate::error::Result;
 use crate::replay::{buffer_window, estimate_buffer_bytes, estimate_file_bytes};
 
@@ -48,22 +48,35 @@ pub(super) fn ring_window(config: &EngineConfig) -> Hns {
     )
 }
 
-pub fn try_video_output(config: &EngineConfig, encoders: &[EncoderInfo]) -> Result<()> {
+// The card of the screen has to make both videos. The default one is only asked for what changes.
+pub fn try_video_output(
+    config: &EngineConfig,
+    encoders: &[EncoderInfo],
+    output: Option<&AdapterInfo>,
+    changed: &[VideoSettings],
+) -> Result<()> {
     let (width, height) = target_size(&config.capture)?;
-    let video = &config.video;
-    let size = output_size(Size::new(width, height), video.resolution);
-    let output = (video.encoder == EncoderChoice::Auto)
-        .then(|| output_adapter(&config.capture))
-        .flatten();
-    try_capture_route(video.encoder, output.as_ref(), |choice| {
-        try_output(encoders, video.codec, choice, size, video.fps)
+    let source = Size::new(width, height);
+    let both = [config.video.clone(), config.record_video()];
+    let saved = config.video.encoder;
+    try_capture_route(saved, card_for(config, output), false, |choice| {
+        let videos = if choice == saved { changed } else { &both };
+        videos.iter().try_for_each(|video| {
+            let size = output_size(source, video.resolution);
+            try_output(encoders, video.codec, choice, size, video.fps)
+        })
     })
+}
+
+// A window can move to the screen of the default card, which then has to make the video.
+fn card_for<'a>(config: &EngineConfig, output: Option<&'a AdapterInfo>) -> Option<&'a AdapterInfo> {
+    output.filter(|_| !matches!(config.capture, CaptureTarget::Window { .. }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AppTrack, OutputResolution, VideoQuality};
+    use crate::config::{AdapterId, AdapterLocation, AppTrack, OutputResolution, VideoQuality};
     use crate::engine::audio_sources;
 
     const SCREEN: Size = Size {
@@ -76,6 +89,27 @@ mod tests {
         config.video.quality = VideoQuality::Custom;
         config.video.bitrate_kbps = 10_000;
         config
+    }
+
+    #[test]
+    fn a_window_only_counts_on_the_default_card() {
+        let card = AdapterInfo {
+            id: AdapterId {
+                vendor: 1,
+                device: 2,
+                subsystem: 3,
+                location: AdapterLocation::Pci([1, 0, 0]),
+            },
+            name: "Screen".into(),
+            is_default: false,
+        };
+        let mut config = config();
+        assert_eq!(card_for(&config, Some(&card)), Some(&card));
+        config.capture = CaptureTarget::Window {
+            exe_name: "game.exe".into(),
+            title_hint: None,
+        };
+        assert_eq!(card_for(&config, Some(&card)), None);
     }
 
     #[test]

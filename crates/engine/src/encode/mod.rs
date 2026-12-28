@@ -23,7 +23,7 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
 pub use adapter::AdapterInfo;
-pub(crate) use adapter::{adapter_by_luid, adapters, capture_device, device_id};
+pub(crate) use adapter::{adapter_by_luid, adapters, capture_device, card_name, device_id};
 pub use audio::SoundEncoder;
 pub use capabilities::{EncoderTarget, Finding, FormatCapability, probe_formats};
 pub use convert::{GpuConverter, Size, fit_rect, output_size};
@@ -301,6 +301,16 @@ pub fn try_output(
     probe_output(encoders, codec, choice, size, fps)
 }
 
+pub(crate) fn try_on_card(
+    codec: VideoCodec,
+    choice: EncoderChoice,
+    size: Size,
+    fps: u32,
+) -> Result<()> {
+    check_output_size(codec, size)?;
+    try_encoder(&working_encoder(codec, choice)?, choice, size, fps)
+}
+
 pub fn probe_output(
     encoders: &[EncoderInfo],
     codec: VideoCodec,
@@ -308,7 +318,10 @@ pub fn probe_output(
     size: Size,
     fps: u32,
 ) -> Result<()> {
-    let encoder = pick_encoder(encoders, codec, choice)?;
+    try_encoder(pick_encoder(encoders, codec, choice)?, choice, size, fps)
+}
+
+fn try_encoder(encoder: &EncoderInfo, choice: EncoderChoice, size: Size, fps: u32) -> Result<()> {
     let device = capture_device(choice)?;
     let (outcome, logs) =
         log::with_captured_errors(|| probe_encoder(&device, &encoder.name, size, fps));
@@ -323,7 +336,7 @@ pub fn probe_output(
             "video output refused by the encoder"
         );
         EngineError::OutputUnsupported {
-            codec,
+            codec: encoder.codec,
             width: size.width,
             height: size.height,
             fps,

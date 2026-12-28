@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use palaclips_engine::calibrate::Calibration;
 use palaclips_engine::capture::PreviewCapture;
-use palaclips_engine::config::{EncoderChoice, StorageSettings};
-use palaclips_engine::encode::{EncoderInfo, capture_encoders};
+use palaclips_engine::config::{CaptureTarget, EncoderChoice, StorageSettings, VideoSettings};
+use palaclips_engine::encode::{AdapterInfo, EncoderInfo, capture_encoders};
 use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptors};
 use palaclips_engine::events::{EngineEvent, EngineState, Localized, Severity};
 use palaclips_engine::library::{Library, LibraryWatch};
@@ -370,11 +370,18 @@ impl AppCore {
     pub fn active_encoder_for(&self, draft: &EngineConfig) -> Option<EncoderChoice> {
         let captured = self.captured.lock().ok()?;
         let (saved, active) = captured.as_ref()?;
-        (saved.capture == draft.capture
-            && saved.video == draft.video
-            && saved.record.video == draft.record.video
-            && *active != EncoderChoice::Auto)
-            .then_some(*active)
+        let same = |video: &VideoSettings| {
+            saved.capture == draft.capture
+                && saved.video == *video
+                && saved.record.video == draft.record.video
+        };
+        // A recording without the replay is captured in its own quality.
+        let shown = same(&draft.video) || same(&draft.record_video());
+        (shown && *active != EncoderChoice::Auto).then_some(*active)
+    }
+
+    pub fn output_adapter(&self, target: &CaptureTarget) -> Option<AdapterInfo> {
+        self.shell.output_adapter(target)
     }
 
     pub fn state(&self) -> EngineState {

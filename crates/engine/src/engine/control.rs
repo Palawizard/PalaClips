@@ -29,6 +29,8 @@ pub(super) struct Core {
     pub(super) recording: Option<Recording>,
     pub(super) restart_pending: bool,
     pub(super) tries: Tries,
+    pub(super) on_the_screen_card: bool,
+    pub(super) keep_the_card: bool,
     pub(super) writers: Writers,
 }
 
@@ -165,12 +167,17 @@ impl Core {
 
     pub(super) fn start_capture(&mut self, recording_only: bool) -> Result<()> {
         let mut pipeline = if recording_only {
-            Pipeline::start(&self.config.for_recording(), &self.events)?
+            Pipeline::start(
+                &self.config.for_recording(),
+                &self.events,
+                self.keep_the_card,
+            )?
         } else {
-            Pipeline::start(&self.config, &self.events)?
+            Pipeline::start(&self.config, &self.events, self.keep_the_card)?
         };
         pipeline.set_level_interval(self.level_rate.interval());
         pipeline.set_performance(self.performance.is_some());
+        self.on_the_screen_card = pipeline.on_the_screen_card();
         self.pipeline = Some(pipeline);
         Ok(())
     }
@@ -260,7 +267,11 @@ impl Core {
     }
 
     pub(super) fn configure(&mut self, config: EngineConfig) {
-        let restart = self.pipeline.is_some() && needs_restart(&self.config, &config);
+        let recorded_otherwise = self.config.record.video != config.record.video;
+        let restart = self.pipeline.as_ref().is_some_and(|pipeline| {
+            needs_restart(&self.config, &config)
+                || (recorded_otherwise && !pipeline.can_record(&config))
+        });
         let renamed = track_descriptors(&self.config) != track_descriptors(&config);
         let changed = changed_sections(&self.config, &config);
         if let Some(pipeline) = self.pipeline.as_mut() {
