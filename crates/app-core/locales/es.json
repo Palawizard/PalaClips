@@ -397,7 +397,7 @@
       "readers": "Discord y la superposición de NVIDIA no registran sus atajos en Windows, así que PalaClips no puede detectar conflictos con ellos: compruébalos tú (Discord: Ajustes → Atajos de teclado; NVIDIA: Alt+Z → Configuración → Atajos de teclado)."
     },
     "games": {
-      "help": "PalaClips toma por juego la aplicación cuya ventana llena la pantalla. Si toma una aplicación por un juego, ignórala; si no reconoce un juego, añádelo. Algunas aplicaciones de Microsoft Store no se reconocen ni marcadas como «Juego».",
+      "help": "PalaClips toma por juego la aplicación cuya ventana llena la pantalla, y también los juegos instalados por Steam aunque estén en una ventana. Si toma una aplicación por un juego, ignórala; si no reconoce un juego, añádelo. Algunas aplicaciones de Microsoft Store no se reconocen ni marcadas como «Juego».",
       "windowCapture": "Estás capturando una ventana, así que su aplicación siempre es el juego. Esta lista se usa al capturar una pantalla.",
       "listed": "Aplicaciones clasificadas",
       "empty": "Aún no hay aplicaciones clasificadas.",

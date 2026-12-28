@@ -163,12 +163,13 @@ pub fn list_audio_sessions(json: bool) -> Result<()> {
     }
     if let Some(window) = palaclips_engine::foreground::foreground_window() {
         println!(
-            "premier plan : {} (PID {}, couvre son écran : {}, barre de titre : {}, surcouche : {}, jeu : {})",
+            "premier plan : {} (PID {}, couvre son écran : {}, barre de titre : {}, surcouche : {}, jeu Steam : {}, jeu : {})",
             window.exe_name,
             window.pid,
             window.covers_monitor,
             window.has_caption,
             window.overlay,
+            window.steam_game,
             window.is_game()
         );
     }

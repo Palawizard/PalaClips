@@ -256,13 +256,13 @@ fn follow_foreground(game: &Arc<Mutex<CurrentGame>>) -> Result<Option<Foreground
     ForegroundWatch::start(move |window| {
         let mut game = game.lock();
         if game.on_foreground(&window, sources::is_running) {
-            tracing::info!(game = ?game.exe_name(), "game running");
-        } else if window.covers_monitor
+            tracing::info!(game = ?game.exe_name(), steam = window.steam_game, "game running");
+        } else if (window.covers_monitor || window.steam_game)
             && game
                 .exe_name()
                 .is_none_or(|exe| !exe.eq_ignore_ascii_case(&window.exe_name))
         {
-            tracing::info!(?window, game = ?game.exe_name(), "fullscreen window, same game");
+            tracing::info!(?window, game = ?game.exe_name(), "window like a game, same game");
         }
     })
     .map(Some)

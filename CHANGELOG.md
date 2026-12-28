@@ -5,6 +5,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+### Ajouté
+- Un jeu installé par Steam est reconnu même en mode fenêtré : piste Jeu, armement automatique et nom des
+  clips. Une appli Steam qui n'est pas un jeu s'ignore dans Réglages → Jeux. Idée de @Well2333 (#201).
+
 ### Modifié
 - Réglages → Matériel indique quelles cartes pilotent l'écran, capturent et encodent.
   Un avertissement signale le coût possible d'un transfert entre cartes. Le mode

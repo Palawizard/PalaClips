@@ -138,9 +138,13 @@ pub fn resolve(exe_name: &str) -> Resolved {
 }
 
 pub(crate) fn exe_path(pid: u32) -> Option<PathBuf> {
+    read_exe_path(pid).ok()
+}
+
+pub(crate) fn read_exe_path(pid: u32) -> windows::core::Result<PathBuf> {
     // SAFETY: the handle is checked and closed before returning; the buffer outlives the call.
     unsafe {
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)?;
         let mut buffer = vec![0u16; 1024];
         let mut length = buffer.len() as u32;
         let queried = QueryFullProcessImageNameW(
@@ -150,8 +154,8 @@ pub(crate) fn exe_path(pid: u32) -> Option<PathBuf> {
             &mut length,
         );
         CloseHandle(process).ok();
-        queried.ok()?;
-        Some(PathBuf::from(String::from_utf16_lossy(
+        queried?;
+        Ok(PathBuf::from(String::from_utf16_lossy(
             &buffer[..length as usize],
         )))
     }

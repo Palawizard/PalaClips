@@ -18,6 +18,7 @@ fn full_screen(exe: &str) -> ForegroundWindow {
         covers_monitor: true,
         has_caption: false,
         overlay: false,
+        steam_game: false,
     }
 }
 
@@ -116,6 +117,18 @@ fn a_game_arms_the_replay_and_its_end_disarms_it_after_the_delay() {
     assert_eq!(play.at(75, None), None);
     assert!(play.following.is_idle());
     assert_eq!(play.at(200, None), None);
+}
+
+#[test]
+fn a_steam_game_in_a_window_arms_the_replay() {
+    let mut play = Play::new("auto-arm-steam");
+    play.app.shell.launch(GAME);
+    let steam_game = ForegroundWindow {
+        steam_game: true,
+        ..windowed(GAME)
+    };
+    assert_eq!(play.at(0, Some(windowed(BROWSER))), None);
+    assert_eq!(play.at(1, Some(steam_game)), Some(Action::Arm));
 }
 
 #[test]
@@ -243,6 +256,32 @@ fn a_game_back_in_full_screen_keeps_the_replay_armed_after_the_other_one() {
     play.close(NEXT);
     play.at(20, None);
     assert_eq!(play.at(200, None), None);
+}
+
+#[test]
+fn only_a_steam_game_left_in_a_window_outlives_the_other_game() {
+    for (name, steam_game) in [("auto-arm-steam-aside", true), ("auto-arm-aside", false)] {
+        let mut play = Play::new(name);
+        play.launch(0, GAME);
+        let first = play.pid;
+        play.state(EngineState::ReplayArmed);
+        play.launch(5, NEXT);
+        let aside = ForegroundWindow {
+            pid: first,
+            steam_game,
+            ..windowed(GAME)
+        };
+        play.at(10, Some(aside));
+        play.close(NEXT);
+        play.at(20, None);
+        let ended = play.at(200, None);
+        assert_eq!(ended, (!steam_game).then_some(Action::EndReplay));
+        if steam_game {
+            play.close(GAME);
+            assert_eq!(play.at(205, None), None);
+            assert_eq!(play.at(265, None), Some(Action::EndReplay));
+        }
+    }
 }
 
 #[test]
