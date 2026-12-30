@@ -5,6 +5,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [2.3.1] - 2026-12-30
+
 ### Modifié
 - Réglages → Matériel : avec plusieurs écrans, la page donne le nom et la carte de chacun, et "En capture"
   suit la fenêtre capturée quand elle change d'écran. Le mode automatique tient compte de l'écran de la
