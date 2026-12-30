@@ -51,6 +51,19 @@ pub fn clock(total_seconds: f64) -> String {
     }
 }
 
+// Two cards or two screens of one model: a number tells them apart.
+pub fn numbered(names: &[String]) -> Vec<String> {
+    let count = |among: &[String], name| among.iter().filter(|other| *other == name).count();
+    let told = names.iter().enumerate().map(|(index, name)| {
+        if count(names, name) > 1 {
+            format!("{name} #{}", count(&names[..=index], name))
+        } else {
+            name.clone()
+        }
+    });
+    told.collect()
+}
+
 // Several things one after the other, as the language separates them.
 pub fn joined(language: Language, things: &[String]) -> String {
     let separator = match language {

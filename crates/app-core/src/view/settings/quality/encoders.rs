@@ -2,7 +2,7 @@ use palaclips_engine::EngineConfig;
 use palaclips_engine::config::{
     CaptureTarget, EncoderChoice, OutputResolution, RecordVideo, VideoCodec,
 };
-use palaclips_engine::encode::{AdapterInfo, EncoderInfo, pick_encoder};
+use palaclips_engine::encode::{AdapterInfo, EncoderInfo, pick_encoder, stand_in};
 use palaclips_engine::events::Localized;
 
 use super::MOST_HEIGHT;
@@ -11,8 +11,7 @@ use crate::i18n::{Language, text};
 use crate::view::alerts::message;
 use crate::view::choices::Offer;
 use crate::view::destination::Section;
-use crate::view::format::UNKNOWN;
-use crate::view::format::enumerated;
+use crate::view::format::{UNKNOWN, enumerated, numbered};
 use crate::view::last_list::LastList;
 use crate::view::quality_tabs::QualityTab;
 use crate::view::settings::defaults;
@@ -112,10 +111,11 @@ impl Encoders {
     }
 
     fn candidate(&self, encoder: &EncoderInfo, choice: EncoderChoice) -> bool {
-        let on_the_screen_card =
-            |card: &AdapterInfo| encoder.on_device(EncoderChoice::Device(card.id));
+        let on_its_card = |card: &AdapterInfo| encoder.on_device(EncoderChoice::Device(card.id));
         encoder.on_device(choice)
-            || (choice == EncoderChoice::Auto && self.output().is_some_and(on_the_screen_card))
+            || (choice == EncoderChoice::Auto
+                && (self.output().is_some_and(on_its_card)
+                    || stand_in(self.list.items(), encoder.codec).is_some_and(on_its_card)))
     }
 
     pub fn selected(&self, config: &EngineConfig) -> EncoderChoice {
@@ -135,6 +135,9 @@ impl Encoders {
             {
                 return preferred;
             }
+        }
+        if let Some(card) = stand_in(self.list.items(), config.video.codec) {
+            return EncoderChoice::Device(card.id);
         }
         if self.available(EncoderChoice::Hardware).next().is_some() {
             EncoderChoice::Hardware
@@ -256,21 +259,9 @@ impl Encoders {
                 ..Offer::new(current, text(language, key))
             });
         }
-        for i in 0..cards.len() {
-            if cards
-                .iter()
-                .enumerate()
-                .any(|(j, other)| j != i && cards[i].text == other.text)
-            {
-                let name = cards[i].text.clone();
-                for (n, card) in cards
-                    .iter_mut()
-                    .filter(|card| card.text == name)
-                    .enumerate()
-                {
-                    card.text = format!("{name} #{}", n + 1);
-                }
-            }
+        let names: Vec<_> = cards.iter().map(|card| card.text.clone()).collect();
+        for (card, name) in cards.iter_mut().zip(numbered(&names)) {
+            card.text = name;
         }
         choices.splice(1..1, cards);
         choices

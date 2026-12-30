@@ -198,20 +198,24 @@ fn a_codec_missing_everywhere_is_not_told_as_one_of_another_card() {
 }
 
 #[test]
-fn a_window_follows_its_screen_for_available_codecs() {
+fn a_window_keeps_its_codecs_and_its_card_from_one_screen_to_another() {
     let window = CaptureTarget::Window {
         exe_name: "game.exe".into(),
         title_hint: None,
     };
     let mut encoders = on_two_cards(&window);
-    assert!(offered(&encoders, None).contains(&VideoCodec::Av1));
-    encoders.set_output(&window, Some(card(1, true)));
-    assert_eq!(
-        offered(&encoders, None),
-        [VideoCodec::H264, VideoCodec::Hevc]
-    );
-    encoders.set_output(&window, None);
-    assert!(!offered(&encoders, None).contains(&VideoCodec::Av1));
+    let settings = |codec| config(60, OutputResolution::Native, codec);
+    let other = EncoderChoice::Device(card(2, false).id);
+    for (screen, h264) in [
+        (Some(card(2, false)), other),
+        (Some(card(1, true)), EncoderChoice::Device(card(1, true).id)),
+        (None, EncoderChoice::Hardware),
+    ] {
+        encoders.set_output(&window, screen);
+        assert_eq!(offered(&encoders, None), CODECS);
+        assert_eq!(encoders.selected(&settings(VideoCodec::Av1)), other);
+        assert_eq!(encoders.selected(&settings(VideoCodec::H264)), h264);
+    }
 }
 
 #[test]
