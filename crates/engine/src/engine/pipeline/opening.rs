@@ -24,13 +24,15 @@ impl Opened {
 }
 
 pub(super) fn open_capture(config: &EngineConfig, keep_the_card: bool) -> Result<Opened> {
-    let output = card_of_the_screen(config, keep_the_card)?;
+    let codec = config.video.codec;
+    let screen = card_of_the_screen(config, keep_the_card, || {
+        working_encoder(codec, EncoderChoice::Hardware).err()
+    });
     let accepts = |choice, video: &VideoSettings| try_video(config, choice, video);
     let open = |choice, card: Option<&AdapterInfo>| open_on(config, choice, card);
-    let shown_by = output.as_ref();
     let (mut opened, refused) =
-        open_on_some_card(config, shown_by, keep_the_card, accepts, open, || {
-            other_card(config.video.codec)
+        open_on_some_card(config, screen, keep_the_card, accepts, open, || {
+            other_card(codec)
         })?;
     opened.alert = processor_takes_over(refused, opened.active);
     Ok(opened)
@@ -50,13 +52,21 @@ fn other_card(codec: VideoCodec) -> Option<AdapterInfo> {
 
 fn open_on_some_card<T>(
     config: &EngineConfig,
-    output: Option<&AdapterInfo>,
+    screen: Result<Option<AdapterInfo>>,
     keep_the_card: bool,
     mut accepts: impl FnMut(EncoderChoice, &VideoSettings) -> Result<()>,
     mut open: impl FnMut(EncoderChoice, Option<&AdapterInfo>) -> Result<T>,
     other_card: impl FnOnce() -> Option<AdapterInfo>,
 ) -> Result<(T, Option<Localized>)> {
-    let first = open_on_a_card(config, output, keep_the_card, &mut accepts, &mut open);
+    let first = screen.and_then(|card| {
+        open_on_a_card(
+            config,
+            card.as_ref(),
+            keep_the_card,
+            &mut accepts,
+            &mut open,
+        )
+    });
     or_on_a_stand_in(config.video.encoder, first, other_card, |card| {
         open_on_a_card(config, Some(card), keep_the_card, accepts, open)
     })
@@ -164,7 +174,11 @@ fn processor_takes_over(refused: Option<Localized>, active: EncoderChoice) -> Op
     })
 }
 
-fn card_of_the_screen(config: &EngineConfig, keep_the_card: bool) -> Result<Option<AdapterInfo>> {
+fn card_of_the_screen(
+    config: &EngineConfig,
+    keep_the_card: bool,
+    default_refuses: impl FnOnce() -> Option<EngineError>,
+) -> Result<Option<AdapterInfo>> {
     if config.video.encoder != EncoderChoice::Auto {
         return Ok(None);
     }
@@ -172,10 +186,13 @@ fn card_of_the_screen(config: &EngineConfig, keep_the_card: bool) -> Result<Opti
         Ok(card) => Ok(Some(card).filter(|card| !card.is_default)),
         Err(reason) => {
             tracing::warn!(reason, keep_the_card, "graphics card of the screen unknown");
-            if keep_the_card {
-                return Err(EngineError::AdapterUnavailable);
+            if !keep_the_card {
+                return Ok(None);
             }
-            Ok(None)
+            // A codec the default card lacks has its own card, whatever the screen.
+            Err(default_refuses()
+                .filter(|error| matches!(error, EngineError::CodecUnavailable(_)))
+                .unwrap_or(EngineError::AdapterUnavailable))
         }
     }
 }
@@ -338,7 +355,7 @@ mod tests {
 
     // The default card makes H.264, the other one AV1 as well.
     fn opened_in_av1(
-        shown_by: Option<&AdapterInfo>,
+        screen: Result<Option<AdapterInfo>>,
         keep_the_card: bool,
         default_answers: bool,
     ) -> (Vec<EncoderChoice>, Result<EncoderChoice>) {
@@ -357,7 +374,7 @@ mod tests {
             }
         };
         let accepts = |_, _: &VideoSettings| Ok(());
-        let outcome = open_on_some_card(&config, shown_by, keep_the_card, accepts, open, || {
+        let outcome = open_on_some_card(&config, screen, keep_the_card, accepts, open, || {
             Some(other.clone())
         });
         (tried, outcome.map(|(active, _)| active))
@@ -366,12 +383,12 @@ mod tests {
     #[test]
     fn a_codec_the_default_card_lacks_opens_on_the_one_that_makes_it() {
         let (other, auto) = (screen_card(), EncoderChoice::Auto);
-        let (tried, opened) = opened_in_av1(None, false, true);
+        let (tried, opened) = opened_in_av1(Ok(None), false, true);
         assert_eq!((tried, opened.expect("opened")), (vec![auto, other], other));
-        let mut third = shown_by();
-        third.id.device += 1;
-        let (tried, opened) = opened_in_av1(Some(&third), false, true);
-        let third = EncoderChoice::Device(third.id);
+        let mut card = shown_by();
+        card.id.device += 1;
+        let third = EncoderChoice::Device(card.id);
+        let (tried, opened) = opened_in_av1(Ok(Some(card)), false, true);
         assert_eq!(tried, [third, auto, other]);
         assert_eq!(opened.expect("opened"), other);
     }
@@ -379,14 +396,25 @@ mod tests {
     #[test]
     fn a_replay_that_was_on_another_card_waits_for_it_before_the_processor() {
         let (other, hardware) = (screen_card(), EncoderChoice::Hardware);
-        let (tried, waiting) = opened_in_av1(None, true, false);
+        let (tried, waiting) = opened_in_av1(Ok(None), true, false);
         assert_eq!(tried, [hardware]);
         assert!(matches!(waiting, Err(EngineError::NoHardwareEncoder)));
-        let (tried, back) = opened_in_av1(None, true, true);
+        let (tried, back) = opened_in_av1(Ok(None), true, true);
         assert_eq!((tried, back.expect("back")), (vec![hardware, other], other));
-        let (tried, last) = opened_in_av1(None, false, false);
+        let (tried, last) = opened_in_av1(Ok(None), false, false);
         assert_eq!(tried, [EncoderChoice::Auto]);
         assert_eq!(last.expect("last try"), EncoderChoice::Cpu);
+    }
+
+    #[test]
+    fn a_replay_on_another_card_is_back_at_once_when_the_screen_cannot_be_read() {
+        let missing = || EngineError::CodecUnavailable(VideoCodec::Av1);
+        let (tried, back) = opened_in_av1(Err(missing()), true, true);
+        assert_eq!(tried, [screen_card()]);
+        assert_eq!(back.expect("back"), screen_card());
+        let (tried, waiting) = opened_in_av1(Err(EngineError::AdapterUnavailable), true, true);
+        assert_eq!(tried, []);
+        assert!(matches!(waiting, Err(EngineError::AdapterUnavailable)));
     }
 
     #[test]
@@ -397,9 +425,14 @@ mod tests {
             exe_name: "no-such-program.exe".into(),
             title_hint: None,
         };
-        assert!(matches!(card_of_the_screen(&config, false), Ok(None)));
-        let kept = card_of_the_screen(&config, true);
-        assert!(matches!(kept, Err(EngineError::AdapterUnavailable)));
+        let free = card_of_the_screen(&config, false, || unreachable!());
+        assert!(matches!(free, Ok(None)));
+        let kept = |refusal| card_of_the_screen(&config, true, || refusal);
+        for silent in [None, Some(EngineError::NoHardwareEncoder)] {
+            assert!(matches!(kept(silent), Err(EngineError::AdapterUnavailable)));
+        }
+        let lacking = kept(Some(EngineError::CodecUnavailable(VideoCodec::Av1)));
+        assert!(matches!(lacking, Err(EngineError::CodecUnavailable(_))));
     }
 
     #[test]
