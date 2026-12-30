@@ -114,17 +114,26 @@ pub(super) fn output_luid(device_name: &str) -> Result<LUID, String> {
     })
 }
 
-// Keep the Windows active-path order. The GDI suffix can be sparse and the
-// order of the DXGI adapters is unrelated to the display numbers.
-pub(super) fn outputs() -> Vec<(Option<String>, LUID)> {
-    active_paths()
-        .unwrap_or_default()
-        .iter()
-        .map(|path| (source_name(path), path.targetInfo.adapterId))
-        .collect()
+#[derive(Debug, Clone)]
+pub(super) struct Output {
+    pub(super) source: Option<String>,
+    pub(super) name: Option<String>,
+    pub(super) card: LUID,
 }
 
-pub(super) fn single_output(mut adapters: impl Iterator<Item = LUID>) -> Option<LUID> {
+pub(super) fn outputs() -> Result<Vec<Output>, String> {
+    let paths = active_paths().map_err(|code| format!("QueryDisplayConfig failed: {}", code.0))?;
+    let read = |path| Output {
+        source: source_name(path),
+        name: target_name(path)
+            .map(|target| wide_string(&target.monitorFriendlyDeviceName))
+            .filter(|name| !name.is_empty()),
+        card: path.targetInfo.adapterId,
+    };
+    Ok(paths.iter().map(read).collect())
+}
+
+fn single_output(mut adapters: impl Iterator<Item = LUID>) -> Option<LUID> {
     let first = adapters.next()?;
     adapters.all(|next| next == first).then_some(first)
 }
@@ -159,7 +168,7 @@ fn source_name(path: &DISPLAYCONFIG_PATH_INFO) -> Option<String> {
     query(&mut source.header).then(|| wide_string(&source.viewGdiDeviceName))
 }
 
-fn target_path(path: &DISPLAYCONFIG_PATH_INFO) -> Option<String> {
+fn target_name(path: &DISPLAYCONFIG_PATH_INFO) -> Option<DISPLAYCONFIG_TARGET_DEVICE_NAME> {
     let mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME {
         header: header::<DISPLAYCONFIG_TARGET_DEVICE_NAME>(
             DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
@@ -168,8 +177,12 @@ fn target_path(path: &DISPLAYCONFIG_PATH_INFO) -> Option<String> {
         ),
         ..Default::default()
     };
-    query(&mut target.header)
-        .then(|| wide_string(&target.monitorDevicePath))
+    query(&mut target.header).then_some(target)
+}
+
+fn target_path(path: &DISPLAYCONFIG_PATH_INFO) -> Option<String> {
+    target_name(path)
+        .map(|target| wide_string(&target.monitorDevicePath))
         .filter(|path| !path.is_empty())
 }
 

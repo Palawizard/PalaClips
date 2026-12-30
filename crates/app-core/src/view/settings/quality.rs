@@ -7,6 +7,7 @@ use crate::i18n::{Language, phrase, text};
 
 pub mod encoders;
 pub mod questions;
+pub mod screens;
 pub(crate) mod setting;
 pub mod sizes;
 

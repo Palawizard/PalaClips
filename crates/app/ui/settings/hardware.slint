@@ -2,7 +2,8 @@ import { Theme, Rule, Prose } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Scroller } from "../controls.slint";
 import { Note, RowButton, RestartLegend } from "../settings.slint";
-import { QualitySettings } from "model.slint";
+import { CapturingBadge } from "../capturing-badge.slint";
+import { QualitySettings, ScreenRow } from "model.slint";
 import { QuestionRow } from "quality.slint";
 
 component CapabilityLine inherits HorizontalLayout {
@@ -46,6 +47,33 @@ component DeviceLine inherits HorizontalLayout {
     @children
 }
 
+component ScreenLines inherits HorizontalLayout {
+    in property <string> label;
+    in property <[ScreenRow]> screens;
+    spacing: 12px;
+    Prose {
+        text: root.label;
+        width: min(148px, root.width * 0.32);
+        font-weight: 600;
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 6px;
+        for screen in root.screens: HorizontalLayout {
+            spacing: 12px;
+            cross-axis-alignment: center;
+            Prose {
+                horizontal-stretch: 1;
+                text: screen.text;
+                color: Theme.ink;
+                accessible-label: screen.said;
+                accessible-live-region: AccessibleLiveness.polite;
+            }
+            if screen.capturing: CapturingBadge { recording: QualitySettings.recording; }
+        }
+    }
+}
+
 export component HardwareSection inherits Scroller {
     Note { text: Texts.t("settings.hardware.help"); }
     RestartLegend { padding-left: 20px; }
@@ -56,9 +84,13 @@ export component HardwareSection inherits Scroller {
     VerticalLayout {
         padding: 20px;
         spacing: 10px;
-        DeviceLine {
+        if QualitySettings.screens.length == 0: DeviceLine {
             label: Texts.t("settings.hardware.outputDevice");
             device: QualitySettings.output-device;
+        }
+        if QualitySettings.screens.length > 0: ScreenLines {
+            label: Texts.t("settings.hardware.outputDevice");
+            screens: QualitySettings.screens;
         }
         DeviceLine {
             label: Texts.t("settings.hardware.captureDevice");

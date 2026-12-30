@@ -179,6 +179,7 @@ struct Seen {
     running: Vec<String>,
     screen_card: Option<AdapterInfo>,
     displays: Vec<palaclips_engine::capture::DisplayOutput>,
+    followed: Option<(bool, bool)>,
     screens_read: Vec<CaptureTarget>,
     watching: Option<Sender<ForegroundWindow>>,
     refuses_notices: bool,
@@ -308,6 +309,11 @@ impl FakeShell {
 
     pub fn show_displays(&self, displays: Vec<palaclips_engine::capture::DisplayOutput>) {
         self.with(|seen| seen.displays = displays);
+    }
+
+    // Whether a capture was given to follow, and whether it was of the target asked for.
+    pub fn followed(&self) -> Option<(bool, bool)> {
+        self.with(|seen| seen.followed.take())
     }
 
     pub fn launch(&self, exe: &str) {
@@ -462,12 +468,14 @@ impl Shell for FakeShell {
     fn display_map(
         &self,
         target: &CaptureTarget,
-        _: Option<palaclips_engine::capture::ResolvedTarget>,
-        _: bool,
+        captured: Option<palaclips_engine::capture::ResolvedTarget>,
+        same_target: bool,
     ) -> palaclips_engine::capture::DisplayMap {
+        self.with(|seen| seen.followed = Some((captured.is_some(), same_target)));
         palaclips_engine::capture::DisplayMap {
             output: self.output_adapter(target),
             screens: self.with(|seen| seen.displays.clone()),
+            failure: None,
         }
     }
 

@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::view::format::{UNKNOWN, dimensions};
+use palaclips_app_core::view::settings::quality::screens::{ScreenLine, screen_lines};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::config::EncoderChoice;
 use palaclips_engine::encode::{EncoderInfo, EncoderTarget, FormatCapability};
@@ -11,7 +12,7 @@ use slint::Global;
 
 use crate::encoder_probe::{self, Measured};
 use crate::settings::quality::QualitySection;
-use crate::ui::{EncoderCapability, QualitySettings};
+use crate::ui::{EncoderCapability, QualitySettings, ScreenRow};
 use crate::wiring::on;
 use crate::{app, window};
 
@@ -58,6 +59,9 @@ impl QualitySection {
                     let map = answer.unwrap_or_default();
                     let changed = state.displays.as_ref() != Some(&map)
                         || state.encoders.output() != map.output.as_ref();
+                    if changed && let Some(reason) = &map.failure {
+                        tracing::warn!(reason, "graphics card of the screen unknown");
+                    }
                     state.encoders.set_output(&target, map.output.clone());
                     state.displays = Some(map);
                     drop(state);
@@ -106,16 +110,13 @@ impl QualitySection {
         let output = state.encoders.output();
         let capture = state.encoders.capture_card(choice);
         let unknown = text(facts.language, "settings.hardware.unknown");
-        let screens = state
-            .displays
-            .as_ref()
-            .map_or(&[][..], |map| map.screens.as_slice());
-        let labels = if screens.len() > 1 {
-            display_labels(screens, facts.language, self.draft.armed())
-        } else {
-            state.encoders.output_name(facts.language)
-        };
-        shown.set_output_device(labels.into());
+        let known = state.displays.as_ref();
+        let screens = known.map_or(&[][..], |map| &map.screens);
+        let lines = screen_lines(screens, facts.language, self.draft.armed());
+        let rows = lines.into_iter().map(screen_row).collect();
+        self.models.screens.replace(rows);
+        shown.set_recording(self.draft.recording());
+        shown.set_output_device(state.encoders.output_name(facts.language).into());
         shown.set_capture_device(capture.map_or(unknown.as_str(), |card| &card.name).into());
         shown.set_cross_adapter(output.zip(capture).is_some_and(|(a, b)| a.id != b.id));
         shown.set_recheck_output(
@@ -165,29 +166,12 @@ impl QualitySection {
     }
 }
 
-fn display_labels(
-    screens: &[palaclips_engine::capture::DisplayOutput],
-    language: Language,
-    armed: bool,
-) -> String {
-    let unknown = text(language, "settings.hardware.unknown");
-    let rows = screens.iter().enumerate().map(|(index, screen)| {
-        let gpu = screen
-            .card
-            .as_ref()
-            .map_or(unknown.as_str(), |card| card.name.as_str());
-        let mut label = phrase(
-            language,
-            "settings.hardware.screenGpu",
-            &[("number", ((index + 1) as u32).into()), ("gpu", gpu.into())],
-        );
-        if armed && screen.capturing {
-            label.push_str("  ");
-            label.push_str(&text(language, "settings.hardware.capturing"));
-        }
-        label
-    });
-    rows.collect::<Vec<_>>().join("\n")
+fn screen_row(line: ScreenLine) -> ScreenRow {
+    ScreenRow {
+        text: line.text.into(),
+        said: line.said.into(),
+        capturing: line.capturing,
+    }
 }
 
 impl Drop for Probes {

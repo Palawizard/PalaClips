@@ -1,10 +1,11 @@
 use serde::Serialize;
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, LUID};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::IsIconic;
 use windows_capture::monitor::Monitor;
 use windows_capture::window::Window;
 
+use super::display::Output;
 use crate::config::CaptureTarget;
 use crate::encode::AdapterInfo;
 use crate::error::{EngineError, MissingTarget, Result};
@@ -115,6 +116,7 @@ pub fn list_targets() -> Result<Vec<TargetInfo>> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DisplayOutput {
+    pub name: String,
     pub card: Option<AdapterInfo>,
     pub capturing: bool,
 }
@@ -123,56 +125,46 @@ pub struct DisplayOutput {
 pub struct DisplayMap {
     pub screens: Vec<DisplayOutput>,
     pub output: Option<AdapterInfo>,
+    pub failure: Option<String>,
 }
 
-impl ResolvedTarget {
-    fn screen_name(self) -> Option<String> {
-        self.monitor()?.device_name().ok()
-    }
-}
-
-// Track the HWND that WGC opened, even if another window of the same
-// application later matches the saved title. A monitor fallback stays fixed.
+// Another window of the application may have the saved title: the one captured is followed.
 pub fn display_map(
     target: &CaptureTarget,
-    active: Option<ResolvedTarget>,
+    captured: Option<ResolvedTarget>,
     same_target: bool,
 ) -> DisplayMap {
-    let live = active.and_then(ResolvedTarget::screen_name);
-    let wanted = if same_target && active.is_some() {
-        live.clone()
-    } else {
-        resolve_target(target)
-            .ok()
-            .and_then(ResolvedTarget::screen_name)
+    let output = match captured.filter(|_| same_target) {
+        Some(captured) => card_showing(captured),
+        None => output_card(target),
     };
-    let paths = super::display::outputs();
-    let matches = |name: &Option<String>, other: &Option<String>| {
-        name.as_ref()
-            .zip(other.as_ref())
-            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+    let live = captured.and_then(|captured| captured.monitor()?.device_name().ok());
+    let (outputs, unlisted) = match super::display::outputs() {
+        Ok(outputs) => (outputs, None),
+        Err(reason) => (Vec::new(), Some(reason)),
     };
-    let selected = super::display::single_output(
-        paths
-            .iter()
-            .filter(|(name, _)| matches(name, &wanted))
-            .map(|(_, id)| *id),
-    );
-    let mut cards = std::collections::HashMap::new();
-    let mut map = DisplayMap::default();
-    for (name, luid) in paths {
-        let card = cards
-            .entry((luid.HighPart, luid.LowPart))
-            .or_insert_with(|| crate::encode::adapter_by_luid(luid).ok().flatten());
-        if selected == Some(luid) {
-            map.output = card.clone();
-        }
-        map.screens.push(DisplayOutput {
-            card: card.clone(),
-            capturing: matches(&name, &live),
-        });
+    let card = |luid| crate::encode::adapter_by_luid(luid).ok().flatten();
+    DisplayMap {
+        screens: screens(outputs, live.as_deref(), card),
+        failure: output.as_ref().err().cloned().or(unlisted),
+        output: output.ok(),
     }
-    map
+}
+
+fn screens(
+    outputs: Vec<Output>,
+    live: Option<&str>,
+    card: impl Fn(LUID) -> Option<AdapterInfo>,
+) -> Vec<DisplayOutput> {
+    let shown = |output: Output| {
+        let source = output.source.unwrap_or_default();
+        DisplayOutput {
+            card: card(output.card),
+            capturing: live.is_some_and(|live| live.eq_ignore_ascii_case(&source)),
+            name: output.name.unwrap_or(source),
+        }
+    };
+    outputs.into_iter().map(shown).collect()
 }
 
 // The card that shows the screen: a game may be drawn by another one.
@@ -183,7 +175,10 @@ pub fn output_adapter(target: &CaptureTarget) -> Option<AdapterInfo> {
 }
 
 pub(crate) fn output_card(target: &CaptureTarget) -> std::result::Result<AdapterInfo, String> {
-    let target = resolve_target(target).map_err(|error| error.to_string())?;
+    card_showing(resolve_target(target).map_err(|error| error.to_string())?)
+}
+
+fn card_showing(target: ResolvedTarget) -> std::result::Result<AdapterInfo, String> {
     let monitor = target.monitor().ok_or("the target is on no screen")?;
     let name = monitor.device_name().map_err(|error| error.to_string())?;
     let luid = super::display::output_luid(&name)?;
@@ -309,6 +304,71 @@ pub(super) fn fallback_alert(title: &str) -> EngineEvent {
 mod tests {
     use super::*;
 
+    fn output(source: Option<&str>, name: Option<&str>, card: u32) -> Output {
+        Output {
+            source: source.map(str::to_owned),
+            name: name.map(str::to_owned),
+            card: LUID {
+                LowPart: card,
+                HighPart: 0,
+            },
+        }
+    }
+
+    fn named(luid: LUID) -> Option<AdapterInfo> {
+        use crate::config::{AdapterId, AdapterLocation};
+        (luid.LowPart != 0).then(|| AdapterInfo {
+            id: AdapterId {
+                vendor: 1,
+                device: luid.LowPart,
+                subsystem: 0,
+                location: AdapterLocation::Luid([0, luid.LowPart]),
+            },
+            name: format!("Card {}", luid.LowPart),
+            is_default: luid.LowPart == 1,
+        })
+    }
+
+    #[test]
+    fn each_screen_has_its_card_and_only_the_one_captured_is_marked() {
+        let (one, two) = (r"\\.\DISPLAY1", r"\\.\DISPLAY2");
+        let listed = |live| {
+            let outputs = vec![
+                output(Some(one), Some("Panel"), 1),
+                output(Some(two), None, 2),
+                output(None, Some("Unread"), 0),
+            ];
+            let shown = screens(outputs, live, named).into_iter();
+            shown
+                .map(|s| (s.name, s.card.map(|card| card.name), s.capturing))
+                .collect::<Vec<_>>()
+        };
+        let expected = |marked: [bool; 3]| {
+            let names = [
+                ("Panel", Some("Card 1")),
+                (two, Some("Card 2")),
+                ("Unread", None),
+            ];
+            let rows = names.into_iter().zip(marked);
+            rows.map(|((name, card), marked)| (name.to_owned(), card.map(str::to_owned), marked))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(listed(Some(one)), expected([true, false, false]));
+        assert_eq!(
+            listed(Some(r"\\.\display2")),
+            expected([false, true, false])
+        );
+        assert_eq!(listed(None), expected([false; 3]), "nothing is captured");
+    }
+
+    #[test]
+    fn a_desktop_shown_twice_is_captured_on_both_screens() {
+        let source = Some(r"\\.\DISPLAY1");
+        let outputs = vec![output(source, Some("A"), 1), output(source, Some("B"), 2)];
+        let shown = screens(outputs, source, named);
+        assert!(shown.len() == 2 && shown.iter().all(|screen| screen.capturing));
+    }
+
     #[test]
     #[ignore = "requires an extended desktop with displays on different GPUs"]
     fn one_window_follows_the_output_of_each_screen() {
@@ -364,7 +424,10 @@ mod tests {
             };
             let expected = output_adapter(&screen).expect("display GPU");
             let map = display_map(&CaptureTarget::PrimaryMonitor, Some(window), true);
-            assert_eq!(map.output.as_ref(), Some(&expected));
+            assert_eq!(
+                (map.output.as_ref(), &map.failure),
+                (Some(&expected), &None)
+            );
             assert_eq!(map.screens.iter().filter(|s| s.capturing).count(), 1);
             let index = map
                 .screens

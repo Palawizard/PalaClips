@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::i18n::text;
@@ -34,6 +35,8 @@ mod storage;
 #[cfg(test)]
 mod tests;
 mod updates;
+
+const SCREENS_EVERY: Duration = Duration::from_secs(1);
 
 pub struct SettingsPage {
     displays: Timer,
@@ -121,19 +124,7 @@ impl SettingsPage {
     pub fn show(&self) {
         self.shown.set(true);
         self.read_output_if_needed();
-        // Moving an unchanged window between screens does not change its video mode.
-        if self.section.get() == Section::Hardware {
-            let quality = Rc::downgrade(&self.quality);
-            self.displays.start(
-                TimerMode::Repeated,
-                std::time::Duration::from_secs(1),
-                move || {
-                    if let Some(quality) = quality.upgrade() {
-                        quality.poll_output();
-                    }
-                },
-            );
-        }
+        self.follow_the_screens();
         match self.section.get() {
             Section::Replay | Section::Hardware => self.quality.open(),
             Section::Games => self.games.open(),
@@ -145,6 +136,20 @@ impl SettingsPage {
         self.refresh();
     }
 
+    // Moving an unchanged window between screens does not change its video mode.
+    fn follow_the_screens(&self) {
+        if !self.shown.get() || self.section.get() != Section::Hardware {
+            return;
+        }
+        let quality = Rc::downgrade(&self.quality);
+        self.displays
+            .start(TimerMode::Repeated, SCREENS_EVERY, move || {
+                if let Some(quality) = quality.upgrade() {
+                    quality.poll_output();
+                }
+            });
+    }
+
     pub fn hide(&self) {
         self.displays.stop();
         self.quality.stop_probe();
@@ -154,8 +159,13 @@ impl SettingsPage {
         self.shown.set(false);
     }
 
-    // An application may have been opened in the meantime.
     pub fn set_rate(&self, rate: LevelRate) {
+        if rate == LevelRate::Off {
+            self.displays.stop();
+        } else if !self.displays.running() {
+            self.follow_the_screens();
+        }
+        // An application may have been opened in the meantime.
         let listing = self.shown.get() && self.section.get() == Section::Games;
         if listing && rate == LevelRate::Focused {
             self.games.list_the_apps();

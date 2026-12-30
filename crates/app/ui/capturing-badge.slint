@@ -1,0 +1,26 @@
+import { Theme } from "theme.slint";
+import { Texts } from "texts.slint";
+import { ReplayMark } from "model.slint";
+import { StateDot } from "dot.slint";
+
+export component CapturingBadge inherits Rectangle {
+    in property <bool> recording;
+    width: words.preferred-width + 26px;
+    height: 22px;
+    border-radius: 4px;
+    background: Theme.ground.with-alpha(0.85);
+    StateDot {
+        x: 6px;
+        size: 8px;
+        mark: root.recording ? ReplayMark.recording : ReplayMark.armed;
+    }
+    words := Text {
+        x: 20px;
+        text: Texts.t("settings.capture.capturing");
+        color: Theme.ink;
+        font-size: 12px;
+        font-weight: 500;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
