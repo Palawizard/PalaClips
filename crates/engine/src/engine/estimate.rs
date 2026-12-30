@@ -3,7 +3,10 @@ use serde::Serialize;
 use crate::capture::target_size;
 use crate::clock::Hns;
 use crate::config::{EncoderChoice, EngineConfig, VideoSettings};
-use crate::encode::{AdapterInfo, EncoderInfo, Size, output_size, try_capture_route, try_output};
+use crate::encode::{
+    AdapterInfo, EncoderInfo, Size, or_on_a_stand_in, output_size, stand_in, try_capture_route,
+    try_output,
+};
 use crate::error::Result;
 use crate::replay::{buffer_window, estimate_buffer_bytes, estimate_file_bytes};
 
@@ -56,10 +59,17 @@ pub fn try_video_output(
 ) -> Result<()> {
     let (width, height) = target_size(&config.capture)?;
     let source = Size::new(width, height);
-    try_videos(config, output, changed, |choice, video| {
+    let accepts = |choice, video: &VideoSettings| {
         let size = output_size(source, video.resolution);
         try_output(encoders, video.codec, choice, size, video.fps)
-    })
+    };
+    let first = try_videos(config, output, changed, accepts);
+    or_on_a_stand_in(
+        config.video.encoder,
+        first,
+        || stand_in(encoders, config.video.codec).cloned(),
+        |card| try_videos(config, Some(card), changed, accepts),
+    )
 }
 
 // One card has to make both videos, except one no card made before: the processor takes it and says so.

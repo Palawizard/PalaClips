@@ -2,8 +2,8 @@ use super::Pipeline;
 use crate::capture::{VideoCapture, output_card, target_size};
 use crate::config::{EncoderChoice, EngineConfig, VideoSettings};
 use crate::encode::{
-    AdapterInfo, EncoderInfo, Size, card_name, output_size, try_capture_route, try_on_card,
-    working_encoder,
+    AdapterInfo, EncoderInfo, Size, capture_encoders, card_name, or_on_a_stand_in, output_size,
+    stand_in, try_capture_route, try_on_card, working_encoder,
 };
 use crate::error::{EngineError, Result};
 use crate::events::{ALERT_REPLAY_CPU, EngineEvent, Localized, Severity};
@@ -26,13 +26,22 @@ impl Opened {
 pub(super) fn open_capture(config: &EngineConfig, keep_the_card: bool) -> Result<Opened> {
     let output = card_of_the_screen(config, keep_the_card)?;
     let accepts = |choice, video: &VideoSettings| try_video(config, choice, video);
-    let (mut opened, refused) = open_on_a_card(
-        config,
-        output.as_ref(),
-        keep_the_card,
-        accepts,
-        |choice, card| open_on(config, choice, card),
-    )?;
+    let open = |shown_by: Option<&AdapterInfo>| {
+        open_on_a_card(config, shown_by, keep_the_card, accepts, |choice, card| {
+            open_on(config, choice, card)
+        })
+    };
+    let other_card = || {
+        let encoders = capture_encoders()
+            .inspect_err(|error| tracing::warn!(%error, "encoders of the other cards unknown"))
+            .ok()?;
+        stand_in(&encoders, config.video.codec).cloned()
+    };
+    let first = open(output.as_ref());
+    let (mut opened, refused) =
+        or_on_a_stand_in(config.video.encoder, first, other_card, |card| {
+            open(Some(card))
+        })?;
     opened.two_cards = output.is_some();
     opened.alert = processor_takes_over(refused, opened.active);
     Ok(opened)
