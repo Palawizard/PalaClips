@@ -18,8 +18,8 @@ machine virtuelle Windows 11 sans carte graphique. Ensuite :
   à mesurer sur une de ces cartes.
 - Puces graphiques Intel (Quick Sync) : H.264 et HEVC marchent sur ce portable. Restent un jeu
   enregistré de cette façon et les cartes Intel Arc.
-- PC à deux puces graphiques (intégrée et dédiée) : la 2.3.0 essaie d'abord celle de l'écran capturé.
-  Restent un écran branché sur l'autre carte que celle par défaut, et la mesure du gain dans un vrai jeu.
+- PC à deux puces graphiques (intégrée et dédiée) : la 2.3.0 essaie d'abord celle de l'écran capturé, et la
+  2.3.1 passe sur l'autre si elle seule a le codec choisi. Reste la mesure du gain dans un vrai jeu.
 - Jeux Steam en fenêtre : reconnus depuis la 2.3.0, essayés avec un programme de test. Restent de vrais jeux.
 - Autres versions de Windows 11 et Windows Server 2022 ; mise à l'échelle de 100 à 200 %.
 - Plus d'anti-triches : testé avec Easy Anti-Cheat (Fortnite) ; BattlEye et Vanguard à essayer.
@@ -53,6 +53,8 @@ pourrait marcher :
 
 ## Fait
 
+- **Version 2.3.1** : la carte et le nom de chaque écran sont affichés, "En capture" suit la fenêtre d'un écran à
+  l'autre, et un codec absent de la carte par défaut s'encode sur l'autre carte.
 - **Version 2.3.0** : un jeu Steam est reconnu en mode fenêtré ; en automatique, la carte graphique de l'écran
   capturé passe en premier.
 - **Version 2.2.0** : les clips s'assemblent sans réencodage, se glissent vers une autre application et se
