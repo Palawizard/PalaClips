@@ -4,12 +4,19 @@ use palaclips_engine::encode::EncoderInfo;
 use super::{CODECS, Chip, Encoders, Offer, codec_name, enumerated};
 use crate::i18n::{Language, phrase};
 
+// The other video of the same settings, with its codec.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Beside {
+    Replay(VideoCodec),
+    Recording(VideoCodec),
+}
+
 impl Encoders {
     pub fn codecs(
         &self,
         language: Language,
         choice: EncoderChoice,
-        other: Option<VideoCodec>,
+        other: Option<Beside>,
     ) -> Vec<Offer<VideoCodec>> {
         let missing = self.missing_codecs(choice, other);
         let codecs = CODECS.into_iter().map(|codec| Offer {
@@ -19,25 +26,32 @@ impl Encoders {
         codecs.collect()
     }
 
-    // The replay and the recording are made by the same card: a codec has to go with the other one.
+    // One card makes both videos, and in automatic the codec of the replay decides which one.
     pub(super) fn codecs_with(
         &self,
         choice: EncoderChoice,
-        other: Option<VideoCodec>,
+        other: Option<Beside>,
     ) -> Vec<VideoCodec> {
         let card = |encoder: &EncoderInfo| encoder.adapter.as_ref().map(|card| card.id);
-        let goes_with = |encoder: &EncoderInfo, other| {
-            let mut together = self.available(choice).filter(|e| card(e) == card(encoder));
-            together.any(|e| e.codec == other)
+        let makes_too = |encoder: &EncoderInfo, codec| {
+            self.list.items().iter().any(|e| {
+                e.is_available()
+                    && e.hardware == encoder.hardware
+                    && card(e) == card(encoder)
+                    && e.codec == codec
+            })
         };
-        let working = |wanted: Option<VideoCodec>| -> Vec<VideoCodec> {
-            let fits =
-                |encoder: &&EncoderInfo| wanted.is_none_or(|other| goes_with(encoder, other));
-            let found: Vec<_> = self.available(choice).filter(fits).collect();
-            let codecs = CODECS.into_iter();
-            codecs
-                .filter(|codec| found.iter().any(|encoder| encoder.codec == *codec))
-                .collect()
+        let together = |replay, recording| {
+            let mut replays = self.available(choice).filter(|e| e.codec == replay);
+            replays.any(|encoder| makes_too(encoder, recording))
+        };
+        let working = |other: Option<Beside>| -> Vec<VideoCodec> {
+            let made = |codec: &VideoCodec| match other {
+                None => together(*codec, *codec),
+                Some(Beside::Replay(replay)) => together(replay, *codec),
+                Some(Beside::Recording(recording)) => together(*codec, recording),
+            };
+            CODECS.into_iter().filter(made).collect()
         };
         let together = working(other);
         if together.is_empty() {
@@ -47,7 +61,7 @@ impl Encoders {
         }
     }
 
-    fn missing_codecs(&self, choice: EncoderChoice, other: Option<VideoCodec>) -> Vec<VideoCodec> {
+    fn missing_codecs(&self, choice: EncoderChoice, other: Option<Beside>) -> Vec<VideoCodec> {
         if !self.list.is_known() {
             return Vec::new();
         }
@@ -61,7 +75,7 @@ impl Encoders {
         language: Language,
         choice: EncoderChoice,
         codec: VideoCodec,
-        other: Option<VideoCodec>,
+        other: Option<Beside>,
     ) -> Option<String> {
         let missing = self.missing_codecs(choice, other);
         if missing.is_empty() {

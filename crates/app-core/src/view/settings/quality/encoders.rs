@@ -18,6 +18,8 @@ use crate::view::settings::defaults;
 
 mod codecs;
 
+pub use codecs::Beside;
+
 const CPU_FPS: u32 = 30;
 const CPU_HEIGHT: u32 = 1080;
 const CODECS: [VideoCodec; 3] = [VideoCodec::H264, VideoCodec::Hevc, VideoCodec::Av1];
@@ -123,7 +125,8 @@ impl Encoders {
         if choice != EncoderChoice::Auto || !self.list.is_known() {
             return choice;
         }
-        if let Some(card) = self.output() {
+        // The engine tells the default card as the hardware, whatever screen it shows.
+        if let Some(card) = self.output().filter(|card| !card.is_default) {
             let preferred = EncoderChoice::Device(card.id);
             let makes = |choice, codec| self.available(choice).any(|e| e.codec == codec);
             let makes_both = |choice| {
@@ -394,7 +397,7 @@ impl Encoders {
                         video.codec = *first;
                         scope.change_video(&mut config, video);
                     }
-                    replay = Some(video.codec);
+                    replay = Some(Beside::Replay(video.codec));
                 }
             }
             Some(Chip::Processor) | None => {}

@@ -161,7 +161,7 @@ fn the_capture_badge_follows_the_window_without_a_resize_or_an_encoder_restart()
     assert_eq!(marked(), None, "nothing is captured yet");
     let mut event = palaclips_app_core::testing::capture_of(app.core.config(), &[]);
     if let EngineEvent::CaptureStarted { active_encoder, .. } = &mut event {
-        *active_encoder = EncoderChoice::Device(discrete);
+        *active_encoder = EncoderChoice::Hardware;
     }
     app.receive(event);
     opened.believe_armed();

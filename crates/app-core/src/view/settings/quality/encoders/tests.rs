@@ -104,7 +104,7 @@ fn on_two_cards(target: &CaptureTarget) -> Encoders {
     encoders
 }
 
-fn offered(encoders: &Encoders, other: Option<VideoCodec>) -> Vec<VideoCodec> {
+fn offered(encoders: &Encoders, other: Option<Beside>) -> Vec<VideoCodec> {
     let codecs = encoders.codecs(Language::En, EncoderChoice::Auto, other);
     let offered = codecs.into_iter().filter(|codec| !codec.disabled);
     offered.map(|codec| codec.value).collect()
@@ -116,8 +116,8 @@ fn automatic_only_offers_codecs_one_card_can_make_together() {
     let sorted = |codecs: &[VideoCodec]| -> Vec<_> {
         CODECS.into_iter().filter(|c| codecs.contains(c)).collect()
     };
+    assert_eq!(offered(&encoders, None), CODECS);
     for (other, together) in [
-        (None, &CODECS[..]),
         (Some(VideoCodec::H264), &CODECS[..]),
         (
             Some(VideoCodec::Hevc),
@@ -125,14 +125,17 @@ fn automatic_only_offers_codecs_one_card_can_make_together() {
         ),
         (Some(VideoCodec::Av1), &[VideoCodec::H264, VideoCodec::Av1]),
     ] {
-        assert_eq!(offered(&encoders, other), sorted(together), "{other:?}");
+        for beside in [Beside::Replay, Beside::Recording] {
+            let other = other.map(beside);
+            assert_eq!(offered(&encoders, other), sorted(together), "{other:?}");
+        }
     }
     let help = |other| {
         let auto = EncoderChoice::Auto;
         encoders.codec_help(Language::En, auto, VideoCodec::H264, other)
     };
     assert_eq!(help(None), None);
-    let apart = help(Some(VideoCodec::Hevc)).expect("AV1 is on the other card");
+    let apart = help(Some(Beside::Recording(VideoCodec::Hevc))).expect("AV1 is on the other card");
     assert!(
         apart.contains("same graphics card") && apart.contains("AV1"),
         "{apart}"
@@ -177,7 +180,8 @@ fn a_codec_no_card_has_does_not_take_the_others_away() {
     ]));
     encoders.set_output(&CaptureTarget::PrimaryMonitor, Some(output));
     let working = [VideoCodec::H264, VideoCodec::Hevc];
-    assert_eq!(offered(&encoders, Some(VideoCodec::Av1)), working);
+    let nowhere = Some(Beside::Recording(VideoCodec::Av1));
+    assert_eq!(offered(&encoders, nowhere), working);
 }
 
 #[test]
@@ -190,7 +194,7 @@ fn a_codec_missing_everywhere_is_not_told_as_one_of_another_card() {
     ]));
     encoders.set_output(&CaptureTarget::PrimaryMonitor, Some(output));
     let (auto, h264) = (EncoderChoice::Auto, VideoCodec::H264);
-    let told = encoders.codec_help(Language::Fr, auto, h264, Some(h264));
+    let told = encoders.codec_help(Language::Fr, auto, h264, Some(Beside::Recording(h264)));
     let said = |key, codec: &str| phrase(Language::Fr, key, &[("codecs", codec.into())]);
     let nowhere = said("settings.replay.codecUnavailable", "AV1");
     let apart = said("settings.replay.codecOnAnotherCard", "HEVC");
@@ -208,13 +212,43 @@ fn a_window_keeps_its_codecs_and_its_card_from_one_screen_to_another() {
     let other = EncoderChoice::Device(card(2, false).id);
     for (screen, h264) in [
         (Some(card(2, false)), other),
-        (Some(card(1, true)), EncoderChoice::Device(card(1, true).id)),
+        (Some(card(1, true)), EncoderChoice::Hardware),
         (None, EncoderChoice::Hardware),
     ] {
         encoders.set_output(&window, screen);
         assert_eq!(offered(&encoders, None), CODECS);
         assert_eq!(encoders.selected(&settings(VideoCodec::Av1)), other);
         assert_eq!(encoders.selected(&settings(VideoCodec::H264)), h264);
+    }
+}
+
+#[test]
+fn a_codec_of_the_other_card_keeps_the_recording_that_card_makes() {
+    let (h264, hevc, av1) = (VideoCodec::H264, VideoCodec::Hevc, VideoCodec::Av1);
+    let screen = CaptureTarget::PrimaryMonitor;
+    let mut encoders = on_two_cards(&screen);
+    for output in [Some(card(1, true)), None] {
+        encoders.set_output(&screen, output);
+        let sorted = |other| {
+            let mut offered = offered(&encoders, Some(other));
+            offered.sort_by_key(|codec| [h264, hevc, av1].iter().position(|c| c == codec));
+            offered
+        };
+        assert_eq!(sorted(Beside::Replay(av1)), [h264, av1]);
+        assert_eq!(sorted(Beside::Recording(h264)), [h264, hevc, av1]);
+        assert_eq!(sorted(Beside::Recording(av1)), [av1]);
+        assert_eq!(sorted(Beside::Replay(h264)), [h264, hevc]);
+        let mut settings = config(60, OutputResolution::Native, av1);
+        settings.record.video = Some(RecordVideo {
+            codec: h264,
+            ..RecordVideo::from_video(&settings.video)
+        });
+        settings.video.encoder = EncoderChoice::Device(card(2, false).id);
+        encoders.choose(&mut settings, EncoderChoice::Auto, SOURCE);
+        assert_eq!(
+            (settings.video.codec, settings.record_video().codec),
+            (av1, h264)
+        );
     }
 }
 

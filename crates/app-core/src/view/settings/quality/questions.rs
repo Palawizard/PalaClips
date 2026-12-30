@@ -7,7 +7,7 @@ use palaclips_engine::config::{
 };
 use palaclips_engine::engine::{ReplayEstimate, needs_restart};
 
-use super::encoders::Encoders;
+use super::encoders::{Beside, Encoders};
 use super::setting::Setting;
 use super::sizes::mbps_text;
 use super::{Facts, MOST_HEIGHT, source_height};
@@ -373,8 +373,8 @@ impl Facts<'_> {
         let video = scope.video(self.config);
         let encoder = self.config.video.encoder;
         let other = self.config.record.video.map(|recording| match scope {
-            QualityTab::Replay => recording.codec,
-            QualityTab::Recording => self.config.video.codec,
+            QualityTab::Replay => Beside::Recording(recording.codec),
+            QualityTab::Recording => Beside::Replay(self.config.video.codec),
         });
         let codecs = self.encoders.codecs(self.language, encoder, other);
         let help = self
