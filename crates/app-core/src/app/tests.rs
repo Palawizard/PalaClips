@@ -1,5 +1,6 @@
 use super::*;
 use crate::testing::{TestApp, capture_of};
+use windows_capture::window::Window;
 
 fn measured(microphone_ms: i32) -> palaclips_engine::Result<Calibration> {
     Ok(Calibration {
@@ -20,6 +21,38 @@ fn the_captured_settings_are_those_the_engine_started_with() {
         .expect("settings");
     app.receive(capture_of(started.clone(), &[]));
     assert_eq!(app.core.captured_config(), started);
+}
+
+#[test]
+fn only_a_live_capture_is_followed_and_never_for_another_target() {
+    let app = TestApp::new("core-followed");
+    let config = app.core.config();
+    let followed = |target: &CaptureTarget| {
+        app.core.display_map(target);
+        app.shell.followed().expect("asked")
+    };
+    assert_eq!(followed(&config.capture), (false, false));
+    let mut started = capture_of(config.clone(), &[]);
+    if let EngineEvent::CaptureStarted {
+        captured_source, ..
+    } = &mut started
+    {
+        let window = Window::from_raw_hwnd(std::ptr::null_mut());
+        *captured_source = Some(ResolvedTarget::Window(window));
+    }
+    app.receive(started);
+    let state = |state| {
+        app.receive(EngineEvent::StateChanged { state });
+    };
+    state(EngineState::ReplayArmed);
+    assert_eq!(followed(&config.capture), (true, true));
+    let other = CaptureTarget::Window {
+        exe_name: "other.exe".into(),
+        title_hint: None,
+    };
+    assert_eq!(followed(&other), (true, false));
+    state(EngineState::Idle);
+    assert_eq!(followed(&config.capture), (false, true));
 }
 
 #[test]

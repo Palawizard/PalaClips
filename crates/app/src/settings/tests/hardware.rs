@@ -140,6 +140,98 @@ fn hardware_shows_the_display_capture_and_encoder_and_warns_only_across_cards() 
 }
 
 #[test]
+fn the_capture_badge_follows_the_window_without_a_resize_or_an_encoder_restart() {
+    let app = TestApp::with_engine("hardware-window-moved");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    let (discrete, integrated) = install_test_encoders(&app, &opened);
+    let show = |captured: Option<usize>, selected| {
+        app.shell
+            .show_displays(two_screens(&app, [integrated, discrete], captured));
+        app.shell.show_the_screen_with(card_of(&app, selected));
+        opened.screen.pass(1100);
+        opened.work_done();
+    };
+    let ui = QualitySettings::get(opened.page.ui());
+    let marked = || {
+        let rows = ui.get_screens();
+        assert_eq!(rows.row_count(), 2);
+        rows.iter().position(|row| row.capturing)
+    };
+    show(Some(0), discrete);
+    assert_eq!(marked(), None, "nothing is captured yet");
+    let mut event = palaclips_app_core::testing::capture_of(app.core.config(), &[]);
+    if let EngineEvent::CaptureStarted { active_encoder, .. } = &mut event {
+        *active_encoder = EncoderChoice::Hardware;
+    }
+    app.receive(event);
+    opened.believe_armed();
+    show(Some(1), discrete);
+    assert_eq!(marked(), Some(1));
+    opened.item(AccessibleRole::Text, "Desk : Discrete, En capture");
+    assert!(!ui.get_cross_adapter() && !ui.get_recheck_output());
+    show(Some(0), integrated);
+    assert_eq!(marked(), Some(0));
+    opened.item(AccessibleRole::Text, "Panel : Integrated, En capture");
+    assert_eq!(ui.get_capture_device(), "Discrete");
+    assert!(ui.get_cross_adapter() && ui.get_recheck_output());
+    opened.resize(900, 600);
+    opened.assert_every_language_fits(&app);
+    opened.receive(crate::testing::state_changed(EngineState::Idle));
+    assert_eq!(marked(), None);
+    assert!(!ui.get_cross_adapter());
+    assert_eq!(ui.get_capture_device(), "Integrated");
+}
+
+fn card_of(app: &TestApp, id: AdapterId) -> Option<palaclips_engine::encode::AdapterInfo> {
+    let encoders = app.core.encoders().expect("encoders");
+    let mut cards = encoders.iter().filter_map(|e| e.adapter.as_ref());
+    cards.find(|card| card.id == id).cloned()
+}
+
+fn two_screens(
+    app: &TestApp,
+    cards: [AdapterId; 2],
+    captured: Option<usize>,
+) -> Vec<palaclips_engine::capture::DisplayOutput> {
+    let screens = ["Panel", "Desk"].into_iter().zip(cards).enumerate();
+    screens
+        .map(
+            |(index, (name, card))| palaclips_engine::capture::DisplayOutput {
+                name: name.into(),
+                card: card_of(app, card),
+                capturing: captured == Some(index),
+            },
+        )
+        .collect()
+}
+
+#[test]
+fn the_screens_are_only_read_while_the_section_is_seen() {
+    let app = TestApp::with_engine("hardware-screens-read");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    let read = || {
+        opened.work_done();
+        app.shell.screens_read();
+        opened.screen.pass(2200);
+        opened.work_done();
+        !app.shell.screens_read().is_empty()
+    };
+    assert!(read());
+    opened.page.settings().set_rate(LevelRate::Off);
+    assert!(!read(), "the window is minimized");
+    opened.page.settings().set_rate(LevelRate::Background);
+    assert!(read());
+    opened.choose_section(Section::Games);
+    assert!(!read());
+    opened.page.settings().set_rate(LevelRate::Focused);
+    assert!(!read(), "another section is shown");
+    opened.choose_section(Section::Hardware);
+    assert!(read());
+    opened.page.settings().hide();
+    assert!(!read());
+}
+
+#[test]
 fn the_card_of_the_screen_is_read_from_the_replay_page_on_and_never_blinks() {
     let app = TestApp::with_engine("hardware-screen-read");
     let card = palaclips_engine::encode::AdapterInfo {

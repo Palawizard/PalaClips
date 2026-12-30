@@ -29,7 +29,7 @@ pub(super) struct Core {
     pub(super) recording: Option<Recording>,
     pub(super) restart_pending: bool,
     pub(super) tries: Tries,
-    pub(super) on_the_screen_card: bool,
+    pub(super) on_another_card: bool,
     pub(super) keep_the_card: bool,
     pub(super) writers: Writers,
 }
@@ -182,7 +182,7 @@ impl Core {
     pub(super) fn hold(&mut self, mut pipeline: Pipeline) {
         pipeline.set_level_interval(self.level_rate.interval());
         pipeline.set_performance(self.performance.is_some());
-        self.on_the_screen_card = pipeline.on_the_screen_card();
+        self.on_another_card = pipeline.on_another_card();
         self.pipeline = Some(pipeline);
     }
 

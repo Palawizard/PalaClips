@@ -31,6 +31,7 @@ windows = { workspace = true, features = [
 [dev-dependencies]
 proptest.workspace = true
 rusqlite.workspace = true
+windows-capture.workspace = true
 
 [lints]
 workspace = true

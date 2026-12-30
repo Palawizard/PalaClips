@@ -35,7 +35,7 @@ fn stopped_core(config: EngineConfig) -> (Core, Receiver<EngineEvent>) {
         recording: None,
         restart_pending: false,
         tries: Tries::default(),
-        on_the_screen_card: false,
+        on_another_card: false,
         keep_the_card: false,
         writers: Writers::default(),
     };
@@ -85,7 +85,7 @@ fn running_pipeline(config: &EngineConfig) -> Pipeline {
         pending_record: None,
         record_output: None,
         active: crate::config::EncoderChoice::Cpu,
-        two_cards: false,
+        automatic: false,
         post_roll: None,
         encoder: EncoderInfo {
             adapter: None,

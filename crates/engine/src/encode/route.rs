@@ -1,5 +1,5 @@
-use super::AdapterInfo;
-use crate::config::EncoderChoice;
+use super::{AdapterInfo, EncoderInfo, pick_encoder};
+use crate::config::{EncoderChoice, VideoCodec};
 use crate::error::{EngineError, Result};
 
 pub(crate) fn try_capture_route<T>(
@@ -27,6 +27,32 @@ pub(crate) fn try_capture_route<T>(
             error
         }
     })
+}
+
+// The card of a codec that the default one lacks while it makes others.
+pub fn stand_in(encoders: &[EncoderInfo], codec: VideoCodec) -> Option<&AdapterInfo> {
+    let lacking = pick_encoder(encoders, codec, EncoderChoice::Auto);
+    if !matches!(lacking, Err(EngineError::CodecUnavailable(_))) {
+        return None;
+    }
+    let mut working = encoders.iter().filter(|e| e.hardware && e.is_available());
+    working.find(|e| e.codec == codec)?.adapter.as_ref()
+}
+
+// A window goes from one screen to another: the codec chosen on the first card stays possible.
+pub(crate) fn or_on_a_stand_in<T>(
+    choice: EncoderChoice,
+    first: Result<T>,
+    card: impl FnOnce() -> Option<AdapterInfo>,
+    retry: impl FnOnce(&AdapterInfo) -> Result<T>,
+) -> Result<T> {
+    let missing = match &first {
+        Err(error @ EngineError::CodecUnavailable(_)) if choice == EncoderChoice::Auto => error,
+        _ => return first,
+    };
+    let Some(card) = card() else { return first };
+    tracing::info!(%missing, card = %card.name, "another graphics card makes the video");
+    retry(&card)
 }
 
 // A card that lacks the codec never tried the video, and one without any encoder says nothing of it.
@@ -121,6 +147,60 @@ mod tests {
             width: 2560,
             height: 1440,
             fps: 240,
+        }
+    }
+
+    fn encoder(card: Option<&AdapterInfo>, codec: VideoCodec, works: bool) -> EncoderInfo {
+        EncoderInfo {
+            adapter: card.cloned(),
+            name: String::new(),
+            description: String::new(),
+            codec,
+            hardware: card.is_some(),
+            failure: (!works).then(|| "refused".into()),
+        }
+    }
+
+    #[test]
+    fn a_codec_the_default_card_lacks_is_left_to_the_card_that_makes_it() {
+        let other = display();
+        let mut default = display();
+        default.id.device += 1;
+        default.is_default = true;
+        let (h264, av1) = (VideoCodec::H264, VideoCodec::Av1);
+        let on = |card, codec| encoder(Some(card), codec, true);
+        let processor = encoder(None, av1, true);
+        let list = [on(&default, h264), processor.clone(), on(&other, av1)];
+        assert_eq!(stand_in(&list, av1), Some(&other));
+        assert_eq!(stand_in(&list, h264), None, "the default card makes it");
+        assert_eq!(stand_in(&list, VideoCodec::Hevc), None, "no card makes it");
+        let refused = [on(&default, h264), encoder(Some(&other), av1, false)];
+        assert_eq!(stand_in(&refused, av1), None);
+        let no_default = [processor, on(&other, av1)];
+        assert_eq!(stand_in(&no_default, av1), None, "the processor makes it");
+    }
+
+    #[test]
+    fn only_a_codec_missing_in_automatic_goes_to_another_card() {
+        let missing = || EngineError::CodecUnavailable(VideoCodec::Av1);
+        let run = |choice, first: Result<&'static str>, card: Option<AdapterInfo>| {
+            or_on_a_stand_in(choice, first, || card, |_| Ok("other card"))
+        };
+        let auto = EncoderChoice::Auto;
+        let moved = run(auto, Err(missing()), Some(display()));
+        assert_eq!(moved.expect("other card"), "other card");
+        let opened = run(auto, Ok("default"), Some(display()));
+        assert_eq!(opened.expect("default"), "default");
+        let nowhere = run(auto, Err(missing()), None);
+        assert!(matches!(nowhere, Err(EngineError::CodecUnavailable(_))));
+        let too_much = run(auto, Err(too_fast()), Some(display()));
+        assert!(matches!(
+            too_much,
+            Err(EngineError::OutputUnsupported { .. })
+        ));
+        for chosen in [EncoderChoice::Hardware, EncoderChoice::Device(display().id)] {
+            let kept = run(chosen, Err(missing()), Some(display()));
+            assert!(matches!(kept, Err(EngineError::CodecUnavailable(_))));
         }
     }
 

@@ -3603,7 +3603,7 @@ dependencies = [
 
 [[package]]
 name = "palaclips"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "base64",
  "global-hotkey",
@@ -3629,7 +3629,7 @@ dependencies = [
 
 [[package]]
 name = "palaclips-app-core"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "palaclips-engine",
  "proptest",
@@ -3641,11 +3641,12 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "windows",
+ "windows-capture",
 ]
 
 [[package]]
 name = "palaclips-cli"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -3661,7 +3662,7 @@ dependencies = [
 
 [[package]]
 name = "palaclips-engine"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "crossbeam-channel",
  "notify",

@@ -72,4 +72,13 @@ pub trait Shell: std::fmt::Debug + Send + Sync + 'static {
     fn output_adapter(&self, target: &CaptureTarget) -> Option<AdapterInfo> {
         palaclips_engine::capture::output_adapter(target)
     }
+
+    fn display_map(
+        &self,
+        target: &CaptureTarget,
+        active: Option<palaclips_engine::capture::ResolvedTarget>,
+        same_target: bool,
+    ) -> palaclips_engine::capture::DisplayMap {
+        palaclips_engine::capture::display_map(target, active, same_target)
+    }
 }

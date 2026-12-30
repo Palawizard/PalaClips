@@ -18,7 +18,7 @@ pub use preview::{PREVIEW_BOX, PreviewCapture, PreviewEvent, PreviewSink, previe
 pub use rate::{RateWatch, composition_rate, exclusive_fullscreen, exclusive_fullscreen_advice};
 pub(crate) use targets::output_card;
 pub use targets::{
-    ResolvedTarget, TargetInfo, app_icon, chosen_window, list_targets, output_adapter,
-    resolve_target, target_size,
+    DisplayMap, DisplayOutput, ResolvedTarget, TargetInfo, app_icon, chosen_window, display_map,
+    list_targets, output_adapter, resolve_target, target_size,
 };
 pub use video::{VideoCapture, VideoCaptureStats, VideoOutput, VideoStream};

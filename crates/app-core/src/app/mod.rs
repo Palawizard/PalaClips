@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use palaclips_engine::calibrate::Calibration;
-use palaclips_engine::capture::PreviewCapture;
+use palaclips_engine::capture::{DisplayMap, PreviewCapture, ResolvedTarget};
 use palaclips_engine::config::{CaptureTarget, EncoderChoice, StorageSettings, VideoSettings};
 use palaclips_engine::encode::{AdapterInfo, EncoderInfo, capture_encoders};
 use palaclips_engine::engine::{Engine, EngineHandle, LevelRate, track_descriptors};
@@ -104,6 +104,13 @@ impl AppPaths {
 }
 
 #[derive(Debug)]
+struct Captured {
+    config: EngineConfig,
+    active: EncoderChoice,
+    source: Option<ResolvedTarget>,
+}
+
+#[derive(Debug)]
 pub struct AppCore {
     pub(crate) me: Weak<Self>,
     pub(crate) shell: Box<dyn Shell>,
@@ -121,7 +128,7 @@ pub struct AppCore {
     engine: Mutex<Option<Engine>>,
     handle: OnceLock<EngineHandle>,
     status: Mutex<AppStatus>,
-    captured: Mutex<Option<(EngineConfig, EncoderChoice)>>,
+    captured: Mutex<Option<Captured>>,
     pub(crate) library: Mutex<Option<Library>>,
     pub(crate) library_state: Mutex<LibraryState>,
     pub(crate) library_opening: Mutex<()>,
@@ -309,11 +316,16 @@ impl AppCore {
         if let EngineEvent::CaptureStarted {
             config,
             active_encoder,
+            captured_source,
             ..
         } = &event
             && let Ok(mut captured) = self.captured.lock()
         {
-            *captured = Some(((**config).clone(), *active_encoder));
+            *captured = Some(Captured {
+                config: (**config).clone(),
+                active: *active_encoder,
+                source: *captured_source,
+            });
         }
         let armed_for = self.passed.lock().map(|mut passed| passed.note(&event));
         self.react(&event);
@@ -363,13 +375,17 @@ impl AppCore {
     pub fn captured_config(&self) -> EngineConfig {
         let captured = self.captured.lock().ok();
         captured
-            .and_then(|captured| captured.as_ref().map(|(config, _)| config.clone()))
+            .and_then(|captured| captured.as_ref().map(|item| item.config.clone()))
             .unwrap_or_else(|| self.config())
     }
 
     pub fn active_encoder_for(&self, draft: &EngineConfig) -> Option<EncoderChoice> {
         let captured = self.captured.lock().ok()?;
-        let (saved, active) = captured.as_ref()?;
+        let Captured {
+            config: saved,
+            active,
+            ..
+        } = captured.as_ref()?;
         let same = |video: &VideoSettings| saved.capture == draft.capture && saved.video == *video;
         // A recording without the replay is captured in its own quality.
         let shown = same(&draft.video) || same(&draft.record_video());
@@ -378,6 +394,21 @@ impl AppCore {
 
     pub fn output_adapter(&self, target: &CaptureTarget) -> Option<AdapterInfo> {
         self.shell.output_adapter(target)
+    }
+
+    pub fn display_map(&self, target: &CaptureTarget) -> DisplayMap {
+        let live = self.state() != EngineState::Idle;
+        let (source, same) = self
+            .captured
+            .lock()
+            .ok()
+            .and_then(|captured| {
+                let item = captured.as_ref()?;
+                Some((item.source, item.config.capture == *target))
+            })
+            .unwrap_or_default();
+        self.shell
+            .display_map(target, source.filter(|_| live), same)
     }
 
     pub fn state(&self) -> EngineState {

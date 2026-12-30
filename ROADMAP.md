@@ -17,7 +17,7 @@ virtual machine without a graphics card. Next:
 - Intel (Quick Sync) graphics chips: H.264 and HEVC work on the laptop above. Next: a game
   recorded that way, and Intel Arc cards.
 - PCs with two graphics chips (integrated + dedicated): 2.3.0 first tries the one of the captured
-  screen. Next: a screen plugged into a card other than the default one, and what it saves in a real game.
+  screen, and 2.3.1 moves to the other one if only that one has the chosen codec. Next: what it saves in a real game.
 - Steam games in a window: recognized since 2.3.0, tried with a test program. Next: real games.
 - Other Windows 11 versions and Windows Server 2022; display scaling from 100 to 200 %.
 - More anti-cheats: tested with Easy Anti-Cheat (Fortnite); BattlEye and Vanguard to try.
@@ -48,6 +48,8 @@ PalaClips needs Windows 11 today. Windows 10 version 2004 (build 19041) and late
 
 ## Done
 
+- **Version 2.3.1**: the name and the card of each screen are shown, "Capturing" follows the window from one
+  screen to another, and a codec that the default card lacks is encoded on the other card.
 - **Version 2.3.0**: a Steam game is recognized in a window; on Automatic, the graphics card of the
   captured screen comes first.
 - **Version 2.2.0**: clips can be joined without re-encoding, dragged to another app and handled several

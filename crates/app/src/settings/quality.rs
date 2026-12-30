@@ -26,7 +26,7 @@ use crate::rows::Rows;
 use crate::settings::recording::RecordingSection;
 use crate::ui::{
     Amount, EstimateLine, EstimatePart, EstimateStyle, MainWindow, QualityQuestion,
-    QualitySettings, QualityTabRow, TabStep,
+    QualitySettings, QualityTabRow, ScreenRow, TabStep,
 };
 use crate::wiring::on;
 use crate::worker::{Worker, noted};
@@ -38,6 +38,9 @@ const OWNER: Owner = Owner::Settings(Section::Replay);
 
 #[derive(Default)]
 struct State {
+    displays: Option<palaclips_engine::capture::DisplayMap>,
+    reading_displays: bool,
+    read_displays_again: bool,
     estimates: Estimates,
     encoders: Encoders,
     free_memory: Option<u64>,
@@ -59,6 +62,7 @@ struct Models {
     details: Rows<EstimateLine>,
     easy: Rows<QualityQuestion>,
     advanced: Rows<QualityQuestion>,
+    screens: Rows<ScreenRow>,
 }
 
 pub struct QualitySection {
@@ -105,6 +109,7 @@ impl QualitySection {
         shown.set_details(self.models.details.model());
         shown.set_questions(self.models.easy.model());
         shown.set_advanced(self.models.advanced.model());
+        shown.set_screens(self.models.screens.model());
         self.offer_the_test();
         let section = Rc::downgrade(self);
         on!(shown, section, on_choose_tab, |section, index| {

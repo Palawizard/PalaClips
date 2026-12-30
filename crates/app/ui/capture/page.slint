@@ -2,30 +2,8 @@ import { Theme, Icon, Title, Prose, Rule, Motion } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Pressable, Button, Scroller, OwnId } from "../controls.slint";
 import { PageHead, Switch, SettingRow, LoadError, ConfigFooter } from "../settings.slint";
-import { ReplayMark } from "../model.slint";
-import { StateDot } from "../dot.slint";
+import { CapturingBadge } from "../capturing-badge.slint";
 import { Capture, CaptureCard } from "model.slint";
-
-component Badge inherits Rectangle {
-    width: words.preferred-width + 26px;
-    height: 22px;
-    border-radius: 4px;
-    background: Theme.ground.with-alpha(0.85);
-    StateDot {
-        x: 6px;
-        size: 8px;
-        mark: Capture.recording ? ReplayMark.recording : ReplayMark.armed;
-    }
-    words := Text {
-        x: 20px;
-        text: Texts.t("settings.capture.capturing");
-        color: Theme.ink;
-        font-size: 12px;
-        font-weight: 500;
-        vertical-alignment: center;
-        accessible-role: none;
-    }
-}
 
 component Card inherits Pressable {
     in property <CaptureCard> card;
@@ -98,7 +76,8 @@ component Card inherits Pressable {
                 accessible-role: none;
             }
         }
-        if root.card.capturing: Badge {
+        if root.card.capturing: CapturingBadge {
+            recording: Capture.recording;
             x: 8px;
             y: 8px;
         }
