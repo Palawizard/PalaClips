@@ -143,10 +143,19 @@ pub fn display_map(
         Ok(outputs) => (outputs, None),
         Err(reason) => (Vec::new(), Some(reason)),
     };
-    let card = |luid| crate::encode::adapter_by_luid(luid).ok().flatten();
+    let mut unread = None;
+    let card = |luid| {
+        crate::encode::adapter_by_luid(luid)
+            .inspect_err(|error| {
+                unread = Some(format!("the card of a screen cannot be read: {error}"))
+            })
+            .ok()
+            .flatten()
+    };
+    let screens = screens(outputs, live.as_deref(), card);
     DisplayMap {
-        screens: screens(outputs, live.as_deref(), card),
-        failure: output.as_ref().err().cloned().or(unlisted),
+        screens,
+        failure: output.as_ref().err().cloned().or(unlisted).or(unread),
         output: output.ok(),
     }
 }
@@ -154,7 +163,7 @@ pub fn display_map(
 fn screens(
     outputs: Vec<Output>,
     live: Option<&str>,
-    card: impl Fn(LUID) -> Option<AdapterInfo>,
+    mut card: impl FnMut(LUID) -> Option<AdapterInfo>,
 ) -> Vec<DisplayOutput> {
     let shown = |output: Output| {
         let source = output.source.unwrap_or_default();

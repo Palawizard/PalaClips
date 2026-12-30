@@ -20,8 +20,12 @@ pub fn screen_lines(
     if screens.len() < 2 {
         return Vec::new();
     }
-    let names: Vec<_> = screens.iter().map(|screen| screen.name.clone()).collect();
     let unknown = text(language, "settings.hardware.unknown");
+    let name = |screen: &DisplayOutput| match screen.name.as_str() {
+        "" => unknown.clone(),
+        name => name.to_owned(),
+    };
+    let names: Vec<_> = screens.iter().map(name).collect();
     let line = |(screen, name): (&DisplayOutput, String)| {
         let card = screen.card.as_ref().map_or(&unknown, |card| &card.name);
         let params = [("screen", name.into()), ("card", card.clone().into())];
@@ -80,6 +84,16 @@ mod tests {
             idle.iter()
                 .all(|line| !line.capturing && line.said == line.text)
         );
+    }
+
+    #[test]
+    fn a_screen_without_a_name_is_said_unknown() {
+        let screens = [
+            screen("", Some("Intel"), false),
+            screen("Desk", None, false),
+        ];
+        let lines = screen_lines(&screens, Language::Fr, false);
+        assert_eq!(lines[0].text, "Inconnu : Intel");
     }
 
     #[test]
