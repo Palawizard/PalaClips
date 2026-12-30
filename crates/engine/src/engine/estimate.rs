@@ -2,8 +2,11 @@ use serde::Serialize;
 
 use crate::capture::target_size;
 use crate::clock::Hns;
-use crate::config::{CaptureTarget, EncoderChoice, EngineConfig, VideoSettings};
-use crate::encode::{AdapterInfo, EncoderInfo, Size, output_size, try_capture_route, try_output};
+use crate::config::{EncoderChoice, EngineConfig, VideoSettings};
+use crate::encode::{
+    AdapterInfo, EncoderInfo, Size, output_size, pick_encoder, stand_in, try_capture_route,
+    try_output,
+};
 use crate::error::Result;
 use crate::replay::{buffer_window, estimate_buffer_bytes, estimate_file_bytes};
 
@@ -56,10 +59,48 @@ pub fn try_video_output(
 ) -> Result<()> {
     let (width, height) = target_size(&config.capture)?;
     let source = Size::new(width, height);
-    try_videos(config, output, changed, |choice, video| {
+    let accepts = |choice, video: &VideoSettings| {
         let size = output_size(source, video.resolution);
         try_output(encoders, video.codec, choice, size, video.fps)
-    })
+    };
+    try_change(config, encoders, output, changed, accepts)
+}
+
+fn try_change(
+    config: &EngineConfig,
+    encoders: &[EncoderInfo],
+    output: Option<&AdapterInfo>,
+    changed: &[VideoSettings],
+    mut accepts: impl FnMut(EncoderChoice, &VideoSettings) -> Result<()>,
+) -> Result<()> {
+    let card = card_to_ask(config, encoders, output);
+    try_videos(config, card, changed, &mut accepts)?;
+    // Without the replay, the recording opens on its own and may get another card.
+    let alone = config.for_recording();
+    if card == output || !config.records_separately() || !changed.contains(&alone.video) {
+        return Ok(());
+    }
+    let card = card_to_ask(&alone, encoders, output);
+    try_videos(&alone, card, std::slice::from_ref(&alone.video), accepts)
+}
+
+// A recording changed alone is made beside the replay: the answer comes from the card of the replay.
+fn card_to_ask<'a>(
+    config: &EngineConfig,
+    encoders: &'a [EncoderInfo],
+    output: Option<&'a AdapterInfo>,
+) -> Option<&'a AdapterInfo> {
+    let codec = config.video.codec;
+    let makes =
+        |card: &AdapterInfo| pick_encoder(encoders, codec, EncoderChoice::Device(card.id)).is_ok();
+    match stand_in(encoders, codec) {
+        Some(other)
+            if config.video.encoder == EncoderChoice::Auto && !output.is_some_and(makes) =>
+        {
+            Some(other)
+        }
+        _ => output,
+    }
 }
 
 // One card has to make both videos, except one no card made before: the processor takes it and says so.
@@ -69,7 +110,7 @@ fn try_videos(
     changed: &[VideoSettings],
     mut accepts: impl FnMut(EncoderChoice, &VideoSettings) -> Result<()>,
 ) -> Result<()> {
-    let output = card_for(config, output).filter(|card| !card.is_default);
+    let output = output.filter(|card| !card.is_default);
     let both = [config.video.clone(), config.record_video()];
     let videos = match output {
         Some(_) if config.records_separately() => &both[..],
@@ -91,11 +132,6 @@ fn try_videos(
         return Err(refused);
     }
     made_together(&possible)
-}
-
-// A window can move to the screen of the default card, which then has to make the video.
-fn card_for<'a>(config: &EngineConfig, output: Option<&'a AdapterInfo>) -> Option<&'a AdapterInfo> {
-    output.filter(|_| !matches!(config.capture, CaptureTarget::Window { .. }))
 }
 
 #[cfg(test)]
@@ -134,15 +170,29 @@ mod tests {
     }
 
     #[test]
-    fn a_window_only_counts_on_the_default_card() {
+    fn a_window_tries_its_output_before_falling_back_to_the_default_card() {
         let card = screen_card();
         let mut config = config();
-        assert_eq!(card_for(&config, Some(&card)), Some(&card));
-        config.capture = CaptureTarget::Window {
+        config.capture = crate::config::CaptureTarget::Window {
             exe_name: "game.exe".into(),
             title_hint: None,
         };
-        assert_eq!(card_for(&config, Some(&card)), None);
+        let mut tried = Vec::new();
+        try_videos(
+            &config,
+            Some(&card),
+            std::slice::from_ref(&config.video),
+            |choice, _| {
+                tried.push(choice);
+                if choice == EncoderChoice::Auto {
+                    Ok(())
+                } else {
+                    Err(EngineError::AdapterUnavailable)
+                }
+            },
+        )
+        .expect("fallback");
+        assert_eq!(tried, [EncoderChoice::Device(card.id), EncoderChoice::Auto]);
     }
 
     fn with_its_own_recording() -> EngineConfig {
@@ -191,6 +241,67 @@ mod tests {
             (EncoderChoice::Auto, VideoCodec::Av1),
         ];
         assert_eq!(asked[..3], expected);
+    }
+
+    #[test]
+    fn a_change_is_asked_to_the_card_that_opens_the_replay() {
+        let other = screen_card();
+        let mut default = AdapterInfo {
+            is_default: true,
+            ..screen_card()
+        };
+        default.id.device += 1;
+        let mut third = screen_card();
+        third.id.device += 2;
+        let of = |card: &AdapterInfo, codec| EncoderInfo {
+            adapter: Some(card.clone()),
+            name: String::new(),
+            description: String::new(),
+            codec,
+            hardware: true,
+            failure: None,
+        };
+        let encoders = [
+            of(&default, VideoCodec::H264),
+            of(&other, VideoCodec::H264),
+            of(&other, VideoCodec::Av1),
+            of(&third, VideoCodec::H264),
+        ];
+        let mut config = with_its_own_recording();
+        for screen in [None, Some(&default), Some(&third), Some(&other)] {
+            assert_eq!(card_to_ask(&config, &encoders, screen), Some(&other));
+        }
+        config.video.codec = VideoCodec::H264;
+        for screen in [None, Some(&default), Some(&third)] {
+            assert_eq!(card_to_ask(&config, &encoders, screen), screen);
+        }
+        config.video.codec = VideoCodec::Av1;
+        config.video.encoder = EncoderChoice::Hardware;
+        assert_eq!(card_to_ask(&config, &encoders, None), None);
+
+        let config = with_its_own_recording();
+        let recording = config.record_video();
+        let asked_for = |changed: &VideoSettings, default_makes: bool| {
+            let mut asked = Vec::new();
+            let changed = std::slice::from_ref(changed);
+            let answer = try_change(&config, &encoders, None, changed, |choice, video| {
+                asked.push((choice, video.codec));
+                let refused = choice == EncoderChoice::Auto && !default_makes;
+                (!refused)
+                    .then_some(())
+                    .ok_or(EngineError::NoHardwareEncoder)
+            });
+            (asked, answer.is_ok())
+        };
+        let on_the_other = EncoderChoice::Device(other.id);
+        let both = [
+            (on_the_other, VideoCodec::Av1),
+            (on_the_other, VideoCodec::H264),
+        ];
+        let alone = [&both[..], &[(EncoderChoice::Auto, VideoCodec::H264)]].concat();
+        assert_eq!(asked_for(&recording, true), (alone.clone(), true));
+        assert_eq!(asked_for(&recording, false), (alone, false));
+        assert_eq!(asked_for(&config.video, false), (both.to_vec(), true));
     }
 
     #[test]

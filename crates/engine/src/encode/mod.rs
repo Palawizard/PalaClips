@@ -36,7 +36,8 @@ pub use log::route_ffmpeg_logs;
 pub(crate) use readback::tests::warp_device;
 pub use readback::{FrameConverter, SystemConverter};
 pub(crate) use readback::{scaler, set_bt709_ranges};
-pub(crate) use route::try_capture_route;
+pub use route::stand_in;
+pub(crate) use route::{or_on_a_stand_in, try_capture_route};
 pub use shader::{blob_bytes, compile_shader};
 pub(crate) use shrink::Shrinker;
 pub use thumbnail::{THUMBNAIL_WIDTH, encode_jpeg, encode_png_rgba, write_thumbnail};
@@ -172,7 +173,7 @@ fn encoder_or_refusal(codec: VideoCodec, on_the_card: Vec<EncoderInfo>) -> Resul
         .ok_or(refused)
 }
 
-fn tell_failures<'a>(encoders: impl Iterator<Item = &'a EncoderInfo>) {
+pub(crate) fn tell_failures<'a>(encoders: impl Iterator<Item = &'a EncoderInfo>) {
     for encoder in encoders {
         let failure = encoder.failure.as_deref().unwrap_or("none");
         tracing::warn!(encoder = %encoder.name, failure, "encoder of the graphics card");

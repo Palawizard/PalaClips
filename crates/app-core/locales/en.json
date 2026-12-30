@@ -282,6 +282,8 @@
       "replayCodec": "Replay codec",
       "recordCodec": "Recording codec",
       "outputDevice": "Display output GPU",
+      "screenCard": "{screen}: {card}",
+      "nextCapture": "The current capture keeps its graphics card. In Automatic, the card of the screen is checked again the next time capture starts.",
       "captureDevice": "Capture GPU",
       "device": "Encoding device",
       "crossAdapter": "Display output and capture use different GPUs. Transferring frames between them may increase memory bandwidth use and latency.",

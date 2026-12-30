@@ -88,10 +88,19 @@ export struct EncoderCapability {
     limit: string,
 }
 
+export struct ScreenRow {
+    text: string,
+    said: string,
+    capturing: bool,
+}
+
 export global QualitySettings {
     in property <string> output-device;
+    in property <[ScreenRow]> screens;
+    in property <bool> recording;
     in property <string> capture-device;
     in property <bool> cross-adapter;
+    in property <bool> recheck-output;
     in property <string> device;
     in property <[EncoderCapability]> capabilities;
     in property <string> test-waits;

@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use palaclips_app_core::i18n::{Language, phrase, text};
 use palaclips_app_core::view::format::{UNKNOWN, dimensions};
+use palaclips_app_core::view::settings::quality::screens::{ScreenLine, screen_lines};
 use palaclips_engine::EngineConfig;
 use palaclips_engine::config::EncoderChoice;
 use palaclips_engine::encode::{EncoderInfo, EncoderTarget, FormatCapability};
@@ -11,7 +12,7 @@ use slint::Global;
 
 use crate::encoder_probe::{self, Measured};
 use crate::settings::quality::QualitySection;
-use crate::ui::{EncoderCapability, QualitySettings};
+use crate::ui::{EncoderCapability, QualitySettings, ScreenRow};
 use crate::wiring::on;
 use crate::{app, window};
 
@@ -24,19 +25,47 @@ pub(super) struct Probes {
 }
 
 impl QualitySection {
+    pub(in crate::settings) fn poll_output(&self) {
+        if !self.state.borrow().reading_displays {
+            self.read_output();
+        }
+    }
+
     pub(in crate::settings) fn read_output(&self) {
         let target = self.draft.config().capture;
-        self.state.borrow_mut().encoders.look_at(&target);
+        {
+            let mut state = self.state.borrow_mut();
+            state.encoders.look_at(&target);
+            if std::mem::replace(&mut state.reading_displays, true) {
+                state.read_displays_again = true;
+                return;
+            }
+        }
         let asked = target.clone();
         self.worker.run(
-            move |core| core.output_adapter(&asked),
-            move |output| {
+            move |core| Some(core.display_map(&asked)),
+            move |answer| {
                 window::with_page(|page| {
                     let quality = page.settings().quality();
-                    if quality.draft.config().capture == target {
-                        let mut state = quality.state.borrow_mut();
-                        state.encoders.set_output(&target, output);
+                    let mut state = quality.state.borrow_mut();
+                    state.reading_displays = false;
+                    if std::mem::take(&mut state.read_displays_again)
+                        || quality.draft.config().capture != target
+                    {
                         drop(state);
+                        page.settings().read_output_if_needed();
+                        return;
+                    }
+                    let map = answer.unwrap_or_default();
+                    let changed = state.displays.as_ref() != Some(&map)
+                        || state.encoders.output() != map.output.as_ref();
+                    if changed && let Some(reason) = &map.failure {
+                        tracing::warn!(reason, "graphics card of the screen unknown");
+                    }
+                    state.encoders.set_output(&target, map.output.clone());
+                    state.displays = Some(map);
+                    drop(state);
+                    if changed {
                         page.settings().refresh();
                     }
                 });
@@ -81,9 +110,20 @@ impl QualitySection {
         let output = state.encoders.output();
         let capture = state.encoders.capture_card(choice);
         let unknown = text(facts.language, "settings.hardware.unknown");
+        let known = state.displays.as_ref();
+        let screens = known.map_or(&[][..], |map| &map.screens);
+        let lines = screen_lines(screens, facts.language, self.draft.armed());
+        let rows = lines.into_iter().map(screen_row).collect();
+        self.models.screens.replace(rows);
+        shown.set_recording(self.draft.recording());
         shown.set_output_device(state.encoders.output_name(facts.language).into());
         shown.set_capture_device(capture.map_or(unknown.as_str(), |card| &card.name).into());
         shown.set_cross_adapter(output.zip(capture).is_some_and(|(a, b)| a.id != b.id));
+        shown.set_recheck_output(
+            self.draft.armed()
+                && config.video.encoder == EncoderChoice::Auto
+                && choice != state.encoders.selected(&config),
+        );
         shown.set_device(state.encoders.processor_name(facts.language, choice).into());
         let encoders = state.encoders.capabilities(choice);
         let capturing = self.draft.armed();
@@ -123,6 +163,14 @@ impl QualitySection {
     pub(in crate::settings) fn pretend_to_measure(&self, encoder: &EncoderInfo) -> Arc<AtomicBool> {
         let target = EncoderTarget::for_encoder(encoder).expect("target");
         self.probes.borrow_mut().begin(&target)
+    }
+}
+
+fn screen_row(line: ScreenLine) -> ScreenRow {
+    ScreenRow {
+        text: line.text.into(),
+        said: line.said.into(),
+        capturing: line.capturing,
     }
 }
 

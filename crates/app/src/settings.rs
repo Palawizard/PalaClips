@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use palaclips_app_core::AppCore;
 use palaclips_app_core::i18n::text;
@@ -10,7 +11,7 @@ use palaclips_app_core::view::settings::restarts::title_key;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::EngineEvent;
-use slint::{ComponentHandle, Global};
+use slint::{ComponentHandle, Global, Timer, TimerMode};
 
 use self::games::GamesSection;
 use self::general::GeneralSection;
@@ -35,7 +36,10 @@ mod storage;
 mod tests;
 mod updates;
 
+const SCREENS_EVERY: Duration = Duration::from_secs(1);
+
 pub struct SettingsPage {
+    displays: Timer,
     ui: MainWindow,
     core: Arc<AppCore>,
     shown: Cell<bool>,
@@ -59,6 +63,7 @@ impl SettingsPage {
         let section = Section::default();
         let draft = Rc::new(PageDraft::new(core, worker, Owner::Settings(section)));
         let page = Rc::new(Self {
+            displays: Timer::default(),
             ui: ui.clone_strong(),
             core: core.clone(),
             shown: Cell::default(),
@@ -99,6 +104,7 @@ impl SettingsPage {
     }
 
     pub fn choose(&self, section: Section) {
+        self.displays.stop();
         if section != Section::Hardware {
             self.quality.stop_probe();
         }
@@ -118,6 +124,7 @@ impl SettingsPage {
     pub fn show(&self) {
         self.shown.set(true);
         self.read_output_if_needed();
+        self.follow_the_screens();
         match self.section.get() {
             Section::Replay | Section::Hardware => self.quality.open(),
             Section::Games => self.games.open(),
@@ -129,7 +136,22 @@ impl SettingsPage {
         self.refresh();
     }
 
+    // Moving an unchanged window between screens does not change its video mode.
+    fn follow_the_screens(&self) {
+        if !self.shown.get() || self.section.get() != Section::Hardware {
+            return;
+        }
+        let quality = Rc::downgrade(&self.quality);
+        self.displays
+            .start(TimerMode::Repeated, SCREENS_EVERY, move || {
+                if let Some(quality) = quality.upgrade() {
+                    quality.poll_output();
+                }
+            });
+    }
+
     pub fn hide(&self) {
+        self.displays.stop();
         self.quality.stop_probe();
         self.quality.forget_what_was_lowered();
         self.hotkeys.give_up();
@@ -137,8 +159,13 @@ impl SettingsPage {
         self.shown.set(false);
     }
 
-    // An application may have been opened in the meantime.
     pub fn set_rate(&self, rate: LevelRate) {
+        if rate == LevelRate::Off {
+            self.displays.stop();
+        } else if !self.displays.running() {
+            self.follow_the_screens();
+        }
+        // An application may have been opened in the meantime.
         let listing = self.shown.get() && self.section.get() == Section::Games;
         if listing && rate == LevelRate::Focused {
             self.games.list_the_apps();

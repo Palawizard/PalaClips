@@ -147,8 +147,8 @@ impl Core {
         for (index, delay) in delays.iter().enumerate() {
             std::thread::sleep(*delay);
             self.tries.one_more();
-            // After a sleep, the card of the screen may only need a moment to answer again.
-            self.keep_the_card = self.on_the_screen_card && index + 1 < delays.len();
+            // After a sleep, the card of the replay may only need a moment to answer again.
+            self.keep_the_card = self.on_another_card && index + 1 < delays.len();
             let started = start(self);
             self.keep_the_card = false;
             match started {
