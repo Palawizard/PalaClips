@@ -253,6 +253,32 @@ fn a_codec_of_the_other_card_keeps_the_recording_that_card_makes() {
 }
 
 #[test]
+fn the_screen_card_comes_before_another_one_that_has_the_codec_too() {
+    let (h264, hevc, av1) = (VideoCodec::H264, VideoCodec::Hevc, VideoCodec::Av1);
+    let (default, other, screen) = (card(1, true), card(2, false), card(3, false));
+    let mut encoders = Encoders::default();
+    encoders.answered(Ok(vec![
+        of_card(&default, h264),
+        of_card(&other, hevc),
+        of_card(&other, av1),
+        of_card(&screen, h264),
+        of_card(&screen, hevc),
+    ]));
+    encoders.set_output(&CaptureTarget::PrimaryMonitor, Some(screen.clone()));
+    let beside = |codec| offered(&encoders, Some(Beside::Replay(codec)));
+    assert!(
+        !beside(hevc).contains(&av1),
+        "the card of the screen makes the replay"
+    );
+    assert!(beside(av1).contains(&hevc) && !beside(av1).contains(&h264));
+    let settings = config(60, OutputResolution::Native, hevc);
+    assert_eq!(
+        encoders.selected(&settings),
+        EncoderChoice::Device(screen.id)
+    );
+}
+
+#[test]
 fn going_back_to_automatic_keeps_both_videos_on_one_card() {
     let mut encoders = on_two_cards(&CaptureTarget::PrimaryMonitor);
     let mut settings = config(60, OutputResolution::Native, VideoCodec::Hevc);

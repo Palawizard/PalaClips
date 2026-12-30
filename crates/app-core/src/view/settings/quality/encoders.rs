@@ -114,10 +114,22 @@ impl Encoders {
 
     fn candidate(&self, encoder: &EncoderInfo, choice: EncoderChoice) -> bool {
         let on_its_card = |card: &AdapterInfo| encoder.on_device(EncoderChoice::Device(card.id));
+        let shown_by_a_maker = || {
+            let mut makers = self
+                .list
+                .items()
+                .iter()
+                .filter(|e| e.codec == encoder.codec);
+            self.output().is_some_and(|card| {
+                let screen = EncoderChoice::Device(card.id);
+                makers.any(|e| e.is_available() && e.on_device(screen))
+            })
+        };
         encoder.on_device(choice)
             || (choice == EncoderChoice::Auto
                 && (self.output().is_some_and(on_its_card)
-                    || stand_in(self.list.items(), encoder.codec).is_some_and(on_its_card)))
+                    || stand_in(self.list.items(), encoder.codec)
+                        .is_some_and(|card| on_its_card(card) && !shown_by_a_maker())))
     }
 
     pub fn selected(&self, config: &EngineConfig) -> EncoderChoice {
