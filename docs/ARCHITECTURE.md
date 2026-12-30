@@ -262,8 +262,11 @@ charges :
   replay (`CodecUnavailable`), `stand_in` cherche une autre carte qui l'a, dans l'ordre de
   `capture_encoders`. La validation, l'ouverture et Matériel suivent la même règle : le codec
   choisi sur l'écran d'une carte reste possible quand la fenêtre passe sur l'écran d'une autre.
-  Après une coupure, une carte qui ne répond pas
-  encore garde sa place jusqu'au dernier essai ; un codec ou un format refusé passe tout de
+  L'enregistrement séparé reste avec le replay : ses codecs et sa qualité sont ceux de la carte du
+  replay. La taille et les images par seconde sont validées sur la carte de l'écran du moment : si la
+  fenêtre passe ensuite sur l'écran d'une carte qui les refuse, l'armement suivant échoue et dit pourquoi.
+  Après une coupure, une carte trouvée en mode automatique qui ne répond pas
+  encore garde sa place jusqu'au dernier essai, sans passer au processeur ; un codec ou un format refusé passe tout de
   suite à l'autre carte. Si la carte de l'écran n'est pas celle par défaut, qu'elle refuse la vidéo et que le
   processeur l'encode, l'alerte `replay_encoder_cpu` le dit. Une carte de l'écran illisible n'est notée
   que dans le journal. Le journal nomme la carte utilisée et la raison d'un repli. Une carte imposée ne
