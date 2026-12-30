@@ -63,8 +63,25 @@ pub fn try_video_output(
         let size = output_size(source, video.resolution);
         try_output(encoders, video.codec, choice, size, video.fps)
     };
+    try_change(config, encoders, output, changed, accepts)
+}
+
+fn try_change(
+    config: &EngineConfig,
+    encoders: &[EncoderInfo],
+    output: Option<&AdapterInfo>,
+    changed: &[VideoSettings],
+    mut accepts: impl FnMut(EncoderChoice, &VideoSettings) -> Result<()>,
+) -> Result<()> {
     let card = card_to_ask(config, encoders, output);
-    try_videos(config, card, changed, accepts)
+    try_videos(config, card, changed, &mut accepts)?;
+    // Without the replay, the recording opens on its own and may get another card.
+    let alone = config.for_recording();
+    if card == output || !config.records_separately() || !changed.contains(&alone.video) {
+        return Ok(());
+    }
+    let card = card_to_ask(&alone, encoders, output);
+    try_videos(&alone, card, std::slice::from_ref(&alone.video), accepts)
 }
 
 // A recording changed alone is made beside the replay: the answer comes from the card of the replay.
@@ -261,6 +278,30 @@ mod tests {
         config.video.codec = VideoCodec::Av1;
         config.video.encoder = EncoderChoice::Hardware;
         assert_eq!(card_to_ask(&config, &encoders, None), None);
+
+        let config = with_its_own_recording();
+        let recording = config.record_video();
+        let asked_for = |changed: &VideoSettings, default_makes: bool| {
+            let mut asked = Vec::new();
+            let changed = std::slice::from_ref(changed);
+            let answer = try_change(&config, &encoders, None, changed, |choice, video| {
+                asked.push((choice, video.codec));
+                let refused = choice == EncoderChoice::Auto && !default_makes;
+                (!refused)
+                    .then_some(())
+                    .ok_or(EngineError::NoHardwareEncoder)
+            });
+            (asked, answer.is_ok())
+        };
+        let on_the_other = EncoderChoice::Device(other.id);
+        let both = [
+            (on_the_other, VideoCodec::Av1),
+            (on_the_other, VideoCodec::H264),
+        ];
+        let alone = [&both[..], &[(EncoderChoice::Auto, VideoCodec::H264)]].concat();
+        assert_eq!(asked_for(&recording, true), (alone.clone(), true));
+        assert_eq!(asked_for(&recording, false), (alone, false));
+        assert_eq!(asked_for(&config.video, false), (both.to_vec(), true));
     }
 
     #[test]
