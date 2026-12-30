@@ -170,15 +170,17 @@ marge.
 
 **Quelle carte graphique choisir ?** Réglages → Matériel indique la carte qui pilote
 chaque écran, celle qui capture et le périphérique qui encode. Avec plusieurs écrans,
-le repère de capture suit celui qui contient la plus grande partie de la fenêtre capturée.
+chacun est listé par son nom et "En capture" marque celui qui contient la plus grande partie
+de la fenêtre capturée.
 Déplacer la fenêtre conserve l'encodeur en cours. Le mode automatique réévalue le choix
 à la prochaine capture. Le jeu peut utiliser une autre carte. Le transfert des images
 entre deux cartes peut augmenter le trafic mémoire et la latence.
 
 Au démarrage de la capture, le mode automatique essaie en priorité la carte de cet écran.
 Si l'écran est inconnu ou si la carte refuse la vidéo demandée, PalaClips reprend son
-choix habituel, la carte par défaut de Windows puis le processeur si nécessaire. Tu peux
-toujours imposer une carte pour la capture et l'encodage. En mode logiciel, la carte par
+choix habituel, la carte par défaut de Windows puis le processeur si nécessaire. Si la carte
+par défaut n'a pas le codec choisi et qu'une autre carte l'a, c'est cette autre carte qui
+capture et encode. Tu peux toujours imposer une carte pour la capture et l'encodage. En mode logiciel, la carte par
 défaut capture et le processeur encode.
 
 Le tableau indique le sous-échantillonnage et la profondeur de couleur des images de test

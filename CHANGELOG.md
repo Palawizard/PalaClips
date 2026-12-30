@@ -6,8 +6,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ## [Non publié]
 
 ### Modifié
-- Réglages → Matériel indique la carte de chaque écran et suit la fenêtre capturée
-  quand elle change d'écran. Le mode automatique tient compte de cet écran dès le choix des codecs.
+- Réglages → Matériel : avec plusieurs écrans, la page donne le nom et la carte de chacun, et "En capture"
+  suit la fenêtre capturée quand elle change d'écran. Le mode automatique tient compte de l'écran de la
+  fenêtre dès le choix des codecs. Code de @Well2333 (#209).
+- Encodeur sur Automatique : un codec que la carte par défaut n'a pas, mais qu'une autre carte fait, peut être
+  choisi. Le replay s'arme alors sur cette autre carte, quel que soit l'écran où se trouve la fenêtre.
 
 ## [2.3.0] - 2026-12-28
 

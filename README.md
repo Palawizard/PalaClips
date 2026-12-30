@@ -159,17 +159,18 @@ if the GPU is saturated, the video may stutter, and an alert says so. In Setting
 quality → Advanced, "When the GPU is maxed out" → *Capture first* makes the video smooth, but the game
 loses about 7% fps. Capping the game's fps also leaves headroom.
 
-**Which GPU should I use?** Settings → Hardware lists the GPU driving each display,
-the capture GPU and the encoding device. On a multi-display desktop, the capture marker
-follows the display containing the largest part of the captured window. Moving the window
-keeps the current encoder running. Automatic checks the display again at the next capture.
+**Which GPU should I use?** Settings → Hardware shows the capture GPU, the encoding device and
+the GPU driving each display. With several displays, each one is listed by name and
+"Capturing" marks the one that holds the largest part of the captured window. Moving the
+window keeps the current encoder running. Automatic checks the display again at the next capture.
 The game may render on another GPU. Transferring frames between GPUs can increase memory
 traffic and latency.
 
 Automatic first tries the GPU driving that display when capture starts. If the display
 cannot be identified or that GPU cannot handle the requested video, PalaClips falls back
-to the Windows default GPU and its usual CPU fallback. You can still select a specific
-GPU for capture and encoding. Software uses the default GPU for capture and the CPU for
+to the Windows default GPU and its usual CPU fallback. If the default GPU lacks the codec
+you chose and another GPU has it, that other GPU captures and encodes. You can still select
+a specific GPU for capture and encoding. Software uses the default GPU for capture and the CPU for
 encoding.
 
 The table shows the chroma sampling and bit depth read back from encoded test frames on

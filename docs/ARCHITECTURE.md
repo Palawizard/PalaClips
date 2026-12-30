@@ -257,7 +257,11 @@ charges :
   le replay : le choix de carte est refait au prochain armement. Matériel ne propose ensemble
   que des codecs qu'une même carte fait. Pour une fenêtre, ce choix et la validation tiennent
   compte de son écran. La page Matériel suit le HWND ouvert par la capture ou l'écran de
-  repli et actualise les sorties chaque seconde sans relancer la capture.
+  repli et actualise les sorties chaque seconde sans relancer la capture, sauf fenêtre
+  réduite ou autre page affichée. Si la carte par défaut encode mais n'a pas le codec du
+  replay (`CodecUnavailable`), `stand_in` cherche une autre carte qui l'a, dans l'ordre de
+  `capture_encoders`. La validation, l'ouverture et Matériel suivent la même règle : le codec
+  choisi sur l'écran d'une carte reste possible quand la fenêtre passe sur l'écran d'une autre.
   Après une coupure, une carte qui ne répond pas
   encore garde sa place jusqu'au dernier essai ; un codec ou un format refusé passe tout de
   suite à l'autre carte. Si la carte de l'écran n'est pas celle par défaut, qu'elle refuse la vidéo et que le
