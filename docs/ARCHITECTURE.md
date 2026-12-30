@@ -262,17 +262,19 @@ charges :
   replay (`CodecUnavailable`), `stand_in` cherche une autre carte qui l'a, dans l'ordre de
   `capture_encoders`. La validation, l'ouverture et Matériel suivent la même règle : le codec
   choisi sur l'écran d'une carte reste possible quand la fenêtre passe sur l'écran d'une autre.
-  L'enregistrement séparé reste avec le replay : ses codecs et sa qualité sont ceux de la carte du
-  replay. La taille et les images par seconde sont validées sur la carte de l'écran du moment : si la
-  fenêtre passe ensuite sur l'écran d'une carte qui les refuse, l'armement suivant échoue et dit pourquoi.
-  Après une coupure, une carte trouvée en mode automatique qui ne répond pas
-  encore garde sa place jusqu'au dernier essai, sans passer au processeur ; un codec ou un format refusé passe tout de
-  suite à l'autre carte. Si la carte de l'écran n'est pas celle par défaut, qu'elle refuse la vidéo et que le
-  processeur l'encode, l'alerte `replay_encoder_cpu` le dit. Une carte de l'écran illisible n'est notée
-  que dans le journal. Le journal nomme la carte utilisée et la raison d'un repli. Une carte imposée ne
-  passe pas par ce repli. Le choix effectif de la session reste en mémoire sans
-  remplacer `auto` dans les réglages. Matériel compare les identifiants des cartes,
-  sans présumer de celle qui calcule les images du jeu.
+  L'enregistrement séparé reste avec le replay armé : ses codecs et sa qualité sont ceux de la carte
+  du replay. Sans replay, il s'ouvre seul ; si sa carte est alors une autre, elle est essayée aussi.
+  La taille et les images par seconde sont validées sur la carte de l'écran du moment : si la
+  fenêtre passe ensuite sur l'écran d'une carte qui les refuse, l'armement suivant échoue et dit
+  pourquoi. Après une coupure, une carte trouvée en mode automatique qui ne répond pas encore garde
+  sa place jusqu'au dernier essai, sans passer au processeur. Si l'écran est illisible et que la
+  carte par défaut n'a pas le codec, la carte qui l'a est reprise tout de suite. Un codec ou un
+  format refusé passe tout de suite à l'autre carte. Si la carte de l'écran n'est pas celle par
+  défaut, qu'elle refuse la vidéo et que le processeur l'encode, l'alerte `replay_encoder_cpu` le
+  dit. Une carte de l'écran illisible n'est notée que dans le journal. Le journal nomme la carte
+  utilisée et la raison d'un repli. Une carte imposée ne passe pas par ce repli. Le choix effectif
+  de la session reste en mémoire sans remplacer `auto` dans les réglages. Matériel compare les
+  identifiants des cartes, sans présumer de celle qui calcule les images du jeu.
 - Dans Matériel, un processus `--probe-video-formats` par encodeur reçoit le choix de carte
   et de codec sur son entrée standard. La page conserve les résultats par carte et encodeur,
   annule la mesure en quittant la page ou en changeant de carte et permet de la relancer.
