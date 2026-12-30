@@ -173,7 +173,7 @@ fn encoder_or_refusal(codec: VideoCodec, on_the_card: Vec<EncoderInfo>) -> Resul
         .ok_or(refused)
 }
 
-fn tell_failures<'a>(encoders: impl Iterator<Item = &'a EncoderInfo>) {
+pub(crate) fn tell_failures<'a>(encoders: impl Iterator<Item = &'a EncoderInfo>) {
     for encoder in encoders {
         let failure = encoder.failure.as_deref().unwrap_or("none");
         tracing::warn!(encoder = %encoder.name, failure, "encoder of the graphics card");

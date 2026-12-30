@@ -59,7 +59,7 @@ pub(in crate::engine) struct Pipeline {
     pub(in crate::engine) post_roll: Option<PostRoll>,
     pub(in crate::engine) encoder: EncoderInfo,
     pub(in crate::engine) active: EncoderChoice,
-    pub(in crate::engine) two_cards: bool,
+    pub(in crate::engine) automatic: bool,
     pub(in crate::engine) performance: Option<(ProcessUsage, FrameHistory)>,
     pub(in crate::engine) writers: Writers,
 }
@@ -93,7 +93,7 @@ impl Pipeline {
             capture,
             encoder,
             active,
-            two_cards,
+            automatic,
             alert,
         } = opened;
         if let Some(alert) = capture.alert() {
@@ -150,7 +150,7 @@ impl Pipeline {
             post_roll: None,
             encoder,
             active,
-            two_cards,
+            automatic,
             performance: None,
             writers: Writers::default(),
         })

@@ -13,7 +13,7 @@ fn a_card() -> EncoderChoice {
 #[test]
 fn a_new_recording_quality_never_cuts_the_replay_armed() {
     let (mut core, received) = running_core(without_its_window());
-    core.pipeline.as_mut().expect("armed").two_cards = true;
+    core.pipeline.as_mut().expect("armed").automatic = true;
     let mut config = core.config.clone();
     config.record.video = Some(RecordVideo {
         fps: 30,
@@ -25,25 +25,25 @@ fn a_new_recording_quality_never_cuts_the_replay_armed() {
 }
 
 #[test]
-fn the_capture_is_on_the_card_of_the_screen_only_beside_a_default_one() {
+fn a_card_chosen_in_the_settings_is_not_one_found_by_palaclips() {
     let card = a_card();
     let mut pipeline = running_pipeline(&EngineConfig::default());
-    for (two_cards, active, expected) in [
+    for (automatic, active, expected) in [
         (true, card, true),
         (false, card, false),
         (true, EncoderChoice::Hardware, false),
         (true, EncoderChoice::Cpu, false),
     ] {
-        (pipeline.two_cards, pipeline.active) = (two_cards, active);
-        assert_eq!(pipeline.on_the_screen_card(), expected);
+        (pipeline.automatic, pipeline.active) = (automatic, active);
+        assert_eq!(pipeline.on_another_card(), expected);
     }
 }
 
 #[test]
-fn only_the_last_try_leaves_the_card_of_the_screen() {
-    for (on_the_screen_card, kept) in [(true, [true, true, false]), (false, [false; 3])] {
+fn only_the_last_try_leaves_the_card_of_the_replay() {
+    for (on_another_card, kept) in [(true, [true, true, false]), (false, [false; 3])] {
         let (mut core, _received) = stopped_core(without_its_window());
-        core.on_the_screen_card = on_the_screen_card;
+        core.on_another_card = on_another_card;
         let mut seen = Vec::new();
         let tries = [Duration::ZERO; 3];
         let over = core.start_after(EngineError::VideoCaptureStopped, &tries, |core| {
@@ -69,8 +69,8 @@ fn the_card_of_the_capture_is_remembered_for_the_next_start() {
     let (mut core, _received) = stopped_core(without_its_window());
     for expected in [true, false] {
         let mut pipeline = running_pipeline(&core.config);
-        (pipeline.two_cards, pipeline.active) = (expected, a_card());
+        (pipeline.automatic, pipeline.active) = (expected, a_card());
         core.hold(pipeline);
-        assert_eq!(core.on_the_screen_card, expected);
+        assert_eq!(core.on_another_card, expected);
     }
 }

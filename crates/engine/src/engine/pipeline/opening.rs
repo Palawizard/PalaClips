@@ -1,9 +1,9 @@
 use super::Pipeline;
 use crate::capture::{VideoCapture, output_card, target_size};
-use crate::config::{EncoderChoice, EngineConfig, VideoSettings};
+use crate::config::{EncoderChoice, EngineConfig, VideoCodec, VideoSettings};
 use crate::encode::{
     AdapterInfo, EncoderInfo, Size, capture_encoders, card_name, or_on_a_stand_in, output_size,
-    stand_in, try_capture_route, try_on_card, working_encoder,
+    stand_in, tell_failures, try_capture_route, try_on_card, working_encoder,
 };
 use crate::error::{EngineError, Result};
 use crate::events::{ALERT_REPLAY_CPU, EngineEvent, Localized, Severity};
@@ -12,8 +12,8 @@ pub(super) struct Opened {
     pub(super) capture: VideoCapture,
     pub(super) encoder: EncoderInfo,
     pub(super) active: EncoderChoice,
-    // The screen is shown by another card than the default one of Windows.
-    pub(super) two_cards: bool,
+    // The card was found by PalaClips, not chosen in the settings.
+    pub(super) automatic: bool,
     pub(super) alert: Option<EngineEvent>,
 }
 
@@ -26,25 +26,40 @@ impl Opened {
 pub(super) fn open_capture(config: &EngineConfig, keep_the_card: bool) -> Result<Opened> {
     let output = card_of_the_screen(config, keep_the_card)?;
     let accepts = |choice, video: &VideoSettings| try_video(config, choice, video);
-    let open = |shown_by: Option<&AdapterInfo>| {
-        open_on_a_card(config, shown_by, keep_the_card, accepts, |choice, card| {
-            open_on(config, choice, card)
-        })
-    };
-    let other_card = || {
-        let encoders = capture_encoders()
-            .inspect_err(|error| tracing::warn!(%error, "encoders of the other cards unknown"))
-            .ok()?;
-        stand_in(&encoders, config.video.codec).cloned()
-    };
-    let first = open(output.as_ref());
+    let open = |choice, card: Option<&AdapterInfo>| open_on(config, choice, card);
+    let shown_by = output.as_ref();
     let (mut opened, refused) =
-        or_on_a_stand_in(config.video.encoder, first, other_card, |card| {
-            open(Some(card))
+        open_on_some_card(config, shown_by, keep_the_card, accepts, open, || {
+            other_card(config.video.codec)
         })?;
-    opened.two_cards = output.is_some();
     opened.alert = processor_takes_over(refused, opened.active);
     Ok(opened)
+}
+
+fn other_card(codec: VideoCodec) -> Option<AdapterInfo> {
+    let encoders = capture_encoders()
+        .inspect_err(|error| tracing::warn!(%error, "encoders of the other cards unknown"))
+        .ok()?;
+    let card = stand_in(&encoders, codec).cloned();
+    if card.is_none() {
+        let broken = |e: &&EncoderInfo| e.hardware && e.codec == codec && !e.is_available();
+        tell_failures(encoders.iter().filter(broken));
+    }
+    card
+}
+
+fn open_on_some_card<T>(
+    config: &EngineConfig,
+    output: Option<&AdapterInfo>,
+    keep_the_card: bool,
+    mut accepts: impl FnMut(EncoderChoice, &VideoSettings) -> Result<()>,
+    mut open: impl FnMut(EncoderChoice, Option<&AdapterInfo>) -> Result<T>,
+    other_card: impl FnOnce() -> Option<AdapterInfo>,
+) -> Result<(T, Option<Localized>)> {
+    let first = open_on_a_card(config, output, keep_the_card, &mut accepts, &mut open);
+    or_on_a_stand_in(config.video.encoder, first, other_card, |card| {
+        open_on_a_card(config, Some(card), keep_the_card, accepts, open)
+    })
 }
 
 // Also gives why the card of the screen refused the replay, when it did.
@@ -60,9 +75,13 @@ fn open_on_a_card<T>(
     let mut only_the_recording = None;
     let opened = try_capture_route(saved, output, keep_the_card, |choice| {
         if choice == saved {
-            // The processor must not take a replay that the card of the screen can make.
-            let beside_the_recording = only_the_recording.map(|_| EncoderChoice::Hardware);
-            return open(beside_the_recording.unwrap_or(saved), None);
+            // The processor must not take a replay that a card can make, or made before a cut.
+            let on_a_card = only_the_recording.is_some() || keep_the_card;
+            let default = match saved {
+                EncoderChoice::Auto if on_a_card => EncoderChoice::Hardware,
+                _ => saved,
+            };
+            return open(default, None);
         }
         unless_the_other_makes_both(config, choice, &mut accepts)
             .inspect_err(|_| only_the_recording = Some(choice))?;
@@ -107,7 +126,7 @@ fn open_on(
         capture,
         active: used(choice, encoder.hardware),
         encoder,
-        two_cards: false,
+        automatic: config.video.encoder == EncoderChoice::Auto,
         alert: None,
     })
 }
@@ -176,15 +195,15 @@ fn try_video(config: &EngineConfig, choice: EncoderChoice, video: &VideoSettings
 }
 
 impl Pipeline {
-    pub(in crate::engine) fn on_the_screen_card(&self) -> bool {
-        self.two_cards && matches!(self.active, EncoderChoice::Device(_))
+    pub(in crate::engine) fn on_another_card(&self) -> bool {
+        self.automatic && matches!(self.active, EncoderChoice::Device(_))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AdapterId, AdapterLocation, CaptureTarget, RecordVideo, VideoCodec};
+    use crate::config::{AdapterId, AdapterLocation, CaptureTarget, RecordVideo};
 
     #[test]
     fn what_makes_the_video_is_never_told_as_automatic() {
@@ -315,6 +334,59 @@ mod tests {
         let (choice, reason) = left.expect("default card");
         assert_eq!(choice, auto);
         assert_eq!(reason.expect("reason").code, "no_hardware_encoder");
+    }
+
+    // The default card makes H.264, the other one AV1 as well.
+    fn opened_in_av1(
+        shown_by: Option<&AdapterInfo>,
+        keep_the_card: bool,
+        default_answers: bool,
+    ) -> (Vec<EncoderChoice>, Result<EncoderChoice>) {
+        let mut config = EngineConfig::default();
+        config.video.encoder = EncoderChoice::Auto;
+        config.video.codec = VideoCodec::Av1;
+        let other = self::shown_by();
+        let mut tried = Vec::new();
+        let open = |choice, _: Option<&AdapterInfo>| {
+            tried.push(choice);
+            match choice {
+                EncoderChoice::Device(id) if id == other.id => Ok(choice),
+                EncoderChoice::Auto if !default_answers => Ok(EncoderChoice::Cpu),
+                EncoderChoice::Hardware if !default_answers => Err(EngineError::NoHardwareEncoder),
+                _ => Err(EngineError::CodecUnavailable(VideoCodec::Av1)),
+            }
+        };
+        let accepts = |_, _: &VideoSettings| Ok(());
+        let outcome = open_on_some_card(&config, shown_by, keep_the_card, accepts, open, || {
+            Some(other.clone())
+        });
+        (tried, outcome.map(|(active, _)| active))
+    }
+
+    #[test]
+    fn a_codec_the_default_card_lacks_opens_on_the_one_that_makes_it() {
+        let (other, auto) = (screen_card(), EncoderChoice::Auto);
+        let (tried, opened) = opened_in_av1(None, false, true);
+        assert_eq!((tried, opened.expect("opened")), (vec![auto, other], other));
+        let mut third = shown_by();
+        third.id.device += 1;
+        let (tried, opened) = opened_in_av1(Some(&third), false, true);
+        let third = EncoderChoice::Device(third.id);
+        assert_eq!(tried, [third, auto, other]);
+        assert_eq!(opened.expect("opened"), other);
+    }
+
+    #[test]
+    fn a_replay_that_was_on_another_card_waits_for_it_before_the_processor() {
+        let (other, hardware) = (screen_card(), EncoderChoice::Hardware);
+        let (tried, waiting) = opened_in_av1(None, true, false);
+        assert_eq!(tried, [hardware]);
+        assert!(matches!(waiting, Err(EngineError::NoHardwareEncoder)));
+        let (tried, back) = opened_in_av1(None, true, true);
+        assert_eq!((tried, back.expect("back")), (vec![hardware, other], other));
+        let (tried, last) = opened_in_av1(None, false, false);
+        assert_eq!(tried, [EncoderChoice::Auto]);
+        assert_eq!(last.expect("last try"), EncoderChoice::Cpu);
     }
 
     #[test]

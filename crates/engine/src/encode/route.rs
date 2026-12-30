@@ -46,17 +46,13 @@ pub(crate) fn or_on_a_stand_in<T>(
     card: impl FnOnce() -> Option<AdapterInfo>,
     retry: impl FnOnce(&AdapterInfo) -> Result<T>,
 ) -> Result<T> {
-    let lacking = matches!(first, Err(EngineError::CodecUnavailable(_)));
-    match (choice == EncoderChoice::Auto && lacking)
-        .then(card)
-        .flatten()
-    {
-        Some(card) => {
-            tracing::info!(card = %card.name, "the codec is only made by another graphics card");
-            retry(&card)
-        }
-        None => first,
-    }
+    let missing = match &first {
+        Err(error @ EngineError::CodecUnavailable(_)) if choice == EncoderChoice::Auto => error,
+        _ => return first,
+    };
+    let Some(card) = card() else { return first };
+    tracing::info!(%missing, card = %card.name, "another graphics card makes the video");
+    retry(&card)
 }
 
 // A card that lacks the codec never tried the video, and one without any encoder says nothing of it.
