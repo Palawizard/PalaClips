@@ -4,7 +4,7 @@ use crate::capture::target_size;
 use crate::clock::Hns;
 use crate::config::{EncoderChoice, EngineConfig, VideoSettings};
 use crate::encode::{
-    AdapterInfo, EncoderInfo, Size, or_on_a_stand_in, output_size, stand_in, try_capture_route,
+    AdapterInfo, EncoderInfo, Size, output_size, pick_encoder, stand_in, try_capture_route,
     try_output,
 };
 use crate::error::Result;
@@ -63,13 +63,27 @@ pub fn try_video_output(
         let size = output_size(source, video.resolution);
         try_output(encoders, video.codec, choice, size, video.fps)
     };
-    let first = try_videos(config, output, changed, accepts);
-    or_on_a_stand_in(
-        config.video.encoder,
-        first,
-        || stand_in(encoders, config.video.codec).cloned(),
-        |card| try_videos(config, Some(card), changed, accepts),
-    )
+    let card = card_to_ask(config, encoders, output);
+    try_videos(config, card, changed, accepts)
+}
+
+// A recording changed alone is made beside the replay: the answer comes from the card of the replay.
+fn card_to_ask<'a>(
+    config: &EngineConfig,
+    encoders: &'a [EncoderInfo],
+    output: Option<&'a AdapterInfo>,
+) -> Option<&'a AdapterInfo> {
+    let codec = config.video.codec;
+    let makes =
+        |card: &AdapterInfo| pick_encoder(encoders, codec, EncoderChoice::Device(card.id)).is_ok();
+    match stand_in(encoders, codec) {
+        Some(other)
+            if config.video.encoder == EncoderChoice::Auto && !output.is_some_and(makes) =>
+        {
+            Some(other)
+        }
+        _ => output,
+    }
 }
 
 // One card has to make both videos, except one no card made before: the processor takes it and says so.
@@ -210,6 +224,43 @@ mod tests {
             (EncoderChoice::Auto, VideoCodec::Av1),
         ];
         assert_eq!(asked[..3], expected);
+    }
+
+    #[test]
+    fn a_change_is_asked_to_the_card_that_opens_the_replay() {
+        let other = screen_card();
+        let mut default = AdapterInfo {
+            is_default: true,
+            ..screen_card()
+        };
+        default.id.device += 1;
+        let mut third = screen_card();
+        third.id.device += 2;
+        let of = |card: &AdapterInfo, codec| EncoderInfo {
+            adapter: Some(card.clone()),
+            name: String::new(),
+            description: String::new(),
+            codec,
+            hardware: true,
+            failure: None,
+        };
+        let encoders = [
+            of(&default, VideoCodec::H264),
+            of(&other, VideoCodec::H264),
+            of(&other, VideoCodec::Av1),
+            of(&third, VideoCodec::H264),
+        ];
+        let mut config = with_its_own_recording();
+        for screen in [None, Some(&default), Some(&third), Some(&other)] {
+            assert_eq!(card_to_ask(&config, &encoders, screen), Some(&other));
+        }
+        config.video.codec = VideoCodec::H264;
+        for screen in [None, Some(&default), Some(&third)] {
+            assert_eq!(card_to_ask(&config, &encoders, screen), screen);
+        }
+        config.video.codec = VideoCodec::Av1;
+        config.video.encoder = EncoderChoice::Hardware;
+        assert_eq!(card_to_ask(&config, &encoders, None), None);
     }
 
     #[test]
