@@ -24,19 +24,44 @@ pub(super) struct Probes {
 }
 
 impl QualitySection {
+    pub(in crate::settings) fn poll_output(&self) {
+        if !self.state.borrow().reading_displays {
+            self.read_output();
+        }
+    }
+
     pub(in crate::settings) fn read_output(&self) {
         let target = self.draft.config().capture;
-        self.state.borrow_mut().encoders.look_at(&target);
+        {
+            let mut state = self.state.borrow_mut();
+            state.encoders.look_at(&target);
+            if std::mem::replace(&mut state.reading_displays, true) {
+                state.read_displays_again = true;
+                return;
+            }
+        }
         let asked = target.clone();
         self.worker.run(
-            move |core| core.output_adapter(&asked),
-            move |output| {
+            move |core| Some(core.display_map(&asked)),
+            move |answer| {
                 window::with_page(|page| {
                     let quality = page.settings().quality();
-                    if quality.draft.config().capture == target {
-                        let mut state = quality.state.borrow_mut();
-                        state.encoders.set_output(&target, output);
+                    let mut state = quality.state.borrow_mut();
+                    state.reading_displays = false;
+                    if std::mem::take(&mut state.read_displays_again)
+                        || quality.draft.config().capture != target
+                    {
                         drop(state);
+                        page.settings().read_output_if_needed();
+                        return;
+                    }
+                    let map = answer.unwrap_or_default();
+                    let changed = state.displays.as_ref() != Some(&map)
+                        || state.encoders.output() != map.output.as_ref();
+                    state.encoders.set_output(&target, map.output.clone());
+                    state.displays = Some(map);
+                    drop(state);
+                    if changed {
                         page.settings().refresh();
                     }
                 });
@@ -81,9 +106,23 @@ impl QualitySection {
         let output = state.encoders.output();
         let capture = state.encoders.capture_card(choice);
         let unknown = text(facts.language, "settings.hardware.unknown");
-        shown.set_output_device(state.encoders.output_name(facts.language).into());
+        let screens = state
+            .displays
+            .as_ref()
+            .map_or(&[][..], |map| map.screens.as_slice());
+        let labels = if screens.len() > 1 {
+            display_labels(screens, facts.language, self.draft.armed())
+        } else {
+            state.encoders.output_name(facts.language)
+        };
+        shown.set_output_device(labels.into());
         shown.set_capture_device(capture.map_or(unknown.as_str(), |card| &card.name).into());
         shown.set_cross_adapter(output.zip(capture).is_some_and(|(a, b)| a.id != b.id));
+        shown.set_recheck_output(
+            self.draft.armed()
+                && config.video.encoder == EncoderChoice::Auto
+                && choice != state.encoders.selected(&config),
+        );
         shown.set_device(state.encoders.processor_name(facts.language, choice).into());
         let encoders = state.encoders.capabilities(choice);
         let capturing = self.draft.armed();
@@ -124,6 +163,31 @@ impl QualitySection {
         let target = EncoderTarget::for_encoder(encoder).expect("target");
         self.probes.borrow_mut().begin(&target)
     }
+}
+
+fn display_labels(
+    screens: &[palaclips_engine::capture::DisplayOutput],
+    language: Language,
+    armed: bool,
+) -> String {
+    let unknown = text(language, "settings.hardware.unknown");
+    let rows = screens.iter().enumerate().map(|(index, screen)| {
+        let gpu = screen
+            .card
+            .as_ref()
+            .map_or(unknown.as_str(), |card| card.name.as_str());
+        let mut label = phrase(
+            language,
+            "settings.hardware.screenGpu",
+            &[("number", ((index + 1) as u32).into()), ("gpu", gpu.into())],
+        );
+        if armed && screen.capturing {
+            label.push_str("  ");
+            label.push_str(&text(language, "settings.hardware.capturing"));
+        }
+        label
+    });
+    rows.collect::<Vec<_>>().join("\n")
 }
 
 impl Drop for Probes {

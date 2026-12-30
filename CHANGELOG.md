@@ -5,6 +5,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+### Modifié
+- Réglages → Matériel indique la carte de chaque écran et suit la fenêtre capturée
+  quand elle change d'écran. Le mode automatique tient compte de cet écran dès le choix des codecs.
+
 ## [2.3.0] - 2026-12-28
 
 ### Ajouté

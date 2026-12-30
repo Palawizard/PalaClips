@@ -111,19 +111,11 @@ impl Encoders {
         }
     }
 
-    // A window can move to the screen of the default card: only what that one makes is sure.
-    fn offered_output(&self) -> Option<&AdapterInfo> {
-        let (target, output) = self.screen.as_ref()?;
-        let window = matches!(target, CaptureTarget::Window { .. });
-        output.as_ref().filter(|_| !window)
-    }
-
     fn candidate(&self, encoder: &EncoderInfo, choice: EncoderChoice) -> bool {
         let on_the_screen_card =
             |card: &AdapterInfo| encoder.on_device(EncoderChoice::Device(card.id));
         encoder.on_device(choice)
-            || (choice == EncoderChoice::Auto
-                && self.offered_output().is_some_and(on_the_screen_card))
+            || (choice == EncoderChoice::Auto && self.output().is_some_and(on_the_screen_card))
     }
 
     pub fn selected(&self, config: &EngineConfig) -> EncoderChoice {

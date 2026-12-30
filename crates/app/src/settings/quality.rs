@@ -38,6 +38,9 @@ const OWNER: Owner = Owner::Settings(Section::Replay);
 
 #[derive(Default)]
 struct State {
+    displays: Option<palaclips_engine::capture::DisplayMap>,
+    reading_displays: bool,
+    read_displays_again: bool,
     estimates: Estimates,
     encoders: Encoders,
     free_memory: Option<u64>,

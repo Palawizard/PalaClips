@@ -198,15 +198,20 @@ fn a_codec_missing_everywhere_is_not_told_as_one_of_another_card() {
 }
 
 #[test]
-fn a_window_is_only_offered_what_the_default_card_makes() {
+fn a_window_follows_its_screen_for_available_codecs() {
     let window = CaptureTarget::Window {
         exe_name: "game.exe".into(),
         title_hint: None,
     };
-    let encoders = on_two_cards(&window);
-    let offered = offered(&encoders, None);
-    assert!(!offered.contains(&VideoCodec::Av1), "{offered:?}");
-    assert_eq!(offered.len(), 2);
+    let mut encoders = on_two_cards(&window);
+    assert!(offered(&encoders, None).contains(&VideoCodec::Av1));
+    encoders.set_output(&window, Some(card(1, true)));
+    assert_eq!(
+        offered(&encoders, None),
+        [VideoCodec::H264, VideoCodec::Hevc]
+    );
+    encoders.set_output(&window, None);
+    assert!(!offered(&encoders, None).contains(&VideoCodec::Av1));
 }
 
 #[test]

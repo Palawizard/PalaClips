@@ -113,6 +113,8 @@ pub enum EngineEvent {
     },
     CaptureStarted {
         #[serde(skip)]
+        captured_source: Option<crate::capture::ResolvedTarget>,
+        #[serde(skip)]
         active_encoder: crate::config::EncoderChoice,
         source: Localized,
         width: u32,

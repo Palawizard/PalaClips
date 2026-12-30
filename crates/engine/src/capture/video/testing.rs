@@ -118,6 +118,7 @@ impl VideoCapture {
 
     pub(crate) fn without_a_screen() -> Self {
         Self {
+            source: None,
             stream: VideoStream {
                 codec_parameters: AVCodecParameters::new(),
                 time_base: AVRational { num: 1, den: 60 },

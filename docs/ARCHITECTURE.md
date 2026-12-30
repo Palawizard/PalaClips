@@ -255,8 +255,10 @@ charges :
   dès l'armement ; si elle ne s'ouvre pas, le replay revient sur la carte de l'écran. Sinon le replay reste sur la carte de l'écran et l'enregistrement passe au
   processeur (`record_encoder_cpu`). Changer la qualité d'enregistrement ne redémarre jamais
   le replay : le choix de carte est refait au prochain armement. Matériel ne propose ensemble
-  que des codecs qu'une même carte fait. Une fenêtre peut changer d'écran : seuls les codecs
-  de la carte par défaut lui sont proposés, et ses réglages ne sont essayés que sur elle. Après une coupure, une carte qui ne répond pas
+  que des codecs qu'une même carte fait. Pour une fenêtre, ce choix et la validation tiennent
+  compte de son écran. La page Matériel suit le HWND ouvert par la capture ou l'écran de
+  repli et actualise les sorties chaque seconde sans relancer la capture.
+  Après une coupure, une carte qui ne répond pas
   encore garde sa place jusqu'au dernier essai ; un codec ou un format refusé passe tout de
   suite à l'autre carte. Si la carte de l'écran n'est pas celle par défaut, qu'elle refuse la vidéo et que le
   processeur l'encode, l'alerte `replay_encoder_cpu` le dit. Une carte de l'écran illisible n'est notée

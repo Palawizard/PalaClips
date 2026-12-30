@@ -103,6 +103,7 @@ pub fn capture_started(tracks: &[(&str, TrackKind)]) -> EngineEvent {
 
 pub fn capture_of(config: EngineConfig, tracks: &[(&str, TrackKind)]) -> EngineEvent {
     EngineEvent::CaptureStarted {
+        captured_source: None,
         active_encoder: match config.video.encoder {
             EncoderChoice::Auto => EncoderChoice::Hardware,
             chosen => chosen,
@@ -177,6 +178,7 @@ struct Seen {
     copy_refused: bool,
     running: Vec<String>,
     screen_card: Option<AdapterInfo>,
+    displays: Vec<palaclips_engine::capture::DisplayOutput>,
     screens_read: Vec<CaptureTarget>,
     watching: Option<Sender<ForegroundWindow>>,
     refuses_notices: bool,
@@ -302,6 +304,10 @@ impl FakeShell {
 
     pub fn show_the_screen_with(&self, card: Option<AdapterInfo>) {
         self.with(|seen| seen.screen_card = card);
+    }
+
+    pub fn show_displays(&self, displays: Vec<palaclips_engine::capture::DisplayOutput>) {
+        self.with(|seen| seen.displays = displays);
     }
 
     pub fn launch(&self, exe: &str) {
@@ -451,6 +457,18 @@ impl Shell for FakeShell {
             seen.screens_read.push(target.clone());
             seen.screen_card.clone()
         })
+    }
+
+    fn display_map(
+        &self,
+        target: &CaptureTarget,
+        _: Option<palaclips_engine::capture::ResolvedTarget>,
+        _: bool,
+    ) -> palaclips_engine::capture::DisplayMap {
+        palaclips_engine::capture::DisplayMap {
+            output: self.output_adapter(target),
+            screens: self.with(|seen| seen.displays.clone()),
+        }
     }
 
     fn is_running(&self, exe_name: &str) -> bool {

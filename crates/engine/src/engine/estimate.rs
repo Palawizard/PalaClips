@@ -2,7 +2,7 @@ use serde::Serialize;
 
 use crate::capture::target_size;
 use crate::clock::Hns;
-use crate::config::{CaptureTarget, EncoderChoice, EngineConfig, VideoSettings};
+use crate::config::{EncoderChoice, EngineConfig, VideoSettings};
 use crate::encode::{AdapterInfo, EncoderInfo, Size, output_size, try_capture_route, try_output};
 use crate::error::Result;
 use crate::replay::{buffer_window, estimate_buffer_bytes, estimate_file_bytes};
@@ -69,7 +69,7 @@ fn try_videos(
     changed: &[VideoSettings],
     mut accepts: impl FnMut(EncoderChoice, &VideoSettings) -> Result<()>,
 ) -> Result<()> {
-    let output = card_for(config, output).filter(|card| !card.is_default);
+    let output = output.filter(|card| !card.is_default);
     let both = [config.video.clone(), config.record_video()];
     let videos = match output {
         Some(_) if config.records_separately() => &both[..],
@@ -91,11 +91,6 @@ fn try_videos(
         return Err(refused);
     }
     made_together(&possible)
-}
-
-// A window can move to the screen of the default card, which then has to make the video.
-fn card_for<'a>(config: &EngineConfig, output: Option<&'a AdapterInfo>) -> Option<&'a AdapterInfo> {
-    output.filter(|_| !matches!(config.capture, CaptureTarget::Window { .. }))
 }
 
 #[cfg(test)]
@@ -134,15 +129,29 @@ mod tests {
     }
 
     #[test]
-    fn a_window_only_counts_on_the_default_card() {
+    fn a_window_tries_its_output_before_falling_back_to_the_default_card() {
         let card = screen_card();
         let mut config = config();
-        assert_eq!(card_for(&config, Some(&card)), Some(&card));
-        config.capture = CaptureTarget::Window {
+        config.capture = crate::config::CaptureTarget::Window {
             exe_name: "game.exe".into(),
             title_hint: None,
         };
-        assert_eq!(card_for(&config, Some(&card)), None);
+        let mut tried = Vec::new();
+        try_videos(
+            &config,
+            Some(&card),
+            std::slice::from_ref(&config.video),
+            |choice, _| {
+                tried.push(choice);
+                if choice == EncoderChoice::Auto {
+                    Ok(())
+                } else {
+                    Err(EngineError::AdapterUnavailable)
+                }
+            },
+        )
+        .expect("fallback");
+        assert_eq!(tried, [EncoderChoice::Device(card.id), EncoderChoice::Auto]);
     }
 
     fn with_its_own_recording() -> EngineConfig {

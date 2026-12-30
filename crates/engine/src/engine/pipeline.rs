@@ -275,6 +275,7 @@ fn capture_started(
 ) -> EngineEvent {
     let video = capture.stream();
     EngineEvent::CaptureStarted {
+        captured_source: capture.source,
         active_encoder: active,
         source: capture_label(&config.capture, capture.alert().is_some()),
         width: video.size.width,

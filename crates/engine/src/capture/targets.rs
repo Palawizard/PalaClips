@@ -113,6 +113,68 @@ pub fn list_targets() -> Result<Vec<TargetInfo>> {
     Ok(monitor_infos.chain(window_infos).collect())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DisplayOutput {
+    pub card: Option<AdapterInfo>,
+    pub capturing: bool,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct DisplayMap {
+    pub screens: Vec<DisplayOutput>,
+    pub output: Option<AdapterInfo>,
+}
+
+impl ResolvedTarget {
+    fn screen_name(self) -> Option<String> {
+        self.monitor()?.device_name().ok()
+    }
+}
+
+// Track the HWND that WGC opened, even if another window of the same
+// application later matches the saved title. A monitor fallback stays fixed.
+pub fn display_map(
+    target: &CaptureTarget,
+    active: Option<ResolvedTarget>,
+    same_target: bool,
+) -> DisplayMap {
+    let live = active.and_then(ResolvedTarget::screen_name);
+    let wanted = if same_target && active.is_some() {
+        live.clone()
+    } else {
+        resolve_target(target)
+            .ok()
+            .and_then(ResolvedTarget::screen_name)
+    };
+    let paths = super::display::outputs();
+    let matches = |name: &Option<String>, other: &Option<String>| {
+        name.as_ref()
+            .zip(other.as_ref())
+            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+    };
+    let selected = super::display::single_output(
+        paths
+            .iter()
+            .filter(|(name, _)| matches(name, &wanted))
+            .map(|(_, id)| *id),
+    );
+    let mut cards = std::collections::HashMap::new();
+    let mut map = DisplayMap::default();
+    for (name, luid) in paths {
+        let card = cards
+            .entry((luid.HighPart, luid.LowPart))
+            .or_insert_with(|| crate::encode::adapter_by_luid(luid).ok().flatten());
+        if selected == Some(luid) {
+            map.output = card.clone();
+        }
+        map.screens.push(DisplayOutput {
+            card: card.clone(),
+            capturing: matches(&name, &live),
+        });
+    }
+    map
+}
+
 // The card that shows the screen: a game may be drawn by another one.
 pub fn output_adapter(target: &CaptureTarget) -> Option<AdapterInfo> {
     output_card(target)
@@ -246,6 +308,77 @@ pub(super) fn fallback_alert(title: &str) -> EngineEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires an extended desktop with displays on different GPUs"]
+    fn one_window_follows_the_output_of_each_screen() {
+        use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+            WS_EX_NOACTIVATE, WS_POPUP, WS_VISIBLE,
+        };
+        use windows::core::w;
+
+        // SAFETY: the test thread owns the STATIC window and moves only this window.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WS_EX_NOACTIVATE,
+                w!("STATIC"),
+                w!("PalaClips display test"),
+                WS_POPUP | WS_VISIBLE,
+                0,
+                0,
+                480,
+                270,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("test window");
+        let window = ResolvedTarget::Window(Window::from_raw_hwnd(hwnd.0));
+        let mut cards = Vec::new();
+        for monitor in Monitor::enumerate().expect("screens") {
+            let mut info = MONITORINFO {
+                cbSize: size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            // SAFETY: monitor is from Windows, info is sized and hwnd belongs to this thread.
+            unsafe {
+                assert!(GetMonitorInfoW(HMONITOR(monitor.as_raw_hmonitor()), &mut info).as_bool());
+                SetWindowPos(
+                    hwnd,
+                    None,
+                    info.rcMonitor.left + 20,
+                    info.rcMonitor.top + 20,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+                )
+                .expect("move window");
+            }
+            let screen = CaptureTarget::Monitor {
+                device_name: monitor.device_name().expect("device"),
+                monitor_path: None,
+            };
+            let expected = output_adapter(&screen).expect("display GPU");
+            let map = display_map(&CaptureTarget::PrimaryMonitor, Some(window), true);
+            assert_eq!(map.output.as_ref(), Some(&expected));
+            assert_eq!(map.screens.iter().filter(|s| s.capturing).count(), 1);
+            let index = map
+                .screens
+                .iter()
+                .position(|s| s.capturing)
+                .expect("active screen");
+            assert_eq!(map.screens[index].card, map.output);
+            println!("Display {}: {}", index + 1, expected.name);
+            cards.push(expected.id);
+        }
+        // SAFETY: the test created this window on this thread.
+        unsafe { DestroyWindow(hwnd) }.expect("destroy");
+        assert!(cards.windows(2).any(|pair| pair[0] != pair[1]));
+    }
 
     fn lookup(path: &str) -> Option<String> {
         (path == r"\\?\DISPLAY#GSM5B7F#UID4352").then(|| r"\\.\DISPLAY1".to_owned())

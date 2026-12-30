@@ -140,6 +140,70 @@ fn hardware_shows_the_display_capture_and_encoder_and_warns_only_across_cards() 
 }
 
 #[test]
+fn the_capture_badge_follows_the_window_without_a_resize_or_an_encoder_restart() {
+    use palaclips_app_core::i18n::LanguageSetting;
+    use palaclips_engine::capture::DisplayOutput;
+
+    let app = TestApp::with_engine("hardware-window-moved");
+    app.core
+        .set_language(LanguageSetting::ZhCn)
+        .expect("language");
+    let opened = Opened::on_settings(&app, Section::Hardware);
+    let (discrete, integrated) = install_test_encoders(&app, &opened);
+    let encoders = app.core.encoders().expect("encoders");
+    let card = |id| {
+        encoders
+            .iter()
+            .filter_map(|e| e.adapter.as_ref())
+            .find(|c| c.id == id)
+            .cloned()
+    };
+    let show = |active, selected| {
+        app.shell.show_displays(vec![
+            DisplayOutput {
+                card: card(integrated),
+                capturing: active == 1,
+            },
+            DisplayOutput {
+                card: card(discrete),
+                capturing: active == 2,
+            },
+        ]);
+        app.shell.show_the_screen_with(card(selected));
+        opened.screen.pass(1100);
+        opened.work_done();
+    };
+    let ui = QualitySettings::get(opened.page.ui());
+    show(0, discrete);
+    assert!(!ui.get_output_device().contains("正在采集"));
+    let mut event = palaclips_app_core::testing::capture_of(app.core.config(), &[]);
+    if let EngineEvent::CaptureStarted { active_encoder, .. } = &mut event {
+        *active_encoder = EncoderChoice::Device(discrete);
+    }
+    app.receive(event);
+    opened.believe_armed();
+    show(2, discrete);
+    assert_eq!(
+        ui.get_output_device(),
+        "显示器 1：Integrated\n显示器 2：Discrete  📹正在采集"
+    );
+    assert!(!ui.get_cross_adapter());
+    show(1, integrated);
+    assert_eq!(
+        ui.get_output_device(),
+        "显示器 1：Integrated  📹正在采集\n显示器 2：Discrete"
+    );
+    assert_eq!(ui.get_capture_device(), "Discrete");
+    assert!(ui.get_cross_adapter() && ui.get_recheck_output());
+    opened.resize(900, 600);
+    opened.assert_every_language_fits(&app);
+    opened.receive(crate::testing::state_changed(EngineState::Idle));
+    assert!(!ui.get_output_device().contains('📹'));
+    assert!(!ui.get_cross_adapter());
+    assert_eq!(ui.get_capture_device(), "Integrated");
+}
+
+#[test]
 fn the_card_of_the_screen_is_read_from_the_replay_page_on_and_never_blinks() {
     let app = TestApp::with_engine("hardware-screen-read");
     let card = palaclips_engine::encode::AdapterInfo {

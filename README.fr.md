@@ -169,8 +169,10 @@ rend la vidéo fluide, mais le jeu perd environ 7 % de fps. Limiter les fps du j
 marge.
 
 **Quelle carte graphique choisir ?** Réglages → Matériel indique la carte qui pilote
-l'écran, celle qui capture et le périphérique qui encode. Pour une fenêtre, l'écran est
-celui où elle se trouve. Le jeu peut utiliser une autre carte. Le transfert des images
+chaque écran, celle qui capture et le périphérique qui encode. Avec plusieurs écrans,
+le repère de capture suit celui qui contient la plus grande partie de la fenêtre capturée.
+Déplacer la fenêtre conserve l'encodeur en cours. Le mode automatique réévalue le choix
+à la prochaine capture. Le jeu peut utiliser une autre carte. Le transfert des images
 entre deux cartes peut augmenter le trafic mémoire et la latence.
 
 Au démarrage de la capture, le mode automatique essaie en priorité la carte de cet écran.

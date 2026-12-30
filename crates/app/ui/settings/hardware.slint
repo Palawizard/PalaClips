@@ -77,6 +77,10 @@ export component HardwareSection inherits Scroller {
             color: Theme.warn;
             accessible-live-region: AccessibleLiveness.polite;
         }
+        if QualitySettings.cross-adapter && QualitySettings.recheck-output: Prose {
+            text: Texts.t("settings.hardware.nextCapture");
+            font-size: 13px;
+        }
         if QualitySettings.test-waits != "": Prose { text: QualitySettings.test-waits; }
         if QualitySettings.capabilities.length > 0: VerticalLayout {
             CapabilityLine {

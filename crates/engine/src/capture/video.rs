@@ -69,6 +69,7 @@ pub struct VideoCaptureStats {
 }
 
 pub struct VideoCapture {
+    pub(crate) source: Option<ResolvedTarget>,
     stream: VideoStream,
     packets: Receiver<AVPacket>,
     alert: Option<EngineEvent>,
@@ -101,8 +102,9 @@ impl VideoCapture {
             ColorFormat::Bgra8
         };
         tracing::info!(hdr = hdr_white.is_some(), "capture format chosen");
-        let ((shared, session), alert) = match start_session(resolved, settings, color_format) {
-            Ok(session) => (session, None),
+        let opened = start_session(resolved, settings, color_format);
+        let ((shared, session), source, alert) = match opened {
+            Ok(session) => (session, resolved, None),
             Err(error) => {
                 let (ResolvedTarget::Window(window), Some(monitor)) =
                     (resolved, resolved.monitor())
@@ -118,13 +120,14 @@ impl VideoCapture {
                         })?;
                 (
                     session,
+                    ResolvedTarget::Monitor(monitor),
                     Some(fallback_alert(&window.title().unwrap_or_default())),
                 )
             }
         };
-        let source_screen = match resolved {
-            ResolvedTarget::Window(_) if alert.is_none() => None,
-            _ => display,
+        let source_screen = match source {
+            ResolvedTarget::Window(_) => None,
+            ResolvedTarget::Monitor(_) => display,
         };
         let first = shared.latest().ok_or_else(|| {
             EngineError::Capture("no image received from Windows Graphics Capture".into())
@@ -178,6 +181,7 @@ impl VideoCapture {
                 }
             })?;
         let mut capture = Self {
+            source: Some(source),
             stream,
             packets,
             alert,

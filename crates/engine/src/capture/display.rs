@@ -114,7 +114,17 @@ pub(super) fn output_luid(device_name: &str) -> Result<LUID, String> {
     })
 }
 
-fn single_output(mut adapters: impl Iterator<Item = LUID>) -> Option<LUID> {
+// Keep the Windows active-path order. The GDI suffix can be sparse and the
+// order of the DXGI adapters is unrelated to the display numbers.
+pub(super) fn outputs() -> Vec<(Option<String>, LUID)> {
+    active_paths()
+        .unwrap_or_default()
+        .iter()
+        .map(|path| (source_name(path), path.targetInfo.adapterId))
+        .collect()
+}
+
+pub(super) fn single_output(mut adapters: impl Iterator<Item = LUID>) -> Option<LUID> {
     let first = adapters.next()?;
     adapters.all(|next| next == first).then_some(first)
 }

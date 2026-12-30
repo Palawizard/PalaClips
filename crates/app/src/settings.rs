@@ -10,7 +10,7 @@ use palaclips_app_core::view::settings::restarts::title_key;
 use palaclips_engine::EngineConfig;
 use palaclips_engine::engine::LevelRate;
 use palaclips_engine::events::EngineEvent;
-use slint::{ComponentHandle, Global};
+use slint::{ComponentHandle, Global, Timer, TimerMode};
 
 use self::games::GamesSection;
 use self::general::GeneralSection;
@@ -36,6 +36,7 @@ mod tests;
 mod updates;
 
 pub struct SettingsPage {
+    displays: Timer,
     ui: MainWindow,
     core: Arc<AppCore>,
     shown: Cell<bool>,
@@ -59,6 +60,7 @@ impl SettingsPage {
         let section = Section::default();
         let draft = Rc::new(PageDraft::new(core, worker, Owner::Settings(section)));
         let page = Rc::new(Self {
+            displays: Timer::default(),
             ui: ui.clone_strong(),
             core: core.clone(),
             shown: Cell::default(),
@@ -99,6 +101,7 @@ impl SettingsPage {
     }
 
     pub fn choose(&self, section: Section) {
+        self.displays.stop();
         if section != Section::Hardware {
             self.quality.stop_probe();
         }
@@ -118,6 +121,19 @@ impl SettingsPage {
     pub fn show(&self) {
         self.shown.set(true);
         self.read_output_if_needed();
+        // Moving an unchanged window between screens does not change its video mode.
+        if self.section.get() == Section::Hardware {
+            let quality = Rc::downgrade(&self.quality);
+            self.displays.start(
+                TimerMode::Repeated,
+                std::time::Duration::from_secs(1),
+                move || {
+                    if let Some(quality) = quality.upgrade() {
+                        quality.poll_output();
+                    }
+                },
+            );
+        }
         match self.section.get() {
             Section::Replay | Section::Hardware => self.quality.open(),
             Section::Games => self.games.open(),
@@ -130,6 +146,7 @@ impl SettingsPage {
     }
 
     pub fn hide(&self) {
+        self.displays.stop();
         self.quality.stop_probe();
         self.quality.forget_what_was_lowered();
         self.hotkeys.give_up();
