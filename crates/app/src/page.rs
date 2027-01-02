@@ -2,6 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use palaclips_app_core::actions::about_clips;
 use palaclips_app_core::i18n;
 use palaclips_app_core::notice::Sight;
 use palaclips_app_core::view::alerts::fixed_in;
@@ -365,6 +366,15 @@ impl Page {
             self.fail(first);
         }
         errors.for_each(|error| self.core.keep_failure(error));
+    }
+
+    // For an answer that may come once the user is elsewhere.
+    pub fn fail_about(&self, clip: String, error: &Localized) {
+        let error = about_clips(&[clip], error);
+        if window::sight(self) != Sight::Front {
+            self.core.tell_without_a_window(&[], &error);
+        }
+        self.fail(error);
     }
 
     pub fn fail(&self, error: Localized) {

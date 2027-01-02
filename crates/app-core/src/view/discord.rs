@@ -1,8 +1,18 @@
+use std::sync::{MutexGuard, PoisonError};
+
+use crate::AppCore;
 use crate::compress::{Asked, CompressJob};
 use crate::i18n::{Language, phrase};
 use crate::view::drafts::file_name;
 use crate::view::sharing::Sharing;
 use crate::view::work::WorkLine;
+
+impl AppCore {
+    // Kept here because a copy goes on without the window that asked for it.
+    pub fn discord_copy(&self) -> MutexGuard<'_, DiscordCopy> {
+        self.discord.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 // What the line says: the clip on its way, then how it ended.
 pub fn told(line: &WorkLine) -> &str {
@@ -77,6 +87,15 @@ impl DiscordCopy {
         shown
     }
 
+    // For a window that opens: what the queue did without it, and the jobs to cancel.
+    pub fn catch_up(&mut self, jobs: &[CompressJob]) -> Vec<u32> {
+        let cancels = jobs.iter().filter_map(|job| self.moved(job)).collect();
+        if !self.running() || self.sharing.has_left(jobs) {
+            self.sharing = Sharing::default();
+        }
+        cancels
+    }
+
     pub fn cancel(&mut self) -> Option<u32> {
         self.sharing.cancel()
     }
@@ -107,33 +126,12 @@ impl DiscordCopy {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::library::{CompressCodec, CompressPlan};
-
     use super::*;
     use crate::compress::JobState;
+    use crate::testing::compress_job as job;
 
     const ACE: &str = r"C:\Clips\ace.mp4";
     const WIN: &str = r"C:\Clips\win.mp4";
-
-    fn job(id: u32, asked: Option<Asked>, state: JobState) -> CompressJob {
-        CompressJob {
-            id,
-            source: ACE.into(),
-            target_bytes: 20_000_000,
-            codec: CompressCodec::H264,
-            plan: CompressPlan {
-                width: 1920,
-                height: 1080,
-                fps: 60,
-                video_kbps: 4000,
-                audio_kbps: 128,
-                audio_tracks: 1,
-                copy_bytes: None,
-            },
-            asked,
-            state,
-        }
-    }
 
     fn done() -> JobState {
         JobState::Done {
@@ -221,5 +219,42 @@ mod tests {
         assert_eq!(told(&line), "Compressé et copié : ace_20MB.mp4 (9,3 Mo)");
         copy.forget();
         assert_eq!(copy.line(Language::Fr), None);
+    }
+
+    #[test]
+    fn a_window_that_opens_again_finds_the_copy_that_still_runs() {
+        let mut copy = DiscordCopy::default();
+        let first = copy.start(ACE).expect("started").asked;
+        let asked = copy.start(WIN).expect("started").asked;
+        let others = [
+            job(1, first, JobState::Queued),
+            job(2, None, JobState::Queued),
+        ];
+        assert_eq!(
+            copy.catch_up(&others),
+            [1],
+            "given up before it had a number"
+        );
+        assert!(copy.running(), "not in the queue yet");
+        let queued = [job(3, asked, JobState::Queued)];
+        assert_eq!(copy.catch_up(&queued), [0; 0]);
+        assert_eq!(copy.start(WIN), None);
+        assert!(copy.line(Language::Fr).is_some_and(|line| line.waits));
+    }
+
+    #[test]
+    fn a_copy_that_ended_without_the_window_is_not_shown_any_more() {
+        let ended = [done(), JobState::Cancelled];
+        for state in ended {
+            let mut copy = DiscordCopy::default();
+            let asked = copy.start(ACE).expect("started").asked;
+            copy.catch_up(&[job(1, asked, state)]);
+            assert_eq!(copy.line(Language::Fr), None);
+        }
+        let mut copy = DiscordCopy::default();
+        let asked = copy.start(ACE).expect("started").asked;
+        copy.catch_up(&[job(1, asked, JobState::Queued)]);
+        copy.catch_up(&[]);
+        assert_eq!(copy.line(Language::Fr), None, "taken out of the queue");
     }
 }

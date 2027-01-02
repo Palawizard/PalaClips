@@ -186,6 +186,11 @@ impl AppCore {
 
     // One notification for the whole queue, once nothing is left to compress.
     fn compression_done(&self, job: &CompressJob, in_sight: bool) {
+        // It can be pasted now, whatever the queue still has to do.
+        let copied = job.is_in_the_clipboard();
+        if copied && !in_sight {
+            self.say_copied(job);
+        }
         let Ok(mut unseen) = self.compressed_unseen.lock() else {
             return;
         };
@@ -200,6 +205,7 @@ impl AppCore {
             ..
         } = &job.state
             && warnings.is_empty()
+            && !copied
         {
             unseen.push((path.clone(), *bytes));
         }
@@ -213,6 +219,12 @@ impl AppCore {
 
     // Nobody follows this copy any more, and nothing else says that it can be pasted.
     pub fn copy_ready(&self, job: &CompressJob, sight: Sight) {
+        if sight.shows_the_page() {
+            self.say_copied(job);
+        }
+    }
+
+    fn say_copied(&self, job: &CompressJob) {
         let JobState::Done {
             path,
             bytes,
@@ -222,7 +234,7 @@ impl AppCore {
         else {
             return;
         };
-        if job.is_in_the_clipboard() && warnings.is_empty() && sight.shows_the_page() {
+        if job.is_in_the_clipboard() && warnings.is_empty() {
             self.say_compressed(&[(path.clone(), *bytes)]);
         }
     }
@@ -531,6 +543,22 @@ mod tests {
         assert!(app.shell.notices().is_empty(), "said elsewhere");
         app.core.copy_ready(&job(true), Sight::Front);
         assert_eq!(app.shell.notices().len(), 1);
+    }
+
+    #[test]
+    fn a_copy_is_told_at_once_and_the_rest_of_the_queue_at_its_end() {
+        let app = TestApp::new("copy-before-the-queue");
+        let next = app.held_job("b.mp4", JobState::Queued);
+        let copy = app.held_copy("a.mp4", done(r"C:\out\a.mp4"));
+        told(&app, copy, Sight::Minimized);
+        let bodies = || {
+            let notices = app.shell.notices().into_iter();
+            notices.map(|notice| notice.body).collect::<Vec<_>>()
+        };
+        assert!(matches!(&bodies()[..], [copy] if copy.starts_with("a.mp4")));
+        let last = app.move_job(next.id, done(r"C:\out\b.mp4"));
+        told(&app, last, Sight::Minimized);
+        assert!(matches!(&bodies()[..], [_, queue] if queue.starts_with("b.mp4")));
     }
 
     #[test]

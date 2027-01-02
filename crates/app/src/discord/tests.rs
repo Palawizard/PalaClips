@@ -4,6 +4,7 @@ use palaclips_app_core::AppEvent;
 use palaclips_app_core::compress::JobState;
 use palaclips_app_core::settings::DiscordPlan;
 use palaclips_app_core::testing::{TestApp, delete_once_free};
+use palaclips_engine::events::Localized;
 use slint::platform::{Key, PointerEventButton};
 use slint::private_unstable_api::re_exports::AccessibleRole;
 
@@ -20,6 +21,7 @@ struct Copying {
     opened: Opened,
     app: TestApp,
     clip: PathBuf,
+    place: Place,
 }
 
 impl Copying {
@@ -46,7 +48,12 @@ impl Copying {
         opened.work_done();
         opened.settle();
         app.shell.clear();
-        Self { opened, app, clip }
+        Self {
+            opened,
+            app,
+            clip,
+            place,
+        }
     }
 
     fn shown(&self) -> Discord<'_> {
@@ -79,7 +86,7 @@ impl Copying {
     fn tell(&self) {
         for event in self.app.shell.events() {
             if matches!(event, AppEvent::CompressChanged(_)) {
-                self.opened.page.receive(event);
+                window::receive(event);
             }
         }
         self.app.shell.clear();
@@ -92,6 +99,19 @@ impl Copying {
         self.app.shell.wait_for(ends);
         self.tell();
         self.app.core.compress_jobs().pop().expect("job")
+    }
+
+    // The last copy, moved as the queue would do it.
+    fn moves(&self, state: JobState) {
+        let last = self.app.core.compress_jobs().pop().expect("job");
+        let job = self.app.move_job(last.id, state);
+        window::receive(AppEvent::CompressChanged(job));
+        self.opened.settle();
+    }
+
+    fn reopen(&mut self) {
+        self.opened.reopen(&self.app, self.place);
+        self.opened.settle();
     }
 
     // Whether each copy asked for so far was given up.
@@ -200,14 +220,22 @@ fn the_menu_of_the_last_clips_copies_a_clip_like_the_button() {
 #[test]
 fn another_clip_replaces_the_copy_that_waits_and_the_same_one_changes_nothing() {
     let test = Copying::held("discord-replaced", Place::Gallery);
+    let other = test.app.core.compress_jobs().pop().expect("job");
+    let of_player = test.app.held_copy("played.mp4", JobState::Queued);
     test.copy(&test.clip);
     test.copy(&test.clip);
     test.tell();
-    assert_eq!(test.cancelled(), [false]);
+    assert_eq!(test.cancelled(), [false, false]);
     assert_eq!(test.shown().get_waiting(), "En attente");
     test.copy(&test.clip.with_file_name("win.mp4"));
     test.tell();
-    assert_eq!(test.cancelled(), [true, false]);
+    assert_eq!(test.cancelled(), [false, true, false], "not the player's");
+    let jobs = test.app.core.compress_jobs();
+    let waits = |id| {
+        jobs.iter()
+            .any(|job| job.id == id && matches!(job.state, JobState::Queued))
+    };
+    assert!(waits(other.id) && waits(of_player.id));
     assert!(test.shown().get_running());
     assert_eq!(test.shown().get_text(), "Copie de win.mp4 pour Discord");
 }
@@ -248,7 +276,138 @@ fn a_copy_that_cannot_start_or_be_pasted_is_told_as_an_error_of_the_page() {
     Shell::get(test.opened.page.ui()).invoke_open_view(Place::Status);
     test.copy(&test.clip);
     assert!(!test.shown().get_shown());
-    assert_ne!(Status::get(test.opened.page.ui()).get_notice(), "");
+    let notice = Status::get(test.opened.page.ui()).get_notice();
+    assert!(notice.starts_with("ace.mp4 : "), "{notice}");
+    assert_eq!(test.cancelled().len(), 1, "only the first one was queued");
+}
+
+#[test]
+fn a_copy_that_works_takes_away_what_the_one_before_could_not_do() {
+    let test = Copying::at("discord-again", Place::Gallery);
+    let error = || Gallery::get(test.opened.page.ui()).get_error();
+    test.app.shell.refuse_copies(true);
+    test.click_the_button("ace");
+    test.ended();
+    assert_ne!(error(), "");
+    test.app.shell.refuse_copies(false);
+    test.click_the_button("ace");
+    test.ended();
+    assert_eq!(error(), "");
+    assert!(test.shown().get_shown());
+}
+
+#[test]
+fn a_copy_that_works_takes_away_the_notice_of_the_status_page() {
+    let test = Copying::at("discord-again-status", Place::Status);
+    let notice = || Status::get(test.opened.page.ui()).get_notice();
+    test.app.shell.refuse_copies(true);
+    test.copy(&test.clip);
+    test.ended();
+    assert_ne!(notice(), "");
+    test.app.shell.refuse_copies(false);
+    test.copy(&test.clip);
+    test.ended();
+    assert_eq!(notice(), "");
+    assert!(test.shown().get_shown());
+}
+
+#[test]
+fn the_line_follows_the_copy_and_leaves_when_it_fails() {
+    let test = Copying::held("discord-progress", Place::Gallery);
+    test.copy(&test.clip);
+    test.moves(JobState::Running {
+        attempt: 1,
+        fraction: 0.5,
+    });
+    assert!((test.shown().get_done() - 0.5).abs() < f32::EPSILON);
+    assert!(test.shown().get_percent().starts_with("50"));
+    assert_eq!(test.shown().get_waiting(), "");
+    test.opened.item(BUTTON, "Annuler");
+    let error = Localized::new("over_target");
+    test.moves(JobState::Failed { error });
+    assert!(!test.shown().get_shown());
+    let error = Gallery::get(test.opened.page.ui()).get_error();
+    assert!(error.starts_with("ace.mp4 : Le fichier dépasse"), "{error}");
+}
+
+#[test]
+fn a_copy_with_some_sound_missing_says_both() {
+    let test = Copying::held("discord-warned", Place::Gallery);
+    test.copy(&test.clip);
+    test.moves(JobState::Done {
+        path: r"C:\copies\ace.mp4".into(),
+        bytes: 9_800_000,
+        attempts: 1,
+        warnings: vec![Localized::new("compress_sound_late")],
+    });
+    let told = test.shown().get_text();
+    assert!(told.starts_with("Compressé et copié : ace"), "{told}");
+    assert_ne!(Gallery::get(test.opened.page.ui()).get_error(), "");
+}
+
+#[test]
+fn a_window_closed_and_opened_again_still_follows_the_copy() {
+    let mut test = Copying::held("discord-reopened", Place::Gallery);
+    test.copy(&test.clip);
+    test.reopen();
+    assert_eq!(test.shown().get_text(), "Copie de ace.mp4 pour Discord");
+    assert!(test.shown().get_running());
+    test.copy(&test.clip);
+    assert_eq!(test.cancelled(), [false]);
+    test.copy(&test.clip.with_file_name("win.mp4"));
+    assert_eq!(test.cancelled(), [true, false]);
+}
+
+#[test]
+fn a_copy_refused_behind_another_window_is_announced() {
+    let test = Copying::held("discord-refused-away", Place::Gallery);
+    delete_once_free(&test.clip);
+    window::BEHIND.set(true);
+    test.copy(&test.clip);
+    window::BEHIND.set(false);
+    let notices = test.app.shell.notices();
+    assert!(matches!(&notices[..], [notice] if notice.body.starts_with("ace.mp4 : ")));
+}
+
+#[test]
+fn a_copy_cancelled_on_the_status_page_without_its_clip_gives_the_focus_to_the_rail() {
+    let test = Copying::held("discord-unlisted", Place::Status);
+    let old = test.app.dir.join("old.mp4");
+    std::fs::copy(&test.clip, &old).expect("copy");
+    test.copy(&old);
+    test.tell();
+    let cancel = test.opened.item(BUTTON, "Annuler");
+    assert!(ask_focus(test.opened.window(), &cancel));
+    test.opened.press(Key::Return);
+    test.tell();
+    assert_eq!(test.cancelled(), [true]);
+    test.opened.assert_focus(CARD, "État");
+}
+
+#[test]
+fn a_copy_that_ends_on_another_page_leaves_the_focus_alone() {
+    let test = Copying::held("discord-left", Place::Gallery);
+    test.click_the_button("ace");
+    test.tell();
+    let cancel = test.opened.item(BUTTON, "Annuler");
+    assert!(ask_focus(test.opened.window(), &cancel));
+    Shell::get(test.opened.page.ui()).invoke_open_view(Place::Status);
+    test.opened.settle();
+    test.moves(JobState::Cancelled);
+    assert_eq!(Status::get(test.opened.page.ui()).get_focus_asked(), "");
+    assert!(!test.shown().get_cancel_keeps_focus());
+}
+
+#[test]
+fn the_button_of_a_card_leaves_the_chosen_clips_alone() {
+    let test = Copying::held("discord-selected", Place::Gallery);
+    let win = inside(&test.opened.item(CARD, "win"), 0.1, 0.1);
+    test.opened.click(win, PointerEventButton::Left);
+    assert_eq!(Gallery::get(test.opened.page.ui()).get_selected(), 1);
+    test.click_the_button("ace");
+    assert_eq!(test.cancelled(), [false]);
+    let job = test.app.core.compress_jobs().pop().expect("job");
+    assert!(job.source.ends_with("ace.mp4"), "{}", job.source);
 }
 
 #[test]
@@ -265,4 +424,15 @@ fn a_copy_that_ends_out_of_sight_is_announced() {
     test.ended();
     window::BEHIND.set(false);
     assert_eq!(test.app.shell.notices().len(), 2, "behind another window");
+    window::MINIMIZED.set(true);
+    test.copy(&test.clip);
+    test.ended();
+    window::MINIMIZED.set(false);
+    assert_eq!(test.app.shell.notices().len(), 3, "minimized");
+    Gallery::get(test.opened.page.ui()).invoke_open(test.clip.to_string_lossy().as_ref().into());
+    test.opened.work_done();
+    assert!(test.opened.page.player().is_open());
+    test.copy(&test.clip);
+    test.ended();
+    assert_eq!(test.app.shell.notices().len(), 4, "behind the player");
 }

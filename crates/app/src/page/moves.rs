@@ -169,11 +169,23 @@ impl Page {
         };
         match action {
             CardAction::Copy => self.status.copy_clip(path),
-            CardAction::CopyForDiscord => self.discord.start(path),
+            CardAction::CopyForDiscord => self.copy_for_discord(path),
             CardAction::Compress => self.compress_videos(vec![DraftRequest::whole(path)]),
             CardAction::Reveal => self.status.reveal_clip(path),
-            _ => self.open_clip(path),
+            CardAction::Open => self.open_clip(path),
+            // The gallery has these in its own menu.
+            CardAction::Favorite
+            | CardAction::Rename
+            | CardAction::Join
+            | CardAction::Select
+            | CardAction::Trash => {}
         }
+    }
+
+    pub fn copy_for_discord(&self, path: String) {
+        self.gallery.forget_messages();
+        self.status.notify(None);
+        self.discord.start(path);
     }
 
     fn read_clip(self: &Rc<Self>, path: String, step: Move) {
@@ -240,10 +252,13 @@ impl Page {
     }
 
     pub fn focus_clip(&self, path: &str) {
+        if !self.shows_the_discord_line() {
+            return;
+        }
         if self.gallery.is_shown() {
             self.gallery.focus_here();
-        } else {
-            self.status.focus_clip(path);
+        } else if !self.status.focus_clip(path) {
+            Shell::get(&self.ui).set_rail_asked(true);
         }
     }
 
