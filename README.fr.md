@@ -78,6 +78,8 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
   libre ; résolution et images par seconde choisies selon la taille, taille finale vérifiée.
   Depuis la galerie (un ou plusieurs clips), le lecteur ou par glisser-déposer depuis
   l'Explorateur. Dans le lecteur, *Compresser et copier* met le résultat directement dans le presse-papiers.
+- **Copier pour Discord** en un clic, sur n'importe quel clip de la galerie : PalaClips le compresse à la limite de
+  ton compte Discord (demandée au premier lancement), puis le copie. Colle-le dans la conversation avec Ctrl+V.
 - **Léger** : vit dans la zone de notification ; fenêtre fermée, il ne reste qu'un petit
   processus.
 - **Respect de la vie privée** : aucun compte, aucune télémétrie, aucune injection dans les

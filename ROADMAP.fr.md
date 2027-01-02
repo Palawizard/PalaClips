@@ -53,6 +53,8 @@ pourrait marcher :
 
 ## Fait
 
+- **Version 2.4.0** : *Copier pour Discord*, sur chaque clip, le compresse à la limite du compte Discord choisi au
+  premier lancement, puis le copie.
 - **Version 2.3.1** : la carte et le nom de chaque écran sont affichés, "En capture" suit la fenêtre d'un écran à
   l'autre, et un codec absent de la carte par défaut s'encode sur l'autre carte.
 - **Version 2.3.0** : un jeu Steam est reconnu en mode fenêtré ; en automatique, la carte graphique de l'écran

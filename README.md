@@ -77,6 +77,8 @@ Anti-Cheat.
   resolution and frame rate follow the size, and the final size is checked. From the gallery (one
   or several clips), the player, or by dragging files from File Explorer. In the player, *Compress and
   copy* puts the result straight in the clipboard.
+- **Copy for Discord** in one click, on any clip in the gallery: PalaClips compresses it to the limit of your
+  Discord plan (asked at the first launch), then copies it. Paste it in the chat with Ctrl+V.
 - Lightweight: lives in the notification area; with the window closed, only one small
   process remains.
 - Private: no account, no telemetry, no injection into games.
