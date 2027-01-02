@@ -151,7 +151,7 @@ impl AppCore {
 
     // The page also shows what it can: a failure must not wait there behind a game.
     pub fn work_moved(&self, event: &AppEvent, sight: Sight) {
-        if sight != Sight::Front {
+        if sight != Sight::Front && !self.is_about_a_replaced_copy(event) {
             for told in event.trouble() {
                 self.tell_ended(told, event.place_to_retry());
             }
@@ -168,6 +168,10 @@ impl AppCore {
             }
             _ => {}
         }
+    }
+
+    fn is_about_a_replaced_copy(&self, event: &AppEvent) -> bool {
+        matches!(event, AppEvent::CompressChanged(job) if self.discord_copy().has_replaced(job))
     }
 
     fn export_done(&self, finished: &ExportFinished) {
@@ -188,7 +192,7 @@ impl AppCore {
     fn compression_done(&self, job: &CompressJob, in_sight: bool) {
         // It can be pasted now, whatever the queue still has to do.
         let copied = job.is_in_the_clipboard();
-        if copied && !in_sight {
+        if copied && !in_sight && !self.discord_copy().has_replaced(job) {
             self.say_copied(job);
         }
         let Ok(mut unseen) = self.compressed_unseen.lock() else {

@@ -5,6 +5,7 @@ use palaclips_app_core::compress::JobState;
 use palaclips_app_core::settings::DiscordPlan;
 use palaclips_app_core::testing::{TestApp, delete_once_free};
 use palaclips_engine::events::Localized;
+use slint::Model;
 use slint::platform::{Key, PointerEventButton};
 use slint::private_unstable_api::re_exports::AccessibleRole;
 
@@ -104,7 +105,11 @@ impl Copying {
     // The last copy, moved as the queue would do it.
     fn moves(&self, state: JobState) {
         let last = self.app.core.compress_jobs().pop().expect("job");
-        let job = self.app.move_job(last.id, state);
+        self.moves_job(last.id, state);
+    }
+
+    fn moves_job(&self, id: u32, state: JobState) {
+        let job = self.app.move_job(id, state);
         window::receive(AppEvent::CompressChanged(job));
         self.opened.settle();
     }
@@ -312,6 +317,42 @@ fn a_copy_that_works_takes_away_the_notice_of_the_status_page() {
 }
 
 #[test]
+fn the_end_of_a_replaced_copy_is_told_nowhere() {
+    let test = Copying::held("discord-replaced-late", Place::Gallery);
+    let failed = || JobState::Failed {
+        error: Localized::new("over_target"),
+    };
+    let done = || JobState::Done {
+        path: r"C:\copies\ace.mp4".into(),
+        bytes: 9_800_000,
+        attempts: 1,
+        warnings: Vec::new(),
+    };
+    for (state, minimized) in [
+        (failed(), false),
+        (done(), false),
+        (failed(), true),
+        (done(), true),
+    ] {
+        test.copy(&test.clip);
+        test.moves(JobState::Running {
+            attempt: 1,
+            fraction: 0.5,
+        });
+        let replaced = test.app.core.compress_jobs().pop().expect("job").id;
+        test.copy(&test.clip.with_file_name("win.mp4"));
+        test.tell();
+        window::MINIMIZED.set(minimized);
+        test.moves_job(replaced, state);
+        window::MINIMIZED.set(false);
+        assert_eq!(Gallery::get(test.opened.page.ui()).get_error(), "");
+        assert!(test.app.shell.notices().is_empty());
+        assert_eq!(test.shown().get_text(), "Copie de win.mp4 pour Discord");
+        assert!(test.shown().get_done().abs() < f32::EPSILON);
+    }
+}
+
+#[test]
 fn the_line_follows_the_copy_and_leaves_when_it_fails() {
     let test = Copying::held("discord-progress", Place::Gallery);
     test.copy(&test.clip);
@@ -443,6 +484,13 @@ fn the_button_of_a_card_leaves_the_chosen_clips_alone() {
     assert_eq!(test.cancelled(), [false]);
     let job = test.app.core.compress_jobs().pop().expect("job");
     assert!(job.source.ends_with("ace.mp4"), "{}", job.source);
+    let cards = Gallery::get(test.opened.page.ui()).get_cards();
+    let cards = cards.iter();
+    let chosen: Vec<_> = cards
+        .filter(|card| card.selected)
+        .map(|card| card.title)
+        .collect();
+    assert_eq!(chosen, ["win"]);
 }
 
 #[test]
