@@ -385,7 +385,7 @@
       "askReplace": "替换片段前询问",
       "askReplaceHelp": "在播放器中单击“替换”时显示确认对话框。",
       "discord": "Discord 订阅",
-      "discordHelp": "“复制（适配 Discord）”会压缩片段：无 Nitro 时为 20 MB，Nitro Basic 为 50 MB，Nitro 为 1 GB。",
+      "discordHelp": "“复制（适配 Discord）”会压缩片段：无 Nitro 时为 {free}，Nitro Basic 为 {basic}，Nitro 为 {nitro}。",
       "discordPlans": {
         "free": "无 Nitro",
         "nitroBasic": "Nitro Basic",

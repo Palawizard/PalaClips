@@ -29,7 +29,7 @@ export component PlaybackSection inherits Scroller {
     }
     SettingRow {
         label: Texts.t("settings.playback.discord");
-        help: Texts.t("settings.playback.discordHelp");
+        help: PlaybackSettings.discord-help;
         Segments {
             label: Texts.t("settings.playback.discord");
             choices: PlaybackSettings.discord-plans;

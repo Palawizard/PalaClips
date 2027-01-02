@@ -5,6 +5,8 @@ use crate::AppCore;
 use crate::i18n::{Language, LanguageSetting, phrase, text};
 use crate::settings::{AutoArm, DiscordPlan, OnClose, Opening, Settings, Theme};
 use crate::view::choices::{Offer, with_current};
+use crate::view::compress::target;
+use crate::view::drafts::CompressOptions;
 use crate::view::settings::quality::duration;
 
 pub const THEMES: [Theme; 3] = [Theme::System, Theme::Dark, Theme::Light];
@@ -183,6 +185,21 @@ impl Preferences {
     }
 }
 
+pub fn discord_help(language: Language) -> String {
+    let limit = |plan| {
+        json!(target(
+            language,
+            CompressOptions::for_discord(plan).target_bytes()
+        ))
+    };
+    let limits = [
+        ("free", limit(DiscordPlan::Free)),
+        ("basic", limit(DiscordPlan::NitroBasic)),
+        ("nitro", limit(DiscordPlan::Nitro)),
+    ];
+    phrase(language, "settings.playback.discordHelp", &limits)
+}
+
 pub fn diagnostic_help(language: Language, exported: Option<&str>) -> String {
     match exported {
         Some(name) => {
@@ -197,6 +214,14 @@ pub fn diagnostic_help(language: Language, exported: Option<&str>) -> String {
 mod tests {
     use super::*;
     use crate::testing::TestApp;
+
+    #[test]
+    fn the_help_of_the_discord_plan_gives_the_limits_that_are_used() {
+        let help = discord_help(Language::En);
+        for limit in ["20 MB without", "50 MB with", "1 GB with"] {
+            assert!(help.replace('\u{a0}', " ").contains(limit), "{help}");
+        }
+    }
 
     #[test]
     fn every_choice_is_shown_at_once_and_read_back_once_saved() {

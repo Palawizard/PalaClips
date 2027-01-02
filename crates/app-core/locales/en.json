@@ -385,7 +385,7 @@
       "askReplace": "Ask before replacing a clip",
       "askReplaceHelp": "In the player, with the \"Replace\" button.",
       "discord": "Discord plan",
-      "discordHelp": "\"Copy for Discord\" compresses to 20 MB without Nitro, 50 MB with Nitro Basic and 1 GB with Nitro.",
+      "discordHelp": "\"Copy for Discord\" compresses to {free} without Nitro, {basic} with Nitro Basic and {nitro} with Nitro.",
       "discordPlans": {
         "free": "No Nitro",
         "nitroBasic": "Nitro Basic",

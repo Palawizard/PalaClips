@@ -12,7 +12,7 @@ use palaclips_app_core::view::destination::Section;
 use palaclips_app_core::view::settings::defaults;
 use palaclips_app_core::view::settings::general::{
     CLOSINGS, Choice, DISCORD_PLANS, LANGUAGES, OPENINGS, Preferences, THEMES, closing_key, delays,
-    diagnostic_help, discord_key, language_key, opening_key, save_all, theme_key,
+    diagnostic_help, discord_help, discord_key, language_key, opening_key, save_all, theme_key,
 };
 use palaclips_engine::events::Localized;
 use slint::{ComponentHandle, Global};
@@ -352,6 +352,7 @@ impl GeneralSection {
         let plans = named(self.core.language(), &DISCORD_PLANS, discord_key);
         self.plans.offer(plans);
         shown.set_discord_plan(self.plans.place(&preferences.discord));
+        shown.set_discord_help(discord_help(self.core.language()).into());
     }
 }
 
