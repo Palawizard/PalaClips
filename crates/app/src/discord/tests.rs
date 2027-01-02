@@ -384,18 +384,38 @@ fn a_copy_cancelled_on_the_status_page_without_its_clip_gives_the_focus_to_the_r
     test.opened.assert_focus(CARD, "État");
 }
 
-#[test]
-fn a_copy_that_ends_on_another_page_leaves_the_focus_alone() {
-    let test = Copying::held("discord-left", Place::Gallery);
-    test.click_the_button("ace");
+// The page goes away with the focus on its button to cancel.
+fn leaves_the_button(test: &Copying, pages: &[Place]) {
+    test.copy(&test.clip);
     test.tell();
     let cancel = test.opened.item(BUTTON, "Annuler");
     assert!(ask_focus(test.opened.window(), &cancel));
-    Shell::get(test.opened.page.ui()).invoke_open_view(Place::Status);
-    test.opened.settle();
+    for page in pages {
+        Shell::get(test.opened.page.ui()).invoke_open_view(*page);
+        test.opened.work_done();
+        test.opened.settle();
+    }
+}
+
+#[test]
+fn a_copy_that_ends_on_another_page_leaves_the_focus_alone() {
+    let test = Copying::held("discord-left", Place::Gallery);
+    leaves_the_button(&test, &[Place::Status]);
+    let other = test.opened.item(CARD, "Audio");
+    assert!(ask_focus(test.opened.window(), &other));
     test.moves(JobState::Cancelled);
-    assert_eq!(Status::get(test.opened.page.ui()).get_focus_asked(), "");
-    assert!(!test.shown().get_cancel_keeps_focus());
+    test.opened.assert_focus(CARD, "Audio");
+}
+
+#[test]
+fn a_copy_that_ends_during_a_search_leaves_the_focus_there() {
+    let test = Copying::held("discord-search", Place::Gallery);
+    leaves_the_button(&test, &[Place::Status, Place::Gallery]);
+    let search = test.opened.item(AccessibleRole::TextInput, "Rechercher");
+    assert!(ask_focus(test.opened.window(), &search));
+    test.moves(JobState::Cancelled);
+    test.opened
+        .assert_focus(AccessibleRole::TextInput, "Rechercher");
 }
 
 #[test]

@@ -41,6 +41,8 @@ export component DiscordLine inherits Rectangle {
         }
         if Discord.running: TitleButton {
             text: Texts.t("settings.cancel");
+            // A page that goes away with the focus on its button does not say so.
+            init => { Discord.cancel-keeps-focus = false; }
             changed keeps-focus => { Discord.cancel-keeps-focus = self.keeps-focus; }
             clicked => { Discord.cancel(); }
         }
