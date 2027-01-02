@@ -573,6 +573,10 @@ mod tests {
         let titles: Vec<_> = notices.map(|notice| notice.title).collect();
         assert_eq!(titles.len(), 2, "{titles:?}");
         assert!(titles.contains(&"Compression terminée".to_owned()));
+        let job = app.core.compress_jobs().pop().expect("job");
+        app.core.copy_ready(&job, Sight::Front);
+        let last = app.shell.notices().split_off(2);
+        assert!(matches!(&last[..], [told] if told.title == "Compression terminée"));
     }
 
     #[test]

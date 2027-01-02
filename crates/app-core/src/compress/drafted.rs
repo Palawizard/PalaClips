@@ -103,8 +103,8 @@ mod tests {
     use super::*;
     use crate::clips::{ClipMix, TrackMix};
     use crate::compress::JobState;
-    use crate::settings::DiscordPlan;
     use crate::testing::TestApp;
+    use crate::view::discord::DiscordCopy;
 
     #[test]
     fn a_clip_whose_muted_tracks_cannot_be_read_is_refused() {
@@ -173,10 +173,11 @@ mod tests {
         app.open_library();
         let path = clip.to_string_lossy().into_owned();
         let copied = || {
-            let options = CompressOptions::for_discord(DiscordPlan::Free);
-            let request = DraftRequest::whole(path.clone());
-            let jobs = app.core.compress_ask(request, &options, None);
-            let id = jobs.expect("asked")[0].id;
+            *app.core.discord_copy() = DiscordCopy::default();
+            let started = app.core.discord_copy().start(&path).expect("started");
+            let queued = app.core.compress_for_discord(&path, started.asked);
+            assert_eq!(queued, Ok(()));
+            let id = app.core.compress_jobs().pop().expect("job").id;
             app.core.compress.lock().expect("queue").requests[&id].clone()
         };
         let whole = copied();

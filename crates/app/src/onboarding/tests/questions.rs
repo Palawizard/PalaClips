@@ -525,6 +525,20 @@ fn the_discord_plan_is_asked_once_and_the_summary_tells_it() {
 }
 
 #[test]
+fn a_discord_plan_that_cannot_be_saved_keeps_its_question_and_says_why() {
+    let app = TestApp::with_engine("first-launch-discord-stuck");
+    let opened = Opened::at_question(&app, Question::Discord);
+    let blocked = app.dir.join("settings.json.tmp");
+    std::fs::create_dir(&blocked).expect("block the writing");
+    opened.wizard().invoke_pick(2);
+    opened.answered();
+    assert_eq!(opened.title(), "As-tu Discord Nitro ?");
+    assert_ne!(opened.footer_error(), "");
+    assert_eq!(opened.lit(), [true, false, false]);
+    assert_eq!(app.core.discord_plan(), DiscordPlan::Free);
+}
+
+#[test]
 fn the_advised_shortcut_takes_the_place_of_the_one_in_use() {
     let app = TestApp::with_engine("first-launch-advised-keys");
     let other = app
