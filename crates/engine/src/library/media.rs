@@ -186,7 +186,9 @@ mod tests {
             SetProcessWindowStation(station).expect("moved");
         }
         assert_ne!(station_name(), "WinSta0", "the clipboard of the desktop");
-        let paths = [r"C:\clips\Été 1.mp4", r"C:\clips\b.mp4"];
+        // Another run may have left its own files there.
+        let accented = format!(r"C:\clips\Été {}.mp4", std::process::id());
+        let paths = [accented.as_str(), r"C:\clips\b.mp4"];
         copy_files_to_clipboard(&paths).expect("copied");
         let _clipboard = Clipboard::open().expect("open");
         // SAFETY: the clipboard is open and owns the list for the whole block.
