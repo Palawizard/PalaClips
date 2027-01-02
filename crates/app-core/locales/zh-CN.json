@@ -707,6 +707,7 @@
     "video_encoder_stopped": "视频编码器已停止",
     "pc_was_asleep": "电脑曾进入睡眠状态或停止响应",
     "clipboard_failed": "剪贴板无响应，未能复制文件（{detail}）。",
+    "copy_kept": "剪贴板无响应，未能复制文件（{detail}）。文件已压缩完成，请在“压缩”页面点击“复制”",
     "drag_failed": "无法拖动片段（{detail}）",
     "disk_error": "磁盘错误（{detail}）",
     "calibration_busy": "正在校准，请勿重复启动",

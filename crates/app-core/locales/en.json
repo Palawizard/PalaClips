@@ -707,6 +707,7 @@
     "video_encoder_stopped": "the video encoder stopped",
     "pc_was_asleep": "the PC was asleep or frozen",
     "clipboard_failed": "nothing was copied, the clipboard does not answer: {detail}",
+    "copy_kept": "nothing was copied, the clipboard does not answer ({detail}). The file is ready: click “Copy” in Compress",
     "drag_failed": "the clip could not be dragged: {detail}",
     "disk_error": "disk error: {detail}",
     "calibration_busy": "a calibration is already running",
