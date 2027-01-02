@@ -182,7 +182,7 @@ export component OnboardingPage inherits Rectangle {
                             columns: 2;
                         }
                         if Onboarding.step == OnboardingStep.answers: Answers { }
-                        if Onboarding.step == OnboardingStep.summary: Summary { }
+                        if Onboarding.step == OnboardingStep.summary: Summary { low: root.low; }
                         if Onboarding.step == OnboardingStep.trial: Trial { }
                     }
                 }

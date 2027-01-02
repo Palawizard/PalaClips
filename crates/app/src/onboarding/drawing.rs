@@ -82,6 +82,7 @@ impl OnboardingPage {
             inputs: &state.inputs,
             estimate: state.estimates.replay.as_ref(),
             folder_refused: state.folder_refused,
+            discord: self.core.discord_plan(),
         };
         let choices = facts.choices(question);
         let editing = state.journey.is_editing();
@@ -144,6 +145,7 @@ impl OnboardingPage {
             inputs: &state.inputs,
             estimate: None,
             folder_refused: state.folder_refused,
+            discord: self.core.discord_plan(),
         };
         let shortcut = Saved::read(&self.core).shortcut(language, HotkeyAction::SaveReplay);
         let lines = rows(&facts, &self.capture.targets(), &shortcut);

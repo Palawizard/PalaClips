@@ -27,5 +27,15 @@ export component PlaybackSection inherits Scroller {
         checked: PlaybackSettings.ask-before-replacing;
         toggled(asks) => { PlaybackSettings.set-ask-before-replacing(asks); }
     }
+    SettingRow {
+        label: Texts.t("settings.playback.discord");
+        help: Texts.t("settings.playback.discordHelp");
+        Segments {
+            label: Texts.t("settings.playback.discord");
+            choices: PlaybackSettings.discord-plans;
+            current: PlaybackSettings.discord-plan;
+            picked(index) => { PlaybackSettings.choose-discord-plan(index); }
+        }
+    }
     Rectangle { vertical-stretch: 1; }
 }

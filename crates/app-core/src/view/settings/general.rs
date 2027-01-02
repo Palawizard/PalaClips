@@ -3,7 +3,7 @@ use serde_json::json;
 
 use crate::AppCore;
 use crate::i18n::{Language, LanguageSetting, phrase, text};
-use crate::settings::{AutoArm, OnClose, Opening, Settings, Theme};
+use crate::settings::{AutoArm, DiscordPlan, OnClose, Opening, Settings, Theme};
 use crate::view::choices::{Offer, with_current};
 use crate::view::settings::quality::duration;
 
@@ -19,6 +19,12 @@ pub const LANGUAGES: [LanguageSetting; 5] = [
 ];
 
 pub const OPENINGS: [Opening; 3] = [Opening::Separate, Opening::FullMix, Opening::Everything];
+
+pub const DISCORD_PLANS: [DiscordPlan; 3] = [
+    DiscordPlan::Free,
+    DiscordPlan::NitroBasic,
+    DiscordPlan::Nitro,
+];
 
 pub fn theme_key(theme: Theme) -> &'static str {
     match theme {
@@ -40,6 +46,14 @@ pub fn opening_key(opening: Opening) -> &'static str {
         Opening::Separate => "settings.playback.openings.separate",
         Opening::FullMix => "settings.playback.openings.fullMix",
         Opening::Everything => "settings.playback.openings.everything",
+    }
+}
+
+pub fn discord_key(plan: DiscordPlan) -> &'static str {
+    match plan {
+        DiscordPlan::Free => "settings.playback.discordPlans.free",
+        DiscordPlan::NitroBasic => "settings.playback.discordPlans.nitroBasic",
+        DiscordPlan::Nitro => "settings.playback.discordPlans.nitro",
     }
 }
 
@@ -72,6 +86,7 @@ pub enum Choice {
     Opening(Opening),
     PlayOnClick(bool),
     AskBeforeReplacing(bool),
+    Discord(DiscordPlan),
     AutoArm(bool),
     AutoArmDelay(u32),
     OnClose(OnClose),
@@ -92,6 +107,7 @@ impl Choice {
             Self::AskBeforeReplacing(asks) => {
                 core.update(|settings| settings.player.ask_before_replacing = asks)
             }
+            Self::Discord(plan) => core.update(|settings| settings.discord = plan),
             Self::AutoArm(on) => core.update(|settings| settings.auto_arm.enabled = on),
             Self::AutoArmDelay(secs) => core.update(|settings| settings.auto_arm.delay_secs = secs),
             Self::OnClose(on_close) => core.update(|settings| settings.on_close = on_close),
@@ -115,6 +131,7 @@ pub struct Preferences {
     pub opening: Opening,
     pub play_on_click: bool,
     pub ask_before_replacing: bool,
+    pub discord: DiscordPlan,
     pub auto_arm: AutoArm,
     pub on_close: OnClose,
     pub theme: Theme,
@@ -139,6 +156,7 @@ impl Preferences {
             opening: settings.player.opening(),
             play_on_click: settings.player.play_on_click,
             ask_before_replacing: settings.player.ask_before_replacing,
+            discord: settings.discord,
             auto_arm: settings.auto_arm,
             on_close: settings.on_close,
             theme: settings.theme,
@@ -154,6 +172,7 @@ impl Preferences {
             Choice::Opening(opening) => self.opening = opening,
             Choice::PlayOnClick(plays) => self.play_on_click = plays,
             Choice::AskBeforeReplacing(asks) => self.ask_before_replacing = asks,
+            Choice::Discord(plan) => self.discord = plan,
             Choice::AutoArm(on) => self.auto_arm.enabled = on,
             Choice::AutoArmDelay(secs) => self.auto_arm.delay_secs = secs,
             Choice::OnClose(on_close) => self.on_close = on_close,
@@ -191,6 +210,8 @@ mod tests {
             Choice::Opening(Opening::Everything),
             Choice::PlayOnClick(!before.play_on_click),
             Choice::AskBeforeReplacing(false),
+            Choice::Discord(DiscordPlan::NitroBasic),
+            Choice::Discord(DiscordPlan::Nitro),
             Choice::AutoArm(true),
             Choice::AutoArmDelay(300),
             Choice::OnClose(OnClose::Quit),

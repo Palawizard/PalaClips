@@ -61,6 +61,7 @@ pub fn choices(section: Section, shown: &Preferences) -> Vec<Choice> {
             Choice::Opening(usual.opening),
             Choice::PlayOnClick(usual.play_on_click),
             Choice::AskBeforeReplacing(usual.ask_before_replacing),
+            Choice::Discord(usual.discord),
         ],
         Section::Replay
         | Section::Hardware
@@ -109,7 +110,7 @@ mod tests {
 
     use super::*;
     use crate::i18n::LanguageSetting;
-    use crate::settings::{AutoArm, OnClose, Opening, Theme};
+    use crate::settings::{AutoArm, DiscordPlan, OnClose, Opening, Theme};
 
     // A field added to the engine does not build here until a section gives it back, or another page has it.
     fn all_changed() -> EngineConfig {
@@ -170,6 +171,7 @@ mod tests {
             opening: Opening::Everything,
             play_on_click: true,
             ask_before_replacing: false,
+            discord: DiscordPlan::Nitro,
             auto_arm: AutoArm {
                 enabled: true,
                 delay_secs: 300,

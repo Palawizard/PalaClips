@@ -11,7 +11,7 @@ use crate::hotkeys::Hotkeys;
 use crate::i18n::{Language, LanguageSetting};
 use crate::internal_error;
 use crate::library::QUOTA_TURNED_OFF;
-use crate::settings::{self, Feedback, Player, Settings, Theme};
+use crate::settings::{self, DiscordPlan, Feedback, Player, Settings, Theme};
 use crate::shell::AppEvent;
 use crate::status::alert;
 use crate::view::settings::quality::encoders::Encoders;
@@ -46,6 +46,10 @@ impl AppCore {
 
     pub fn player(&self) -> Player {
         self.read(|settings| settings.player)
+    }
+
+    pub fn discord_plan(&self) -> DiscordPlan {
+        self.read(|settings| settings.discord)
     }
 
     pub fn theme(&self) -> Theme {

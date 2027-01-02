@@ -382,7 +382,14 @@
       "playOnClick": "Lire un clip en un clic",
       "playOnClickHelp": "Dans la galerie et les derniers clips. Sinon, un double-clic ouvre le clip, en pause.",
       "askReplace": "Demander avant de remplacer un clip",
-      "askReplaceHelp": "Dans le lecteur, avec le bouton « Remplacer »."
+      "askReplaceHelp": "Dans le lecteur, avec le bouton « Remplacer ».",
+      "discord": "Abonnement Discord",
+      "discordHelp": "« Copier pour Discord » compresse à 20 Mo sans Nitro, à 50 Mo avec Nitro Basic et à 1 Go avec Nitro.",
+      "discordPlans": {
+        "free": "Sans Nitro",
+        "nitroBasic": "Nitro Basic",
+        "nitro": "Nitro"
+      }
     },
     "hotkeys": {
       "field": "{action} : {keys}. {hint}",
@@ -1031,6 +1038,12 @@
       "pick": "Choisir un autre dossier…",
       "pickDetail": "Ouvre l'explorateur de fichiers"
     },
+    "discord": {
+      "question": "As-tu Discord Nitro ?",
+      "hint": "« Copier pour Discord » compresse un clip à la taille acceptée, puis le copie.",
+      "no": "Non",
+      "detail": "{size} au plus par clip"
+    },
     "hotkey": {
       "question": "Quel raccourci pour sauvegarder le replay ?",
       "defaultDetail": "Le même que ShadowPlay",
@@ -1050,6 +1063,7 @@
       "duration": "Durée du replay",
       "storage": "Replay gardé",
       "folder": "Dossier des clips",
+      "discord": "Abonnement Discord",
       "hotkey": "Sauvegarder le replay",
       "screenAbsent": "L'écran choisi n'est pas branché.",
       "folderRefused": "{path} : PalaClips ne peut pas y écrire.",

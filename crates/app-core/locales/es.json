@@ -382,7 +382,14 @@
       "playOnClick": "Reproducir un clip con un clic",
       "playOnClickHelp": "En la galería y en los últimos clips. Si no, un doble clic abre el clip en pausa.",
       "askReplace": "Preguntar antes de reemplazar un clip",
-      "askReplaceHelp": "En el reproductor, con el botón «Reemplazar»."
+      "askReplaceHelp": "En el reproductor, con el botón «Reemplazar».",
+      "discord": "Suscripción de Discord",
+      "discordHelp": "«Copiar para Discord» comprime a 20 MB sin Nitro, a 50 MB con Nitro Basic y a 1 GB con Nitro.",
+      "discordPlans": {
+        "free": "Sin Nitro",
+        "nitroBasic": "Nitro Basic",
+        "nitro": "Nitro"
+      }
     },
     "hotkeys": {
       "field": "{action}: {keys}. {hint}",
@@ -1031,6 +1038,12 @@
       "pick": "Elegir otra carpeta…",
       "pickDetail": "Abre el Explorador"
     },
+    "discord": {
+      "question": "¿Tienes Discord Nitro?",
+      "hint": "«Copiar para Discord» comprime un clip al tamaño que acepta Discord y lo copia.",
+      "no": "No",
+      "detail": "Hasta {size} por clip"
+    },
     "hotkey": {
       "question": "¿Qué atajo guarda la repetición?",
       "defaultDetail": "El mismo que ShadowPlay",
@@ -1050,6 +1063,7 @@
       "duration": "Duración de la repetición",
       "storage": "La repetición se guarda",
       "folder": "Carpeta de los clips",
+      "discord": "Suscripción de Discord",
       "hotkey": "Guardar la repetición",
       "screenAbsent": "La pantalla elegida no está conectada.",
       "folderRefused": "{path}: PalaClips no puede escribir ahí.",
