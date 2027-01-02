@@ -5,6 +5,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [2.4.0] - 2027-01-02
+
 ### Ajouté
 - "Copier pour Discord" : un bouton au survol d'un clip et une ligne du clic droit, dans la Galerie et dans
   "Derniers clips". Le clip est compressé à la taille que ton compte Discord accepte, puis copié : il reste à
