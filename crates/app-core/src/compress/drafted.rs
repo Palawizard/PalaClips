@@ -76,6 +76,8 @@ mod tests {
     use palaclips_engine::library::AudioSelection;
 
     use super::*;
+    use crate::clips::{ClipMix, TrackMix};
+    use crate::settings::DiscordPlan;
     use crate::testing::TestApp;
 
     #[test]
@@ -93,6 +95,42 @@ mod tests {
         assert_eq!(draft(&elsewhere, DraftMix::Stored), Ok(()));
         app.open_library();
         assert_eq!(draft(&clip, DraftMix::Stored), Ok(()));
+    }
+
+    #[test]
+    fn a_copy_for_discord_has_the_sound_chosen_in_the_player() {
+        let app = TestApp::new("draft-discord-mix");
+        app.core.compress.lock().expect("queue").worker = true;
+        let clip = app.video_clip_with_sound("ace");
+        app.open_library();
+        let path = clip.to_string_lossy().into_owned();
+        let copied = || {
+            let options = CompressOptions::for_discord(DiscordPlan::Free);
+            let request = DraftRequest::whole(path.clone());
+            let jobs = app.core.compress_ask(request, &options, None);
+            let id = jobs.expect("asked")[0].id;
+            app.core.compress.lock().expect("queue").requests[&id].clone()
+        };
+        let whole = copied();
+        assert_eq!(whole.source.audio, None);
+        assert!(whole.plan.copy_bytes.is_some());
+        let quieter = TrackMix {
+            volume: 0.5,
+            mute: false,
+            solo: false,
+        };
+        let mix = ClipMix {
+            tracks: vec![quieter],
+            full_mix_chosen: true,
+        };
+        app.core.set_clip_mix(&path, mix).expect("mix");
+        let mixed = copied();
+        let chosen = AudioSelection {
+            tracks: vec![0],
+            gains: vec![0.5],
+        };
+        assert_eq!(mixed.source.audio, Some(chosen));
+        assert_eq!(mixed.plan.copy_bytes, None, "no longer the clip as it is");
     }
 
     #[test]
