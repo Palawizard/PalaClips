@@ -5,6 +5,7 @@ import { TextField, Select, Segments } from "../fields.slint";
 import { FavoritesFilter } from "../favorites.slint";
 import { Shortcuts } from "../shortcuts.slint";
 import { Notice } from "../notice.slint";
+import { Discord, DiscordLine } from "../discord.slint";
 import { DashedFrame, NoClips } from "../empty.slint";
 import { Gallery, GalleryState } from "model.slint";
 import { Grid, Skeleton } from "grid.slint";
@@ -157,6 +158,7 @@ export component GalleryPage inherits Rectangle {
             changed action-keeps-focus => { Gallery.undo-keeps-focus = self.action-keeps-focus; }
             acted => { Gallery.undo(); }
         }
+        if Discord.shown: DiscordLine { }
         if Gallery.selection-bar: SelectionBar { }
     }
 }

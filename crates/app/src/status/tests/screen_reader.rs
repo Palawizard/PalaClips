@@ -205,9 +205,12 @@ fn tab_stops_on_every_enabled_control_and_never_on_a_line_to_read() {
         focused.expect("Tab leaves the page")
     };
     let read = read_in(window);
+    let is_card = |item: &&ItemRc| label(item).contains("00:01");
+    // The menu of the card does the same with the keyboard.
+    let for_mouse: Vec<ItemRc> = read.iter().filter(is_card).flat_map(read_below).collect();
     let is_stop = |item: &ItemRc| match item.accessible_role() {
-        AccessibleRole::Button => is_enabled(item) && !label(item).starts_with("Actions"),
-        AccessibleRole::ListItem => label(item).contains("00:01"),
+        AccessibleRole::Button => is_enabled(item) && !for_mouse.contains(item),
+        AccessibleRole::ListItem => is_card(&item),
         _ => false,
     };
     let wanted: Vec<usize> = (0..read.len()).filter(|at| is_stop(&read[*at])).collect();

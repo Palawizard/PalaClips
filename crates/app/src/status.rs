@@ -130,7 +130,7 @@ impl StatusPage {
         self.timers.library.start(TimerMode::SingleShot, wait, load);
     }
 
-    fn load_library(&self) {
+    pub fn load_library(&self) {
         self.worker.run(
             |core| (read_clips(core), read_storage(core)),
             |(clips, storage)| {

@@ -58,6 +58,10 @@ impl Sharing {
         self.refused = Some(error);
     }
 
+    pub fn is_stopping(&self) -> bool {
+        self.cancelled
+    }
+
     pub fn cancel(&mut self) -> Option<u32> {
         self.cancelled = true;
         self.job.as_ref().map(|job| job.id)

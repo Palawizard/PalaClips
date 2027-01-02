@@ -59,6 +59,7 @@
     "rename": "Renommer",
     "renameLabel": "Nouveau nom pour {name}",
     "copy": "Copier le fichier",
+    "copyForDiscord": "Copier pour Discord",
     "reveal": "Ouvrir l'emplacement",
     "trash": "Mettre à la Corbeille",
     "openItem": "Ouvrir",
@@ -935,6 +936,7 @@
     "save": "Compresser et enregistrer",
     "more": "Autres réglages",
     "progress": "Compression en cours",
+    "forDiscord": "Copie de {name} pour Discord",
     "cancelled": "Compression annulée.",
     "copied": "Compressé et copié : {name} ({size})",
     "saved": "Compressé : {name} ({size})"

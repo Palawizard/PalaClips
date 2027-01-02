@@ -4,6 +4,7 @@ import { ClipTile, TrackPills } from "../clip-tile.slint";
 import { IconButton, TitleButton } from "../controls.slint";
 import { Menus, MenuOwner, MenuPlace } from "../menu.slint";
 import { NoClips } from "../empty.slint";
+import { Discord } from "../discord.slint";
 import { Shell, Status, ClipCard } from "../model.slint";
 
 component Card inherits ClipTile {
@@ -18,7 +19,7 @@ component Card inherits ClipTile {
     accessible-description: root.hint;
     draggable: true;
     drawn-back: 1 - root.arrival;
-    lit: root.hovered || root.focused || more.hovered || menu.open;
+    lit: root.hovered || root.focused || more.hovered || discord.hovered || menu.open;
     property <bool> asked: Status.focus-asked == root.clip-card.path;
 
     function answer() {
@@ -98,7 +99,7 @@ component Card inherits ClipTile {
     TrackPills {
         x: 12px;
         y: root.picture-height + 36px;
-        width: root.plate-width - 24px - (more.shown ? 28px : 0px);
+        width: root.plate-width - 24px - (more.shown ? 52px : 0px);
         tracks: root.clip-card.tracks;
     }
     Tooltip { Hint { text: root.hint; } }
@@ -115,6 +116,19 @@ component Card inherits ClipTile {
             root.open-menu(root.menu-place(), false);
         }
         Tooltip { Hint { text: more.label + " (" + Texts.t("keys.menu") + ")"; } }
+    }
+    discord := IconButton {
+        x: more.x - self.width;
+        y: more.y;
+        tab-stop: false;
+        opacity: more.opacity;
+        icon: @image-url("../icons/copy-discord.svg");
+        label: Texts.t("gallery.copyForDiscord");
+        clicked => {
+            root.take-focus-by-mouse();
+            Discord.copy(root.clip-card.path);
+        }
+        Tooltip { Hint { text: discord.label; } }
     }
     menu := MenuOwner {
         closed => { root.take-focus(); }

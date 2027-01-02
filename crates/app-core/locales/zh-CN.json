@@ -59,6 +59,7 @@
     "rename": "重命名",
     "renameLabel": "“{name}”的新名称",
     "copy": "复制文件",
+    "copyForDiscord": "复制（适配 Discord）",
     "reveal": "在文件夹中显示",
     "trash": "移到回收站",
     "openItem": "打开",
@@ -935,6 +936,7 @@
     "save": "压缩并保存",
     "more": "其他设置",
     "progress": "正在压缩",
+    "forDiscord": "正在复制“{name}”（适配 Discord）",
     "cancelled": "已取消压缩。",
     "copied": "已压缩并复制“{name}”（{size}）",
     "saved": "已压缩“{name}”（{size}）"

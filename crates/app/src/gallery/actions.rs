@@ -36,6 +36,7 @@ impl GalleryPage {
             CardAction::Favorite => self.set_favorites(paths, !all_favorites(targets)),
             CardAction::Join => self.joining.open(targets.to_vec()),
             CardAction::Copy => self.copy(paths),
+            CardAction::CopyForDiscord => window::with_page(|page| page.discord().start(first)),
             CardAction::Reveal => self.change(
                 vec![first.clone()],
                 move |core| noted(core.reveal_clip(&first), &first),
@@ -144,6 +145,11 @@ impl GalleryPage {
             due_at - now,
             Self::end_undo,
         );
+    }
+
+    pub fn focus_here(&self) {
+        let focus = self.state.borrow_mut().focus_here();
+        self.give_focus(Some(focus));
     }
 
     fn end_undo(self: &Rc<Self>) {

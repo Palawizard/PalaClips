@@ -300,7 +300,7 @@ fn a_menu_acts_on_the_whole_selection_or_on_the_card_below_it() {
     opened.assert_card_focus("clip 0,");
     assert_eq!(opened.shown().get_selected(), 2);
     opened.click(opened.middle("clip 3,"), right);
-    assert_eq!(opened.menu().len(), 8);
+    assert_eq!(opened.menu().len(), 9);
     assert_eq!(opened.shown().get_selected(), 0);
     opened.press(Key::Escape);
     opened.assert_card_focus("clip 3,");
@@ -550,7 +550,7 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     let app = TestApp::new("gallery-screen-reader");
     let opened = Opened::with(&app, clips(0..8));
     assert_eq!(opened.cards().len(), 8);
-    assert_eq!(opened.reach_every_control(), 47);
+    assert_eq!(opened.reach_every_control(), 55);
 }
 
 #[test]

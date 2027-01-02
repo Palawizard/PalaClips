@@ -11,6 +11,7 @@ use slint::Global;
 
 use super::leaving::LeaveAction;
 use super::{Page, end_typing, place_of};
+use crate::discord::DiscordLine;
 use crate::player::ClipToPlay;
 use crate::ui::{Modal, Shell};
 use crate::window;
@@ -168,6 +169,7 @@ impl Page {
         };
         match action {
             CardAction::Copy => self.status.copy_clip(path),
+            CardAction::CopyForDiscord => self.discord.start(path),
             CardAction::Compress => self.compress_videos(vec![DraftRequest::whole(path)]),
             CardAction::Reveal => self.status.reveal_clip(path),
             _ => self.open_clip(path),
@@ -223,6 +225,25 @@ impl Page {
                 self.leave(leaves, LeaveAction::Play(Box::new(found), step));
             }
             Err(error) => self.fail(error),
+        }
+    }
+
+    // Whether the gallery or the status page is there, in front of everything.
+    pub(super) fn shows_the_discord_line(&self) -> bool {
+        let view = self.navigation.borrow().view();
+        let there = matches!(view, View::Gallery | View::Status);
+        there && !self.player.is_open() && !self.onboarding.is_open()
+    }
+
+    pub fn discord(&self) -> &Rc<DiscordLine> {
+        &self.discord
+    }
+
+    pub fn focus_clip(&self, path: &str) {
+        if self.gallery.is_shown() {
+            self.gallery.focus_here();
+        } else {
+            self.status.focus_clip(path);
         }
     }
 

@@ -54,7 +54,7 @@ fn the_play_button_opens_the_clip_with_one_click_and_the_card_with_two() {
     assert_eq!(asked.take(), [path.as_str()]);
     assert_eq!(opened.shown().get_selected(), 0);
     opened.click(play, PointerEventButton::Right);
-    assert_eq!(opened.menu().len(), 8);
+    assert_eq!(opened.menu().len(), 9);
     opened.press(Key::Escape);
     opened.screen.pass(1000);
     opened.click(opened.middle("clip 1,"), LEFT);
@@ -97,7 +97,12 @@ fn the_bar_copies_stars_and_compresses_every_selected_clip() {
     let opened = Opened::with(&app, on_disk(&app, &[]));
     opened.check("app-core-a,");
     opened.check("app-core-c,");
-    opened.click_on(AccessibleRole::Button, "Copier");
+    let copies = opened.items(AccessibleRole::Button).into_iter();
+    let copy = copies
+        .filter(|item| label(item) == "Copier le fichier")
+        .last();
+    let copy = inside(&copy.expect("copy"), 0.5, 0.5);
+    opened.click(copy, LEFT);
     opened.work_done();
     let mut copied = app.shell.copied().concat();
     copied.sort();
