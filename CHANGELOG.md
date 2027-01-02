@@ -5,6 +5,25 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 
 ## [Non publié]
 
+## [2.4.0] - 2027-01-02
+
+### Ajouté
+- "Copier pour Discord" : un bouton au survol d'un clip et une ligne du clic droit, dans la Galerie et dans
+  "Derniers clips". Le clip est compressé à la taille que ton compte Discord accepte, puis copié : il reste à
+  le coller avec Ctrl+V. Un clip déjà assez petit, dont le son n'a pas été réglé dans le lecteur, est copié
+  sans être réencodé. L'avancement s'affiche en bas de la page, avec un bouton pour annuler.
+- Le premier lancement demande si tu as Discord Nitro : 20 Mo sans Nitro, 50 Mo avec Nitro Basic, 1 Go avec
+  Nitro. Le choix se change dans Réglages → Lecture et galerie. Après une mise à jour, c'est "Sans Nitro".
+
+### Modifié
+- Fenêtre fermée ou réduite : un clip compressé et copié est annoncé dès qu'il peut être collé, sans attendre
+  la fin des autres compressions.
+- Clip compressé que le presse-papiers refuse : le message dit de le copier depuis la page Compression, sans
+  refaire la compression.
+
+### Corrigé
+- Petite fenêtre : un clic droit à mi-hauteur montre toutes les lignes du menu, au lieu d'en cacher la fin.
+
 ## [2.3.1] - 2026-12-30
 
 ### Modifié

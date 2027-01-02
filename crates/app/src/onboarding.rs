@@ -359,6 +359,7 @@ impl OnboardingPage {
             Answer::PickFolder => self.pick_folder(card),
             Answer::DefaultKeys => self.take_the_default_keys(card),
             Answer::OtherKeys => self.ask_for_keys(card),
+            Answer::Discord(plan) => self.take_the_plan(card, plan),
             _ if self.asks_more(answer) => {
                 self.state.borrow_mut().detailed = Some(card);
                 self.keep(answer);

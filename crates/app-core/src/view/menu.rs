@@ -8,6 +8,7 @@ pub enum CardAction {
     Favorite,
     Rename,
     Copy,
+    CopyForDiscord,
     Compress,
     Join,
     Reveal,
@@ -41,7 +42,10 @@ pub fn standing_key(favorite: bool) -> Option<&'static str> {
 
 impl CardAction {
     pub fn is_for_one_clip(self) -> bool {
-        matches!(self, Self::Open | Self::Rename | Self::Reveal)
+        matches!(
+            self,
+            Self::Open | Self::Rename | Self::CopyForDiscord | Self::Reveal
+        )
     }
 
     fn is_offered_for(self, clips: usize) -> bool {
@@ -73,6 +77,7 @@ pub fn card_menu(language: Language, targets: &[Clip], selected: bool) -> Vec<Ca
         (CardAction::Favorite, favorite, "keys.favorite"),
         (CardAction::Rename, "gallery.rename", "keys.rename"),
         (CardAction::Copy, "gallery.copy", "keys.copy"),
+        (CardAction::CopyForDiscord, "gallery.copyForDiscord", ""),
         (CardAction::Compress, "gallery.compress", ""),
         (CardAction::Join, "gallery.join", ""),
         (CardAction::Reveal, "gallery.reveal", ""),
@@ -85,9 +90,10 @@ pub fn card_menu(language: Language, targets: &[Clip], selected: bool) -> Vec<Ca
         .collect()
 }
 
-const RECENT_MENU: [(CardAction, &str, &str); 4] = [
+const RECENT_MENU: [(CardAction, &str, &str); 5] = [
     (CardAction::Open, "gallery.openItem", "keys.enter"),
     (CardAction::Copy, "gallery.copy", "keys.copy"),
+    (CardAction::CopyForDiscord, "gallery.copyForDiscord", ""),
     (CardAction::Compress, "gallery.compress", ""),
     (CardAction::Reveal, "gallery.reveal", ""),
 ];
@@ -214,7 +220,7 @@ mod tests {
     #[test]
     fn several_clips_only_offer_what_applies_to_all_of_them() {
         let clips = [listed_clip("a", 1), listed_clip("b", 2)];
-        assert_eq!(actions(&clips[..1]).len(), 8);
+        assert_eq!(actions(&clips[..1]).len(), 9);
         assert_eq!(
             actions(&clips),
             [
@@ -240,7 +246,12 @@ mod tests {
             let names = targets.iter().map(|clip| clip.name.clone());
             names.collect::<Vec<_>>()
         };
-        for action in [CardAction::Open, CardAction::Rename, CardAction::Reveal] {
+        for action in [
+            CardAction::Open,
+            CardAction::Rename,
+            CardAction::CopyForDiscord,
+            CardAction::Reveal,
+        ] {
             assert_eq!(names(action, 1), ["b"], "{action:?}");
             assert!(names(action, 9).is_empty(), "{action:?}");
         }

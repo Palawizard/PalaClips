@@ -23,6 +23,7 @@ fn facts<'a>(config: &'a EngineConfig, estimate: Option<&'a ReplayEstimate>) -> 
         inputs: &UNREAD,
         estimate,
         folder_refused: false,
+        discord: DiscordPlan::Free,
     }
 }
 
@@ -81,7 +82,7 @@ fn a_question_asked_again_starts_from_the_answer_in_place() {
 }
 
 #[test]
-fn every_question_but_the_screen_recommends_a_single_answer() {
+fn every_question_about_recording_recommends_a_single_answer() {
     let config = EngineConfig::default();
     let facts = facts(&config, None);
     assert!(facts.choices(Question::Screen).is_empty());
@@ -96,6 +97,33 @@ fn every_question_but_the_screen_recommends_a_single_answer() {
     ] {
         assert_eq!(advised(&facts.choices(question)), expected);
     }
+}
+
+#[test]
+fn each_discord_plan_is_offered_with_its_size_and_none_is_advised() {
+    let config = EngineConfig::default();
+    let facts = Facts {
+        discord: DiscordPlan::NitroBasic,
+        ..facts(&config, None)
+    };
+    let choices = facts.choices(Question::Discord);
+    let said = choices
+        .iter()
+        .map(|choice| (choice.answer, &*choice.label, &*choice.detail));
+    let expected = [
+        (DiscordPlan::Free, "Non", "20 Mo au plus par clip"),
+        (
+            DiscordPlan::NitroBasic,
+            "Nitro Basic",
+            "50 Mo au plus par clip",
+        ),
+        (DiscordPlan::Nitro, "Nitro", "1 Go au plus par clip"),
+    ]
+    .map(|(plan, label, detail)| (Answer::Discord(plan), label, detail));
+    assert_eq!(said.collect::<Vec<_>>(), expected);
+    assert!(choices.iter().all(|choice| !choice.recommended));
+    assert_eq!(facts.given(&choices, None), Some(1));
+    assert_eq!(first_stop(&choices, None), 0);
 }
 
 #[test]

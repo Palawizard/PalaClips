@@ -48,6 +48,8 @@ PalaClips needs Windows 11 today. Windows 10 version 2004 (build 19041) and late
 
 ## Done
 
+- **Version 2.4.0**: *Copy for Discord* on each clip compresses it to the limit of the Discord plan chosen at the
+  first launch, then copies it.
 - **Version 2.3.1**: the name and the card of each screen are shown, "Capturing" follows the window from one
   screen to another, and a codec that the default card lacks is encoded on the other card.
 - **Version 2.3.0**: a Steam game is recognized in a window; on Automatic, the graphics card of the

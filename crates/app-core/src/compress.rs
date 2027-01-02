@@ -14,7 +14,7 @@ use palaclips_engine::paths::thumbnail_in;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{about_clips, incomplete_clip};
-use crate::clips::CLIPBOARD_FAILED;
+use crate::clips::{CLIPBOARD_FAILED, COPY_KEPT};
 use crate::rendering::{Told, guarded, told};
 use crate::shell::AppEvent;
 use crate::{AppCore, explorer, internal_error};
@@ -106,8 +106,13 @@ impl CompressJob {
                 let warnings = warnings.iter();
                 warnings
                     .map(|warning| match warning.code {
+                        // Compressed all the same: only the copy is left to do again.
                         CLIPBOARD_FAILED => {
-                            about_clips(std::slice::from_ref(&self.source), warning)
+                            let kept = Localized {
+                                code: COPY_KEPT,
+                                ..warning.clone()
+                            };
+                            about_clips(std::slice::from_ref(&self.source), &kept)
                         }
                         _ => incomplete_clip(&self.source, warning),
                     })

@@ -6,9 +6,13 @@ use palaclips_engine::sources::AudioDevice;
 
 use super::Question;
 use crate::i18n::{Language, phrase, text};
+use crate::settings::DiscordPlan;
 use crate::view::audio::{is_unplugged, microphone_choice};
+use crate::view::compress::target;
+use crate::view::drafts::CompressOptions;
 use crate::view::format::{UNKNOWN, bytes, two_sentences};
 use crate::view::last_list::LastList;
+use crate::view::settings::general::{DISCORD_PLANS, discord_key};
 use crate::view::settings::quality::duration;
 use crate::view::steps::Step;
 
@@ -27,6 +31,7 @@ pub enum Answer {
     Storage(ReplayStorage),
     KeepFolder,
     PickFolder,
+    Discord(DiscordPlan),
     DefaultKeys,
     OtherKeys,
 }
@@ -46,9 +51,11 @@ impl Answer {
                 }
             }
             Self::Storage(storage) => next.replay.storage = storage,
-            Self::KeepFolder | Self::PickFolder | Self::DefaultKeys | Self::OtherKeys => {
-                return None;
-            }
+            Self::KeepFolder
+            | Self::PickFolder
+            | Self::Discord(_)
+            | Self::DefaultKeys
+            | Self::OtherKeys => return None,
         }
         Some(next)
     }
@@ -135,6 +142,7 @@ pub struct Facts<'a> {
     pub estimate: Option<&'a ReplayEstimate>,
     // The clips folder could not be written to.
     pub folder_refused: bool,
+    pub discord: DiscordPlan,
 }
 
 impl Facts<'_> {
@@ -246,6 +254,30 @@ impl Facts<'_> {
         ]
     }
 
+    fn discord_plans(&self) -> Vec<Choice> {
+        let of = |plan| {
+            let size = target(
+                self.language,
+                CompressOptions::for_discord(plan).target_bytes(),
+            );
+            let label = match plan {
+                DiscordPlan::Free => "onboarding.discord.no",
+                plan => discord_key(plan),
+            };
+            Choice {
+                answer: Answer::Discord(plan),
+                label: text(self.language, label),
+                detail: phrase(
+                    self.language,
+                    "onboarding.discord.detail",
+                    &[("size", size.into())],
+                ),
+                recommended: false,
+            }
+        };
+        DISCORD_PLANS.into_iter().map(of).collect()
+    }
+
     fn shortcuts(&self) -> Vec<Choice> {
         let other = ["onboarding.hotkey.custom", "onboarding.hotkey.customDetail"];
         vec![
@@ -270,6 +302,7 @@ impl Facts<'_> {
             Answer::Storage(storage) => replay.storage == storage,
             Answer::KeepFolder => !self.folder_refused,
             Answer::PickFolder => false,
+            Answer::Discord(plan) => self.discord == plan,
             Answer::DefaultKeys => keys == Some(DEFAULT_SAVE_KEYS),
             Answer::OtherKeys => keys.is_some_and(|keys| keys != DEFAULT_SAVE_KEYS),
         })
@@ -303,6 +336,7 @@ impl Facts<'_> {
             Question::Duration => self.durations(),
             Question::Storage => self.storages(),
             Question::Folder => self.folders(),
+            Question::Discord => self.discord_plans(),
             Question::Hotkey => self.shortcuts(),
         }
     }

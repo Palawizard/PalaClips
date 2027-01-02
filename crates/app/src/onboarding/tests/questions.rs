@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use palaclips_app_core::hotkeys::{HotkeyAction, Modifiers};
+use palaclips_app_core::settings::DiscordPlan;
 use palaclips_app_core::view::settings::hotkeys::KeyPress;
 use palaclips_engine::config::ReplayStorage;
 use palaclips_engine::engine::LevelRate;
@@ -341,7 +342,7 @@ fn without_a_microphone_the_voice_is_not_asked_about() {
     opened.answered();
     assert!(!app.core.config().audio.record_microphone);
     assert!(opened.title().starts_with("Que mettre dans la piste"));
-    assert_eq!(opened.wizard().get_progress(), "3 sur 7");
+    assert_eq!(opened.wizard().get_progress(), "3 sur 8");
 }
 
 #[test]
@@ -499,6 +500,42 @@ fn a_shortcut_taken_by_another_app_asks_for_another_one() {
     assert!(!opened.shows("Alt+F10 déjà pris par une autre application"));
     opened.click_on(BUTTON, "Continuer");
     assert_eq!(opened.step_asked(), OnboardingStep::Summary);
+}
+
+#[test]
+fn the_discord_plan_is_asked_once_and_the_summary_tells_it() {
+    let app = TestApp::with_engine("first-launch-discord");
+    let opened = Opened::at_question(&app, Question::Discord);
+    assert_eq!(opened.title(), "As-tu Discord Nitro ?");
+    assert_eq!(opened.lit(), [true, false, false], "without Nitro at first");
+    for (card, plan, told) in [
+        (1, DiscordPlan::NitroBasic, "Nitro Basic"),
+        (2, DiscordPlan::Nitro, "Nitro"),
+        (0, DiscordPlan::Free, "Sans Nitro"),
+    ] {
+        opened.wizard().invoke_pick(card);
+        opened.answered();
+        assert_eq!(opened.step_asked(), OnboardingStep::Summary);
+        assert_eq!(app.core.discord_plan(), plan);
+        let lines = opened.wizard().get_summary();
+        let line = lines.iter().find(|line| line.label == "Abonnement Discord");
+        assert_eq!(line.expect("line").value, told);
+        opened.ask_again(Question::Discord);
+    }
+}
+
+#[test]
+fn a_discord_plan_that_cannot_be_saved_keeps_its_question_and_says_why() {
+    let app = TestApp::with_engine("first-launch-discord-stuck");
+    let opened = Opened::at_question(&app, Question::Discord);
+    let blocked = app.dir.join("settings.json.tmp");
+    std::fs::create_dir(&blocked).expect("block the writing");
+    opened.wizard().invoke_pick(2);
+    opened.answered();
+    assert_eq!(opened.title(), "As-tu Discord Nitro ?");
+    assert_ne!(opened.footer_error(), "");
+    assert_eq!(opened.lit(), [true, false, false]);
+    assert_eq!(app.core.discord_plan(), DiscordPlan::Free);
 }
 
 #[test]

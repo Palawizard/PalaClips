@@ -129,9 +129,11 @@ pub(super) fn files_listed(list: windows::Win32::UI::Shell::HDROP) -> Vec<std::f
 
 #[cfg(test)]
 mod tests {
-    use windows::Win32::System::DataExchange::{CountClipboardFormats, GetClipboardData};
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::DataExchange::GetClipboardData;
     use windows::Win32::System::StationsAndDesktops::{
-        CreateWindowStationW, SetProcessWindowStation,
+        CreateWindowStationW, GetProcessWindowStation, GetUserObjectInformationW,
+        SetProcessWindowStation, UOI_NAME,
     };
     use windows::Win32::UI::Shell::HDROP;
 
@@ -139,6 +141,24 @@ mod tests {
 
     const ALONE: &str = "PALACLIPS_TEST_OWN_CLIPBOARD";
     const WHOLE_STATION: u32 = 0x37F;
+
+    fn station_name() -> String {
+        let mut name = [0_u16; 64];
+        // SAFETY: the buffer outlives the call, which is given its size in bytes.
+        unsafe {
+            let station = GetProcessWindowStation().expect("station");
+            GetUserObjectInformationW(
+                HANDLE(station.0),
+                UOI_NAME,
+                Some(name.as_mut_ptr().cast()),
+                size_of_val(&name) as u32,
+                None,
+            )
+            .expect("name");
+        }
+        let name = String::from_utf16_lossy(&name);
+        name.trim_end_matches('\0').to_owned()
+    }
 
     // A window station has its own clipboard: a process on another one leaves the clipboard of the desktop alone.
     #[test]
@@ -164,9 +184,11 @@ mod tests {
         unsafe {
             let station = CreateWindowStationW(None, 0, WHOLE_STATION, None).expect("station");
             SetProcessWindowStation(station).expect("moved");
-            assert_eq!(CountClipboardFormats(), 0, "not its own clipboard");
         }
-        let paths = [r"C:\clips\Été 1.mp4", r"C:\clips\b.mp4"];
+        assert_ne!(station_name(), "WinSta0", "the clipboard of the desktop");
+        // Another run may have left its own files there.
+        let accented = format!(r"C:\clips\Été {}.mp4", std::process::id());
+        let paths = [accented.as_str(), r"C:\clips\b.mp4"];
         copy_files_to_clipboard(&paths).expect("copied");
         let _clipboard = Clipboard::open().expect("open");
         // SAFETY: the clipboard is open and owns the list for the whole block.

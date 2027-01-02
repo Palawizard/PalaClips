@@ -11,6 +11,7 @@ use slint::Global;
 
 use super::leaving::LeaveAction;
 use super::{Page, end_typing, place_of};
+use crate::discord::DiscordLine;
 use crate::player::ClipToPlay;
 use crate::ui::{Modal, Shell};
 use crate::window;
@@ -168,10 +169,23 @@ impl Page {
         };
         match action {
             CardAction::Copy => self.status.copy_clip(path),
+            CardAction::CopyForDiscord => self.copy_for_discord(path),
             CardAction::Compress => self.compress_videos(vec![DraftRequest::whole(path)]),
             CardAction::Reveal => self.status.reveal_clip(path),
-            _ => self.open_clip(path),
+            CardAction::Open => self.open_clip(path),
+            // The gallery has these in its own menu.
+            CardAction::Favorite
+            | CardAction::Rename
+            | CardAction::Join
+            | CardAction::Select
+            | CardAction::Trash => {}
         }
+    }
+
+    pub fn copy_for_discord(&self, path: String) {
+        self.gallery.forget_messages();
+        self.status.notify(None);
+        self.discord.start(path);
     }
 
     fn read_clip(self: &Rc<Self>, path: String, step: Move) {
@@ -223,6 +237,28 @@ impl Page {
                 self.leave(leaves, LeaveAction::Play(Box::new(found), step));
             }
             Err(error) => self.fail(error),
+        }
+    }
+
+    // Whether the gallery or the status page is there, in front of everything.
+    pub(super) fn shows_the_discord_line(&self) -> bool {
+        let view = self.navigation.borrow().view();
+        let there = matches!(view, View::Gallery | View::Status);
+        there && !self.player.is_open() && !self.onboarding.is_open()
+    }
+
+    pub fn discord(&self) -> &Rc<DiscordLine> {
+        &self.discord
+    }
+
+    pub fn focus_clip(&self, path: &str) {
+        if !self.shows_the_discord_line() {
+            return;
+        }
+        if self.gallery.is_shown() {
+            self.gallery.focus_here();
+        } else if !self.status.focus_clip(path) {
+            Shell::get(&self.ui).set_rail_asked(true);
         }
     }
 

@@ -61,6 +61,7 @@ export component Checks inherits VerticalLayout {
 }
 
 export component Summary inherits VerticalLayout {
+    in property <bool> low;
     accessible-role: list;
     accessible-label: Onboarding.title;
     accessible-item-count: Onboarding.summary.length;
@@ -68,8 +69,8 @@ export component Summary inherits VerticalLayout {
     for line[index] in Onboarding.summary: VerticalLayout {
         HorizontalLayout {
             padding: 20px;
-            padding-top: 8px;
-            padding-bottom: 8px;
+            padding-top: root.low ? 4px : 8px;
+            padding-bottom: self.padding-top;
             spacing: 20px;
             cross-axis-alignment: center;
             Reading {

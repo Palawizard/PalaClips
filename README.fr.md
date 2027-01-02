@@ -78,6 +78,8 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
   libre ; résolution et images par seconde choisies selon la taille, taille finale vérifiée.
   Depuis la galerie (un ou plusieurs clips), le lecteur ou par glisser-déposer depuis
   l'Explorateur. Dans le lecteur, *Compresser et copier* met le résultat directement dans le presse-papiers.
+- **Copier pour Discord** en un clic, sur n'importe quel clip de la galerie : PalaClips le compresse à la limite de
+  ton compte Discord (demandée au premier lancement), puis le copie. Colle-le dans la conversation avec Ctrl+V.
 - **Léger** : vit dans la zone de notification ; fenêtre fermée, il ne reste qu'un petit
   processus.
 - **Respect de la vie privée** : aucun compte, aucune télémétrie, aucune injection dans les
@@ -115,11 +117,11 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 2. **SmartScreen** : l'installeur n'est pas signé par un certificat payant, donc Windows peut
    afficher "Windows a protégé votre ordinateur". Clique sur *Informations complémentaires*,
    puis sur *Exécuter quand même*.
-3. Au premier lancement, PalaClips vérifie la machine, puis pose quelques questions, une à la
-   fois : l'écran, le micro, le contenu de la piste 1, la durée du replay et où le garder, le
-   dossier des clips et le raccourci. Un récapitulatif permet de changer chaque réponse, puis
-   tu sauvegardes un vrai clip de test. Tu peux le passer : les réglages par défaut
-   fonctionnent tels quels.
+3. Au premier lancement, PalaClips vérifie la machine, puis pose quelques questions, une à
+   la fois : l'écran, le micro, le contenu de la piste 1, la durée du replay et où le
+   garder, le dossier des clips, ton abonnement Discord et le raccourci. Un récapitulatif
+   permet de changer chaque réponse, puis tu sauvegardes un vrai clip de test. Tu peux le
+   passer : les réglages par défaut fonctionnent tels quels.
 
 **Mises à jour** : PalaClips cherche les nouvelles versions sur GitHub et les installe après
 vérification de leur signature, avec les notes de version.

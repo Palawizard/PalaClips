@@ -37,7 +37,7 @@ fn the_menu_of_a_recent_clip_copies_its_file() {
     open_the_menu(&opened);
     let rows = Menus::get(opened.page.ui()).get_rows();
     let rows: Vec<String> = rows.iter().map(|row| row.text.into()).collect();
-    assert_eq!(rows.len(), 4);
+    assert_eq!(rows.len(), 5);
     opened.press(Key::DownArrow);
     opened.press(Key::Return);
     opened.work_done();
@@ -95,8 +95,9 @@ fn the_menu_of_a_recent_clip_compresses_it_and_the_link_shows_them_all() {
     opened.page.show_noticed(&Opens::Status);
     opened.settle();
     open_the_menu(&opened);
-    opened.press(Key::DownArrow);
-    opened.press(Key::DownArrow);
+    for _ in 0..3 {
+        opened.press(Key::DownArrow);
+    }
     opened.press(Key::Return);
     opened.settle();
     assert_eq!(place(), Place::Compress);

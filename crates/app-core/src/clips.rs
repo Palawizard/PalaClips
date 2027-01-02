@@ -19,6 +19,7 @@ pub struct Listing {
 }
 
 pub(crate) const CLIPBOARD_FAILED: &str = "clipboard_failed";
+pub(crate) const COPY_KEPT: &str = "copy_kept";
 
 // The clips the action was done for, and why the others were left aside.
 pub type Done = (Vec<String>, LeftAside);

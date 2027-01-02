@@ -9,6 +9,7 @@ use crate::view::audio::nothing_to_record;
 use crate::view::capture::{CardKind, CardState, board};
 use crate::view::format::read_together;
 use crate::view::games::app_name;
+use crate::view::settings::general::discord_key;
 use crate::view::settings::hotkeys::Shortcut;
 use crate::view::settings::quality::duration;
 
@@ -132,6 +133,10 @@ pub fn rows(facts: &Facts<'_>, targets: &[TargetInfo], shortcut: &Shortcut) -> V
                 }),
             ),
             Question::Folder => ("onboarding.summary.folder", facts.clips_dir.to_owned()),
+            Question::Discord => (
+                "onboarding.summary.discord",
+                words(discord_key(facts.discord)),
+            ),
             Question::Hotkey if keys.is_empty() => {
                 ("onboarding.summary.hotkey", words("settings.hotkeys.none"))
             }
@@ -161,6 +166,7 @@ mod tests {
     use palaclips_engine::sources::AudioDevice;
 
     use super::*;
+    use crate::settings::DiscordPlan;
     use crate::view::last_list::LastList;
 
     fn monitor(name: &str, device: &str, primary: bool) -> TargetInfo {
@@ -185,6 +191,7 @@ mod tests {
             inputs: &UNREAD,
             estimate: None,
             folder_refused: false,
+            discord: DiscordPlan::NitroBasic,
         }
     }
 
@@ -218,6 +225,7 @@ mod tests {
             (Question::Duration, "5 min"),
             (Question::Storage, "Sur le disque"),
             (Question::Folder, r"D:\Clips"),
+            (Question::Discord, "Nitro Basic"),
             (Question::Hotkey, "Alt+F10"),
         ] {
             assert_eq!(value(&rows, question), expected);

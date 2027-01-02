@@ -94,8 +94,15 @@ Le clip de test (`onboarding/trial.rs`) arme le replay, puis attend que la bibli
 Si la fenêtre est fermée avant la fin, les réponses restent et l'assistant recommence à l'ouverture suivante.
 
 Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et de l'Audio),
-`app_icons.rs` (icônes des applications) et `pictures.rs` (vignettes de la Galerie et de l'État). Un
-échec s'affiche là où l'on est : l'assistant, le lecteur, la Galerie, Compression, l'avis de la page État, ou
+`app_icons.rs` (icônes des applications) et `pictures.rs` (vignettes de la Galerie et de l'État).
+
+`discord.rs` suit la copie pour Discord demandée depuis une carte de la Galerie ou de l'État, et la montre dans la
+même bande au bas de ces deux pages. Ses règles sont dans `view/discord.rs`, et `AppCore` garde son état : une fenêtre
+fermée puis rouverte retrouve la copie. Il n'y a qu'une copie à la fois : en demander une autre annule la précédente,
+sauf si c'est le même clip. Un échec, une copie que le presse-papiers refuse et une copie finie hors de vue passent
+par les messages et les notifications des autres compressions.
+
+Un échec s'affiche là où l'on est : l'assistant, le lecteur, la Galerie, Compression, l'avis de la page État, ou
 le pied des pages Capture, Audio et Réglages. Hors de l'assistant, `view::failures` en
 décide. Un réglage refusé ou un calibrage raté se dit
 dans le pied de la page affichée, même s'il vient d'une autre (`fail_from` dans `page.rs`). Si la fenêtre est
@@ -117,7 +124,7 @@ réglages de test.
 
 `crates/app-core/src/view/` contient les règles d'affichage sans interface : formats, dates, grille de
 la galerie et son état, filtres, sélection, corbeille différée, vumètres, mixage du lecteur, découpe,
-zoom de la barre, hauteur de la vidéo et des pistes, partage depuis le lecteur, glisser, export, file et
+zoom de la barre, hauteur de la vidéo et des pistes, partage depuis le lecteur, copie pour Discord, glisser, export, file et
 brouillons de compression, choix de clips, cartes de capture et leurs aperçus,
 pistes audio, calibrage, brouillon des réglages, sections des réglages (`settings/`), premier lancement
 (`onboarding/`), applications ouvertes, alertes fermées, place d'un échec, refus à dire plus tard, garde de sortie. Pour les formats
@@ -556,7 +563,7 @@ d'une erreur système.
 | `suspend_hotkeys` / `resume_hotkeys` | pendant la saisie d'un raccourci : sinon `RegisterHotKey` intercepte la combinaison avant la fenêtre |
 | `calibrate` | assistant de calibrage (AUD-11) : capture temporaire de l'écran principal, flash + bip 10 s, mesure par piste ; l'état passe par `idle` à la fin, puis le replay qui était armé est réarmé (après une capture coupée, la réponse part d'abord, puis trois essais après 1, 2 et 5 s, et `replay_arm_failed` s'ils échouent) ; renvoie mesures et décalages proposés (rien n'est appliqué) |
 | `compress_plan` | plan de compression d'un clip, modifiable ; avec les pistes gardées et les volumes du lecteur (mixées en une piste sans `all_tracks`), plus de copie sans réencodage |
-| `compress_add` / `compress_ask` / `compress_jobs` / `compress_cancel` / `compress_clear` | file de compression sur un fil en priorité basse, continue fenêtre fermée ; le nom du fichier est choisi quand sa compression démarre ; événement `CompressChanged` (tâche : `queued`, `running { attempt, fraction }`, `done { path, bytes, attempts, warnings }`, `failed { error }`, `cancelled`). `asked` (`{ ticket, copies }`, ou `null`) : compression demandée par le lecteur (`compress_ask`), qui la reconnaît à son `ticket` et la suit sans se fermer ; avec `copies`, le fichier est écrit dans `cache\copies\`, puis mis dans le presse-papiers, et n'entre pas dans la bibliothèque (presse-papiers refusé : fichier gardé, `done` avec l'avertissement `clipboard_failed`, et `compress_copy` réessaie) |
+| `compress_add` / `compress_ask` / `compress_jobs` / `compress_cancel` / `compress_clear` | file de compression sur un fil en priorité basse, continue fenêtre fermée ; le nom du fichier est choisi quand sa compression démarre ; événement `CompressChanged` (tâche : `queued`, `running { attempt, fraction }`, `done { path, bytes, attempts, warnings }`, `failed { error }`, `cancelled`). `asked` (`{ ticket, copies }`, ou `null`) : compression demandée par le lecteur ou par "Copier pour Discord" (`compress_ask`), qui la reconnaît à son `ticket` et la suit ; avec `copies`, le fichier est écrit dans `cache\copies\`, puis mis dans le presse-papiers, et n'entre pas dans la bibliothèque (presse-papiers refusé : fichier gardé, `done` avec l'avertissement `clipboard_failed`, et `compress_copy` réessaie) |
 | `run` : armer, désarmer, sauvegarder | avec `replay.after_secs` > 0 (RPL-10, v1.2), la sauvegarde écrit le tampon dans un MP4 hybride et y ajoute le direct jusqu'à la fin de la durée après l'appui ; pendant ce temps, un nouvel appui prolonge le même clip |
 | `run` : terminer le clip en cours | termine tout de suite le clip en cours (aussi dans le menu de la zone de notification, entrée visible seulement pendant le "après") |
 | `run` : enregistrer, arrêter | enregistrement manuel (REC-01/02) : même capture et mêmes encodeurs que le replay (arme le pipeline si besoin, désarmé à la fin s'il ne l'était pas) ; état `recording` ; MP4 hybride (`hybrid_fragmented`, fragment d'1 s, `flush_packets`) ; option `record.include_replay` (REC-04) et découpage `record.split` par durée ou taille sur image clé (REC-05) ; un changement de sources pendant l'enregistrement redémarre le replay à la fin ; calibrage refusé (`recording_running`) |
@@ -671,8 +678,9 @@ Une notification est un `Notice` (`notice.rs`) : titre, texte, ce que son clic o
 Compression ou un clip dans le lecteur) et, pour un fichier écrit, son bouton "Copier". Le clic et le bouton
 reviennent au fil principal (`app::answer`) ; sans eux, la fenêtre ne s'ouvre jamais. La fin d'un export ou
 d'une compression est notifiée quand la fenêtre est fermée ou réduite (`AppCore::work_moved`), une seule fois
-pour toute la file de compression ; leur échec l'est aussi quand la fenêtre n'a pas le focus. Fenêtre visible, une
-copie demandée depuis un clip que le lecteur ne montre plus a sa propre notification (`AppCore::copy_ready`).
+pour toute la file de compression, sauf une copie, annoncée dès qu'elle est dans le presse-papiers ; leur échec
+l'est aussi quand la fenêtre n'a pas le focus. Fenêtre visible, une copie que la page ne montre pas a sa propre
+notification (`AppCore::copy_ready`). Une copie pour Discord remplacée par une autre finit sans rien dire.
 
 La zone de notification affiche une `TrayView` (`tray.rs`) calculée d'un bloc : icône (désarmé, estompée ; armé ;
 enregistrement, point rouge), infobulle, et entrées avec leur raccourci. "Sauvegarder" est grisé replay
@@ -740,6 +748,7 @@ cause), `video_encoder_stopped` (encodeur en erreur), `track_stopped` (fil d'une
 `captured_window_closed` (fenêtre seulement : un écran débranché donne `video_capture_stopped` ou l'écran manquant),
 `pc_was_asleep`.
 Copie dans le presse-papiers, encore refusée après une demi-seconde d'essais (v2.1) : `clipboard_failed { detail }`.
+La même, pour un fichier compressé qui reste à copier depuis la page Compression (v2.4) : `copy_kept { detail }`.
 Clips glissés vers une autre appli, refusés par Windows (v2.2) : `drag_failed { detail }`.
 Erreurs de compression (v1.2) : `not_a_video`, `target_too_small { min_mb }`, `over_target`,
 `compress_cancelled`.

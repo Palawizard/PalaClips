@@ -11,7 +11,7 @@ use crate::view::work::{WorkLine, said_together};
 
 static NEXT_TICKET: AtomicU32 = AtomicU32::new(1);
 
-// A compression asked from the player, which stays open and follows it in the queue.
+// A compression followed in the queue by what asked for it: the player, or a copy for Discord.
 #[derive(Debug, Default)]
 pub struct Sharing {
     asked: Option<Asked>,
@@ -54,8 +54,22 @@ impl Sharing {
         self.cancelled.then_some(job.id)
     }
 
+    pub fn is_given_up(&self, job: &CompressJob) -> bool {
+        self.cancelled && self.follows(job)
+    }
+
     pub fn refused(&mut self, error: Localized) {
         self.refused = Some(error);
+    }
+
+    // Its job was there, and the queue does not have it any more.
+    pub fn has_left(&self, jobs: &[CompressJob]) -> bool {
+        let job = self.job.as_ref();
+        job.is_some_and(|job| jobs.iter().all(|other| other.id != job.id))
+    }
+
+    pub fn is_stopping(&self) -> bool {
+        self.cancelled
     }
 
     pub fn cancel(&mut self) -> Option<u32> {
@@ -132,29 +146,12 @@ impl Sharing {
 
 #[cfg(test)]
 mod tests {
-    use palaclips_engine::library::{CompressCodec, CompressPlan};
-
     use super::*;
     use crate::clips::CLIPBOARD_FAILED;
+    use crate::testing::compress_job;
 
     fn job(sharing: &Sharing, state: JobState) -> CompressJob {
-        CompressJob {
-            id: 1,
-            source: r"C:\Clips\ace.mp4".into(),
-            target_bytes: 20_000_000,
-            codec: CompressCodec::H264,
-            plan: CompressPlan {
-                width: 1920,
-                height: 1080,
-                fps: 60,
-                video_kbps: 4000,
-                audio_kbps: 128,
-                audio_tracks: 1,
-                copy_bytes: None,
-            },
-            asked: sharing.asked(),
-            state,
-        }
+        compress_job(1, sharing.asked(), state)
     }
 
     fn done() -> JobState {

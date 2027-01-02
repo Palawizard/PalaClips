@@ -2,7 +2,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use palaclips_app_core::actions::about_clips;
 use palaclips_app_core::i18n;
+use palaclips_app_core::notice::Sight;
 use palaclips_app_core::view::alerts::fixed_in;
 use palaclips_app_core::view::compress::target;
 use palaclips_app_core::view::config_draft::Save;
@@ -26,6 +28,7 @@ use crate::app_icons::AppIcons;
 use crate::audio::AudioPage;
 use crate::capture::CapturePage;
 use crate::compress::CompressPage;
+use crate::discord::DiscordLine;
 use crate::draft::{Owner, PageDraft};
 use crate::gallery::GalleryPage;
 use crate::icons::Pixels;
@@ -66,6 +69,7 @@ pub struct Page {
     capture: Rc<CapturePage>,
     audio: Rc<AudioPage>,
     compress: Rc<CompressPage>,
+    discord: Rc<DiscordLine>,
     settings: Rc<SettingsPage>,
     onboarding: Rc<OnboardingPage>,
     // The last clip asked for: an answer to an older question is not played.
@@ -95,6 +99,7 @@ impl Page {
             capture,
             audio: AudioPage::new(&ui, core, &worker, start()?, &icons, &meters),
             compress: CompressPage::new(&ui, core, &worker, start()?, &pictures),
+            discord: DiscordLine::new(&ui, core, &worker),
             settings,
             asked: Cell::default(),
             meters,
@@ -293,11 +298,17 @@ impl Page {
                 }
             }
             AppEvent::CompressChanged(job) => {
-                let followed = self.player.compression_moved(&job);
+                let sight = window::sight(self);
+                let in_sight = sight == Sight::Front && self.shows_the_discord_line();
+                let followed = self.player.compression_moved(&job)
+                    || self.discord.compression_moved(&job, in_sight);
                 let troubles = self.compress.job_changed(&job);
                 if !followed {
                     self.fail_all(troubles);
-                    self.core.copy_ready(&job, window::sight(self));
+                    let told = in_sight && self.core.discord_copy().shows(&job);
+                    if !told {
+                        self.core.copy_ready(&job, sight);
+                    }
                 }
             }
         }
@@ -307,6 +318,7 @@ impl Page {
     pub fn catch_up(&self) {
         self.engine_state(self.core.state());
         self.show_state();
+        self.discord.catch_up();
         self.refresh_quit_question();
     }
 
@@ -346,6 +358,7 @@ impl Page {
         shell.set_clip_hint(i18n::text(self.core.language(), clip_hint_key(plays)).into());
         self.parts().iter().for_each(|part| part.refresh());
         self.player.refresh();
+        self.discord.draw();
         self.show_target();
         self.onboarding.refresh();
     }
@@ -357,6 +370,15 @@ impl Page {
             self.fail(first);
         }
         errors.for_each(|error| self.core.keep_failure(error));
+    }
+
+    // For an answer that may come once the user is elsewhere.
+    pub fn fail_about(&self, clip: String, error: &Localized) {
+        let error = about_clips(&[clip], error);
+        if window::sight(self) != Sight::Front {
+            self.core.tell_without_a_window(&[], &error);
+        }
+        self.fail(error);
     }
 
     pub fn fail(&self, error: Localized) {
