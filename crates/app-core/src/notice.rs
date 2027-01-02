@@ -225,16 +225,10 @@ impl AppCore {
     }
 
     fn say_copied(&self, job: &CompressJob) {
-        let JobState::Done {
-            path,
-            bytes,
-            warnings,
-            ..
-        } = &job.state
-        else {
+        let JobState::Done { path, bytes, .. } = &job.state else {
             return;
         };
-        if job.is_in_the_clipboard() && warnings.is_empty() {
+        if job.is_in_the_clipboard() {
             self.say_compressed(&[(path.clone(), *bytes)]);
         }
     }
@@ -559,6 +553,22 @@ mod tests {
         let last = app.move_job(next.id, done(r"C:\out\b.mp4"));
         told(&app, last, Sight::Minimized);
         assert!(matches!(&bodies()[..], [_, queue] if queue.starts_with("b.mp4")));
+    }
+
+    #[test]
+    fn a_copy_with_some_sound_missing_is_still_told_as_copied() {
+        let app = TestApp::new("copy-warned");
+        let state = JobState::Done {
+            path: r"C:\out\a.mp4".into(),
+            bytes: 9_800_000,
+            attempts: 1,
+            warnings: vec![Localized::new("compress_sound_late")],
+        };
+        told(&app, app.held_copy("a.mp4", state), Sight::Minimized);
+        let notices = app.shell.notices().into_iter();
+        let titles: Vec<_> = notices.map(|notice| notice.title).collect();
+        assert_eq!(titles.len(), 2, "{titles:?}");
+        assert!(titles.contains(&"Compression terminée".to_owned()));
     }
 
     #[test]

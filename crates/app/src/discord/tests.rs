@@ -343,6 +343,7 @@ fn a_copy_with_some_sound_missing_says_both() {
     let told = test.shown().get_text();
     assert!(told.starts_with("Compressé et copié : ace"), "{told}");
     assert_ne!(Gallery::get(test.opened.page.ui()).get_error(), "");
+    assert!(test.app.shell.notices().is_empty(), "the line says it");
 }
 
 #[test]

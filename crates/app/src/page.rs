@@ -305,7 +305,10 @@ impl Page {
                 let troubles = self.compress.job_changed(&job);
                 if !followed {
                     self.fail_all(troubles);
-                    self.core.copy_ready(&job, sight);
+                    let told = in_sight && self.core.discord_copy().shows(&job);
+                    if !told {
+                        self.core.copy_ready(&job, sight);
+                    }
                 }
             }
         }
