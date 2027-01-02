@@ -678,8 +678,9 @@ Une notification est un `Notice` (`notice.rs`) : titre, texte, ce que son clic o
 Compression ou un clip dans le lecteur) et, pour un fichier écrit, son bouton "Copier". Le clic et le bouton
 reviennent au fil principal (`app::answer`) ; sans eux, la fenêtre ne s'ouvre jamais. La fin d'un export ou
 d'une compression est notifiée quand la fenêtre est fermée ou réduite (`AppCore::work_moved`), une seule fois
-pour toute la file de compression ; leur échec l'est aussi quand la fenêtre n'a pas le focus. Fenêtre visible, une
-copie demandée depuis un clip que le lecteur ne montre plus a sa propre notification (`AppCore::copy_ready`).
+pour toute la file de compression, sauf une copie, annoncée dès qu'elle est dans le presse-papiers ; leur échec
+l'est aussi quand la fenêtre n'a pas le focus. Fenêtre visible, une copie que la page ne montre pas a sa propre
+notification (`AppCore::copy_ready`).
 
 La zone de notification affiche une `TrayView` (`tray.rs`) calculée d'un bloc : icône (désarmé, estompée ; armé ;
 enregistrement, point rouge), infobulle, et entrées avec leur raccourci. "Sauvegarder" est grisé replay
