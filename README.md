@@ -114,8 +114,8 @@ Anti-Cheat.
    "Windows protected your PC". Click *More info*, then *Run anyway*.
 3. On first launch, PalaClips checks your PC, then asks a few questions one at a time: the
    screen, the mic, what track 1 contains, the replay length and where it's kept, the clips
-   folder and the hotkey. A summary lets you change any answer, then you save a real test
-   clip. You can skip it: the default settings work as they are.
+   folder, your Discord plan and the hotkey. A summary lets you change any answer, then you
+   save a real test clip. You can skip it: the default settings work as they are.
 
 **Updates**: PalaClips checks GitHub for new versions and installs them after verifying their
 signature, with the release notes.

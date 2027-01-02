@@ -97,9 +97,10 @@ Trois modules servent à plusieurs pages : `meters.rs` (vumètres de l'État et 
 `app_icons.rs` (icônes des applications) et `pictures.rs` (vignettes de la Galerie et de l'État).
 
 `discord.rs` suit la copie pour Discord demandée depuis une carte de la Galerie ou de l'État, et la montre dans la
-même bande au bas de ces deux pages. Ses règles sont dans `view/discord.rs`. Il n'y a qu'une copie à la fois : en
-demander une autre annule la précédente, sauf si c'est le même clip. Un échec, une copie que le presse-papiers
-refuse et une copie finie hors de vue passent par les messages et les notifications des autres compressions.
+même bande au bas de ces deux pages. Ses règles sont dans `view/discord.rs`, et `AppCore` garde son état : une fenêtre
+fermée puis rouverte retrouve la copie. Il n'y a qu'une copie à la fois : en demander une autre annule la précédente,
+sauf si c'est le même clip. Un échec, une copie que le presse-papiers refuse et une copie finie hors de vue passent
+par les messages et les notifications des autres compressions.
 
 Un échec s'affiche là où l'on est : l'assistant, le lecteur, la Galerie, Compression, l'avis de la page État, ou
 le pied des pages Capture, Audio et Réglages. Hors de l'assistant, `view::failures` en

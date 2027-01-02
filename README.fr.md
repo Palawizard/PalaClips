@@ -117,11 +117,11 @@ fonctionne avec les anti-triches comme Easy Anti-Cheat.
 2. **SmartScreen** : l'installeur n'est pas signé par un certificat payant, donc Windows peut
    afficher "Windows a protégé votre ordinateur". Clique sur *Informations complémentaires*,
    puis sur *Exécuter quand même*.
-3. Au premier lancement, PalaClips vérifie la machine, puis pose quelques questions, une à la
-   fois : l'écran, le micro, le contenu de la piste 1, la durée du replay et où le garder, le
-   dossier des clips et le raccourci. Un récapitulatif permet de changer chaque réponse, puis
-   tu sauvegardes un vrai clip de test. Tu peux le passer : les réglages par défaut
-   fonctionnent tels quels.
+3. Au premier lancement, PalaClips vérifie la machine, puis pose quelques questions, une à
+   la fois : l'écran, le micro, le contenu de la piste 1, la durée du replay et où le
+   garder, le dossier des clips, ton abonnement Discord et le raccourci. Un récapitulatif
+   permet de changer chaque réponse, puis tu sauvegardes un vrai clip de test. Tu peux le
+   passer : les réglages par défaut fonctionnent tels quels.
 
 **Mises à jour** : PalaClips cherche les nouvelles versions sur GitHub et les installe après
 vérification de leur signature, avec les notes de version.
