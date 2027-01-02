@@ -16,6 +16,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
 ### Modifié
 - Fenêtre fermée ou réduite : un clip compressé et copié est annoncé dès qu'il peut être collé, sans attendre
   la fin des autres compressions.
+- Clip compressé que le presse-papiers refuse : le message dit de le copier depuis la page Compression, sans
+  refaire la compression.
 
 ### Corrigé
 - Petite fenêtre : un clic droit à mi-hauteur montre toutes les lignes du menu, au lieu d'en cacher la fin.

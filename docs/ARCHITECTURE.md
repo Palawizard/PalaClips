@@ -680,7 +680,7 @@ reviennent au fil principal (`app::answer`) ; sans eux, la fenêtre ne s'ouvre j
 d'une compression est notifiée quand la fenêtre est fermée ou réduite (`AppCore::work_moved`), une seule fois
 pour toute la file de compression, sauf une copie, annoncée dès qu'elle est dans le presse-papiers ; leur échec
 l'est aussi quand la fenêtre n'a pas le focus. Fenêtre visible, une copie que la page ne montre pas a sa propre
-notification (`AppCore::copy_ready`).
+notification (`AppCore::copy_ready`). Une copie pour Discord remplacée par une autre finit sans rien dire.
 
 La zone de notification affiche une `TrayView` (`tray.rs`) calculée d'un bloc : icône (désarmé, estompée ; armé ;
 enregistrement, point rouge), infobulle, et entrées avec leur raccourci. "Sauvegarder" est grisé replay
@@ -748,6 +748,7 @@ cause), `video_encoder_stopped` (encodeur en erreur), `track_stopped` (fil d'une
 `captured_window_closed` (fenêtre seulement : un écran débranché donne `video_capture_stopped` ou l'écran manquant),
 `pc_was_asleep`.
 Copie dans le presse-papiers, encore refusée après une demi-seconde d'essais (v2.1) : `clipboard_failed { detail }`.
+La même, pour un fichier compressé qui reste à copier depuis la page Compression (v2.4) : `copy_kept { detail }`.
 Clips glissés vers une autre appli, refusés par Windows (v2.2) : `drag_failed { detail }`.
 Erreurs de compression (v1.2) : `not_a_video`, `target_too_small { min_mb }`, `over_target`,
 `compress_cancelled`.
