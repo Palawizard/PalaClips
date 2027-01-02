@@ -48,6 +48,7 @@ pub fn card_row(row: CardMenuRow) -> MenuRow {
             CardAction::Favorite => MenuIcon::Star,
             CardAction::Rename => MenuIcon::Pencil,
             CardAction::Copy => MenuIcon::Copy,
+            CardAction::CopyForDiscord => MenuIcon::CopyForDiscord,
             CardAction::Compress => MenuIcon::Shrink,
             CardAction::Join => MenuIcon::Join,
             CardAction::Reveal => MenuIcon::Folder,

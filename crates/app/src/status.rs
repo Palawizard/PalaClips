@@ -130,7 +130,7 @@ impl StatusPage {
         self.timers.library.start(TimerMode::SingleShot, wait, load);
     }
 
-    fn load_library(&self) {
+    pub fn load_library(&self) {
         self.worker.run(
             |core| (read_clips(core), read_storage(core)),
             |(clips, storage)| {
@@ -303,11 +303,14 @@ impl StatusPage {
         }
     }
 
-    pub fn focus_clip(&self, path: &str) {
+    // False when the clip is not among the last ones.
+    pub fn focus_clip(&self, path: &str) -> bool {
         let clips = self.models.clips.model();
-        if clips.iter().any(|clip| clip.path == path) {
+        let listed = clips.iter().any(|clip| clip.path == path);
+        if listed {
             Status::get(&self.ui).set_focus_asked(path.into());
         }
+        listed
     }
 
     fn follow_countdown(self: &Rc<Self>, counting: bool) {

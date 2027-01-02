@@ -10,7 +10,7 @@ use slint::private_unstable_api::re_exports::AccessibleRole;
 use slint::{LogicalPosition, Model, SharedString};
 
 use super::*;
-use crate::testing::{Opened, has_focus, inside, label, read_without_a_role};
+use crate::testing::{Opened, has_focus, inside, is_whole, label, read_without_a_role};
 use crate::ui::{Compress, Menus, Place, Shell};
 
 // Noon in London on 14 November 2023: an hour of clips is on the same day.
@@ -300,10 +300,24 @@ fn a_menu_acts_on_the_whole_selection_or_on_the_card_below_it() {
     opened.assert_card_focus("clip 0,");
     assert_eq!(opened.shown().get_selected(), 2);
     opened.click(opened.middle("clip 3,"), right);
-    assert_eq!(opened.menu().len(), 8);
+    assert_eq!(opened.menu().len(), 9);
     assert_eq!(opened.shown().get_selected(), 0);
     opened.press(Key::Escape);
     opened.assert_card_focus("clip 3,");
+}
+
+#[test]
+fn a_menu_opened_halfway_down_the_smallest_window_shows_all_its_rows() {
+    let app = TestApp::new("gallery-menu-halfway");
+    let opened = Opened::with(&app, clips(0..6));
+    opened.resize(900, 600);
+    let card = opened.item(AccessibleRole::ListItem, "clip 0,");
+    let across = inside(&card, 0.5, 0.5).0;
+    opened.click((across, 300.0), PointerEventButton::Right);
+    for name in opened.menu() {
+        let row = opened.item(AccessibleRole::ListItem, &name);
+        assert!(is_whole(opened.window(), &row), "{name}");
+    }
 }
 
 #[test]
@@ -550,7 +564,7 @@ fn a_screen_reader_can_give_the_focus_to_every_control() {
     let app = TestApp::new("gallery-screen-reader");
     let opened = Opened::with(&app, clips(0..8));
     assert_eq!(opened.cards().len(), 8);
-    assert_eq!(opened.reach_every_control(), 47);
+    assert_eq!(opened.reach_every_control(), 55);
 }
 
 #[test]

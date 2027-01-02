@@ -9,6 +9,7 @@ mod capture;
 mod compress;
 mod desktop;
 mod dialogs;
+mod discord;
 mod draft;
 mod drag;
 mod encoder_probe;

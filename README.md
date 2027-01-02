@@ -77,6 +77,8 @@ Anti-Cheat.
   resolution and frame rate follow the size, and the final size is checked. From the gallery (one
   or several clips), the player, or by dragging files from File Explorer. In the player, *Compress and
   copy* puts the result straight in the clipboard.
+- **Copy for Discord** in one click, on any clip in the gallery: PalaClips compresses it to the limit of your
+  Discord plan (asked at the first launch), then copies it. Paste it in the chat with Ctrl+V.
 - Lightweight: lives in the notification area; with the window closed, only one small
   process remains.
 - Private: no account, no telemetry, no injection into games.
@@ -112,8 +114,8 @@ Anti-Cheat.
    "Windows protected your PC". Click *More info*, then *Run anyway*.
 3. On first launch, PalaClips checks your PC, then asks a few questions one at a time: the
    screen, the mic, what track 1 contains, the replay length and where it's kept, the clips
-   folder and the hotkey. A summary lets you change any answer, then you save a real test
-   clip. You can skip it: the default settings work as they are.
+   folder, your Discord plan and the hotkey. A summary lets you change any answer, then you
+   save a real test clip. You can skip it: the default settings work as they are.
 
 **Updates**: PalaClips checks GitHub for new versions and installs them after verifying their
 signature, with the release notes.

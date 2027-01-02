@@ -2,10 +2,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use palaclips_app_core::hotkeys::HotkeyAction;
+use palaclips_app_core::settings::DiscordPlan;
 use palaclips_app_core::status::HOTKEYS_TAKEN;
 use palaclips_app_core::view::audio::device_id;
 use palaclips_app_core::view::onboarding::choices::{Answer, DEFAULT_SAVE_KEYS};
 use palaclips_app_core::view::onboarding::{Question, Step};
+use palaclips_app_core::view::settings::general::Choice;
 use palaclips_engine::events::Localized;
 use slint::{ComponentHandle, Global};
 
@@ -100,6 +102,14 @@ impl OnboardingPage {
 
     pub(super) fn folder_kept(&self) {
         self.state.borrow_mut().folder_refused = false;
+    }
+
+    pub(super) fn take_the_plan(self: &Rc<Self>, card: usize, plan: DiscordPlan) {
+        let changed = Choice::Discord(plan).save(&self.core);
+        match noted(changed, OWNER.id()) {
+            Ok(()) => self.light(card, None),
+            Err(error) => self.draft.fail(None, error),
+        }
     }
 
     pub(super) fn take_the_default_keys(self: &Rc<Self>, card: usize) {

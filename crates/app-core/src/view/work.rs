@@ -3,7 +3,7 @@ use palaclips_engine::events::Localized;
 use crate::i18n::{Language, text};
 use crate::view::alerts::message;
 
-// What the player shows of the last work it was asked for: an export or a compression.
+// What a page shows of the last work it was asked for: an export or a compression.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct WorkLine {
     pub label: String,

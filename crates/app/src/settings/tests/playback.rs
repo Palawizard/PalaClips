@@ -1,7 +1,8 @@
-use palaclips_app_core::settings::Opening;
+use palaclips_app_core::settings::{DiscordPlan, Opening};
 
 use super::general::{checked, chosen};
 use super::*;
+use crate::ui::PlaybackSettings;
 
 #[test]
 fn one_click_plays_a_clip_as_soon_as_it_is_chosen() {
@@ -32,6 +33,25 @@ fn what_a_clip_opens_with_is_saved_as_soon_as_it_is_chosen() {
         opened.click_on(AccessibleRole::RadioButton, name);
         opened.work_done();
         assert_eq!(app.core.player().opening(), opening);
+        assert_eq!(chosen(&opened, group), name);
+    }
+}
+
+#[test]
+fn the_discord_plan_is_saved_as_soon_as_it_is_chosen() {
+    let app = TestApp::new("playback-discord");
+    let opened = Opened::on_settings(&app, Section::Playback);
+    let group = "Abonnement Discord";
+    assert_eq!(chosen(&opened, group), "Sans Nitro");
+    let shown = PlaybackSettings::get(opened.page.ui());
+    for (place, name, plan) in [
+        (1, "Nitro Basic", DiscordPlan::NitroBasic),
+        (2, "Nitro", DiscordPlan::Nitro),
+        (0, "Sans Nitro", DiscordPlan::Free),
+    ] {
+        shown.invoke_choose_discord_plan(place);
+        opened.work_done();
+        assert_eq!(app.core.discord_plan(), plan);
         assert_eq!(chosen(&opened, group), name);
     }
 }

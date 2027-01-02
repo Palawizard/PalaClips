@@ -59,6 +59,7 @@
     "rename": "Renommer",
     "renameLabel": "Nouveau nom pour {name}",
     "copy": "Copier le fichier",
+    "copyForDiscord": "Copier pour Discord",
     "reveal": "Ouvrir l'emplacement",
     "trash": "Mettre à la Corbeille",
     "openItem": "Ouvrir",
@@ -382,7 +383,14 @@
       "playOnClick": "Lire un clip en un clic",
       "playOnClickHelp": "Dans la galerie et les derniers clips. Sinon, un double-clic ouvre le clip, en pause.",
       "askReplace": "Demander avant de remplacer un clip",
-      "askReplaceHelp": "Dans le lecteur, avec le bouton « Remplacer »."
+      "askReplaceHelp": "Dans le lecteur, avec le bouton « Remplacer ».",
+      "discord": "Abonnement Discord",
+      "discordHelp": "« Copier pour Discord » compresse à {free} sans Nitro, à {basic} avec Nitro Basic et à {nitro} avec Nitro.",
+      "discordPlans": {
+        "free": "Sans Nitro",
+        "nitroBasic": "Nitro Basic",
+        "nitro": "Nitro"
+      }
     },
     "hotkeys": {
       "field": "{action} : {keys}. {hint}",
@@ -699,6 +707,7 @@
     "video_encoder_stopped": "l'encodeur vidéo s'est arrêté",
     "pc_was_asleep": "le PC était en veille ou figé",
     "clipboard_failed": "rien n'a été copié, le presse-papiers ne répond pas : {detail}",
+    "copy_kept": "rien n'a été copié, le presse-papiers ne répond pas ({detail}). Le fichier est prêt : clique sur « Copier » dans Compression",
     "drag_failed": "le clip n'a pas pu être glissé : {detail}",
     "disk_error": "erreur disque : {detail}",
     "calibration_busy": "un calibrage est déjà en cours",
@@ -928,6 +937,7 @@
     "save": "Compresser et enregistrer",
     "more": "Autres réglages",
     "progress": "Compression en cours",
+    "forDiscord": "Copie de {name} pour Discord",
     "cancelled": "Compression annulée.",
     "copied": "Compressé et copié : {name} ({size})",
     "saved": "Compressé : {name} ({size})"
@@ -1031,6 +1041,12 @@
       "pick": "Choisir un autre dossier…",
       "pickDetail": "Ouvre l'explorateur de fichiers"
     },
+    "discord": {
+      "question": "As-tu Discord Nitro ?",
+      "hint": "« Copier pour Discord » compresse un clip à la taille acceptée, puis le copie.",
+      "no": "Non",
+      "detail": "{size} au plus par clip"
+    },
     "hotkey": {
       "question": "Quel raccourci pour sauvegarder le replay ?",
       "defaultDetail": "Le même que ShadowPlay",
@@ -1050,6 +1066,7 @@
       "duration": "Durée du replay",
       "storage": "Replay gardé",
       "folder": "Dossier des clips",
+      "discord": "Abonnement Discord",
       "hotkey": "Sauvegarder le replay",
       "screenAbsent": "L'écran choisi n'est pas branché.",
       "folderRefused": "{path} : PalaClips ne peut pas y écrire.",

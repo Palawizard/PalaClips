@@ -223,6 +223,27 @@ fn settings_from_2_0_change_nothing_about_games_and_the_cross() {
     assert_eq!(settings.auto_arm.delay_secs, 60);
     assert_eq!(settings.on_close, OnClose::Stay);
     assert!(!settings.told_it_stays);
+    assert_eq!(settings.discord, DiscordPlan::Free);
+}
+
+#[test]
+fn each_discord_plan_keeps_its_name_on_disk() {
+    for (plan, name) in [
+        (DiscordPlan::Free, "free"),
+        (DiscordPlan::NitroBasic, "nitro_basic"),
+        (DiscordPlan::Nitro, "nitro"),
+    ] {
+        let path = scratch(name);
+        let settings = Settings {
+            discord: plan,
+            ..Settings::default()
+        };
+        save(&path, &settings).expect("save");
+        let written = std::fs::read_to_string(&path).expect("read");
+        let written: serde_json::Value = serde_json::from_str(&written).expect("json");
+        assert_eq!(written["discord"], name);
+        assert_eq!(load(&path).settings.discord, plan);
+    }
 }
 
 #[test]

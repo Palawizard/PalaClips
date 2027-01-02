@@ -151,7 +151,7 @@ impl AppCore {
 
     // The page also shows what it can: a failure must not wait there behind a game.
     pub fn work_moved(&self, event: &AppEvent, sight: Sight) {
-        if sight != Sight::Front {
+        if sight != Sight::Front && !self.is_about_a_replaced_copy(event) {
             for told in event.trouble() {
                 self.tell_ended(told, event.place_to_retry());
             }
@@ -170,6 +170,10 @@ impl AppCore {
         }
     }
 
+    fn is_about_a_replaced_copy(&self, event: &AppEvent) -> bool {
+        matches!(event, AppEvent::CompressChanged(job) if self.discord_copy().has_replaced(job))
+    }
+
     fn export_done(&self, finished: &ExportFinished) {
         if let Some(path) = &finished.path
             && finished.error.is_none()
@@ -186,6 +190,11 @@ impl AppCore {
 
     // One notification for the whole queue, once nothing is left to compress.
     fn compression_done(&self, job: &CompressJob, in_sight: bool) {
+        // It can be pasted now, whatever the queue still has to do.
+        let copied = job.is_in_the_clipboard();
+        if copied && !in_sight && !self.discord_copy().has_replaced(job) {
+            self.say_copied(job);
+        }
         let Ok(mut unseen) = self.compressed_unseen.lock() else {
             return;
         };
@@ -200,6 +209,7 @@ impl AppCore {
             ..
         } = &job.state
             && warnings.is_empty()
+            && !copied
         {
             unseen.push((path.clone(), *bytes));
         }
@@ -213,16 +223,16 @@ impl AppCore {
 
     // Nobody follows this copy any more, and nothing else says that it can be pasted.
     pub fn copy_ready(&self, job: &CompressJob, sight: Sight) {
-        let JobState::Done {
-            path,
-            bytes,
-            warnings,
-            ..
-        } = &job.state
-        else {
+        if sight.shows_the_page() {
+            self.say_copied(job);
+        }
+    }
+
+    fn say_copied(&self, job: &CompressJob) {
+        let JobState::Done { path, bytes, .. } = &job.state else {
             return;
         };
-        if job.is_in_the_clipboard() && warnings.is_empty() && sight.shows_the_page() {
+        if job.is_in_the_clipboard() {
             self.say_compressed(&[(path.clone(), *bytes)]);
         }
     }
@@ -531,6 +541,42 @@ mod tests {
         assert!(app.shell.notices().is_empty(), "said elsewhere");
         app.core.copy_ready(&job(true), Sight::Front);
         assert_eq!(app.shell.notices().len(), 1);
+    }
+
+    #[test]
+    fn a_copy_is_told_at_once_and_the_rest_of_the_queue_at_its_end() {
+        let app = TestApp::new("copy-before-the-queue");
+        let next = app.held_job("b.mp4", JobState::Queued);
+        let copy = app.held_copy("a.mp4", done(r"C:\out\a.mp4"));
+        told(&app, copy, Sight::Minimized);
+        let bodies = || {
+            let notices = app.shell.notices().into_iter();
+            notices.map(|notice| notice.body).collect::<Vec<_>>()
+        };
+        assert!(matches!(&bodies()[..], [copy] if copy.starts_with("a.mp4")));
+        let last = app.move_job(next.id, done(r"C:\out\b.mp4"));
+        told(&app, last, Sight::Minimized);
+        assert!(matches!(&bodies()[..], [_, queue] if queue.starts_with("b.mp4")));
+    }
+
+    #[test]
+    fn a_copy_with_some_sound_missing_is_still_told_as_copied() {
+        let app = TestApp::new("copy-warned");
+        let state = JobState::Done {
+            path: r"C:\out\a.mp4".into(),
+            bytes: 9_800_000,
+            attempts: 1,
+            warnings: vec![Localized::new("compress_sound_late")],
+        };
+        told(&app, app.held_copy("a.mp4", state), Sight::Minimized);
+        let notices = app.shell.notices().into_iter();
+        let titles: Vec<_> = notices.map(|notice| notice.title).collect();
+        assert_eq!(titles.len(), 2, "{titles:?}");
+        assert!(titles.contains(&"Compression terminée".to_owned()));
+        let job = app.core.compress_jobs().pop().expect("job");
+        app.core.copy_ready(&job, Sight::Front);
+        let last = app.shell.notices().split_off(2);
+        assert!(matches!(&last[..], [told] if told.title == "Compression terminée"));
     }
 
     #[test]

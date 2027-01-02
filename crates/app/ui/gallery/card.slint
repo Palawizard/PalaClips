@@ -5,6 +5,7 @@ import { ClipTile, PickMark, TrackPills } from "../clip-tile.slint";
 import { TextField } from "../fields.slint";
 import { Menus, MenuOwner, MenuPlace } from "../menu.slint";
 import { Shell } from "../model.slint";
+import { Discord } from "../discord.slint";
 import { Gallery, GalleryCard } from "model.slint";
 
 component Chip inherits Rectangle {
@@ -67,7 +68,7 @@ export component Card inherits ClipTile {
     in property <GalleryCard> card;
     property <int> requests: Gallery.focus-requests;
     property <bool> renaming: Gallery.renaming != "" && Gallery.renaming == root.card.path;
-    property <bool> over: root.hovered || check.hovered || play.hovered || star.hovered || more.hovered;
+    property <bool> over: root.hovered || check.hovered || play.hovered || star.hovered || more.hovered || discord.hovered;
     property <length> body: root.picture-height;
     property <bool> picking;
     property <bool> kept;
@@ -159,7 +160,7 @@ export component Card inherits ClipTile {
     if !root.renaming: Text {
         x: 12px;
         y: root.body + 10px;
-        width: root.plate-width - 12px - (root.more-shown ? 74px : root.star-shown ? 42px : 12px);
+        width: root.plate-width - 12px - (root.more-shown ? 106px : root.star-shown ? 42px : 12px);
         height: 20px;
         text: root.card.title;
         color: Theme.ink;
@@ -279,6 +280,21 @@ export component Card inherits ClipTile {
             }, false);
         }
         Tooltip { Hint { text: more.label + " (" + Texts.t("keys.menu") + ")"; } }
+    }
+    discord := IconButton {
+        x: more.x - self.width;
+        y: root.body + 4px;
+        side: 32px;
+        tab-stop: false;
+        opacity: root.more-shown ? 1 : 0;
+        enabled: !root.renaming;
+        icon: @image-url("../icons/copy-discord.svg");
+        label: Texts.t("gallery.copyForDiscord");
+        clicked => {
+            root.take-focus-by-mouse();
+            Discord.copy(root.card.path);
+        }
+        Tooltip { Hint { text: discord.label; } }
     }
 
     if root.renaming: Rectangle {

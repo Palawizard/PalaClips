@@ -26,6 +26,7 @@ use crate::settings::{self, Settings};
 use crate::shell::{AppEvent, Shell, WindowWatch};
 use crate::status::{ActiveAlert, AppStatus, TrackInfo, alert};
 use crate::tray::TrayView;
+use crate::view::discord::DiscordCopy;
 use crate::{explorer, internal_error};
 
 pub const MAX_PREVIEWS: usize = 12;
@@ -138,6 +139,7 @@ pub struct AppCore {
     pub(crate) next_export: AtomicU32,
     pub(crate) compress: Mutex<CompressQueue>,
     pub(crate) compressed_unseen: Mutex<Vec<(String, u64)>>,
+    pub(crate) discord: Mutex<DiscordCopy>,
     pub(crate) writers: Arc<()>,
     pub(crate) last_diagnostic: Mutex<Option<PathBuf>>,
     calibration: Mutex<LastCalibration>,
@@ -226,6 +228,7 @@ impl AppCore {
             next_export: AtomicU32::new(1),
             compress: Mutex::default(),
             compressed_unseen: Mutex::default(),
+            discord: Mutex::default(),
             writers: Arc::default(),
             last_diagnostic: Mutex::default(),
             calibration: Mutex::default(),

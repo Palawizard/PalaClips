@@ -6,13 +6,13 @@ use std::sync::Arc;
 use palaclips_app_core::AppCore;
 use palaclips_app_core::checks::diagnostic_file_name;
 use palaclips_app_core::i18n::LanguageSetting;
-use palaclips_app_core::settings::{OnClose, Opening, Theme};
+use palaclips_app_core::settings::{DiscordPlan, OnClose, Opening, Theme};
 use palaclips_app_core::view::choices::named;
 use palaclips_app_core::view::destination::Section;
 use palaclips_app_core::view::settings::defaults;
 use palaclips_app_core::view::settings::general::{
-    CLOSINGS, Choice, LANGUAGES, OPENINGS, Preferences, THEMES, closing_key, delays,
-    diagnostic_help, language_key, opening_key, save_all, theme_key,
+    CLOSINGS, Choice, DISCORD_PLANS, LANGUAGES, OPENINGS, Preferences, THEMES, closing_key, delays,
+    diagnostic_help, discord_help, discord_key, language_key, opening_key, save_all, theme_key,
 };
 use palaclips_engine::events::Localized;
 use slint::{ComponentHandle, Global};
@@ -48,6 +48,7 @@ pub struct GeneralSection {
     delays: Choices<u32>,
     closings: Choices<OnClose>,
     openings: Choices<Opening>,
+    plans: Choices<DiscordPlan>,
     themes: Choices<Theme>,
     languages: Choices<LanguageSetting>,
 }
@@ -68,6 +69,7 @@ impl GeneralSection {
             delays: Choices::default(),
             closings: Choices::default(),
             openings: Choices::default(),
+            plans: Choices::default(),
             themes: Choices::default(),
             languages: Choices::default(),
         });
@@ -145,6 +147,13 @@ impl GeneralSection {
                 section.choose(Choice::AskBeforeReplacing(asks));
             }
         );
+        shown.set_discord_plans(self.plans.model());
+        let section = Rc::downgrade(self);
+        on!(shown, section, on_choose_discord_plan, |section, index| {
+            if let Some(plan) = section.plans.at(index) {
+                section.choose(Choice::Discord(plan));
+            }
+        });
     }
 
     pub fn open(&self) {
@@ -340,6 +349,10 @@ impl GeneralSection {
         shown.set_opening(self.openings.place(&preferences.opening));
         shown.set_play_on_click(preferences.play_on_click);
         shown.set_ask_before_replacing(preferences.ask_before_replacing);
+        let plans = named(self.core.language(), &DISCORD_PLANS, discord_key);
+        self.plans.offer(plans);
+        shown.set_discord_plan(self.plans.place(&preferences.discord));
+        shown.set_discord_help(discord_help(self.core.language()).into());
     }
 }
 

@@ -1,0 +1,51 @@
+import { Theme, Prose, Rule } from "theme.slint";
+import { Texts } from "texts.slint";
+import { TitleButton } from "controls.slint";
+import { Progress } from "progress.slint";
+
+export global Discord {
+    in property <bool> shown;
+    in property <bool> running;
+    in property <string> text;
+    in property <string> waiting;
+    in property <float> done;
+    in property <string> percent;
+    in-out property <bool> cancel-keeps-focus;
+    callback copy(string);
+    callback cancel();
+}
+
+export component DiscordLine inherits Rectangle {
+    background: Theme.surface-2;
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Prose {
+            horizontal-stretch: 1;
+            text: Discord.text;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+        if Discord.waiting != "": Text {
+            text: Discord.waiting;
+            color: Theme.ink-2;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+        if Discord.running && Discord.waiting == "": Progress {
+            done: Discord.done;
+            percent: Discord.percent;
+            label: Discord.text;
+        }
+        if Discord.running: TitleButton {
+            text: Texts.t("settings.cancel");
+            // A page that goes away with the focus on its button does not say so.
+            init => { Discord.cancel-keeps-focus = false; }
+            changed keeps-focus => { Discord.cancel-keeps-focus = self.keeps-focus; }
+            clicked => { Discord.cancel(); }
+        }
+    }
+    Rule { y: 0px; }
+}

@@ -17,10 +17,11 @@ pub enum Question {
     Duration,
     Storage,
     Folder,
+    Discord,
     Hotkey,
 }
 
-const QUESTIONS: [Question; 8] = [
+const QUESTIONS: [Question; 9] = [
     Question::Screen,
     Question::Microphone,
     Question::Voice,
@@ -28,6 +29,7 @@ const QUESTIONS: [Question; 8] = [
     Question::Duration,
     Question::Storage,
     Question::Folder,
+    Question::Discord,
     Question::Hotkey,
 ];
 
@@ -59,6 +61,7 @@ impl Step {
             Self::Question(Question::Duration) => "onboarding.duration.question",
             Self::Question(Question::Storage) => "onboarding.storage.question",
             Self::Question(Question::Folder) => "onboarding.folder.question",
+            Self::Question(Question::Discord) => "onboarding.discord.question",
             Self::Question(Question::Hotkey) => "onboarding.hotkey.question",
             Self::Summary => "onboarding.summary.title",
             Self::Trial => "onboarding.test.title",
@@ -70,6 +73,7 @@ impl Step {
     pub fn hint(self, language: Language) -> String {
         match self {
             Self::Question(Question::Screen) => text(language, "onboarding.screen.hint"),
+            Self::Question(Question::Discord) => text(language, "onboarding.discord.hint"),
             Self::Trial => text(language, "onboarding.test.stays"),
             _ => String::new(),
         }
@@ -239,7 +243,7 @@ mod tests {
 
     #[test]
     fn every_question_is_asked_then_the_summary_then_the_trial() {
-        for (record, total) in [(true, 8), (false, 7)] {
+        for (record, total) in [(true, 9), (false, 8)] {
             let config = config(record);
             let mut journey = at(Step::Question(Question::Screen));
             let mut asked = 0;
@@ -299,7 +303,7 @@ mod tests {
         let config = config(false);
         let voice = at(Step::Question(Question::Voice));
         let progress = voice.progress(Language::Fr, &config);
-        assert_eq!(progress.as_deref(), Some("2 sur 7"));
+        assert_eq!(progress.as_deref(), Some("2 sur 8"));
         assert!(voice.back_label(Language::Fr, &config).is_some());
         let mut journey = voice;
         journey.advance(&config);

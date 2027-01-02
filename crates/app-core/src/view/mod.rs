@@ -10,6 +10,7 @@ pub mod config_patch;
 pub mod cut;
 pub mod deletion;
 pub mod destination;
+pub mod discord;
 pub mod drafts;
 pub mod export;
 pub mod extract;

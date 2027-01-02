@@ -288,15 +288,15 @@ fn the_keyboard_alone_goes_from_the_screen_to_the_summary_and_back() {
         opened.assert_focus(BUTTON, &advised.expect("a card").label);
         opened.press(Key::Return);
         opened.answered();
-        assert!(titles.len() < 8, "{titles:?}");
+        assert!(titles.len() < 9, "{titles:?}");
     }
-    assert_eq!(titles.len(), 7);
+    assert_eq!(titles.len(), 8);
     assert_eq!(titles[0], "Enregistrer ton micro ?");
     assert_eq!(opened.step_asked(), OnboardingStep::Summary);
     opened.assert_focus(AccessibleRole::Text, "Récapitulatif");
     opened.press(Key::Escape);
-    assert_eq!(opened.title(), titles[6]);
-    for title in titles[..6].iter().rev() {
+    assert_eq!(opened.title(), titles[7]);
+    for title in titles[..7].iter().rev() {
         opened.press(Key::Escape);
         assert_eq!(opened.title(), *title);
     }
@@ -336,8 +336,8 @@ fn a_line_of_the_summary_is_answered_again_then_left_for_the_summary() {
     opened.back();
     assert_eq!(opened.step_asked(), OnboardingStep::Summary);
     let lines = opened.wizard().get_summary();
-    assert_eq!(lines.row_count(), 8);
-    let last = lines.row_data(7).expect("shortcut");
+    assert_eq!(lines.row_count(), 9);
+    let last = lines.row_data(8).expect("shortcut");
     assert_eq!(last.said, "Sauvegarder le replay, Alt+F10");
     assert_eq!(last.keys.iter().count(), 2);
 
@@ -369,8 +369,8 @@ fn the_summary_says_when_the_shortcut_does_not_work_and_leaves_the_voice_out_wit
     let opened = Opened::at_question(&app, Question::Hotkey);
     opened.back();
     let lines = opened.wizard().get_summary();
-    assert_eq!(lines.row_count(), 7);
-    let last = lines.row_data(6).expect("shortcut");
+    assert_eq!(lines.row_count(), 8);
+    let last = lines.row_data(7).expect("shortcut");
     assert!(last.value.starts_with("Alt+F10 est déjà pris"), "{last:?}");
     assert!(last.trouble);
     opened.click_on(BUTTON, "Modifier : Micro");
@@ -515,7 +515,7 @@ fn every_screen_is_read_and_reached_in_every_language_and_in_a_small_window() {
             opened.page.onboarding().advance();
             opened.work_done();
         }
-        assert_eq!(seen, 11);
+        assert_eq!(seen, 12);
     }
 }
 

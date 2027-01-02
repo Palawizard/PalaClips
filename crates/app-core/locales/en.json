@@ -59,6 +59,7 @@
     "rename": "Rename",
     "renameLabel": "New name for {name}",
     "copy": "Copy file",
+    "copyForDiscord": "Copy for Discord",
     "reveal": "Show in folder",
     "trash": "Move to Recycle Bin",
     "openItem": "Open",
@@ -382,7 +383,14 @@
       "playOnClick": "Play a clip on one click",
       "playOnClickHelp": "In the gallery and recent clips. Otherwise a double-click opens the clip, paused.",
       "askReplace": "Ask before replacing a clip",
-      "askReplaceHelp": "In the player, with the \"Replace\" button."
+      "askReplaceHelp": "In the player, with the \"Replace\" button.",
+      "discord": "Discord plan",
+      "discordHelp": "\"Copy for Discord\" compresses to {free} without Nitro, {basic} with Nitro Basic and {nitro} with Nitro.",
+      "discordPlans": {
+        "free": "No Nitro",
+        "nitroBasic": "Nitro Basic",
+        "nitro": "Nitro"
+      }
     },
     "hotkeys": {
       "field": "{action}: {keys}. {hint}",
@@ -699,6 +707,7 @@
     "video_encoder_stopped": "the video encoder stopped",
     "pc_was_asleep": "the PC was asleep or frozen",
     "clipboard_failed": "nothing was copied, the clipboard does not answer: {detail}",
+    "copy_kept": "nothing was copied, the clipboard does not answer ({detail}). The file is ready: click “Copy” in Compress",
     "drag_failed": "the clip could not be dragged: {detail}",
     "disk_error": "disk error: {detail}",
     "calibration_busy": "a calibration is already running",
@@ -928,6 +937,7 @@
     "save": "Compress and save",
     "more": "Other settings",
     "progress": "Compression in progress",
+    "forDiscord": "Copying {name} for Discord",
     "cancelled": "Compression cancelled.",
     "copied": "Compressed and copied: {name} ({size})",
     "saved": "Compressed: {name} ({size})"
@@ -1031,6 +1041,12 @@
       "pick": "Pick another folder…",
       "pickDetail": "Opens File Explorer"
     },
+    "discord": {
+      "question": "Do you have Discord Nitro?",
+      "hint": "\"Copy for Discord\" compresses a clip to the size Discord accepts, then copies it.",
+      "no": "No",
+      "detail": "Up to {size} per clip"
+    },
     "hotkey": {
       "question": "Which hotkey saves the replay?",
       "defaultDetail": "Same as ShadowPlay",
@@ -1050,6 +1066,7 @@
       "duration": "Replay length",
       "storage": "Replay kept",
       "folder": "Clips folder",
+      "discord": "Discord plan",
       "hotkey": "Save replay",
       "screenAbsent": "The chosen screen isn't connected.",
       "folderRefused": "{path}: PalaClips can't write to it.",

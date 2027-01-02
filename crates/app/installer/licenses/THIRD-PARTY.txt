@@ -34,4 +34,13 @@ Lucide
   Copyright (c) Lucide Icons and Contributors
   Licence / license : ISC, MIT (Feather) (Lucide-ISC.txt)
 
+Simple Icons (https://github.com/simple-icons/simple-icons)
+  Licence / license : CC0 1.0
+  Tracé du logo Discord, dans l'icône "Copier pour Discord" /
+  outline of the Discord logo, in the "Copy for Discord" icon.
+
+Discord est une marque de Discord Inc. PalaClips n'est ni affilié à Discord Inc.
+ni approuvé par elle. / Discord is a trademark of Discord Inc. PalaClips is
+neither affiliated with nor endorsed by Discord Inc.
+
 FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.

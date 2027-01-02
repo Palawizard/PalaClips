@@ -6,7 +6,7 @@ use palaclips_engine::library::{AudioSelection, CompressCodec, CompressPlan, Sou
 
 use crate::clips::ClipMix;
 use crate::compress::{Asked, PlanInput, PlanView, ProbeView, preview};
-use crate::settings::Opening;
+use crate::settings::{DiscordPlan, Opening};
 use crate::view::mix::{CompressMix, compress_mix, opening_mix};
 use crate::view::tracks::kind_of_title;
 
@@ -33,6 +33,16 @@ impl Preset {
     }
 }
 
+impl From<DiscordPlan> for Preset {
+    fn from(plan: DiscordPlan) -> Self {
+        match plan {
+            DiscordPlan::Free => Self::Discord,
+            DiscordPlan::NitroBasic => Self::NitroBasic,
+            DiscordPlan::Nitro => Self::Nitro,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompressOptions {
     pub preset: Preset,
@@ -53,6 +63,13 @@ impl Default for CompressOptions {
 }
 
 impl CompressOptions {
+    pub fn for_discord(plan: DiscordPlan) -> Self {
+        Self {
+            preset: plan.into(),
+            ..Self::default()
+        }
+    }
+
     pub fn target_bytes(&self) -> u64 {
         let megabytes = self.preset.megabytes().unwrap_or(self.free_mb);
         u64::from(megabytes) * BYTES_PER_MB as u64
@@ -624,6 +641,20 @@ mod tests {
             ..CompressOptions::default()
         });
         assert_eq!(jobs[0].input.audio, Some(mix.all));
+    }
+
+    #[test]
+    fn a_clip_copied_for_discord_fits_the_plan_in_h264_and_one_track() {
+        for (plan, bytes) in [
+            (DiscordPlan::Free, 20_000_000),
+            (DiscordPlan::NitroBasic, 50_000_000),
+            (DiscordPlan::Nitro, 1_000_000_000),
+        ] {
+            let options = CompressOptions::for_discord(plan);
+            assert_eq!(options.target_bytes(), bytes);
+            assert_eq!(options.codec, CompressCodec::H264);
+            assert!(!options.all_tracks);
+        }
     }
 
     #[test]

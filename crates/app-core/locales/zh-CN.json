@@ -59,6 +59,7 @@
     "rename": "重命名",
     "renameLabel": "“{name}”的新名称",
     "copy": "复制文件",
+    "copyForDiscord": "复制（适配 Discord）",
     "reveal": "在文件夹中显示",
     "trash": "移到回收站",
     "openItem": "打开",
@@ -382,7 +383,14 @@
       "playOnClick": "单击播放片段",
       "playOnClickHelp": "适用于片段库和最近片段。关闭后，双击才能打开片段，打开后不会自动播放。",
       "askReplace": "替换片段前询问",
-      "askReplaceHelp": "在播放器中单击“替换”时显示确认对话框。"
+      "askReplaceHelp": "在播放器中单击“替换”时显示确认对话框。",
+      "discord": "Discord 订阅",
+      "discordHelp": "“复制（适配 Discord）”会压缩片段：无 Nitro 时为 {free}，Nitro Basic 为 {basic}，Nitro 为 {nitro}。",
+      "discordPlans": {
+        "free": "无 Nitro",
+        "nitroBasic": "Nitro Basic",
+        "nitro": "Nitro"
+      }
     },
     "hotkeys": {
       "field": "{action}（{keys}）。{hint}",
@@ -699,6 +707,7 @@
     "video_encoder_stopped": "视频编码器已停止",
     "pc_was_asleep": "电脑曾进入睡眠状态或停止响应",
     "clipboard_failed": "剪贴板无响应，未能复制文件（{detail}）。",
+    "copy_kept": "剪贴板无响应，未能复制文件（{detail}）。文件已压缩完成，请在“压缩”页面点击“复制”",
     "drag_failed": "无法拖动片段（{detail}）",
     "disk_error": "磁盘错误（{detail}）",
     "calibration_busy": "正在校准，请勿重复启动",
@@ -928,6 +937,7 @@
     "save": "压缩并保存",
     "more": "其他设置",
     "progress": "正在压缩",
+    "forDiscord": "正在复制“{name}”（适配 Discord）",
     "cancelled": "已取消压缩。",
     "copied": "已压缩并复制“{name}”（{size}）",
     "saved": "已压缩“{name}”（{size}）"
@@ -1031,6 +1041,12 @@
       "pick": "选择其他文件夹…",
       "pickDetail": "打开文件资源管理器"
     },
+    "discord": {
+      "question": "你有 Discord Nitro 吗？",
+      "hint": "“复制（适配 Discord）”会将片段压缩到 Discord 允许的大小，然后复制。",
+      "no": "没有",
+      "detail": "每个片段最大 {size}"
+    },
     "hotkey": {
       "question": "用哪个快捷键保存即时回放？",
       "defaultDetail": "与 ShadowPlay 相同",
@@ -1050,6 +1066,7 @@
       "duration": "回放时长",
       "storage": "回放缓冲位置",
       "folder": "片段文件夹",
+      "discord": "Discord 订阅",
       "hotkey": "保存回放的快捷键",
       "screenAbsent": "所选屏幕未连接。",
       "folderRefused": "PalaClips 无法向“{path}”写入文件。",

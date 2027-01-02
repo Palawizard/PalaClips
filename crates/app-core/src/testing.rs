@@ -22,6 +22,7 @@ use crate::i18n::LanguageSetting;
 use crate::notice::Notice;
 use crate::shell::WindowWatch;
 use crate::tray::TrayView;
+use crate::view::sharing::Sharing;
 use crate::{AppCore, AppEvent, Shell};
 
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -502,6 +503,26 @@ impl Drop for TestApp {
     }
 }
 
+pub fn compress_job(id: u32, asked: Option<Asked>, state: JobState) -> CompressJob {
+    CompressJob {
+        id,
+        source: r"C:\Clips\ace.mp4".into(),
+        target_bytes: 20_000_000,
+        codec: CompressCodec::H264,
+        plan: CompressPlan {
+            width: 1920,
+            height: 1080,
+            fps: 60,
+            video_kbps: 4_000,
+            audio_kbps: 128,
+            audio_tracks: 1,
+            copy_bytes: None,
+        },
+        asked,
+        state,
+    }
+}
+
 impl TestApp {
     pub fn new(name: &str) -> Self {
         let dir = Scratch::new(name);
@@ -607,8 +628,7 @@ impl TestApp {
     }
 
     pub fn held_copy(&self, source: &str, state: JobState) -> CompressJob {
-        let copies = true;
-        self.held(source, Some(Asked { ticket: 1, copies }), state)
+        self.held(source, Sharing::started(true).asked(), state)
     }
 
     fn held(&self, source: &str, asked: Option<Asked>, state: JobState) -> CompressJob {

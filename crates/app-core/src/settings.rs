@@ -27,6 +27,15 @@ pub enum OnClose {
     Quit,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DiscordPlan {
+    #[default]
+    Free,
+    NitroBasic,
+    Nitro,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AutoArm {
@@ -55,6 +64,7 @@ pub struct Settings {
     pub language: LanguageSetting,
     pub auto_arm: AutoArm,
     pub on_close: OnClose,
+    pub discord: DiscordPlan,
     pub told_it_stays: bool,
     pub performance_open: bool,
     pub onboarded: bool,
@@ -84,6 +94,7 @@ impl Default for Settings {
             language: LanguageSetting::default(),
             auto_arm: AutoArm::default(),
             on_close: OnClose::default(),
+            discord: DiscordPlan::default(),
             told_it_stays: false,
             performance_open: false,
             onboarded: false,
