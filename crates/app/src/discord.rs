@@ -6,7 +6,6 @@ use palaclips_app_core::compress::{Asked, CompressJob};
 use palaclips_app_core::i18n::text;
 use palaclips_app_core::view::alerts::NOTICE;
 use palaclips_app_core::view::discord::{Started, told};
-use palaclips_app_core::view::drafts::{CompressOptions, DraftRequest};
 use slint::{ComponentHandle, Global, Timer};
 
 use crate::ui::{Discord, MainWindow};
@@ -33,10 +32,15 @@ impl DiscordLine {
         let shown = Discord::get(ui);
         shown.on_copy(|path| window::with_page(|page| page.copy_for_discord(path.into())));
         shown.on_cancel(handler(&line, |line| line.cancel()));
-        let given_up = core.discord_copy().catch_up(&core.compress_jobs());
-        given_up.into_iter().for_each(|id| core.compress_cancel(id));
-        line.draw();
         line
+    }
+
+    // What the queue did while no window was there to hear it.
+    pub fn catch_up(&self) {
+        let jobs = self.core.compress_jobs();
+        let given_up = self.core.discord_copy().catch_up(&jobs);
+        self.stop(given_up);
+        self.draw();
     }
 
     pub fn start(&self, path: String) {
@@ -50,15 +54,7 @@ impl DiscordLine {
         let copied = path.clone();
         self.worker.act(
             vec![path.clone()],
-            move |_| {
-                let options = CompressOptions::for_discord(core.discord_plan());
-                let request = DraftRequest::whole(path.clone());
-                let queued = noted(core.compress_ask(request, &options, asked), &path);
-                match queued {
-                    Err(error) if core.discord_copy().refused(asked) => Err(error),
-                    _ => Ok(()),
-                }
-            },
+            move |_| noted(core.compress_for_discord(&path, asked), &path),
             move |page, answer| {
                 if let Err(error) = answer {
                     page.discord().refused(asked);
@@ -107,10 +103,9 @@ impl DiscordLine {
         self.stop(id);
     }
 
-    fn stop(&self, job: Option<u32>) {
-        if let Some(id) = job {
-            self.core.compress_cancel(id);
-        }
+    fn stop(&self, jobs: impl IntoIterator<Item = u32>) {
+        jobs.into_iter()
+            .for_each(|id| self.core.compress_cancel(id));
     }
 
     fn forget(&self) {

@@ -419,6 +419,20 @@ fn a_copy_that_ends_during_a_search_leaves_the_focus_there() {
 }
 
 #[test]
+fn a_copy_given_up_before_the_page_knew_its_number_is_cancelled() {
+    let mut test = Copying::held("discord-early", Place::Gallery);
+    test.copy(&test.clip);
+    test.shown().invoke_cancel();
+    test.tell();
+    assert_eq!(test.cancelled(), [true]);
+    test.copy(&test.clip);
+    test.copy(&test.clip.with_file_name("win.mp4"));
+    test.reopen();
+    assert_eq!(test.cancelled(), [true, true, false]);
+    assert_eq!(test.shown().get_text(), "Copie de win.mp4 pour Discord");
+}
+
+#[test]
 fn the_button_of_a_card_leaves_the_chosen_clips_alone() {
     let test = Copying::held("discord-selected", Place::Gallery);
     let win = inside(&test.opened.item(CARD, "win"), 0.1, 0.1);

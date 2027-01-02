@@ -52,6 +52,31 @@ impl AppCore {
         }])
     }
 
+    // Silent for a copy that was replaced meanwhile. The window may be closed when it ends.
+    pub fn compress_for_discord(
+        self: &Arc<Self>,
+        path: &str,
+        asked: Option<Asked>,
+    ) -> Result<(), Localized> {
+        let options = CompressOptions::for_discord(self.discord_plan());
+        match self.compress_ask(DraftRequest::whole(path.to_owned()), &options, asked) {
+            Ok(jobs) => {
+                for job in &jobs {
+                    let given_up = self.discord_copy().has_given_up(job);
+                    if given_up {
+                        self.compress_cancel(job.id);
+                    }
+                }
+                Ok(())
+            }
+            Err(error) if self.discord_copy().refused(asked) => Err(error),
+            Err(error) => {
+                tracing::info!(code = error.code, path, "replaced copy refused");
+                Ok(())
+            }
+        }
+    }
+
     pub fn compress_start(
         self: &Arc<Self>,
         jobs: Vec<StartJob>,
@@ -77,6 +102,7 @@ mod tests {
 
     use super::*;
     use crate::clips::{ClipMix, TrackMix};
+    use crate::compress::JobState;
     use crate::settings::DiscordPlan;
     use crate::testing::TestApp;
 
@@ -95,6 +121,48 @@ mod tests {
         assert_eq!(draft(&elsewhere, DraftMix::Stored), Ok(()));
         app.open_library();
         assert_eq!(draft(&clip, DraftMix::Stored), Ok(()));
+    }
+
+    #[test]
+    fn a_copy_given_up_before_it_was_queued_does_not_run() {
+        let app = TestApp::new("draft-discord-given-up");
+        app.core.compress.lock().expect("queue").worker = true;
+        let clip = app.video_clip("ace").to_string_lossy().into_owned();
+        let other = app.video_clip("win").to_string_lossy().into_owned();
+        app.open_library();
+        let start = |path: &str| {
+            let started = app.core.discord_copy().start(path);
+            started.expect("started").asked
+        };
+        let (replaced, cancelled) = (start(&clip), start(&other));
+        app.core.discord_copy().cancel();
+        let kept = start(&clip);
+        for (path, asked) in [(&clip, replaced), (&other, cancelled), (&clip, kept)] {
+            assert_eq!(app.core.compress_for_discord(path, asked), Ok(()));
+        }
+        let jobs = app.core.compress_jobs().into_iter();
+        let stopped: Vec<_> = jobs
+            .map(|job| matches!(job.state, JobState::Cancelled))
+            .collect();
+        assert_eq!(stopped, [true, true, false]);
+    }
+
+    #[test]
+    fn a_copy_refused_with_the_window_closed_does_not_stay_on_its_way() {
+        let app = TestApp::new("draft-discord-refused");
+        app.open_library();
+        let gone = app.dir.join("gone.mp4").to_string_lossy().into_owned();
+        let start = || {
+            let started = app.core.discord_copy().start(&gone);
+            started.expect("started").asked
+        };
+        let asked = start();
+        assert!(app.core.compress_for_discord(&gone, asked).is_err());
+        assert!(!app.core.discord_copy().running());
+        let replaced = start();
+        app.core.discord_copy().start("win.mp4");
+        assert_eq!(app.core.compress_for_discord(&gone, replaced), Ok(()));
+        assert!(app.core.discord_copy().running());
     }
 
     #[test]

@@ -315,6 +315,7 @@ impl Page {
     pub fn catch_up(&self) {
         self.engine_state(self.core.state());
         self.show_state();
+        self.discord.catch_up();
         self.refresh_quit_question();
     }
 

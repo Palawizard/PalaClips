@@ -54,6 +54,10 @@ impl Sharing {
         self.cancelled.then_some(job.id)
     }
 
+    pub fn is_given_up(&self, job: &CompressJob) -> bool {
+        self.cancelled && self.follows(job)
+    }
+
     pub fn refused(&mut self, error: Localized) {
         self.refused = Some(error);
     }

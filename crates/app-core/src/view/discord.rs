@@ -77,6 +77,12 @@ impl DiscordCopy {
         cancels
     }
 
+    // Cancelled or replaced before it had a number.
+    pub fn has_given_up(&self, job: &CompressJob) -> bool {
+        let mut copies = self.replaced.iter().chain([&self.sharing]);
+        copies.any(|copy| copy.is_given_up(job))
+    }
+
     // True for the copy that the line shows: the others were given up.
     pub fn refused(&mut self, asked: Option<Asked>) -> bool {
         self.replaced.retain(|copy| copy.asked() != asked);
