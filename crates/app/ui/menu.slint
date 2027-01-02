@@ -202,6 +202,8 @@ export component MenuLayer inherits Rectangle {
     property <length> wanted: root.rows-height + 10px;
     property <length> below: root.height - root.margin - Menus.place.y - Menus.place.height - 4px;
     property <length> above: Menus.place.y - 4px - root.margin;
+    // Opened under the mouse with too little room on both sides: it slides along the window.
+    property <bool> slides: Menus.place.height == 0px && root.wanted > max(root.above, root.below);
     property <bool> upward: root.wanted > root.below && root.above > root.below;
 
     function go(index: int) {
@@ -259,9 +261,10 @@ export component MenuLayer inherits Rectangle {
             changed width => { self.cover(); }
             changed height => { self.cover(); }
             x: clamp(Menus.place.from-end ? Menus.place.x + Menus.place.width - self.width : Menus.place.x, root.margin, root.width - self.width - root.margin);
-            y: root.upward ? Menus.place.y - 4px - self.height : Menus.place.y + Menus.place.height + 4px;
+            y: root.slides ? max(root.margin, root.height - root.margin - self.height)
+                : root.upward ? Menus.place.y - 4px - self.height : Menus.place.y + Menus.place.height + 4px;
             width: clamp(lines.preferred-width + 24px, Menus.place.width, 420px);
-            height: min(root.wanted, max(46px, root.upward ? root.above : root.below));
+            height: min(root.wanted, max(46px, root.slides ? root.height - 2 * root.margin : root.upward ? root.above : root.below));
             background: Theme.surface-2;
             border-width: 1px;
             border-color: Theme.line-strong;
